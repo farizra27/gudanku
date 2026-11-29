@@ -23,8 +23,9 @@ export async function POST(req: Request) {
     if (!fullName) throw new HttpError(400, 'Nama lengkap wajib diisi.');
 
     const admin = getAdminClient();
-    const { count } = await admin.from('app_accounts').select('auth_user_id', { count: 'exact', head: true });
-    if ((count || 0) > 0) throw new HttpError(409, 'Setup sudah pernah dilakukan. Silakan login.');
+    const existing = await admin.from('app_accounts').select('auth_user_id').limit(1);
+    if (existing.error) throw new HttpError(503, `Tidak bisa membaca app_accounts: ${existing.error.message || existing.error.code}`);
+    if ((existing.data || []).length > 0) throw new HttpError(409, 'Setup sudah pernah dilakukan. Silakan login.');
 
     const { data, error } = await admin.auth.admin.createUser({
       email,

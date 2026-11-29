@@ -33,6 +33,44 @@ export function serverConfigStatus() {
   };
 }
 
+/** Jenis kunci Supabase: 'secret' | 'publishable' | 'service_role' | 'anon' | 'unknown'. */
+export function keyKind(key: string): string {
+  if (key.startsWith('sb_secret_')) return 'secret';
+  if (key.startsWith('sb_publishable_')) return 'publishable';
+  const parts = key.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+      if (payload.role === 'service_role') return 'service_role';
+      if (payload.role === 'anon') return 'anon';
+    } catch {
+      /* abaikan */
+    }
+  }
+  return 'unknown';
+}
+
+/** Cek kesalahan isi Environment Variables yang paling umum, dalam bahasa yang mudah dipahami. */
+export function envProblems(): string[] {
+  const e = env();
+  const out: string[] = [];
+  if (!e.url) out.push('NEXT_PUBLIC_SUPABASE_URL kosong.');
+  else if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(e.url) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(e.url)) {
+    out.push(`NEXT_PUBLIC_SUPABASE_URL tidak berbentuk https://xxxx.supabase.co (sekarang: "${e.url}").`);
+  }
+  const anon = keyKind(e.anonKey);
+  const svc = keyKind(e.serviceKey);
+  if (!e.anonKey) out.push('NEXT_PUBLIC_SUPABASE_ANON_KEY kosong.');
+  else if (anon === 'secret' || anon === 'service_role') {
+    out.push('BAHAYA: NEXT_PUBLIC_SUPABASE_ANON_KEY berisi Secret key. Ganti dengan Publishable key (sb_publishable_...), lalu buat Secret key baru di Supabase.');
+  }
+  if (!e.serviceKey) out.push('SUPABASE_SERVICE_ROLE_KEY kosong.');
+  else if (svc === 'publishable' || svc === 'anon') {
+    out.push('SUPABASE_SERVICE_ROLE_KEY berisi Publishable/anon key. Ganti dengan Secret key (sb_secret_...).');
+  }
+  return out;
+}
+
 export function getSetupCode(): string {
   return env().setupCode;
 }
