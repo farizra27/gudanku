@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-qr-sticker,
+  #printable-qr-sticker * {
+    visibility: visible;
+  }
+  #printable-qr-sticker {
+    position: fixed;
+    left: 24px;
+    top: 24px;
+  }
+}

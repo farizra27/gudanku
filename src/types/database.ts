@@ -1,0 +1,478 @@
+export type UserRole = 'OWNER' | 'ADMIN_GUDANG' | 'MANDOR';
+
+export interface UserRecord {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  phone: string;
+  password?: string;
+  is_active: boolean;
+  created_at: string;
+  // Notulen 5: Security Question & password yang bisa ditampilkan (permintaan user)
+  security_question_1?: string | null;
+  security_answer_1?: string | null;
+  security_question_2?: string | null;
+  security_answer_2?: string | null;
+  password_display?: string | null;
+  has_password?: boolean; // Mode online: password ada di Supabase Auth (tidak disimpan di data)
+  has_set_security_questions?: boolean;
+}
+
+// Notulen 5: Multi-Gudang
+export interface WarehouseRecord {
+  warehouse_id: string;
+  warehouse_name: string; // UNIQUE — dipakai juga sebagai label lokasi barang (current_location / location_name)
+  address: string | null;
+  pic_name: string | null;
+  is_default: boolean;
+  created_at: string;
+}
+
+// Notulen 5: Master Posisi Akurat (GUDANG = per gudang, PROYEK = shared lintas proyek)
+export type PositionScope = 'GUDANG' | 'PROYEK';
+export interface AccuratePosition {
+  position_id: string;
+  scope_type: PositionScope;
+  warehouse_id: string | null; // wajib untuk GUDANG, NULL untuk PROYEK
+  position_name: string;
+  created_at: string;
+}
+
+// Notulen 5: Riwayat Harga manual / eksternal (External_Price_References)
+export type PriceSourceCategory = 'TRANSAKSI_MANUAL' | 'GOOGLE_SHEET' | 'EXCEL' | 'INTERNET';
+export type DiscountStatus = 'MEMBER_DISCOUNT' | 'NO_DISCOUNT' | 'UNKNOWN';
+export interface PriceReference {
+  ref_id: string;
+  item_type: 'ASET' | 'MATERIAL';
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  price: number;
+  store_name: string;
+  price_date: string; // ISO timestamp / YYYY-MM-DD
+  source_category: PriceSourceCategory;
+  is_member_discount: boolean;
+  discount_percent: number | null;
+  discount_status: DiscountStatus;
+  source_url: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export type ItemType = 'ASET' | 'MATERIAL';
+
+export interface TaskMaster {
+  task_master_id: string;
+  task_name: string;
+  task_detail: string | null;
+  estimated_duration_days: number;
+  scale_by_land_area: boolean;
+  created_at: string;
+}
+
+export interface TaskMasterRequirement {
+  task_req_id: string;
+  task_master_id: string;
+  item_type: ItemType;
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  item_size: string;
+  qty_required: number;
+  unit: string;
+}
+
+export interface WorkProgressMaster {
+  progress_master_id: string;
+  sequence_order: number;
+  progress_name: string;
+  duration_days: number;
+  description: string | null;
+  created_at: string;
+}
+
+export interface ProgressTaskMapping {
+  mapping_id: string;
+  progress_master_id: string;
+  task_master_id: string;
+  task_order: number;
+}
+
+export interface ProgressMasterRequirement {
+  req_master_id: string;
+  progress_master_id: string;
+  item_type: ItemType;
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  item_size: string;
+  qty_required: number;
+  unit: string;
+}
+
+export type ProjectStatus = 'TERJADWAL' | 'BERJALAN' | 'SELESAI';
+
+export interface ProjectRecord {
+  project_id: string;
+  project_name: string;
+  owner_name: string;
+  address: string; // opsional (bisa string kosong)
+  google_maps_link: string | null; // opsional
+  land_area_m2: number | null;
+  banner_photo_url: string | null;
+  start_date: string;
+  estimated_end_date: string | null;
+  pic_mandor_id?: string | null; // legacy optional compatibility
+  status: ProjectStatus;
+  created_at: string;
+}
+
+// DITUNDA = fase berikutnya yang sempat dibuka lalu dikembalikan lewat "Ulangi Progress" (centang task tetap tersimpan)
+export type ProgressInstanceStatus = 'AKTIF' | 'MENUNGGU_KONFIRMASI_OWNER' | 'SELESAI' | 'DITUNDA';
+
+export interface ProjectProgressInstance {
+  instance_id: string;
+  project_id: string;
+  progress_master_id: string;
+  sequence_order: number;
+  progress_name: string;
+  started_at: string;
+  due_date: string;
+  status: ProgressInstanceStatus;
+  owner_confirmed_at: string | null;
+}
+
+export interface ProjectTaskChecklist {
+  checklist_id: string;
+  instance_id: string;
+  task_master_id: string;
+  task_name: string;
+  task_detail: string | null;
+  tools_used: string | null;
+  estimated_duration_days: number;
+  scale_by_land_area?: boolean;
+  is_done: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
+}
+
+export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
+
+export interface AssetRecord {
+  asset_id: string; // Master SKU ID, e.g. MSN-TGR-500, ALT-BSC-001
+  asset_name: string;
+  size: string;
+  qty_total: number;
+  purchase_date: string;
+  qty_damaged: number;
+  service_date: string | null;
+  status: AssetStatus | 'Servis';
+  last_location: string;
+  previous_location: string | null;
+  last_carrier: string | null;
+  category: string;
+  purchase_price: number;
+  damage_detail: string | null;
+  photo_url: string | null;
+  updated_at: string;
+  // Notulen 3: Alat Stand-by Proyek (mewarisi Master_Categories.is_default_standby saat SKU dibuat)
+  is_project_standby?: boolean;
+  category_id?: string | null;
+  // Notulen 5: Recycle Bin (Super Delete) & data dummy QA
+  is_archived?: boolean;
+  archived_at?: string | null;
+  is_dummy?: boolean;
+}
+
+export interface AssetUnit {
+  unit_id: string; // 1 ID = 1 fisik barang, e.g. TGRORG500-01, BSCNVY001
+  asset_id: string; // FK -> AssetRecord.asset_id (Master SKU)
+  color: string;
+  condition_status: AssetStatus;
+  arrival_status: 'Normal' | 'Baru Tiba';
+  current_location: string; // 'Gudang Utama' or project_name
+  previous_location: string | null;
+  last_carrier: string | null;
+  damage_detail: string | null;
+  service_date: string | null;
+  purchase_date: string;
+  purchase_price: number;
+  photo_url: string | null;
+  updated_at: string;
+  // Notulen 3 & 4: S/N opsional per unit + Nama Toko / Supplier (riwayat harga per unit)
+  serial_number?: string | null;
+  supplier_name?: string | null;
+  // Notulen 5
+  is_dummy?: boolean;
+  warehouse_id?: string | null; // terisi bila unit berada di gudang
+  position_detail?: string | null; // Posisi Akurat
+}
+
+export type AssetMovementType =
+  | 'KELUAR_PROYEK'
+  | 'KEMBALI_GUDANG'
+  | 'TRANSFER_PROYEK'
+  | 'MASUK_SERVIS'
+  | 'SELESAI_SERVIS'
+  | 'HAPUS_ASET'
+  | 'MASUK_SUPPLIER'
+  | 'TRANSFER_GUDANG';
+
+export type ConfirmationStatus = 'MENUNGGU_KONFIRMASI' | 'TERKONFIRMASI';
+export type MutationDirection = 'MASUK' | 'KELUAR' | 'REFUND';
+
+export interface AssetMovement {
+  movement_id: string;
+  batch_id: string | null;
+  asset_id: string;
+  unit_id?: string | null;
+  direction?: MutationDirection;
+  movement_type: AssetMovementType;
+  from_location: string;
+  to_location: string;
+  handed_by: string; // UI label: Dihitung Oleh
+  received_by: string; // UI label: Pembawa Barang
+  confirmation_status: ConfirmationStatus;
+  qty_moved: number;
+  evidence_photo_url: string | null;
+  signature_url: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface AssetDisposalRequest {
+  request_id: string;
+  asset_id: string;
+  unit_id?: string | null;
+  requested_status: 'Dibuang' | 'Hilang';
+  requested_by: string;
+  reason: string;
+  evidence_photo_url: string | null;
+  approval_status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  approved_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export type PurchaseUnit = 'Box' | 'Dus' | 'Sak' | 'Pickup';
+export type RemainingUnit = 'Pack' | 'Biji' | 'Dus' | 'Box' | 'Sak' | 'Pickup';
+export type MaterialStatus = 'Sehat' | 'Stok Menipis' | 'Sebagian Rusak' | 'Dibuang' | 'Hilang';
+
+export interface MaterialRecord {
+  material_id: string;
+  material_name: string;
+  size: string;
+  purchase_unit: PurchaseUnit;
+  packs_per_box: number;
+  pcs_per_pack: number;
+  qty_initial_purchased: number;
+  total_pcs_initial: number;
+  qty_remaining: number;
+  remaining_unit: RemainingUnit;
+  purchase_date: string;
+  qty_damaged: number;
+  service_date: string | null;
+  status: MaterialStatus;
+  project_location: string;
+  category: string;
+  color_motif: string | null;
+  motif_photo_url: string | null;
+  min_stock_alert: number;
+  harga_beli_terakhir: number;
+  updated_at: string;
+  // Notulen 3 & 4
+  is_fifo?: boolean; // Metode FIFO (material bisa mengeras / kedaluwarsa)
+  factory_code?: string | null; // Kode Pabrik / Kode Keramik / Motif (pembeda ID material)
+  category_id?: string | null;
+}
+
+export interface MaterialStock {
+  stock_id: string;
+  material_id: string;
+  stock_source: 'STOK_BARU' | 'SISA_PROYEK';
+  origin_project_id: string | null;
+  location_name?: string; // 'Gudang Utama' atau nama proyek
+  rack_location: string;
+  qty_available: number;
+  updated_at: string;
+  // Notulen 4: setiap penambahan material = 1 batch terpisah
+  entry_date?: string; // Tanggal Masuk (YYYY-MM-DD) — dasar urutan FIFO
+  purchase_price?: number; // Harga beli per Satuan Beli pada batch ini
+  supplier_name?: string | null; // Nama Toko / Supplier
+  position_detail?: string | null; // Posisi Akurat (misal "di gudang bagian depan")
+  qty_received?: number; // Jumlah awal batch (satuan dasar)
+  received_at?: string; // Timestamp batch dicatat (badge "Stok Baru" 24 jam)
+  warehouse_id?: string | null; // Notulen 5: terisi bila batch berada di gudang
+}
+
+export type MaterialTrxType =
+  | 'MASUK_SUPPLIER'
+  | 'KELUAR_PROYEK'
+  | 'RETUR_SISA_PROYEK'
+  | 'PENYESUAIAN_OPNAME'
+  | 'TRANSFER_GUDANG';
+
+export interface MaterialTransaction {
+  trx_id: string;
+  batch_id: string | null;
+  stock_id: string;
+  material_id: string;
+  direction?: MutationDirection;
+  trx_type: MaterialTrxType;
+  project_id: string | null;
+  quantity: number;
+  unit_price: number;
+  pic_user_id: string;
+  confirmation_status: ConfirmationStatus;
+  document_photo_url: string | null;
+  signature_url: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface SuratJalanBatch {
+  batch_id: string;
+  batch_type: 'KELUAR_PROYEK' | 'RETUR_PROYEK' | 'MASUK_SUPPLIER' | 'TRANSFER_PROYEK' | 'TRANSFER_GUDANG';
+  origin_location?: string | null; // Notulen 5: lokasi asal (gudang / proyek)
+  destination_location?: string | null; // Notulen 5: lokasi tujuan (gudang / proyek)
+  direction?: MutationDirection;
+  items_summary?: string | null;
+  project_id: string | null;
+  handed_by: string; // Dihitung Oleh
+  received_by: string; // Pembawa Barang
+  asset_count: number;
+  material_count: number;
+  total_units_moved: number;
+  confirmation_status: ConfirmationStatus;
+  evidence_photo_url: string | null;
+  signature_url: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export type CategoryType = 'ASET' | 'MATERIAL';
+
+export interface MasterCategory {
+  category_id: string;
+  category_name: string;
+  category_type: CategoryType;
+  prefix_code: string; // 3 huruf, UNIQUE, dikunci setelah disimpan
+  is_default_standby: boolean;
+  auto_keywords: string; // dipisah koma
+  rack_note: string | null;
+  created_at: string;
+}
+
+export interface AssetRepairRecord {
+  repair_id: string;
+  unit_id: string;
+  asset_id: string;
+  receipt_photo_url: string; // Foto/Dokumen Nota Pembelian Part
+  proof_video_url: string; // Bukti Video alat kembali sehat
+  repair_place: string; // Nama Tempat Perbaikan / Pembelian Part
+  repair_cost: number;
+  notes: string | null;
+  repaired_by: string;
+  created_at: string;
+}
+
+export interface ProjectUnitRequest {
+  request_id: string;
+  project_id: string;
+  asset_id: string;
+  qty_extra: number;
+  note: string | null;
+  requested_by: string;
+  status: 'AKTIF' | 'DIBATALKAN';
+  created_at: string;
+}
+
+export interface OfflineSyncQueueItem {
+  queue_id: string;
+  action_type: string;
+  summary: string;
+  operations: Array<{ table: string; method: 'UPSERT' | 'INSERT'; payload: unknown }>;
+  status: 'PENDING' | 'SYNCED_LOCAL' | 'SYNCED_SUPABASE' | 'ERROR';
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  synced_at: string | null;
+}
+
+export interface AppMetaEntry {
+  key: string;
+  value: string | boolean;
+}
+
+export interface AppDatabaseSnapshot {
+  users: UserRecord[];
+  task_masters: TaskMaster[];
+  task_master_requirements: TaskMasterRequirement[];
+  work_progress_masters: WorkProgressMaster[];
+  progress_task_mappings: ProgressTaskMapping[];
+  progress_master_requirements: ProgressMasterRequirement[];
+  projects: ProjectRecord[];
+  project_progress_instances: ProjectProgressInstance[];
+  project_task_checklists: ProjectTaskChecklist[];
+  assets: AssetRecord[];
+  asset_units: AssetUnit[];
+  asset_movements: AssetMovement[];
+  asset_disposal_requests: AssetDisposalRequest[];
+  materials: MaterialRecord[];
+  material_stocks: MaterialStock[];
+  material_transactions: MaterialTransaction[];
+  surat_jalan_batches: SuratJalanBatch[];
+  offline_sync_queue: OfflineSyncQueueItem[];
+  master_categories: MasterCategory[];
+  asset_repairs: AssetRepairRecord[];
+  project_unit_requests: ProjectUnitRequest[];
+  warehouses: WarehouseRecord[];
+  accurate_positions: AccuratePosition[];
+  price_references: PriceReference[];
+  meta: Record<string, string | boolean>;
+}
+
+export interface DeduplicatedRequirement {
+  key: string;
+  item_type: ItemType;
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  item_size: string;
+  qty_required: number;
+  unit: string;
+  sources: string[];
+}
+
+export interface ProjectRequirementStatus extends DeduplicatedRequirement {
+  qty_at_project: number;
+  is_fulfilled: boolean;
+  // TERSEDIA_DI_PROYEK = unit Sehat SKU tsb sudah ada di proyek (Smart Stock Check, tidak memicu Urgent)
+  urgency_status: 'URGENT' | 'TERPENUHI' | 'TERSEDIA_DI_PROYEK';
+  qty_extra_requested?: number;
+  is_standby?: boolean;
+}
+
+export interface IdleReturnSuggestion {
+  key: string;
+  item_type: ItemType;
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  item_size: string;
+  qty_at_project: number;
+  unit: string;
+  project_id: string;
+  project_name: string;
+  reason: string;
+}
+
+// Mode Online: antrean kunci record yang berubah di HP ini & belum terkirim ke Supabase (sync_records).
+export interface SyncOutboxEntry {
+  key: string; // `${table}|${row_id}`
+  table_name: string;
+  row_id: string;
+  queued_at: string;
+}

@@ -1,0 +1,373 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  LayoutDashboard,
+  ArrowLeftRight,
+  FolderKanban,
+  Building2,
+  Warehouse,
+  Wrench,
+  Package,
+  ListChecks,
+  LineChart,
+  Settings,
+  Plus,
+  Menu,
+  X,
+  Wifi,
+  WifiOff,
+  RefreshCw,
+  Boxes,
+  LogOut,
+} from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
+import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
+
+interface NavItem {
+  href: string;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+// Urutan Menu Sidebar Sesuai SPEC Update 2:
+// Top CTA: + Kirim Barang ke Proyek -> /mutasi-barang?tab=transfer&mode=outbound
+// Kelompok Menu Utama: Dashboard, Mutasi Barang, Proyek
+// Divider
+// Kelompok Menu Inventaris Lokasi: Barang di Proyek, Barang di Gudang
+// Divider
+// Kelompok Menu Master: Aset, Material, Progres Kerja, Riwayat Harga (Notulen 4), Gudang (Notulen 5)
+// Bottom (mt-auto): Settings
+const MAIN_MENU: NavItem[] = [
+  { href: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
+  { href: '/mutasi-barang', label: 'Mutasi Barang', shortLabel: 'Mutasi', icon: ArrowLeftRight },
+  { href: '/proyek', label: 'Proyek', shortLabel: 'Proyek', icon: FolderKanban },
+];
+
+const LOCATION_MENU: NavItem[] = [
+  { href: '/barang-di-proyek', label: 'Barang di Proyek', shortLabel: 'Di Proyek', icon: Building2 },
+  { href: '/barang-di-gudang', label: 'Barang di Gudang', shortLabel: 'Di Gudang', icon: Warehouse },
+];
+
+const MASTER_MENU: NavItem[] = [
+  { href: '/aset', label: 'Aset', shortLabel: 'Aset', icon: Wrench },
+  { href: '/material', label: 'Material', shortLabel: 'Material', icon: Package },
+  { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
+  { href: '/riwayat-harga', label: 'Riwayat Harga', shortLabel: 'Harga', icon: LineChart },
+  { href: '/gudang', label: 'Gudang', shortLabel: 'Gudang', icon: Boxes },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const {
+    snapshot,
+    activeUser,
+    online,
+    loading,
+    changeActiveUser,
+    toggleOfflineMode,
+    triggerSyncNow,
+    onlineMode,
+    authStatus,
+    outboxCount,
+    lastSyncError,
+    logout,
+  } = useAppData();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const isActivePath = (href: string) => {
+    if (href === '/') return pathname === '/';
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const pendingSyncCount = onlineMode
+    ? outboxCount
+    : snapshot?.offline_sync_queue.filter((q) => q.status === 'PENDING' || q.status === 'ERROR').length || 0;
+  const pendingApprovalCount =
+    snapshot?.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING').length || 0;
+
+  const renderMenuItem = (item: NavItem, onNavigate?: () => void) => {
+    const Icon = item.icon;
+    const active = isActivePath(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={onNavigate}
+        className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+          active
+            ? 'bg-slate-800 font-bold text-amber-400'
+            : 'text-slate-200 hover:bg-slate-900 hover:text-white'
+        }`}
+      >
+        <Icon className="h-4.5 w-4.5 shrink-0" />
+        <span className="flex-1">{item.label}</span>
+        {item.href === '/mutasi-barang' && pendingApprovalCount > 0 && (
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
+            {pendingApprovalCount}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const renderNavContent = (onNavigate?: () => void) => (
+    <div className="flex h-full flex-col overflow-y-auto">
+      {/* Brand */}
+      <div className="mb-3 flex items-center gap-3 border-b border-slate-800 pb-3.5">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-sm font-black text-slate-950">
+          GK
+        </div>
+        <div className="min-w-0">
+          <div className="truncate text-base font-extrabold text-white">GudanKu</div>
+          <div className="truncate text-[11px] text-slate-400">Pergudangan & Konstruksi</div>
+        </div>
+      </div>
+
+      {/* Tombol Aksi Utama Paling Atas (shade lebih cerah dari latar sidebar) */}
+      <Link
+        href="/mutasi-barang?tab=transfer&mode=outbound"
+        onClick={onNavigate}
+        className="mb-3 flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2.5 text-center text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400"
+      >
+        <Plus className="h-4 w-4 shrink-0" />
+        <span>Kirim Barang ke Proyek</span>
+      </Link>
+
+      {/* Kelompok Menu Utama */}
+      <nav aria-label="Kelompok Menu Utama" className="flex flex-col gap-1">
+        {MAIN_MENU.map((item) => renderMenuItem(item, onNavigate))}
+      </nav>
+
+      <hr className="my-2 border-slate-700/70" />
+
+      {/* Kelompok Menu Inventaris Lokasi */}
+      <nav aria-label="Kelompok Menu Inventaris Lokasi" className="flex flex-col gap-1">
+        {LOCATION_MENU.map((item) => renderMenuItem(item, onNavigate))}
+      </nav>
+
+      <hr className="my-2 border-slate-700/70" />
+
+      {/* Kelompok Menu Master */}
+      <nav aria-label="Kelompok Menu Master" className="flex flex-col gap-1">
+        {MASTER_MENU.map((item) => renderMenuItem(item, onNavigate))}
+      </nav>
+
+      {/* Bottom Menu — Tersemat di Bagian Paling Bawah Sidebar */}
+      <div className="mt-auto border-t border-slate-800 pt-2.5">
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+            isActivePath('/settings')
+              ? 'bg-slate-800 font-bold text-amber-400'
+              : 'text-slate-200 hover:bg-slate-900 hover:text-white'
+          }`}
+        >
+          <Settings className="h-4.5 w-4.5 shrink-0" />
+          <span>Settings</span>
+        </Link>
+      </div>
+    </div>
+  );
+
+
+  // Mode Online: wajib login sebelum aplikasi tampil.
+  if (onlineMode && authStatus === 'checking') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 text-sm font-medium text-slate-500">
+        Memeriksa sesi login...
+      </div>
+    );
+  }
+  if (onlineMode && authStatus === 'signed_out') return <OnlineLoginScreen />;
+  if (onlineMode && authStatus === 'needs_init') return <DeviceInitScreen />;
+
+  return (
+    <div className="min-h-screen bg-slate-100 md:flex">
+      {/* Desktop / Tablet Fixed Sidebar */}
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:bg-slate-950 md:p-4">
+        {renderNavContent()}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex bg-slate-950/60 md:hidden"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <aside
+            className="flex h-full w-72 max-w-[84vw] flex-col bg-slate-950 p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Menu Navigasi Mobile"
+          >
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                aria-label="Tutup menu"
+                onClick={() => setDrawerOpen(false)}
+                className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-slate-800"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+            {renderNavContent(() => setDrawerOpen(false))}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-64 md:pb-8">
+        {/* Top Header */}
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Buka menu navigasi"
+                onClick={() => setDrawerOpen(true)}
+                className="grid h-12 w-12 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 md:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="md:hidden">
+                <div className="text-sm font-extrabold text-slate-900">GudanKu</div>
+                <div className="text-xs text-slate-500">
+                  {activeUser ? `${activeUser.full_name} (${activeUser.role})` : 'Memuat...'}
+                </div>
+              </div>
+              <div className="hidden md:block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Role Aktif:
+                </span>
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                  {activeUser?.role || '...'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => (onlineMode ? void triggerSyncNow() : void toggleOfflineMode())}
+                title={
+                  onlineMode
+                    ? lastSyncError
+                      ? `Sinkron terakhir gagal: ${lastSyncError}. Klik untuk coba lagi.`
+                      : 'Klik untuk sinkron sekarang'
+                    : 'Klik untuk toggle Simulasi Offline / Online'
+                }
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                  online
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-red-300 bg-red-50 text-red-800'
+                }`}
+              >
+                {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+                <span>{online ? 'Online' : 'Offline'}</span>
+                {pendingSyncCount > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-black text-slate-950">
+                    {pendingSyncCount} {onlineMode ? 'Belum terkirim' : 'Antrean'}
+                  </span>
+                )}
+              </button>
+
+              {pendingSyncCount > 0 && online && !onlineMode && (
+                <button
+                  type="button"
+                  onClick={() => void triggerSyncNow()}
+                  aria-label="Sinkronkan antrean sekarang"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sync</span>
+                </button>
+              )}
+
+              {onlineMode && (
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  aria-label="Keluar"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Keluar</span>
+                </button>
+              )}
+
+              {snapshot && !onlineMode && (
+                <>
+                  <label className="sr-only" htmlFor="active-user-switcher">
+                    Pilih akun uji RBAC
+                  </label>
+                  <select
+                    id="active-user-switcher"
+                    value={activeUser?.user_id || ''}
+                    onChange={(e) => void changeActiveUser(e.target.value)}
+                    className="min-h-[40px] max-w-[120px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 sm:max-w-[230px]"
+                  >
+                    {snapshot.users
+                      .filter((u) => u.is_active)
+                      .map((u) => (
+                        <option key={u.user_id} value={u.user_id}>
+                          {u.full_name} ({u.role})
+                        </option>
+                      ))}
+                  </select>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Page Container */}
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 md:px-6 md:py-6">
+          {loading || !snapshot ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
+              Menyiapkan database offline Dexie & data proyek...
+            </div>
+          ) : (
+            <>
+              {children}
+              <SecurityQuestionGate />
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Quick Navigation (48px+ touch targets) */}
+      <nav
+        aria-label="Navigasi Cepat Bawah"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-1 py-1 shadow-lg md:hidden"
+      >
+        {[
+          { href: '/', label: 'Home', icon: LayoutDashboard },
+          { href: '/mutasi-barang', label: 'Mutasi', icon: ArrowLeftRight },
+          { href: '/proyek', label: 'Proyek', icon: FolderKanban },
+          { href: '/barang-di-proyek', label: 'Di Proyek', icon: Building2 },
+          { href: '/barang-di-gudang', label: 'Gudang', icon: Warehouse },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = isActivePath(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${
+                active ? 'bg-amber-100 text-amber-800' : 'text-slate-600'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

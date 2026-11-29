@@ -1,0 +1,153 @@
+'use client';
+
+import React from 'react';
+import { ArrowDownLeft, ArrowUpRight, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import {
+  formatShortDate,
+  getBatchDirection,
+  getBatchItemLines,
+  getBatchRoute,
+} from '@/lib/inventoryEngine';
+import type { SuratJalanBatch } from '@/types/database';
+
+/**
+ * Modal Detail Riwayat / Surat Jalan (Notulen 4 B.2):
+ * - tanpa footnote/catatan
+ * - header nominal besar sejajar highlight "Tujuan Proyek"
+ * - rincian barang berbentuk list terstruktur tepat di bawah header
+ * Dipakai di /mutasi-barang (Riwayat) dan Dashboard (Card "Barang Terakhir Keluar"). Notulen 5: menampilkan Asal → Tujuan.
+ */
+export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | null; onClose: () => void }) {
+  const { snapshot } = useAppData();
+  if (!batch || !snapshot) return null;
+
+  const dir = getBatchDirection(batch);
+  const lines = getBatchItemLines(snapshot, batch);
+  const assetUnits = lines.filter((l) => l.kind === 'Aset').reduce((s, l) => s + l.qtyNumber, 0);
+  const matLines = lines.filter((l) => l.kind === 'Material').length;
+  const route = getBatchRoute(snapshot, batch);
+  const destination = route.to;
+  const destLabel = route.from;
+  const nominal =
+    lines.length > 0
+      ? [assetUnits > 0 ? `${assetUnits} Unit` : null, matLines > 0 ? `${matLines} Material` : null]
+          .filter(Boolean)
+          .join(' + ')
+      : `${batch.total_units_moved} Unit`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Detail ${batch.batch_id}`}
+        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                  dir === 'MASUK'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : dir === 'REFUND'
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-blue-100 text-blue-800'
+                }`}
+              >
+                {dir === 'MASUK' ? (
+                  <ArrowDownLeft className="h-3 w-3" />
+                ) : dir === 'REFUND' ? (
+                  <RotateCcw className="h-3 w-3" />
+                ) : (
+                  <ArrowUpRight className="h-3 w-3" />
+                )}
+                {dir === 'MASUK' ? 'Barang Masuk' : dir === 'REFUND' ? 'Refund / Sisa' : 'Barang Keluar'}
+              </span>
+              <span className="truncate font-mono text-xs font-bold text-slate-600">{batch.batch_id}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">{formatShortDate(batch.created_at)}</p>
+          </div>
+          <button type="button" aria-label="Tutup detail" onClick={onClose} className="rounded-lg border p-2">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-3 overflow-y-auto p-5 text-xs">
+          {/* Header nominal besar sejajar highlight Tujuan Proyek */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
+            <span className="text-2xl font-black tracking-tight text-slate-900">{nominal}</span>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+              <MapPin className="h-3.5 w-3.5" /> {destLabel} → {destination}
+            </span>
+          </div>
+
+          {/* Rincian barang (list terstruktur) */}
+          <ul className="flex flex-col divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {lines.length === 0 ? (
+              <li className="p-3 font-semibold text-slate-700">{batch.items_summary || '-'}</li>
+            ) : (
+              lines.map((l) => (
+                <li key={l.key} className="flex flex-col gap-0.5 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-slate-500">
+                        {l.kind === 'Aset' ? <Wrench className="h-3 w-3" /> : <Package className="h-3 w-3" />}
+                        {l.code}
+                      </div>
+                      <div className="text-sm font-extrabold text-slate-900">{l.name}</div>
+                      <div className="text-slate-500">{l.spec}</div>
+                    </div>
+                    <span className="shrink-0 text-right text-sm font-black text-slate-900">{l.qtyLabel}</span>
+                  </div>
+                  {l.unitIds.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {l.unitIds.map((u) => (
+                        <span key={u} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                          {u}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {l.detail && <div className="mt-0.5 text-[11px] text-slate-500">{l.detail}</div>}
+                </li>
+              ))
+            )}
+          </ul>
+
+          <div className="grid grid-cols-2 gap-2 rounded-xl border p-3">
+            <div>
+              <span className="block text-[10px] font-bold uppercase text-slate-400">
+                {dir === 'MASUK' ? 'Toko / Supplier' : 'Dihitung Oleh'}
+              </span>
+              <span className="font-semibold">{batch.handed_by}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-bold uppercase text-slate-400">
+                {dir === 'MASUK' ? 'Diterima Oleh' : 'Pembawa Barang'}
+              </span>
+              <span className="font-semibold">{batch.received_by}</span>
+            </div>
+          </div>
+
+          {(batch.evidence_photo_url || batch.signature_url) && (
+            <div className="flex flex-wrap gap-3">
+              {batch.evidence_photo_url && (
+                <img src={batch.evidence_photo_url} alt="Bukti foto" className="h-28 rounded-xl border object-cover" />
+              )}
+              {batch.signature_url && (
+                <img
+                  src={batch.signature_url}
+                  alt="Tanda tangan digital"
+                  className="h-28 rounded-xl border bg-white object-contain"
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

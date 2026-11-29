@@ -1,0 +1,158 @@
+/**
+ * Login Mode Online (Supabase Auth) — sisi browser.
+ * Sesi disimpan Supabase di localStorage, jadi setelah sekali login aplikasi tetap bisa
+ * dibuka & dipakai saat offline. Data akun (role) di-cache di app_meta untuk offline.
+ */
+import { db } from './dexieDb';
+import { getAuthClient } from './supabaseClient';
+import type { UserRecord, UserRole } from '@/types/database';
+
+export interface OnlineAccount {
+  auth_user_id: string;
+  app_user_id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+}
+
+const ACCOUNT_CACHE_KEY = 'online_account';
+
+function client() {
+  const c = getAuthClient();
+  if (!c) throw new Error('Mode online belum dikonfigurasi.');
+  return c;
+}
+
+export async function getSessionUser(): Promise<{ id: string; email: string } | null> {
+  const { data } = await client().auth.getSession();
+  const u = data.session?.user;
+  return u ? { id: u.id, email: u.email || '' } : null;
+}
+
+export async function getAccessToken(): Promise<string> {
+  const { data } = await client().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Sesi login habis. Silakan login ulang.');
+  return token;
+}
+
+function translateLoginError(message: string): string {
+  if (/invalid login credentials/i.test(message)) return 'Email atau password salah.';
+  if (/banned/i.test(message)) return 'Akun ini dinonaktifkan oleh OWNER.';
+  if (/fetch|network/i.test(message)) return 'Tidak bisa terhubung ke server. Periksa koneksi internet.';
+  return message;
+}
+
+export async function signIn(email: string, password: string) {
+  const { error } = await client().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error) throw new Error(translateLoginError(error.message));
+}
+
+export async function signOut() {
+  await client().auth.signOut().catch(() => undefined);
+  await db.app_meta.delete(ACCOUNT_CACHE_KEY);
+}
+
+/** Ambil akun aplikasi (role dsb.). Online: dari server lalu di-cache. Offline: dari cache. */
+export async function loadMyAccount(authUserId: string): Promise<OnlineAccount | null> {
+  const online = typeof navigator === 'undefined' || navigator.onLine;
+  if (online) {
+    const { data, error } = await client().from('app_accounts').select('*').eq('auth_user_id', authUserId).maybeSingle();
+    if (!error) {
+      if (!data) {
+        await db.app_meta.delete(ACCOUNT_CACHE_KEY);
+        return null;
+      }
+      await db.app_meta.put({ key: ACCOUNT_CACHE_KEY, value: JSON.stringify(data) });
+      return data as OnlineAccount;
+    }
+  }
+  const cached = (await db.app_meta.get(ACCOUNT_CACHE_KEY))?.value;
+  if (typeof cached === 'string') {
+    try {
+      const acc = JSON.parse(cached) as OnlineAccount;
+      if (acc.auth_user_id === authUserId) return acc;
+    } catch {
+      /* abaikan */
+    }
+  }
+  return null;
+}
+
+/** Pastikan record users lokal untuk akun ini ada & role/email/status sama dengan server. */
+export async function ensureOwnUserRecord(acc: OnlineAccount, extra: Partial<UserRecord> = {}) {
+  const existing = await db.users.get(acc.app_user_id);
+  if (!existing) {
+    await db.users.put({
+      user_id: acc.app_user_id,
+      full_name: acc.full_name || acc.email,
+      email: acc.email,
+      role: acc.role,
+      phone: '',
+      is_active: acc.is_active,
+      created_at: new Date().toISOString(),
+      has_set_security_questions: false,
+      ...extra,
+    });
+  } else if (
+    existing.role !== acc.role ||
+    existing.email !== acc.email ||
+    existing.is_active !== acc.is_active ||
+    Object.keys(extra).length > 0
+  ) {
+    await db.users.update(acc.app_user_id, { role: acc.role, email: acc.email, is_active: acc.is_active, ...extra });
+  }
+  await db.app_meta.put({ key: 'active_user_id', value: acc.app_user_id });
+}
+
+export async function changeMyPassword(newPassword: string) {
+  if (newPassword.length < 6) throw new Error('Password minimal 6 karakter.');
+  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('Ganti password butuh koneksi internet.');
+  const { error } = await client().auth.updateUser({ password: newPassword });
+  if (error) {
+    if (/different from the old/i.test(error.message)) throw new Error('Password baru harus berbeda dari yang lama.');
+    throw new Error(error.message);
+  }
+}
+
+async function api<T>(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (init.auth !== false) headers.Authorization = `Bearer ${await getAccessToken()}`;
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) } });
+  } catch {
+    throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet.');
+  }
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error || `Server error ${res.status}`);
+  return body;
+}
+
+export function getServerStatus() {
+  return api<{ online: boolean; setupCodeConfigured: boolean; hasAccounts: boolean; error?: string }>('/api/auth/status', {
+    auth: false,
+  });
+}
+
+export function bootstrapOwner(payload: { setup_code: string; email: string; password: string; full_name: string }) {
+  return api<{ ok: boolean; app_user_id: string }>('/api/auth/bootstrap', {
+    method: 'POST',
+    auth: false,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listLoginAccounts() {
+  return api<{ accounts: OnlineAccount[] }>('/api/auth/users');
+}
+
+export function manageLoginAccount(payload: Record<string, unknown> & { action: string; app_user_id: string }) {
+  return api<{ ok: boolean }>('/api/auth/users', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export async function verifyOwnerPasswordOnline(password: string): Promise<boolean> {
+  const res = await api<{ ok: boolean }>('/api/auth/verify-owner', { method: 'POST', body: JSON.stringify({ password }) });
+  return res.ok;
+}

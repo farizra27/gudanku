@@ -1,0 +1,34 @@
+# GudanKu Konstruksi v2 (Next.js 15 Mobile-First PWA)
+
+Aplikasi manajemen pergudangan, aset tetap, material sisa proyek, serta progres kerja konstruksi berbasis **Next.js 15 (App Router) + TypeScript + Tailwind CSS + Lucide Icons + Dexie (Offline IndexedDB) + Supabase**.
+
+## Menjalankan Aplikasi
+1. Pastikan dependensi terpasang:
+   ```bash
+   npm install --legacy-peer-deps
+   ```
+2. Jalankan development atau production build:
+   ```bash
+   npm run build
+   npm run start
+   ```
+   Atau klik dua kali `start.bat` di Windows. `start.bat` kini **selalu membangun ulang** (`.next` dihapus lalu `npm run build`) agar perubahan UI terbaru langsung tampil.
+4. Jika browser masih menampilkan tampilan lama, lakukan *hard refresh* (Ctrl+Shift+R). Service worker memakai cache `v5` dan tidak menyimpan file build sehingga cache lama dibersihkan otomatis.
+3. Buka `http://localhost:3000/`.
+
+## Mode Online (Login & Sinkron Multi-HP)
+Untuk dipakai bersama di beberapa HP dengan login masing-masing (Vercel + Supabase), ikuti **`PANDUAN-ONLINE.md`** dan jalankan `supabase/migration_online1.sql`. Mode online aktif otomatis bila Environment Variables Supabase diisi saat build; tanpa itu (mis. `start.bat` di PC) aplikasi tetap berjalan dalam mode lokal.
+
+## Setup Supabase (Opsional, mode lokal lama)
+Aplikasi berjalan **Offline-First di Dexie IndexedDB** secara langsung dengan seed data awal. Untuk menyinkronkan ke Supabase Cloud:
+1. Jalankan `supabase/schema.sql`, `supabase/migration_update2.sql`, `supabase/seed.sql`, lalu `supabase/migration_notulen3_4.sql` di SQL Editor Supabase. Database yang sudah berjalan cukup menjalankan `migration_notulen3_4.sql` (non-destruktif, aman diulang).
+2. Isi `.env.local` (lihat `.env.example`) atau masukkan kredensial melalui menu **Settings → Pengaturan akun → Koneksi Supabase Cloud**.
+
+## Fitur Utama & Struktur Halaman
+1. **Dashboard (`/`)**: Grid 2×2 KPI Cards, `Barang yang segera dibutuhkan` (proyek aktif + fase + deduplikasi), dan kartu scroll horizontal `Barang rusak`.
+2. **Mutasi Barang (`/mutasi-barang`, dulu Konfirmasi Barang)**: Pemindai QR (`html5-qrcode`), Keranjang Surat Jalan (kompresi foto `< 300 KB` via `browser-image-compression`, tanda tangan layar `react-signature-canvas`, prioritas `SISA_PROYEK` sebelum `STOK_BARU`), Pengiriman Urgent, Saran Retur, dan Persetujuan Owner.
+3. **Proyek (`/proyek` & `/proyek/[id]`)**: Kartu proyek dengan checklist task langsung di dalam card, konfirmasi lanjut fase otomatis, jadwal mulai proyek otomatis (`TERJADWAL` → `BERJALAN`), highlight alamat Google Maps, urutan prioritas dinamis (alat vs task), dan galeri inventaris dengan peringatan `+1` skip rule (`Saran Kembalikan ke Gudang`).
+4. **Aset (`/aset`)** & **Material (`/material`)**: CRUD penuh, konversi bertingkat (`Box → Pack → Biji`), opname, dan stiker QR.
+5. **Progres Kerja (`/progres-kerja`)**: CRUD Master Progres Kerja & Master Task (khusus `OWNER`), kalkulasi durasi otomatis, serta deduplikasi kebutuhan alat/material (*Dibaca Satu*).
+6. **Riwayat Harga (`/riwayat-harga`)**: statistik harga beli, grafik Harian/Bulanan/Tahunan, dan Quick Estimator.
+7. **Settings (`/settings`)**: Tab `Pengaturan akun` (semua role), Tab `Daftar Pengguna` (khusus `OWNER`), Tab `Master Kategori` (`OWNER` & `ADMIN_GUDANG`).

@@ -1,0 +1,867 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  Edit3,
+  Clock,
+  Layers,
+  ListChecks,
+  CheckSquare,
+  Square,
+  ShieldAlert,
+  Maximize2,
+  X,
+} from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import {
+  computeProgressDeduplicatedRequirements,
+  deleteTaskMaster,
+  deleteWorkProgressMaster,
+  saveTaskMaster,
+  saveWorkProgressMaster,
+} from '@/lib/inventoryEngine';
+import type { ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
+
+interface ReqDraft {
+  item_type: ItemType;
+  asset_id: string | null;
+  material_id: string | null;
+  item_name: string;
+  item_size: string;
+  qty_required: number;
+  unit: string;
+}
+
+export default function ProgresKerjaPage() {
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [activeTab, setActiveTab] = useState<'progress' | 'tasks'>('progress');
+
+  const [taskModal, setTaskModal] = useState<{
+    task_master_id?: string;
+    task_name: string;
+    task_detail: string;
+    estimated_duration_days: number;
+    scale_by_land_area: boolean;
+    requirements: ReqDraft[];
+  } | null>(null);
+
+  const [progressModal, setProgressModal] = useState<{
+    progress_master_id?: string;
+    sequence_order: number;
+    progress_name: string;
+    description: string;
+    task_master_ids: string[];
+    direct_requirements: ReqDraft[];
+  } | null>(null);
+
+  const [phaseFocus, setPhaseFocus] = useState(false);
+  const [reqKind, setReqKind] = useState<ItemType>('ASET');
+  const [reqTargetId, setReqTargetId] = useState('');
+  const [reqQty, setReqQty] = useState(1);
+  const [reqUnit, setReqUnit] = useState('Unit');
+
+  if (!snapshot || !activeUser) return null;
+
+  const isOwner = activeUser.role === 'OWNER';
+
+  const buildReqFromPicker = (): ReqDraft | null => {
+    if (reqKind === 'ASET') {
+      const a = snapshot.assets.find((x) => x.asset_id === reqTargetId) || snapshot.assets[0];
+      if (!a) return null;
+      return {
+        item_type: 'ASET',
+        asset_id: a.asset_id,
+        material_id: null,
+        item_name: a.asset_name,
+        item_size: a.size,
+        qty_required: Math.max(1, reqQty),
+        unit: reqUnit || 'Unit',
+      };
+    }
+    const m = snapshot.materials.find((x) => x.material_id === reqTargetId) || snapshot.materials[0];
+    if (!m) return null;
+    return {
+      item_type: 'MATERIAL',
+      asset_id: null,
+      material_id: m.material_id,
+      item_name: m.material_name,
+      item_size: m.size,
+      qty_required: Math.max(1, reqQty),
+      unit: reqUnit || m.purchase_unit,
+    };
+  };
+
+  const openTaskEditor = (existing?: TaskMaster) => {
+    if (existing) {
+      const reqs = snapshot.task_master_requirements
+        .filter((r) => r.task_master_id === existing.task_master_id)
+        .map((r) => ({
+          item_type: r.item_type,
+          asset_id: r.asset_id,
+          material_id: r.material_id,
+          item_name: r.item_name,
+          item_size: r.item_size,
+          qty_required: r.qty_required,
+          unit: r.unit,
+        }));
+      setTaskModal({
+        task_master_id: existing.task_master_id,
+        task_name: existing.task_name,
+        task_detail: existing.task_detail || '',
+        estimated_duration_days: existing.estimated_duration_days,
+        scale_by_land_area: Boolean(existing.scale_by_land_area),
+        requirements: reqs,
+      });
+    } else {
+      setTaskModal({
+        task_name: '',
+        task_detail: '',
+        estimated_duration_days: 2,
+        scale_by_land_area: false,
+        requirements: [],
+      });
+    }
+    setReqKind('ASET');
+    setReqTargetId(snapshot.assets[0]?.asset_id || '');
+    setReqQty(1);
+    setReqUnit('Unit');
+  };
+
+  const openProgressEditor = (existing?: WorkProgressMaster) => {
+    if (existing) {
+      const linkedTaskIds = snapshot.progress_task_mappings
+        .filter((m) => m.progress_master_id === existing.progress_master_id)
+        .sort((a, b) => a.task_order - b.task_order)
+        .map((m) => m.task_master_id);
+      const directReqs = snapshot.progress_master_requirements
+        .filter((r) => r.progress_master_id === existing.progress_master_id)
+        .map((r) => ({
+          item_type: r.item_type,
+          asset_id: r.asset_id,
+          material_id: r.material_id,
+          item_name: r.item_name,
+          item_size: r.item_size,
+          qty_required: r.qty_required,
+          unit: r.unit,
+        }));
+      setProgressModal({
+        progress_master_id: existing.progress_master_id,
+        sequence_order: existing.sequence_order,
+        progress_name: existing.progress_name,
+        description: existing.description || '',
+        task_master_ids: linkedTaskIds,
+        direct_requirements: directReqs,
+      });
+    } else {
+      const nextOrder =
+        snapshot.work_progress_masters.length > 0
+          ? Math.max(...snapshot.work_progress_masters.map((w) => w.sequence_order)) + 1
+          : 1;
+      setProgressModal({
+        sequence_order: nextOrder,
+        progress_name: '',
+        description: '',
+        task_master_ids: [],
+        direct_requirements: [],
+      });
+    }
+    setReqKind('ASET');
+    setReqTargetId(snapshot.assets[0]?.asset_id || '');
+    setReqQty(1);
+    setReqUnit('Unit');
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+            Master Progres Kerja & Master Task
+          </h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Mendukung skala luas tanah (acuan 100 m²), pemilihan task satuan/batch, akumulasi durasi, & deduplikasi alat.
+          </p>
+        </div>
+
+        {isOwner && (
+          <div className="flex gap-2">
+            {activeTab === 'progress' ? (
+              <button
+                type="button"
+                onClick={() => openProgressEditor()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+              >
+                <Plus className="h-4 w-4" /> Tambah Progres Kerja
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openTaskEditor()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+              >
+                <Plus className="h-4 w-4" /> Tambah Master Task
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!isOwner && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            Mode Lihat Saja: CRUD <strong>Master Progres Kerja</strong> dan <strong>Master Task</strong> khusus akun <strong>OWNER</strong>.
+          </span>
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('progress')}
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            activeTab === 'progress' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          <Layers className="h-4 w-4" /> Master Progres Kerja ({snapshot.work_progress_masters.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('tasks')}
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            activeTab === 'tasks' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          <ListChecks className="h-4 w-4" /> Master Task ({snapshot.task_masters.length})
+        </button>
+      </div>
+
+      {activeTab === 'progress' && (
+        <div className="flex flex-col gap-4">
+          {snapshot.work_progress_masters.map((pm) => {
+            const linkedMappings = snapshot.progress_task_mappings
+              .filter((m) => m.progress_master_id === pm.progress_master_id)
+              .sort((a, b) => a.task_order - b.task_order);
+            const linkedTasks = linkedMappings
+              .map((m) => snapshot.task_masters.find((t) => t.task_master_id === m.task_master_id))
+              .filter((t): t is TaskMaster => Boolean(t));
+            const dedupReqs = computeProgressDeduplicatedRequirements(snapshot, pm.progress_master_id);
+
+            return (
+              <article
+                key={pm.progress_master_id}
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                        Fase #{pm.sequence_order}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                        <Clock className="h-3.5 w-3.5" /> Durasi Otomatis: {pm.duration_days} Hari
+                      </span>
+                    </div>
+                    <h2 className="mt-1.5 text-lg font-extrabold text-slate-900">{pm.progress_name}</h2>
+                    {pm.description && <p className="text-xs text-slate-500">{pm.description}</p>}
+                  </div>
+
+                  {isOwner && (
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openProgressEditor(pm)}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteWorkProgressMaster(snapshot, pm.progress_master_id);
+                          notify('Master Progres Kerja dihapus.', 'info');
+                          await reload();
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-red-100 px-3 text-xs font-bold text-red-800"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-extrabold uppercase text-slate-500">
+                      Daftar Task ({linkedTasks.length})
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {linkedTasks.map((t) => (
+                        <div
+                          key={t.task_master_id}
+                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="font-bold text-slate-800">
+                            {t.task_name}
+                            {t.scale_by_land_area && (
+                              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700">
+                                Skala Luas
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-semibold text-amber-700">{t.estimated_duration_days} Hari</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-extrabold uppercase text-slate-500">
+                      Kebutuhan Alat & Material (Terdeduplikasi: {dedupReqs.length})
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {dedupReqs.map((r) => (
+                        <div
+                          key={r.key}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <div>
+                            <strong className="text-slate-900">{r.item_name}</strong>{' '}
+                            <span className="text-slate-500">({r.item_size})</span>
+                            {r.sources.length > 1 && (
+                              <div className="text-[10px] font-semibold text-blue-700">
+                                Dibaca Satu dari: {r.sources.join(' + ')}
+                              </div>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-extrabold text-slate-800">
+                            {r.qty_required} {r.unit}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {activeTab === 'tasks' && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {snapshot.task_masters.map((t) => {
+            const reqs = snapshot.task_master_requirements.filter(
+              (r) => r.task_master_id === t.task_master_id
+            );
+            return (
+              <article
+                key={t.task_master_id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                          <Clock className="h-3.5 w-3.5" /> {t.estimated_duration_days} Hari
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            t.scale_by_land_area
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          <Maximize2 className="h-3 w-3" /> Skala Luas Tanah: {t.scale_by_land_area ? 'Ya' : 'Tidak'}
+                        </span>
+                      </div>
+                      <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{t.task_name}</h2>
+                    </div>
+                    {isOwner && (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openTaskEditor(t)}
+                          className="rounded-lg border p-2 text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteTaskMaster(snapshot, t.task_master_id);
+                            notify('Master Task dihapus.', 'info');
+                            await reload();
+                          }}
+                          className="rounded-lg bg-red-50 p-2 text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {t.task_detail && <p className="mt-1 text-xs text-slate-600">{t.task_detail}</p>}
+                  <div className="mt-3 flex flex-col gap-1">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Kebutuhan Alat / Material:</span>
+                    {reqs.length === 0 ? (
+                      <span className="text-xs text-slate-400">- Tidak ada -</span>
+                    ) : (
+                      reqs.map((r) => (
+                        <div key={r.task_req_id} className="text-xs font-semibold text-slate-800">
+                          • {r.item_name} ({r.item_size}) — {r.qty_required} {r.unit}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* MODAL: CRUD MASTER TASK (dengan Skala Luas Tanah Ya / Tidak) */}
+      {taskModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setTaskModal(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <h2 className="text-base font-extrabold text-slate-900">
+                {taskModal.task_master_id ? 'Edit Master Task' : 'Tambah Master Task'}
+              </h2>
+              <button type="button" onClick={() => setTaskModal(null)} className="rounded-lg border p-2">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await saveTaskMaster(snapshot, taskModal);
+                setTaskModal(null);
+                notify('Master Task & durasi Progres Kerja diperbarui.', 'success');
+                await reload();
+              }}
+              className="flex flex-col gap-3 overflow-y-auto p-5 text-xs"
+            >
+              <div className="grid grid-cols-3 gap-3">
+                <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                  Nama Task *
+                  <input
+                    type="text"
+                    required
+                    value={taskModal.task_name}
+                    onChange={(e) => setTaskModal({ ...taskModal, task_name: e.target.value })}
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Durasi Standar (Hari) *
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={taskModal.estimated_duration_days}
+                    onChange={(e) =>
+                      setTaskModal({ ...taskModal, estimated_duration_days: Number(e.target.value) })
+                    }
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+              </div>
+
+              {/* Skala Luas Tanah Option */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-extrabold text-blue-950">Skala Luas Tanah</span>
+                    <p className="text-[11px] text-blue-800">
+                      Jika Ya, durasi dihitung proporsional acuan 100 m²: Math.ceil(durasi × (luas_tanah / 100))
+                    </p>
+                  </div>
+                  <select
+                    aria-label="Skala Luas Tanah"
+                    value={taskModal.scale_by_land_area ? 'YA' : 'TIDAK'}
+                    onChange={(e) =>
+                      setTaskModal({ ...taskModal, scale_by_land_area: e.target.value === 'YA' })
+                    }
+                    className="min-h-[38px] rounded-lg border border-blue-300 bg-white px-3 font-bold text-slate-900"
+                  >
+                    <option value="TIDAK">Tidak</option>
+                    <option value="YA">Ya</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Detail Standar Pengerjaan
+                <textarea
+                  rows={2}
+                  value={taskModal.task_detail}
+                  onChange={(e) => setTaskModal({ ...taskModal, task_detail: e.target.value })}
+                  className="rounded-xl border border-slate-300 p-2.5 text-sm"
+                />
+              </label>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={reqKind}
+                    onChange={(e) => {
+                      const k = e.target.value as ItemType;
+                      setReqKind(k);
+                      setReqTargetId(
+                        k === 'ASET'
+                          ? snapshot.assets[0]?.asset_id || ''
+                          : snapshot.materials[0]?.material_id || ''
+                      );
+                      setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
+                    }}
+                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2"
+                  >
+                    <option value="ASET">ASET</option>
+                    <option value="MATERIAL">MATERIAL</option>
+                  </select>
+                  <select
+                    value={reqTargetId}
+                    onChange={(e) => setReqTargetId(e.target.value)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-2"
+                  >
+                    {reqKind === 'ASET'
+                      ? snapshot.assets.map((a) => (
+                          <option key={a.asset_id} value={a.asset_id}>
+                            {a.asset_name} ({a.size})
+                          </option>
+                        ))
+                      : snapshot.materials.map((m) => (
+                          <option key={m.material_id} value={m.material_id}>
+                            {m.material_name} ({m.size})
+                          </option>
+                        ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    value={reqQty}
+                    onChange={(e) => setReqQty(Number(e.target.value))}
+                    className="min-h-[38px] w-16 rounded-lg border border-slate-300 bg-white px-2 text-center"
+                  />
+                  <input
+                    type="text"
+                    value={reqUnit}
+                    onChange={(e) => setReqUnit(e.target.value)}
+                    className="min-h-[38px] w-20 rounded-lg border border-slate-300 bg-white px-2"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const item = buildReqFromPicker();
+                      if (item) setTaskModal({ ...taskModal, requirements: [...taskModal.requirements, item] });
+                    }}
+                    className="min-h-[38px] rounded-lg bg-slate-900 px-3 font-bold text-white"
+                  >
+                    + Tambah
+                  </button>
+                </div>
+
+                <div className="mt-2.5 flex flex-col gap-1">
+                  {taskModal.requirements.map((r, idx) => (
+                    <div key={idx} className="flex items-center justify-between rounded border bg-white px-2.5 py-1.5">
+                      <span>
+                        <strong>{r.item_name}</strong> ({r.item_size}) — {r.qty_required} {r.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTaskModal({
+                            ...taskModal,
+                            requirements: taskModal.requirements.filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <button type="submit" className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+                Simpan Master Task
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CRUD MASTER PROGRES KERJA */}
+      {progressModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setProgressModal(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <h2 className="text-base font-extrabold text-slate-900">
+                {progressModal.progress_master_id ? 'Edit Master Progres Kerja' : 'Tambah Master Progres Kerja'}
+              </h2>
+              <button type="button" onClick={() => setProgressModal(null)} className="rounded-lg border p-2">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await saveWorkProgressMaster(snapshot, progressModal);
+                setProgressModal(null);
+                notify('Master Progres Kerja tersimpan.', 'success');
+                await reload();
+              }}
+              className="flex flex-col gap-3 overflow-y-auto p-5 text-xs"
+            >
+              <div className="grid grid-cols-4 gap-3">
+                <div className="relative flex flex-col gap-1 font-bold text-slate-700">
+                  <label htmlFor="phase-order-input">Urutan Fase *</label>
+                  <input
+                    id="phase-order-input"
+                    type="number"
+                    min={1}
+                    required
+                    autoComplete="off"
+                    value={progressModal.sequence_order}
+                    onFocus={() => setPhaseFocus(true)}
+                    onBlur={() => setTimeout(() => setPhaseFocus(false), 150)}
+                    onChange={(e) =>
+                      setProgressModal({ ...progressModal, sequence_order: Number(e.target.value) })
+                    }
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                  {/* Notulen 5: autocomplete fase yang sudah ada */}
+                  {phaseFocus && snapshot.work_progress_masters.length > 0 && (
+                    <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                      <div className="px-2 py-1 text-[10px] font-bold uppercase text-slate-400">Fase yang sudah ada</div>
+                      {[...snapshot.work_progress_masters]
+                        .sort((a, b) => a.sequence_order - b.sequence_order)
+                        .map((pm) => (
+                          <button
+                            key={pm.progress_master_id}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setProgressModal({ ...progressModal, sequence_order: pm.sequence_order });
+                              setPhaseFocus(false);
+                            }}
+                            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-amber-50 ${
+                              pm.sequence_order === progressModal.sequence_order ? 'bg-amber-50' : ''
+                            }`}
+                          >
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-[11px] font-extrabold text-white">
+                              {pm.sequence_order}
+                            </span>
+                            <span className="truncate font-semibold text-slate-800">{pm.progress_name}</span>
+                          </button>
+                        ))}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setProgressModal({
+                            ...progressModal,
+                            sequence_order: Math.max(...snapshot.work_progress_masters.map((w) => w.sequence_order)) + 1,
+                          });
+                          setPhaseFocus(false);
+                        }}
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t px-2 py-1.5 text-left text-xs font-bold text-amber-700 hover:bg-amber-50"
+                      >
+                        + Fase baru (urutan {Math.max(...snapshot.work_progress_masters.map((w) => w.sequence_order)) + 1})
+                      </button>
+                    </div>
+                  )}
+                  {(() => {
+                    const clash = snapshot.work_progress_masters.find(
+                      (w) =>
+                        w.sequence_order === progressModal.sequence_order &&
+                        w.progress_master_id !== progressModal.progress_master_id
+                    );
+                    return clash ? (
+                      <span className="text-[10px] font-semibold text-amber-700">Dipakai: {clash.progress_name}</span>
+                    ) : null;
+                  })()}
+                </div>
+                <label className="col-span-3 flex flex-col gap-1 font-bold text-slate-700">
+                  Nama Progres Kerja *
+                  <input
+                    type="text"
+                    required
+                    value={progressModal.progress_name}
+                    onChange={(e) => setProgressModal({ ...progressModal, progress_name: e.target.value })}
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+              </div>
+              <input
+                type="text"
+                value={progressModal.description}
+                onChange={(e) => setProgressModal({ ...progressModal, description: e.target.value })}
+                placeholder="Deskripsi fase..."
+                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-extrabold text-slate-800">Pilih Task (Satuan / Batch)</span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-extrabold text-amber-900">
+                    Akumulasi:{' '}
+                    {progressModal.task_master_ids.reduce((sum, id) => {
+                      const t = snapshot.task_masters.find((x) => x.task_master_id === id);
+                      return sum + (t ? t.estimated_duration_days : 0);
+                    }, 0)}{' '}
+                    Hari
+                  </span>
+                </div>
+                <div className="grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                  {snapshot.task_masters.map((t) => {
+                    const selected = progressModal.task_master_ids.includes(t.task_master_id);
+                    return (
+                      <button
+                        key={t.task_master_id}
+                        type="button"
+                        onClick={() => {
+                          setProgressModal({
+                            ...progressModal,
+                            task_master_ids: selected
+                              ? progressModal.task_master_ids.filter((id) => id !== t.task_master_id)
+                              : [...progressModal.task_master_ids, t.task_master_id],
+                          });
+                        }}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${
+                          selected ? 'border-amber-500 bg-amber-50 font-bold' : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        {selected ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 text-amber-600" />
+                        ) : (
+                          <Square className="h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                        <span className="flex-1 truncate">{t.task_name}</span>
+                        <span className="text-[11px] text-slate-500">{t.estimated_duration_days} hr</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 font-extrabold text-slate-800">
+                  Alat / Material Tambahan Langsung (Otomatis Terdeduplikasi)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={reqKind}
+                    onChange={(e) => {
+                      const k = e.target.value as ItemType;
+                      setReqKind(k);
+                      setReqTargetId(
+                        k === 'ASET'
+                          ? snapshot.assets[0]?.asset_id || ''
+                          : snapshot.materials[0]?.material_id || ''
+                      );
+                      setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
+                    }}
+                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2"
+                  >
+                    <option value="ASET">ASET</option>
+                    <option value="MATERIAL">MATERIAL</option>
+                  </select>
+                  <select
+                    value={reqTargetId}
+                    onChange={(e) => setReqTargetId(e.target.value)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-2"
+                  >
+                    {reqKind === 'ASET'
+                      ? snapshot.assets.map((a) => (
+                          <option key={a.asset_id} value={a.asset_id}>
+                            {a.asset_name} ({a.size})
+                          </option>
+                        ))
+                      : snapshot.materials.map((m) => (
+                          <option key={m.material_id} value={m.material_id}>
+                            {m.material_name} ({m.size})
+                          </option>
+                        ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    value={reqQty}
+                    onChange={(e) => setReqQty(Number(e.target.value))}
+                    className="min-h-[38px] w-16 rounded-lg border border-slate-300 bg-white px-2 text-center"
+                  />
+                  <input
+                    type="text"
+                    value={reqUnit}
+                    onChange={(e) => setReqUnit(e.target.value)}
+                    className="min-h-[38px] w-20 rounded-lg border border-slate-300 bg-white px-2"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const item = buildReqFromPicker();
+                      if (item) {
+                        setProgressModal({
+                          ...progressModal,
+                          direct_requirements: [...progressModal.direct_requirements, item],
+                        });
+                      }
+                    }}
+                    className="min-h-[38px] rounded-lg bg-slate-900 px-3 font-bold text-white"
+                  >
+                    + Tambah
+                  </button>
+                </div>
+
+                {progressModal.direct_requirements.length > 0 && (
+                  <div className="mt-2 flex flex-col gap-1">
+                    {progressModal.direct_requirements.map((r, idx) => (
+                      <div key={idx} className="flex items-center justify-between rounded border bg-white px-2.5 py-1.5">
+                        <span>
+                          <strong>{r.item_name}</strong> ({r.item_size}) — {r.qty_required} {r.unit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProgressModal({
+                              ...progressModal,
+                              direct_requirements: progressModal.direct_requirements.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+                Simpan Master Progres Kerja
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

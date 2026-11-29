@@ -1,0 +1,548 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { Calculator, LineChart, TrendingDown, TrendingUp, Minus, Wallet, ArrowDownToLine, Plus, Trash2, ExternalLink } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import {
+  deletePriceReference,
+  formatDiscountBadge,
+  formatRupiah,
+  formatShortDate,
+  getPriceHistory,
+  getPriceReferences,
+  PRICE_SOURCE_LABEL,
+  type PricePoint,
+} from '@/lib/inventoryEngine';
+import { PriceReferenceModal, type PriceDraft } from '@/components/PriceReferenceModal';
+import { ExternalPriceImport } from '@/components/ExternalPriceImport';
+import type { PriceReference } from '@/types/database';
+
+/** Titik harga + info referensi (Notulen 5: badge diskon & sumber data). */
+type Point = PricePoint & { ref?: PriceReference };
+
+function refToPoint(r: PriceReference): Point {
+  return {
+    id: r.ref_id,
+    date: r.price_date.slice(0, 10),
+    ts: r.created_at,
+    price: Number(r.price),
+    supplier: r.store_name,
+    qty: 1,
+    qtyLabel: PRICE_SOURCE_LABEL[r.source_category],
+    ref: r,
+  };
+}
+
+function DiscountBadge({ r }: { r: PriceReference }) {
+  const tone =
+    r.discount_status === 'MEMBER_DISCOUNT'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : r.discount_status === 'NO_DISCOUNT'
+      ? 'bg-slate-50 text-slate-600 border-slate-200'
+      : 'bg-amber-50 text-amber-800 border-amber-200';
+  return <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone}`}>{formatDiscountBadge(r)}</span>;
+}
+
+type Kind = 'ASET' | 'MATERIAL';
+type Granularity = 'HARIAN' | 'BULANAN' | 'TAHUNAN';
+
+interface Bucket {
+  key: string;
+  label: string;
+  price: number; // rata-rata tertimbang qty dalam periode
+  qty: number;
+  suppliers: string[];
+  firstDate: string;
+  lastDate: string;
+  count: number;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function bucketize(points: PricePoint[], g: Granularity): Bucket[] {
+  const map = new Map<string, Bucket>();
+  for (const p of points) {
+    const key = g === 'HARIAN' ? p.date : g === 'BULANAN' ? p.date.slice(0, 7) : p.date.slice(0, 4);
+    const label =
+      g === 'HARIAN'
+        ? formatShortDate(p.date)
+        : g === 'BULANAN'
+        ? `${MONTHS[Number(key.slice(5, 7)) - 1] || key.slice(5, 7)} ${key.slice(0, 4)}`
+        : key;
+    const w = Math.max(p.qty, 0.0001);
+    const b = map.get(key);
+    if (!b) {
+      map.set(key, {
+        key,
+        label,
+        price: p.price,
+        qty: w,
+        suppliers: [p.supplier],
+        firstDate: p.date,
+        lastDate: p.date,
+        count: 1,
+      });
+    } else {
+      b.price = (b.price * b.qty + p.price * w) / (b.qty + w);
+      b.qty += w;
+      if (!b.suppliers.includes(p.supplier)) b.suppliers.push(p.supplier);
+      if (p.date < b.firstDate) b.firstDate = p.date;
+      if (p.date > b.lastDate) b.lastDate = p.date;
+      b.count += 1;
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
+}
+
+function niceStep(range: number) {
+  const raw = range / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+}
+
+function shortRupiah(v: number) {
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1).replace('.0', '')} M`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace('.0', '')} jt`;
+  if (v >= 1_000) return `${Math.round(v / 1_000)} rb`;
+  return String(Math.round(v));
+}
+
+/** Grafik garis harga (SVG murni, tanpa dependensi baru) dengan crosshair + tooltip. */
+function PriceChart({ buckets, average }: { buckets: Bucket[]; average: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 720;
+  const H = 260;
+  const pad = { l: 56, r: 16, t: 16, b: 34 };
+  const iw = W - pad.l - pad.r;
+  const ih = H - pad.t - pad.b;
+
+  const prices = buckets.map((b) => b.price);
+  const minP = Math.min(...prices, average);
+  const maxP = Math.max(...prices, average);
+  const spread = maxP - minP || maxP * 0.2 || 1000;
+  const step = niceStep(spread * 1.2);
+  const yMin = Math.max(0, Math.floor((minP - spread * 0.1) / step) * step);
+  const yMax = Math.ceil((maxP + spread * 0.1) / step) * step || step;
+  const ticks: number[] = [];
+  for (let v = yMin; v <= yMax + 0.5; v += step) ticks.push(v);
+
+  const x = (i: number) => pad.l + (buckets.length === 1 ? iw / 2 : (i / (buckets.length - 1)) * iw);
+  const y = (v: number) => pad.t + ih - ((v - yMin) / (yMax - yMin || 1)) * ih;
+  const path = buckets.map((b, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(b.price).toFixed(1)}`).join(' ');
+  const labelEvery = Math.max(1, Math.ceil(buckets.length / 6));
+  const hb = hover !== null ? buckets[hover] : null;
+
+  const pickIndex = (clientX: number, rect: DOMRect) => {
+    const px = ((clientX - rect.left) / rect.width) * W;
+    if (buckets.length === 1) return 0;
+    const i = Math.round(((px - pad.l) / iw) * (buckets.length - 1));
+    return Math.min(buckets.length - 1, Math.max(0, i));
+  };
+
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="h-auto w-full touch-none select-none"
+        role="img"
+        aria-label="Grafik riwayat harga beli"
+        onMouseMove={(e) => setHover(pickIndex(e.clientX, e.currentTarget.getBoundingClientRect()))}
+        onMouseLeave={() => setHover(null)}
+        onTouchStart={(e) => setHover(pickIndex(e.touches[0].clientX, e.currentTarget.getBoundingClientRect()))}
+        onTouchMove={(e) => setHover(pickIndex(e.touches[0].clientX, e.currentTarget.getBoundingClientRect()))}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#e2e8f0" strokeWidth={1} />
+            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#64748b">
+              {shortRupiah(t)}
+            </text>
+          </g>
+        ))}
+        {/* Garis rata-rata */}
+        <line x1={pad.l} x2={W - pad.r} y1={y(average)} y2={y(average)} stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="5 4" />
+        <text x={W - pad.r} y={y(average) - 6} textAnchor="end" fontSize={11} fill="#475569" fontWeight={700}>
+          Rata-rata
+        </text>
+        {buckets.map((b, i) =>
+          i % labelEvery === 0 || i === buckets.length - 1 ? (
+            <text key={b.key} x={x(i)} y={H - 10} textAnchor="middle" fontSize={11} fill="#64748b">
+              {b.label}
+            </text>
+          ) : null
+        )}
+        {hb && hover !== null && (
+          <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#cbd5e1" strokeWidth={1} />
+        )}
+        <path d={path} fill="none" stroke="#d97706" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {buckets.map((b, i) => (
+          <circle
+            key={b.key}
+            cx={x(i)}
+            cy={y(b.price)}
+            r={hover === i ? 6 : 4}
+            fill="#d97706"
+            stroke="#ffffff"
+            strokeWidth={2}
+          />
+        ))}
+      </svg>
+      {hb && hover !== null && (
+        <div
+          className="pointer-events-none absolute top-2 z-10 w-52 rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] shadow-lg"
+          style={{
+            left: `${Math.min(Math.max((x(hover) / W) * 100, 2), 98)}%`,
+            transform: x(hover) > W * 0.6 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)',
+          }}
+        >
+          <div className="font-bold text-slate-500">
+            {hb.firstDate === hb.lastDate
+              ? formatShortDate(hb.firstDate)
+              : `${formatShortDate(hb.firstDate)} – ${formatShortDate(hb.lastDate)}`}
+          </div>
+          <div className="mt-0.5 text-sm font-black text-slate-900">{formatRupiah(Math.round(hb.price))}</div>
+          {hb.count > 1 && <div className="text-slate-500">Rata-rata dari {hb.count} pembelian</div>}
+          <div className="mt-1 text-slate-700">
+            Supplier: <strong>{hb.suppliers.join(', ')}</strong>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function RiwayatHargaPage() {
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [view, setView] = useState<'MANUAL' | 'EXTERNAL'>('MANUAL');
+  const [draft, setDraft] = useState<PriceDraft | null>(null);
+  const [kind, setKind] = useState<Kind>('MATERIAL');
+  const [itemId, setItemId] = useState('');
+  const [gran, setGran] = useState<Granularity>('HARIAN');
+  const [estQty, setEstQty] = useState(10);
+  const [showTable, setShowTable] = useState(false);
+
+  const options = useMemo(() => {
+    if (!snapshot) return [];
+    if (kind === 'ASET') {
+      return snapshot.assets
+        .filter((a) => !a.is_archived)
+        .map((a) => ({
+          id: a.asset_id,
+          name: a.asset_name,
+          label: `${a.asset_name} (${a.size})`,
+          unit: 'Unit',
+          n: getPriceHistory(snapshot, 'ASET', a.asset_id).length + getPriceReferences(snapshot, 'ASET', a.asset_id).length,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    }
+    return snapshot.materials
+      .map((m) => ({
+        id: m.material_id,
+        name: m.material_name,
+        label: `${m.material_name} (${m.size})`,
+        unit: m.purchase_unit,
+        n: getPriceHistory(snapshot, 'MATERIAL', m.material_id).length + getPriceReferences(snapshot, 'MATERIAL', m.material_id).length,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [snapshot, kind]);
+
+  const selectedId = itemId && options.some((o) => o.id === itemId) ? itemId : options.find((o) => o.n > 0)?.id || options[0]?.id || '';
+  const selected = options.find((o) => o.id === selectedId);
+  const points = useMemo<Point[]>(() => {
+    if (!snapshot || !selectedId) return [];
+    if (view === 'EXTERNAL') return getPriceReferences(snapshot, kind, selectedId, 'EXTERNAL').map(refToPoint);
+    // Transaksi & Manual: nota pembelian + harga yang diinput manual
+    return [...getPriceHistory(snapshot, kind, selectedId), ...getPriceReferences(snapshot, kind, selectedId, 'MANUAL').map(refToPoint)].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.ts.localeCompare(b.ts)
+    );
+  }, [snapshot, kind, selectedId, view]);
+  const buckets = useMemo(() => bucketize(points, gran), [points, gran]);
+
+  if (!snapshot || !activeUser) return null;
+  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+
+  const unit = selected?.unit || 'Unit';
+  const totalQty = points.reduce((s, p) => s + Math.max(p.qty, 0), 0);
+  const avg =
+    points.length === 0
+      ? 0
+      : totalQty > 0
+      ? points.reduce((s, p) => s + p.price * Math.max(p.qty, 0), 0) / totalQty
+      : points.reduce((s, p) => s + p.price, 0) / points.length;
+  const lowest = points.length ? points.reduce((m, p) => (p.price < m.price ? p : m), points[0]) : null;
+  const last = points[points.length - 1] || null;
+  const prev = points.length > 1 ? points[points.length - 2] : null;
+  const changePct = last && prev && prev.price > 0 ? ((last.price - prev.price) / prev.price) * 100 : null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
+            <LineChart className="h-6 w-6 text-amber-600" /> Riwayat Harga
+          </h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Pantau harga beli per {kind === 'ASET' ? 'unit aset' : 'satuan beli material'} dari nota supplier, input manual, dan
+            data eksternal.
+          </p>
+        </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setDraft({ kind, itemId: selectedId })}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+          >
+            <Plus className="h-4 w-4" /> Tambah Harga
+          </button>
+        )}
+      </div>
+
+      {/* Selector */}
+      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
+        <div className="flex gap-1.5">
+          {(['MATERIAL', 'ASET'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => {
+                setKind(k);
+                setItemId('');
+              }}
+              className={`min-h-[42px] rounded-xl border px-4 text-xs font-bold ${
+                kind === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {k === 'ASET' ? 'Aset (SKU)' : 'Material'}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label="Pilih barang"
+          value={selectedId}
+          onChange={(e) => setItemId(e.target.value)}
+          className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+        >
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label} · {o.id} {o.n === 0 ? '(belum ada data harga)' : `(${o.n} pembelian)`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Toggle sumber data */}
+      <div className="inline-flex w-fit rounded-xl border border-slate-300 bg-white p-1">
+        {(
+          [
+            ['MANUAL', 'Transaksi & Manual'],
+            ['EXTERNAL', 'Data Eksternal'],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={`min-h-[36px] rounded-lg px-4 text-xs font-bold ${view === v ? 'bg-slate-900 text-white' : 'text-slate-700'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'EXTERNAL' && (
+        <ExternalPriceImport kind={kind} itemId={selectedId} itemName={selected?.name || ''} onSaveDraft={setDraft} />
+      )}
+
+      {points.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          {view === 'MANUAL'
+            ? 'Belum ada riwayat harga untuk barang ini. Data muncul dari Tambah Aset/Material, nota Masuk Suplier, atau tombol Tambah Harga.'
+            : 'Belum ada data harga eksternal untuk barang ini. Impor dari Google Sheet, Excel, atau Internet di atas.'}
+        </div>
+      ) : (
+        <>
+          {/* 3 Stat cards — Notulen 5: Harga Terakhir di urutan pertama */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                <LineChart className="h-4 w-4 text-amber-600" /> Harga Terakhir
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="text-2xl font-black text-slate-900">{formatRupiah(last!.price)}</span>
+                {changePct !== null && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                      changePct > 0.05
+                        ? 'bg-red-100 text-red-800'
+                        : changePct < -0.05
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                    title="Dibanding pembelian sebelumnya"
+                  >
+                    {changePct > 0.05 ? (
+                      <TrendingUp className="h-3 w-3" />
+                    ) : changePct < -0.05 ? (
+                      <TrendingDown className="h-3 w-3" />
+                    ) : (
+                      <Minus className="h-3 w-3" />
+                    )}
+                    {changePct > 0 ? '+' : ''}
+                    {changePct.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {formatShortDate(last!.date)} · {last!.supplier}
+                {changePct !== null ? ' · vs pembelian sebelumnya' : ''}
+              </div>
+              {last!.ref && (
+                <div className="mt-1">
+                  <DiscountBadge r={last!.ref} />
+                </div>
+              )}
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                <ArrowDownToLine className="h-4 w-4 text-emerald-600" /> Harga Terendah
+              </div>
+              <div className="mt-1 text-2xl font-black text-slate-900">{formatRupiah(lowest!.price)}</div>
+              <div className="text-[11px] text-slate-500">
+                {formatShortDate(lowest!.date)} · {lowest!.supplier}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                <Wallet className="h-4 w-4 text-slate-600" /> Harga Rata-rata
+              </div>
+              <div className="mt-1 text-2xl font-black text-slate-900">{formatRupiah(Math.round(avg))}</div>
+              <div className="text-[11px] text-slate-500">
+                Tertimbang jumlah, dari {points.length} pembelian per {unit}
+              </div>
+            </div>
+          </div>
+
+          {/* Chart */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Harga beli per {unit} — {selected?.label}
+              </h2>
+              <div className="flex gap-1.5">
+                {(
+                  [
+                    ['HARIAN', 'Harian'],
+                    ['BULANAN', 'Bulanan'],
+                    ['TAHUNAN', 'Tahunan'],
+                  ] as const
+                ).map(([g, label]) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGran(g)}
+                    className={`min-h-[34px] rounded-lg border px-3 text-[11px] font-bold ${
+                      gran === g ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <PriceChart buckets={buckets} average={avg} />
+            <button
+              type="button"
+              onClick={() => setShowTable((v) => !v)}
+              className="mt-1 text-[11px] font-bold text-slate-600 underline"
+            >
+              {showTable ? 'Sembunyikan tabel' : 'Lihat sebagai tabel'}
+            </button>
+            {showTable && (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b text-[10px] uppercase text-slate-500">
+                    <tr>
+                      <th className="py-1.5 pr-3">Tanggal</th>
+                      <th className="py-1.5 pr-3">Harga / {unit}</th>
+                      <th className="py-1.5 pr-3">{view === 'EXTERNAL' ? 'Sumber' : 'Jumlah'}</th>
+                      <th className="py-1.5 pr-3">Toko / Supplier</th>
+                      <th className="py-1.5 pr-3">Diskon</th>
+                      <th className="py-1.5"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {[...points].reverse().map((p) => (
+                      <tr key={p.id}>
+                        <td className="py-1.5 pr-3">{formatShortDate(p.date)}</td>
+                        <td className="py-1.5 pr-3 font-bold">{formatRupiah(p.price)}</td>
+                        <td className="py-1.5 pr-3">{p.qtyLabel}</td>
+                        <td className="py-1.5 pr-3">
+                          {p.supplier}
+                          {p.ref?.source_url && (
+                            <a href={p.ref.source_url} target="_blank" rel="noreferrer" className="ml-1 inline-flex text-slate-400 hover:text-slate-700" aria-label="Buka sumber">
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </td>
+                        <td className="py-1.5 pr-3">{p.ref ? <DiscountBadge r={p.ref} /> : <span className="text-slate-400">Nota</span>}</td>
+                        <td className="py-1.5 text-right">
+                          {p.ref && canEdit && (
+                            <button
+                              type="button"
+                              aria-label="Hapus harga"
+                              onClick={async () => {
+                                await deletePriceReference(snapshot, p.ref!.ref_id);
+                                notify('Data harga dihapus.', 'info');
+                                await reload();
+                              }}
+                              className="rounded p-1 text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Quick Estimator */}
+          <section className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-sm">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold">
+              <Calculator className="h-4 w-4 text-amber-400" /> Quick Estimator
+            </h2>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-300">
+                Jumlah ({unit})
+                <input
+                  type="number"
+                  min={0}
+                  value={estQty}
+                  onChange={(e) => setEstQty(Math.max(0, Number(e.target.value) || 0))}
+                  className="min-h-[42px] w-32 rounded-xl border border-slate-600 bg-slate-800 px-3 text-sm font-bold text-white"
+                />
+              </label>
+              <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                <div className="rounded-xl bg-slate-800 p-3">
+                  <div className="text-[11px] font-bold text-slate-400">× Harga Terakhir ({formatRupiah(last!.price)})</div>
+                  <div className="text-lg font-black text-amber-400">{formatRupiah(Math.round(estQty * last!.price))}</div>
+                </div>
+                <div className="rounded-xl bg-slate-800 p-3">
+                  <div className="text-[11px] font-bold text-slate-400">
+                    × Harga Rata-rata ({formatRupiah(Math.round(avg))})
+                  </div>
+                  <div className="text-lg font-black text-white">{formatRupiah(Math.round(estQty * avg))}</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+      <PriceReferenceModal draft={draft} onClose={() => setDraft(null)} />
+    </div>
+  );
+}

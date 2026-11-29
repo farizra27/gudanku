@@ -1,0 +1,614 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Plus, QrCode, History, Edit3, ArrowUpDown, X, Eye, Layers, MapPin, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, SlidersHorizontal, ArrowRight } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { QrStickerModal } from '@/components/QrStickerModal';
+import { MaterialFormModal } from '@/components/MaterialFormModal';
+import {
+  describeStockLocation,
+  formatPcsBreakdown,
+  formatRupiah,
+  formatShortDate,
+  getBaseUnitLabel,
+  getMaterialAvailableTotal,
+  getMaterialTrxRoute,
+  getWarehouses,
+  MATERIAL_TRX_LABEL,
+  getProjectMaterialBalance,
+  getProjectName,
+  getStockEntryDate,
+  getUserName,
+  getWarehouseBatchesInOrder,
+  isBatchNew,
+  performStockOpname,
+} from '@/lib/inventoryEngine';
+import type { MaterialRecord, MaterialStock } from '@/types/database';
+
+type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
+
+/** Notulen 5: jumlah biji di atas, rincian kemasan "(1 Box · 2 Pack)" di bawahnya (abu-abu, tidak tebal). */
+function QtyStack({ mat, qty, className = '' }: { mat: MaterialRecord; qty: number; className?: string }) {
+  const text = formatPcsBreakdown(mat, qty);
+  const idx = text.indexOf(' (');
+  const main = idx >= 0 ? text.slice(0, idx) : text;
+  const sub = idx >= 0 ? text.slice(idx + 1) : '';
+  return (
+    <span className={`flex shrink-0 flex-col items-end text-right ${className}`}>
+      <strong className="text-slate-900">{main}</strong>
+      {sub && <span className="text-[11px] font-normal text-slate-500">{sub}</span>}
+    </span>
+  );
+}
+
+export default function MaterialPage() {
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'Semua' | 'Ada Sisa Proyek' | 'Stok Baru' | 'FIFO' | 'Stok Menipis'>('Semua');
+  const [sortBy, setSortBy] = useState<SortOption>('newest');
+
+  const [qrTarget, setQrTarget] = useState<MaterialRecord | null>(null);
+  const [ledgerMat, setLedgerMat] = useState<MaterialRecord | null>(null);
+  const [detailMat, setDetailMat] = useState<MaterialRecord | null>(null);
+  const [opnameStock, setOpnameStock] = useState<{ stock: MaterialStock; mat: MaterialRecord } | null>(null);
+  const [opnameQty, setOpnameQty] = useState(0);
+  const [opnameNotes, setOpnameNotes] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editMat, setEditMat] = useState<MaterialRecord | null>(null);
+
+  if (!snapshot || !activeUser) return null;
+
+  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const nowMs = Date.now();
+
+  const filtered = snapshot.materials
+    .filter((m) => {
+      const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
+      const totalAvail = getMaterialAvailableTotal(m.material_id, snapshot.material_stocks);
+      const sisaTotal = stocks
+        .filter((s) => s.stock_source === 'SISA_PROYEK')
+        .reduce((sum, s) => sum + s.qty_available, 0);
+      const isLow = m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
+      const hasNew = stocks.some((s) => isBatchNew(s, nowMs));
+
+      const q = search.toLowerCase();
+      const matchSearch =
+        !q ||
+        m.material_id.toLowerCase().includes(q) ||
+        m.material_name.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q) ||
+        (m.factory_code || '').toLowerCase().includes(q) ||
+        (m.color_motif || '').toLowerCase().includes(q);
+      const matchFilter =
+        filter === 'Semua' ||
+        (filter === 'Stok Menipis' && isLow) ||
+        (filter === 'Stok Baru' && hasNew) ||
+        (filter === 'FIFO' && Boolean(m.is_fifo)) ||
+        (filter === 'Ada Sisa Proyek' && sisaTotal > 0);
+
+      return matchSearch && matchFilter;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'asc') return a.material_name.localeCompare(b.material_name);
+      if (sortBy === 'desc') return b.material_name.localeCompare(a.material_name);
+      if (sortBy === 'oldest') return a.updated_at.localeCompare(b.updated_at);
+      if (sortBy === 'price_high') return b.harga_beli_terakhir - a.harga_beli_terakhir;
+      if (sortBy === 'price_low') return a.harga_beli_terakhir - b.harga_beli_terakhir;
+      return b.updated_at.localeCompare(a.updated_at);
+    });
+
+  const openOpname = (s: MaterialStock, m: MaterialRecord) => {
+    setOpnameStock({ stock: s, mat: m });
+    setOpnameQty(s.qty_available);
+    setOpnameNotes('');
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Master Material & Batch Stok</h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Setiap penambahan tercatat sebagai batch (Tanggal Masuk, Harga, Toko/Supplier). Material FIFO dipotong dari batch terlama.
+          </p>
+        </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditMat(null);
+              setFormOpen(true);
+            }}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+          >
+            <Plus className="h-4 w-4" /> Tambah Material
+          </button>
+        )}
+      </div>
+
+      {/* Filter & Sort */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari kode (KRM-RMN-KIH097), nama, kode pabrik, motif..."
+          className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`min-h-[40px] rounded-full border px-3.5 text-xs font-bold ${
+                filter === f ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5">
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+            <select
+              aria-label="Urutkan material"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="min-h-[38px] bg-transparent text-xs font-bold"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="asc">Nama A-Z</option>
+              <option value="desc">Nama Z-A</option>
+              <option value="price_high">Harga Tertinggi</option>
+              <option value="price_low">Harga Terendah</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Material Cards */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {filtered.map((m) => {
+          const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
+          const totalAvail = getMaterialAvailableTotal(m.material_id, snapshot.material_stocks);
+          const batches = getWarehouseBatchesInOrder(m.material_id, snapshot.material_stocks, Boolean(m.is_fifo));
+          const isLow = m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
+          const hasNew = stocks.some((s) => isBatchNew(s, nowMs));
+          const baseUnit = getBaseUnitLabel(m);
+          const projectCount = snapshot.projects.filter(
+            (p) => getProjectMaterialBalance(snapshot, p.project_id, m.material_id) > 0
+          ).length;
+          const convText =
+            m.packs_per_box > 1 || m.pcs_per_pack > 1
+              ? `1 ${m.purchase_unit} = ${m.packs_per_box} Pack × ${m.pcs_per_pack} ${baseUnit}`
+              : `Satuan: ${m.purchase_unit}`;
+
+          return (
+            <article
+              key={m.material_id}
+              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <div className="flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3">
+                    {m.motif_photo_url && (
+                      <img
+                        src={m.motif_photo_url}
+                        alt={`Motif ${m.material_name}`}
+                        className="h-12 w-12 shrink-0 rounded-xl border object-cover"
+                      />
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
+                          {m.material_id}
+                        </span>
+                        {hasNew && (
+                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                            Stok Baru
+                          </span>
+                        )}
+                        {m.is_fifo && (
+                          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                            FIFO
+                          </span>
+                        )}
+                        {isLow && (
+                          <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                            Stok Menipis
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{m.material_name}</h2>
+                      <div className="text-xs text-slate-500">
+                        {m.size} · {m.category}
+                        {m.factory_code ? ` · Kode ${m.factory_code}` : ''}
+                        {m.color_motif ? ` · ${m.color_motif}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Stiker QR ${m.material_id}`}
+                    onClick={() => setQrTarget(m)}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700"
+                  >
+                    <QrCode className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase text-slate-500">Stok Gudang</span>
+                    <strong className={`text-sm font-extrabold ${isLow ? 'text-red-700' : 'text-slate-900'}`}>
+                      {formatPcsBreakdown(m, totalAvail)}
+                    </strong>
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {convText} · Harga terakhir: {formatRupiah(m.harga_beli_terakhir)} / {m.purchase_unit}
+                    {projectCount > 0 ? ` · Tersebar di ${projectCount} proyek` : ''}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  {batches.slice(0, 3).map((s, idx) => (
+                    <div
+                      key={s.stock_id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                        s.stock_source === 'SISA_PROYEK' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              s.stock_source === 'SISA_PROYEK' ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-800'
+                            }`}
+                          >
+                            {s.stock_source === 'SISA_PROYEK' ? 'SISA PROYEK' : 'BATCH'} · Masuk {formatShortDate(getStockEntryDate(s))}
+                          </span>
+                          {m.is_fifo && idx === 0 && (
+                            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                              Ambil duluan
+                            </span>
+                          )}
+                          {isBatchNew(s, nowMs) && (
+                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">Stok Baru</span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 truncate text-slate-600">
+                          {s.stock_source === 'SISA_PROYEK' && s.origin_project_id
+                            ? `${getProjectName(snapshot, s.origin_project_id)} · `
+                            : ''}
+                          {describeStockLocation(s)}
+                          {s.supplier_name ? ` · ${s.supplier_name}` : ''}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <strong className="block text-slate-900">{formatPcsBreakdown(m, s.qty_available)}</strong>
+                        {canEdit && (
+                          <button type="button" onClick={() => openOpname(s, m)} className="font-bold text-blue-700 underline">
+                            Opname
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {batches.length > 3 && (
+                    <div className="text-[11px] font-semibold text-slate-500">+{batches.length - 3} batch lain — lihat Detail</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailMat(m)}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-900 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-50"
+                >
+                  <Eye className="h-3.5 w-3.5" /> Detail
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLedgerMat(m)}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                >
+                  <History className="h-3.5 w-3.5" /> Buku Besar
+                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMat(m);
+                      setFormOpen(true);
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {qrTarget && (
+        <QrStickerModal
+          open={Boolean(qrTarget)}
+          onClose={() => setQrTarget(null)}
+          code={qrTarget.material_id}
+          title={qrTarget.material_name}
+          subtitle={`${qrTarget.size}${qrTarget.color_motif ? ` · ${qrTarget.color_motif}` : ''}`}
+          location={qrTarget.project_location}
+        />
+      )}
+
+      {/* Detail Sebaran Stok: tiap gudang + tiap proyek, beserta rincian batch FIFO */}
+      {detailMat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setDetailMat(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detail ${detailMat.material_name}`}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b px-5 py-4">
+              <div>
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+                  {detailMat.material_id}
+                </span>
+                <h2 className="mt-1 text-base font-extrabold text-slate-900">{detailMat.material_name}</h2>
+                <p className="text-xs text-slate-500">
+                  {detailMat.size} · {detailMat.category} · {detailMat.is_fifo ? 'Metode FIFO (batch terlama keluar dulu)' : 'Prioritas Sisa Proyek'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setDetailMat(null)} aria-label="Tutup" className="rounded-lg border p-2">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-4 overflow-y-auto p-5 text-xs">
+              {(() => {
+                const m = detailMat;
+                const whRows = getWarehouses(snapshot)
+                  .map((w) => ({
+                    name: w.warehouse_name,
+                    batches: getWarehouseBatchesInOrder(m.material_id, snapshot.material_stocks, Boolean(m.is_fifo), w.warehouse_name),
+                    total: getMaterialAvailableTotal(m.material_id, snapshot.material_stocks, w.warehouse_name),
+                  }))
+                  .filter((r, i) => i === 0 || r.total > 0);
+                const projectRows = snapshot.projects
+                  .map((p) => ({ p, bal: getProjectMaterialBalance(snapshot, p.project_id, m.material_id) }))
+                  .filter((r) => r.bal > 0);
+                return (
+                  <>
+                    {whRows.map(({ name: whName, batches: wh, total: whTotal }) => (
+                    <section key={whName} className="rounded-xl border border-slate-200">
+                      <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2.5">
+                        <span className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
+                          <MapPin className="h-4 w-4 text-amber-600" /> {whName}
+                        </span>
+                        <QtyStack mat={m} qty={whTotal} className="text-sm" />
+                      </div>
+                      {wh.length === 0 ? (
+                        <div className="p-3 text-slate-500">Tidak ada stok di {whName}.</div>
+                      ) : (
+                        <ol className="divide-y">
+                          {wh.map((s, idx) => (
+                            <li key={s.stock_id} className="flex items-start justify-between gap-2 p-3">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1 font-bold text-slate-800">
+                                  <Layers className="h-3.5 w-3.5 text-slate-400" />
+                                  {m.is_fifo ? `FIFO #${idx + 1}` : s.stock_source === 'SISA_PROYEK' ? 'Sisa Proyek' : 'Batch'} · Masuk{' '}
+                                  {formatShortDate(getStockEntryDate(s))}
+                                  {isBatchNew(s, nowMs) && (
+                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">Stok Baru</span>
+                                  )}
+                                </div>
+                                <div className="text-slate-500">
+                                  Ambil di: {describeStockLocation(s)}
+                                  {s.supplier_name ? ` · Toko: ${s.supplier_name}` : ''}
+                                  {s.purchase_price ? ` · ${formatRupiah(s.purchase_price)}/${m.purchase_unit}` : ''}
+                                </div>
+                              </div>
+                              <QtyStack mat={m} qty={s.qty_available} />
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </section>
+                    ))}
+                    {projectRows.length === 0 ? (
+                      <div className="rounded-xl border border-dashed p-3 text-center text-slate-500">
+                        Belum ada stok material ini di proyek mana pun.
+                      </div>
+                    ) : (
+                      projectRows.map(({ p, bal }) => {
+                        const outs = snapshot.material_transactions
+                          .filter(
+                            (t) =>
+                              t.material_id === m.material_id &&
+                              t.project_id === p.project_id &&
+                              (t.trx_type === 'KELUAR_PROYEK' || t.trx_type === 'MASUK_SUPPLIER')
+                          )
+                          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+                        return (
+                          <section key={p.project_id} className="rounded-xl border border-slate-200">
+                            <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2.5">
+                              <span className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
+                                <MapPin className="h-4 w-4 text-blue-600" /> {p.project_name}
+                              </span>
+                              <QtyStack mat={m} qty={bal} className="text-sm" />
+                            </div>
+                            <ul className="divide-y">
+                              {outs.slice(0, 6).map((t) => {
+                                const st = snapshot.material_stocks.find((x) => x.stock_id === t.stock_id);
+                                return (
+                                  <li key={t.trx_id} className="flex justify-between gap-2 p-3">
+                                    <span className="text-slate-600">
+                                      {formatShortDate(t.created_at)} ·{' '}
+                                      {t.trx_type === 'KELUAR_PROYEK' ? 'Kirim Barang ke Proyek' : 'Masuk langsung'}
+                                      {st ? ` · dari batch masuk ${formatShortDate(getStockEntryDate(st))}` : ''}
+                                    </span>
+                                    <QtyStack mat={m} qty={Math.abs(t.quantity)} />
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </section>
+                        );
+                      })
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ledger Modal */}
+      {ledgerMat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setLedgerMat(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <h2 className="text-base font-extrabold text-slate-900">Buku Besar: {ledgerMat.material_name}</h2>
+              <button type="button" onClick={() => setLedgerMat(null)} className="rounded-lg border p-2">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2.5 overflow-y-auto p-5 text-xs">
+              {snapshot.material_transactions
+                .filter((t) => t.material_id === ledgerMat.material_id)
+                .sort((a, b) => b.created_at.localeCompare(a.created_at))
+                .map((t) => {
+                  const route = getMaterialTrxRoute(snapshot, t);
+                  const qty = Number(t.quantity);
+                  const isSupplier = t.trx_type === 'MASUK_SUPPLIER';
+                  const perBase = Number(t.unit_price || 0);
+                  const totalPrice = Math.round(perBase * Math.abs(qty));
+                  const Icon =
+                    t.trx_type === 'PENYESUAIAN_OPNAME'
+                      ? SlidersHorizontal
+                      : t.trx_type === 'TRANSFER_GUDANG'
+                      ? ArrowLeftRight
+                      : qty >= 0 && t.trx_type !== 'KELUAR_PROYEK'
+                      ? ArrowDownLeft
+                      : ArrowUpRight;
+                  const iconTone =
+                    t.trx_type === 'PENYESUAIAN_OPNAME'
+                      ? 'bg-slate-200 text-slate-700'
+                      : t.trx_type === 'TRANSFER_GUDANG'
+                      ? 'bg-violet-100 text-violet-700'
+                      : t.trx_type === 'KELUAR_PROYEK'
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-emerald-100 text-emerald-700';
+                  return (
+                    <div key={t.trx_id} className="flex items-start gap-3 rounded-xl border bg-slate-50 p-3">
+                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${iconTone}`}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                          <span className="font-extrabold text-slate-900">{MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type}</span>
+                          <span className="inline-flex min-w-0 items-center gap-1 text-[11px] font-semibold text-slate-600">
+                            <span className="truncate">{route.from}</span>
+                            <ArrowRight className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{route.to}</span>
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-end justify-between gap-2">
+                          <div>
+                            <div className="text-lg font-black leading-tight text-slate-900">
+                              {qty > 0 && t.trx_type !== 'KELUAR_PROYEK' ? '+' : ''}
+                              {qty} {getBaseUnitLabel(ledgerMat)}
+                            </div>
+                            <div className="text-slate-500">
+                              {formatShortDate(t.created_at)} · PIC: {getUserName(snapshot, t.pic_user_id)}
+                            </div>
+                          </div>
+                          {isSupplier && perBase > 0 && (
+                            <div className="text-right">
+                              <div className="text-sm font-extrabold text-slate-900">{formatRupiah(totalPrice)}</div>
+                              <div className="text-[11px] text-slate-500">
+                                {formatRupiah(perBase)} / {getBaseUnitLabel(ledgerMat)}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        {t.notes && <div className="mt-1 text-slate-600">{t.notes}</div>}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Opname Modal */}
+      {opnameStock && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setOpnameStock(null)}>
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await performStockOpname(snapshot, {
+                stock_id: opnameStock.stock.stock_id,
+                physical_qty: opnameQty,
+                notes: opnameNotes,
+              });
+              setOpnameStock(null);
+              notify('Penyesuaian stok opname tersimpan.', 'success');
+              await reload();
+            }}
+            className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+          >
+            <h2 className="text-base font-extrabold text-slate-900">Stok Opname: {opnameStock.mat.material_name}</h2>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Jumlah Fisik ({getBaseUnitLabel(opnameStock.mat)})
+              <input
+                type="number"
+                min={0}
+                value={opnameQty}
+                onChange={(e) => setOpnameQty(Number(e.target.value))}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+            <input
+              type="text"
+              value={opnameNotes}
+              onChange={(e) => setOpnameNotes(e.target.value)}
+              placeholder="Catatan opname..."
+              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setOpnameStock(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Batal
+              </button>
+              <button type="submit" className="rounded-xl bg-amber-600 px-4 py-2 font-bold text-white">
+                Simpan Opname
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <MaterialFormModal
+        open={formOpen}
+        onClose={() => {
+          setFormOpen(false);
+          setEditMat(null);
+        }}
+        editMaterial={editMat}
+      />
+    </div>
+  );
+}

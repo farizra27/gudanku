@@ -1,0 +1,70 @@
+// GudanKu PWA Service Worker (v4)
+// - File build Next.js (/_next/...) TIDAK pernah di-cache oleh SW: nama file berubah setiap build,
+//   sehingga cache lama bisa menyebabkan ChunkLoadError setelah build ulang.
+// - Halaman (navigasi) memakai network-first; cache hanya dipakai saat benar-benar offline.
+const CACHE_NAME = 'gudanku-next-pwa-v6';
+
+const CORE_ROUTES = [
+  '/',
+  '/riwayat-harga',
+  '/mutasi-barang',
+  '/proyek',
+  '/proyek/tasks',
+  '/barang-di-proyek',
+  '/barang-di-gudang',
+  '/gudang',
+  '/aset',
+  '/material',
+  '/progres-kerja',
+  '/settings',
+  '/manifest.json',
+  '/icons/icon-192.svg',
+  '/icons/icon-512.svg',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ROUTES).catch(() => undefined))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Biarkan browser mengambil aset build langsung dari server (tanpa SW).
+  if (url.pathname.startsWith('/_next/')) return;
+  // API route (impor harga Google Sheet / URL / pencarian) selalu langsung ke server.
+  if (url.pathname.startsWith('/api/')) return;
+
+  const isNavigation = request.mode === 'navigate';
+
+  event.respondWith(
+    fetch(request)
+      .then((res) => {
+        if (res && res.status === 200 && (isNavigation || CORE_ROUTES.includes(url.pathname))) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches
+          .match(request)
+          .then((cached) => cached || (isNavigation ? caches.match('/') : undefined))
+          .then((res) => res || Response.error())
+      )
+  );
+});

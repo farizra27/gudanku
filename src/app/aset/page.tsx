@@ -1,0 +1,931 @@
+'use client';
+
+import React, { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import {
+  Plus,
+  QrCode,
+  Image as ImageIcon,
+  MapPin,
+  History,
+  Wrench,
+  Edit3,
+  ArrowUpDown,
+  X,
+  BookOpen,
+  Anchor,
+  ShieldAlert,
+} from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { QrStickerModal } from '@/components/QrStickerModal';
+import { AddAssetModal } from '@/components/AddAssetModal';
+import { CategorySelect } from '@/components/CategorySelect';
+import { RepairUnitModal, SkuUnitsModal } from '@/components/AssetUnitModals';
+import { DEFAULT_ASSET_PHOTO } from '@/lib/seedData';
+import {
+  canSuperDeleteSku,
+  getDefaultWarehouseName,
+  isWarehouseLocation,
+  superDeleteSku,
+  formatRupiah,
+  formatShortDate,
+  getSkuAggregateStats,
+  getSkuRecentTransferBadge,
+  recordUnitDamage,
+  requestUnitDisposal,
+  updateSkuMasterInfo,
+} from '@/lib/inventoryEngine';
+import type { AssetRecord } from '@/types/database';
+
+type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
+type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
+
+const FILTER_OPTIONS: FilterKind[] = ['Semua', 'Di Proyek', 'Di Gudang', 'Sehat', 'Rusak', 'Dibuang', 'Hilang'];
+
+function AsetCatalogContent() {
+  const searchParams = useSearchParams();
+  const { snapshot, activeUser, reload, notify } = useAppData();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FilterKind>('Semua');
+  const [sortBy, setSortBy] = useState<SortOption>('newest');
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [qrTarget, setQrTarget] = useState<AssetRecord | null>(null);
+  const [photoPreviewAsset, setPhotoPreviewAsset] = useState<AssetRecord | null>(null);
+  const [historyAsset, setHistoryAsset] = useState<AssetRecord | null>(null);
+  const [detailSku, setDetailSku] = useState<AssetRecord | null>(null);
+  const [repairSku, setRepairSku] = useState<AssetRecord | null>(null);
+  // Notulen 5: Super Delete (arsip SKU ganda tanpa unit Sehat/Rusak), wajib konfirmasi OWNER
+  const [superDeleteTarget, setSuperDeleteTarget] = useState<AssetRecord | null>(null);
+  const [ownerPassword, setOwnerPassword] = useState('');
+
+  // Edit SKU Modal (WITHOUT Total Unit or Rusak fields!)
+  const [editSku, setEditSku] = useState<{
+    asset_id: string;
+    asset_name: string;
+    size: string;
+    category: string;
+    purchase_date: string;
+    purchase_price: number;
+    is_project_standby: boolean;
+  } | null>(null);
+
+  // Catat Rusak Modal: Location -> Specific Unit ID -> Hold at Project vs Transfer to Warehouse
+  const [damageModalSku, setDamageModalSku] = useState<AssetRecord | null>(null);
+  const [damageLocation, setDamageLocation] = useState(getDefaultWarehouseName());
+  const [damageUnitId, setDamageUnitId] = useState('');
+  const [damageDetail, setDamageDetail] = useState('');
+  const [damageHandling, setDamageHandling] = useState<'HOLD_AT_PROJECT' | 'TRANSFER_TO_WAREHOUSE'>('TRANSFER_TO_WAREHOUSE');
+
+  // Disposal Modal: Location -> Specific Unit ID -> Dibuang / Hilang
+  const [disposeSku, setDisposeSku] = useState<AssetRecord | null>(null);
+  const [disposeLocation, setDisposeLocation] = useState(getDefaultWarehouseName());
+  const [disposeUnitId, setDisposeUnitId] = useState('');
+  const [disposeStatus, setDisposeStatus] = useState<'Dibuang' | 'Hilang'>('Dibuang');
+  const [disposeReason, setDisposeReason] = useState('');
+
+  useEffect(() => {
+    const f = searchParams.get('filter');
+    if (f && (FILTER_OPTIONS as string[]).includes(f)) {
+      setStatusFilter(f as FilterKind);
+    }
+  }, [searchParams]);
+
+  if (!snapshot || !activeUser) return null;
+
+  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+
+  const isOwner = activeUser.role === 'OWNER';
+  const enrichedSkus = snapshot.assets.filter((sku) => !sku.is_archived).map((sku) => ({
+    sku,
+    stats: getSkuAggregateStats(sku, snapshot.asset_units),
+  }));
+
+  const filtered = enrichedSkus
+    .filter(({ sku, stats }) => {
+      if (statusFilter === 'Di Proyek' && stats.inProjectHealthy.length === 0) return false;
+      if (statusFilter === 'Di Gudang' && stats.inWarehouseHealthy.length === 0) return false;
+      if (statusFilter === 'Sehat' && stats.healthyCount === 0) return false;
+      if (statusFilter === 'Rusak' && stats.damagedCount === 0) return false;
+      if (statusFilter === 'Dibuang' && !stats.disposedUnits.some((u) => u.condition_status === 'Dibuang')) return false;
+      if (statusFilter === 'Hilang' && !stats.disposedUnits.some((u) => u.condition_status === 'Hilang')) return false;
+
+      const q = search.toLowerCase();
+      if (
+        q &&
+        !sku.asset_id.toLowerCase().includes(q) &&
+        !sku.asset_name.toLowerCase().includes(q) &&
+        !sku.category.toLowerCase().includes(q) &&
+        !stats.locationSummary.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'asc') return a.sku.asset_name.localeCompare(b.sku.asset_name);
+      if (sortBy === 'desc') return b.sku.asset_name.localeCompare(a.sku.asset_name);
+      if (sortBy === 'oldest') return a.sku.updated_at.localeCompare(b.sku.updated_at);
+      if (sortBy === 'price_high') return b.stats.aggregateValuation - a.stats.aggregateValuation;
+      if (sortBy === 'price_low') return a.stats.aggregateValuation - b.stats.aggregateValuation;
+      return b.sku.updated_at.localeCompare(a.sku.updated_at);
+    });
+
+  const locationOptionsForSku = (assetId: string) => {
+    const locs = new Set(
+      snapshot.asset_units
+        .filter((u) => u.asset_id === assetId && u.condition_status === 'Sehat')
+        .map((u) => u.current_location)
+    );
+    return Array.from(locs);
+  };
+
+  const unitsAtSelectedDamageLoc = damageModalSku
+    ? snapshot.asset_units.filter(
+        (u) =>
+          u.asset_id === damageModalSku.asset_id &&
+          u.current_location === damageLocation &&
+          u.condition_status === 'Sehat'
+      )
+    : [];
+
+  const unitsAtSelectedDisposeLoc = disposeSku
+    ? snapshot.asset_units.filter(
+        (u) =>
+          u.asset_id === disposeSku.asset_id &&
+          u.current_location === disposeLocation &&
+          !['Dibuang', 'Hilang'].includes(u.condition_status)
+      )
+    : [];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+            Master Aset (Katalog SKU)
+          </h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Menggabungkan unit berdasarkan Kategori + Nama + Ukuran (warna diabaikan). Valuasi & stok agregat hanya menghitung unit <strong>Sehat</strong>.
+          </p>
+        </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+          >
+            <Plus className="h-4 w-4" /> Tambah Aset
+          </button>
+        )}
+      </div>
+
+      {/* Filter & Sort Toolbar */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
+            className="min-h-[42px] min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+          />
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5">
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+            <select
+              aria-label="Urutkan SKU"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="min-h-[40px] bg-transparent text-xs font-bold"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="asc">Nama A-Z</option>
+              <option value="desc">Nama Z-A</option>
+              <option value="price_high">Valuasi Tertinggi</option>
+              <option value="price_low">Valuasi Terendah</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {FILTER_OPTIONS.map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
+                statusFilter === st
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* SKU Cards */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {filtered.map(({ sku, stats }) => {
+          const recentBadge = getSkuRecentTransferBadge(snapshot, sku.asset_id);
+          return (
+          <article
+            key={sku.asset_id}
+            className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+                      {sku.asset_id}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        stats.derivedStatus === 'Sehat'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : stats.derivedStatus === 'Rusak'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {stats.derivedStatus}
+                    </span>
+                    {sku.is_dummy && (
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">DUMMY</span>
+                    )}
+                  </div>
+                  <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{sku.asset_name}</h2>
+                  <div className="text-xs text-slate-500">
+                    {sku.size} · {sku.category}
+                  </div>
+                </div>
+
+                {/* Notulen 5: 4 tombol ikon kanan atas — Gambar SKU, Riwayat, Edit, Detail */}
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    title="Gambar SKU"
+                    aria-label={`Gambar SKU ${sku.asset_name}`}
+                    onClick={() => setPhotoPreviewAsset(sku)}
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  >
+                    <ImageIcon className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Riwayat"
+                    aria-label={`Riwayat ${sku.asset_name}`}
+                    onClick={() => setHistoryAsset(sku)}
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  >
+                    <History className="h-4 w-4" />
+                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      title="Edit Aset"
+                      aria-label={`Edit ${sku.asset_name}`}
+                      onClick={() =>
+                        setEditSku({
+                          asset_id: sku.asset_id,
+                          asset_name: sku.asset_name,
+                          size: sku.size,
+                          category: sku.category,
+                          purchase_date: sku.purchase_date,
+                          purchase_price: sku.purchase_price,
+                          is_project_standby: Boolean(sku.is_project_standby),
+                        })
+                      }
+                      className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    title="Detail Unit"
+                    aria-label={`Detail ${sku.asset_name}`}
+                    onClick={() => setDetailSku(sku)}
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Angka unit Sehat diperbesar; QR di kanan-tengah tanpa frame */}
+              <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-500">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <span className="text-3xl font-black leading-none text-emerald-700">{stats.healthyCount}</span>
+                    <span className="font-bold text-slate-600">Unit Sehat</span>
+                    {stats.damagedCount > 0 && (
+                      <span className="font-semibold text-red-600">· {stats.damagedCount} Rusak</span>
+                    )}
+                    {stats.disposedUnits.length > 0 && (
+                      <span className="text-slate-400">· {stats.disposedUnits.length} Dibuang/Hilang</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span>Beli terakhir: {formatShortDate(sku.purchase_date)}</span>
+                  {sku.is_project_standby && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                      <Anchor className="h-3 w-3" /> Stand-by Proyek
+                    </span>
+                  )}
+                </div>
+
+                {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
+                <div className="mt-1 min-h-[26px]">
+                  {recentBadge && (
+                    <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                      <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                title="Stiker QR"
+                aria-label={`Stiker QR ${sku.asset_id}`}
+                onClick={() => setQrTarget(sku)}
+                className="grid h-14 w-14 shrink-0 place-items-center text-slate-700 hover:text-slate-950"
+              >
+                <QrCode className="h-10 w-10" />
+              </button>
+              </div>
+            </div>
+
+            <div className="flex items-end justify-between gap-2 pt-1">
+            <div className="flex flex-wrap gap-1.5">
+              {canEdit && (
+                <>
+                  {stats.healthyCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const locs = locationOptionsForSku(sku.asset_id);
+                        const firstLoc = locs[0] || getDefaultWarehouseName();
+                        const firstUnit = snapshot.asset_units.find(
+                          (u) =>
+                            u.asset_id === sku.asset_id &&
+                            u.current_location === firstLoc &&
+                            u.condition_status === 'Sehat'
+                        );
+                        setDamageModalSku(sku);
+                        setDamageLocation(firstLoc);
+                        setDamageUnitId(firstUnit?.unit_id || '');
+                        setDamageDetail('');
+                        setDamageHandling(
+                          isWarehouseLocation(firstLoc) ? 'TRANSFER_TO_WAREHOUSE' : 'HOLD_AT_PROJECT'
+                        );
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-amber-50"
+                    >
+                      <Wrench className="h-3.5 w-3.5 text-amber-600" /> Catat Rusak
+                    </button>
+                  )}
+
+                  {stats.damagedUnits.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRepairSku(sku)}
+                      className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-100 px-2.5 text-xs font-bold text-emerald-800"
+                    >
+                      Perbaiki ({stats.damagedUnits.length} unit rusak)
+                    </button>
+                  )}
+
+                  {stats.units.some((u) => !['Dibuang', 'Hilang'].includes(u.condition_status)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const activeUnits = stats.units.filter(
+                          (u) => !['Dibuang', 'Hilang'].includes(u.condition_status)
+                        );
+                        const firstLoc = activeUnits[0]?.current_location || getDefaultWarehouseName();
+                        setDisposeSku(sku);
+                        setDisposeLocation(firstLoc);
+                        setDisposeUnitId(activeUnits[0]?.unit_id || '');
+                        setDisposeStatus('Dibuang');
+                        setDisposeReason('');
+                      }}
+                      className="inline-flex min-h-[38px] items-center rounded-xl border border-red-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-red-50"
+                    >
+                      Dibuang / Hilang
+                    </button>
+                  )}
+
+                  {canSuperDeleteSku(snapshot, sku).allowed && (
+                    <button
+                      type="button"
+                      title="Arsipkan SKU ganda yang semua unitnya sudah Dibuang/Hilang"
+                      onClick={() => {
+                        setOwnerPassword('');
+                        setSuperDeleteTarget(sku);
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700"
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" /> Super Delete
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="shrink-0 text-right text-xs text-slate-500">
+              Valuasi Sehat:
+              <div className="text-sm font-extrabold text-slate-800">{formatRupiah(stats.aggregateValuation)}</div>
+            </div>
+            </div>
+          </article>
+          );
+        })}
+      </div>
+
+      {/* Add Asset Modal */}
+      <AddAssetModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <SkuUnitsModal sku={detailSku} onClose={() => setDetailSku(null)} />
+      <RepairUnitModal sku={repairSku} onClose={() => setRepairSku(null)} />
+
+      {/* Super Delete (arsip, bukan hapus permanen) */}
+      {superDeleteTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3" role="dialog" aria-modal="true">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await superDeleteSku(snapshot, superDeleteTarget.asset_id, ownerPassword);
+                notify(`SKU ${superDeleteTarget.asset_name} (${superDeleteTarget.asset_id}) diarsipkan.`, 'success');
+                setSuperDeleteTarget(null);
+                await reload();
+              } catch (err) {
+                notify((err as Error).message, 'error');
+              }
+            }}
+            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 text-sm shadow-2xl"
+          >
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+              <ShieldAlert className="h-5 w-5 text-red-600" /> Super Delete SKU
+            </h2>
+            <p className="text-xs text-slate-600">
+              SKU <strong>{superDeleteTarget.asset_name}</strong> ({superDeleteTarget.asset_id}) tidak punya unit Sehat/Rusak dan
+              namanya ganda. SKU akan <strong>diarsipkan</strong>: hilang dari Master Aset dan saran Tambah Barang, tetapi riwayat
+              tetap tersimpan dan bisa dipulihkan OWNER di Settings › Master Data › Arsip SKU.
+            </p>
+            {!isOwner && (
+              <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+                Password OWNER (konfirmasi) *
+                <input
+                  type="password"
+                  required
+                  value={ownerPassword}
+                  onChange={(e) => setOwnerPassword(e.target.value)}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                />
+              </label>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setSuperDeleteTarget(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Batal
+              </button>
+              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white">
+                {isOwner ? 'Ya, Arsipkan (OWNER)' : 'Konfirmasi & Arsipkan'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* QR Sticker */}
+      {qrTarget && (
+        <QrStickerModal
+          open={Boolean(qrTarget)}
+          onClose={() => setQrTarget(null)}
+          code={qrTarget.asset_id}
+          title={qrTarget.asset_name}
+          subtitle={`${qrTarget.size} · ${qrTarget.category}`}
+          location={qrTarget.last_location}
+        />
+      )}
+
+      {/* Photo Preview Modal */}
+      {photoPreviewAsset && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          onClick={() => setPhotoPreviewAsset(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-3.5">
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Foto Aset: {photoPreviewAsset.asset_name}
+              </h2>
+              <button type="button" onClick={() => setPhotoPreviewAsset(null)} className="rounded-lg border p-1.5">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-4">
+              <img
+                src={photoPreviewAsset.photo_url || DEFAULT_ASSET_PHOTO}
+                alt={photoPreviewAsset.asset_name}
+                className="w-full rounded-xl border object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit SKU Modal (Tanpa input Total Unit & tanpa input Rusak!) */}
+      {editSku && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          onClick={() => setEditSku(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await updateSkuMasterInfo(snapshot, editSku);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Gagal simpan SKU', 'error');
+                return;
+              }
+              setEditSku(null);
+              notify('Info Master SKU berhasil diperbarui.', 'success');
+              await reload();
+            }}
+            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-slate-900">Edit SKU: {editSku.asset_id}</h2>
+              <button type="button" onClick={() => setEditSku(null)} className="rounded-lg border p-1.5">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Nama Barang *
+              <input
+                type="text"
+                required
+                value={editSku.asset_name}
+                onChange={(e) => setEditSku({ ...editSku, asset_name: e.target.value })}
+                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+            <CategorySelect
+              id="edit-sku-cat"
+              type="ASET"
+              value={editSku.category}
+              onChange={(name) => setEditSku({ ...editSku, category: name })}
+            />
+            <p className="-mt-1 text-[11px] text-slate-500">
+              Mengganti kategori tidak mengubah ID SKU {editSku.asset_id} (stiker QR tetap berlaku).
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Alat Stand-by Proyek
+                <select
+                  value={editSku.is_project_standby ? 'Ya' : 'Tidak'}
+                  onChange={(e) => setEditSku({ ...editSku, is_project_standby: e.target.value === 'Ya' })}
+                  className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                >
+                  <option value="Ya">Ya</option>
+                  <option value="Tidak">Tidak</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Ukuran / Spek *
+                <input
+                  type="text"
+                  required
+                  value={editSku.size}
+                  onChange={(e) => setEditSku({ ...editSku, size: e.target.value })}
+                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Tanggal Beli
+                <input
+                  type="date"
+                  value={editSku.purchase_date}
+                  onChange={(e) => setEditSku({ ...editSku, purchase_date: e.target.value })}
+                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Harga Beli / Unit (Rp)
+                <input
+                  type="number"
+                  min={0}
+                  value={editSku.purchase_price}
+                  onChange={(e) => setEditSku({ ...editSku, purchase_price: Number(e.target.value) })}
+                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                />
+              </label>
+            </div>
+            <button type="submit" className="min-h-[44px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+              Simpan Perubahan SKU
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Catat Rusak Modal (Lokasi -> Pilih ID Unit spesifik -> Ditahan di Proyek vs Transfer ke Gudang) */}
+      {damageModalSku && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          onClick={() => setDamageModalSku(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!damageUnitId) {
+                notify('Pilih ID Unit spesifik terlebih dahulu.', 'error');
+                return;
+              }
+              await recordUnitDamage(snapshot, {
+                unit_id: damageUnitId,
+                damage_detail: damageDetail,
+                handling: damageHandling,
+              });
+              setDamageModalSku(null);
+              notify(`Unit ${damageUnitId} dicatat Rusak.`, 'success');
+              await reload();
+            }}
+            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+          >
+            <h2 className="text-base font-extrabold text-slate-900">
+              Catat Rusak: {damageModalSku.asset_name}
+            </h2>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              1. Pilih Lokasi Unit *
+              <select
+                value={damageLocation}
+                onChange={(e) => {
+                  const loc = e.target.value;
+                  setDamageLocation(loc);
+                  const first = snapshot.asset_units.find(
+                    (u) =>
+                      u.asset_id === damageModalSku.asset_id &&
+                      u.current_location === loc &&
+                      u.condition_status === 'Sehat'
+                  );
+                  setDamageUnitId(first?.unit_id || '');
+                }}
+                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+              >
+                {locationOptionsForSku(damageModalSku.asset_id).map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              2. Pilih ID Unit Spesifik *
+              <select
+                value={damageUnitId}
+                onChange={(e) => setDamageUnitId(e.target.value)}
+                required
+                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm"
+              >
+                {unitsAtSelectedDamageLoc.map((u) => (
+                  <option key={u.unit_id} value={u.unit_id}>
+                    {u.unit_id} (Warna: {u.color})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              3. Detail Kerusakan *
+              <input
+                type="text"
+                required
+                value={damageDetail}
+                onChange={(e) => setDamageDetail(e.target.value)}
+                placeholder="Misal: Motor Terbakar / Selang Bocor"
+                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+
+            {!isWarehouseLocation(damageLocation) && (
+              <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span className="font-bold text-slate-700">4. Penanganan Lokasi Unit Rusak:</span>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="radio"
+                    checked={damageHandling === 'HOLD_AT_PROJECT'}
+                    onChange={() => setDamageHandling('HOLD_AT_PROJECT')}
+                  />
+                  Ditahan di Proyek (stok proyek tetap, status jadi Rusak)
+                </label>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="radio"
+                    checked={damageHandling === 'TRANSFER_TO_WAREHOUSE'}
+                    onChange={() => setDamageHandling('TRANSFER_TO_WAREHOUSE')}
+                  />
+                  Langsung Ditransfer ke Gudang (pindah ke {getDefaultWarehouseName()})
+                </label>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDamageModalSku(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Batal
+              </button>
+              <button type="submit" className="rounded-xl bg-amber-600 px-4 py-2 font-bold text-white">
+                Simpan Kerusakan
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Disposal Modal (Lokasi -> ID Unit spesifik -> Dibuang/Hilang) */}
+      {disposeSku && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          onClick={() => setDisposeSku(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!disposeUnitId) return;
+              const res = await requestUnitDisposal(snapshot, {
+                unit_id: disposeUnitId,
+                requested_status: disposeStatus,
+                reason: disposeReason,
+              });
+              setDisposeSku(null);
+              notify(
+                res.approval_status === 'APPROVED'
+                  ? `Unit ${disposeUnitId} resmi ${disposeStatus} dan dihapus dari Gudang/Proyek.`
+                  : `Pengajuan ${disposeStatus} untuk ${disposeUnitId} dikirim ke OWNER.`,
+                'success'
+              );
+              await reload();
+            }}
+            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+          >
+            <h2 className="text-base font-extrabold text-slate-900">
+              Dibuang / Hilang: {disposeSku.asset_name}
+            </h2>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Pilih Lokasi *
+              <select
+                value={disposeLocation}
+                onChange={(e) => {
+                  const loc = e.target.value;
+                  setDisposeLocation(loc);
+                  const first = snapshot.asset_units.find(
+                    (u) =>
+                      u.asset_id === disposeSku.asset_id &&
+                      u.current_location === loc &&
+                      !['Dibuang', 'Hilang'].includes(u.condition_status)
+                  );
+                  setDisposeUnitId(first?.unit_id || '');
+                }}
+                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+              >
+                {Array.from(
+                  new Set(
+                    snapshot.asset_units
+                      .filter(
+                        (u) =>
+                          u.asset_id === disposeSku.asset_id &&
+                          !['Dibuang', 'Hilang'].includes(u.condition_status)
+                      )
+                      .map((u) => u.current_location)
+                  )
+                ).map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Pilih ID Unit Spesifik *
+              <select
+                value={disposeUnitId}
+                onChange={(e) => setDisposeUnitId(e.target.value)}
+                required
+                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm"
+              >
+                {unitsAtSelectedDisposeLoc.map((u) => (
+                  <option key={u.unit_id} value={u.unit_id}>
+                    {u.unit_id} ({u.color} · {u.condition_status})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <select
+              value={disposeStatus}
+              onChange={(e) => setDisposeStatus(e.target.value as 'Dibuang' | 'Hilang')}
+              className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm font-bold"
+            >
+              <option value="Dibuang">Dibuang</option>
+              <option value="Hilang">Hilang</option>
+            </select>
+            <textarea
+              required
+              rows={2}
+              value={disposeReason}
+              onChange={(e) => setDisposeReason(e.target.value)}
+              placeholder="Alasan / kronologi..."
+              className="rounded-xl border border-slate-300 p-2.5 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDisposeSku(null)} className="rounded-xl border px-4 py-2 font-bold">
+                Batal
+              </button>
+              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white">
+                {activeUser.role === 'OWNER' ? 'Konfirmasi' : 'Kirim Approval Owner'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Movement History Modal */}
+      {historyAsset && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          onClick={() => setHistoryAsset(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-4">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Riwayat Mutasi SKU: {historyAsset.asset_name}
+                </h2>
+                <p className="text-xs text-slate-500">{historyAsset.asset_id}</p>
+              </div>
+              <button type="button" onClick={() => setHistoryAsset(null)} className="rounded-lg border p-2">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2.5 overflow-y-auto p-5 text-xs">
+              {snapshot.asset_movements
+                .filter((m) => m.asset_id === historyAsset.asset_id)
+                .sort((a, b) => b.created_at.localeCompare(a.created_at))
+                .map((m) => (
+                  <div key={m.movement_id} className="rounded-xl border bg-slate-50 p-3">
+                    <div className="flex justify-between font-bold">
+                      <span>
+                        {m.movement_type} {m.unit_id ? `[${m.unit_id}]` : ''}
+                      </span>
+                      <span className="text-slate-500">{formatShortDate(m.created_at)}</span>
+                    </div>
+                    <div className="mt-1">
+                      {m.from_location} → <strong>{m.to_location}</strong>
+                    </div>
+                    <div className="text-slate-500">
+                      Dihitung: {m.handed_by} · Pembawa: {m.received_by}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AsetPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Memuat Master Aset...
+        </div>
+      }
+    >
+      <AsetCatalogContent />
+    </Suspense>
+  );
+}

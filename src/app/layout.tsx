@@ -1,0 +1,42 @@
+import type { Metadata, Viewport } from 'next';
+import './globals.css';
+import { AppDataProvider } from '@/context/AppDataContext';
+import { AppShell } from '@/components/AppShell';
+
+export const metadata: Metadata = {
+  title: 'GudanKu Konstruksi — Pergudangan, Aset & Progres Proyek',
+  description:
+    'Aplikasi manajemen pergudangan, aset tetap, material sisa proyek & progres konstruksi berbasis Mobile-First PWA.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/icons/icon-192.svg',
+    apple: '/icons/icon-192.svg',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0f172a',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="id">
+      <head>
+        {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):
+            hapus SW & cache lalu muat ulang sekali. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){function f(m){m=String(m||'');if(!/ChunkLoadError|Loading chunk|Loading CSS chunk/i.test(m))return;try{if(sessionStorage.getItem('gk_chunk_reload'))return;sessionStorage.setItem('gk_chunk_reload','1');}catch(e){}var p=[];if('serviceWorker' in navigator){p.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}));}if(window.caches){p.push(caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x);}));}));}Promise.all(p).catch(function(){}).then(function(){location.reload();});}window.addEventListener('error',function(e){var t=e&&e.target;if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK')){var u=t.src||t.href||'';if(u.indexOf('/_next/static/')>-1){f('ChunkLoadError '+u);}return;}f((e&&e.message)||(e&&e.error&&e.error.name));},true);window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;f(r&&(r.name+' '+r.message));});window.addEventListener('load',function(){setTimeout(function(){try{sessionStorage.removeItem('gk_chunk_reload');}catch(e){}},10000);});})();`,
+          }}
+        />
+      </head>
+      <body>
+        <AppDataProvider>
+          <AppShell>{children}</AppShell>
+        </AppDataProvider>
+      </body>
+    </html>
+  );
+}

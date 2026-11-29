@@ -1,0 +1,153 @@
+# SPEC.md — Aplikasi Web Manajemen Pergudangan & Aset Konstruksi (Mobile-First PWA)
+
+> **ARSITEKTUR & TECH STACK:**
+> Next.js 15 (App Router) + TypeScript + Tailwind CSS + Lucide Icons + Dexie (IndexedDB Offline Queue) + Supabase (PostgreSQL, Auth, Storage) + PWA (`public/manifest.json` & `public/sw.js`).
+
+---
+
+## 1. Struktur Navigasi Sidebar & Hak Akses (RBAC)
+
+### Pembagian Peran (*Role*)
+* **`OWNER`:** Akses penuh ke seluruh fitur, *checklist* task proyek, konfirmasi perpindahan fase progres kerja, persetujuan barang rusak/dibuang/hilang, CRUD Master Progres Kerja & Master Task, serta manajemen **Daftar Pengguna**.
+* **`ADMIN_GUDANG`:** Operasional keluar-masuk barang, Kirim Barang ke Proyek / transfer antar gudang / retur, masuk supplier, scan QR, dan pembaruan stok/kondisi barang.
+* **`MANDOR`:** Memantau inventaris aset & material serta progres pekerjaan pada proyek aktif.
+
+### Urutan Menu Sidebar (Desktop Fixed Sidebar + Mobile Slide-Over Drawer & Bottom Bar)
+* **Tombol Aksi Utama Paling Atas:** **`+ Kirim Barang ke Proyek`** (Notulen 5: label UI baru untuk "Surat Jalan Keluar"; nama internal & tabel DB tetap) -> menuju `/mutasi-barang?tab=transfer&mode=outbound`.
+* **Kelompok Menu Utama:**
+  1. **`Dashboard`** (`/`)
+  2. **`Mutasi Barang`** (`/mutasi-barang`)
+  3. **`Proyek`** (`/proyek`, `/proyek/[id]`, `/proyek/tasks`)
+* **`<hr />` (Garis Pemisah)**
+* **Kelompok Menu Inventaris Lokasi:**
+  4. **`Barang di Proyek`** (`/barang-di-proyek`)
+  5. **`Barang di Gudang`** (`/barang-di-gudang`)
+* **`<hr />` (Garis Pemisah)**
+* **Kelompok Menu Master:**
+  6. **`Aset`** (`/aset` — Master Aset / Katalog SKU)
+  7. **`Material`** (`/material`)
+  8. **`Progres Kerja`** (`/progres-kerja`)
+  9. **`Riwayat Harga`** (`/riwayat-harga`) — *Notulen 4*.
+  10. **`Gudang`** (`/gudang`) — *Notulen 5*: CRUD gudang (Nama, Alamat, PIC) + total aset/material per gudang. Hapus gudang hanya OWNER, gudang default tidak bisa dihapus, gudang harus kosong.
+* **Bottom Menu (`mt-auto`):**
+  11. **`Settings`** (`/settings`) — Tab `Pengaturan akun` (semua role), Tab `Daftar Pengguna` (khusus `OWNER`), Tab `Master Data` (`OWNER` & `ADMIN_GUDANG`: sub-menu `Master Kategori`, `Master Posisi Akurat`, dan `Arsip SKU` khusus OWNER), Tab `Data Dummy QA` (khusus `OWNER`).
+
+---
+
+## 2. Pemisahan Master SKU Aset vs Unit Satuan (`Assets` & `Asset_Units`)
+
+1. **Master Aset / Katalog SKU (`Assets`):**
+   * Mengelompokkan unit berdasarkan **Kategori + Nama Barang + Ukuran/Spesifikasi** (mengabaikan warna).
+   * Format ID SKU (Notulen 3): `[Prefix Kategori]-[3 konsonan nama]-[angka ukuran / 001]` dengan tanda minus (misal `MSN-MKT-001`, `SMN-RDT-050`).
+   * Format ID Material: `[Prefix Kategori]-[3 konsonan nama]-[Kode Pabrik atau angka]` (misal `KRM-RMN-KIH097`). Material hanya digabung ke record lama bila **Kode Pabrik sama**.
+   * **ID lama tidak diubah.** SKU/Unit/Material yang sudah ada (termasuk unit lama yang memakai tanda minus) tetap memakai ID lamanya agar stiker QR yang sudah tercetak tetap valid. Aturan format baru hanya berlaku untuk barang yang dibuat setelah update ini.
+   * Total unit dan valuasi agregat hanya menghitung unit berstatus **`Sehat`** (tidak memasukkan `Rusak`, `Dibuang`, atau `Hilang`).
+2. **Unit Satuan (`Asset_Units`):**
+   * `1 ID = 1 fisik barang` **tanpa tanda minus**: `[3 konsonan nama][kode Warna 3 huruf][angka ukuran / 001]` + `[2 digit urut]` bila unit lebih dari 1 (misal `TGRORG500`, `TGRORG50001`, `BSCNVY001`).
+   * Bila S/N diisi, 3 karakter terakhir S/N ditambahkan di belakang (misal `MKTBRU738KHN`). Input S/N per unit opsional dan muncul bila jumlah unit > 1; S/N unik (dicek sebelum simpan).
+   * Harga beli disimpan **per unit** (`asset_units.purchase_price`) beserta `supplier_name`.
+   * Dilacak secara individual pada `/barang-di-gudang` dan `/barang-di-proyek`, mendukung status kedatangan `Baru Tiba`, kondisi `Sehat` / `Rusak` (ditahan di proyek atau langsung ditransfer ke gudang), serta penghapusan `Dibuang` / `Hilang` per ID unit spesifik.
+
+---
+
+## 3. Skema Database & Migrasi Aman
+
+* `supabase/schema.sql`: Skema lengkap tabel relasional PostgreSQL.
+* `supabase/migration_update2.sql`: Migrasi aman non-destruktif (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, serta migrasi data QA existing ke `asset_units` tanpa `DROP TABLE`).
+* `supabase/seed.sql`: Seed data awal lengkap untuk pengujian end-to-end.
+* `supabase/migration_notulen3_4.sql` (**Notulen 3 & 4**, jalankan setelah dua file di atas; aman dijalankan berulang, tanpa `DROP TABLE`):
+  * Tabel baru `master_categories` (14 kategori standar, `prefix_code` UNIQUE + trigger kunci prefix + trigger larang hapus kategori yang masih dipakai), `project_unit_requests` (Minta Unit Tambahan), `asset_repairs` (bukti perbaikan: foto nota, video, nama tempat), view `v_price_history`.
+  * `surat_jalan_batches` dibuat bila belum ada (schema lama belum punya, sehingga 2 baris ALTER di `migration_update2.sql` gagal).
+  * Kolom baru: `assets.category_id`, `assets.is_project_standby`; `asset_units.serial_number` (unik), `supplier_name`; `materials.category_id`, `is_fifo`, `factory_code`; `material_stocks.entry_date`, `purchase_price`, `supplier_name`, `position_detail`, `qty_received`, `received_at`.
+  * CHECK diperluas: `movement_type` + `MASUK_SUPPLIER`, satuan `Box` (data `Dus` otomatis jadi `Box`), status fase `DITUNDA`.
+  * Migrasi data: kategori lama dipetakan ke kategori standar (atau dibuat kategori custom), batch material lama diisi tanggal masuk & harga.
+* `supabase/migration_notulen5.sql` (**Notulen 5 — Multi-Gudang**, jalankan setelah file-file di atas; aman dijalankan berulang, tanpa `DROP TABLE`):
+  * Tabel baru `warehouses` (seed `Gudang Utama` sebagai `is_default`, hanya 1 default), `master_accurate_positions` (`scope_type` `GUDANG` per `warehouse_id` / `PROYEK` shared dengan `warehouse_id` NULL; seed posisi standar), `external_price_references` (+ view `v_price_history_all`), `app_settings` (1 baris, `enable_security_questions` default TRUE).
+  * Semua `asset_units` & `material_stocks` yang berada di gudang otomatis ditautkan ke Gudang Utama (`warehouse_id`).
+  * Kolom baru: `assets.is_archived`, `archived_at`, `is_dummy`; `asset_units.is_dummy`, `warehouse_id`, `position_detail`; `material_stocks.warehouse_id`; `surat_jalan_batches.origin_location`, `destination_location`; `users.security_question_1/2`, `security_answer_1/2`, `password_display`, `has_set_security_questions`.
+  * CHECK diperluas: `movement_type` / `trx_type` + `TRANSFER_GUDANG`, `batch_type` + `TRANSFER_PROYEK` & `TRANSFER_GUDANG`.
+  * Sudah diuji 2x berturut-turut di PostgreSQL 16 lokal tanpa error.
+* **Dexie (IndexedDB lokal):** versi skema 4 dengan `upgrade()` non-destruktif (`migrateToNotulen34` lalu `migrateToNotulen5`): tabel baru `warehouses`, `accurate_positions`, `price_references`; unit & stok di gudang ditautkan ke Gudang Utama. Data QA lama tetap utuh (diuji: semua ID unit sama sebelum & sesudah upgrade).
+* **Lokasi tetap berupa nama** (`current_location`, `location_name`): nama gudang dikenali lewat tabel `warehouses`; mengganti nama gudang ikut memperbarui lokasi barang.
+
+---
+
+## 3c. Multi-Gudang, Mutasi & Keamanan Akun (Notulen 5)
+
+* **Mutasi → Transfer Barang** punya 3 mode dengan struktur keranjang yang sama (ikon foto di kiri, jumlah di kiri ikon hapus):
+  1. `Kirim Barang ke Proyek`: asal = gudang; tujuan = proyek aktif **atau gudang lain** (transfer antar gudang, batch `TRANSFER_GUDANG`).
+  2. `Transfer Antar Proyek`: asal proyek → proyek tujuan langsung (batch `TRANSFER_PROYEK`).
+  3. `Retur Sisa & Alat`: asal proyek → gudang tujuan yang dipilih.
+  * **1 keranjang = 1 lokasi asal.** Barang dari lokasi lain dan tujuan yang sama dengan asal ditampilkan nonaktif dengan keterangan.
+  * `Posisi Akurat Tujuan` (opsional) mengikuti tujuan: posisi gudang tersebut, atau posisi proyek (shared).
+  * Dropdown barang menampilkan `Nama (Lokasi)` di kiri & jumlah di kanan; ID tidak ditampilkan tetapi pencarian tetap cocok dengan ID, S/N, dan Kode Pabrik.
+  * Sebelum autofill (dari Dashboard, kartu Proyek, atau tab Urgent) muncul dialog **pilih sumber barang** (gudang atau proyek lain). Tab Urgent punya tombol `Kirim Barang` per proyek. Item Saran Retur yang sudah ada di keranjang dinonaktifkan. Sub-tab Saran Retur tidak lagi melompat ke Transfer.
+* **Super Delete SKU** (Master Aset): hanya muncul bila SKU tidak punya unit Sehat/Rusak **dan** namanya ganda dengan SKU lain. Wajib konfirmasi OWNER (password OWNER bila user aktif bukan OWNER). SKU **diarsipkan** (`is_archived`), bukan dihapus permanen; hilang dari daftar & autocomplete Tambah Barang, bisa dipulihkan di Settings › Master Data › Arsip SKU.
+* **Data Dummy QA** (OWNER): generate unit Satuan/Batch (prefix SKU `DMY`, badge `DUMMY`) dengan jumlah Rusak & lokasi pilihan. Unit dummy bisa diuji lewat `Perbaiki` tanpa nota/video/nama tempat. Hapus per unit atau `Hapus Semua Dummy` (hanya data bertanda dummy beserta riwayatnya).
+* **Security Question:** saat toggle global ON (default, diatur OWNER), setiap user wajib mengisi 2 pertanyaan keamanan pada login pertama (pilih saran atau tulis sendiri). Kata sandi tampil tersamar dengan ikon mata; melihat atau mengubahnya wajib menjawab benar salah satu pertanyaan (dipilih acak). Jawaban disimpan dalam huruf kecil. OWNER bisa me-reset pertanyaan user lain di Daftar Pengguna.
+  * ⚠️ Mode lokal: `password_display` menyimpan kata sandi dalam bentuk yang bisa dibaca (sesuai permintaan) dan tidak ada login sungguhan. **Mode Online (bagian 3d) menggantinya:** password hanya di Supabase Auth (terenkripsi), fitur "lihat password" dihapus (keputusan user 29-11-2026), field `password`/`password_display` tidak pernah dikirim ke cloud.
+
+---
+
+## 3d. Mode Online: Login & Sinkronisasi Multi-HP (Online 1)
+
+* **Aktif otomatis** bila `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY` diisi saat build (mis. Environment Variables Vercel). Tanpa itu aplikasi berjalan persis seperti mode lokal (pemilih akun uji, tanpa login, data QA di IndexedDB tetap).
+* **Env server** (tanpa awalan `NEXT_PUBLIC_`, tidak pernah ke browser): `SUPABASE_SERVICE_ROLE_KEY` (membuat/mengatur akun login) dan `GUDANKU_SETUP_CODE` (kode sekali pakai untuk membuat OWNER pertama).
+* **Database:** jalankan `supabase/migration_online1.sql` (non-destruktif, aman diulang). Tabel baru:
+  * `app_accounts` — akun login Supabase Auth ↔ `users.user_id` aplikasi + role + status aktif. Hanya diubah server lewat API.
+  * `sync_records` — cermin semua tabel Dexie (`table_name`, `row_id`, `data` JSONB, `deleted`, `updated_at` jam server). Tabel relasional lama (`schema.sql` dst.) tidak dipakai mode online dan tidak disentuh.
+  * **RLS:** pengunjung tanpa login tidak bisa membaca apa pun. Akun login yang tidak terdaftar di `app_accounts` / nonaktif juga tidak bisa. Master Progres Kerja & Task (`task_masters`, `task_master_requirements`, `work_progress_masters`, `progress_task_mappings`, `progress_master_requirements`) dan pengaturan bersama hanya bisa diubah OWNER. Data `users`: OWNER bebas; pengguna lain hanya baris miliknya tanpa mengubah role. Browser tidak bisa DELETE (hapus = tombstone `deleted = true`). Trigger server membuang field password dari data `users`.
+* **API (Next.js route, butuh server):** `GET /api/auth/status`, `POST /api/auth/bootstrap` (OWNER pertama, wajib Kode Setup, hanya saat belum ada akun), `GET|POST /api/auth/users` (OWNER: buat login, ubah role/status/email, atur ulang password, hapus), `POST /api/auth/verify-owner` (konfirmasi password OWNER untuk Super Delete oleh ADMIN_GUDANG).
+* **Alur login:**
+  1. Belum ada akun → layar **Setup Pertama** (Kode Setup, nama, email, password) membuat OWNER.
+  2. Layar **Masuk** (email + password). Sesi tersimpan di HP sehingga aplikasi tetap bisa dibuka & dipakai offline. Tombol `Keluar` di header menggantikan pemilih akun uji.
+  3. Pertama kali akun dipakai di HP/browser itu → layar **inisialisasi perangkat**: bila cloud sudah berisi data → `Ambil data dari cloud` (data lokal diganti; tersedia `Unduh cadangan` JSON). Bila cloud kosong & OWNER → `Mulai bersih (master saja)` (simpan Master Kategori, Gudang, Posisi, Progres Kerja & Task, hapus data contoh) atau `Unggah semua data perangkat ini`.
+* **Sinkronisasi:** hook Dexie mencatat setiap tambah/ubah/hapus ke tabel lokal `sync_outbox` (Dexie v5). Push mengirim isi terbaru record (batch 40) lalu pull mengambil record dengan `updated_at` lebih baru (jendela overlap 2 menit). Otomatis ±20 detik saat aplikasi terbuka & online, 1,5 detik setelah ada perubahan, saat kembali online, dan tombol status di header / `Sinkronkan Sekarang`. Konflik: perubahan terakhir yang terkirim menang per record; perubahan lokal yang belum terkirim tidak ditimpa pull. Record yang ditolak RLS dikembalikan ke versi cloud. Pengaturan `enable_security_questions` ikut tersinkron (`app_settings`). Antrean lama `offline_sync_queue` ditandai `SYNCED_SUPABASE` karena datanya sudah ikut lewat `sync_records`.
+* **Settings mode online:** panel `Sinkronisasi Cloud` (status, belum terkirim, sinkron terakhir, error) menggantikan form kredensial Supabase manual & tombol Reset Seed. Daftar Pengguna mengelola akun login (buat pengguna + password awal, `Buat login` untuk pengguna lama, `Atur ulang password`, ubah role, nonaktifkan = akun diblokir, hapus). Email profil hanya bisa diubah OWNER. Ganti password sendiri tetap wajib jawab pertanyaan keamanan, minimal 6 karakter.
+* Belum termasuk (tahap berikutnya): foto/video/tanda tangan masih disimpan di dalam record (data URL) — akan dipindah ke Supabase Storage; ikon PNG untuk Android/iPhone.
+
+---
+
+## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
+
+* **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
+* Prefix otomatis = 3 konsonan pertama nama kategori, dicek bentrok secara real-time, dan **dikunci** setelah disimpan. Kategori yang masih dipakai tidak bisa dihapus.
+* Tombol **`+ Kategori Baru`** di samping dropdown kategori pada form Tambah Aset & Tambah Material.
+* **Alat Stand-by Proyek** (`is_project_standby`, default dari kategori): tidak masuk `Saran Kembalikan ke Gudang` selama proyek `Berjalan`; saran retur baru muncul saat proyek `Selesai`.
+* **Smart Stock Check:** unit Sehat SKU yang sudah ada di proyek dihitung `Tersedia di Proyek` (bukan Urgent). Tombol **`+ Minta Unit Tambahan`** di Detail Proyek menambah kebutuhan untuk kerja paralel.
+* **Saran 2 lapis saat input barang:** (1) saran dari master data yang sudah ada — termasuk stok 0 / Hilang / Dibuang — yang mengunci kategori, prefix, ukuran & kemasan; (2) auto-pilih kategori dari kata kunci (frasa spesifik diutamakan) dengan badge `Dipilih Otomatis`. Pilihan manual mengunci kategori.
+
+---
+
+## 3b. Material FIFO & Batch (Notulen 4)
+
+* Setiap penambahan material = **batch terpisah** (`material_stocks`) dengan tanggal masuk, harga per Satuan Beli, supplier, lokasi penempatan (Gudang Utama / proyek aktif) dan `Posisi Akurat` (autocomplete).
+* Material dengan toggle **FIFO** dikeluarkan dari batch paling lama dulu; Surat Jalan menampilkan lokasi ambil dan memberi peringatan bila batch yang lebih baru dipilih.
+* Satuan Beli `Dus` diganti `Box`; isian Pack/Box & Biji/Pack hanya tampil untuk `Box`; Min Alert dihapus. Badge `Stok Baru` tampil 24 jam.
+
+---
+
+## 4. Ringkasan Halaman & Aturan Logika Bisnis
+
+* **Dashboard (`/`):** Card 1 `Barang di proyek` = angka yang sama dengan halaman Barang di Proyek (helper `getItemsAtProjectsSummary`); Card 2 membuka modal Detail Surat Jalan terakhir langsung di Dashboard; Card 3 = akumulasi batch Barang Masuk di Riwayat; Card 4 → `/aset?filter=Rusak`. Status kebutuhan: `Urgent` / `Tersedia di Proyek` / `Terpenuhi`.
+* **Mutasi Barang (`/mutasi-barang`):** 5 Tab (4 rata kiri: `Transfer Barang`, `Masuk Suplier`, `Urgent & Saran Retur`, `Approval`; 1 rata kanan: `Riwayat`). Dilengkapi counter badge merah/abu-abu sesuai spesifikasi, field `Dihitung Oleh` & `Pembawa Barang`, combobox `Proyek Tujuan` pada `Masuk Suplier`, simbol arah `Masuk`/`Keluar`/`Refund/Sisa`, serta detail item & jumlah pada `Riwayat`.
+  * *Notulen 4:* proyek `Selesai` / `Belum Mulai` tetap tampil di dropdown transfer tetapi nonaktif dengan label status. `Masuk Suplier` = satu nota multi-item (Material dan/atau Aset) dengan qty, harga, opsi FIFO, nama supplier & tanggal (opsional). Riwayat menampilkan nominal besar + badge `Tujuan`; modal detail tanpa catatan, berisi daftar barang terstruktur.
+* **Proyek (`/proyek`, `/proyek/[id]`, `/proyek/tasks`):** Luas tanah (`land_area_m2`), Google Maps link & alamat opsional, swipeable 2-slide carousel di setiap card proyek (`Progres Pekerjaan` max 3 task & `Kebutuhan Alat Urgent`), banner 3D/AI, dynamic priority antara kebutuhan alat dan task detail, `+1` skip rule (`Saran Kembalikan ke Gudang`), serta halaman global `/proyek/tasks`.
+  * *Notulen 4:* tombol `Edit Detail Proyek` (kanan, sejajar `Kembali ke Daftar Proyek`; nama proyek baru ikut mengganti lokasi barang), `Ulangi Progress` (OWNER, dengan konfirmasi: fase aktif → `DITUNDA`, fase sebelumnya aktif lagi, semua centang tetap tersimpan), konfirmasi saat membatalkan centang task, dan `Selesaikan Proyek` ikut menandai fase terakhir `Selesai`.
+* **Aset (`/aset`)** — *Notulen 5:* 4 tombol ikon kanan atas (Gambar SKU, Riwayat, Edit, Detail/BookOpen), ikon QR besar tanpa bingkai di kanan-tengah, `Valuasi Sehat:` di kanan bawah (nilai di baris berikutnya), tombol `Catat Rusak` & `Dibuang / Hilang` berupa outline berwarna dengan teks hitam, tombol `Super Delete` bersyarat. *Sebelumnya:* kartu SKU tanpa `Pembawa Terakhir`, jumlah Sehat besar, badge `Tujuan Proyek` (24 jam), modal `Detail` berisi kartu per unit & riwayat perbaikan. `Perbaiki` memilih unit lalu wajib 3 bukti: foto/dokumen nota, video, dan nama tempat perbaikan. Autocomplete nama/ukuran/warna mencegah SKU ganda.
+* **Material (`/material`):** filter `Stok Baru` / `FIFO` / `Ada Sisa Proyek` / `Stok Menipis`, modal `Detail` sebaran stok **per gudang** & proyek per batch FIFO.
+  * *Notulen 5:* tombol `Detail` outline; rincian kemasan `(1 Box · 2 Pack)` di bawah jumlah biji (abu-abu, tidak tebal). Buku Besar: ikon arah di kiri judul, `Asal → Tujuan` di kanan judul, jumlah lebih besar, khusus `Masuk Suplier` total harga di kanan + harga per biji kecil di bawahnya. Tambah Material: saran `Posisi Akurat` mengikuti `Lokasi Penempatan`; posisi baru yang diketik otomatis masuk Master Posisi Akurat. Pop-up sukses setelah Aset/Material baru tersimpan.
+* **Barang di Gudang (`/barang-di-gudang`)** — *Notulen 5:* kartu ringkasan dinamis per gudang (klik untuk filter), ikon foto di kanan atas tiap kartu barang, badge kondisi di samping ID unit (`Sehat` hijau lembut, `Rusak` merah lembut, tidak tebal; `Baru Tiba` tetap).
+* **Barang di Proyek (`/barang-di-proyek`)** — *Notulen 5:* Card 2 `Barang Terakhir ke Proyek` (hanya jumlah unit yang besar, nama proyek di bawah, tanggal kanan atas); Card 3 sejajar baris dengan Card 1 & 2 (`-` / `Tidak Ada Kerusakan` bila kosong); Card 4 tidak merah/tebal bila 0; ikon foto per kartu.
+* **Riwayat Harga (`/riwayat-harga`)** — *Notulen 5:* kartu `Harga Terakhir` paling kiri; tombol `Tambah Harga` (Aset/Material, Harga, Toko, Tanggal, Diskon Member % / Tanpa Diskon / Tidak Diketahui) + badge diskon; toggle `Transaksi & Manual` vs `Data Eksternal`. Data Eksternal: impor **Google Sheet** (link biasa otomatis diubah ke ekspor CSV; sheet harus bisa dibuka siapa saja yang punya link), **Upload Excel** (`.xlsx` / `.csv`, dibaca di browser tanpa library baru), dan **Internet** (a. ambil harga dari URL produk via JSON-LD/meta/teks "Rp"; b. cari harga pasar berdasarkan nama barang + link Tokopedia/Shopee/Google Shopping/Bukalapak). Baris impor dicocokkan otomatis ke aset/material (bisa diubah manual di pratinjau). API route: `/api/price-import/sheet`, `/api/price-import/url`, `/api/price-import/search` (butuh server `npm run start`, tidak berjalan offline). *Sebelumnya:* pilih Aset (SKU) atau Material; 3 kartu (Terendah, Rata-rata tertimbang, Terakhir dengan badge +%/−% vs pembelian sebelumnya); grafik interaktif Harian/Bulanan/Tahunan (tooltip harga, tanggal, supplier) + tampilan tabel; Quick Estimator (qty × harga terakhir & × rata-rata). Grafik SVG murni tanpa dependensi baru.
+* **Dashboard & Proyek** — *Notulen 5:* tombol `Kirim Barang` di kanan atas kartu `Barang yang dibutuhkan` dengan total nominal di kirinya. Detail proyek: nama/nomor fase di atas judul task, badge `Daftar Task Detail` dihapus, `Kebutuhan Alat` & `Daftar Task Detail` jadi 2 tab.
+* **Progres Kerja (`/progres-kerja`):** *Notulen 5:* autocomplete `Urutan Fase` menampilkan fase yang sudah ada (+ opsi fase baru). Task mendukung `Skala Luas Tanah` (`Ya`/`Tidak`) dengan kalkulasi `Math.ceil(durasi * (luas_tanah / 100))`, multi-select batch task ke Progres Kerja, akumulasi durasi otomatis, dan deduplikasi kebutuhan (*Dibaca Satu*).
+
+---
+
+## 5. Catatan Operasional (Build & PWA)
+
+* `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
+* `public/sw.js` memakai cache `gudanku-next-pwa-v6` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`; cache versi lama dihapus otomatis saat service worker aktif.
+* `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
+* Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.

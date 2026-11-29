@@ -1,0 +1,565 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Camera, X, Lock, Unlock, Search } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { CategorySelect } from '@/components/CategorySelect';
+import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
+import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
+import {
+  createAssetWithUnits,
+  findAssetSkuSuggestions,
+  formatRupiah,
+  getDefaultWarehouseName,
+  getWarehouses,
+  previewAssetIds,
+  resolveCategory,
+} from '@/lib/inventoryEngine';
+import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
+import type { AssetRecord } from '@/types/database';
+
+interface AddAssetModalProps {
+  open: boolean;
+  onClose: () => void;
+  defaultLocation?: string;
+  lockToProjectsOnly?: boolean;
+}
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+export function AddAssetModal({
+  open,
+  onClose,
+  defaultLocation,
+  lockToProjectsOnly = false,
+}: AddAssetModalProps) {
+  const { snapshot, reload, notify } = useAppData();
+
+  const [assetName, setAssetName] = useState('');
+  const [nameFocus, setNameFocus] = useState(false);
+  const [size, setSize] = useState('');
+  const [sizeFocus, setSizeFocus] = useState(false);
+  const [category, setCategory] = useState('');
+  const [categoryManual, setCategoryManual] = useState(false);
+  const [categoryAuto, setCategoryAuto] = useState(false);
+  const [lockedSku, setLockedSku] = useState<AssetRecord | null>(null);
+  const [color, setColor] = useState('');
+  const [colorFocus, setColorFocus] = useState(false);
+  const [qtyTotal, setQtyTotal] = useState(1);
+  const [serials, setSerials] = useState<string[]>(['']);
+  const [standby, setStandby] = useState<boolean | null>(null);
+  const [purchaseDate, setPurchaseDate] = useState(todayStr());
+  const [purchasePrice, setPurchasePrice] = useState(0);
+  const [supplierName, setSupplierName] = useState('');
+  const [targetLocation, setTargetLocation] = useState(defaultLocation || getDefaultWarehouseName());
+  const [success, setSuccess] = useState<SuccessInfo | null>(null);
+  useEffect(() => {
+    if (open) setTargetLocation(defaultLocation || getDefaultWarehouseName());
+  }, [open, defaultLocation]);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoSizeLabel, setPhotoSizeLabel] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const nameSuggestions = useMemo(
+    () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
+    [snapshot, assetName, lockedSku]
+  );
+
+  // SKU dengan nama yang cocok -> saran Ukuran/Spek & Warna (cegah SKU ganda)
+  const sameNameSkus = useMemo(() => {
+    if (!snapshot || !assetName.trim()) return [];
+    const n = normalizeText(assetName);
+    return snapshot.assets.filter((a) => normalizeText(a.asset_name).includes(n) || n.includes(normalizeText(a.asset_name)));
+  }, [snapshot, assetName]);
+  const sizeSuggestions = Array.from(new Set(sameNameSkus.map((a) => a.size))).filter(
+    (s) => !size || normalizeText(s).includes(normalizeText(size))
+  );
+  const colorSuggestions = useMemo(() => {
+    if (!snapshot) return [];
+    const ids = new Set((lockedSku ? [lockedSku] : sameNameSkus).map((a) => a.asset_id));
+    return Array.from(
+      new Set(snapshot.asset_units.filter((u) => ids.has(u.asset_id)).map((u) => u.color).filter(Boolean))
+    ).filter((c) => !color || normalizeText(c).includes(normalizeText(color)));
+  }, [snapshot, lockedSku, sameNameSkus, color]);
+
+  if (!open || !snapshot) return <SuccessDialog info={success} onClose={() => setSuccess(null)} />;
+
+  const activeProjects = snapshot.projects.filter((p) => p.status !== 'SELESAI');
+  const effectiveCategory = lockedSku ? lockedSku.category : category;
+  const catRec = resolveCategory(snapshot, effectiveCategory);
+  const effectiveStandby =
+    standby !== null ? standby : lockedSku ? Boolean(lockedSku.is_project_standby) : Boolean(catRec?.is_default_standby);
+  const serialList = Array.from({ length: qtyTotal }, (_, i) => serials[i] || '');
+  const preview = previewAssetIds(snapshot, {
+    asset_name: lockedSku ? lockedSku.asset_name : assetName,
+    size: lockedSku ? lockedSku.size : size,
+    category: effectiveCategory,
+    color: color || 'Standar',
+    serials: serialList,
+    existing_sku_id: lockedSku?.asset_id || null,
+  });
+
+  const resetForm = () => {
+    setAssetName('');
+    setSize('');
+    setCategory('');
+    setCategoryManual(false);
+    setCategoryAuto(false);
+    setLockedSku(null);
+    setColor('');
+    setQtyTotal(1);
+    setSerials(['']);
+    setStandby(null);
+    setPurchasePrice(0);
+    setSupplierName('');
+    setPhotoUrl(null);
+    setPhotoSizeLabel('');
+  };
+
+  const handleNameChange = (v: string) => {
+    setAssetName(v);
+    // Lapis 2: auto-select kategori dari kata kunci, kecuali user sudah memilih manual
+    if (!categoryManual) {
+      const det = detectCategoryByKeywords(v, snapshot.master_categories || [], 'ASET');
+      if (det) {
+        setCategory(det.category_name);
+        setCategoryAuto(true);
+      } else if (categoryAuto) {
+        setCategory('');
+        setCategoryAuto(false);
+      }
+    }
+  };
+
+  const pickSuggestion = (sku: AssetRecord) => {
+    // Lapis 1: isi & kunci Kategori, Prefix/SKU, Ukuran/Spesifikasi dari data Master lama
+    setLockedSku(sku);
+    setAssetName(sku.asset_name);
+    setSize(sku.size);
+    setCategory(sku.category);
+    setCategoryAuto(false);
+    setCategoryManual(true);
+    setStandby(null);
+    setPurchasePrice(sku.purchase_price || 0);
+    setNameFocus(false);
+  };
+
+  const handlePhotoChange = async (file?: File) => {
+    if (!file) return;
+    try {
+      const res = await compressEvidenceFile(file);
+      setPhotoUrl(res.dataUrl);
+      setPhotoSizeLabel(formatBytes(res.compressedBytes));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal proses foto aset', 'error');
+    }
+  };
+
+  const identicalSku = !lockedSku && preview.existingSku;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tambah Aset dan Unit Satuan"
+        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">Tambah Aset & Unit Satuan</h2>
+            <p className="text-xs text-slate-500">
+              ID SKU memakai tanda minus (MSN-MKT-001); ID unit ditulis rapat tanpa minus (MKTBRU738KHN).
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-2">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            try {
+              const res = await createAssetWithUnits(snapshot, {
+                asset_name: lockedSku ? lockedSku.asset_name : assetName,
+                size: lockedSku ? lockedSku.size : size,
+                category: effectiveCategory,
+                color: color.trim() || 'Standar',
+                qty_total: qtyTotal,
+                purchase_date: purchaseDate,
+                purchase_price: purchasePrice,
+                target_location: targetLocation,
+                photo_url: photoUrl,
+                serials: serialList,
+                supplier_name: supplierName,
+                is_project_standby: effectiveStandby,
+                existing_sku_id: lockedSku?.asset_id || null,
+              });
+              notify(
+                `SKU ${res.sku.asset_id}: ${res.units.length} unit (${res.units.map((u) => u.unit_id).join(', ')}) masuk ke ${targetLocation}.`,
+                'success'
+              );
+              setSuccess({
+                title: 'Aset berhasil ditambahkan',
+                lines: [
+                  `${res.sku.asset_name} (${res.sku.asset_id})`,
+                  `${res.units.length} unit masuk ke ${targetLocation}`,
+                  `ID unit: ${res.units.map((u) => u.unit_id).join(', ')}`,
+                  `Harga beli: ${formatRupiah(purchasePrice)} / unit`,
+                ],
+              });
+              resetForm();
+              onClose();
+              await reload();
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Gagal tambah aset', 'error');
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="flex flex-col gap-3 overflow-y-auto p-5 text-xs"
+        >
+          {/* Nama Barang + Saran Data Master Lama (Lapis 1) */}
+          <div className="relative flex flex-col gap-1">
+            <label htmlFor="add-asset-name" className="font-bold text-slate-700">
+              Nama Barang *
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <input
+                id="add-asset-name"
+                type="text"
+                required
+                autoComplete="off"
+                readOnly={Boolean(lockedSku)}
+                value={assetName}
+                onFocus={() => setNameFocus(true)}
+                onBlur={() => setTimeout(() => setNameFocus(false), 180)}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder="Ketik: Gerinda Makita, Cangkul, Molen..."
+                className={`min-h-[42px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm font-medium ${
+                  lockedSku ? 'bg-slate-100' : ''
+                }`}
+              />
+            </div>
+            {nameFocus && nameSuggestions.length > 0 && (
+              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+                {nameSuggestions.map(({ sku, healthyCount, totalUnits, colors }) => (
+                  <button
+                    key={sku.asset_id}
+                    type="button"
+                    onMouseDown={() => pickSuggestion(sku)}
+                    className="block w-full px-3 py-2 text-left hover:bg-amber-50"
+                  >
+                    <div className="text-xs font-bold text-slate-900">
+                      {sku.asset_name} <span className="font-medium text-slate-500">· {sku.size}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      <span className="font-mono">{sku.asset_id}</span> · {sku.category} · Sehat {healthyCount}/{totalUnits}
+                      {healthyCount === 0 ? ' (stok 0 / Hilang / Dibuang)' : ''}
+                      {colors.length ? ` · ${colors.join(', ')}` : ''}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            {lockedSku && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+                <span className="inline-flex items-center gap-1 font-bold">
+                  <Lock className="h-3.5 w-3.5" /> Menambah unit ke SKU lama {lockedSku.asset_id} — Kategori, SKU & Ukuran dikunci.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLockedSku(null);
+                    setCategoryManual(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2 py-1 font-bold"
+                >
+                  <Unlock className="h-3 w-3" /> Lepas
+                </button>
+              </div>
+            )}
+          </div>
+
+          <CategorySelect
+            id="add-asset-cat"
+            type="ASET"
+            value={effectiveCategory}
+            autoSelected={categoryAuto && !categoryManual}
+            locked={Boolean(lockedSku)}
+            lockedReason="Dari data Master"
+            onChange={(name, manual) => {
+              setCategory(name);
+              if (manual) {
+                setCategoryManual(true);
+                setCategoryAuto(false);
+              }
+              setStandby(null);
+            }}
+          />
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="relative flex flex-col gap-1">
+              <label htmlFor="add-asset-size" className="font-bold text-slate-700">
+                Ukuran / Spek *
+              </label>
+              <input
+                id="add-asset-size"
+                type="text"
+                required
+                autoComplete="off"
+                readOnly={Boolean(lockedSku)}
+                value={size}
+                onFocus={() => setSizeFocus(true)}
+                onBlur={() => setTimeout(() => setSizeFocus(false), 180)}
+                onChange={(e) => setSize(e.target.value)}
+                placeholder="4 Inch (100 mm)"
+                className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${lockedSku ? 'bg-slate-100' : ''}`}
+              />
+              {sizeFocus && !lockedSku && sizeSuggestions.length > 0 && (
+                <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Ukuran yang sudah ada</div>
+                  {sizeSuggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onMouseDown={() => setSize(s)}
+                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-amber-50"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="relative flex flex-col gap-1">
+              <label htmlFor="add-asset-color" className="font-bold text-slate-700">
+                Warna *
+              </label>
+              <input
+                id="add-asset-color"
+                type="text"
+                required
+                autoComplete="off"
+                value={color}
+                onFocus={() => setColorFocus(true)}
+                onBlur={() => setTimeout(() => setColorFocus(false), 180)}
+                onChange={(e) => setColor(e.target.value)}
+                placeholder="Biru / Orange / Navy"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+              {colorFocus && colorSuggestions.length > 0 && (
+                <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Warna yang sudah ada</div>
+                  {colorSuggestions.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onMouseDown={() => setColor(c)}
+                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-amber-50"
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {identicalSku && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+              SKU identik sudah ada ({identicalSku.asset_id}). Unit baru otomatis digabung ke SKU tersebut — tidak dibuat SKU ganda.
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Total Unit *
+              <input
+                type="number"
+                min={1}
+                max={200}
+                required
+                value={qtyTotal}
+                onChange={(e) => {
+                  const n = Math.min(200, Math.max(1, Number(e.target.value) || 1));
+                  setQtyTotal(n);
+                  setSerials((prev) => Array.from({ length: n }, (_, i) => prev[i] || ''));
+                }}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Alat Stand-by Proyek
+              <select
+                value={effectiveStandby ? 'Ya' : 'Tidak'}
+                onChange={(e) => setStandby(e.target.value === 'Ya')}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+              >
+                <option value="Ya">Ya (tetap di proyek selama Berjalan)</option>
+                <option value="Tidak">Tidak</option>
+              </select>
+            </label>
+          </div>
+
+          {/* S/N opsional per unit */}
+          <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <span className="font-bold text-slate-700">
+              Serial Number (S/N) per Unit <span className="font-normal text-slate-500">— opsional</span>
+            </span>
+            <div className="grid max-h-56 gap-1.5 overflow-y-auto sm:grid-cols-2">
+              {serialList.map((sn, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  <span className="w-7 shrink-0 text-right font-mono text-[11px] text-slate-500">#{i + 1}</span>
+                  <input
+                    type="text"
+                    value={sn}
+                    onChange={(e) =>
+                      setSerials((prev) => {
+                        const next = Array.from({ length: qtyTotal }, (_, j) => prev[j] || '');
+                        next[i] = e.target.value.toUpperCase();
+                        return next;
+                      })
+                    }
+                    placeholder="S/N (kosongkan bila tidak ada)"
+                    className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs"
+                  />
+                  <span className="hidden w-28 shrink-0 truncate font-mono text-[10px] font-bold text-slate-600 sm:inline">
+                    {preview.unitIds[i] || ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Lokasi Tujuan *
+              <select
+                value={targetLocation}
+                onChange={(e) => setTargetLocation(e.target.value)}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+              >
+                {!lockToProjectsOnly && (
+                  <optgroup label="Gudang">
+                    {getWarehouses(snapshot).map((w) => (
+                      <option key={w.warehouse_id} value={w.warehouse_name}>
+                        {w.warehouse_name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Proyek Aktif">
+                  {activeProjects.map((p) => (
+                    <option key={p.project_id} value={p.project_name}>
+                      {p.project_name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Harga Beli / Unit (Rp) *
+              <input
+                type="number"
+                min={0}
+                required
+                value={purchasePrice}
+                onChange={(e) => setPurchasePrice(Number(e.target.value))}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Tanggal Beli
+              <input
+                type="date"
+                value={purchaseDate}
+                onChange={(e) => setPurchaseDate(e.target.value)}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Nama Toko / Supplier
+              <input
+                type="text"
+                list="add-asset-supplier-list"
+                value={supplierName}
+                onChange={(e) => setSupplierName(e.target.value)}
+                placeholder="Opsional"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+              <datalist id="add-asset-supplier-list">
+                {Array.from(
+                  new Set(snapshot.asset_units.map((u) => u.supplier_name || '').filter(Boolean))
+                ).map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="font-bold text-slate-700">Foto Aset</span>
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-bold text-slate-700">
+                <Camera className="h-4 w-4" /> Pilih Foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handlePhotoChange(e.target.files?.[0])}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  void generateSamplePhoto(assetName || 'Foto Aset').then((r) => {
+                    setPhotoUrl(r.dataUrl);
+                    setPhotoSizeLabel(formatBytes(r.compressedBytes));
+                  })
+                }
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 px-3 font-bold text-slate-700"
+              >
+                Foto Sampel Cepat
+              </button>
+            </div>
+            {photoUrl && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2">
+                <img src={photoUrl} alt="Preview Aset" className="h-10 w-14 rounded object-cover" />
+                <span className="font-bold text-emerald-800">Foto siap ({photoSizeLabel})</span>
+              </div>
+            )}
+          </div>
+
+          {preview.skuId && (
+            <div className="rounded-xl border border-slate-200 bg-slate-900 px-3 py-2.5 text-[11px] text-slate-200">
+              <div>
+                ID SKU: <strong className="font-mono text-amber-300">{preview.skuId}</strong>
+                {preview.existingSku ? ' (SKU lama)' : ' (baru)'}
+              </div>
+              <div className="mt-0.5 break-all">
+                ID Unit: <span className="font-mono text-emerald-300">{preview.unitIds.join(', ')}</span>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving || !effectiveCategory}
+            className="mt-1 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+          >
+            Simpan & Generate {qtyTotal} Unit
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

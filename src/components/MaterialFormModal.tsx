@@ -1,0 +1,556 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Camera, Lock, Search, Unlock, X } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { CategorySelect } from '@/components/CategorySelect';
+import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
+import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
+import {
+  findMaterialSuggestions,
+  getDefaultWarehouseName,
+  getPositionSuggestions,
+  getWarehouses,
+  isWarehouseLocation,
+  getMaterialAvailableTotal,
+  previewMaterialId,
+  saveMaterialRecord,
+} from '@/lib/inventoryEngine';
+import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEngine';
+import type { MaterialRecord, PurchaseUnit } from '@/types/database';
+
+interface MaterialFormModalProps {
+  open: boolean;
+  onClose: () => void;
+  editMaterial?: MaterialRecord | null;
+}
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Form Tambah / Edit Material (Notulen 3 & 4):
+ * - Lapis 1: saran data Master lama (termasuk stok 0) -> kunci Kategori, Prefix, Ukuran, Kemasan.
+ *   Gabung ke record lama hanya jika Kode Pabrik / Motif sama; beda kode -> ID Material baru.
+ * - Lapis 2: auto-select kategori dari kata kunci (badge "Dipilih Otomatis"), pilihan manual dikunci.
+ * - Metode FIFO, Lokasi Penempatan + Posisi Akurat, Tanggal Masuk, Satuan Beli Box/Sak/Pickup.
+ * - Setiap penambahan dicatat sebagai Batch terpisah (tanggal, harga, toko/supplier).
+ */
+export function MaterialFormModal({ open, onClose, editMaterial = null }: MaterialFormModalProps) {
+  const { snapshot, reload, notify } = useAppData();
+  const isEdit = Boolean(editMaterial);
+
+  const [name, setName] = useState('');
+  const [nameFocus, setNameFocus] = useState(false);
+  const [size, setSize] = useState('');
+  const [category, setCategory] = useState('');
+  const [categoryManual, setCategoryManual] = useState(false);
+  const [categoryAuto, setCategoryAuto] = useState(false);
+  const [baseMat, setBaseMat] = useState<MaterialRecord | null>(null);
+  const [factoryCode, setFactoryCode] = useState('');
+  const [colorMotif, setColorMotif] = useState('');
+  const [motifPhoto, setMotifPhoto] = useState('');
+  const [purchaseUnit, setPurchaseUnit] = useState<PurchaseUnit>('Sak');
+  const [packsPerBox, setPacksPerBox] = useState(1);
+  const [pcsPerPack, setPcsPerPack] = useState(1);
+  const [qty, setQty] = useState(1);
+  const [price, setPrice] = useState(0);
+  const [isFifo, setIsFifo] = useState(false);
+  const [entryDate, setEntryDate] = useState(todayStr());
+  const [placement, setPlacement] = useState(getDefaultWarehouseName());
+  const [success, setSuccess] = useState<SuccessInfo | null>(null);
+  const [position, setPosition] = useState('');
+  const [supplier, setSupplier] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const m = editMaterial;
+    setName(m?.material_name || '');
+    setSize(m?.size || '');
+    setCategory(m?.category || '');
+    setCategoryManual(Boolean(m));
+    setCategoryAuto(false);
+    setBaseMat(null);
+    setFactoryCode(m?.factory_code || '');
+    setColorMotif(m?.color_motif || '');
+    setMotifPhoto(m?.motif_photo_url || '');
+    setPurchaseUnit(m ? ((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit) : 'Sak');
+    setPacksPerBox(m?.packs_per_box || 1);
+    setPcsPerPack(m?.pcs_per_pack || 1);
+    setQty(1);
+    setPrice(m?.harga_beli_terakhir || 0);
+    setIsFifo(Boolean(m?.is_fifo));
+    setEntryDate(todayStr());
+    setPlacement(getDefaultWarehouseName());
+    setPosition('');
+    setSupplier('');
+  }, [open, editMaterial]);
+
+  const suggestions = useMemo(
+    () => (snapshot && !isEdit && !baseMat ? findMaterialSuggestions(snapshot, name) : []),
+    [snapshot, name, isEdit, baseMat]
+  );
+
+  if (!open || !snapshot) return <SuccessDialog info={success} onClose={() => setSuccess(null)} />;
+
+  const activeProjects = snapshot.projects.filter((p) => p.status === 'BERJALAN');
+  // Notulen 5: saran Posisi Akurat mengikuti Lokasi Penempatan (posisi gudang tsb / posisi proyek shared)
+  const positionSuggestions = getPositionSuggestions(snapshot, placement);
+  const isBox = purchaseUnit === 'Box';
+  const preview = !isEdit
+    ? previewMaterialId(snapshot, { material_name: name, size, category, factory_code: factoryCode })
+    : { materialId: editMaterial!.material_id, mergeTarget: null };
+  const differentCode =
+    baseMat && sanitizeFactoryCode(baseMat.factory_code) !== sanitizeFactoryCode(factoryCode);
+
+  const handleNameChange = (v: string) => {
+    setName(v);
+    if (!categoryManual) {
+      const det = detectCategoryByKeywords(v, snapshot.master_categories || [], 'MATERIAL');
+      if (det) {
+        setCategory(det.category_name);
+        setCategoryAuto(true);
+        if (/semen|mortar|sika|waterproof|aquaproof|acian|perekat/i.test(v)) setIsFifo(true);
+      } else if (categoryAuto) {
+        setCategory('');
+        setCategoryAuto(false);
+      }
+    }
+  };
+
+  const pickSuggestion = (m: MaterialRecord) => {
+    setBaseMat(m);
+    setName(m.material_name);
+    setSize(m.size);
+    setCategory(m.category);
+    setCategoryManual(true);
+    setCategoryAuto(false);
+    setFactoryCode(m.factory_code || '');
+    setColorMotif(m.color_motif || '');
+    setMotifPhoto(m.motif_photo_url || '');
+    setPurchaseUnit((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit);
+    setPacksPerBox(m.packs_per_box);
+    setPcsPerPack(m.pcs_per_pack);
+    setPrice(m.harga_beli_terakhir);
+    setIsFifo(Boolean(m.is_fifo));
+    setNameFocus(false);
+  };
+
+  const locked = Boolean(baseMat);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEdit ? 'Edit Material' : 'Tambah Material'}
+        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              {isEdit ? `Edit Material: ${editMaterial!.material_id}` : 'Tambah Material'}
+            </h2>
+            <p className="text-xs text-slate-500">
+              {isEdit
+                ? 'Mengubah data master saja. Stok baru ditambahkan lewat Tambah Material / Masuk Suplier (batch terpisah).'
+                : 'Setiap penambahan dicatat sebagai batch terpisah (Tanggal Masuk, Harga Beli, Toko/Supplier).'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-2">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            try {
+              const res = await saveMaterialRecord(
+                snapshot,
+                {
+                  material_id: editMaterial?.material_id,
+                  material_name: name,
+                  size,
+                  category,
+                  factory_code: factoryCode || null,
+                  color_motif: colorMotif || null,
+                  motif_photo_url: motifPhoto || null,
+                  purchase_unit: purchaseUnit,
+                  packs_per_box: isBox ? packsPerBox : 1,
+                  pcs_per_pack: isBox ? pcsPerPack : 1,
+                  qty_purchased: qty,
+                  price_per_unit: price,
+                  is_fifo: isFifo,
+                  entry_date: entryDate,
+                  placement_location: placement,
+                  position_detail: position || null,
+                  supplier_name: supplier || null,
+                },
+                !isEdit
+              );
+              notify(
+                isEdit
+                  ? `Material ${res.material_id} diperbarui.`
+                  : res.merged
+                  ? `Batch baru ditambahkan ke material lama ${res.material_id}.`
+                  : `Material baru ${res.material_id} tersimpan.`,
+                'success'
+              );
+              if (!isEdit) {
+                setSuccess({
+                  title: res.merged ? 'Batch material berhasil ditambahkan' : 'Material berhasil ditambahkan',
+                  lines: [
+                    `${name} (${res.material_id})`,
+                    `${qty} ${purchaseUnit} masuk ke ${placement}${position ? ` · ${position}` : ''}`,
+                    ...(res.merged ? ['Digabung ke record material lama (kode/motif sama).'] : []),
+                  ],
+                });
+              }
+              onClose();
+              await reload();
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Gagal simpan material', 'error');
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="flex flex-col gap-3 overflow-y-auto p-5 text-xs"
+        >
+          <div className="relative flex flex-col gap-1">
+            <label htmlFor="mat-name" className="font-bold text-slate-700">
+              Nama Barang *
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <input
+                id="mat-name"
+                type="text"
+                required
+                autoComplete="off"
+                readOnly={locked}
+                value={name}
+                onFocus={() => setNameFocus(true)}
+                onBlur={() => setTimeout(() => setNameFocus(false), 180)}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder="Ketik: Semen Tiga Roda, Keramik Roman, Lem Pipa..."
+                className={`min-h-[42px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+              />
+            </div>
+            {nameFocus && suggestions.length > 0 && (
+              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+                {suggestions.map(({ mat, stock }) => (
+                  <button
+                    key={mat.material_id}
+                    type="button"
+                    onMouseDown={() => pickSuggestion(mat)}
+                    className="block w-full px-3 py-2 text-left hover:bg-amber-50"
+                  >
+                    <div className="text-xs font-bold text-slate-900">
+                      {mat.material_name} <span className="font-medium text-slate-500">· {mat.size}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      <span className="font-mono">{mat.material_id}</span> · {mat.category}
+                      {mat.factory_code ? ` · Kode ${mat.factory_code}` : ''} · Stok gudang {stock}
+                      {stock === 0 ? ' (habis)' : ''}
+                      {['Dibuang', 'Hilang'].includes(mat.status) ? ` · ${mat.status}` : ''}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            {locked && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+                <span className="inline-flex items-center gap-1 font-bold">
+                  <Lock className="h-3.5 w-3.5" /> Dari data Master {baseMat!.material_id}: Kategori, Prefix, Ukuran & Kemasan dikunci.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBaseMat(null);
+                    setCategoryManual(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2 py-1 font-bold"
+                >
+                  <Unlock className="h-3 w-3" /> Lepas
+                </button>
+              </div>
+            )}
+          </div>
+
+          <CategorySelect
+            id="mat-cat"
+            type="MATERIAL"
+            value={category}
+            autoSelected={categoryAuto && !categoryManual}
+            locked={locked}
+            lockedReason="Dari data Master"
+            onChange={(n, manual) => {
+              setCategory(n);
+              if (manual) {
+                setCategoryManual(true);
+                setCategoryAuto(false);
+              }
+            }}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Ukuran / Spesifikasi *
+              <input
+                type="text"
+                required
+                readOnly={locked}
+                value={size}
+                onChange={(e) => setSize(e.target.value)}
+                placeholder="50 kg / 40 x 40 cm"
+                className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+              />
+            </label>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Kode Pabrik / Motif
+              <input
+                type="text"
+                value={factoryCode}
+                onChange={(e) => setFactoryCode(e.target.value.toUpperCase())}
+                placeholder="Misal: KIH097 (opsional)"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 font-mono text-sm"
+              />
+            </label>
+          </div>
+          {differentCode && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+              Kode Pabrik / Motif berbeda dari {baseMat!.material_id} → akan dibuat ID Material baru.
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Warna / Motif
+              <input
+                type="text"
+                value={colorMotif}
+                onChange={(e) => setColorMotif(e.target.value)}
+                placeholder="Putih Marmer / Abu Matte"
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+            <div className="flex flex-col gap-1">
+              <span className="font-bold text-slate-700">Foto Warna / Motif</span>
+              <div className="flex gap-1.5">
+                <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1 rounded-xl border border-slate-300 px-2.5 font-bold text-slate-700">
+                  <Camera className="h-3.5 w-3.5" /> Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const c = await compressEvidenceFile(f);
+                      setMotifPhoto(c.dataUrl);
+                      notify(`Foto motif terkompresi (${formatBytes(c.compressedBytes)})`, 'success');
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={async () => setMotifPhoto((await generateSamplePhoto(colorMotif || 'Motif')).dataUrl)}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-2.5 font-bold text-slate-700"
+                >
+                  Sampel
+                </button>
+                {motifPhoto && <img src={motifPhoto} alt="Motif" className="h-[42px] w-[42px] rounded-lg border object-cover" />}
+              </div>
+            </div>
+          </div>
+
+          {/* Satuan Beli (Box / Sak / Pickup) — Pack/Box & Biji/Pack hanya untuk Box */}
+          <div className="grid grid-cols-3 gap-2">
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Satuan Beli *
+              <select
+                value={purchaseUnit}
+                disabled={locked}
+                onChange={(e) => setPurchaseUnit(e.target.value as PurchaseUnit)}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
+              >
+                <option value="Box">Box</option>
+                <option value="Sak">Sak</option>
+                <option value="Pickup">Pickup</option>
+              </select>
+            </label>
+            {isBox && (
+              <>
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Pack / Box
+                  <input
+                    type="number"
+                    min={1}
+                    readOnly={locked}
+                    value={packsPerBox}
+                    onChange={(e) => setPacksPerBox(Math.max(1, Number(e.target.value)))}
+                    className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Biji / Pack
+                  <input
+                    type="number"
+                    min={1}
+                    readOnly={locked}
+                    value={pcsPerPack}
+                    onChange={(e) => setPcsPerPack(Math.max(1, Number(e.target.value)))}
+                    className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                  />
+                </label>
+              </>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
+            <input type="checkbox" checked={isFifo} onChange={(e) => setIsFifo(e.target.checked)} className="mt-0.5" />
+            <span>
+              Metode FIFO
+              <span className="block text-[11px] font-normal text-slate-500">
+                Untuk material yang bisa mengeras/kedaluwarsa (semen, Sika waterproofing, dll). Kirim Barang ke Proyek otomatis
+                memotong batch dengan Tanggal Masuk terlama lebih dulu.
+              </span>
+            </span>
+          </label>
+
+          {!isEdit && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Jumlah ({purchaseUnit}) *
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={qty}
+                    onChange={(e) => setQty(Number(e.target.value))}
+                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+                <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                  Harga Beli / {purchaseUnit} (Rp) *
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={price}
+                    onChange={(e) => setPrice(Number(e.target.value))}
+                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Tanggal Masuk *
+                  <input
+                    type="date"
+                    required
+                    value={entryDate}
+                    onChange={(e) => setEntryDate(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Nama Toko / Supplier
+                  <input
+                    type="text"
+                    list="mat-supplier-list"
+                    value={supplier}
+                    onChange={(e) => setSupplier(e.target.value)}
+                    placeholder="Opsional"
+                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                  <datalist id="mat-supplier-list">
+                    {Array.from(new Set(snapshot.material_stocks.map((s) => s.supplier_name || '').filter(Boolean))).map(
+                      (s) => (
+                        <option key={s} value={s} />
+                      )
+                    )}
+                  </datalist>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Lokasi Penempatan *
+                  <select
+                    value={placement}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      // Posisi lama tidak relevan bila jenis lokasi berubah (gudang <-> proyek / gudang lain)
+                      if (next !== placement) setPosition('');
+                      setPlacement(next);
+                    }}
+                    className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+                  >
+                    <optgroup label="Gudang">
+                      {getWarehouses(snapshot).map((w) => (
+                        <option key={w.warehouse_id} value={w.warehouse_name}>
+                          {w.warehouse_name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Proyek Aktif">
+                      {activeProjects.map((p) => (
+                        <option key={p.project_id} value={p.project_name}>
+                          {p.project_name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Posisi Akurat
+                  <input
+                    type="text"
+                    list="mat-position-list"
+                    value={position}
+                    onChange={(e) => setPosition(e.target.value)}
+                    placeholder={isWarehouseLocation(placement) ? 'di gudang bagian depan' : 'di lantai 1'}
+                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                  <datalist id="mat-position-list">
+                    {positionSuggestions.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </label>
+              </div>
+            </>
+          )}
+
+          {preview.materialId && (
+            <div className="rounded-xl bg-slate-900 px-3 py-2.5 text-[11px] text-slate-200">
+              ID Material: <strong className="font-mono text-amber-300">{preview.materialId}</strong>
+              {isEdit
+                ? ' (tetap)'
+                : preview.mergeTarget
+                ? ` — digabung sebagai batch baru (stok gudang saat ini ${getMaterialAvailableTotal(
+                    preview.mergeTarget.material_id,
+                    snapshot.material_stocks
+                  )})`
+                : ' (baru)'}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving || !category}
+            className="mt-1 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+          >
+            {isEdit ? 'Simpan Perubahan Material' : preview.mergeTarget ? 'Tambah Batch ke Material Lama' : 'Simpan Material & Batch'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
