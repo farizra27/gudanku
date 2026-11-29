@@ -2,7 +2,7 @@
 // - File build Next.js (/_next/...) TIDAK pernah di-cache oleh SW: nama file berubah setiap build,
 //   sehingga cache lama bisa menyebabkan ChunkLoadError setelah build ulang.
 // - Halaman (navigasi) memakai network-first; cache hanya dipakai saat benar-benar offline.
-const CACHE_NAME = 'gudanku-next-pwa-v6';
+const CACHE_NAME = 'gudanku-next-pwa-v7';
 
 const CORE_ROUTES = [
   '/',
@@ -13,6 +13,7 @@ const CORE_ROUTES = [
   '/barang-di-proyek',
   '/barang-di-gudang',
   '/gudang',
+  '/pembelian',
   '/aset',
   '/material',
   '/progres-kerja',

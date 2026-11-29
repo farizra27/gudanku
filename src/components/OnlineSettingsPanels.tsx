@@ -1,5 +1,6 @@
 'use client';
 
+import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cloud, KeyRound, Plus, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -140,6 +141,7 @@ export function OnlineUserManagement() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
+                <PricePermissionToggle snapshot={snapshot} user={u} notify={notify} onDone={reload} />
                 <select
                   aria-label={`Role untuk ${u.full_name}`}
                   value={u.role}

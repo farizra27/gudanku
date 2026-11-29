@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Calculator, LineChart, TrendingDown, TrendingUp, Minus, Wallet, ArrowDownToLine, Plus, Trash2, ExternalLink } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
+  canViewPrices,
   deletePriceReference,
   formatDiscountBadge,
   formatRupiah,
@@ -260,6 +261,15 @@ export default function RiwayatHargaPage() {
   const buckets = useMemo(() => bucketize(points, gran), [points, gran]);
 
   if (!snapshot || !activeUser) return null;
+  // Notulen 6: akun ADMIN_GUDANG tanpa izin lihat & input harga tidak bisa membuka Riwayat Harga
+  if (!canViewPrices(snapshot)) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
+        <div className="text-base font-extrabold text-slate-900">Riwayat Harga disembunyikan</div>
+        Akun Anda tidak diberi izin Lihat & Input Harga oleh OWNER.
+      </div>
+    );
+  }
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const unit = selected?.unit || 'Unit';

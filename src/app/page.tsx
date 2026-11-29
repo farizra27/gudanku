@@ -14,6 +14,8 @@ import {
   ArrowUpRight,
   Wallet,
 } from 'lucide-react';
+import { CrosscheckPanel } from '@/components/CrosscheckPanel';
+import { getOpenDiscrepancies } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
 import {
   computeProjectRequirementStatuses,
@@ -26,7 +28,7 @@ import {
 } from '@/lib/inventoryEngine';
 
 export default function DashboardPage() {
-  const { snapshot, activeUser } = useAppData();
+  const { snapshot, activeUser, reload, notify } = useAppData();
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [showLatestBatch, setShowLatestBatch] = useState(false);
   const [pickSource, setPickSource] = useState(false);
@@ -164,6 +166,20 @@ export default function DashboardPage() {
           </Link>
         </div>
       </section>
+
+      {/* Notulen 6: notifikasi Menunggu Cross-Check Bongkar Muat + peringatan selisih untuk OWNER */}
+      <CrosscheckPanel snapshot={snapshot} activeUser={activeUser} notify={notify} onDone={reload} compact />
+      {activeUser.role === 'OWNER' && getOpenDiscrepancies(snapshot).length > 0 && (
+        <Link
+          href="/mutasi-barang?tab=crosscheck"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm shadow-sm hover:bg-red-100"
+        >
+          <span className="font-extrabold text-red-900">
+            ⚠ {getOpenDiscrepancies(snapshot).length} Laporan Selisih Bongkar Muat perlu ditindaklanjuti (klaim ke supplier / sopir)
+          </span>
+          <ArrowUpRight className="h-5 w-5 text-red-700" />
+        </Link>
+      )}
 
       {/* SECTION 2: BARANG YANG SEGERA DIBUTUHKAN */}
       <section aria-labelledby="sec-needs-heading" className="flex flex-col gap-3">

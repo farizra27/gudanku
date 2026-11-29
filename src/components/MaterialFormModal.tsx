@@ -7,6 +7,7 @@ import { CategorySelect } from '@/components/CategorySelect';
 import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
 import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
 import {
+  isPriceVisible,
   findMaterialSuggestions,
   getDefaultWarehouseName,
   getPositionSuggestions,
@@ -437,17 +438,19 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
                   />
                 </label>
-                <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
-                  Harga Beli / {purchaseUnit} (Rp) *
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={price}
-                    onChange={(e) => setPrice(Number(e.target.value))}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
-                  />
-                </label>
+                {isPriceVisible() && (
+                  <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                    Harga Beli / {purchaseUnit} (Rp) *
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={price}
+                      onChange={(e) => setPrice(Number(e.target.value))}
+                      className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                  </label>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 font-bold text-slate-700">

@@ -44,6 +44,14 @@ export const SYNC_TABLES = [
   'warehouses',
   'accurate_positions',
   'price_references',
+  // Notulen 6
+  'proc_suppliers',
+  'proc_purchase_requests',
+  'proc_pr_items',
+  'proc_purchase_orders',
+  'proc_po_items',
+  'proc_po_receipt_links',
+  'unloading_discrepancies',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

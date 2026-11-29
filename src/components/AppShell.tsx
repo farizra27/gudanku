@@ -22,7 +22,10 @@ import {
   RefreshCw,
   Boxes,
   LogOut,
+  ShoppingCart,
 } from 'lucide-react';
+import { canViewPrices } from '@/lib/inventoryEngine';
+import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
@@ -46,6 +49,8 @@ const MAIN_MENU: NavItem[] = [
   { href: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
   { href: '/mutasi-barang', label: 'Mutasi Barang', shortLabel: 'Mutasi', icon: ArrowLeftRight },
   { href: '/proyek', label: 'Proyek', shortLabel: 'Proyek', icon: FolderKanban },
+  // Notulen 6: sub-link Modul Pembelian (PR, PO, Supplier) — database Supabase/Dexie yang sama
+  { href: '/pembelian', label: 'Pembelian', shortLabel: 'Beli', icon: ShoppingCart },
 ];
 
 const LOCATION_MENU: NavItem[] = [
@@ -89,6 +94,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : snapshot?.offline_sync_queue.filter((q) => q.status === 'PENDING' || q.status === 'ERROR').length || 0;
   const pendingApprovalCount =
     snapshot?.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING').length || 0;
+  // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
+  const isOwnerUser = activeUser?.role === 'OWNER';
+  const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
+  const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
+  const waitingPrCount =
+    snapshot && isOwnerUser ? snapshot.proc_purchase_requests.filter((p) => p.status === 'MENUNGGU_OWNER').length : 0;
+  const mutasiBadge = pendingApprovalCount + crosscheckCount + discrepancyCount;
+  const pricesVisible = canViewPrices(snapshot);
+  const masterMenu = MASTER_MENU.filter((m) => m.href !== '/riwayat-harga' || pricesVisible);
 
   const renderMenuItem = (item: NavItem, onNavigate?: () => void) => {
     const Icon = item.icon;
@@ -106,10 +120,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <Icon className="h-4.5 w-4.5 shrink-0" />
         <span className="flex-1">{item.label}</span>
-        {item.href === '/mutasi-barang' && pendingApprovalCount > 0 && (
+        {item.href === '/mutasi-barang' && mutasiBadge > 0 && (
           <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
-            {pendingApprovalCount}
+            {mutasiBadge}
           </span>
+        )}
+        {item.href === '/pembelian' && waitingPrCount > 0 && (
+          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950">{waitingPrCount}</span>
         )}
       </Link>
     );
@@ -154,7 +171,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Kelompok Menu Master */}
       <nav aria-label="Kelompok Menu Master" className="flex flex-col gap-1">
-        {MASTER_MENU.map((item) => renderMenuItem(item, onNavigate))}
+        {masterMenu.map((item) => renderMenuItem(item, onNavigate))}
       </nav>
 
       {/* Bottom Menu — Tersemat di Bagian Paling Bawah Sidebar */}

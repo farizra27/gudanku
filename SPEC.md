@@ -10,7 +10,8 @@
 ### Pembagian Peran (*Role*)
 * **`OWNER`:** Akses penuh ke seluruh fitur, *checklist* task proyek, konfirmasi perpindahan fase progres kerja, persetujuan barang rusak/dibuang/hilang, CRUD Master Progres Kerja & Master Task, serta manajemen **Daftar Pengguna**.
 * **`ADMIN_GUDANG`:** Operasional keluar-masuk barang, Kirim Barang ke Proyek / transfer antar gudang / retur, masuk supplier, scan QR, dan pembaruan stok/kondisi barang.
-* **`MANDOR`:** Memantau inventaris aset & material serta progres pekerjaan pada proyek aktif.
+* **`MANDOR`:** Memantau inventaris aset & material serta progres pekerjaan pada proyek aktif. *Notulen 6:* boleh melakukan Cross-Check Bongkar Muat dan mengajukan Purchase Request (PR).
+* **Izin Lihat & Input Harga (Notulen 6):** kolom `users.can_view_prices` (default `TRUE`). Hanya OWNER yang bisa mengubahnya, lewat toggle di Settings › Daftar Pengguna (khusus baris `ADMIN_GUDANG`). Bila OFF, semua input harga, nominal rupiah (tampil `Rp •••`), harga satuan PO, valuasi, dan menu Riwayat Harga disembunyikan; input jumlah (qty) tetap jalan. ⚠️ Penyembunyian hanya di tampilan: data harga tetap ada di `sync_records` yang bisa dibaca semua anggota aktif.
 
 ### Urutan Menu Sidebar (Desktop Fixed Sidebar + Mobile Slide-Over Drawer & Bottom Bar)
 * **Tombol Aksi Utama Paling Atas:** **`+ Kirim Barang ke Proyek`** (Notulen 5: label UI baru untuk "Surat Jalan Keluar"; nama internal & tabel DB tetap) -> menuju `/mutasi-barang?tab=transfer&mode=outbound`.
@@ -18,6 +19,7 @@
   1. **`Dashboard`** (`/`)
   2. **`Mutasi Barang`** (`/mutasi-barang`)
   3. **`Proyek`** (`/proyek`, `/proyek/[id]`, `/proyek/tasks`)
+  4. **`Pembelian`** (`/pembelian?tab=pr|po|supplier`) — *Notulen 6*. Badge = PR menunggu OWNER.
 * **`<hr />` (Garis Pemisah)**
 * **Kelompok Menu Inventaris Lokasi:**
   4. **`Barang di Proyek`** (`/barang-di-proyek`)
@@ -108,6 +110,36 @@
 
 ---
 
+## 3e. Pembelian (PR/PO) & Cross-Check Bongkar Muat (Notulen 6)
+
+* **Migrasi:** `supabase/migration_notulen6.sql` (non-destruktif, tanpa DROP, aman diulang, jalankan setelah `migration_online1.sql`). Isi:
+  * `users.can_view_prices`.
+  * Tabel `proc_suppliers`, `proc_purchase_requests`, `proc_pr_items`, `proc_purchase_orders`, `proc_po_items`, `proc_po_receipt_links`, `Unloading_Discrepancies`.
+  * Header mutasi `surat_jalan_batches` mendapat `crosscheck_status` (baris lama diisi `SESUAI`, default baru `MENUNGGU_CROSSCHECK`), `crosscheck_pic_name`, `crosscheck_verified_by`, `crosscheck_photo_url`, `crosscheck_notes`, `crosscheck_at`, `po_id`, `invoice_number`.
+  * Item mendapat `qty_sent`, `qty_received_good`, `qty_missing`, `qty_damaged`.
+  * Bagian sinkron (hanya bila `sync_records` ada) memperbarui `gk_can_write`: `can_view_prices` hanya bisa diubah OWNER; PR non-OWNER hanya saat `MENUNGGU_OWNER`; PO non-OWNER hanya update status penerimaan tanpa mengubah total/supplier/pembayaran; harga & qty pesan `proc_po_items` terkunci; supplier hanya dihapus OWNER; status tindak lanjut selisih hanya OWNER. Juga `GRANT EXECUTE` eksplisit untuk `gk_stored` & `gk_can_write` (authenticated, service_role).
+  * Bagian hak akses: 7 tabel relasional baru di-`ENABLE ROW LEVEL SECURITY` tanpa policy (tertutup untuk anon/authenticated lewat Data API) dan diberi `GRANT` eksplisit hanya ke `service_role`. Mode online tetap memakai `sync_records`.
+* **Dexie v6:** hanya menambah 7 tabel baru (`proc_*`, `unloading_discrepancies`); data lama & data QA tetap. Ketujuhnya ikut `SYNC_TABLES`.
+* **Alur PR → PO:**
+  1. Tab Urgent di Mutasi Barang: tombol `Ajukan Pembelian (PR)` aktif bila stok gudang 0, Rusak, atau Hilang semua (checkbox per barang, badge `Sudah diajukan` bila PR terbuka sudah ada). PR juga bisa dibuat manual di `/pembelian`.
+  2. OWNER menyetujui/menolak PR, lalu `Buat PO`: supplier (direktori supplier), tujuan gudang/proyek, pembayaran `Tunai`/`Transfer`/`Tempo` (wajib jatuh tempo), harga per item. PR menjadi `JADI_PO`.
+  3. PO bisa dicetak atau dibagikan ke WhatsApp (nomor 08… otomatis jadi 62…), lalu ditandai `DIKIRIM`. Batal PO mengembalikan PR ke `DISETUJUI`.
+  4. Masuk Suplier: field opsional `Tautkan Nomor PO` (hanya PO `DIKIRIM`/`DITERIMA_SEBAGIAN`) menampilkan sisa qty per item dan `Kirim kali ini` (pengiriman parsial), plus nomor nota/invoice. Pembelian eceran tanpa PO tetap seperti sebelumnya.
+  5. Setelah cross-check: `qty_received` PO bertambah sebanyak yang diterima sehat, `proc_po_receipt_links` mencatat 3-way matching (`SESUAI`/`SELISIH`), status PO menjadi `DITERIMA_SEBAGIAN` atau `SELESAI`.
+* **Status Dalam Perjalanan:** Masuk Suplier, Kirim ke Proyek, Transfer Antar Proyek/Gudang, dan Retur tidak langsung menambah stok tujuan.
+  * Unit aset memakai `current_location = 'Dalam Perjalanan'` dengan `transit_batch_id`, `transit_destination`, `transit_position`.
+  * Stok material tujuan dibuat dengan `qty_available 0` dan `qty_in_transit`. KELUAR_PROYEK yang menunggu cross-check tidak dihitung di saldo proyek.
+  * Batch lama tanpa status dianggap sudah selesai. Nama gudang `Dalam Perjalanan` ditolak.
+* **Cross-Check Bongkar Muat:** daftar menunggu tampil di Dashboard, tab `Cross-Check` Mutasi Barang, dan Detail Proyek.
+  * Konfirmasi oleh `ADMIN_GUDANG`/`MANDOR` (OWNER juga bisa). Ada 2 mode: `Semua Sesuai` dan `Verifikasi Rincian Per Item` (aset: Diterima/Rusak/Hilang; material: qty sehat & rusak).
+  * Wajib nama PIC (teks bebas, tombol `Saya`) dan foto tumpukan barang (dikompres otomatis, kamera belakang).
+  * Hanya `qty_received_good` yang masuk stok. Kurang → `KURANG_KIRIM`; aset dikirim Sehat tiba Rusak → `RUSAK_SAAT_BONGKAR` dan `condition_status` jadi Rusak. Unit hilang dari supplier dihapus (qty SKU dikurangi); unit hilang dari mutasi internal menjadi Hilang.
+  * Header batch menjadi `SESUAI` atau `SELISIH`.
+* **Laporan Selisih Bongkar Muat:** di tab Cross-Check (badge menu Mutasi untuk OWNER) dan peringatan di Dashboard OWNER. Hanya OWNER yang bisa `Tandai Sudah Ditindaklanjuti` dengan catatan.
+* Foto cross-check & selisih saat ini disimpan sebagai data URL di `surat_jalan_batches.crosscheck_photo_url` dan `unloading_discrepancies.photo_url` (akan ikut dipindah ke Supabase Storage).
+
+---
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
@@ -148,6 +180,6 @@
 ## 5. Catatan Operasional (Build & PWA)
 
 * `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
-* `public/sw.js` memakai cache `gudanku-next-pwa-v6` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`; cache versi lama dihapus otomatis saat service worker aktif.
+* `public/sw.js` memakai cache `gudanku-next-pwa-v7` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`; cache versi lama dihapus otomatis saat service worker aktif.
 * `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
 * Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.

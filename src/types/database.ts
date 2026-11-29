@@ -17,6 +17,8 @@ export interface UserRecord {
   password_display?: string | null;
   has_password?: boolean; // Mode online: password ada di Supabase Auth (tidak disimpan di data)
   has_set_security_questions?: boolean;
+  // Notulen 6: izin lihat & input harga per akun ADMIN_GUDANG (default TRUE; hanya OWNER yang mengubah)
+  can_view_prices?: boolean;
 }
 
 // Notulen 5: Multi-Gudang
@@ -208,6 +210,10 @@ export interface AssetUnit {
   is_dummy?: boolean;
   warehouse_id?: string | null; // terisi bila unit berada di gudang
   position_detail?: string | null; // Posisi Akurat
+  // Notulen 6: unit sedang "Dalam Perjalanan" (current_location = TRANSIT) menunggu Cross-Check Bongkar Muat
+  transit_batch_id?: string | null;
+  transit_destination?: string | null;
+  transit_position?: string | null;
 }
 
 export type AssetMovementType =
@@ -220,6 +226,7 @@ export type AssetMovementType =
   | 'MASUK_SUPPLIER'
   | 'TRANSFER_GUDANG';
 
+export type CrosscheckStatus = 'MENUNGGU_CROSSCHECK' | 'SESUAI' | 'SELISIH';
 export type ConfirmationStatus = 'MENUNGGU_KONFIRMASI' | 'TERKONFIRMASI';
 export type MutationDirection = 'MASUK' | 'KELUAR' | 'REFUND';
 
@@ -240,6 +247,13 @@ export interface AssetMovement {
   signature_url: string | null;
   notes: string | null;
   created_at: string;
+  // Notulen 6: hasil Cross-Check Bongkar Muat per item (unit aset: 1 / 0)
+  crosscheck_status?: CrosscheckStatus;
+  qty_sent?: number;
+  qty_received_good?: number;
+  qty_missing?: number;
+  qty_damaged?: number;
+  po_item_id?: string | null;
 }
 
 export interface AssetDisposalRequest {
@@ -305,6 +319,9 @@ export interface MaterialStock {
   qty_received?: number; // Jumlah awal batch (satuan dasar)
   received_at?: string; // Timestamp batch dicatat (badge "Stok Baru" 24 jam)
   warehouse_id?: string | null; // Notulen 5: terisi bila batch berada di gudang
+  // Notulen 6: jumlah yang masih "Dalam Perjalanan" (belum masuk qty_available sampai Cross-Check)
+  qty_in_transit?: number;
+  transit_batch_id?: string | null;
 }
 
 export type MaterialTrxType =
@@ -330,6 +347,13 @@ export interface MaterialTransaction {
   signature_url: string | null;
   notes: string | null;
   created_at: string;
+  // Notulen 6: hasil Cross-Check Bongkar Muat per item (satuan dasar)
+  crosscheck_status?: CrosscheckStatus;
+  qty_sent?: number;
+  qty_received_good?: number;
+  qty_missing?: number;
+  qty_damaged?: number;
+  po_item_id?: string | null;
 }
 
 export interface SuratJalanBatch {
@@ -350,6 +374,15 @@ export interface SuratJalanBatch {
   signature_url: string | null;
   notes: string | null;
   created_at: string;
+  // Notulen 6: Cross-Check Bongkar Muat di lokasi tujuan. Batch lama (tanpa field) = sudah selesai.
+  crosscheck_status?: CrosscheckStatus;
+  crosscheck_pic_name?: string | null;
+  crosscheck_verified_by?: string | null;
+  crosscheck_photo_url?: string | null;
+  crosscheck_notes?: string | null;
+  crosscheck_at?: string | null;
+  po_id?: string | null; // Masuk Suplier yang ditautkan ke PO
+  invoice_number?: string | null; // No. nota / invoice supplier (3-way matching)
 }
 
 export type CategoryType = 'ASET' | 'MATERIAL';
@@ -431,6 +464,14 @@ export interface AppDatabaseSnapshot {
   warehouses: WarehouseRecord[];
   accurate_positions: AccuratePosition[];
   price_references: PriceReference[];
+  // Notulen 6
+  proc_suppliers: ProcSupplier[];
+  proc_purchase_requests: ProcPurchaseRequest[];
+  proc_pr_items: ProcPrItem[];
+  proc_purchase_orders: ProcPurchaseOrder[];
+  proc_po_items: ProcPoItem[];
+  proc_po_receipt_links: ProcPoReceiptLink[];
+  unloading_discrepancies: UnloadingDiscrepancy[];
   meta: Record<string, string | boolean>;
 }
 
@@ -475,4 +516,109 @@ export interface SyncOutboxEntry {
   table_name: string;
   row_id: string;
   queued_at: string;
+}
+
+// ============================================================================
+// Notulen 6: Modul Pembelian (/pembelian) — referensi langsung ke master existing
+// ============================================================================
+export type PaymentType = 'TUNAI' | 'TRANSFER_LANGSUNG' | 'TEMPO';
+
+export interface ProcSupplier {
+  supplier_id: string;
+  supplier_name: string;
+  pic_name: string | null;
+  whatsapp_phone: string | null;
+  default_payment_type: PaymentType;
+  default_tempo_days: number;
+  bank_info: string | null;
+  address: string | null;
+  created_at: string;
+}
+
+export type PrStatus = 'MENUNGGU_OWNER' | 'DISETUJUI' | 'DITOLAK' | 'JADI_PO';
+export interface ProcPurchaseRequest {
+  pr_id: string;
+  pr_number: string; // UNIQUE
+  project_id: string | null;
+  source_type: 'URGENT_GUDANG' | 'MANUAL';
+  requested_by: string; // users.user_id
+  status: PrStatus;
+  needed_date: string | null;
+  notes: string | null;
+  created_at: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface ProcPrItem {
+  pr_item_id: string;
+  pr_id: string;
+  item_type: ItemType;
+  material_id: string | null;
+  sku_id: string | null; // assets.asset_id
+  custom_item_name: string | null;
+  qty_requested: number;
+  unit: string;
+}
+
+export type PoStatus = 'DRAFT' | 'DIKIRIM' | 'DITERIMA_SEBAGIAN' | 'SELESAI' | 'DIBATALKAN';
+export interface ProcPurchaseOrder {
+  po_id: string;
+  po_number: string; // UNIQUE
+  pr_id: string | null;
+  supplier_id: string;
+  project_id: string | null;
+  delivery_warehouse_id: string | null;
+  payment_method: PaymentType;
+  tempo_days: number;
+  due_date: string | null;
+  grand_total: number;
+  status: PoStatus;
+  notes?: string | null;
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface ProcPoItem {
+  po_item_id: string;
+  po_id: string;
+  material_id: string | null;
+  sku_id: string | null;
+  item_name: string;
+  qty_ordered: number; // Material: Satuan Beli; Aset: Unit
+  qty_received: number;
+  agreed_unit_price: number;
+}
+
+export interface ProcPoReceiptLink {
+  link_id: string;
+  po_id: string;
+  po_item_id: string;
+  surat_jalan_code: string; // surat_jalan_batches.batch_id
+  qty_received: number;
+  invoice_number: string | null;
+  invoice_photo_url: string | null;
+  matching_status: 'SESUAI' | 'SELISIH';
+  created_at: string;
+}
+
+export type DiscrepancyType = 'KURANG_KIRIM' | 'RUSAK_SAAT_BONGKAR';
+export interface UnloadingDiscrepancy {
+  discrepancy_id: string;
+  mutation_id: string; // surat_jalan_batches.batch_id
+  po_id: string | null;
+  item_type: ItemType;
+  sku_id: string | null;
+  unit_id: string | null;
+  material_id: string | null;
+  discrepancy_type: DiscrepancyType;
+  qty_expected: number;
+  qty_actual_good: number;
+  qty_variance: number;
+  photo_url: string | null;
+  notes: string | null;
+  is_resolved_by_owner: boolean;
+  resolved_at?: string | null;
+  resolved_note?: string | null;
+  created_at: string;
 }

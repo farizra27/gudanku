@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { Camera, MapPin, Video, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
-import { formatRupiah, formatShortDate, isDummyUnit, repairAssetUnit } from '@/lib/inventoryEngine';
+import {
+  isPriceVisible, formatRupiah, formatShortDate, isDummyUnit, repairAssetUnit } from '@/lib/inventoryEngine';
 import type { AssetRecord, AssetUnit } from '@/types/database';
 
 /** Kartu unit satuan — desain sama seperti di halaman Barang di Gudang. */
@@ -325,16 +326,18 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           </datalist>
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1 font-bold text-slate-700">
-            Biaya (Rp, opsional)
-            <input
-              type="number"
-              min={0}
-              value={cost}
-              onChange={(e) => setCost(Number(e.target.value))}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
-            />
-          </label>
+          {isPriceVisible() && (
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Biaya (Rp, opsional)
+              <input
+                type="number"
+                min={0}
+                value={cost}
+                onChange={(e) => setCost(Number(e.target.value))}
+                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              />
+            </label>
+          )}
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Catatan (opsional)
             <input

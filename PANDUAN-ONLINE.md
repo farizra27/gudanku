@@ -16,6 +16,7 @@ seperti biasa (data uji / QA tidak terganggu).
    * Nama: `gudanku`, Region: **Southeast Asia (Singapore)**, buat password database dan simpan baik-baik.
 2. Setelah proyek siap, buka **SQL Editor** → **New query**, tempel seluruh isi file
    `supabase/migration_online1.sql`, lalu klik **Run**. (Aman dijalankan ulang. File SQL lama tidak perlu dijalankan.)
+   Setelah itu buat **New query** lagi, tempel isi `supabase/migration_notulen6.sql` (Pembelian, Cross-Check, Izin Harga), lalu **Run**. Urutannya: `migration_online1.sql`, `migration_online1_grants.sql`, lalu `migration_notulen6.sql`. Semuanya aman diulang.
 3. Buka **Authentication → Sign In / Providers → Email**:
    * Matikan **Allow new users to sign up** (akun dibuat oleh OWNER dari aplikasi).
    * Matikan **Confirm email** bila ada pilihan tersebut.

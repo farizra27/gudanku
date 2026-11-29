@@ -21,6 +21,13 @@ import type {
   PriceReference,
   PriceSourceCategory,
   WarehouseRecord,
+  ProcPoItem,
+  ProcPoReceiptLink,
+  ProcPrItem,
+  ProcPurchaseOrder,
+  ProcPurchaseRequest,
+  ProcSupplier,
+  UnloadingDiscrepancy,
   AssetDisposalRequest,
   AssetMovement,
   AssetRecord,
@@ -73,6 +80,80 @@ function setWarehouseCache(list: WarehouseRecord[]) {
   warehouseNameCache = new Set(list.map((w) => w.warehouse_name));
   warehouseIdByName = new Map(list.map((w) => [w.warehouse_name, w.warehouse_id]));
   defaultWarehouseName = (list.find((w) => w.is_default) || list[0]).warehouse_name;
+}
+
+// ============================================================================
+// NOTULEN 6: STATUS "DALAM PERJALANAN" (menunggu Cross-Check Bongkar Muat)
+// Unit aset yang dikirim berada di lokasi semu TRANSIT_LOCATION (bukan gudang, bukan proyek)
+// sehingga belum terhitung di lokasi tujuan. Batch material tujuan dibuat dengan qty_available 0
+// (jumlahnya di qty_in_transit) dan transaksi kirim ke proyek ditandai MENUNGGU_CROSSCHECK.
+// ============================================================================
+export const TRANSIT_LOCATION = 'Dalam Perjalanan';
+
+export function isTransitLocation(loc: string | null | undefined): boolean {
+  return (loc || '').trim() === TRANSIT_LOCATION;
+}
+
+/** Lokasi proyek = bukan gudang dan bukan "Dalam Perjalanan". */
+export function isProjectLocation(loc: string | null | undefined): boolean {
+  return !isWarehouseLocation(loc) && !isTransitLocation(loc);
+}
+
+/** Batch lama (tanpa field) dianggap sudah selesai cross-check. */
+export function isBatchPendingCrosscheck(b: Pick<SuratJalanBatch, 'crosscheck_status'>): boolean {
+  return b.crosscheck_status === 'MENUNGGU_CROSSCHECK';
+}
+
+function toTransitUnit(u: AssetUnit, destination: string, position: string | null, batchId: string, now: string): AssetUnit {
+  return {
+    ...u,
+    previous_location: u.current_location,
+    current_location: TRANSIT_LOCATION,
+    warehouse_id: null,
+    position_detail: null,
+    transit_batch_id: batchId,
+    transit_destination: destination,
+    transit_position: position,
+    updated_at: now,
+  };
+}
+
+// ============================================================================
+// NOTULEN 6: IZIN LIHAT & INPUT HARGA (can_view_prices) per akun ADMIN_GUDANG
+// Disimpan di record users (ikut sinkron). Saat izin OFF, formatRupiah() menampilkan "Rp •••"
+// di seluruh UI dan kolom input harga disembunyikan (input kuantitas tetap jalan).
+// ============================================================================
+let priceVisible = true;
+
+export function canUserViewPrices(user: UserRecord | null | undefined): boolean {
+  if (!user) return true;
+  if (user.role !== 'ADMIN_GUDANG') return true;
+  return user.can_view_prices !== false;
+}
+
+export function canViewPrices(snapshot: AppDatabaseSnapshot | null | undefined): boolean {
+  if (!snapshot) return priceVisible;
+  return canUserViewPrices(getActiveUser(snapshot));
+}
+
+/** Dipanggil setiap snapshot dimuat agar formatRupiah() mengikuti izin user aktif. */
+export function applyPriceVisibility(snapshot: AppDatabaseSnapshot | null | undefined) {
+  priceVisible = canViewPrices(snapshot);
+}
+
+export const HIDDEN_PRICE_LABEL = 'Rp •••';
+
+/** Izin harga user aktif (mengikuti snapshot terakhir yang dimuat). */
+export function isPriceVisible(): boolean {
+  return priceVisible;
+}
+
+export async function setUserPricePermission(snapshot: AppDatabaseSnapshot, targetUserId: string, allowed: boolean) {
+  const actor = getActiveUser(snapshot);
+  assertRole(actor, ['OWNER'], 'Mengatur Izin Lihat & Input Harga');
+  const target = snapshot.users.find((u) => u.user_id === targetUserId);
+  if (!target) throw new Error('Pengguna tidak ditemukan.');
+  await db.users.update(targetUserId, { can_view_prices: allowed });
 }
 
 /** Nama gudang default (awalnya "Gudang Utama"). */
@@ -129,6 +210,7 @@ export function formatShortDate(isoOrDate: string | null | undefined): string {
 }
 
 export function formatRupiah(amount: number): string {
+  if (!priceVisible) return HIDDEN_PRICE_LABEL;
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
@@ -306,7 +388,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
   const disposedUnits = units.filter(
     (u) => u.condition_status === 'Dibuang' || u.condition_status === 'Hilang'
   );
-  const inProjectHealthy = healthyUnits.filter((u) => !isWarehouseLocation(u.current_location));
+  const inProjectHealthy = healthyUnits.filter((u) => isProjectLocation(u.current_location));
   const inWarehouseHealthy = healthyUnits.filter((u) => isWarehouseLocation(u.current_location));
 
   // Aggregate quantity and valuation ONLY count healthy/active units
@@ -629,6 +711,13 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     warehouses,
     accurate_positions,
     price_references,
+    proc_suppliers,
+    proc_purchase_requests,
+    proc_pr_items,
+    proc_purchase_orders,
+    proc_po_items,
+    proc_po_receipt_links,
+    unloading_discrepancies,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -654,6 +743,13 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.warehouses.toArray(),
     db.accurate_positions.toArray(),
     db.price_references.toArray(),
+    db.proc_suppliers.toArray(),
+    db.proc_purchase_requests.toArray(),
+    db.proc_pr_items.toArray(),
+    db.proc_purchase_orders.toArray(),
+    db.proc_po_items.toArray(),
+    db.proc_po_receipt_links.toArray(),
+    db.unloading_discrepancies.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -697,7 +793,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     console.warn('[GudanKu] Normalisasi data lama gagal:', err);
   }
 
-  return {
+  const snap: AppDatabaseSnapshot = {
     users,
     task_masters,
     task_master_requirements,
@@ -728,8 +824,17 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     warehouses,
     accurate_positions,
     price_references,
+    proc_suppliers: proc_suppliers.sort((a, b) => a.supplier_name.localeCompare(b.supplier_name)),
+    proc_purchase_requests: proc_purchase_requests.sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    proc_pr_items,
+    proc_purchase_orders: proc_purchase_orders.sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    proc_po_items,
+    proc_po_receipt_links,
+    unloading_discrepancies: unloading_discrepancies.sort((a, b) => b.created_at.localeCompare(a.created_at)),
     meta,
   };
+  applyPriceVisibility(snap);
+  return snap;
 }
 
 export function getEffectiveToday(snapshot: AppDatabaseSnapshot): string {
@@ -859,7 +964,8 @@ export function getProjectMaterialBalance(
     (t) => t.project_id === projectId && t.material_id === materialId
   );
   const issued = trxs
-    .filter((t) => t.trx_type === 'KELUAR_PROYEK')
+    // Notulen 6: kiriman yang belum di-cross-check belum menambah saldo proyek tujuan
+    .filter((t) => t.trx_type === 'KELUAR_PROYEK' && t.crosscheck_status !== 'MENUNGGU_CROSSCHECK')
     .reduce((s, t) => s + Number(t.quantity || 0), 0);
   const returned = trxs
     .filter((t) => t.trx_type === 'RETUR_SISA_PROYEK')
@@ -1742,6 +1848,10 @@ export async function updateProjectDetails(
     if (oldName !== newName) {
       const units = snapshot.asset_units.filter((u) => u.current_location === oldName);
       for (const u of units) await db.asset_units.update(u.unit_id, { current_location: newName, updated_at: now });
+      // Notulen 6: unit "Dalam Perjalanan" menuju proyek ini ikut memakai nama baru
+      for (const u of snapshot.asset_units.filter((x) => x.transit_destination === oldName)) {
+        await db.asset_units.update(u.unit_id, { transit_destination: newName, updated_at: now });
+      }
       const stocks = snapshot.material_stocks.filter((st) => st.location_name === oldName);
       for (const st of stocks) await db.material_stocks.update(st.stock_id, { location_name: newName });
       const skus = snapshot.assets.filter((a) => a.last_location === oldName);
@@ -2543,15 +2653,10 @@ export async function submitOutboundCart(
         summaryParts.push(`${sku.asset_name} (${chosenUnits.length} Unit)`);
 
         for (const unit of chosenUnits) {
+          // Notulen 6: unit "Dalam Perjalanan" sampai Cross-Check Bongkar Muat di proyek tujuan
           const updatedUnit: AssetUnit = {
-            ...unit,
-            previous_location: unit.current_location,
-            current_location: projectName,
-            warehouse_id: null,
-            position_detail: destPosition,
+            ...toTransitUnit(unit, projectName, destPosition, batchId, now),
             last_carrier: payload.received_by.trim(),
-            arrival_status: 'Baru Tiba',
-            updated_at: now,
           };
           await db.asset_units.put(updatedUnit);
           syncOps.push({ table: 'asset_units', method: 'UPSERT', payload: updatedUnit });
@@ -2575,6 +2680,8 @@ export async function submitOutboundCart(
               payload.notes ||
               `Unit ${unit.unit_id} dikirim ${origin} → ${projectName}${destPosition ? ` (${destPosition})` : ''}`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: 1,
           };
           await db.asset_movements.add(mov);
           syncOps.push({ table: 'asset_movements', method: 'INSERT', payload: mov });
@@ -2627,6 +2734,8 @@ export async function submitOutboundCart(
               plan.usesNewerBatch ? ' · ⚠ batch lebih baru dipilih manual' : ''
             }`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: alloc.take_qty,
           };
           await db.material_transactions.add(trx);
           syncOps.push({ table: 'material_transactions', method: 'INSERT', payload: trx });
@@ -2661,6 +2770,7 @@ export async function submitOutboundCart(
         signature_url: payload.signature_url,
         notes: payload.notes || `${origin} → ${projectName}`,
         created_at: now,
+        crosscheck_status: 'MENUNGGU_CROSSCHECK',
       };
       await db.surat_jalan_batches.add(batch);
 
@@ -2772,11 +2882,7 @@ export async function submitReturnCart(
 
         for (const u of fallbackUnits) {
           const updatedUnit: AssetUnit = {
-            ...u,
-            previous_location: u.current_location,
-            current_location: destWh,
-            warehouse_id: getWarehouseIdByName(destWh),
-            position_detail: destPosition,
+            ...toTransitUnit(u, destWh, destPosition, batchId, now),
             last_carrier: payload.received_by.trim(),
             arrival_status: 'Baru Tiba',
             condition_status: isDamaged ? 'Rusak' : 'Sehat',
@@ -2804,6 +2910,8 @@ export async function submitReturnCart(
             signature_url: payload.signature_url,
             notes: payload.notes || `Retur unit ${u.unit_id} dari ${projectName}`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: 1,
           };
           await db.asset_movements.add(mov);
           syncOps.push({ table: 'asset_movements', method: 'INSERT', payload: mov });
@@ -2827,25 +2935,9 @@ export async function submitReturnCart(
         totalUnitsMoved += baseQty;
         summaryParts.push(`${mat.material_name} (${mRet.qty} ${mRet.unit})`);
 
-        const existingSisa = snapshot.material_stocks.find(
-          (s) =>
-            s.material_id === mat.material_id &&
-            s.stock_source === 'SISA_PROYEK' &&
-            s.origin_project_id === payload.project_id &&
-            normalizeLocation(s.location_name) === destWh
-        );
-
-        const stockRow: MaterialStock = existingSisa
-          ? {
-              ...existingSisa,
-              qty_available: existingSisa.qty_available + baseQty,
-              rack_location: mRet.rack_location?.trim() || destPosition || existingSisa.rack_location,
-              position_detail: destPosition || existingSisa.position_detail || null,
-              location_name: destWh,
-              warehouse_id: getWarehouseIdByName(destWh),
-              updated_at: now,
-            }
-          : {
+        // Notulen 6: retur selalu jadi batch sisa baru berstatus "Dalam Perjalanan" (qty_available 0)
+        // sampai Cross-Check Bongkar Muat di gudang tujuan.
+        const stockRow: MaterialStock = {
               stock_id: uuid(),
               material_id: mat.material_id,
               stock_source: 'SISA_PROYEK',
@@ -2854,7 +2946,9 @@ export async function submitReturnCart(
               warehouse_id: getWarehouseIdByName(destWh),
               rack_location: mRet.rack_location?.trim() || destPosition || 'Rak Sisa Proyek',
               position_detail: destPosition,
-              qty_available: baseQty,
+              qty_available: 0,
+              qty_in_transit: baseQty,
+              transit_batch_id: batchId,
               updated_at: now,
               entry_date: todayDate,
               purchase_price: Number(mat.harga_beli_terakhir || 0),
@@ -2866,7 +2960,7 @@ export async function submitReturnCart(
         await db.material_stocks.put(stockRow);
         syncOps.push({ table: 'material_stocks', method: 'UPSERT', payload: stockRow });
 
-        const nextTotal = getMaterialAvailableTotal(mat.material_id, snapshot.material_stocks) + baseQty;
+        const nextTotal = getMaterialAvailableTotal(mat.material_id, snapshot.material_stocks);
         await db.materials.put({
           ...mat,
           qty_remaining: Number(mRet.qty),
@@ -2892,6 +2986,8 @@ export async function submitReturnCart(
           signature_url: payload.signature_url,
           notes: `Retur sisa ${mRet.qty} ${mRet.unit}: ${projectName} → ${destWh}${destPosition ? ` (${destPosition})` : ''}`,
           created_at: now,
+          crosscheck_status: 'MENUNGGU_CROSSCHECK',
+          qty_sent: baseQty,
         };
         await db.material_transactions.add(trx);
         syncOps.push({ table: 'material_transactions', method: 'INSERT', payload: trx });
@@ -2916,6 +3012,7 @@ export async function submitReturnCart(
         signature_url: payload.signature_url,
         notes: payload.notes || `Retur ${projectName} → ${destWh}`,
         created_at: now,
+        crosscheck_status: 'MENUNGGU_CROSSCHECK',
       });
 
       await db.offline_sync_queue.put(
@@ -3016,14 +3113,8 @@ export async function submitWarehouseTransfer(
         summary.push(`${sku.asset_name} (${units.length} Unit)`);
         for (const u of units) {
           const upd: AssetUnit = {
-            ...u,
-            previous_location: u.current_location,
-            current_location: dest,
-            warehouse_id: getWarehouseIdByName(dest),
-            position_detail: destPosition,
+            ...toTransitUnit(u, dest, destPosition, batchId, now),
             last_carrier: payload.received_by.trim(),
-            arrival_status: 'Baru Tiba',
-            updated_at: now,
           };
           await db.asset_units.put(upd);
           const mov: AssetMovement = {
@@ -3043,6 +3134,8 @@ export async function submitWarehouseTransfer(
             signature_url: payload.signature_url,
             notes: payload.notes || `Transfer gudang ${u.unit_id}: ${origin} → ${dest}`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: 1,
           };
           await db.asset_movements.add(mov);
           syncOps.push({ table: 'asset_units', method: 'UPSERT', payload: upd }, { table: 'asset_movements', method: 'INSERT', payload: mov });
@@ -3065,7 +3158,9 @@ export async function submitWarehouseTransfer(
             warehouse_id: getWarehouseIdByName(dest),
             rack_location: destPosition || dest,
             position_detail: destPosition,
-            qty_available: al.take_qty,
+            qty_available: 0,
+            qty_in_transit: al.take_qty,
+            transit_batch_id: batchId,
             qty_received: al.take_qty,
             updated_at: now,
             received_at: now,
@@ -3088,7 +3183,15 @@ export async function submitWarehouseTransfer(
             notes: `Transfer gudang ${origin} → ${dest} (batch masuk ${al.entry_date || '-'})`,
             created_at: now,
           };
-          const inn: MaterialTransaction = { ...out, trx_id: uuid(), stock_id: destStock.stock_id, direction: 'MASUK', quantity: al.take_qty };
+          const inn: MaterialTransaction = {
+            ...out,
+            trx_id: uuid(),
+            stock_id: destStock.stock_id,
+            direction: 'MASUK',
+            quantity: al.take_qty,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: al.take_qty,
+          };
           await db.material_transactions.bulkAdd([out, inn]);
           syncOps.push(
             { table: 'material_stocks', method: 'UPSERT', payload: srcUpd },
@@ -3119,6 +3222,7 @@ export async function submitWarehouseTransfer(
         signature_url: payload.signature_url,
         notes: payload.notes || `${origin} → ${dest}`,
         created_at: now,
+        crosscheck_status: 'MENUNGGU_CROSSCHECK',
       });
       await db.offline_sync_queue.put(buildQueueItem('TRANSFER_GUDANG', `${batchId}: ${itemsSummary} (${origin} → ${dest})`, syncOps));
     }
@@ -3179,14 +3283,8 @@ export async function submitInterProjectTransfer(
         summary.push(`${sku.asset_name} (${units.length} Unit)`);
         for (const u of units) {
           const upd: AssetUnit = {
-            ...u,
-            previous_location: u.current_location,
-            current_location: dest,
-            warehouse_id: null,
-            position_detail: destPosition,
+            ...toTransitUnit(u, dest, destPosition, batchId, now),
             last_carrier: payload.received_by.trim(),
-            arrival_status: 'Baru Tiba',
-            updated_at: now,
           };
           await db.asset_units.put(upd);
           const mov: AssetMovement = {
@@ -3206,6 +3304,8 @@ export async function submitInterProjectTransfer(
             signature_url: payload.signature_url,
             notes: payload.notes || `Transfer antar proyek ${u.unit_id}: ${origin} → ${dest}`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: 1,
           };
           await db.asset_movements.add(mov);
           syncOps.push({ table: 'asset_units', method: 'UPSERT', payload: upd }, { table: 'asset_movements', method: 'INSERT', payload: mov });
@@ -3253,6 +3353,8 @@ export async function submitInterProjectTransfer(
           project_id: toProj.project_id,
           quantity: baseQty,
           notes: `${it.qty} ${it.unit} transfer antar proyek ${origin} → ${dest}${destPosition ? ` · tujuan ${destPosition}` : ''}`,
+          crosscheck_status: 'MENUNGGU_CROSSCHECK',
+          qty_sent: baseQty,
         });
         await db.material_transactions.bulkAdd(trxs);
         trxs.forEach((t) => syncOps.push({ table: 'material_transactions', method: 'INSERT', payload: t }));
@@ -3278,6 +3380,7 @@ export async function submitInterProjectTransfer(
         signature_url: payload.signature_url,
         notes: payload.notes || `${origin} → ${dest}`,
         created_at: now,
+        crosscheck_status: 'MENUNGGU_CROSSCHECK',
       });
       await db.offline_sync_queue.put(buildQueueItem('TRANSFER_PROYEK', `${batchId}: ${itemsSummary} (${origin} → ${dest})`, syncOps));
     }
@@ -3407,12 +3510,33 @@ export async function submitSupplierBatch(
     notes: string;
     document_photo_url: string;
     signature_url: string;
-    materialItems: Array<{ material_id: string; qty: number; price_per_unit: number; is_fifo: boolean; position_detail?: string }>;
-    assetItems: Array<{ asset_id: string; color: string; qty: number; price_per_unit: number; serials?: string[] }>;
+    materialItems: Array<{
+      material_id: string;
+      qty: number;
+      price_per_unit: number;
+      is_fifo: boolean;
+      position_detail?: string;
+      po_item_id?: string | null; // Notulen 6: baris PO yang dikirim
+    }>;
+    assetItems: Array<{
+      asset_id: string;
+      color: string;
+      qty: number;
+      price_per_unit: number;
+      serials?: string[];
+      po_item_id?: string | null;
+    }>;
+    po_id?: string | null; // Notulen 6: Tautkan Nomor PO (opsional — kosong = beli eceran tanpa PO)
+    invoice_number?: string | null;
   }
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Input Barang Masuk Suplier');
+  const po = payload.po_id ? snapshot.proc_purchase_orders.find((p) => p.po_id === payload.po_id) : undefined;
+  if (payload.po_id && !po) throw new Error('PO yang ditautkan tidak ditemukan.');
+  if (po && !['DIKIRIM', 'DITERIMA_SEBAGIAN'].includes(po.status)) {
+    throw new Error(`PO ${po.po_number} berstatus ${po.status} — hanya PO DIKIRIM / DITERIMA_SEBAGIAN yang bisa ditautkan.`);
+  }
   if (payload.materialItems.length === 0 && payload.assetItems.length === 0) {
     throw new Error('Tambahkan minimal 1 item material atau aset ke nota kedatangan.');
   }
@@ -3446,6 +3570,13 @@ export async function submitSupplierBatch(
     );
     rows.trx.document_photo_url = payload.document_photo_url || null;
     rows.trx.signature_url = payload.signature_url || null;
+    // Notulen 6: batch baru "Dalam Perjalanan" — stok bertambah setelah Cross-Check Bongkar Muat
+    rows.stock.qty_in_transit = rows.stock.qty_available;
+    rows.stock.qty_available = 0;
+    rows.stock.transit_batch_id = batchId;
+    rows.trx.crosscheck_status = 'MENUNGGU_CROSSCHECK';
+    rows.trx.qty_sent = rows.addedBase;
+    rows.trx.po_item_id = po ? it.po_item_id || null : null;
     return { mat, it, rows };
   });
 
@@ -3463,7 +3594,11 @@ export async function submitSupplierBatch(
       color: it.color.trim() || 'Standar',
       condition_status: 'Sehat',
       arrival_status: 'Baru Tiba',
-      current_location: targetProj ? targetProj.project_name : targetLoc,
+      // Notulen 6: unit baru "Dalam Perjalanan" sampai Cross-Check Bongkar Muat di lokasi tujuan
+      current_location: TRANSIT_LOCATION,
+      transit_batch_id: batchId,
+      transit_destination: targetProj ? targetProj.project_name : targetLoc,
+      transit_position: null,
       previous_location: null,
       last_carrier: user!.full_name,
       damage_detail: null,
@@ -3526,15 +3661,20 @@ export async function submitSupplierBatch(
             direction: 'MASUK',
             movement_type: 'MASUK_SUPPLIER',
             from_location: supplier || 'Supplier',
-            to_location: u.current_location,
+            to_location: u.transit_destination || targetLoc,
             handed_by: supplier || 'Supplier',
             received_by: user!.full_name,
             confirmation_status: 'TERKONFIRMASI',
             qty_moved: 1,
             evidence_photo_url: payload.document_photo_url || null,
             signature_url: payload.signature_url || null,
-            notes: `Unit baru ${u.unit_id}${u.serial_number ? ` (S/N ${u.serial_number})` : ''} @ ${formatRupiah(u.purchase_price)}`,
+            notes: `Unit baru ${u.unit_id}${u.serial_number ? ` (S/N ${u.serial_number})` : ''}${
+              canViewPrices(snapshot) ? ` @ ${formatRupiah(u.purchase_price)}` : ''
+            }`,
             created_at: now,
+            crosscheck_status: 'MENUNGGU_CROSSCHECK',
+            qty_sent: 1,
+            po_item_id: po ? it.po_item_id || null : null,
           };
           await db.asset_movements.add(mov);
           syncOps.push({ table: 'asset_units', method: 'UPSERT', payload: u }, { table: 'asset_movements', method: 'INSERT', payload: mov });
@@ -3543,7 +3683,7 @@ export async function submitSupplierBatch(
           qty_total: sku.qty_total + units.length,
           purchase_price: Number(it.price_per_unit || sku.purchase_price),
           purchase_date: entryDate,
-          last_location: units[0]?.current_location || sku.last_location,
+          last_location: units[0]?.transit_destination || sku.last_location,
           updated_at: now,
         });
         totalUnits += units.length;
@@ -3557,6 +3697,8 @@ export async function submitSupplierBatch(
         direction: 'MASUK',
         items_summary: itemsSummary,
         project_id: targetProj ? targetProj.project_id : null,
+        origin_location: supplier || 'Supplier',
+        destination_location: targetProj ? targetProj.project_name : targetLoc,
         handed_by: supplier || 'Supplier',
         received_by: user!.full_name,
         asset_count: assetRows.length,
@@ -3565,8 +3707,15 @@ export async function submitSupplierBatch(
         confirmation_status: 'TERKONFIRMASI',
         evidence_photo_url: payload.document_photo_url || null,
         signature_url: payload.signature_url || null,
-        notes: payload.notes || `Masuk dari ${supplier || 'Supplier'} (${entryDate}) → ${targetLoc}`,
+        notes:
+          payload.notes ||
+          `Masuk dari ${supplier || 'Supplier'} (${entryDate}) → ${targetLoc}${po ? ` · PO ${po.po_number}` : ''}${
+            payload.invoice_number?.trim() ? ` · Nota ${payload.invoice_number.trim()}` : ''
+          }`,
         created_at: now,
+        crosscheck_status: 'MENUNGGU_CROSSCHECK',
+        po_id: po?.po_id || null,
+        invoice_number: payload.invoice_number?.trim() || null,
       });
       await db.offline_sync_queue.put(
         buildQueueItem('MASUK_SUPPLIER', `${batchId}: ${itemsSummary} → ${targetLoc}`, syncOps)
@@ -3886,7 +4035,7 @@ export async function deleteUserByOwner(snapshot: AppDatabaseSnapshot, targetUse
  */
 export function getItemsAtProjectsSummary(snapshot: AppDatabaseSnapshot) {
   const units = snapshot.asset_units.filter(
-    (u) => !isWarehouseLocation(u.current_location) && !['Dibuang', 'Hilang'].includes(u.condition_status)
+    (u) => isProjectLocation(u.current_location) && !['Dibuang', 'Hilang'].includes(u.condition_status)
   );
   const materialEntries = snapshot.projects.flatMap((proj) =>
     snapshot.materials
@@ -3957,7 +4106,7 @@ export function getBatchItemLines(snapshot: AppDatabaseSnapshot, batch: SuratJal
     (t) =>
       t.batch_id === batch.batch_id &&
       // Transfer: hanya hitung sisi masuk ke tujuan (hindari hitung ganda keluar + masuk)
-      (t.trx_type !== 'TRANSFER_GUDANG' || Number(t.quantity) > 0) &&
+      (t.trx_type !== 'TRANSFER_GUDANG' || t.direction === 'MASUK' || Number(t.quantity) > 0) &&
       (batch.batch_type !== 'TRANSFER_PROYEK' || t.trx_type === 'KELUAR_PROYEK')
   );
   const byMat = new Map<string, MaterialTransaction[]>();
@@ -3968,7 +4117,9 @@ export function getBatchItemLines(snapshot: AppDatabaseSnapshot, batch: SuratJal
   }
   for (const [matId, arr] of byMat.entries()) {
     const mat = snapshot.materials.find((m) => m.material_id === matId);
-    const qty = arr.reduce((s, t) => s + Math.abs(Number(t.quantity || 0)), 0);
+    // Notulen 6: jumlah di surat jalan = qty_sent (jumlah fisik sehat diterima ditampilkan di detail)
+    const qty = arr.reduce((s, t) => s + Math.abs(Number(t.qty_sent ?? t.quantity ?? 0)), 0);
+    const goodQty = arr.reduce((s, t) => s + Number(t.qty_received_good ?? t.qty_sent ?? Math.abs(Number(t.quantity || 0))), 0);
     const hints = arr
       .map((t) => {
         const st = snapshot.material_stocks.find((x) => x.stock_id === t.stock_id);
@@ -3984,7 +4135,13 @@ export function getBatchItemLines(snapshot: AppDatabaseSnapshot, batch: SuratJal
       qtyLabel: mat ? formatPcsBreakdown(mat, qty) : `${qty}`,
       qtyNumber: qty,
       unitIds: [],
-      detail: hints.length > 0 ? `Batch: ${Array.from(new Set(hints)).join(' | ')}` : null,
+      detail:
+        [
+          hints.length > 0 ? `Batch: ${Array.from(new Set(hints)).join(' | ')}` : null,
+          arr.some((t) => t.crosscheck_status === 'SELISIH') && mat ? `Diterima sehat: ${formatPcsBreakdown(mat, goodQty)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null,
     });
   }
   return lines;
@@ -4202,6 +4359,7 @@ export async function saveWarehouse(
   if (snapshot.projects.some((p) => normalizeText(p.project_name) === normalizeText(name))) {
     throw new Error(`"${name}" sudah dipakai sebagai nama proyek. Gunakan nama lain.`);
   }
+  if (isTransitLocation(name)) throw new Error(`"${TRANSIT_LOCATION}" adalah status pengiriman, tidak bisa dipakai sebagai nama gudang.`);
   const rec: WarehouseRecord = {
     warehouse_id: existing?.warehouse_id || uuid(),
     warehouse_name: name,
@@ -4219,6 +4377,7 @@ export async function saveWarehouse(
       for (const u of snapshot.asset_units) {
         const patch: Partial<AssetUnit> = {};
         if (u.current_location === oldName) patch.current_location = name;
+        if (u.transit_destination === oldName) patch.transit_destination = name;
         if (u.previous_location === oldName) patch.previous_location = name;
         if (Object.keys(patch).length) await db.asset_units.update(u.unit_id, { ...patch, updated_at: now });
       }

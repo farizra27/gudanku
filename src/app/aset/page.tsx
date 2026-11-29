@@ -23,8 +23,10 @@ import { CategorySelect } from '@/components/CategorySelect';
 import { RepairUnitModal, SkuUnitsModal } from '@/components/AssetUnitModals';
 import { DEFAULT_ASSET_PHOTO } from '@/lib/seedData';
 import {
+  isPriceVisible,
   canSuperDeleteSku,
   getDefaultWarehouseName,
+  isTransitLocation,
   isWarehouseLocation,
   superDeleteSku,
   formatRupiah,
@@ -135,7 +137,7 @@ function AsetCatalogContent() {
   const locationOptionsForSku = (assetId: string) => {
     const locs = new Set(
       snapshot.asset_units
-        .filter((u) => u.asset_id === assetId && u.condition_status === 'Sehat')
+        .filter((u) => u.asset_id === assetId && u.condition_status === 'Sehat' && !isTransitLocation(u.current_location))
         .map((u) => u.current_location)
     );
     return Array.from(locs);
@@ -625,16 +627,18 @@ function AsetCatalogContent() {
                   className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
                 />
               </label>
-              <label className="flex flex-col gap-1 font-bold text-slate-700">
-                Harga Beli / Unit (Rp)
-                <input
-                  type="number"
-                  min={0}
-                  value={editSku.purchase_price}
-                  onChange={(e) => setEditSku({ ...editSku, purchase_price: Number(e.target.value) })}
-                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
-                />
-              </label>
+              {isPriceVisible() && (
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Harga Beli / Unit (Rp)
+                  <input
+                    type="number"
+                    min={0}
+                    value={editSku.purchase_price}
+                    onChange={(e) => setEditSku({ ...editSku, purchase_price: Number(e.target.value) })}
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  />
+                </label>
+              )}
             </div>
             <button type="submit" className="min-h-[44px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
               Simpan Perubahan SKU
@@ -811,7 +815,8 @@ function AsetCatalogContent() {
                       .filter(
                         (u) =>
                           u.asset_id === disposeSku.asset_id &&
-                          !['Dibuang', 'Hilang'].includes(u.condition_status)
+                          !['Dibuang', 'Hilang'].includes(u.condition_status) &&
+                          !isTransitLocation(u.current_location)
                       )
                       .map((u) => u.current_location)
                   )

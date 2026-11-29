@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Plus,
 } from 'lucide-react';
+import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { useAppData } from '@/context/AppDataContext';
 import { DEFAULT_PROJECT_BANNER } from '@/lib/seedData';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
@@ -445,6 +446,17 @@ export default function DetailProyekPage() {
           </button>
         )}
       </div>
+
+      {/* Notulen 6: kiriman menuju proyek ini yang menunggu Cross-Check Bongkar Muat */}
+      <CrosscheckPanel
+        snapshot={snapshot}
+        activeUser={activeUser}
+        destination={project.project_name}
+        notify={notify}
+        onDone={reload}
+        compact
+        title="Menunggu Cross-Check Bongkar Muat di Proyek Ini"
+      />
 
       {/* 1. BANNER & STATUS */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

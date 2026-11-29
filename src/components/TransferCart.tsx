@@ -34,6 +34,7 @@ import {
   getStockEntryDate,
   getWarehouseBatchesInOrder,
   getWarehouses,
+  isTransitLocation,
   isWarehouseLocation,
   normalizeLocation,
   previewMaterialAllocation,
@@ -99,6 +100,7 @@ export function buildItemOptions(snapshot: AppDatabaseSnapshot, mode: TransferMo
     if (['Dibuang', 'Hilang'].includes(u.condition_status)) continue;
     if (mode !== 'return' && u.condition_status !== 'Sehat') continue;
     const loc = normalizeLocation(u.current_location);
+    if (isTransitLocation(loc)) continue; // Notulen 6: unit Dalam Perjalanan belum bisa dikirim lagi
     const isWh = isWarehouseLocation(loc);
     if (originKind === 'GUDANG' ? !isWh : isWh) continue;
     const k = `${u.asset_id}|${loc}`;
@@ -484,7 +486,10 @@ export function TransferCart({
       setPhoto(null);
       setNotes('');
       setSigReset((v) => v + 1);
-      notify(`${TRANSFER_MODE_LABEL[mode]} ${res.batchId} tersimpan (${cartOrigin} → ${destination}).`, 'success');
+      notify(
+        `${TRANSFER_MODE_LABEL[mode]} ${res.batchId} tersimpan (${cartOrigin} → ${destination}). Barang Dalam Perjalanan sampai Cross-Check Bongkar Muat di ${destination}.`,
+        'success'
+      );
       await onDone();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menyimpan transfer', 'error');

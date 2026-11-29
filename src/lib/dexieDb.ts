@@ -10,6 +10,13 @@ import type {
   AccuratePosition,
   AppMetaEntry,
   PriceReference,
+  ProcPoItem,
+  ProcPoReceiptLink,
+  ProcPrItem,
+  ProcPurchaseOrder,
+  ProcPurchaseRequest,
+  ProcSupplier,
+  UnloadingDiscrepancy,
   WarehouseRecord,
   AssetDisposalRequest,
   AssetMovement,
@@ -62,6 +69,14 @@ export class GudanKuDexieDB extends Dexie {
   accurate_positions!: Table<AccuratePosition, string>;
   price_references!: Table<PriceReference, string>;
   sync_outbox!: Table<SyncOutboxEntry, string>;
+  // Notulen 6: Modul Pembelian & Laporan Selisih Bongkar Muat
+  proc_suppliers!: Table<ProcSupplier, string>;
+  proc_purchase_requests!: Table<ProcPurchaseRequest, string>;
+  proc_pr_items!: Table<ProcPrItem, string>;
+  proc_purchase_orders!: Table<ProcPurchaseOrder, string>;
+  proc_po_items!: Table<ProcPoItem, string>;
+  proc_po_receipt_links!: Table<ProcPoReceiptLink, string>;
+  unloading_discrepancies!: Table<UnloadingDiscrepancy, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -220,6 +235,18 @@ export class GudanKuDexieDB extends Dexie {
     // Mode Online (multi-HP): outbox sinkronisasi. Hanya menambah tabel, data lama tidak disentuh.
     this.version(5).stores({
       sync_outbox: 'key, table_name, queued_at',
+    });
+
+    // Notulen 6: Modul Pembelian (/pembelian) + Laporan Selisih Bongkar Muat. Hanya MENAMBAH tabel.
+    // Batch/unit/stok lama tidak diubah: batch tanpa crosscheck_status dianggap sudah selesai.
+    this.version(6).stores({
+      proc_suppliers: 'supplier_id, supplier_name',
+      proc_purchase_requests: 'pr_id, &pr_number, project_id, status, created_at',
+      proc_pr_items: 'pr_item_id, pr_id, material_id, sku_id',
+      proc_purchase_orders: 'po_id, &po_number, pr_id, supplier_id, status, created_at',
+      proc_po_items: 'po_item_id, po_id, material_id, sku_id',
+      proc_po_receipt_links: 'link_id, po_id, po_item_id, surat_jalan_code',
+      unloading_discrepancies: 'discrepancy_id, mutation_id, po_id, is_resolved_by_owner, created_at',
     });
   }
 }

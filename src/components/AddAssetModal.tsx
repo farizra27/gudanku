@@ -7,6 +7,7 @@ import { CategorySelect } from '@/components/CategorySelect';
 import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
 import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
 import {
+  isPriceVisible,
   createAssetWithUnits,
   findAssetSkuSuggestions,
   formatRupiah,
@@ -463,17 +464,19 @@ export function AddAssetModal({
                 </optgroup>
               </select>
             </label>
-            <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Harga Beli / Unit (Rp) *
-              <input
-                type="number"
-                min={0}
-                required
-                value={purchasePrice}
-                onChange={(e) => setPurchasePrice(Number(e.target.value))}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
-              />
-            </label>
+            {isPriceVisible() && (
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Harga Beli / Unit (Rp) *
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={purchasePrice}
+                  onChange={(e) => setPurchasePrice(Number(e.target.value))}
+                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                />
+              </label>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,6 @@
 'use client';
 
+import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
 import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive } from 'lucide-react';
 import { MasterCategoryPanel } from '@/components/MasterCategoryPanel';
@@ -339,7 +340,8 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <PricePermissionToggle snapshot={snapshot} user={u} notify={notify} onDone={reload} />
                   <select
                     aria-label={`Role untuk ${u.full_name}`}
                     value={u.role}

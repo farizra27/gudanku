@@ -17,7 +17,24 @@ import {
   RotateCcw,
   Truck,
   Check,
+  ClipboardCheck,
+  ShoppingCart,
+  Link2,
 } from 'lucide-react';
+import { CrosscheckPanel } from '@/components/CrosscheckPanel';
+import { DiscrepancyReport } from '@/components/DiscrepancyReport';
+import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
+import {
+  createPurchaseRequest,
+  findOpenPrForItem,
+  getPoDestinationName,
+  getPoItemPendingQty,
+  getPoItemRemaining,
+  getPoItems,
+  getReceivablePurchaseOrders,
+  getSupplierName,
+  getWarehouseStockInfo,
+} from '@/lib/procurementEngine';
 import { useAppData } from '@/context/AppDataContext';
 import { QrScannerModal } from '@/components/QrScannerModal';
 import { SignaturePadBox } from '@/components/SignaturePadBox';
@@ -39,6 +56,7 @@ import {
   type CompressedPhotoResult,
 } from '@/lib/imageCompression';
 import {
+  canViewPrices,
   computeIdleReturnSuggestions,
   computeProjectRequirementStatuses,
   formatRupiah,
@@ -63,7 +81,7 @@ import {
 } from '@/lib/inventoryEngine';
 import type { MutationDirection, ProjectRecord, SuratJalanBatch } from '@/types/database';
 
-type MainTab = 'transfer' | 'supplier' | 'urgent' | 'approvals' | 'riwayat';
+type MainTab = 'transfer' | 'supplier' | 'urgent' | 'crosscheck' | 'approvals' | 'riwayat';
 
 function MutasiBarangContent() {
   const searchParams = useSearchParams();
@@ -96,11 +114,18 @@ function MutasiBarangContent() {
   const [supAssetQty, setSupAssetQty] = useState(1);
   const [supAssetPrice, setSupAssetPrice] = useState(0);
   const [supMatLines, setSupMatLines] = useState<
-    Array<{ material_id: string; qty: number; price_per_unit: number; is_fifo: boolean }>
+    Array<{ material_id: string; qty: number; price_per_unit: number; is_fifo: boolean; po_item_id?: string | null }>
   >([]);
   const [supAssetLines, setSupAssetLines] = useState<
-    Array<{ asset_id: string; color: string; qty: number; price_per_unit: number }>
+    Array<{ asset_id: string; color: string; qty: number; price_per_unit: number; po_item_id?: string | null }>
   >([]);
+  // Notulen 6: Tautkan Nomor PO (opsional) + jumlah kiriman per baris PO (partial delivery)
+  const [supPoId, setSupPoId] = useState('');
+  const [supPoQty, setSupPoQty] = useState<Record<string, number>>({});
+  const [supInvoice, setSupInvoice] = useState('');
+  // Notulen 6: pilihan barang Urgent yang diajukan PR (key = project|kind|id)
+  const [prPick, setPrPick] = useState<Record<string, boolean>>({});
+  const [prBusy, setPrBusy] = useState(false);
   const [supName, setSupName] = useState('');
   const [supDate, setSupDate] = useState(new Date().toISOString().slice(0, 10));
   const [supTargetLocation, setSupTargetLocation] = useState('Gudang Utama');
@@ -169,6 +194,7 @@ function MutasiBarangContent() {
     else if (tabParam === 'supplier') setActiveTab('supplier');
     else if (tabParam === 'urgent') setActiveTab('urgent');
     else if (tabParam === 'approvals') setActiveTab('approvals');
+    else if (tabParam === 'crosscheck') setActiveTab('crosscheck');
     else if (tabParam === 'riwayat') setActiveTab('riwayat');
 
     if (modeParam === 'outbound' || modeParam === 'return' || modeParam === 'inter') {
@@ -278,6 +304,11 @@ function MutasiBarangContent() {
   if (!snapshot || !activeUser) return null;
 
   const canTransact = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const showPrices = canViewPrices(snapshot);
+  const pendingCrosscheck = getPendingCrosscheckBatches(snapshot);
+  const openDiscrepancies = getOpenDiscrepancies(snapshot);
+  const receivablePos = getReceivablePurchaseOrders(snapshot);
+  const linkedPo = supPoId ? snapshot.proc_purchase_orders.find((p) => p.po_id === supPoId) : undefined;
   const activeProjects = snapshot.projects.filter((p) => p.status === 'BERJALAN');
   const pendingApprovals = snapshot.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING');
   const unseenHistoryCount = getUnseenHistoryCount(snapshot);
@@ -479,6 +510,29 @@ function MutasiBarangContent() {
 
         <button
           type="button"
+          onClick={() => setActiveTab('crosscheck')}
+          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+            activeTab === 'crosscheck'
+              ? 'border-slate-900 bg-slate-900 text-white'
+              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <ClipboardCheck className="h-4 w-4" />
+          <span>Cross-Check</span>
+          {pendingCrosscheck.length > 0 && (
+            <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+              {pendingCrosscheck.length}
+            </span>
+          )}
+          {activeUser.role === 'OWNER' && openDiscrepancies.length > 0 && (
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+              {openDiscrepancies.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('approvals')}
           className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'approvals'
@@ -549,13 +603,18 @@ function MutasiBarangContent() {
                 signature_url: supSig,
                 materialItems: supMatLines,
                 assetItems: supAssetLines,
+                po_id: supPoId || null,
+                invoice_number: supInvoice,
               });
               setSupMatLines([]);
               setSupAssetLines([]);
               setSupPhoto(null);
+              setSupPoId('');
+              setSupPoQty({});
+              setSupInvoice('');
               setSupSigReset((v) => v + 1);
               notify(
-                `Nota ${res.batchId}: ${res.itemCount} jenis barang (${res.totalUnits} unit/satuan dasar) masuk ke ${supTargetLocation}.`,
+                `Nota ${res.batchId}: ${res.itemCount} jenis barang (${res.totalUnits} unit/satuan dasar) dalam perjalanan ke ${supTargetLocation}. Stok bertambah setelah Cross-Check Bongkar Muat.`,
                 'success'
               );
               await reload();
@@ -571,6 +630,110 @@ function MutasiBarangContent() {
               <p className="text-xs text-slate-500">
                 Tambahkan 2 atau lebih jenis Material dan/atau Aset — tiap material menjadi batch terpisah.
               </p>
+            </div>
+
+            {/* Notulen 6: Tautkan Nomor PO (opsional) — partial delivery */}
+            <div className="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+              <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+                <span className="inline-flex items-center gap-1">
+                  <Link2 className="h-4 w-4 text-sky-700" /> Tautkan Nomor PO (Opsional — Kosongkan jika beli eceran tanpa PO)
+                </span>
+                <select
+                  value={supPoId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSupPoId(id);
+                    setSupMatLines([]);
+                    setSupAssetLines([]);
+                    const po = snapshot.proc_purchase_orders.find((p) => p.po_id === id);
+                    if (po) {
+                      setSupName(getSupplierName(snapshot, po.supplier_id));
+                      setSupTargetLocation(getPoDestinationName(snapshot, po));
+                      setSupPoQty(
+                        Object.fromEntries(getPoItems(snapshot, po.po_id).map((it) => [it.po_item_id, getPoItemRemaining(snapshot, it)]))
+                      );
+                    } else {
+                      setSupPoQty({});
+                    }
+                  }}
+                  className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
+                >
+                  <option value="">Tanpa PO (beli eceran)</option>
+                  {receivablePos.map((po) => (
+                    <option key={po.po_id} value={po.po_id}>
+                      {po.po_number} — {getSupplierName(snapshot, po.supplier_id)} ({po.status === 'DIKIRIM' ? 'Dikirim' : 'Diterima Sebagian'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {linkedPo && (
+                <div className="flex flex-col gap-1.5">
+                  {getPoItems(snapshot, linkedPo.po_id).map((it) => {
+                    const remaining = getPoItemRemaining(snapshot, it);
+                    const transit = getPoItemPendingQty(snapshot, it);
+                    const mat = it.material_id ? snapshot.materials.find((m) => m.material_id === it.material_id) : undefined;
+                    const unit = it.sku_id ? 'Unit' : mat?.purchase_unit || '';
+                    return (
+                      <div key={it.po_item_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-100 bg-white px-2.5 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900">{it.item_name}</div>
+                          <div className="text-slate-500">
+                            Dipesan {it.qty_ordered} · Diterima {it.qty_received}
+                            {transit > 0 ? ` · Dalam perjalanan ${transit}` : ''} · <strong>Sisa {remaining}</strong> {unit}
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                          Kirim kali ini
+                          <input
+                            type="number"
+                            min={0}
+                            max={remaining}
+                            step={it.sku_id ? 1 : 'any'}
+                            value={supPoQty[it.po_item_id] ?? 0}
+                            disabled={remaining <= 0}
+                            onChange={(e) =>
+                              setSupPoQty((p) => ({ ...p, [it.po_item_id]: Math.min(remaining, Math.max(0, Number(e.target.value))) }))
+                            }
+                            className="min-h-[36px] w-20 rounded-lg border border-slate-300 px-2 text-sm"
+                          />
+                        </label>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const items = getPoItems(snapshot, linkedPo.po_id);
+                      const mats: typeof supMatLines = [];
+                      const assets: typeof supAssetLines = [];
+                      for (const it of items) {
+                        const q = Number(supPoQty[it.po_item_id] || 0);
+                        if (q <= 0) continue;
+                        if (it.material_id) {
+                          const m = snapshot.materials.find((x) => x.material_id === it.material_id);
+                          mats.push({ material_id: it.material_id, qty: q, price_per_unit: it.agreed_unit_price, is_fifo: Boolean(m?.is_fifo), po_item_id: it.po_item_id });
+                        } else if (it.sku_id) {
+                          const color = snapshot.asset_units.find((u) => u.asset_id === it.sku_id)?.color || 'Standar';
+                          assets.push({ asset_id: it.sku_id, color, qty: Math.floor(q), price_per_unit: it.agreed_unit_price, po_item_id: it.po_item_id });
+                        }
+                      }
+                      if (mats.length + assets.length === 0) {
+                        notify('Isi jumlah kiriman minimal 1 baris PO.', 'error');
+                        return;
+                      }
+                      setSupMatLines(mats);
+                      setSupAssetLines(assets);
+                      notify(`${mats.length + assets.length} baris PO ${linkedPo.po_number} dimasukkan ke nota.`, 'success');
+                    }}
+                    className="min-h-[38px] rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white hover:bg-sky-800"
+                  >
+                    Masukkan Kiriman PO ke Nota
+                  </button>
+                  <p className="text-[11px] text-slate-500">
+                    Harga mengikuti harga sepakat PO. Saat Cross-Check selesai, jumlah diterima PO & status PO diperbarui otomatis.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Tambah Material */}
@@ -595,7 +758,7 @@ function MutasiBarangContent() {
                   </option>
                 ))}
               </select>
-              <div className="grid grid-cols-[1fr_1.4fr] gap-2">
+              <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
                 <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
                   Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
                   <input
@@ -607,16 +770,18 @@ function MutasiBarangContent() {
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
-                  Harga Beli / {selectedSupMat?.purchase_unit || 'satuan'} (Rp)
-                  <input
-                    type="number"
-                    min={0}
-                    value={supPrice}
-                    onChange={(e) => setSupPrice(Number(e.target.value))}
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
-                  />
-                </label>
+                {showPrices && (
+                  <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                    Harga Beli / {selectedSupMat?.purchase_unit || 'satuan'} (Rp)
+                    <input
+                      type="number"
+                      min={0}
+                      value={supPrice}
+                      onChange={(e) => setSupPrice(Number(e.target.value))}
+                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                    />
+                  </label>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
@@ -664,7 +829,7 @@ function MutasiBarangContent() {
                   </option>
                 ))}
               </select>
-              <div className="grid grid-cols-3 gap-2">
+              <div className={`grid gap-2 ${showPrices ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
                   Warna
                   <input
@@ -685,16 +850,18 @@ function MutasiBarangContent() {
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
-                  Harga / Unit (Rp)
-                  <input
-                    type="number"
-                    min={0}
-                    value={supAssetPrice}
-                    onChange={(e) => setSupAssetPrice(Number(e.target.value))}
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
-                  />
-                </label>
+                {showPrices && (
+                  <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                    Harga / Unit (Rp)
+                    <input
+                      type="number"
+                      min={0}
+                      value={supAssetPrice}
+                      onChange={(e) => setSupAssetPrice(Number(e.target.value))}
+                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                    />
+                  </label>
+                )}
               </div>
               <div className="flex justify-end">
                 <button
@@ -832,6 +999,18 @@ function MutasiBarangContent() {
                 />
               </label>
             </div>
+            {linkedPo && (
+              <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+                No. Nota / Invoice Supplier (untuk 3-Way Matching)
+                <input
+                  type="text"
+                  value={supInvoice}
+                  onChange={(e) => setSupInvoice(e.target.value)}
+                  placeholder="Opsional"
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                />
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               Lokasi Tujuan (Gudang / Proyek Aktif) *
               <select
@@ -888,6 +1067,9 @@ function MutasiBarangContent() {
             >
               Catat Nota Kedatangan ({supMatLines.length + supAssetLines.length} item)
             </button>
+            <p className="text-[11px] text-slate-500">
+              Barang berstatus <strong>Dalam Perjalanan</strong> dan stok tujuan baru bertambah setelah Cross-Check Bongkar Muat di lokasi tujuan.
+            </p>
           </div>
         </form>
       )}
@@ -940,6 +1122,15 @@ function MutasiBarangContent() {
                 urgentByProject.map(([projectId, rows]) => {
                   const proj = snapshot.projects.find((p) => p.project_id === projectId)!;
                   const nominal = getProjectShortfallItems(snapshot, proj).reduce((s2, i) => s2 + i.value, 0);
+                  // Notulen 6: barang yang stok gudangnya 0 / Rusak / Hilang semua bisa diajukan PR
+                  const prRows = rows.map((r) => {
+                    const id = (r.asset_id || r.material_id) || '';
+                    const info = id ? getWarehouseStockInfo(snapshot, r.item_type, id) : null;
+                    const openPr = id ? findOpenPrForItem(snapshot, projectId, r.item_type, id) : undefined;
+                    const key = `${projectId}|${r.item_type}|${id}`;
+                    return { r, id, info, openPr, key, eligible: Boolean(id && info?.canRequestPr && !openPr) };
+                  });
+                  const picked = prRows.filter((x) => x.eligible && prPick[x.key] !== false);
                   return (
                     <div key={projectId} className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm">
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -962,16 +1153,76 @@ function MutasiBarangContent() {
                           >
                             <Truck className="h-4 w-4" /> Kirim Barang
                           </button>
+                          <button
+                            type="button"
+                            disabled={prBusy || picked.length === 0}
+                            title={
+                              picked.length === 0
+                                ? 'Aktif bila stok barang di gudang 0, berstatus Rusak, atau Hilang semua'
+                                : `Ajukan ${picked.length} barang ke Modul Pembelian`
+                            }
+                            onClick={async () => {
+                              setPrBusy(true);
+                              try {
+                                const pr = await createPurchaseRequest(snapshot, {
+                                  project_id: projectId,
+                                  source_type: 'URGENT_GUDANG',
+                                  notes: `Urgent ${proj.project_name} · ${rows[0].progress_name}`,
+                                  items: picked.map((x) => ({
+                                    item_type: x.r.item_type,
+                                    sku_id: x.r.asset_id,
+                                    material_id: x.r.material_id,
+                                    custom_item_name: `${x.r.item_name}${x.r.item_size ? ` ${x.r.item_size}` : ''}`,
+                                    qty_requested: x.r.qty_required,
+                                    unit: x.r.unit,
+                                  })),
+                                });
+                                notify(`Draf ${pr.pr_number} (${picked.length} barang) dikirim ke Pembelian, menunggu Owner.`, 'success');
+                                await reload();
+                              } catch (err) {
+                                notify(err instanceof Error ? err.message : 'Gagal membuat PR', 'error');
+                              } finally {
+                                setPrBusy(false);
+                              }
+                            }}
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <ShoppingCart className="h-4 w-4" /> Ajukan Pembelian (PR){picked.length > 0 ? ` (${picked.length})` : ''}
+                          </button>
                         </div>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        {rows.map((u, idx) => (
+                        {prRows.map(({ r: u, info, openPr, key, eligible }, idx) => (
                           <div
                             key={idx}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-red-100 bg-red-50/50 px-3 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-100 bg-red-50/50 px-3 py-2 text-xs"
                           >
-                            <span className="font-bold text-slate-900">
-                              {u.item_name} <span className="font-medium text-slate-500">({u.item_size})</span>
+                            <span className="inline-flex items-center gap-2 font-bold text-slate-900">
+                              {eligible && (
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Ajukan PR ${u.item_name}`}
+                                  checked={prPick[key] !== false}
+                                  onChange={(e) => setPrPick((p) => ({ ...p, [key]: e.target.checked }))}
+                                />
+                              )}
+                              <span>
+                                {u.item_name} <span className="font-medium text-slate-500">({u.item_size})</span>
+                              </span>
+                              {info && (
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                    info.canRequestPr ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {info.label}
+                                </span>
+                              )}
+                              {openPr && (
+                                <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                  Sudah diajukan {openPr.pr_number}
+                                </span>
+                              )}
                             </span>
                             <span className="font-extrabold text-red-700">
                               {u.qty_required} {u.unit}
@@ -1067,6 +1318,14 @@ function MutasiBarangContent() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: CROSS-CHECK BONGKAR MUAT (Notulen 6) */}
+      {activeTab === 'crosscheck' && (
+        <div className="flex flex-col gap-4">
+          <CrosscheckPanel snapshot={snapshot} activeUser={activeUser} notify={notify} onDone={reload} />
+          <DiscrepancyReport snapshot={snapshot} activeUser={activeUser} notify={notify} onDone={reload} />
         </div>
       )}
 
@@ -1208,6 +1467,23 @@ function MutasiBarangContent() {
                           {dir === 'MASUK' ? 'Masuk' : dir === 'REFUND' ? 'Refund/Sisa' : 'Keluar'}
                         </span>
                         <span className="font-mono text-xs font-bold text-slate-700">{b.batch_id}</span>
+                        {b.crosscheck_status && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
+                                ? 'bg-amber-100 text-amber-900'
+                                : b.crosscheck_status === 'SELISIH'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
+                              ? 'Dalam Perjalanan'
+                              : b.crosscheck_status === 'SELISIH'
+                              ? 'Cross-Check: Selisih'
+                              : 'Cross-Check: Sesuai'}
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs text-slate-500">{formatShortDate(b.created_at)}</span>
                     </div>
