@@ -132,3 +132,10 @@ REVOKE ALL ON public.app_accounts FROM anon;
 REVOKE ALL ON public.sync_records FROM anon;
 GRANT SELECT ON public.app_accounts TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.sync_records TO authenticated;
+-- Proyek Supabase baru tidak otomatis memberi akses ke tabel baru: beri eksplisit.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.app_accounts TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.sync_records TO service_role;
+GRANT EXECUTE ON FUNCTION public.gk_my_role() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.gk_my_app_user_id() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.gk_owner_only_table(TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.gk_can_write(TEXT, TEXT, JSONB, BOOLEAN) TO authenticated, service_role;
