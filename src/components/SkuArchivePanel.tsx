@@ -10,6 +10,131 @@ import {
   restoreArchivedSku,
 } from '@/lib/inventoryEngine';
 import type { AssetRecord } from '@/types/database';
+import { Boxes, Package, Wrench } from 'lucide-react';
+import { SuperDeleteDialog, SUPER_DELETE_OUTLINE_CLASS, type SuperDeleteTarget } from '@/components/Notulen9Shared';
+import { getMaterialTotalStock, restoreArchivedMaterial, restoreArchivedUnit } from '@/lib/notulen9Engine';
+
+/**
+ * Notulen 9: Arsip SKU & Material (Recycle Bin) dibagi 2 tab:
+ *  - Master Aset (SKU): Super Delete SKU (Notulen 7) + Recycle Bin SKU & unit Hilang/Dibuang.
+ *  - Master Material : Super Delete material berstok 0 + Recycle Bin material.
+ */
+export function SkuArchivePanel() {
+  const [tab, setTab] = useState<'ASET' | 'MATERIAL'>('ASET');
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Arsip" className="grid grid-cols-2 gap-2 md:flex">
+        {(
+          [
+            { id: 'ASET', label: 'Master Aset (SKU)', icon: Wrench },
+            { id: 'MATERIAL', label: 'Master Material', icon: Package },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border px-3 text-xs font-bold ${
+              tab === t.id ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
+            }`}
+          >
+            <t.icon className="h-4 w-4" /> {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'ASET' ? <AssetSkuArchiveTab /> : <MaterialArchiveTab />}
+    </div>
+  );
+}
+
+function MaterialArchiveTab() {
+  const { snapshot, reload, notify } = useAppData();
+  const [query, setQuery] = useState('');
+  const [target, setTarget] = useState<SuperDeleteTarget | null>(null);
+  if (!snapshot) return null;
+  const q = query.trim().toLowerCase();
+  const zeroStock = snapshot.materials
+    .filter((m) => !m.is_archived && getMaterialTotalStock(snapshot, m.material_id) <= 0)
+    .filter((m) => !q || m.material_name.toLowerCase().includes(q) || m.material_id.toLowerCase().includes(q))
+    .sort((a, b) => a.material_name.localeCompare(b.material_name));
+  const archived = snapshot.materials
+    .filter((m) => m.is_archived)
+    .sort((a, b) => (b.archived_at || '').localeCompare(a.archived_at || ''));
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Boxes className="h-4 w-4 text-primary-ink" /> Material Stok 0 ({zeroStock.length})
+        </h2>
+        <p className="text-xs text-slate-500">
+          Hanya Master Material yang stoknya <strong>0</strong> di semua gudang & proyek yang bisa di-Super Delete. Riwayat
+          transaksinya tetap tersimpan dan bisa dipulihkan.
+        </p>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Cari nama atau kode material..."
+          className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
+        />
+        <div className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto">
+          {zeroStock.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Tidak ada material berstok 0.</div>}
+          {zeroStock.map((m) => (
+            <div key={m.material_id} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div className="min-w-0">
+                <strong className="block truncate text-slate-900">{m.material_name}</strong>
+                <div className="truncate text-slate-500">
+                  {m.material_id} · {m.size || '-'} · stok 0
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTarget({ kind: 'MATERIAL', id: m.material_id, name: m.material_name })}
+                className={SUPER_DELETE_OUTLINE_CLASS}
+              >
+                <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Super Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="flex h-fit flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Archive className="h-4 w-4 text-slate-600" /> Recycle Bin Material ({archived.length})
+        </h2>
+        {archived.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada material di Recycle Bin.</div>}
+        {archived.map((m) => (
+          <div key={m.material_id} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <div className="min-w-0">
+              <strong className="block truncate text-slate-900">{m.material_name}</strong>
+              <div className="truncate text-slate-500">
+                {m.material_id} · {m.archived_at ? new Date(m.archived_at).toLocaleDateString('id-ID') : '-'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await restoreArchivedMaterial(snapshot, m.material_id);
+                  notify(`Material ${m.material_name} dipulihkan.`, 'success');
+                  await reload();
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : 'Gagal memulihkan material', 'error');
+                }
+              }}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white px-3 font-bold text-slate-800"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Pulihkan
+            </button>
+          </div>
+        ))}
+      </section>
+      <SuperDeleteDialog target={target} onClose={() => setTarget(null)} />
+    </div>
+  );
+}
 
 /**
  * Notulen 7: Tab Arsip SKU (khusus OWNER).
@@ -17,7 +142,7 @@ import type { AssetRecord } from '@/types/database';
  *                 lewat 2 tahap konfirmasi (Tahap 1 dampak unit, Tahap 2 ketik "HAPUS SKU").
  *  - Recycle Bin: SKU hasil Super Delete, bisa dipulihkan.
  */
-export function SkuArchivePanel() {
+function AssetSkuArchiveTab() {
   const { snapshot, reload, notify } = useAppData();
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<AssetRecord | null>(null);
@@ -105,7 +230,7 @@ export function SkuArchivePanel() {
 
       <section className="flex h-fit flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-          <Archive className="h-4 w-4 text-slate-600" /> Recycle Bin ({archivedSkus.length})
+          <Archive className="h-4 w-4 text-slate-600" /> Recycle Bin ({archivedSkus.length + snapshot.asset_units.filter((u) => u.is_archived).length})
         </h2>
         <p className="text-xs text-slate-500">
           SKU di sini disembunyikan dari Master Aset dan saran Tambah Barang, tetapi riwayatnya tetap utuh. Pulihkan bila salah arsip.
@@ -113,6 +238,40 @@ export function SkuArchivePanel() {
         {archivedSkus.length === 0 && (
           <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada SKU yang diarsipkan.</div>
         )}
+        {/* Notulen 9: unit Hilang/Dibuang hasil Super Delete per unit */}
+        {snapshot.asset_units
+          .filter((u) => u.is_archived)
+          .sort((a, b) => (b.archived_at || '').localeCompare(a.archived_at || ''))
+          .map((u) => {
+            const sku = snapshot.assets.find((a) => a.asset_id === u.asset_id);
+            return (
+              <div key={u.unit_id} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <strong className="block truncate text-slate-900">
+                    Unit {u.unit_id} · {u.condition_status}
+                  </strong>
+                  <div className="truncate text-slate-500">
+                    {sku?.asset_name || u.asset_id} · {u.archived_at ? new Date(u.archived_at).toLocaleDateString('id-ID') : '-'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await restoreArchivedUnit(snapshot, u.unit_id);
+                      notify(`Unit ${u.unit_id} dipulihkan.`, 'success');
+                      await reload();
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Gagal memulihkan unit', 'error');
+                    }
+                  }}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white px-3 font-bold text-slate-800"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Pulihkan
+                </button>
+              </div>
+            );
+          })}
         {archivedSkus.map((a) => {
           const st = getSkuLinkedUnitStats(snapshot, a.asset_id);
           return (

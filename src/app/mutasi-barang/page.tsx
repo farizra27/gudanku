@@ -21,6 +21,8 @@ import {
   ShoppingCart,
   Link2,
 } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
+import { MutationTraceModal } from '@/components/MutationTraceModal';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { DiscrepancyReport } from '@/components/DiscrepancyReport';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -104,6 +106,8 @@ function MutasiBarangContent() {
   // Riwayat filter & modal detail
   const [historyFilter, setHistoryFilter] = useState<'ALL' | MutationDirection>('ALL');
   const [selectedBatch, setSelectedBatch] = useState<SuratJalanBatch | null>(null);
+  // Notulen 9: trace barang per ID dari tombol Search di card Riwayat
+  const [traceBatch, setTraceBatch] = useState<SuratJalanBatch | null>(null);
 
   // Notulen 5: 3 keranjang transfer (Kirim Barang ke Proyek, Transfer Antar Proyek, Retur Sisa & Alat)
   const [carts, setCarts] = useState<Carts>(EMPTY_CARTS);
@@ -773,7 +777,7 @@ function MutasiBarangContent() {
                 className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
               >
                 <option value="">Pilih material...</option>
-                {snapshot.materials.map((m) => (
+                {snapshot.materials.filter((m) => !m.is_archived).map((m) => (
                   <option key={m.material_id} value={m.material_id}>
                     {m.material_id} — {m.material_name} ({m.purchase_unit})
                   </option>
@@ -983,7 +987,7 @@ function MutasiBarangContent() {
             <h2 className="text-base font-bold text-slate-900">2. Info Nota, Foto & Tanda Tangan</h2>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-                Nama Toko / Supplier
+                Sumber (Toko / Supplier)
                 <input
                   type="text"
                   list="sup-name-list"
@@ -1478,17 +1482,50 @@ function MutasiBarangContent() {
             ) : (
               filteredBatches.map((b) => {
                 const dir = getBatchDirection(b);
+                const lines = getBatchItemLines(snapshot, b);
+                const units = lines.filter((l) => l.kind === 'Aset').reduce((s2, l) => s2 + l.qtyNumber, 0);
+                const mats = lines.filter((l) => l.kind === 'Material');
+                // Notulen 9: jumlah barang (5 Unit / 40 Sak) — 1 material saja = jumlah + satuannya
+                const nominal =
+                  lines.length === 0
+                    ? `${b.total_units_moved} Unit`
+                    : units === 0 && mats.length === 1
+                    ? mats[0].qtyLabel.replace(/\s*\(.*\)$/, '')
+                    : [units > 0 ? `${units} Unit` : null, mats.length > 0 ? `${mats.length} Material` : null].filter(Boolean).join(' + ');
+                const names =
+                  lines.length === 0
+                    ? b.items_summary || '-'
+                    : lines.length > 2
+                    ? `${lines[0].name}, ${lines[1].name}, +${lines.length - 2} barang lain`
+                    : lines.map((l) => l.name).join(', ');
+                const route = getBatchRoute(snapshot, b);
+                const cc =
+                  b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
+                    ? 'Menunggu Cross-Check'
+                    : b.crosscheck_status === 'SELISIH'
+                    ? 'Selisih'
+                    : b.crosscheck_status === 'SESUAI'
+                    ? 'Sesuai'
+                    : 'Selesai';
                 return (
-                  <button
+                  <div
                     key={b.batch_id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedBatch(b)}
-                    className="flex w-full flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50/70 p-3.5 text-left transition hover:border-primary hover:bg-amber-50/30"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedBatch(b);
+                      }
+                    }}
+                    className="flex w-full cursor-pointer flex-col gap-2 rounded-control border border-slate-200 bg-slate-50/70 p-3.5 text-left transition hover:border-primary hover:bg-amber-50/30"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                    {/* Baris 1: arah + ID riwayat (kiri) · tanggal (kanan) */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
                             dir === 'MASUK'
                               ? 'bg-emerald-50 text-emerald-700'
                               : dir === 'REFUND'
@@ -1505,59 +1542,56 @@ function MutasiBarangContent() {
                           )}
                           {dir === 'MASUK' ? 'Masuk' : dir === 'REFUND' ? 'Refund/Sisa' : 'Keluar'}
                         </span>
-                        <span className="font-mono text-xs font-bold text-slate-700">{b.batch_id}</span>
-                        {b.crosscheck_status && (
-                          <span
-                            className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${
-                              b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
-                                ? 'bg-amber-50 text-amber-700'
-                                : b.crosscheck_status === 'SELISIH'
-                                ? 'bg-red-50 text-red-700'
-                                : 'bg-emerald-50 text-emerald-700'
-                            }`}
-                          >
-                            {b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
-                              ? 'Dalam Perjalanan'
-                              : b.crosscheck_status === 'SELISIH'
-                              ? 'Cross-Check: Selisih'
-                              : 'Cross-Check: Sesuai'}
-                          </span>
-                        )}
+                        <span className="truncate font-mono text-xs font-bold text-slate-700">{b.batch_id}</span>
                       </div>
-                      <span className="text-xs text-slate-500">{formatShortDate(b.created_at)}</span>
+                      <span className="shrink-0 text-xs text-slate-500">{formatShortDate(b.created_at)}</span>
                     </div>
 
-                    {(() => {
-                      const lines = getBatchItemLines(snapshot, b);
-                      const units = lines.filter((l) => l.kind === 'Aset').reduce((s2, l) => s2 + l.qtyNumber, 0);
-                      const mats = lines.filter((l) => l.kind === 'Material').length;
-                      const nominal =
-                        lines.length > 0
-                          ? [units > 0 ? `${units} Unit` : null, mats > 0 ? `${mats} Material` : null].filter(Boolean).join(' + ')
-                          : `${b.total_units_moved} Unit`;
-                      const route = getBatchRoute(snapshot, b);
-                      const dest = `${route.from} → ${route.to}`;
-                      return (
-                        <>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-lg font-bold tracking-tight text-slate-900">{nominal}</span>
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-0.5 text-[0.6875rem] font-bold text-primary-fg">
-                              {dest}
-                            </span>
-                          </div>
-                          <div className="line-clamp-2 text-xs font-semibold text-slate-700">
-                            {lines.length > 0
-                              ? lines.map((l) => `${l.name} (${l.qtyLabel})`).join(', ')
-                              : b.items_summary || '-'}
-                          </div>
-                        </>
-                      );
-                    })()}
-                    <div className="text-[0.6875rem] text-slate-500">
-                      {dir === 'MASUK' ? 'Supplier' : 'Dihitung'}: {b.handed_by} · {dir === 'MASUK' ? 'Penerima' : 'Pembawa'}:{' '}
-                      {b.received_by}
+                    {/* Baris 2: jumlah + nama barang (kiri, bertumpuk) · tombol Search trace (kanan) */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="text-lg font-bold leading-tight tracking-tight text-slate-900">{nominal}</span>
+                        <span className="line-clamp-2 text-xs font-semibold text-slate-700">{names}</span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Trace barang ${b.batch_id}`}
+                        title="Trace status & lokasi barang"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTraceBatch(b);
+                        }}
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-300 bg-white text-slate-700 hover:border-primary hover:bg-primary-soft"
+                      >
+                        <Search className="h-4 w-4" />
+                      </button>
                     </div>
-                  </button>
+
+                    {/* Baris 3: Sumber • Penerima */}
+                    <div className="text-xs text-slate-500">
+                      Sumber: {dir === 'MASUK' ? b.handed_by : route.from} • Penerima: {b.received_by || '-'}
+                    </div>
+
+                    {/* Baris 4-5: garis pemisah · Asal → Tujuan (kiri) · Status Cross-Check (kanan) */}
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
+                      <span className="flex min-w-0 items-center gap-1 text-xs font-semibold text-slate-800">
+                        <span className="truncate">{route.from}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{route.to}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                          cc === 'Menunggu Cross-Check'
+                            ? 'bg-amber-50 text-amber-700'
+                            : cc === 'Selisih'
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {cc}
+                      </span>
+                    </div>
+                  </div>
                 );
               })
             )}
@@ -1567,6 +1601,7 @@ function MutasiBarangContent() {
 
       {/* DETAIL MODAL SURAT JALAN (Notulen 4 B.2) */}
       <BatchDetailModal batch={selectedBatch} onClose={() => setSelectedBatch(null)} />
+      <MutationTraceModal batch={traceBatch} onClose={() => setTraceBatch(null)} />
 
       {pickSourceFor && (
         <SourcePickerDialog

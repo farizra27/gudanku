@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, X, Lock, Unlock, Search } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { CategorySelect } from '@/components/CategorySelect';
-import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
 import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
 import {
   isPriceVisible,
@@ -54,13 +53,15 @@ export function AddAssetModal({
   const [purchasePrice, setPurchasePrice] = useState(0);
   const [supplierName, setSupplierName] = useState('');
   const [targetLocation, setTargetLocation] = useState(defaultLocation || getDefaultWarehouseName());
-  const [success, setSuccess] = useState<SuccessInfo | null>(null);
   useEffect(() => {
     if (open) setTargetLocation(defaultLocation || getDefaultWarehouseName());
   }, [open, defaultLocation]);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoSizeLabel, setPhotoSizeLabel] = useState('');
   const [saving, setSaving] = useState(false);
+  // Notulen 9: Aset bertipe Set (null = ikut SKU yang dipilih)
+  const [isSetChoice, setIsSetChoice] = useState<boolean | null>(null);
+  const [setContents, setSetContents] = useState<string | null>(null);
 
   const nameSuggestions = useMemo(
     () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
@@ -84,10 +85,14 @@ export function AddAssetModal({
     ).filter((c) => !color || normalizeText(c).includes(normalizeText(color)));
   }, [snapshot, lockedSku, sameNameSkus, color]);
 
-  if (!open || !snapshot) return <SuccessDialog info={success} onClose={() => setSuccess(null)} />;
+  if (!open || !snapshot) return null;
 
   const activeProjects = snapshot.projects.filter((p) => p.status !== 'SELESAI');
   const effectiveCategory = lockedSku ? lockedSku.category : category;
+  const isSet = isSetChoice !== null ? isSetChoice : Boolean(lockedSku?.is_set);
+  const effectiveSetContents = setContents !== null ? setContents : lockedSku?.set_contents || '';
+  const setScaleId =
+    (snapshot.master_unit_scales || []).find((x) => x.item_scope === 'ASET' && /set/i.test(x.level_1_unit))?.scale_id || null;
   const catRec = resolveCategory(snapshot, effectiveCategory);
   const effectiveStandby =
     standby !== null ? standby : lockedSku ? Boolean(lockedSku.is_project_standby) : Boolean(catRec?.is_default_standby);
@@ -116,6 +121,8 @@ export function AddAssetModal({
     setSupplierName('');
     setPhotoUrl(null);
     setPhotoSizeLabel('');
+    setIsSetChoice(null);
+    setSetContents(null);
   };
 
   const handleNameChange = (v: string) => {
@@ -199,16 +206,15 @@ export function AddAssetModal({
                 supplier_name: supplierName,
                 is_project_standby: effectiveStandby,
                 existing_sku_id: lockedSku?.asset_id || null,
+                is_set: isSet,
+                set_contents: isSet ? effectiveSetContents : null,
+                unit_scale_id: isSet ? setScaleId : null,
               });
-              notify(
-                `SKU ${res.sku.asset_id}: ${res.units.length} unit (${res.units.map((u) => u.unit_id).join(', ')}) masuk ke ${targetLocation}.`,
-                'success'
-              );
-              setSuccess({
+              // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
+              notify(`SKU ${res.sku.asset_id}: ${res.units.length} unit masuk ke ${targetLocation}.`, 'success', {
                 title: 'Aset berhasil ditambahkan',
                 lines: [
                   `${res.sku.asset_name} (${res.sku.asset_id})`,
-                  `${res.units.length} unit masuk ke ${targetLocation}`,
                   `ID unit: ${res.units.map((u) => u.unit_id).join(', ')}`,
                   `Harga beli: ${formatRupiah(purchasePrice)} / unit`,
                 ],
@@ -379,9 +385,32 @@ export function AddAssetModal({
             </div>
           )}
 
+          {/* Notulen 9: Satuan Set (Master Skala Satuan › Aset Satu Kesatuan) + Isi Kelengkapan Set */}
+          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+            <label className="flex items-center gap-2 font-bold text-slate-700">
+              <input type="checkbox" checked={isSet} onChange={(e) => setIsSetChoice(e.target.checked)} className="h-4 w-4" />
+              Satuan Set (1 ID = 1 set lengkap, misal Bor Charger Set / Kunci Ring-Pas Set)
+            </label>
+            {isSet && (
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Isi Kelengkapan Set
+                <textarea
+                  rows={3}
+                  value={effectiveSetContents}
+                  onChange={(e) => setSetContents(e.target.value)}
+                  placeholder="1x Mesin Bor, 2x Baterai, 1x Charger, 1x Box Carrier, 1 Set Mata Bor"
+                  className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+                />
+                <span className="text-[0.6875rem] font-medium text-slate-500">
+                  Tampil di Detail Barang, Cross-Check bongkar muat, dan Retur Sisa & Alat.
+                </span>
+              </label>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Total Unit *
+              {isSet ? 'Total Set *' : 'Total Unit *'}
               <NumberInput
                 min={1}
                 max={200}
@@ -489,7 +518,7 @@ export function AddAssetModal({
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Nama Toko / Supplier
+              Sumber (Toko / Supplier)
               <input
                 type="text"
                 list="add-asset-supplier-list"

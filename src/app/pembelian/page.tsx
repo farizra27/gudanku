@@ -53,7 +53,7 @@ function itemOptions(snapshot: AppDatabaseSnapshot) {
     ...snapshot.assets
       .filter((a) => !a.is_archived)
       .map((a) => ({ value: `A:${a.asset_id}`, label: `Aset · ${a.asset_name}${a.size ? ` ${a.size}` : ''}`, unit: 'Unit' })),
-    ...snapshot.materials.map((m) => ({
+    ...snapshot.materials.filter((m) => !m.is_archived).map((m) => ({
       value: `M:${m.material_id}`,
       label: `Material · ${m.material_name}${m.size ? ` ${m.size}` : ''}`,
       unit: m.purchase_unit,

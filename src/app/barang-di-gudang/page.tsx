@@ -17,7 +17,10 @@ import {
   isWarehouseLocation,
   normalizeLocation,
   getUnitConditionLabel,
+  getBaseUnitLabel,
 } from '@/lib/inventoryEngine';
+import { DetailChevronLink, QtyNominalStack } from '@/components/Notulen9Shared';
+import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -68,6 +71,7 @@ export default function BarangDiGudangPage() {
         category: sku?.category || 'Peralatan',
         spec: `${sku?.size || '-'} · Warna ${u.color}`,
         qtyLabel: '1 Unit',
+        qty: null as null | { value: string; unit: string; breakdown: string },
         status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
         lastLocation: normalizeLocation(u.current_location),
         position: u.position_detail || null,
@@ -87,6 +91,7 @@ export default function BarangDiGudangPage() {
       category: m.category,
       spec: `${m.size}${m.color_motif ? ` · ${m.color_motif}` : ''}`,
       qtyLabel: formatPcsBreakdown(m, avail),
+      qty: splitQtyBreakdown(formatPcsBreakdown(m, avail), avail, getBaseUnitLabel(m)),
       status: m.status === 'Sebagian Rusak' ? 'Rusak' : 'Sehat',
       lastLocation: wh,
       position:
@@ -291,12 +296,18 @@ export default function BarangDiGudangPage() {
                   )}
                 </div>
 
-                <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
+                <div className="mt-1.5 flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
+                </div>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {item.qtyLabel} · {formatRupiah(item.price)}
+                  {item.qty
+                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
+                    : `${item.qtyLabel} · ${formatRupiah(item.price)}`}
                 </div>
                 {item.damageDetail && (
                   <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
@@ -315,10 +326,11 @@ export default function BarangDiGudangPage() {
                   aria-label={`Lihat foto ${item.name}`}
                   title="View Gambar"
                   onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.id} · ${item.lastLocation}` })}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                 >
                   <ImageIcon className="h-4 w-4" />
                 </button>
+                <DetailChevronLink id={item.id} label={item.name} />
               </div>
             </article>
           ))}

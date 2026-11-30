@@ -23,9 +23,12 @@ import {
   durationToDays,
   formatTaskDuration,
   saveWorkProgressMaster,
+  getSelectableUnits,
 } from '@/lib/inventoryEngine';
 import type { DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { BulkImportPanel } from '@/components/BulkImportPanel';
+import { bulkCreateProgressMasters, bulkCreateTaskMasters } from '@/lib/notulen9Engine';
 
 interface ReqDraft {
   item_type: ItemType;
@@ -182,6 +185,103 @@ export default function ProgresKerjaPage() {
     setReqUnit('Unit');
   };
 
+
+  /** Notulen 9: picker Alat/Material responsif HP — Jenis & Nama bertumpuk, Jumlah + Skala Satuan berdampingan, tombol Tambah di bawah. */
+  const reqUnitOptions = (() => {
+    if (!snapshot) return ['Unit'];
+    if (reqKind === 'ASET') {
+      const sku = snapshot.assets.find((a) => a.asset_id === reqTargetId);
+      return sku?.is_set ? ['Set', 'Unit'] : ['Unit', 'Set'];
+    }
+    const mat = snapshot.materials.find((m) => m.material_id === reqTargetId);
+    return mat ? getSelectableUnits(mat) : ['Sak'];
+  })();
+  const renderReqPicker = (onAdd: (item: ReqDraft) => void) =>
+    !snapshot ? null : (
+      <div className="flex w-full flex-col gap-2">
+        <div className="grid w-full grid-cols-1 gap-2">
+          <select
+            aria-label="Jenis barang"
+            value={reqKind}
+            onChange={(e) => {
+              const k = e.target.value as ItemType;
+              setReqKind(k);
+              const firstMat = snapshot.materials.find((m) => !m.is_archived);
+              setReqTargetId(k === 'ASET' ? snapshot.assets.find((a) => !a.is_archived)?.asset_id || '' : firstMat?.material_id || '');
+              setReqUnit(k === 'ASET' ? 'Unit' : firstMat ? getSelectableUnits(firstMat)[0] : 'Sak');
+            }}
+            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
+          >
+            <option value="ASET">Aset</option>
+            <option value="MATERIAL">Material</option>
+          </select>
+          <select
+            aria-label="Nama barang"
+            value={reqTargetId}
+            onChange={(e) => {
+              setReqTargetId(e.target.value);
+              if (reqKind === 'MATERIAL') {
+                const m = snapshot.materials.find((x) => x.material_id === e.target.value);
+                if (m) setReqUnit(getSelectableUnits(m)[0]);
+              } else {
+                const a = snapshot.assets.find((x) => x.asset_id === e.target.value);
+                setReqUnit(a?.is_set ? 'Set' : 'Unit');
+              }
+            }}
+            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
+          >
+            {reqKind === 'ASET'
+              ? snapshot.assets
+                  .filter((a) => !a.is_archived)
+                  .map((a) => (
+                    <option key={a.asset_id} value={a.asset_id}>
+                      {a.asset_name} ({a.size})
+                    </option>
+                  ))
+              : snapshot.materials
+                  .filter((m) => !m.is_archived)
+                  .map((m) => (
+                    <option key={m.material_id} value={m.material_id}>
+                      {m.material_name} ({m.size})
+                    </option>
+                  ))}
+          </select>
+        </div>
+        <div className="grid w-full grid-cols-2 gap-2">
+          <NumberInput
+            aria-label="Jumlah yang dibutuhkan"
+            placeholder="Jumlah dibutuhkan"
+            min={1}
+            value={reqQty}
+            onChange={(e) => setReqQty(Number(e.target.value))}
+            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3"
+          />
+          <select
+            aria-label="Skala satuan"
+            value={reqUnit}
+            onChange={(e) => setReqUnit(e.target.value)}
+            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
+          >
+            {Array.from(new Set([...reqUnitOptions, reqUnit].filter(Boolean))).map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const item = buildReqFromPicker();
+            if (item) onAdd(item);
+          }}
+          className="min-h-[44px] w-full rounded-control bg-brand px-3 text-sm font-bold text-white"
+        >
+          + Tambah
+        </button>
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -261,6 +361,35 @@ export default function ProgresKerjaPage() {
 
       {activeTab === 'progress' && (
         <div className="flex flex-col gap-4">
+          {/* Notulen 9: impor banyak fase Master Progres Kerja dari Excel / Google Sheet */}
+          {isOwner && (
+            <BulkImportPanel
+              title="Impor Master Progres Kerja (Excel / Google Sheet)"
+              description="Buat banyak fase sekaligus. Kolom Task diisi nama Master Task yang sudah ada, dipisah koma."
+              columns={[
+                { key: 'order', label: 'Urutan', aliases: ['urutan', 'no', 'sequence', 'order'] },
+                { key: 'name', label: 'Nama Progres', aliases: ['nama progres', 'progres', 'fase', 'tahap', 'nama'], required: true },
+                { key: 'description', label: 'Deskripsi', aliases: ['deskripsi', 'keterangan', 'catatan'] },
+                { key: 'tasks', label: 'Task', aliases: ['task', 'tugas', 'pekerjaan'] },
+              ]}
+              onImport={async (rows) => {
+                const res = await bulkCreateProgressMasters(
+                  snapshot,
+                  rows.map((r) => ({
+                    order: Number(r.order) || null,
+                    name: r.name,
+                    description: r.description,
+                    taskNames: (r.tasks || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean),
+                  }))
+                );
+                notify(`${res.created} Master Progres Kerja diimpor${res.skipped ? `, ${res.skipped} nama sudah ada dilewati` : ''}.`, 'success', {
+                  title: 'Impor berhasil',
+                  lines: res.unknownTasks.length ? [`Task belum terdaftar (dilewati): ${res.unknownTasks.join(', ')}`] : undefined,
+                });
+                await reload();
+              }}
+            />
+          )}
           {snapshot.work_progress_masters.map((pm) => {
             const linkedMappings = snapshot.progress_task_mappings
               .filter((m) => m.progress_master_id === pm.progress_master_id)
@@ -372,6 +501,39 @@ export default function ProgresKerjaPage() {
         </div>
       )}
 
+      {activeTab === 'tasks' && isOwner && (
+        <div className="mb-4">
+          {/* Notulen 9: impor banyak Master Task dari Excel / Google Sheet */}
+          <BulkImportPanel
+            title="Impor Master Task (Excel / Google Sheet)"
+            description="Buat banyak Master Task sekaligus. Satuan Durasi: Hari / Minggu / Bulan. Skala Luas: Ya / Tidak."
+            columns={[
+              { key: 'name', label: 'Nama Task', aliases: ['nama task', 'task', 'tugas', 'pekerjaan', 'nama'], required: true },
+              { key: 'duration', label: 'Durasi', aliases: ['durasi', 'lama', 'duration'] },
+              { key: 'unit', label: 'Satuan Durasi', aliases: ['satuan', 'unit'] },
+              { key: 'detail', label: 'Detail', aliases: ['detail', 'standar', 'keterangan', 'deskripsi'] },
+              { key: 'land', label: 'Skala Luas', aliases: ['skala luas', 'luas'] },
+            ]}
+            onImport={async (rows) => {
+              const res = await bulkCreateTaskMasters(
+                snapshot,
+                rows.map((r) => {
+                  const u = (r.unit || '').toLowerCase();
+                  return {
+                    name: r.name,
+                    duration: Number(String(r.duration).replace(',', '.')) || 1,
+                    unit: (/bulan/.test(u) ? 'BULAN' : /minggu/.test(u) ? 'MINGGU' : 'HARI') as DurationUnit,
+                    detail: r.detail,
+                    scaleByLand: /^(ya|y|yes|true|1)$/i.test((r.land || '').trim()),
+                  };
+                })
+              );
+              notify(`${res.created} Master Task diimpor${res.skipped ? `, ${res.skipped} nama sudah ada dilewati` : ''}.`, 'success');
+              await reload();
+            }}
+          />
+        </div>
+      )}
       {activeTab === 'tasks' && (
         <div className="grid gap-4 md:grid-cols-2">
           {snapshot.task_masters.map((t) => {
@@ -472,21 +634,22 @@ export default function ProgresKerjaPage() {
               }}
               className="flex flex-col gap-3 overflow-y-auto p-5 text-xs"
             >
-              <div className="grid grid-cols-3 gap-3">
-                <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+              {/* Notulen 9: Nama Task w-full; Durasi Standar + Hari/Minggu/Bulan grid-cols-2 selebar layar */}
+              <div className="flex w-full flex-col gap-3">
+                <label className="flex w-full flex-col gap-1 font-bold text-slate-700">
                   Nama Task *
                   <input
                     type="text"
                     required
                     value={taskModal.task_name}
                     onChange={(e) => setTaskModal({ ...taskModal, task_name: e.target.value })}
-                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
+                    className="min-h-[44px] w-full rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
-                <div className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                <div className="flex w-full flex-col gap-1 font-bold text-slate-700">
                   <span>Durasi Standar *</span>
                   {/* Notulen 8: satuan Hari / Minggu / Bulan (disimpan juga dalam hari untuk jadwal) */}
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                  <div className="grid w-full grid-cols-2 gap-2">
                     <NumberInput
                       aria-label="Durasi standar"
                       min={1}
@@ -563,64 +726,7 @@ export default function ProgresKerjaPage() {
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    value={reqKind}
-                    onChange={(e) => {
-                      const k = e.target.value as ItemType;
-                      setReqKind(k);
-                      setReqTargetId(
-                        k === 'ASET'
-                          ? snapshot.assets[0]?.asset_id || ''
-                          : snapshot.materials[0]?.material_id || ''
-                      );
-                      setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
-                    }}
-                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2"
-                  >
-                    <option value="ASET">ASET</option>
-                    <option value="MATERIAL">MATERIAL</option>
-                  </select>
-                  <select
-                    value={reqTargetId}
-                    onChange={(e) => setReqTargetId(e.target.value)}
-                    className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-2"
-                  >
-                    {reqKind === 'ASET'
-                      ? snapshot.assets.map((a) => (
-                          <option key={a.asset_id} value={a.asset_id}>
-                            {a.asset_name} ({a.size})
-                          </option>
-                        ))
-                      : snapshot.materials.map((m) => (
-                          <option key={m.material_id} value={m.material_id}>
-                            {m.material_name} ({m.size})
-                          </option>
-                        ))}
-                  </select>
-                  <NumberInput
-                    min={1}
-                    value={reqQty}
-                    onChange={(e) => setReqQty(Number(e.target.value))}
-                    className="min-h-[38px] w-16 rounded-lg border border-slate-300 bg-white px-2 text-center"
-                  />
-                  <input
-                    type="text"
-                    value={reqUnit}
-                    onChange={(e) => setReqUnit(e.target.value)}
-                    className="min-h-[38px] w-20 rounded-lg border border-slate-300 bg-white px-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const item = buildReqFromPicker();
-                      if (item) setTaskModal({ ...taskModal, requirements: [...taskModal.requirements, item] });
-                    }}
-                    className="min-h-[38px] rounded-lg bg-brand px-3 font-bold text-white"
-                  >
-                    + Tambah
-                  </button>
-                </div>
+                {renderReqPicker((item) => setTaskModal({ ...taskModal, requirements: [...taskModal.requirements, item] }))}
 
                 <div className="mt-2.5 flex flex-col gap-1">
                   {taskModal.requirements.map((r, idx) => (
@@ -815,69 +921,9 @@ export default function ProgresKerjaPage() {
                 <div className="mb-2 font-bold text-slate-800">
                   Alat / Material Tambahan Langsung (Otomatis Terdeduplikasi)
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    value={reqKind}
-                    onChange={(e) => {
-                      const k = e.target.value as ItemType;
-                      setReqKind(k);
-                      setReqTargetId(
-                        k === 'ASET'
-                          ? snapshot.assets[0]?.asset_id || ''
-                          : snapshot.materials[0]?.material_id || ''
-                      );
-                      setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
-                    }}
-                    className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2"
-                  >
-                    <option value="ASET">ASET</option>
-                    <option value="MATERIAL">MATERIAL</option>
-                  </select>
-                  <select
-                    value={reqTargetId}
-                    onChange={(e) => setReqTargetId(e.target.value)}
-                    className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-2"
-                  >
-                    {reqKind === 'ASET'
-                      ? snapshot.assets.map((a) => (
-                          <option key={a.asset_id} value={a.asset_id}>
-                            {a.asset_name} ({a.size})
-                          </option>
-                        ))
-                      : snapshot.materials.map((m) => (
-                          <option key={m.material_id} value={m.material_id}>
-                            {m.material_name} ({m.size})
-                          </option>
-                        ))}
-                  </select>
-                  <NumberInput
-                    min={1}
-                    value={reqQty}
-                    onChange={(e) => setReqQty(Number(e.target.value))}
-                    className="min-h-[38px] w-16 rounded-lg border border-slate-300 bg-white px-2 text-center"
-                  />
-                  <input
-                    type="text"
-                    value={reqUnit}
-                    onChange={(e) => setReqUnit(e.target.value)}
-                    className="min-h-[38px] w-20 rounded-lg border border-slate-300 bg-white px-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const item = buildReqFromPicker();
-                      if (item) {
-                        setProgressModal({
-                          ...progressModal,
-                          direct_requirements: [...progressModal.direct_requirements, item],
-                        });
-                      }
-                    }}
-                    className="min-h-[38px] rounded-lg bg-brand px-3 font-bold text-white"
-                  >
-                    + Tambah
-                  </button>
-                </div>
+                {renderReqPicker((item) =>
+                  setProgressModal({ ...progressModal, direct_requirements: [...progressModal.direct_requirements, item] })
+                )}
 
                 {progressModal.direct_requirements.length > 0 && (
                   <div className="mt-2 flex flex-col gap-1">

@@ -188,6 +188,26 @@ input {
   animation: gk-pop-in 160ms ease-out;
 }
 
+/* Notulen 9: garis timer pop-up feedback (auto-dismiss) */
+@keyframes gk-feedback-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.gk-feedback-timer {
+  animation-name: gk-feedback-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gk-feedback-timer {
+    animation: none;
+  }
+}
+
 /* Notulen 8: input tanggal iOS Safari/Chrome mengikuti lebar kolom (w-full), teks rata kiri */
 input[type='date'],
 input[type='datetime-local'],

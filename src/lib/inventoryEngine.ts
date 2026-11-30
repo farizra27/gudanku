@@ -12,6 +12,7 @@ import {
   sanitizeSerial,
 } from './categoryEngine';
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
+import { ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
   FontScale,
@@ -420,7 +421,8 @@ export function generateUnitCodes(
 }
 
 export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) {
-  const units = assetUnits.filter((u) => u.asset_id === sku.asset_id);
+  // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak dihitung di daftar aktif
+  const units = assetUnits.filter((u) => u.asset_id === sku.asset_id && !u.is_archived);
   const healthyUnits = units.filter((u) => u.condition_status === 'Sehat');
   const damagedUnits = units.filter((u) => u.condition_status === 'Rusak');
   const disposedUnits = units.filter(
@@ -428,6 +430,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
   );
   const inProjectHealthy = healthyUnits.filter((u) => isProjectLocation(u.current_location));
   const inWarehouseHealthy = healthyUnits.filter((u) => isWarehouseLocation(u.current_location));
+  const newArrivalUnits = healthyUnits.filter((u) => u.arrival_status === 'Baru Tiba');
 
   // Aggregate quantity and valuation ONLY count healthy/active units
   const healthyCount = healthyUnits.length;
@@ -463,6 +466,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
     disposedUnits,
     inProjectHealthy,
     inWarehouseHealthy,
+    newArrivalUnits,
     healthyCount,
     damagedCount: damagedUnits.length,
     aggregateValuation,
@@ -718,6 +722,11 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
   } catch (err) {
     console.warn('[GudanKu] Migrasi Notulen 5 gagal:', err);
   }
+  try {
+    await ensureNotulen9Scales();
+  } catch (err) {
+    console.warn('[GudanKu] Seed Master Skala Satuan gagal:', err);
+  }
   const metaRows = await db.app_meta.toArray();
   const meta: Record<string, string | boolean> = Object.fromEntries(metaRows.map((m) => [m.key, m.value]));
   const simulatedDate =
@@ -757,6 +766,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     proc_po_receipt_links,
     unloading_discrepancies,
     media_retention_logs,
+    master_unit_scales,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -790,6 +800,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.proc_po_receipt_links.toArray(),
     db.unloading_discrepancies.toArray(),
     db.media_retention_logs.toArray(),
+    db.master_unit_scales.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -872,6 +883,9 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     proc_po_receipt_links,
     unloading_discrepancies: unloading_discrepancies.sort((a, b) => b.created_at.localeCompare(a.created_at)),
     media_retention_logs,
+    master_unit_scales: master_unit_scales.sort(
+      (a, b) => a.item_scope.localeCompare(b.item_scope) || a.scale_name.localeCompare(b.scale_name)
+    ),
     meta,
   };
   applyPriceVisibility(snap);
@@ -1277,14 +1291,24 @@ export function computeIdleReturnSuggestions(
 
 export function getBaseUnitLabel(mat: MaterialRecord | undefined): string {
   if (!mat) return 'Biji';
-  const hasSub = Number(mat.packs_per_box || 1) > 1 || Number(mat.pcs_per_pack || 1) > 1;
-  return hasSub ? 'Biji' : mat.purchase_unit;
+  const packs = Number(mat.packs_per_box || 1);
+  const pcs = Number(mat.pcs_per_pack || 1);
+  const hasSub = packs > 1 || pcs > 1;
+  if (!hasSub) return mat.purchase_unit;
+  // Notulen 9: material dengan Master Skala Satuan memakai nama satuan dari skala (Lonjor, Liter, Biji, ...)
+  if (mat.level_2_unit) return pcs > 1 ? mat.level_3_unit || 'Biji' : mat.level_2_unit;
+  return 'Biji';
 }
 
 export function getSelectableUnits(mat: MaterialRecord | undefined): string[] {
   if (!mat) return ['Biji'];
   const units: string[] = [];
-  if (mat.purchase_unit === 'Box') {
+  if (mat.level_2_unit) {
+    // Notulen 9: satuan berjenjang dari Master Skala Satuan
+    units.push(mat.purchase_unit);
+    if (mat.packs_per_box > 1) units.push(mat.level_2_unit);
+    if (mat.pcs_per_pack > 1) units.push(mat.level_3_unit || 'Biji');
+  } else if (mat.purchase_unit === 'Box') {
     units.push('Box');
     if (mat.packs_per_box > 1 || mat.pcs_per_pack > 1) units.push('Pack');
     if (mat.pcs_per_pack > 1 || mat.packs_per_box > 1) units.push('Biji');
@@ -1302,8 +1326,8 @@ export function convertToBasePcs(mat: MaterialRecord, qty: number, unit: string)
   if (n <= 0) return 0;
   const packs = Math.max(1, Number(mat.packs_per_box || 1));
   const pcs = Math.max(1, Number(mat.pcs_per_pack || 1));
-  if (unit === 'Box' || unit === 'Dus') return n * packs * pcs;
-  if (unit === 'Pack') return n * pcs;
+  if (unit === mat.purchase_unit || unit === 'Box' || unit === 'Dus') return n * packs * pcs;
+  if (unit === 'Pack' || (mat.level_2_unit && unit === mat.level_2_unit)) return n * pcs;
   return n;
 }
 
@@ -1322,7 +1346,7 @@ export function formatPcsBreakdown(mat: MaterialRecord, totalBase: number): stri
 
   const parts: string[] = [];
   if (boxes > 0) parts.push(`${boxes} ${mat.purchase_unit}`);
-  if (packCount > 0 && packs > 1) parts.push(`${packCount} Pack`);
+  if (packCount > 0 && packs > 1) parts.push(`${packCount} ${getLevel2Label(mat)}`);
   if (biji > 0 || parts.length === 0) parts.push(`${biji} ${baseLabel}`);
 
   return `${total} ${baseLabel} (${parts.join(' · ')})`;
@@ -2184,6 +2208,10 @@ export async function createAssetWithUnits(
     is_project_standby?: boolean;
     existing_sku_id?: string | null; // dari saran data Master lama (Lapis 1)
     record_inbound_batch?: boolean; // default true: dicatat sebagai Barang Masuk di Riwayat
+    // Notulen 9: Aset bertipe Set + skala satuan
+    is_set?: boolean;
+    set_contents?: string | null;
+    unit_scale_id?: string | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -2242,6 +2270,13 @@ export async function createAssetWithUnits(
         photo_url: payload.photo_url || existingSku.photo_url,
         purchase_price: Number(payload.purchase_price || existingSku.purchase_price),
         purchase_date: payload.purchase_date || existingSku.purchase_date,
+        ...(payload.is_set !== undefined
+          ? {
+              is_set: Boolean(payload.is_set),
+              set_contents: payload.is_set ? payload.set_contents?.trim() || existingSku.set_contents || null : null,
+              unit_scale_id: payload.unit_scale_id ?? existingSku.unit_scale_id ?? null,
+            }
+          : {}),
         updated_at: now,
       }
     : {
@@ -2266,6 +2301,9 @@ export async function createAssetWithUnits(
           typeof payload.is_project_standby === 'boolean'
             ? payload.is_project_standby
             : Boolean(cat?.is_default_standby),
+        is_set: Boolean(payload.is_set),
+        set_contents: payload.is_set ? payload.set_contents?.trim() || null : null,
+        unit_scale_id: payload.unit_scale_id || null,
       };
 
   const recordBatch = payload.record_inbound_batch !== false;
@@ -2330,6 +2368,10 @@ export async function updateSkuMasterInfo(
     purchase_price: number;
     photo_url?: string | null;
     is_project_standby?: boolean;
+    // Notulen 9
+    is_set?: boolean;
+    set_contents?: string | null;
+    unit_scale_id?: string | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -2351,6 +2393,13 @@ export async function updateSkuMasterInfo(
     purchase_date: payload.purchase_date,
     purchase_price: Number(payload.purchase_price || 0),
     photo_url: payload.photo_url !== undefined ? payload.photo_url : existing.photo_url,
+    ...(payload.is_set !== undefined
+      ? {
+          is_set: Boolean(payload.is_set),
+          set_contents: payload.is_set ? payload.set_contents?.trim() || null : null,
+          unit_scale_id: payload.unit_scale_id ?? existing.unit_scale_id ?? null,
+        }
+      : {}),
     updated_at: new Date().toISOString(),
   });
 }
@@ -3939,15 +3988,30 @@ export async function saveMaterialRecord(
     placement_location: string; // 'Gudang Utama' atau nama proyek aktif
     position_detail: string | null;
     supplier_name: string | null;
+    // Notulen 9: Master Skala Satuan (opsional)
+    unit_scale_id?: string | null;
+    level_2_unit?: string | null;
+    level_3_unit?: string | null;
+    custom_conversion_note?: string | null;
   },
   isNew: boolean
 ): Promise<{ material_id: string; merged: boolean; batchId: string | null }> {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'CRUD Master Material');
 
-  const isBox = payload.purchase_unit === 'Box';
-  const packs = isBox ? Math.max(1, Number(payload.packs_per_box || 1)) : 1;
-  const pcs = isBox ? Math.max(1, Number(payload.pcs_per_pack || 1)) : 1;
+  // Notulen 9: skala satuan berjenjang (Kubik → Lonjor, Box → Pack → Biji, ...) memakai kolom isi yang sama
+  const level2 = payload.level_2_unit?.trim() || null;
+  const level3 = level2 ? payload.level_3_unit?.trim() || null : null;
+  const isBox = payload.purchase_unit === 'Box' || Boolean(level2);
+  const packs = isBox ? Math.max(1, Math.round(Number(payload.packs_per_box || 1))) : 1;
+  const pcs = isBox && (!level2 || level3) ? Math.max(1, Math.round(Number(payload.pcs_per_pack || 1))) : 1;
+  const scaleFields: Partial<MaterialRecord> = {
+    unit_scale_id: payload.unit_scale_id || null,
+    level_2_unit: level2,
+    level_3_unit: level3,
+    conv_2_to_3: level3 ? pcs : null,
+    custom_conversion_note: payload.custom_conversion_note?.trim() || null,
+  };
   const now = new Date().toISOString();
   const cat = resolveCategory(snapshot, payload.category);
   const categoryName = cat?.category_name || payload.category.trim();
@@ -3969,6 +4033,7 @@ export async function saveMaterialRecord(
       purchase_unit: payload.purchase_unit,
       packs_per_box: packs,
       pcs_per_pack: pcs,
+      ...scaleFields,
       harga_beli_terakhir: Number(payload.price_per_unit || existing.harga_beli_terakhir || 0),
       is_fifo: Boolean(payload.is_fifo),
       updated_at: now,
@@ -3991,6 +4056,9 @@ export async function saveMaterialRecord(
         is_fifo: Boolean(payload.is_fifo) || Boolean(mergeTarget.is_fifo),
         status: ['Dibuang', 'Hilang'].includes(mergeTarget.status) ? 'Sehat' : mergeTarget.status,
         project_location: location,
+        // Notulen 9: pembelian ulang memulihkan material dari Recycle Bin
+        is_archived: false,
+        archived_at: null,
         updated_at: now,
       }
     : {
@@ -4003,7 +4071,7 @@ export async function saveMaterialRecord(
         qty_initial_purchased: Math.max(0, Number(payload.qty_purchased || 0)),
         total_pcs_initial: Math.max(0, Number(payload.qty_purchased || 0)) * packs * pcs,
         qty_remaining: 0,
-        remaining_unit: (isBox ? 'Biji' : payload.purchase_unit) as RemainingUnit,
+        remaining_unit: (isBox ? (level2 ? level3 || level2 : 'Biji') : payload.purchase_unit) as RemainingUnit,
         purchase_date: payload.entry_date || now.slice(0, 10),
         qty_damaged: 0,
         service_date: null,
@@ -4018,6 +4086,7 @@ export async function saveMaterialRecord(
         updated_at: now,
         is_fifo: Boolean(payload.is_fifo),
         factory_code: sanitizeFactoryCode(payload.factory_code) || null,
+        ...scaleFields,
       };
 
   const qty = Math.max(0, Number(payload.qty_purchased || 0));

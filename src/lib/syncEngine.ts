@@ -54,6 +54,8 @@ export const SYNC_TABLES = [
   'unloading_discrepancies',
   // Notulen 8.1
   'media_retention_logs',
+  // Notulen 9
+  'master_unit_scales',
   // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER (migration_rab_notulen1.sql)
   'rab_headers',
   'rab_work_items',

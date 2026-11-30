@@ -18,6 +18,7 @@ import type {
   ProcSupplier,
   UnloadingDiscrepancy,
   MediaRetentionLog,
+  MasterUnitScale,
   WarehouseRecord,
   AssetDisposalRequest,
   AssetMovement,
@@ -99,6 +100,8 @@ export class GudanKuDexieDB extends Dexie {
   rab_companion_rules!: Table<RabCompanionRule, string>;
   rab_addendums!: Table<RabAddendum, string>;
   rab_addendum_items!: Table<RabAddendumItem, string>;
+  // Notulen 9
+  master_unit_scales!: Table<MasterUnitScale, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -276,8 +279,14 @@ export class GudanKuDexieDB extends Dexie {
       media_retention_logs: 'media_id, &file_path, source_table, source_record_id, scheduled_delete_at, is_deleted',
     });
 
-    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    // Notulen 9: Master Skala Satuan. Hanya MENAMBAH tabel; data QA lama (aset/material/unit) tidak disentuh.
+    // Field baru (is_set, set_contents, unit_scale_id, level_3_unit, is_archived unit/material) opsional & tidak diindeks.
     this.version(8).stores({
+      master_unit_scales: 'scale_id, &scale_name, item_scope',
+    });
+
+    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    this.version(9).stores({
       rab_headers: 'id, project_id, rab_code, status, is_active_revision, created_at',
       rab_work_items: 'id, rab_id, progress_master_id, sort_order, block_group',
       rab_rap_breakdowns: 'id, work_item_id, material_id, asset_sku_id',

@@ -25,6 +25,7 @@ import {
 } from '@/lib/inventoryEngine';
 import type { MaterialRecord, MaterialStock } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { DetailChevronLink } from '@/components/Notulen9Shared';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -63,6 +64,7 @@ export default function MaterialPage() {
   const nowMs = Date.now();
 
   const filtered = snapshot.materials
+    .filter((m) => !m.is_archived)
     .filter((m) => {
       const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
       const totalAvail = getMaterialAvailableTotal(m.material_id, snapshot.material_stocks);
@@ -180,10 +182,13 @@ export default function MaterialPage() {
           const projectCount = snapshot.projects.filter(
             (p) => getProjectMaterialBalance(snapshot, p.project_id, m.material_id) > 0
           ).length;
+          // Notulen 9: nama satuan tingkat 2/3 dari Master Skala Satuan (data lama: Pack/Biji)
           const convText =
-            m.packs_per_box > 1 || m.pcs_per_pack > 1
-              ? `1 ${m.purchase_unit} = ${m.packs_per_box} Pack × ${m.pcs_per_pack} ${baseUnit}`
-              : `Satuan: ${m.purchase_unit}`;
+            m.packs_per_box > 1 && m.pcs_per_pack > 1
+              ? `1 ${m.purchase_unit} = ${m.packs_per_box} ${m.level_2_unit || 'Pack'} × ${m.pcs_per_pack} ${baseUnit}`
+              : m.packs_per_box > 1 || m.pcs_per_pack > 1
+              ? `1 ${m.purchase_unit} = ${m.packs_per_box * m.pcs_per_pack} ${baseUnit}`
+              : `Satuan: ${m.purchase_unit}${m.custom_conversion_note ? ` (${m.custom_conversion_note})` : ''}`;
 
           return (
             <article
@@ -206,7 +211,7 @@ export default function MaterialPage() {
                           {m.material_id}
                         </span>
                         {hasNew && (
-                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[0.6875rem] font-bold text-white">
+                          <span className="rounded-full border border-sky-500/20 bg-sky-500/10 px-2.5 py-0.5 text-[0.6875rem] font-medium text-sky-700 dark:text-sky-300">
                             Stok Baru
                           </span>
                         )}
@@ -229,14 +234,18 @@ export default function MaterialPage() {
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Stiker QR ${m.material_id}`}
-                    onClick={() => setQrTarget(m)}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700"
-                  >
-                    <QrCode className="h-5 w-5" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Stiker QR ${m.material_id}`}
+                      onClick={() => setQrTarget(m)}
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700"
+                    >
+                      <QrCode className="h-5 w-5" />
+                    </button>
+                    {/* Notulen 9: panah kanan → /detail-barang/[id] */}
+                    <DetailChevronLink id={m.material_id} label={m.material_name} className="h-10 w-10" />
+                  </div>
                 </div>
 
                 <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
@@ -275,7 +284,7 @@ export default function MaterialPage() {
                             </span>
                           )}
                           {isBatchNew(s, nowMs) && (
-                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">Stok Baru</span>
+                            <span className="rounded border border-sky-500/20 bg-sky-500/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-sky-700 dark:text-sky-300">Stok Baru</span>
                           )}
                         </div>
                         <div className="mt-0.5 truncate text-slate-600">
@@ -405,7 +414,7 @@ export default function MaterialPage() {
                                   {m.is_fifo ? `FIFO #${idx + 1}` : s.stock_source === 'SISA_PROYEK' ? 'Sisa Proyek' : 'Batch'} · Masuk{' '}
                                   {formatShortDate(getStockEntryDate(s))}
                                   {isBatchNew(s, nowMs) && (
-                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">Stok Baru</span>
+                                    <span className="rounded border border-sky-500/20 bg-sky-500/10 px-1.5 py-0.5 text-[0.625rem] font-medium text-sky-700 dark:text-sky-300">Stok Baru</span>
                                   )}
                                 </div>
                                 <div className="text-slate-500">

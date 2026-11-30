@@ -28,7 +28,18 @@ interface ToastItem {
   id: string;
   message: string;
   kind: ToastKind;
+  title?: string;
+  lines?: string[];
 }
+
+/** Notulen 9: detail opsional untuk pop-up feedback CRUD (judul & baris rincian). */
+export interface NotifyOptions {
+  title?: string;
+  lines?: string[];
+}
+
+/** Notulen 9: durasi tampil pop-up feedback (auto-dismiss, tanpa tombol OK). */
+export const FEEDBACK_DURATION_MS = 5000;
 
 /**
  * local       : mode lama (tanpa env Supabase) — pemilih akun uji, tanpa login.
@@ -53,7 +64,7 @@ interface AppDataContextValue {
   online: boolean;
   loading: boolean;
   reload: () => Promise<void>;
-  notify: (message: string, kind?: ToastKind) => void;
+  notify: (message: string, kind?: ToastKind, opts?: NotifyOptions) => void;
   changeActiveUser: (userId: string) => Promise<void>;
   toggleOfflineMode: () => Promise<void>;
   triggerSyncNow: () => Promise<void>;
@@ -72,12 +83,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [outboxCount, setOutboxCount] = useState(0);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
 
-  const notify = useCallback((message: string, kind: ToastKind = 'info') => {
+  const notify = useCallback((message: string, kind: ToastKind = 'info', opts?: NotifyOptions) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { id, message, kind }]);
+    setToasts((prev) => {
+      // Notulen 9: hanya 1 pop-up feedback CRUD sekaligus (yang terbaru menggantikan yang lama)
+      const base = kind === 'success' ? prev.filter((t) => t.kind !== 'success') : prev;
+      return [...base, { id, message, kind, title: opts?.title, lines: opts?.lines }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, kind === 'success' ? 2600 : 3800);
+    }, kind === 'success' ? FEEDBACK_DURATION_MS : kind === 'error' ? 6000 : 4500);
   }, []);
 
   const reload = useCallback(async () => {
@@ -247,40 +262,69 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Notulen 8: pop-up feedback CRUD — aksi berhasil (tambah/simpan/ubah/hapus) tampil sebagai
-          pop-up di tengah layar yang hilang sendiri; info & error tetap toast di pojok atas. */}
+      {/* Notulen 9: SATU pop-up feedback CRUD global (tambah/ubah/hapus/merge/approval/super delete).
+          Tanpa tombol OK: hilang sendiri setelah 5 detik (garis timer di bawah) atau ketuk area luar.
+          Padding atas-bawah = kiri-kanan (p-5). */}
       {successToast && (
-        <div className="pointer-events-none fixed inset-0 z-[95] flex items-center justify-center p-4" aria-live="assertive">
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/30 p-4"
+          aria-live="assertive"
+          onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
+        >
           <div
             key={successToast.id}
             role="status"
-            onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
-            className="gk-pop pointer-events-auto flex w-full max-w-xs flex-col items-center gap-2 rounded-card border border-emerald-100 bg-white px-5 py-5 text-center shadow-2xl"
+            className="gk-pop relative flex w-full max-w-xs flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
           >
             <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-7 w-7" />
             </div>
-            <div className="text-base font-bold text-slate-900">{successTitle(successToast.message)}</div>
+            <div className="text-base font-bold text-slate-900">{successToast.title || successTitle(successToast.message)}</div>
             <div className="text-sm text-slate-600">{successToast.message}</div>
+            {successToast.lines && successToast.lines.length > 0 && (
+              <div className="flex w-full flex-col gap-0.5 rounded-control bg-slate-50 p-2.5 text-xs text-slate-600">
+                {successToast.lines.map((l) => (
+                  <span key={l} className="break-words">
+                    {l}
+                  </span>
+                ))}
+              </div>
+            )}
+            <span
+              aria-hidden="true"
+              className="gk-feedback-timer absolute bottom-0 left-0 h-1 w-full origin-left bg-emerald-500"
+              style={{ animationDuration: `${FEEDBACK_DURATION_MS}ms` }}
+            />
           </div>
         </div>
       )}
-      {/* Toast Notification Stack */}
-      <div className="fixed left-3 right-3 top-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:top-4 sm:max-w-sm" aria-live="polite">
+      {/* Notifikasi info/error: tepat di bawah top-bar, latar solid kontras + border & bayangan (Siang & Malam) */}
+      <div
+        className="fixed left-3 right-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:max-w-sm"
+        style={{ top: 'calc(var(--gk-topbar-h, 56px) + 8px)' }}
+        aria-live="polite"
+      >
         {toasts.filter((t) => t.kind !== 'success').map((t) => (
           <div
             key={t.id}
-            className={`flex items-center gap-2 rounded-card px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-              t.kind === 'error' ? 'bg-red-700' : 'bg-slate-950'
+            role={t.kind === 'error' ? 'alert' : 'status'}
+            className={`gk-pop flex items-center gap-2 rounded-card border border-l-4 px-4 py-3 text-sm font-semibold shadow-lg ${
+              t.kind === 'error'
+                ? 'border-red-300 border-l-red-600 bg-white text-red-800'
+                : 'border-slate-300 border-l-primary bg-white text-slate-900'
             }`}
           >
-            {t.kind === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" /> : <Info className="h-4 w-4 shrink-0" />}
+            {t.kind === 'error' ? (
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+            ) : (
+              <Info className="h-4 w-4 shrink-0 text-primary-ink" />
+            )}
             <span className="flex-1">{t.message}</span>
             <button
               type="button"
               aria-label="Tutup notifikasi"
               onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-              className="rounded p-1 hover:bg-white/10"
+              className="rounded p-1 hover:bg-slate-100"
             >
               <X className="h-4 w-4" />
             </button>
@@ -294,6 +338,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 /** Notulen 8: judul pop-up sesuai jenis aksi (ditambahkan / diperbarui / dihapus). */
 function successTitle(message: string): string {
   const m = message.toLowerCase();
+  if (/(digabung|di-merge|merge)/.test(m)) return 'Data berhasil digabung';
+  if (/(super delete|recycle bin)/.test(m)) return 'Masuk Recycle Bin';
+  if (/(dipulihkan)/.test(m)) return 'Data berhasil dipulihkan';
+  if (/(diimpor|impor)/.test(m)) return 'Impor berhasil';
   if (/(dihapus|diarsipkan|dibuang|dihilangkan)/.test(m)) return 'Data berhasil dihapus';
   if (/(dibuat|ditambahkan|tersimpan sebagai baru|baru tersimpan|dicatat|diajukan|dikirim|terkirim)/.test(m)) return 'Data berhasil ditambahkan';
   if (/(diperbarui|diubah|disimpan|tersimpan|ditandai|di-acc|dikonfirmasi|disetujui|ditolak|update)/.test(m)) return 'Data berhasil diperbarui';
