@@ -11,6 +11,8 @@
   /* Notulen 7: ukuran font global diatur FontScaleProvider lewat html { font-size } (100/115/130%).
      Cegah iOS memperbesar teks otomatis saat rotasi agar skala tetap konsisten. */
   html {
+    /* Ukuran Normal (keputusan user): teks isi text-xs = 11px → dasar 14,67px */
+    font-size: 91.667%;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -51,9 +53,13 @@
 select:not([multiple]):not([size]) {
   padding-right: 2.25rem;
 }
+/* Minimal 16px untuk semua kolom isian di HP agar iOS tidak zoom saat kolom disentuh
+   (berlaku di semua pilihan ukuran font, termasuk Kecil/Normal). */
 @media (max-width: 639.98px) {
-  select:not([multiple]):not([size]) {
-    font-size: 1rem !important;
+  select:not([multiple]):not([size]),
+  textarea,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']) {
+    font-size: max(16px, 1rem) !important;
   }
 }
 

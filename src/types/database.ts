@@ -19,11 +19,11 @@ export interface UserRecord {
   has_set_security_questions?: boolean;
   // Notulen 6: izin lihat & input harga per akun ADMIN_GUDANG (default TRUE; hanya OWNER yang mengubah)
   can_view_prices?: boolean;
-  // Notulen 7: preferensi ukuran font per user (NORMAL 100%, LARGE 115%, XLARGE 130%)
+  // Notulen 7: preferensi ukuran font per user (SMALL 83,3%, NORMAL 91,7% = teks isi 11px, LARGE 115%, XLARGE 130%)
   font_scale?: FontScale;
 }
 
-export type FontScale = 'NORMAL' | 'LARGE' | 'XLARGE';
+export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
 
 // Notulen 5: Multi-Gudang
 export interface WarehouseRecord {

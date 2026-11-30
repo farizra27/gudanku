@@ -5,7 +5,8 @@
 --   CREATE OR REPLACE FUNCTION, dan GRANT. TIDAK ADA DROP TABLE.
 -- * Jalankan di Supabase Dashboard → SQL Editor (sumber: Primary Database),
 --   SETELAH migration_online1.sql → migration_online1_grants.sql → migration_notulen6.sql.
--- * Nilai yang didukung: 'NORMAL' (100% / 16px), 'LARGE' (115% / 18.4px), 'XLARGE' (130% / 20.8px).
+-- * Nilai yang didukung: 'SMALL' (83,3% / teks isi 10px), 'NORMAL' (91,7% / teks isi 11px, bawaan),
+--   'LARGE' (115%), 'XLARGE' (130%).
 --
 -- Pemetaan ke model online:
 --   Users.font_scale         → kolom tabel relasional users (schema.sql) bila ada.
@@ -31,13 +32,22 @@ BEGIN
         'ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS font_scale VARCHAR(20) NOT NULL DEFAULT %L',
         t, 'NORMAL'
       );
+      -- CHECK 4 nilai. Bila versi awal (3 nilai, tanpa SMALL) sudah terpasang, constraint
+      -- diganti (hanya constraint, bukan tabel; data tidak tersentuh).
+      IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = t || '_font_scale_check' AND conrelid = ('public.' || t)::regclass
+          AND pg_get_constraintdef(oid) NOT LIKE '%SMALL%'
+      ) THEN
+        EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT %I', t, t || '_font_scale_check');
+      END IF;
       IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = t || '_font_scale_check' AND conrelid = ('public.' || t)::regclass
       ) THEN
         EXECUTE format(
-          'ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (font_scale IN (%L, %L, %L))',
-          t, t || '_font_scale_check', 'NORMAL', 'LARGE', 'XLARGE'
+          'ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (font_scale IN (%L, %L, %L, %L))',
+          t, t || '_font_scale_check', 'SMALL', 'NORMAL', 'LARGE', 'XLARGE'
         );
       END IF;
     ELSE
@@ -67,7 +77,7 @@ BEGIN
       IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Harus login untuk menyimpan ukuran font.' USING ERRCODE = '42501';
       END IF;
-      IF v NOT IN ('NORMAL', 'LARGE', 'XLARGE') THEN
+      IF v NOT IN ('SMALL', 'NORMAL', 'LARGE', 'XLARGE') THEN
         RAISE EXCEPTION 'Ukuran font tidak dikenal: %', p_scale USING ERRCODE = '22023';
       END IF;
       UPDATE public.app_accounts
@@ -103,6 +113,6 @@ END;
 $n7users$;
 
 -- Selesai. Ringkasan:
---   * Kolom baru : users.font_scale, app_accounts.font_scale (VARCHAR(20) DEFAULT 'NORMAL', CHECK 3 nilai).
+--   * Kolom baru : users.font_scale, app_accounts.font_scale (VARCHAR(20) DEFAULT 'NORMAL', CHECK 4 nilai).
 --   * Fungsi baru: gk_set_my_font_scale(TEXT) — authenticated & service_role.
 --   * Tabel Dexie: tidak ada tabel baru (field users.font_scale ikut SYNC_TABLES 'users').

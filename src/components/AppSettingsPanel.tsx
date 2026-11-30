@@ -32,7 +32,7 @@ export function AppSettingsPanel() {
           </p>
         </div>
 
-        <div role="radiogroup" aria-label="Pilih ukuran font" className="grid gap-2 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Pilih ukuran font" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {FONT_SCALE_OPTIONS.map((o) => {
             const active = choice === o.value;
             return (
@@ -48,11 +48,12 @@ export function AppSettingsPanel() {
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="font-extrabold text-slate-900" style={{ fontSize: `${(o.px * 0.875).toFixed(1)}px` }}>
-                    {o.label} ({o.percent}%)
+                    {o.label}{o.value === 'NORMAL' ? ' (bawaan)' : ''}
                   </span>
                   {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-600" />}
                 </span>
                 <span className="text-xs text-slate-500">{o.hint}</span>
+                <span className="text-[0.6875rem] font-semibold text-slate-400">Teks isi ±{o.bodyPx}px · judul ±{(o.px * 1.25).toFixed(0)}px</span>
                 {fontScale === o.value && (
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-600">Sedang dipakai</span>
                 )}
@@ -77,7 +78,7 @@ export function AppSettingsPanel() {
               setBusy(true);
               try {
                 await saveFontScale(choice);
-                notify(`Ukuran font diubah ke ${chosen.label} (${chosen.percent}%).`, 'success');
+                notify(`Ukuran font diubah ke ${chosen.label} (teks isi ±${chosen.bodyPx}px).`, 'success');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Gagal menyimpan ukuran font', 'error');
               } finally {
@@ -95,7 +96,7 @@ export function AppSettingsPanel() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-slate-900">Pratinjau Teks</h2>
           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-            {chosen.label} · {chosen.px}px
+            {chosen.label} · teks isi {chosen.bodyPx}px
           </span>
         </div>
         {/* Ukuran px eksplisit agar pratinjau menunjukkan hasil pilihan, bukan ukuran yang aktif sekarang */}
