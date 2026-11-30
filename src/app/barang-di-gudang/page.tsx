@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Truck, MapPin, Wrench, Package, ArrowUpDown, ImageIcon, Warehouse } from 'lucide-react';
+import { Plus, Truck, ArrowUpDown, ImageIcon, Warehouse } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { PhotoPopup } from '@/components/PhotoPopup';
@@ -16,6 +16,7 @@ import {
   getWarehouses,
   isWarehouseLocation,
   normalizeLocation,
+  getUnitConditionLabel,
 } from '@/lib/inventoryEngine';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
@@ -67,7 +68,7 @@ export default function BarangDiGudangPage() {
         category: sku?.category || 'Peralatan',
         spec: `${sku?.size || '-'} · Warna ${u.color}`,
         qtyLabel: '1 Unit',
-        status: u.condition_status === 'Rusak' ? 'Rusak' : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
+        status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
         lastLocation: normalizeLocation(u.current_location),
         position: u.position_detail || null,
         photo: u.photo_url || getItemPhoto(snapshot, 'ASET', u.asset_id),
@@ -143,22 +144,28 @@ export default function BarangDiGudangPage() {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-white px-3.5 text-center text-xs font-bold text-slate-800 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-transparent px-3.5 text-center text-xs font-bold text-slate-800 hover:bg-white/60"
             >
               <Plus className="h-4 w-4" /> Tambah Aset
             </button>
           )}
           <Link
             href="/mutasi-barang?tab=transfer&mode=outbound"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control bg-primary px-4 text-center text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control bg-primary px-4 text-center text-sm font-semibold text-primary-fg shadow-sm hover:bg-primary-hover"
           >
             <Truck className="h-4 w-4" /> Kirim Barang ke Proyek
           </Link>
         </div>
       </div>
 
-      {/* Kartu ringkasan per gudang (dinamis) */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Kartu ringkasan per gudang (dinamis). Notulen 8: menyamping (grid); bila > 1 gudang, di HP scroll horizontal */}
+      <div
+        className={
+          warehouses.length > 1
+            ? 'no-scrollbar -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-4 [&>*]:w-[44%] [&>*]:min-w-[150px] [&>*]:shrink-0 [&>*]:snap-start md:[&>*]:w-auto md:[&>*]:min-w-0'
+            : 'grid grid-cols-2 gap-3 lg:grid-cols-4'
+        }
+      >
         {[{ name: 'ALL', label: 'Semua Gudang' }, ...warehouses.map((w) => ({ name: w.warehouse_name, label: w.warehouse_name }))].map(
           (w) => {
             const sums = (w.name === 'ALL' ? warehouseNames : [w.name]).map((n) => getWarehouseStockSummary(snapshot, n));
@@ -187,58 +194,59 @@ export default function BarangDiGudangPage() {
         )}
       </div>
 
-      {/* Filters & Sort (NO Active Project Filter) */}
-      {/* Notulen 7: di HP maksimal 2 dropdown sejajar per baris (grid-cols-2), pencarian selebar penuh */}
-      <div className="grid grid-cols-2 gap-2 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm md:flex md:flex-wrap md:items-center">
+      {/* Filters & Sort (NO Active Project Filter).
+          Notulen 8: pencarian selebar penuh, baris filter scroll horizontal di HP / layar sempit */}
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari nama barang, ID unit satuan (TGRORG500-01), atau SKU..."
-          className="col-span-2 min-h-[44px] min-w-0 rounded-control border border-slate-300 px-3 text-base sm:text-xs md:min-w-[200px] md:flex-1"
+          className="h-11 min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 px-3"
         />
-
-        <select
-          aria-label="Filter Kategori"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="w-full min-w-0 rounded-control border border-slate-300 bg-white text-xs font-bold md:w-auto"
-        >
-          <option value="ALL">Semua Kategori</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter Status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-full min-w-0 rounded-control border border-slate-300 bg-white text-xs font-bold md:w-auto"
-        >
-          <option value="ALL">Semua Status</option>
-          <option value="Baru Tiba">Baru Tiba</option>
-          <option value="Sehat">Sehat</option>
-          <option value="Rusak">Rusak</option>
-        </select>
-
-        <div className="relative flex min-w-0 items-center md:inline-flex">
-          <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" />
+        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 [&>*]:shrink-0">
           <select
-            aria-label="Urutkan barang"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="w-full min-w-0 rounded-control border border-slate-300 bg-white !pl-8 text-xs font-bold md:w-auto"
+            aria-label="Filter Kategori"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="w-auto max-w-[14rem] rounded-control border border-slate-300 bg-white"
           >
-            <option value="newest">Terbaru</option>
-            <option value="oldest">Terlama</option>
-            <option value="asc">Nama A-Z</option>
-            <option value="desc">Nama Z-A</option>
-            <option value="price_high">Harga Tertinggi</option>
-            <option value="price_low">Harga Terendah</option>
+            <option value="ALL">Semua Kategori</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
+
+          <select
+            aria-label="Filter Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-auto rounded-control border border-slate-300 bg-white"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="Baru Tiba">Baru Tiba</option>
+            <option value="Sehat">Sehat</option>
+            <option value="Rusak">Rusak</option>
+          </select>
+
+          <div className="relative flex items-center">
+            <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" />
+            <select
+              aria-label="Urutkan barang"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="w-auto rounded-control border border-slate-300 bg-white !pl-8"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="asc">Nama A-Z</option>
+              <option value="desc">Nama Z-A</option>
+              <option value="price_high">Harga Tertinggi</option>
+              <option value="price_low">Harga Terendah</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -255,34 +263,35 @@ export default function BarangDiGudangPage() {
               className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
-                <div className="flex items-start justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-700">
-                      {item.kind === 'Aset' ? (
-                        <Wrench className="h-3.5 w-3.5 text-slate-400" />
-                      ) : (
-                        <Package className="h-3.5 w-3.5 text-slate-400" />
-                      )}
-                      {item.id}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs ${
-                        item.status === 'Rusak'
-                          ? 'bg-red-50 font-medium text-red-700'
-                          : item.status === 'Baru Tiba'
-                          ? 'bg-blue-50 font-medium text-blue-700'
-                          : 'bg-emerald-50 font-medium text-emerald-700'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                    {item.isDummy && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
-                    )}
-                  </div>
+                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.id}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      item.kind === 'Aset' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'
+                    }`}
+                  >
+                    {item.kind}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      item.status === 'Rusak'
+                        ? 'bg-red-50 text-red-700'
+                        : item.status === 'Menunggu ACC Servis'
+                        ? 'bg-amber-50 text-amber-700'
+                        : item.status === 'Baru Tiba'
+                        ? 'bg-blue-50 text-blue-700'
+                        : 'bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
+                    {item.status}
+                  </span>
+                  {item.isDummy && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
+                  )}
                 </div>
 
-                <h2 className="mt-1 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
@@ -296,8 +305,9 @@ export default function BarangDiGudangPage() {
 
               {/* Notulen 7: tombol View Gambar di pojok kanan bawah card */}
               <div className="flex items-end justify-between gap-2">
-                <div className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800">
-                  <MapPin className="h-3.5 w-3.5 shrink-0" /> {item.lastLocation}
+                {/* Notulen 8: badge outline Lokasi Gudang di pojok bawah card */}
+                <div className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  <Warehouse className="h-3.5 w-3.5 shrink-0" /> {item.lastLocation}
                   {item.position && <span className="font-medium text-slate-600">· {item.position}</span>}
                 </div>
                 <button

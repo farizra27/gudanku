@@ -12,6 +12,7 @@ import {
   updateProjectDetails,
 } from '@/lib/inventoryEngine';
 import type { ProjectRecord } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 /** Modal "Edit Detail Proyek" (Notulen 4 B.3). */
 export function EditProjectModal({
@@ -111,7 +112,7 @@ export function EditProjectModal({
         <div className="grid grid-cols-3 gap-2">
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Luas Tanah (m²)
-            <input type="number" min={0} value={land} onChange={(e) => setLand(e.target.value)} className={input} />
+            <NumberInput decimals={2} min={0} value={land} onChange={(e) => setLand(e.target.value)} className={input} />
           </label>
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Tanggal Mulai
@@ -236,8 +237,7 @@ export function ExtraUnitRequestModal({
           <div className="grid grid-cols-3 gap-2">
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Tambahan Unit *
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 value={qty}
                 onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}

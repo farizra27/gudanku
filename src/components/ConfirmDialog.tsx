@@ -62,7 +62,7 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
                 onClose();
               }
             }}
-            className={`min-h-[40px] rounded-control px-4 text-xs font-bold disabled:opacity-60 ${
+            className={`min-h-[40px] rounded-control px-4 text-sm font-semibold disabled:opacity-60 ${
               danger ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-primary text-primary-fg hover:bg-primary-hover'
             }`}
           >

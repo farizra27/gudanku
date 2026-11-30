@@ -45,6 +45,7 @@ import {
   submitWarehouseTransfer,
 } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, UserRecord } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 export type TransferMode = 'outbound' | 'inter' | 'return';
 
@@ -537,7 +538,7 @@ export function TransferCart({
                 setMode(m);
                 setSelected(null);
               }}
-              className={`min-h-[38px] shrink-0 rounded-lg px-3.5 text-xs font-bold transition ${
+              className={`min-h-[38px] shrink-0 rounded-lg px-3.5 text-sm font-semibold transition ${
                 mode === m ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-600 hover:text-primary-fg'
               }`}
             >
@@ -596,8 +597,7 @@ export function TransferCart({
             />
             {selected && (
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   value={qty}
                   onChange={(e) => setQty(Number(e.target.value))}

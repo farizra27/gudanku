@@ -13,7 +13,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   Wallet,
+  Building2,
+  Image as ImageIcon,
 } from 'lucide-react';
+import { PhotoPopup } from '@/components/PhotoPopup';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { getOpenDiscrepancies } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
@@ -31,6 +34,7 @@ export default function DashboardPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [showLatestBatch, setShowLatestBatch] = useState(false);
   const [pickSource, setPickSource] = useState(false);
+  const [photoCard, setPhotoCard] = useState<{ title: string; subtitle?: string; photo: string | null } | null>(null);
   const router = useRouter();
 
   const visibleProjects = useMemo(() => {
@@ -213,6 +217,7 @@ export default function DashboardPage() {
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 }`}
               >
+                <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{proj.project_name}</span>
                 {urgentCount > 0 && (
                   <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-bold text-white">
@@ -258,7 +263,7 @@ export default function DashboardPage() {
                     type="button"
                     disabled={!canSend}
                     onClick={() => setPickSource(true)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover disabled:opacity-50 sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-fg shadow-sm hover:bg-primary-hover disabled:opacity-50 sm:w-auto"
                   >
                     <Truck className="h-4 w-4" /> Kirim Barang
                   </button>
@@ -341,18 +346,27 @@ export default function DashboardPage() {
             damagedCards.map((card) => (
               <article
                 key={card.id}
-                className="flex w-64 shrink-0 snap-start flex-col items-start gap-1.5 rounded-card border border-red-200 border-l-4 border-l-red-600 bg-white p-4 text-left shadow-sm"
+                className="relative flex w-64 shrink-0 snap-start flex-col items-start gap-1 rounded-card border border-slate-200/60 bg-white p-4 pr-14 text-left shadow-sm"
               >
-                <div className="grid h-9 w-9 place-items-center rounded-control bg-red-100 text-red-600">
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <h2 className="mt-1 text-base font-bold leading-snug text-slate-900">
-                  {card.damageTitle} {card.itemName}
-                </h2>
-                <h5 className="text-xs font-medium text-slate-500">
+                {/* Notulen 8: outline tipis 4 sisi, judul = nama barang, keterangan kerusakan di bawahnya, ikon foto kanan atas */}
+                <button
+                  type="button"
+                  title="Lihat foto"
+                  aria-label={`Foto ${card.itemName}`}
+                  onClick={() => setPhotoCard({ title: card.itemName, photo: card.photo, subtitle: card.damageTitle })}
+                  className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
+                <h2 className="text-base font-bold leading-snug text-slate-900">{card.itemName}</h2>
+                <p className="text-xs font-semibold text-red-700">{card.damageTitle}</p>
+                {card.pendingRepair && (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Menunggu ACC Servis</span>
+                )}
+                <h5 className="mt-1 text-xs font-medium text-slate-500">
                   last update {formatShortDate(card.lastUpdate)}
                 </h5>
-                <p className="mt-1 text-xs font-bold text-red-700">
+                <p className="text-xs font-bold text-slate-700">
                   Jumlah barang keluar: {card.qtyDamaged} {card.unit}
                 </p>
               </article>
@@ -360,6 +374,10 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
+
+      {photoCard && (
+        <PhotoPopup photo={photoCard.photo} title={photoCard.title} subtitle={photoCard.subtitle} onClose={() => setPhotoCard(null)} />
+      )}
 
       {/* OWNER VALUATION SUMMARY (hanya unit Sehat/Aktif) */}
       {activeUser.role === 'OWNER' && (
@@ -380,7 +398,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href="/proyek"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
             >
               Kelola Proyek <ArrowRight className="h-4 w-4" />
             </Link>

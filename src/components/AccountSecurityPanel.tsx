@@ -148,7 +148,7 @@ export function AccountSecurityPanel() {
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
+            <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg">
               Simpan Kata Sandi
             </button>
             <button
@@ -214,7 +214,7 @@ export function AccountSecurityPanel() {
           >
             <SecurityQuestionFields value={sq} onChange={setSq} />
             <div className="flex gap-2">
-              <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
+              <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg">
                 Simpan Pertanyaan
               </button>
               <button

@@ -113,7 +113,7 @@ export function SourcePickerDialog({
                 }
               )
             }
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             <Truck className="h-4 w-4" /> Isi Keranjang dari {chosen?.location || '...'}
           </button>

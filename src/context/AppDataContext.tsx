@@ -77,7 +77,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => [...prev, { id, message, kind }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, kind === 'success' ? 2600 : 3800);
   }, []);
 
   const reload = useCallback(async () => {
@@ -217,6 +217,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, [notify, reload, snapshot]);
 
   const activeUser = snapshot ? getActiveUser(snapshot) : null;
+  const successToast = [...toasts].reverse().find((t) => t.kind === 'success') || null;
   const online = snapshot ? isNetworkOnline(snapshot.meta) : true;
 
   return (
@@ -242,26 +243,34 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {/* Notulen 8: pop-up feedback CRUD — aksi berhasil (tambah/simpan/ubah/hapus) tampil sebagai
+          pop-up di tengah layar yang hilang sendiri; info & error tetap toast di pojok atas. */}
+      {successToast && (
+        <div className="pointer-events-none fixed inset-0 z-[95] flex items-center justify-center p-4" aria-live="assertive">
+          <div
+            key={successToast.id}
+            role="status"
+            onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
+            className="gk-pop pointer-events-auto flex w-full max-w-xs flex-col items-center gap-2 rounded-card border border-emerald-100 bg-white px-5 py-5 text-center shadow-2xl"
+          >
+            <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-7 w-7" />
+            </div>
+            <div className="text-base font-bold text-slate-900">{successTitle(successToast.message)}</div>
+            <div className="text-sm text-slate-600">{successToast.message}</div>
+          </div>
+        </div>
+      )}
       {/* Toast Notification Stack */}
-      <div className="fixed right-4 top-4 z-[90] flex max-w-sm flex-col gap-2" aria-live="polite">
-        {toasts.map((t) => (
+      <div className="fixed left-3 right-3 top-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:top-4 sm:max-w-sm" aria-live="polite">
+        {toasts.filter((t) => t.kind !== 'success').map((t) => (
           <div
             key={t.id}
-            className={`flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-              t.kind === 'success'
-                ? 'bg-emerald-700'
-                : t.kind === 'error'
-                ? 'bg-red-700'
-                : 'bg-slate-900'
+            className={`flex items-center gap-2 rounded-card px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+              t.kind === 'error' ? 'bg-red-700' : 'bg-slate-900'
             }`}
           >
-            {t.kind === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            ) : t.kind === 'error' ? (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            ) : (
-              <Info className="h-4 w-4 shrink-0" />
-            )}
+            {t.kind === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" /> : <Info className="h-4 w-4 shrink-0" />}
             <span className="flex-1">{t.message}</span>
             <button
               type="button"
@@ -276,6 +285,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       </div>
     </AppDataContext.Provider>
   );
+}
+
+/** Notulen 8: judul pop-up sesuai jenis aksi (ditambahkan / diperbarui / dihapus). */
+function successTitle(message: string): string {
+  const m = message.toLowerCase();
+  if (/(dihapus|diarsipkan|dibuang|dihilangkan)/.test(m)) return 'Data berhasil dihapus';
+  if (/(dibuat|ditambahkan|tersimpan sebagai baru|baru tersimpan|dicatat|diajukan|dikirim|terkirim)/.test(m)) return 'Data berhasil ditambahkan';
+  if (/(diperbarui|diubah|disimpan|tersimpan|ditandai|di-acc|dikonfirmasi|disetujui|ditolak|update)/.test(m)) return 'Data berhasil diperbarui';
+  return 'Berhasil';
 }
 
 async function loadFullSnapshotMetaError(): Promise<string | null> {

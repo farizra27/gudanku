@@ -94,7 +94,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? outboxCount
     : snapshot?.offline_sync_queue.filter((q) => q.status === 'PENDING' || q.status === 'ERROR').length || 0;
   const pendingApprovalCount =
-    snapshot?.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING').length || 0;
+    (snapshot?.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING').length || 0) +
+    // Notulen 8: ACC Servis menunggu Owner
+    (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
   const isOwnerUser = activeUser?.role === 'OWNER';
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
