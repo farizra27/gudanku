@@ -78,7 +78,7 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Settings</h1>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Settings</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
           Pengaturan akun pribadi, sinkronisasi offline Dexie/Supabase, dan manajemen Daftar Pengguna.
         </p>
@@ -90,9 +90,9 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab('account')}
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
             tab === 'account'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700'
           }`}
         >
@@ -103,9 +103,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTab('users')}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
               tab === 'users'
-                ? 'border-slate-900 bg-slate-900 text-white'
+                ? 'border-slate-900 bg-brand text-white'
                 : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
@@ -117,9 +117,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTab('masterdata')}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
               tab === 'masterdata'
-                ? 'border-slate-900 bg-slate-900 text-white'
+                ? 'border-slate-900 bg-brand text-white'
                 : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
@@ -131,9 +131,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTab('archive')}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
               tab === 'archive'
-                ? 'border-slate-900 bg-slate-900 text-white'
+                ? 'border-slate-900 bg-brand text-white'
                 : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
@@ -145,9 +145,9 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTab('dummy')}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
               tab === 'dummy'
-                ? 'border-slate-900 bg-slate-900 text-white'
+                ? 'border-slate-900 bg-brand text-white'
                 : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
@@ -158,9 +158,9 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab('app')}
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
             tab === 'app'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700'
           }`}
         >
@@ -182,9 +182,9 @@ export default function SettingsPage() {
               notify('Profil akun berhasil diperbarui.', 'success');
               await reload();
             }}
-            className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <h2 className="text-base font-extrabold text-slate-900">Edit Profil</h2>
+            <h2 className="text-base font-bold text-slate-900">Edit Profil</h2>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               Nama Lengkap *
               <input
@@ -192,7 +192,7 @@ export default function SettingsPage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -204,7 +204,7 @@ export default function SettingsPage() {
                 title={onlineMode ? 'Email login diubah oleh OWNER di Daftar Pengguna' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -213,12 +213,12 @@ export default function SettingsPage() {
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
             <button
               type="submit"
-              className="mt-1 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700"
+              className="mt-1 min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover"
             >
               Simpan Profil
             </button>
@@ -230,10 +230,10 @@ export default function SettingsPage() {
 
           {/* Offline Queue & Supabase Connection (mode lokal) */}
           {!onlineMode && (
-          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-                <Database className="h-4 w-4 text-amber-600" /> Offline Sync Queue & Supabase
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Database className="h-4 w-4 text-primary-ink" /> Offline Sync Queue & Supabase
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 Antrean transaksi tertunda: <strong>{pendingCount}</strong> item. Secara default berjalan offline-first di Dexie IndexedDB.
@@ -244,7 +244,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => void triggerSyncNow()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-bold text-white"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-brand px-3.5 text-xs font-bold text-white"
               >
                 <RefreshCw className="h-3.5 w-3.5" /> Sinkronkan Antrean ({pendingCount})
               </button>
@@ -255,7 +255,7 @@ export default function SettingsPage() {
                   notify('Database Dexie di-reset ke seed data awal.', 'success');
                   await reload();
                 }}
-                className="inline-flex min-h-[40px] items-center rounded-xl bg-red-100 px-3.5 text-xs font-bold text-red-800"
+                className="inline-flex min-h-[40px] items-center rounded-control bg-red-100 px-3.5 text-xs font-bold text-red-800"
               >
                 Reset Seed Data Awal
               </button>
@@ -276,18 +276,18 @@ export default function SettingsPage() {
                 value={sbUrl}
                 onChange={(e) => setSbUrl(e.target.value)}
                 placeholder="https://xxxx.supabase.co"
-                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs"
+                className="min-h-[40px] rounded-control border border-slate-300 px-3 text-xs"
               />
               <input
                 type="text"
                 value={sbKey}
                 onChange={(e) => setSbKey(e.target.value)}
                 placeholder="Supabase Anon Key"
-                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs"
+                className="min-h-[40px] rounded-control border border-slate-300 px-3 text-xs"
               />
               <button
                 type="submit"
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800"
               >
                 Simpan Kredensial Supabase
               </button>
@@ -305,7 +305,7 @@ export default function SettingsPage() {
                         <span
                           className={
                             q.status === 'PENDING'
-                              ? 'text-amber-700'
+                              ? 'text-brand'
                               : q.status === 'ERROR'
                               ? 'text-red-700'
                               : 'text-emerald-700'
@@ -329,12 +329,12 @@ export default function SettingsPage() {
       {/* TAB 2: DAFTAR PENGGUNA (KHUSUS OWNER) — mode lokal */}
       {tab === 'users' && isOwner && !onlineMode && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-extrabold text-slate-900">Daftar Pengguna Aktif & Nonaktif</h2>
+          <div className="flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">Daftar Pengguna Aktif & Nonaktif</h2>
             {snapshot.users.map((u) => (
               <div
                 key={u.user_id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 text-xs"
               >
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -361,7 +361,7 @@ export default function SettingsPage() {
                           notify(`Pertanyaan keamanan ${u.full_name} di-reset. Ia akan diminta mengisi ulang.`, 'info');
                           await reload();
                         }}
-                        className="ml-2 font-bold text-amber-700 underline"
+                        className="ml-2 font-bold text-brand underline"
                       >
                         Reset
                       </button>
@@ -434,16 +434,16 @@ export default function SettingsPage() {
               notify('Pengguna baru ditambahkan.', 'success');
               await reload();
             }}
-            className="flex h-fit flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="flex h-fit flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <h2 className="text-base font-extrabold text-slate-900">Tambah Pengguna Baru (Owner)</h2>
+            <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru (Owner)</h2>
             <input
               type="text"
               required
               value={newUserName}
               onChange={(e) => setNewUserName(e.target.value)}
               placeholder="Nama Lengkap"
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
             <input
               type="email"
@@ -451,13 +451,13 @@ export default function SettingsPage() {
               value={newUserEmail}
               onChange={(e) => setNewUserEmail(e.target.value)}
               placeholder="Email (contoh: budi@gudanku.id)"
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
             <div className="grid grid-cols-2 gap-3">
               <select
                 value={newUserRole}
                 onChange={(e) => setNewUserRole(e.target.value as UserRole)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-bold"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-bold"
               >
                 <option value="ADMIN_GUDANG">ADMIN_GUDANG</option>
                 <option value="MANDOR">MANDOR</option>
@@ -468,12 +468,12 @@ export default function SettingsPage() {
                 value={newUserPhone}
                 onChange={(e) => setNewUserPhone(e.target.value)}
                 placeholder="No. HP (081...)"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700"
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" /> Tambah Pengguna
             </button>
@@ -488,8 +488,8 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setMasterSub('categories')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-                masterSub === 'categories' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-control border px-3 text-xs font-bold ${
+                masterSub === 'categories' ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               <Tags className="h-3.5 w-3.5" /> Master Kategori ({(snapshot.master_categories || []).length})
@@ -497,8 +497,8 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setMasterSub('positions')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-                masterSub === 'positions' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-control border px-3 text-xs font-bold ${
+                masterSub === 'positions' ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               <MapPin className="h-3.5 w-3.5" /> Master Posisi Akurat ({(snapshot.accurate_positions || []).length})

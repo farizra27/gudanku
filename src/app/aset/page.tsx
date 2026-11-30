@@ -165,7 +165,7 @@ function AsetCatalogContent() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
             Master Aset (Katalog SKU)
           </h1>
           <p className="text-xs text-slate-500 sm:text-sm">
@@ -176,7 +176,7 @@ function AsetCatalogContent() {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700 md:w-auto"
+            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover md:w-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Aset
           </button>
@@ -191,9 +191,9 @@ function AsetCatalogContent() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
-            className="min-h-[42px] min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+            className="min-h-[42px] min-w-[220px] flex-1 rounded-control border border-slate-300 bg-white px-3.5 text-sm"
           />
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5">
+          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5">
             <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
             <select
               aria-label="Urutkan SKU"
@@ -219,7 +219,7 @@ function AsetCatalogContent() {
               onClick={() => setStatusFilter(st)}
               className={`min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
                 statusFilter === st
-                  ? 'border-slate-900 bg-slate-900 text-white'
+                  ? 'border-slate-900 bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
@@ -236,7 +236,7 @@ function AsetCatalogContent() {
           return (
           <article
             key={sku.asset_id}
-            className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
           >
             <div className="flex flex-col gap-2.5">
               <div className="flex items-start justify-between gap-2">
@@ -260,7 +260,7 @@ function AsetCatalogContent() {
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                     )}
                   </div>
-                  <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{sku.asset_name}</h2>
+                  <h2 className="mt-1.5 text-base font-bold text-slate-900">{sku.asset_name}</h2>
                   <div className="text-xs text-slate-500">
                     {sku.size} · {sku.category}
                   </div>
@@ -273,7 +273,7 @@ function AsetCatalogContent() {
                     title="Gambar SKU"
                     aria-label={`Gambar SKU ${sku.asset_name}`}
                     onClick={() => setPhotoPreviewAsset(sku)}
-                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <ImageIcon className="h-4 w-4" />
                   </button>
@@ -282,7 +282,7 @@ function AsetCatalogContent() {
                     title="Riwayat"
                     aria-label={`Riwayat ${sku.asset_name}`}
                     onClick={() => setHistoryAsset(sku)}
-                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <History className="h-4 w-4" />
                   </button>
@@ -302,7 +302,7 @@ function AsetCatalogContent() {
                           is_project_standby: Boolean(sku.is_project_standby),
                         })
                       }
-                      className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                      className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                     >
                       <Edit3 className="h-4 w-4" />
                     </button>
@@ -312,7 +312,7 @@ function AsetCatalogContent() {
                     title="Detail Unit"
                     aria-label={`Detail ${sku.asset_name}`}
                     onClick={() => setDetailSku(sku)}
-                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <BookOpen className="h-4 w-4" />
                   </button>
@@ -326,7 +326,7 @@ function AsetCatalogContent() {
               <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-500">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-3xl font-black leading-none text-emerald-700">{stats.healthyCount}</span>
+                    <span className="text-3xl font-bold leading-none text-emerald-700">{stats.healthyCount}</span>
                     <span className="font-bold text-slate-600">Unit Sehat</span>
                     {stats.damagedCount > 0 && (
                       <span className="font-semibold text-red-600">· {stats.damagedCount} Rusak</span>
@@ -359,7 +359,7 @@ function AsetCatalogContent() {
               {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
               <div className="min-h-[26px] text-xs">
                 {recentBadge && (
-                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-fg">
                     <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
                   </span>
                 )}
@@ -390,9 +390,9 @@ function AsetCatalogContent() {
                           isWarehouseLocation(firstLoc) ? 'TRANSFER_TO_WAREHOUSE' : 'HOLD_AT_PROJECT'
                         );
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-amber-50"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-amber-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-primary-soft"
                     >
-                      <Wrench className="h-3.5 w-3.5 text-amber-600" /> Catat Rusak
+                      <Wrench className="h-3.5 w-3.5 text-primary-ink" /> Catat Rusak
                     </button>
                   )}
 
@@ -400,7 +400,7 @@ function AsetCatalogContent() {
                     <button
                       type="button"
                       onClick={() => setRepairSku(sku)}
-                      className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-100 px-2.5 text-xs font-bold text-emerald-800"
+                      className="inline-flex min-h-[38px] items-center rounded-control bg-emerald-100 px-2.5 text-xs font-bold text-emerald-800"
                     >
                       Perbaiki ({stats.damagedUnits.length} unit rusak)
                     </button>
@@ -420,7 +420,7 @@ function AsetCatalogContent() {
                         setDisposeStatus('Dibuang');
                         setDisposeReason('');
                       }}
-                      className="inline-flex min-h-[38px] items-center rounded-xl border border-red-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-red-50"
+                      className="inline-flex min-h-[38px] items-center rounded-control border border-red-400 bg-white px-2.5 text-xs font-bold text-slate-900 hover:bg-red-50"
                     >
                       Dibuang / Hilang
                     </button>
@@ -434,7 +434,7 @@ function AsetCatalogContent() {
                         setOwnerPassword('');
                         setSuperDeleteTarget(sku);
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700"
                     >
                       <ShieldAlert className="h-3.5 w-3.5" /> Super Delete
                     </button>
@@ -444,7 +444,7 @@ function AsetCatalogContent() {
             </div>
             <div className="shrink-0 text-right text-xs text-slate-500">
               Valuasi Sehat:
-              <div className="text-sm font-extrabold text-slate-800">{formatRupiah(stats.aggregateValuation)}</div>
+              <div className="text-sm font-bold text-slate-800">{formatRupiah(stats.aggregateValuation)}</div>
             </div>
             </div>
           </article>
@@ -472,9 +472,9 @@ function AsetCatalogContent() {
                 notify((err as Error).message, 'error');
               }
             }}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 text-sm shadow-2xl"
+            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
           >
-            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <ShieldAlert className="h-5 w-5 text-red-600" /> Super Delete SKU
             </h2>
             <p className="text-xs text-slate-600">
@@ -490,15 +490,15 @@ function AsetCatalogContent() {
                   required
                   value={ownerPassword}
                   onChange={(e) => setOwnerPassword(e.target.value)}
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 />
               </label>
             )}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setSuperDeleteTarget(null)} className="rounded-xl border px-4 py-2 font-bold">
+              <button type="button" onClick={() => setSuperDeleteTarget(null)} className="rounded-control border px-4 py-2 font-bold">
                 Batal
               </button>
-              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white">
+              <button type="submit" className="rounded-control bg-red-600 px-4 py-2 font-bold text-white">
                 {isOwner ? 'Ya, Arsipkan (OWNER)' : 'Konfirmasi & Arsipkan'}
               </button>
             </div>
@@ -527,11 +527,11 @@ function AsetCatalogContent() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="w-full max-w-md overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-3.5">
-              <h2 className="text-sm font-extrabold text-slate-900">
+              <h2 className="text-sm font-bold text-slate-900">
                 Foto Aset: {photoPreviewAsset.asset_name}
               </h2>
               <button type="button" onClick={() => setPhotoPreviewAsset(null)} className="rounded-lg border p-1.5">
@@ -542,7 +542,7 @@ function AsetCatalogContent() {
               <img
                 src={photoPreviewAsset.photo_url || DEFAULT_ASSET_PHOTO}
                 alt={photoPreviewAsset.asset_name}
-                className="w-full rounded-xl border object-contain"
+                className="w-full rounded-control border object-contain"
               />
             </div>
           </div>
@@ -569,10 +569,10 @@ function AsetCatalogContent() {
               notify('Info Master SKU berhasil diperbarui.', 'success');
               await reload();
             }}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 shadow-2xl text-xs"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-slate-900">Edit SKU: {editSku.asset_id}</h2>
+              <h2 className="text-base font-bold text-slate-900">Edit SKU: {editSku.asset_id}</h2>
               <button type="button" onClick={() => setEditSku(null)} className="rounded-lg border p-1.5">
                 <X className="h-4 w-4" />
               </button>
@@ -584,7 +584,7 @@ function AsetCatalogContent() {
                 required
                 value={editSku.asset_name}
                 onChange={(e) => setEditSku({ ...editSku, asset_name: e.target.value })}
-                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <CategorySelect
@@ -602,7 +602,7 @@ function AsetCatalogContent() {
                 <select
                   value={editSku.is_project_standby ? 'Ya' : 'Tidak'}
                   onChange={(e) => setEditSku({ ...editSku, is_project_standby: e.target.value === 'Ya' })}
-                  className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-sm"
                 >
                   <option value="Ya">Ya</option>
                   <option value="Tidak">Tidak</option>
@@ -615,7 +615,7 @@ function AsetCatalogContent() {
                   required
                   value={editSku.size}
                   onChange={(e) => setEditSku({ ...editSku, size: e.target.value })}
-                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
             </div>
@@ -626,7 +626,7 @@ function AsetCatalogContent() {
                   type="date"
                   value={editSku.purchase_date}
                   onChange={(e) => setEditSku({ ...editSku, purchase_date: e.target.value })}
-                  className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
               {isPriceVisible() && (
@@ -637,12 +637,12 @@ function AsetCatalogContent() {
                     min={0}
                     value={editSku.purchase_price}
                     onChange={(e) => setEditSku({ ...editSku, purchase_price: Number(e.target.value) })}
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
               )}
             </div>
-            <button type="submit" className="min-h-[44px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+            <button type="submit" className="min-h-[44px] rounded-control bg-primary text-sm font-bold text-primary-fg">
               Simpan Perubahan SKU
             </button>
           </form>
@@ -672,9 +672,9 @@ function AsetCatalogContent() {
               notify(`Unit ${damageUnitId} dicatat Rusak.`, 'success');
               await reload();
             }}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 shadow-2xl text-xs"
           >
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-bold text-slate-900">
               Catat Rusak: {damageModalSku.asset_name}
             </h2>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -692,7 +692,7 @@ function AsetCatalogContent() {
                   );
                   setDamageUnitId(first?.unit_id || '');
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-sm"
               >
                 {locationOptionsForSku(damageModalSku.asset_id).map((loc) => (
                   <option key={loc} value={loc}>
@@ -708,7 +708,7 @@ function AsetCatalogContent() {
                 value={damageUnitId}
                 onChange={(e) => setDamageUnitId(e.target.value)}
                 required
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 font-mono text-sm"
               >
                 {unitsAtSelectedDamageLoc.map((u) => (
                   <option key={u.unit_id} value={u.unit_id}>
@@ -726,12 +726,12 @@ function AsetCatalogContent() {
                 value={damageDetail}
                 onChange={(e) => setDamageDetail(e.target.value)}
                 placeholder="Misal: Motor Terbakar / Selang Bocor"
-                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
 
             {!isWarehouseLocation(damageLocation) && (
-              <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
                 <span className="font-bold text-slate-700">4. Penanganan Lokasi Unit Rusak:</span>
                 <label className="flex items-center gap-2 font-semibold">
                   <input
@@ -753,10 +753,10 @@ function AsetCatalogContent() {
             )}
 
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDamageModalSku(null)} className="rounded-xl border px-4 py-2 font-bold">
+              <button type="button" onClick={() => setDamageModalSku(null)} className="rounded-control border px-4 py-2 font-bold">
                 Batal
               </button>
-              <button type="submit" className="rounded-xl bg-amber-600 px-4 py-2 font-bold text-white">
+              <button type="submit" className="rounded-control bg-primary px-4 py-2 font-bold text-primary-fg">
                 Simpan Kerusakan
               </button>
             </div>
@@ -789,9 +789,9 @@ function AsetCatalogContent() {
               );
               await reload();
             }}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 shadow-2xl text-xs"
           >
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-bold text-slate-900">
               Dibuang / Hilang: {disposeSku.asset_name}
             </h2>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -809,7 +809,7 @@ function AsetCatalogContent() {
                   );
                   setDisposeUnitId(first?.unit_id || '');
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-sm"
               >
                 {Array.from(
                   new Set(
@@ -835,7 +835,7 @@ function AsetCatalogContent() {
                 value={disposeUnitId}
                 onChange={(e) => setDisposeUnitId(e.target.value)}
                 required
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 font-mono text-sm"
               >
                 {unitsAtSelectedDisposeLoc.map((u) => (
                   <option key={u.unit_id} value={u.unit_id}>
@@ -847,7 +847,7 @@ function AsetCatalogContent() {
             <select
               value={disposeStatus}
               onChange={(e) => setDisposeStatus(e.target.value as 'Dibuang' | 'Hilang')}
-              className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm font-bold"
+              className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm font-bold"
             >
               <option value="Dibuang">Dibuang</option>
               <option value="Hilang">Hilang</option>
@@ -858,13 +858,13 @@ function AsetCatalogContent() {
               value={disposeReason}
               onChange={(e) => setDisposeReason(e.target.value)}
               placeholder="Alasan / kronologi..."
-              className="rounded-xl border border-slate-300 p-2.5 text-sm"
+              className="rounded-control border border-slate-300 p-2.5 text-sm"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDisposeSku(null)} className="rounded-xl border px-4 py-2 font-bold">
+              <button type="button" onClick={() => setDisposeSku(null)} className="rounded-control border px-4 py-2 font-bold">
                 Batal
               </button>
-              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white">
+              <button type="submit" className="rounded-control bg-red-600 px-4 py-2 font-bold text-white">
                 {activeUser.role === 'OWNER' ? 'Konfirmasi' : 'Kirim Approval Owner'}
               </button>
             </div>
@@ -881,12 +881,12 @@ function AsetCatalogContent() {
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
               <div>
-                <h2 className="text-base font-extrabold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900">
                   Riwayat Mutasi SKU: {historyAsset.asset_name}
                 </h2>
                 <p className="text-xs text-slate-500">{historyAsset.asset_id}</p>
@@ -900,7 +900,7 @@ function AsetCatalogContent() {
                 .filter((m) => m.asset_id === historyAsset.asset_id)
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
                 .map((m) => (
-                  <div key={m.movement_id} className="rounded-xl border bg-slate-50 p-3">
+                  <div key={m.movement_id} className="rounded-control border bg-slate-50 p-3">
                     <div className="flex justify-between font-bold">
                       <span>
                         {m.movement_type} {m.unit_id ? `[${m.unit_id}]` : ''}
@@ -927,7 +927,7 @@ export default function AsetPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           Memuat Master Aset...
         </div>
       }

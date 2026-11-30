@@ -34,7 +34,7 @@ export default function GudangPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Gudang</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Gudang</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Daftar gudang perusahaan. Barang bisa dikirim ke proyek atau dipindah antar gudang lewat Mutasi Barang.
           </p>
@@ -43,7 +43,7 @@ export default function GudangPage() {
           <button
             type="button"
             onClick={() => openForm(null)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-amber-700 md:self-auto"
+            className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control bg-primary px-4 text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover md:self-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Gudang
           </button>
@@ -54,11 +54,11 @@ export default function GudangPage() {
         {warehouses.map((w) => {
           const sum = getWarehouseStockSummary(snapshot, w.warehouse_name);
           return (
-            <article key={w.warehouse_id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <article key={w.warehouse_id} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="flex items-center gap-1.5 text-base font-extrabold text-slate-900">
-                    <Boxes className="h-4 w-4 shrink-0 text-amber-600" />
+                  <h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
+                    <Boxes className="h-4 w-4 shrink-0 text-primary-ink" />
                     <span className="truncate">{w.warehouse_name}</span>
                   </h2>
                   {w.is_default && (
@@ -120,23 +120,23 @@ export default function GudangPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-xl bg-slate-50 p-2.5">
+                <div className="rounded-control bg-slate-50 p-2.5">
                   <div className="text-[0.6875rem] text-slate-500">Total Aset</div>
-                  <div className="text-lg font-extrabold text-slate-900">{sum.assetUnitCount} <span className="text-xs font-medium text-slate-500">unit</span></div>
+                  <div className="text-lg font-bold text-slate-900">{sum.assetUnitCount} <span className="text-xs font-medium text-slate-500">unit</span></div>
                   <div className="text-[0.6875rem] text-slate-500">
                     {sum.healthyUnitCount} sehat · {sum.damagedUnitCount} rusak
                   </div>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-2.5">
+                <div className="rounded-control bg-slate-50 p-2.5">
                   <div className="text-[0.6875rem] text-slate-500">Total Material</div>
-                  <div className="text-lg font-extrabold text-slate-900">{sum.materialCount} <span className="text-xs font-medium text-slate-500">jenis</span></div>
+                  <div className="text-lg font-bold text-slate-900">{sum.materialCount} <span className="text-xs font-medium text-slate-500">jenis</span></div>
                   <div className="text-[0.6875rem] text-slate-500">{sum.materialBaseQty.toLocaleString('id-ID')} biji/satuan dasar</div>
                 </div>
               </div>
 
               <Link
                 href="/barang-di-gudang"
-                className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-slate-300 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-control border border-slate-300 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
                 Lihat Barang di Gudang
               </Link>
@@ -164,10 +164,10 @@ export default function GudangPage() {
                 notify((err as Error).message, 'error');
               }
             }}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5 shadow-xl"
+            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-slate-900">{editing ? 'Edit Gudang' : 'Tambah Gudang'}</h2>
+              <h2 className="text-base font-bold text-slate-900">{editing ? 'Edit Gudang' : 'Tambah Gudang'}</h2>
               <button type="button" aria-label="Tutup" onClick={() => setFormOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
                 <X className="h-4 w-4" />
               </button>
@@ -180,7 +180,7 @@ export default function GudangPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="contoh: Gudang Cabang Bekasi"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
             {editing && editing.warehouse_name !== name.trim() && name.trim() && (
@@ -194,7 +194,7 @@ export default function GudangPage() {
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 rows={2}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+                className="rounded-control border border-slate-300 px-3 py-2 text-sm font-medium"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -204,7 +204,7 @@ export default function GudangPage() {
                 list="gudang-pic-list"
                 value={pic}
                 onChange={(e) => setPic(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
               <datalist id="gudang-pic-list">
                 {snapshot.users.filter((u) => u.is_active).map((u) => (
@@ -212,7 +212,7 @@ export default function GudangPage() {
                 ))}
               </datalist>
             </label>
-            <button type="submit" className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700">
+            <button type="submit" className="min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover">
               Simpan Gudang
             </button>
           </form>

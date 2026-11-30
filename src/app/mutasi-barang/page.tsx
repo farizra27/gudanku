@@ -449,7 +449,7 @@ function MutasiBarangContent() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Mutasi Barang</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Mutasi Barang</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Kirim barang ke proyek / antar gudang, transfer antar proyek, retur, barang masuk suplier, urgent, approval, dan riwayat.
           </p>
@@ -457,7 +457,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setScannerOpen(true)}
-          className="inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-amber-700 md:w-auto"
+          className="inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-bold text-primary-fg shadow-sm hover:bg-primary-hover md:w-auto"
         >
           <QrCode className="h-5 w-5" /> Pindai QR (AST / MAT)
         </button>
@@ -473,9 +473,9 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('transfer')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'transfer'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -486,9 +486,9 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('supplier')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'supplier'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -499,21 +499,21 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('urgent')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'urgent'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
           <AlertTriangle className="h-4 w-4" />
           <span>Urgent & Saran Retur</span>
           {urgentRows.length > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {urgentRows.length}
             </span>
           )}
           {newIdleReturnCount > 0 && (
-            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {newIdleReturnCount}
             </span>
           )}
@@ -522,21 +522,21 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('crosscheck')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'crosscheck'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
           <ClipboardCheck className="h-4 w-4" />
           <span>Cross-Check</span>
           {pendingCrosscheck.length > 0 && (
-            <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+            <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {pendingCrosscheck.length}
             </span>
           )}
           {activeUser.role === 'OWNER' && openDiscrepancies.length > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {openDiscrepancies.length}
             </span>
           )}
@@ -545,16 +545,16 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('approvals')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'approvals'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
           <ShieldCheck className="h-4 w-4" />
           <span>Approval</span>
           {pendingApprovals.length > 0 && (
-            <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[0.6875rem] font-bold text-primary-fg">
               {pendingApprovals.length}
             </span>
           )}
@@ -563,16 +563,16 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('riwayat')}
-          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold transition ${
             activeTab === 'riwayat'
-              ? 'border-slate-900 bg-slate-900 text-white'
+              ? 'border-slate-900 bg-brand text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
           <History className="h-4 w-4" />
           <span>Riwayat</span>
           {unseenHistoryCount > 0 && (
-            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {unseenHistoryCount}
             </span>
           )}
@@ -635,16 +635,16 @@ function MutasiBarangContent() {
           }}
           className="grid gap-4 lg:grid-cols-2"
         >
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">1. Item dalam Nota Kedatangan</h2>
+              <h2 className="text-base font-bold text-slate-900">1. Item dalam Nota Kedatangan</h2>
               <p className="text-xs text-slate-500">
                 Tambahkan 2 atau lebih jenis Material dan/atau Aset — tiap material menjadi batch terpisah.
               </p>
             </div>
 
             {/* Notulen 6: Tautkan Nomor PO (opsional) — partial delivery */}
-            <div className="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+            <div className="flex flex-col gap-2 rounded-control border border-sky-200 bg-sky-50/60 p-3">
               <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
                 <span className="inline-flex items-center gap-1">
                   <Link2 className="h-4 w-4 text-sky-700" /> Tautkan Nomor PO (Opsional — Kosongkan jika beli eceran tanpa PO)
@@ -667,7 +667,7 @@ function MutasiBarangContent() {
                       setSupPoQty({});
                     }
                   }}
-                  className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
+                  className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
                 >
                   <option value="">Tanpa PO (beli eceran)</option>
                   {receivablePos.map((po) => (
@@ -736,7 +736,7 @@ function MutasiBarangContent() {
                       setSupAssetLines(assets);
                       notify(`${mats.length + assets.length} baris PO ${linkedPo.po_number} dimasukkan ke nota.`, 'success');
                     }}
-                    className="min-h-[38px] rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white hover:bg-sky-800"
+                    className="min-h-[38px] rounded-control bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800"
                   >
                     Masukkan Kiriman PO ke Nota
                   </button>
@@ -748,7 +748,7 @@ function MutasiBarangContent() {
             </div>
 
             {/* Tambah Material */}
-            <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
               <div className="text-xs font-bold text-slate-700">+ Material</div>
               <select
                 value={supMatId}
@@ -760,7 +760,7 @@ function MutasiBarangContent() {
                     setSupFifo(Boolean(m.is_fifo));
                   }
                 }}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
               >
                 <option value="">Pilih material...</option>
                 {snapshot.materials.map((m) => (
@@ -778,7 +778,7 @@ function MutasiBarangContent() {
                     step="any"
                     value={supQty}
                     onChange={(e) => setSupQty(Number(e.target.value))}
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
                 {showPrices && (
@@ -789,7 +789,7 @@ function MutasiBarangContent() {
                       min={0}
                       value={supPrice}
                       onChange={(e) => setSupPrice(Number(e.target.value))}
-                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                      className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
                     />
                   </label>
                 )}
@@ -810,7 +810,7 @@ function MutasiBarangContent() {
                     setSupMatId('');
                     setSupQty(1);
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" /> Tambah ke Nota
                 </button>
@@ -818,7 +818,7 @@ function MutasiBarangContent() {
             </div>
 
             {/* Tambah Aset */}
-            <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
               <div className="text-xs font-bold text-slate-700">+ Aset (unit satuan baru)</div>
               <select
                 value={supAssetId}
@@ -831,7 +831,7 @@ function MutasiBarangContent() {
                     setSupAssetColor(lastColor);
                   }
                 }}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
               >
                 <option value="">Pilih SKU aset...</option>
                 {snapshot.assets.map((a) => (
@@ -848,7 +848,7 @@ function MutasiBarangContent() {
                     value={supAssetColor}
                     onChange={(e) => setSupAssetColor(e.target.value)}
                     placeholder="Biru"
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
@@ -858,7 +858,7 @@ function MutasiBarangContent() {
                     min={1}
                     value={supAssetQty}
                     onChange={(e) => setSupAssetQty(Math.max(1, Number(e.target.value)))}
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
                 {showPrices && (
@@ -869,7 +869,7 @@ function MutasiBarangContent() {
                       min={0}
                       value={supAssetPrice}
                       onChange={(e) => setSupAssetPrice(Number(e.target.value))}
-                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
+                      className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
                     />
                   </label>
                 )}
@@ -891,7 +891,7 @@ function MutasiBarangContent() {
                     setSupAssetId('');
                     setSupAssetQty(1);
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" /> Tambah ke Nota
                 </button>
@@ -901,7 +901,7 @@ function MutasiBarangContent() {
             {/* Isi nota */}
             <div className="flex flex-col gap-2">
               {supMatLines.length === 0 && supAssetLines.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+                <div className="rounded-control border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
                   Nota kedatangan masih kosong.
                 </div>
               ) : (
@@ -909,12 +909,12 @@ function MutasiBarangContent() {
                   {supMatLines.map((l, idx) => {
                     const m = snapshot.materials.find((x) => x.material_id === l.material_id);
                     return (
-                      <div key={`m-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
+                      <div key={`m-${idx}`} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 p-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono text-[0.6875rem] font-bold text-slate-500">{l.material_id}</span>
                             {l.is_fifo && (
-                              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-violet-800">FIFO</span>
+                              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-violet-800">FIFO</span>
                             )}
                           </div>
                           <div className="text-sm font-bold text-slate-900">
@@ -938,7 +938,7 @@ function MutasiBarangContent() {
                   {supAssetLines.map((l, idx) => {
                     const a = snapshot.assets.find((x) => x.asset_id === l.asset_id);
                     return (
-                      <div key={`a-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
+                      <div key={`a-${idx}`} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 p-3">
                         <div className="min-w-0">
                           <span className="font-mono text-[0.6875rem] font-bold text-slate-500">{l.asset_id}</span>
                           <div className="text-sm font-bold text-slate-900">
@@ -959,7 +959,7 @@ function MutasiBarangContent() {
                       </div>
                     );
                   })}
-                  <div className="flex justify-between rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white">
+                  <div className="flex justify-between rounded-control bg-brand px-3 py-2 text-xs font-bold text-white">
                     <span>{supMatLines.length + supAssetLines.length} jenis barang</span>
                     <span>
                       Total{' '}
@@ -974,8 +974,8 @@ function MutasiBarangContent() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-base font-extrabold text-slate-900">2. Info Nota, Foto & Tanda Tangan</h2>
+          <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">2. Info Nota, Foto & Tanda Tangan</h2>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
                 Nama Toko / Supplier
@@ -985,7 +985,7 @@ function MutasiBarangContent() {
                   value={supName}
                   onChange={(e) => setSupName(e.target.value)}
                   placeholder="Opsional"
-                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
                 />
                 <datalist id="sup-name-list">
                   {Array.from(
@@ -1006,7 +1006,7 @@ function MutasiBarangContent() {
                   type="date"
                   value={supDate}
                   onChange={(e) => setSupDate(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
             </div>
@@ -1018,7 +1018,7 @@ function MutasiBarangContent() {
                   value={supInvoice}
                   onChange={(e) => setSupInvoice(e.target.value)}
                   placeholder="Opsional"
-                  className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
             )}
@@ -1027,7 +1027,7 @@ function MutasiBarangContent() {
               <select
                 value={supTargetLocation}
                 onChange={(e) => setSupTargetLocation(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
                 required
               >
                 <optgroup label="Gudang">
@@ -1047,7 +1047,7 @@ function MutasiBarangContent() {
               </select>
             </label>
             <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap">
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 text-center text-xs font-bold">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-control border border-slate-300 px-3 text-center text-xs font-bold">
                 <Camera className="h-4 w-4" /> Foto Nota
                 <input
                   type="file"
@@ -1059,13 +1059,13 @@ function MutasiBarangContent() {
               <button
                 type="button"
                 onClick={() => void generateSamplePhoto('Nota Suplier').then(setSupPhoto)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 px-3 text-center text-xs font-bold"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-slate-300 px-3 text-center text-xs font-bold"
               >
                 Foto Sampel Cepat
               </button>
             </div>
             {supPhoto && (
-              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-xs">
+              <div className="flex items-center gap-3 rounded-control border border-emerald-200 bg-emerald-50 p-2 text-xs">
                 <img src={supPhoto.dataUrl} alt="Nota" className="h-10 w-14 rounded object-cover" />
                 <span className="font-bold text-emerald-800">Siap ({formatBytes(supPhoto.compressedBytes)})</span>
               </div>
@@ -1074,7 +1074,7 @@ function MutasiBarangContent() {
             <button
               type="submit"
               disabled={!canTransact || supMatLines.length + supAssetLines.length === 0}
-              className="min-h-[48px] rounded-xl bg-amber-600 px-4 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+              className="min-h-[48px] rounded-control bg-primary px-4 text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
             >
               Catat Nota Kedatangan ({supMatLines.length + supAssetLines.length} item)
             </button>
@@ -1098,8 +1098,8 @@ function MutasiBarangContent() {
                 e.preventDefault();
                 setUrgentSubTab('urgent');
               }}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold ${
-                urgentSubTab === 'urgent' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-control border px-3.5 text-xs font-bold ${
+                urgentSubTab === 'urgent' ? 'bg-brand text-white' : 'bg-white text-slate-700'
               }`}
             >
               Kebutuhan Urgent ({urgentRows.length})
@@ -1115,8 +1115,8 @@ function MutasiBarangContent() {
                 const keys = idleSuggestions.map((s) => `${s.project_id}:${s.key}`);
                 void markIdleSuggestionsSeen(keys).then(() => reload());
               }}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold ${
-                urgentSubTab === 'retur' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-control border px-3.5 text-xs font-bold ${
+                urgentSubTab === 'retur' ? 'bg-brand text-white' : 'bg-white text-slate-700'
               }`}
             >
               Saran Retur ({idleSuggestions.length})
@@ -1126,7 +1126,7 @@ function MutasiBarangContent() {
           {urgentSubTab === 'urgent' ? (
             <div className="flex flex-col gap-3">
               {urgentByProject.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500 shadow-sm">
+                <div className="rounded-card border border-slate-200 bg-white p-4 text-sm text-slate-500 shadow-sm">
                   Semua kebutuhan proyek aktif telah terpenuhi.
                 </div>
               ) : (
@@ -1143,10 +1143,10 @@ function MutasiBarangContent() {
                   });
                   const picked = prRows.filter((x) => x.eligible && prPick[x.key] !== false);
                   return (
-                    <div key={projectId} className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm">
+                    <div key={projectId} className="rounded-card border border-red-200 bg-white p-4 shadow-sm">
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="text-sm font-extrabold text-slate-900">{proj.project_name}</div>
+                          <div className="text-sm font-bold text-slate-900">{proj.project_name}</div>
                           <div className="text-xs text-red-700">
                             {rows[0].progress_name} · {rows.length} barang Urgent
                           </div>
@@ -1154,13 +1154,13 @@ function MutasiBarangContent() {
                         <div className="flex items-center gap-2.5">
                           <div className="text-right leading-tight">
                             <div className="text-[0.625rem] font-bold uppercase text-slate-400">Nominal</div>
-                            <div className="text-sm font-black text-slate-900">{formatRupiah(nominal)}</div>
+                            <div className="text-sm font-bold text-slate-900">{formatRupiah(nominal)}</div>
                           </div>
                           <button
                             type="button"
                             disabled={!canTransact}
                             onClick={() => setPickSourceFor(proj)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-600 px-3 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
                           >
                             <Truck className="h-4 w-4" /> Kirim Barang
                           </button>
@@ -1196,7 +1196,7 @@ function MutasiBarangContent() {
                                 setPrBusy(false);
                               }
                             }}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <ShoppingCart className="h-4 w-4" /> Ajukan Pembelian (PR){picked.length > 0 ? ` (${picked.length})` : ''}
                           </button>
@@ -1235,7 +1235,7 @@ function MutasiBarangContent() {
                                 </span>
                               )}
                             </span>
-                            <span className="font-extrabold text-red-700">
+                            <span className="font-bold text-red-700">
                               {u.qty_required} {u.unit}
                             </span>
                           </div>
@@ -1247,7 +1247,7 @@ function MutasiBarangContent() {
               )}
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
               {idleSuggestions.length === 0 ? (
                 <div className="text-sm text-slate-500">
                   Belum ada barang menganggur yang memenuhi aturan +1 skip (&ge;2 fase setelah +1 tidak terpakai).
@@ -1264,13 +1264,13 @@ function MutasiBarangContent() {
                     return (
                       <div
                         key={`${s.project_id}-${s.key}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-300 bg-amber-50 p-3"
                       >
                         <div>
                           <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                             Saran Kembalikan ke Gudang
                           </span>
-                          <div className="mt-1 text-sm font-extrabold text-slate-900">
+                          <div className="mt-1 text-sm font-bold text-slate-900">
                             {s.item_name} ({s.qty_at_project} {s.unit}) — {s.project_name}
                           </div>
                           <div className="text-xs text-amber-900">{s.reason}</div>
@@ -1296,8 +1296,8 @@ function MutasiBarangContent() {
                               notify(`${s.item_name} masuk ke keranjang Retur Sisa & Alat.`, 'success');
                             }
                           }}
-                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-bold ${
-                            inCart ? 'bg-slate-200 text-slate-500' : 'bg-amber-600 text-white hover:bg-amber-700'
+                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-control px-3 text-xs font-bold ${
+                            inCart ? 'bg-slate-200 text-slate-500' : 'bg-primary text-primary-fg hover:bg-primary-hover'
                           } disabled:cursor-not-allowed`}
                         >
                           {inCart ? (
@@ -1320,7 +1320,7 @@ function MutasiBarangContent() {
                         setTransferMode('return');
                         setActiveTab('transfer');
                       }}
-                      className="min-h-[42px] rounded-xl bg-slate-900 px-3 text-xs font-extrabold text-white"
+                      className="min-h-[42px] rounded-control bg-brand px-3 text-xs font-bold text-white"
                     >
                       Buka Keranjang Retur ({carts.return.length} barang)
                     </button>
@@ -1342,8 +1342,8 @@ function MutasiBarangContent() {
 
       {/* TAB 4: APPROVAL */}
       {activeTab === 'approvals' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-3 text-base font-extrabold text-slate-900">
+        <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="mb-3 text-base font-bold text-slate-900">
             Persetujuan Owner (Status Dibuang / Hilang)
           </h2>
           <div className="flex flex-col gap-2.5">
@@ -1353,7 +1353,7 @@ function MutasiBarangContent() {
               snapshot.asset_disposal_requests.map((req) => {
                 const asset = snapshot.assets.find((a) => a.asset_id === req.asset_id);
                 return (
-                  <div key={req.request_id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div key={req.request_id} className="rounded-control border border-slate-200 bg-slate-50 p-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-xs font-bold">
                         {req.unit_id || req.asset_id}
@@ -1389,7 +1389,7 @@ function MutasiBarangContent() {
                             notify('Penghapusan disetujui.', 'success');
                             await reload();
                           }}
-                          className="min-h-[38px] rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
+                          className="min-h-[38px] rounded-control bg-emerald-600 px-3 text-xs font-bold text-white"
                         >
                           Setujui (Approve)
                         </button>
@@ -1400,7 +1400,7 @@ function MutasiBarangContent() {
                             notify('Pengajuan ditolak.', 'info');
                             await reload();
                           }}
-                          className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                          className="min-h-[38px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                         >
                           Tolak
                         </button>
@@ -1416,9 +1416,9 @@ function MutasiBarangContent() {
 
       {/* TAB 5: RIWAYAT (Direction Symbols Masuk/Keluar/Refund + Highlighted Item Names + Clickable Detail) */}
       {activeTab === 'riwayat' && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
+            <h2 className="text-base font-bold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
             <div className="flex flex-wrap gap-1.5">
               {[
                 { id: 'ALL' as const, label: 'Semua' },
@@ -1432,7 +1432,7 @@ function MutasiBarangContent() {
                   onClick={() => setHistoryFilter(f.id)}
                   className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${
                     historyFilter === f.id
-                      ? 'border-slate-900 bg-slate-900 text-white'
+                      ? 'border-slate-900 bg-brand text-white'
                       : 'border-slate-300 bg-white text-slate-700'
                   }`}
                 >
@@ -1455,7 +1455,7 @@ function MutasiBarangContent() {
                     key={b.batch_id}
                     type="button"
                     onClick={() => setSelectedBatch(b)}
-                    className="flex w-full flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-left transition hover:border-amber-400 hover:bg-amber-50/30"
+                    className="flex w-full flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50/70 p-3.5 text-left transition hover:border-primary hover:bg-amber-50/30"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1512,8 +1512,8 @@ function MutasiBarangContent() {
                       return (
                         <>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-lg font-black tracking-tight text-slate-900">{nominal}</span>
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">
+                            <span className="text-lg font-bold tracking-tight text-slate-900">{nominal}</span>
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-0.5 text-[0.6875rem] font-bold text-primary-fg">
                               {dest}
                             </span>
                           </div>
@@ -1568,7 +1568,7 @@ export default function MutasiBarangPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           Memuat Mutasi Barang...
         </div>
       }

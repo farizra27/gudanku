@@ -210,11 +210,11 @@ function ItemSearchSelect({
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           disabled={disabled}
           placeholder="Cari nama, ID, S/N, atau Kode Pabrik..."
-          className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs font-medium"
+          className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3 text-xs font-medium"
         />
       </div>
       {open && (
-        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-control border border-slate-200 bg-white p-1 shadow-xl">
           {filtered.length === 0 ? (
             <div className="px-3 py-2.5 text-xs text-slate-500">Barang tidak ditemukan.</div>
           ) : (
@@ -232,7 +232,7 @@ function ItemSearchSelect({
                     setQ('');
                   }}
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs ${
-                    reason ? 'cursor-not-allowed opacity-50' : 'hover:bg-amber-50'
+                    reason ? 'cursor-not-allowed opacity-50' : 'hover:bg-primary-soft'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -514,15 +514,15 @@ export function TransferCart({
           layar lebih sempit dari total lebar toggle (diukur ResizeObserver) */}
       <div
         ref={modeBarRef}
-        className="relative flex flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center md:justify-between md:gap-3"
+        className="relative flex flex-col gap-2 overflow-hidden rounded-card border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center md:justify-between md:gap-3"
       >
-        <span ref={modeLabelRef} className="shrink-0 text-xs font-extrabold uppercase tracking-wide text-slate-500">
+        <span ref={modeLabelRef} className="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500">
           Mode Transfer Barang:
         </span>
         <div
           ref={modeToggleRef}
           aria-hidden={modeCompact}
-          className={`inline-flex flex-nowrap whitespace-nowrap rounded-xl bg-slate-100 p-1 ${
+          className={`inline-flex flex-nowrap whitespace-nowrap rounded-control bg-slate-100 p-1 ${
             modeCompact ? 'pointer-events-none invisible absolute left-0 top-0 -z-10' : ''
           }`}
           role="group"
@@ -537,8 +537,8 @@ export function TransferCart({
                 setMode(m);
                 setSelected(null);
               }}
-              className={`min-h-[38px] shrink-0 rounded-lg px-3.5 text-xs font-extrabold transition ${
-                mode === m ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              className={`min-h-[38px] shrink-0 rounded-lg px-3.5 text-xs font-bold transition ${
+                mode === m ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-600 hover:text-primary-fg'
               }`}
             >
               {TRANSFER_MODE_LABEL[m]}
@@ -558,7 +558,7 @@ export function TransferCart({
               setMode(e.target.value as TransferMode);
               setSelected(null);
             }}
-            className="w-full rounded-xl border border-slate-300 bg-white font-extrabold text-slate-900"
+            className="w-full rounded-control border border-slate-300 bg-white font-bold text-slate-900"
           >
             {(Object.keys(TRANSFER_MODE_LABEL) as TransferMode[]).map((m) => (
               <option key={m} value={m}>
@@ -572,9 +572,9 @@ export function TransferCart({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 1. KERANJANG (struktur sama untuk Kirim, Antar Proyek & Retur) */}
-        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">1. Keranjang {TRANSFER_MODE_LABEL[mode]}</h2>
+            <h2 className="text-base font-bold text-slate-900">1. Keranjang {TRANSFER_MODE_LABEL[mode]}</h2>
             <p className="text-xs text-slate-500">
               {mode === 'outbound'
                 ? 'Barang diambil dari gudang. Tujuan: proyek aktif atau gudang lain.'
@@ -585,7 +585,7 @@ export function TransferCart({
             </p>
           </div>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
             <div className="text-xs font-bold text-slate-700">Tambah Barang</div>
             <ItemSearchSelect
               options={options}
@@ -602,14 +602,14 @@ export function TransferCart({
                   value={qty}
                   onChange={(e) => setQty(Number(e.target.value))}
                   aria-label="Jumlah"
-                  className="min-h-[40px] w-20 rounded-xl border border-slate-300 bg-white px-2 text-center text-xs"
+                  className="min-h-[40px] w-20 rounded-control border border-slate-300 bg-white px-2 text-center text-xs"
                 />
                 {selected.kind === 'MATERIAL' ? (
                   <select
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
                     aria-label="Satuan"
-                    className="min-h-[40px] w-24 rounded-xl border border-slate-300 bg-white px-2 text-xs"
+                    className="min-h-[40px] w-24 rounded-control border border-slate-300 bg-white px-2 text-xs"
                   >
                     {getSelectableUnits(selMat).map((u) => (
                       <option key={u} value={u}>
@@ -625,7 +625,7 @@ export function TransferCart({
                     value={cond}
                     onChange={(e) => setCond(e.target.value as 'Sehat' | 'Rusak')}
                     aria-label="Kondisi"
-                    className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2 text-xs"
+                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2 text-xs"
                   >
                     <option value="Sehat">Sehat</option>
                     <option value="Rusak">Rusak</option>
@@ -635,7 +635,7 @@ export function TransferCart({
                   type="button"
                   disabled={!canTransact}
                   onClick={addLine}
-                  className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                  className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" /> Tambah
                 </button>
@@ -645,7 +645,7 @@ export function TransferCart({
                     value={dmg}
                     onChange={(e) => setDmg(e.target.value)}
                     placeholder="Detail kerusakan..."
-                    className="min-h-[38px] w-full rounded-xl border border-red-300 bg-white px-3 text-xs"
+                    className="min-h-[38px] w-full rounded-control border border-red-300 bg-white px-3 text-xs"
                   />
                 )}
               </div>
@@ -659,7 +659,7 @@ export function TransferCart({
 
           <div className="flex flex-col gap-2">
             {lines.length === 0 && (
-              <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+              <div className="rounded-control border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
                 Keranjang {TRANSFER_MODE_LABEL[mode]} kosong.
               </div>
             )}
@@ -681,7 +681,7 @@ export function TransferCart({
                 showAlloc && m.is_fifo ? getWarehouseBatchesInOrder(m.material_id, snapshot.material_stocks, true, line.origin) : [];
               const baseLbl = m ? getBaseUnitLabel(m) : 'Unit';
               return (
-                <div key={`${line.key}-${idx}`} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+                <div key={`${line.key}-${idx}`} className="flex flex-col gap-2 rounded-control border border-slate-200 p-3">
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
@@ -689,7 +689,7 @@ export function TransferCart({
                       onClick={() =>
                         setPhotoView({ title: name, subtitle: line.origin, photo: getItemPhoto(snapshot, line.kind, line.id) })
                       }
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:border-amber-400 hover:text-amber-700"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:border-primary hover:text-brand"
                     >
                       <ImageIcon className="h-4.5 w-4.5" />
                     </button>
@@ -701,7 +701,7 @@ export function TransferCart({
                         {m && line.unit !== baseLbl ? ` · ${baseQty} ${baseLbl}` : ''}
                       </div>
                     </div>
-                    <span className="shrink-0 text-base font-black text-slate-900">
+                    <span className="shrink-0 text-base font-bold text-slate-900">
                       {line.qty} <span className="text-xs font-bold text-slate-500">{line.unit}</span>
                     </span>
                     <button
@@ -750,7 +750,7 @@ export function TransferCart({
                           m.is_fifo ? 'border-violet-400 bg-violet-50' : 'border-amber-400 bg-amber-50'
                         }`}
                       >
-                        <div className={`font-extrabold ${m.is_fifo ? 'text-violet-900' : 'text-amber-900'}`}>
+                        <div className={`font-bold ${m.is_fifo ? 'text-violet-900' : 'text-amber-900'}`}>
                           {m.is_fifo ? 'Alokasi FIFO & lokasi ambil:' : 'Alokasi stok & lokasi ambil:'}
                         </div>
                         {plan.allocations.map((al) => (
@@ -779,12 +779,12 @@ export function TransferCart({
         </div>
 
         {/* 2. SERAH TERIMA */}
-        <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-base font-extrabold text-slate-900">2. Serah Terima, Foto & Tanda Tangan</h2>
+        <form onSubmit={submit} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">2. Serah Terima, Foto & Tanda Tangan</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               Lokasi Asal
-              <div className="flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
+              <div className="flex min-h-[44px] items-center rounded-control border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
                 {cartOrigin || <span className="font-medium text-slate-400">Otomatis dari barang di keranjang</span>}
               </div>
             </label>
@@ -798,7 +798,7 @@ export function TransferCart({
                   setPosition((prev) => ({ ...prev, [mode]: '' }));
                 }}
                 disabled={!canTransact}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               >
                 <option value="">Pilih lokasi tujuan...</option>
                 {Array.from(new Set(destOptions.map((o) => o.group))).map((g) => (
@@ -829,7 +829,7 @@ export function TransferCart({
                 setPosition((prev) => ({ ...prev, [mode]: v }));
               }}
               disabled={!destination}
-              className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-medium disabled:bg-slate-50"
+              className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium disabled:bg-slate-50"
             >
               <option value="">— Tanpa posisi akurat —</option>
               {positionOptions.map((p) => (
@@ -854,7 +854,7 @@ export function TransferCart({
                 value={countedBy || activeUser.full_name}
                 onChange={(e) => setCountedBy(e.target.value)}
                 disabled={!canTransact}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 required
               />
             </label>
@@ -865,7 +865,7 @@ export function TransferCart({
                 value={carrier}
                 onChange={(e) => setCarrier(e.target.value)}
                 disabled={!canTransact}
-                className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 required
               />
             </label>
@@ -876,11 +876,11 @@ export function TransferCart({
             onChange={(e) => setNotes(e.target.value)}
             disabled={!canTransact}
             placeholder="Catatan..."
-            className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+            className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
           />
           {/* Notulen 7: pasangan tombol foto berdampingan 50/50 di HP */}
           <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap">
-            <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 text-center text-xs font-bold text-slate-700">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-control border border-slate-300 px-3 text-center text-xs font-bold text-slate-700">
               <Camera className="h-4 w-4" /> Foto Bukti
               <input
                 type="file"
@@ -895,13 +895,13 @@ export function TransferCart({
               type="button"
               disabled={!canTransact}
               onClick={() => void generateSamplePhoto(TRANSFER_MODE_LABEL[mode]).then(setPhoto)}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 px-3 text-center text-xs font-bold text-slate-700"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-slate-300 px-3 text-center text-xs font-bold text-slate-700"
             >
               Ambil Foto Sampel Cepat
             </button>
           </div>
           {photo && (
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-xs">
+            <div className="flex items-center gap-3 rounded-control border border-emerald-200 bg-emerald-50 p-2 text-xs">
               <img src={photo.dataUrl} alt="Bukti" className="h-10 w-14 rounded object-cover" />
               <span className="font-bold text-emerald-800">Siap ({formatBytes(photo.compressedBytes)})</span>
             </div>
@@ -910,7 +910,7 @@ export function TransferCart({
           <button
             type="submit"
             disabled={!canTransact || busy || lines.length === 0}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             <CheckCircle2 className="h-5 w-5" />
             {mode === 'outbound'

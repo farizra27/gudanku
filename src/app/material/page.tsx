@@ -107,7 +107,7 @@ export default function MaterialPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Master Material & Batch Stok</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Master Material & Batch Stok</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Setiap penambahan tercatat sebagai batch (Tanggal Masuk, Harga, Toko/Supplier). Material FIFO dipotong dari batch terlama.
           </p>
@@ -119,7 +119,7 @@ export default function MaterialPage() {
               setEditMat(null);
               setFormOpen(true);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
           >
             <Plus className="h-4 w-4" /> Tambah Material
           </button>
@@ -133,7 +133,7 @@ export default function MaterialPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari kode (KRM-RMN-KIH097), nama, kode pabrik, motif..."
-          className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm"
+          className="min-h-[42px] flex-1 rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
         <div className="flex flex-wrap items-center gap-1.5">
           {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
@@ -142,13 +142,13 @@ export default function MaterialPage() {
               type="button"
               onClick={() => setFilter(f)}
               className={`min-h-[40px] rounded-full border px-3.5 text-xs font-bold ${
-                filter === f ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+                filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {f}
             </button>
           ))}
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5">
+          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5">
             <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
             <select
               aria-label="Urutkan material"
@@ -187,7 +187,7 @@ export default function MaterialPage() {
           return (
             <article
               key={m.material_id}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
@@ -196,7 +196,7 @@ export default function MaterialPage() {
                       <img
                         src={m.motif_photo_url}
                         alt={`Motif ${m.material_name}`}
-                        className="h-12 w-12 shrink-0 rounded-xl border object-cover"
+                        className="h-12 w-12 shrink-0 rounded-control border object-cover"
                       />
                     )}
                     <div>
@@ -205,7 +205,7 @@ export default function MaterialPage() {
                           {m.material_id}
                         </span>
                         {hasNew && (
-                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
+                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[0.6875rem] font-bold text-white">
                             Stok Baru
                           </span>
                         )}
@@ -220,7 +220,7 @@ export default function MaterialPage() {
                           </span>
                         )}
                       </div>
-                      <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{m.material_name}</h2>
+                      <h2 className="mt-1.5 text-base font-bold text-slate-900">{m.material_name}</h2>
                       <div className="text-xs text-slate-500">
                         {m.size} · {m.category}
                         {m.factory_code ? ` · Kode ${m.factory_code}` : ''}
@@ -232,16 +232,16 @@ export default function MaterialPage() {
                     type="button"
                     aria-label={`Stiker QR ${m.material_id}`}
                     onClick={() => setQrTarget(m)}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-700"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700"
                   >
                     <QrCode className="h-5 w-5" />
                   </button>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-[0.6875rem] font-bold uppercase text-slate-500">Stok Gudang</span>
-                    <strong className={`text-sm font-extrabold ${isLow ? 'text-red-700' : 'text-slate-900'}`}>
+                    <strong className={`text-sm font-bold ${isLow ? 'text-red-700' : 'text-slate-900'}`}>
                       {formatPcsBreakdown(m, totalAvail)}
                     </strong>
                   </div>
@@ -255,26 +255,26 @@ export default function MaterialPage() {
                   {batches.slice(0, 3).map((s, idx) => (
                     <div
                       key={s.stock_id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      className={`flex items-center justify-between gap-2 rounded-control border px-3 py-2 text-xs ${
                         s.stock_source === 'SISA_PROYEK' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1">
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[0.625rem] font-extrabold ${
+                            className={`rounded px-1.5 py-0.5 text-[0.625rem] font-bold ${
                               s.stock_source === 'SISA_PROYEK' ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-800'
                             }`}
                           >
                             {s.stock_source === 'SISA_PROYEK' ? 'SISA PROYEK' : 'BATCH'} · Masuk {formatShortDate(getStockEntryDate(s))}
                           </span>
                           {m.is_fifo && idx === 0 && (
-                            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">
+                            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">
                               Ambil duluan
                             </span>
                           )}
                           {isBatchNew(s, nowMs) && (
-                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">Stok Baru</span>
+                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">Stok Baru</span>
                           )}
                         </div>
                         <div className="mt-0.5 truncate text-slate-600">
@@ -305,14 +305,14 @@ export default function MaterialPage() {
                 <button
                   type="button"
                   onClick={() => setDetailMat(m)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-900 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-50"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-900 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-50"
                 >
                   <Eye className="h-3.5 w-3.5" /> Detail
                 </button>
                 <button
                   type="button"
                   onClick={() => setLedgerMat(m)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                 >
                   <History className="h-3.5 w-3.5" /> Buku Besar
                 </button>
@@ -323,7 +323,7 @@ export default function MaterialPage() {
                       setEditMat(m);
                       setFormOpen(true);
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                   >
                     <Edit3 className="h-3.5 w-3.5" /> Edit
                   </button>
@@ -352,7 +352,7 @@ export default function MaterialPage() {
             role="dialog"
             aria-modal="true"
             aria-label={`Detail ${detailMat.material_name}`}
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between border-b px-5 py-4">
@@ -360,7 +360,7 @@ export default function MaterialPage() {
                 <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
                   {detailMat.material_id}
                 </span>
-                <h2 className="mt-1 text-base font-extrabold text-slate-900">{detailMat.material_name}</h2>
+                <h2 className="mt-1 text-base font-bold text-slate-900">{detailMat.material_name}</h2>
                 <p className="text-xs text-slate-500">
                   {detailMat.size} · {detailMat.category} · {detailMat.is_fifo ? 'Metode FIFO (batch terlama keluar dulu)' : 'Prioritas Sisa Proyek'}
                 </p>
@@ -385,10 +385,10 @@ export default function MaterialPage() {
                 return (
                   <>
                     {whRows.map(({ name: whName, batches: wh, total: whTotal }) => (
-                    <section key={whName} className="rounded-xl border border-slate-200">
+                    <section key={whName} className="rounded-control border border-slate-200">
                       <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2.5">
-                        <span className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
-                          <MapPin className="h-4 w-4 text-amber-600" /> {whName}
+                        <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-900">
+                          <MapPin className="h-4 w-4 text-primary-ink" /> {whName}
                         </span>
                         <QtyStack mat={m} qty={whTotal} className="text-sm" />
                       </div>
@@ -404,7 +404,7 @@ export default function MaterialPage() {
                                   {m.is_fifo ? `FIFO #${idx + 1}` : s.stock_source === 'SISA_PROYEK' ? 'Sisa Proyek' : 'Batch'} · Masuk{' '}
                                   {formatShortDate(getStockEntryDate(s))}
                                   {isBatchNew(s, nowMs) && (
-                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">Stok Baru</span>
+                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-bold text-white">Stok Baru</span>
                                   )}
                                 </div>
                                 <div className="text-slate-500">
@@ -421,7 +421,7 @@ export default function MaterialPage() {
                     </section>
                     ))}
                     {projectRows.length === 0 ? (
-                      <div className="rounded-xl border border-dashed p-3 text-center text-slate-500">
+                      <div className="rounded-control border border-dashed p-3 text-center text-slate-500">
                         Belum ada stok material ini di proyek mana pun.
                       </div>
                     ) : (
@@ -435,9 +435,9 @@ export default function MaterialPage() {
                           )
                           .sort((a, b) => b.created_at.localeCompare(a.created_at));
                         return (
-                          <section key={p.project_id} className="rounded-xl border border-slate-200">
+                          <section key={p.project_id} className="rounded-control border border-slate-200">
                             <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2.5">
-                              <span className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
+                              <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-900">
                                 <MapPin className="h-4 w-4 text-blue-600" /> {p.project_name}
                               </span>
                               <QtyStack mat={m} qty={bal} className="text-sm" />
@@ -475,11 +475,11 @@ export default function MaterialPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
-              <h2 className="text-base font-extrabold text-slate-900">Buku Besar: {ledgerMat.material_name}</h2>
+              <h2 className="text-base font-bold text-slate-900">Buku Besar: {ledgerMat.material_name}</h2>
               <button type="button" onClick={() => setLedgerMat(null)} className="rounded-lg border p-2">
                 <X className="h-4 w-4" />
               </button>
@@ -511,13 +511,13 @@ export default function MaterialPage() {
                       ? 'bg-amber-100 text-amber-700'
                       : 'bg-emerald-100 text-emerald-700';
                   return (
-                    <div key={t.trx_id} className="flex items-start gap-3 rounded-xl border bg-slate-50 p-3">
+                    <div key={t.trx_id} className="flex items-start gap-3 rounded-control border bg-slate-50 p-3">
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${iconTone}`}>
                         <Icon className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                          <span className="font-extrabold text-slate-900">{MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type}</span>
+                          <span className="font-bold text-slate-900">{MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type}</span>
                           <span className="inline-flex min-w-0 items-center gap-1 text-[0.6875rem] font-semibold text-slate-600">
                             <span className="truncate">{route.from}</span>
                             <ArrowRight className="h-3 w-3 shrink-0" />
@@ -526,7 +526,7 @@ export default function MaterialPage() {
                         </div>
                         <div className="mt-1 flex items-end justify-between gap-2">
                           <div>
-                            <div className="text-lg font-black leading-tight text-slate-900">
+                            <div className="text-lg font-bold leading-tight text-slate-900">
                               {qty > 0 && t.trx_type !== 'KELUAR_PROYEK' ? '+' : ''}
                               {qty} {getBaseUnitLabel(ledgerMat)}
                             </div>
@@ -536,7 +536,7 @@ export default function MaterialPage() {
                           </div>
                           {isSupplier && perBase > 0 && (
                             <div className="text-right">
-                              <div className="text-sm font-extrabold text-slate-900">{formatRupiah(totalPrice)}</div>
+                              <div className="text-sm font-bold text-slate-900">{formatRupiah(totalPrice)}</div>
                               <div className="text-[0.6875rem] text-slate-500">
                                 {formatRupiah(perBase)} / {getBaseUnitLabel(ledgerMat)}
                               </div>
@@ -569,9 +569,9 @@ export default function MaterialPage() {
               notify('Penyesuaian stok opname tersimpan.', 'success');
               await reload();
             }}
-            className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-white p-5 shadow-2xl text-xs"
+            className="flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 shadow-2xl text-xs"
           >
-            <h2 className="text-base font-extrabold text-slate-900">Stok Opname: {opnameStock.mat.material_name}</h2>
+            <h2 className="text-base font-bold text-slate-900">Stok Opname: {opnameStock.mat.material_name}</h2>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Jumlah Fisik ({getBaseUnitLabel(opnameStock.mat)})
               <input
@@ -579,7 +579,7 @@ export default function MaterialPage() {
                 min={0}
                 value={opnameQty}
                 onChange={(e) => setOpnameQty(Number(e.target.value))}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <input
@@ -587,13 +587,13 @@ export default function MaterialPage() {
               value={opnameNotes}
               onChange={(e) => setOpnameNotes(e.target.value)}
               placeholder="Catatan opname..."
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOpnameStock(null)} className="rounded-xl border px-4 py-2 font-bold">
+              <button type="button" onClick={() => setOpnameStock(null)} className="rounded-control border px-4 py-2 font-bold">
                 Batal
               </button>
-              <button type="submit" className="rounded-xl bg-amber-600 px-4 py-2 font-bold text-white">
+              <button type="submit" className="rounded-control bg-primary px-4 py-2 font-bold text-primary-fg">
                 Simpan Opname
               </button>
             </div>

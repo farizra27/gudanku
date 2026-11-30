@@ -72,16 +72,16 @@ export default function DashboardPage() {
           {/* Card 1 (Kiri Atas): sama persis dengan halaman Barang di Proyek */}
           <Link
             href="/barang-di-proyek"
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400 hover:shadow-md sm:p-5"
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-primary hover:shadow-md sm:p-5"
           >
             <ArrowUpRight
               aria-hidden="true"
-              className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-600 sm:right-4 sm:top-4"
+              className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary-ink sm:right-4 sm:top-4"
             />
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-100 text-amber-700">
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-amber-100 text-amber-700">
               <Truck className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {kpi.totalOutUnits} Item
             </h2>
             <h5 className="text-xs font-medium text-slate-500">
@@ -100,16 +100,16 @@ export default function DashboardPage() {
             type="button"
             disabled={!latestOutBatch}
             onClick={() => setShowLatestBatch(true)}
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md sm:p-5"
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md sm:p-5"
           >
             <ArrowUpRight
               aria-hidden="true"
               className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600 sm:right-4 sm:top-4"
             />
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-100 text-blue-700">
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-blue-100 text-blue-700">
               <PackageCheck className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {kpi.latestBatchUnits} Unit{' '}
               <span className="text-xs font-bold text-slate-500">{kpi.latestBatchId}</span>
             </h2>
@@ -124,16 +124,16 @@ export default function DashboardPage() {
           {/* Card 3 (Kiri Bawah): Klik -> /mutasi-barang Tab Riwayat filter Barang Masuk / Datang */}
           <Link
             href="/mutasi-barang?tab=riwayat&dir=MASUK"
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 hover:shadow-md sm:p-5"
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 hover:shadow-md sm:p-5"
           >
             <ArrowUpRight
               aria-hidden="true"
               className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-emerald-600 sm:right-4 sm:top-4"
             />
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-100 text-emerald-700">
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-emerald-100 text-emerald-700">
               <PackagePlus className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {kpi.totalInboundUnits} Unit ({kpi.inboundBatchCount} Batch)
             </h2>
             <h5 className="text-xs font-medium text-slate-500">
@@ -147,16 +147,16 @@ export default function DashboardPage() {
           {/* Card 4 (Kanan Bawah): Klik -> /aset filter Rusak */}
           <Link
             href="/aset?filter=Rusak"
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-400 hover:shadow-md sm:p-5"
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-red-400 hover:shadow-md sm:p-5"
           >
             <ArrowUpRight
               aria-hidden="true"
               className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-red-600 sm:right-4 sm:top-4"
             />
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-red-100 text-red-700">
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-red-100 text-red-700">
               <AlertTriangle className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {kpi.totalDamagedPcs} Biji
             </h2>
             <h5 className="text-xs font-medium text-slate-500">
@@ -172,9 +172,9 @@ export default function DashboardPage() {
       {activeUser.role === 'OWNER' && getOpenDiscrepancies(snapshot).length > 0 && (
         <Link
           href="/mutasi-barang?tab=crosscheck"
-          className="flex items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm shadow-sm hover:bg-red-100"
+          className="flex items-center justify-between gap-2 rounded-card border border-red-300 bg-red-50 p-4 text-sm shadow-sm hover:bg-red-100"
         >
-          <span className="font-extrabold text-red-900">
+          <span className="font-bold text-red-900">
             ⚠ {getOpenDiscrepancies(snapshot).length} Laporan Selisih Bongkar Muat perlu ditindaklanjuti (klaim ke supplier / sopir)
           </span>
           <ArrowUpRight className="h-5 w-5 text-red-700" />
@@ -184,7 +184,7 @@ export default function DashboardPage() {
       {/* SECTION 2: BARANG YANG SEGERA DIBUTUHKAN */}
       <section aria-labelledby="sec-needs-heading" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 id="sec-needs-heading" className="text-lg font-extrabold text-slate-900 sm:text-xl">
+          <h1 id="sec-needs-heading" className="text-lg font-bold text-slate-900 sm:text-xl">
             Barang yang dibutuhkan
           </h1>
         </div>
@@ -209,13 +209,13 @@ export default function DashboardPage() {
                 onClick={() => setSelectedProjectId(proj.project_id)}
                 className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${
                   active
-                    ? 'border-slate-900 bg-slate-900 text-white'
+                    ? 'border-slate-900 bg-brand text-white'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <span>{proj.project_name}</span>
                 {urgentCount > 0 && (
-                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-extrabold text-white">
+                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-bold text-white">
                     {urgentCount}
                   </span>
                 )}
@@ -225,7 +225,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Dynamic Stage & Deduplicated Needs Table */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm">
           {!currentProject || !activeInstance ? (
             <div className="p-6 text-center text-sm text-slate-500">
               Tidak ada Progres Kerja aktif pada proyek ini.
@@ -235,8 +235,8 @@ export default function DashboardPage() {
               <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                    <span className="text-sm font-extrabold text-slate-900">
+                    <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+                    <span className="text-sm font-bold text-slate-900">
                       Fase {activeInstance.sequence_order}: {activeInstance.progress_name}
                     </span>
                   </div>
@@ -249,7 +249,7 @@ export default function DashboardPage() {
                 <div className="flex w-full flex-col gap-2.5 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
                   <div className="flex items-baseline justify-between gap-2 leading-tight sm:block sm:text-right">
                     <div className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">Total dibutuhkan</div>
-                    <div className="text-sm font-black text-slate-900">
+                    <div className="text-sm font-bold text-slate-900">
                       {reqTotalQty.toLocaleString('id-ID')} item
                       <span className="ml-1 text-xs font-semibold text-slate-500">({projectReqs.length} jenis)</span>
                     </div>
@@ -258,7 +258,7 @@ export default function DashboardPage() {
                     type="button"
                     disabled={!canSend}
                     onClick={() => setPickSource(true)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-50 sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover disabled:opacity-50 sm:w-auto"
                   >
                     <Truck className="h-4 w-4" /> Kirim Barang
                   </button>
@@ -326,7 +326,7 @@ export default function DashboardPage() {
       {/* SECTION 3: BARANG RUSAK (HORIZONTAL SCROLL CARDS) */}
       <section aria-labelledby="sec-damaged-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h1 id="sec-damaged-heading" className="text-lg font-extrabold text-slate-900 sm:text-xl">
+          <h1 id="sec-damaged-heading" className="text-lg font-bold text-slate-900 sm:text-xl">
             Barang rusak
           </h1>
           <span className="text-xs font-semibold text-slate-500">{damagedCards.length} item</span>
@@ -334,19 +334,19 @@ export default function DashboardPage() {
 
         <div className="flex snap-x gap-3 overflow-x-auto pb-2">
           {damagedCards.length === 0 ? (
-            <div className="w-full rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">
+            <div className="w-full rounded-card border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">
               Tidak ada barang rusak saat ini.
             </div>
           ) : (
             damagedCards.map((card) => (
               <article
                 key={card.id}
-                className="flex w-64 shrink-0 snap-start flex-col items-start gap-1.5 rounded-2xl border border-red-200 border-l-4 border-l-red-600 bg-white p-4 text-left shadow-sm"
+                className="flex w-64 shrink-0 snap-start flex-col items-start gap-1.5 rounded-card border border-red-200 border-l-4 border-l-red-600 bg-white p-4 text-left shadow-sm"
               >
-                <div className="grid h-9 w-9 place-items-center rounded-xl bg-red-100 text-red-600">
+                <div className="grid h-9 w-9 place-items-center rounded-control bg-red-100 text-red-600">
                   <AlertTriangle className="h-5 w-5" />
                 </div>
-                <h2 className="mt-1 text-base font-extrabold leading-snug text-slate-900">
+                <h2 className="mt-1 text-base font-bold leading-snug text-slate-900">
                   {card.damageTitle} {card.itemName}
                 </h2>
                 <h5 className="text-xs font-medium text-slate-500">
@@ -363,24 +363,24 @@ export default function DashboardPage() {
 
       {/* OWNER VALUATION SUMMARY (hanya unit Sehat/Aktif) */}
       {activeUser.role === 'OWNER' && (
-        <section className="rounded-2xl bg-slate-900 p-4 text-white shadow-sm sm:p-5">
+        <section className="rounded-card bg-brand p-4 text-white shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="grid h-11 w-11 place-items-center rounded-xl bg-amber-500/20 text-amber-400">
+              <div className="grid h-11 w-11 place-items-center rounded-control bg-amber-500/20 text-primary">
                 <Wallet className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-xs font-semibold text-slate-400">
                   Total Valuasi Aset Sehat / Aktif (Owner)
                 </div>
-                <div className="text-xl font-black text-amber-400">
+                <div className="text-xl font-bold text-primary">
                   {formatRupiah(totalAssetValuation)}
                 </div>
               </div>
             </div>
             <Link
               href="/proyek"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
             >
               Kelola Proyek <ArrowRight className="h-4 w-4" />
             </Link>

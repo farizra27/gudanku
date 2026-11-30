@@ -71,14 +71,14 @@ export default function ProyekPage() {
       {/* Header: Pada desktop/tablet (md:flex justify-between items-center), Kalender & + Tambah Proyek di kanan judul */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Daftar Proyek</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Daftar Proyek</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Progres fase aktif otomatis sesuai jadwal mulai. Geser carousel di card untuk melihat kebutuhan alat urgent.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
-          <div className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+          <div className="flex min-h-[42px] items-center gap-1.5 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
             <Calendar className="h-3.5 w-3.5 text-slate-500" />
             <span className="font-semibold text-slate-600">Kalender:</span>
             <input
@@ -98,7 +98,7 @@ export default function ProyekPage() {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" /> Tambah Proyek
             </button>
@@ -135,7 +135,7 @@ export default function ProyekPage() {
           return (
             <article
               key={proj.project_id}
-              className="flex flex-col justify-between gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+              className="flex flex-col justify-between gap-3.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
             >
               {/* Card Header: Status Sentence Capitalized + Barang Urgent Badge + Google Maps button next to Name */}
               <div className="flex flex-col gap-1.5">
@@ -170,7 +170,7 @@ export default function ProyekPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <Link
                     href={`/proyek/${proj.project_id}`}
-                    className="text-lg font-extrabold text-slate-900 hover:text-amber-700"
+                    className="text-lg font-bold text-slate-900 hover:text-brand"
                   >
                     {proj.project_name}
                   </Link>
@@ -189,7 +189,7 @@ export default function ProyekPage() {
 
               {/* Swipeable 2-Slide Carousel inside Card */}
               {proj.status === 'TERJADWAL' ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <div className="rounded-control border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <div className="flex items-center gap-1.5 font-bold">
                     <Clock className="h-4 w-4" /> Dijadwalkan Mulai: {formatShortDate(proj.start_date)}
                   </div>
@@ -199,7 +199,7 @@ export default function ProyekPage() {
                 </div>
               ) : (
                 <div
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  className="rounded-control border border-slate-200 bg-slate-50 p-3"
                   onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
                   onTouchEnd={(e) => {
                     if (touchStartX === null) return;
@@ -237,7 +237,7 @@ export default function ProyekPage() {
                         aria-label="Slide Progres Pekerjaan"
                         onClick={() => setSlide(proj.project_id, 0)}
                         className={`h-2 rounded-full transition-all ${
-                          activeSlide === 0 ? 'w-4 bg-amber-600' : 'w-2 bg-slate-300'
+                          activeSlide === 0 ? 'w-4 bg-primary' : 'w-2 bg-slate-300'
                         }`}
                       />
                       <button
@@ -245,7 +245,7 @@ export default function ProyekPage() {
                         aria-label="Slide Kebutuhan Alat Urgent"
                         onClick={() => setSlide(proj.project_id, 1)}
                         className={`h-2 rounded-full transition-all ${
-                          activeSlide === 1 ? 'w-4 bg-amber-600' : 'w-2 bg-slate-300'
+                          activeSlide === 1 ? 'w-4 bg-primary' : 'w-2 bg-slate-300'
                         }`}
                       />
                     </div>
@@ -259,22 +259,22 @@ export default function ProyekPage() {
                           <span className="text-[0.625rem] font-bold uppercase text-slate-500">
                             Fase {activeInstance.sequence_order}
                           </span>
-                          <div className="text-sm font-extrabold text-slate-900">
+                          <div className="text-sm font-bold text-slate-900">
                             {activeInstance.progress_name}
                           </div>
                         </div>
-                        <span className="text-lg font-black text-amber-600">{pct}%</span>
+                        <span className="text-lg font-bold text-primary-ink">{pct}%</span>
                       </div>
 
                       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                         <div
-                          className="h-full rounded-full bg-amber-500 transition-all"
+                          className="h-full rounded-full bg-primary transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
 
                       {pct === 100 && (
-                        <p className="text-left text-xs font-extrabold text-emerald-700">
+                        <p className="text-left text-xs font-bold text-emerald-700">
                           Semua Progres Pekerjaan Selesai
                         </p>
                       )}
@@ -341,7 +341,7 @@ export default function ProyekPage() {
                               );
                               await reload();
                             }}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white hover:bg-emerald-700"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
                           >
                             <CheckCircle2 className="h-4 w-4" /> Konfirmasi Progres Kerja
                           </button>
@@ -368,7 +368,7 @@ export default function ProyekPage() {
                                 <span className="font-bold text-slate-900">
                                   {r.item_name} <small className="text-slate-500">({r.item_size})</small>
                                 </span>
-                                <span className="font-extrabold text-red-700">
+                                <span className="font-bold text-red-700">
                                   {r.qty_required} {r.unit}
                                 </span>
                               </div>
@@ -377,7 +377,7 @@ export default function ProyekPage() {
                           <button
                             type="button"
                             onClick={() => setSendProject(proj)}
-                            className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-amber-600 px-3 text-xs font-extrabold text-white hover:bg-amber-700"
+                            className="inline-flex min-h-[40px] items-center justify-center rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
                           >
                             Kirim Barang
                           </button>
@@ -396,7 +396,7 @@ export default function ProyekPage() {
                 </span>
                 <Link
                   href={`/proyek/${proj.project_id}`}
-                  className="inline-flex items-center gap-1 font-extrabold text-amber-700 hover:text-amber-800"
+                  className="inline-flex items-center gap-1 font-bold text-brand hover:text-amber-800"
                 >
                   Lihat Detail <ArrowRight className="h-4 w-4" />
                 </Link>
@@ -413,11 +413,11 @@ export default function ProyekPage() {
             role="dialog"
             aria-modal="true"
             aria-label="Tambah Proyek Baru"
-            className="w-full max-w-lg rounded-2xl bg-white shadow-2xl"
+            className="w-full max-w-lg rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <h2 className="text-base font-extrabold text-slate-900">Tambah Proyek Baru</h2>
+              <h2 className="text-base font-bold text-slate-900">Tambah Proyek Baru</h2>
               <button type="button" onClick={() => setAddOpen(false)} className="rounded-lg border p-2">
                 <X className="h-4 w-4" />
               </button>
@@ -457,7 +457,7 @@ export default function ProyekPage() {
                   value={projName}
                   onChange={(e) => setProjName(e.target.value)}
                   placeholder="Contoh: Pembangunan Vila Uluwatu"
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -468,7 +468,7 @@ export default function ProyekPage() {
                     required
                     value={ownerName}
                     onChange={(e) => setOwnerName(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -479,7 +479,7 @@ export default function ProyekPage() {
                     value={landArea}
                     onChange={(e) => setLandArea(e.target.value)}
                     placeholder="150"
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                   />
                 </label>
               </div>
@@ -490,7 +490,7 @@ export default function ProyekPage() {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Jl. Raya Uluwatu, Badung"
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -500,7 +500,7 @@ export default function ProyekPage() {
                   value={mapsLink}
                   onChange={(e) => setMapsLink(e.target.value)}
                   placeholder="https://maps.google.com/..."
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -511,7 +511,7 @@ export default function ProyekPage() {
                     required
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
@@ -520,7 +520,7 @@ export default function ProyekPage() {
                     type="date"
                     value={estEndDate}
                     onChange={(e) => setEstEndDate(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                   />
                 </label>
               </div>
@@ -531,12 +531,12 @@ export default function ProyekPage() {
                   value={bannerUrl}
                   onChange={(e) => setBannerUrl(e.target.value)}
                   placeholder="Kosongkan untuk banner arsitektur default"
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
                 />
               </label>
               <button
                 type="submit"
-                className="mt-2 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700"
+                className="mt-2 min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover"
               >
                 Simpan Proyek
               </button>

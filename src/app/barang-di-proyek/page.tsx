@@ -125,7 +125,7 @@ export default function BarangDiProyekPage() {
       {/* Header + Right-aligned Action Buttons */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Barang di Proyek</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Barang di Proyek</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Seluruh aset unit & material yang aktif berada di lokasi proyek (otomatis terkurangi dari Gudang).
           </p>
@@ -137,14 +137,14 @@ export default function BarangDiProyekPage() {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-center text-xs font-extrabold text-slate-800 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-white px-3.5 text-center text-xs font-bold text-slate-800 hover:bg-slate-50"
             >
               <Plus className="h-4 w-4" /> Tambah Aset
             </button>
           )}
           <Link
             href="/mutasi-barang?tab=transfer&mode=return"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 text-center text-xs font-extrabold text-white shadow-sm hover:bg-amber-700"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control bg-primary px-4 text-center text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover"
           >
             <RotateCcw className="h-4 w-4" /> Retur Sisa & Alat
           </Link>
@@ -153,17 +153,17 @@ export default function BarangDiProyekPage() {
 
       {/* Notulen 7: 4 card ringkasan = grid 2x2 di HP, 1 baris di layar lebar */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex min-h-[2rem] items-start gap-2 text-xs font-bold text-slate-500">
-            <Wrench className="h-4 w-4 shrink-0 text-amber-600" /> Total di Proyek
+            <Wrench className="h-4 w-4 shrink-0 text-primary-ink" /> Total di Proyek
           </div>
-          <div className="mt-1.5 text-2xl font-black text-slate-900">{totalInProjects} Item</div>
+          <div className="mt-1.5 text-2xl font-bold text-slate-900">{totalInProjects} Item</div>
           <div className="text-[0.6875rem] text-slate-400">
             {unitsInProjects.length} unit aset · {materialsInProjects.length} item material
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex min-h-[2rem] flex-col items-start gap-0.5 text-xs font-bold text-slate-500 sm:flex-row sm:justify-between sm:gap-2">
             <span className="flex items-center gap-2">
               <Truck className="h-4 w-4 shrink-0 text-blue-600" /> Barang Terakhir ke Proyek
@@ -172,7 +172,7 @@ export default function BarangDiProyekPage() {
               {latestOutboundBatch ? formatShortDate(latestOutboundBatch.created_at) : ''}
             </span>
           </div>
-          <div className="mt-1.5 text-2xl font-black text-slate-900">
+          <div className="mt-1.5 text-2xl font-bold text-slate-900">
             {latestOutboundBatch ? `${latestOutboundBatch.total_units_moved} Unit` : '-'}
           </div>
           <div className="truncate text-[0.6875rem] text-slate-400">
@@ -182,14 +182,14 @@ export default function BarangDiProyekPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm">
+        <div className="rounded-card border border-red-200 bg-white p-4 shadow-sm">
           <div className="flex min-h-[2rem] items-start gap-2 text-xs font-bold text-red-700">
             <AlertTriangle className="h-4 w-4 shrink-0" /> Barang Rusak Terbaru
           </div>
           {/* Baris utama sejajar dengan "N Item" di Card 1, baris bawah sejajar teks proyek di Card 2 */}
-          <div className="mt-1.5 flex h-8 items-center truncate text-2xl font-black text-slate-900">
+          <div className="mt-1.5 flex h-8 items-center truncate text-2xl font-bold text-slate-900">
             {latestDamagedAll ? (
-              <span className="truncate text-sm font-extrabold">{latestDamagedSku?.asset_name || latestDamagedAll.unit_id}</span>
+              <span className="truncate text-sm font-bold">{latestDamagedSku?.asset_name || latestDamagedAll.unit_id}</span>
             ) : (
               '-'
             )}
@@ -201,13 +201,13 @@ export default function BarangDiProyekPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex min-h-[2rem] items-start gap-2 text-xs font-bold text-slate-500">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" /> Total Rusak di Proyek
+            <AlertTriangle className="h-4 w-4 shrink-0 text-primary-ink" /> Total Rusak di Proyek
           </div>
           <div
             className={`mt-1.5 text-2xl ${
-              damagedInProjects.length > 0 ? 'font-black text-red-700' : 'font-normal text-slate-700'
+              damagedInProjects.length > 0 ? 'font-bold text-red-700' : 'font-normal text-slate-700'
             }`}
           >
             {damagedInProjects.length} Unit
@@ -218,20 +218,20 @@ export default function BarangDiProyekPage() {
 
       {/* Filters & Sort */}
       {/* Notulen 7: di HP maksimal 2 dropdown sejajar per baris (grid-cols-2), pencarian selebar penuh */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm md:flex md:flex-wrap md:items-center">
+      <div className="grid grid-cols-2 gap-2 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm md:flex md:flex-wrap md:items-center">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari nama barang, ID unit, atau proyek..."
-          className="col-span-2 min-h-[44px] min-w-0 rounded-xl border border-slate-300 px-3 text-base sm:text-xs md:min-w-[200px] md:flex-1"
+          className="col-span-2 min-h-[44px] min-w-0 rounded-control border border-slate-300 px-3 text-base sm:text-xs md:min-w-[200px] md:flex-1"
         />
 
         <select
           aria-label="Filter Proyek Aktif"
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
-          className="w-full min-w-0 rounded-xl border border-slate-300 bg-white text-xs font-bold md:w-auto"
+          className="w-full min-w-0 rounded-control border border-slate-300 bg-white text-xs font-bold md:w-auto"
         >
           <option value="ALL">Semua Proyek Aktif</option>
           {activeProjects.map((p) => (
@@ -245,7 +245,7 @@ export default function BarangDiProyekPage() {
           aria-label="Filter Kategori"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="w-full min-w-0 rounded-xl border border-slate-300 bg-white text-xs font-bold md:w-auto"
+          className="w-full min-w-0 rounded-control border border-slate-300 bg-white text-xs font-bold md:w-auto"
         >
           <option value="ALL">Semua Kategori</option>
           {categories.map((c) => (
@@ -259,7 +259,7 @@ export default function BarangDiProyekPage() {
           aria-label="Filter Status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-full min-w-0 rounded-xl border border-slate-300 bg-white text-xs font-bold md:w-auto"
+          className="w-full min-w-0 rounded-control border border-slate-300 bg-white text-xs font-bold md:w-auto"
         >
           <option value="ALL">Semua Status</option>
           <option value="Baru Tiba">Baru Tiba</option>
@@ -273,7 +273,7 @@ export default function BarangDiProyekPage() {
             aria-label="Urutkan barang"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="w-full min-w-0 rounded-xl border border-slate-300 bg-white !pl-8 text-xs font-bold md:w-auto"
+            className="w-full min-w-0 rounded-control border border-slate-300 bg-white !pl-8 text-xs font-bold md:w-auto"
           >
             <option value="newest">Terbaru</option>
             <option value="oldest">Terlama</option>
@@ -287,7 +287,7 @@ export default function BarangDiProyekPage() {
 
       {/* Cards: Highlight abu-abu HANYA pada last_location, de-highlight sisanya */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Tidak ada barang di proyek yang sesuai filter.
         </div>
       ) : (
@@ -295,7 +295,7 @@ export default function BarangDiProyekPage() {
           {filtered.map((item) => (
             <article
               key={item.id}
-              className="flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
                 <div className="flex items-start justify-between gap-2 text-xs text-slate-500">
@@ -325,7 +325,7 @@ export default function BarangDiProyekPage() {
                   </div>
                 </div>
 
-                <h2 className="mt-1 text-base font-extrabold leading-snug text-slate-900">{item.name}</h2>
+                <h2 className="mt-1 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
@@ -339,7 +339,7 @@ export default function BarangDiProyekPage() {
 
               {/* Gray Highlight ONLY on last_location + Notulen 7: tombol View Gambar di pojok kanan bawah */}
               <div className="flex items-end justify-between gap-2">
-                <div className="inline-flex min-w-0 items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-800">
+                <div className="inline-flex min-w-0 items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800">
                   <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.lastLocation}</span>
                 </div>
                 <button

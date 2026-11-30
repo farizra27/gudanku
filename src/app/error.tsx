@@ -26,28 +26,28 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
     .join('\n')}`;
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 rounded-card border border-red-200 bg-white p-5 shadow-sm">
       <div>
-        <h1 className="text-lg font-extrabold text-red-700">Terjadi kesalahan saat memuat halaman</h1>
+        <h1 className="text-lg font-bold text-red-700">Terjadi kesalahan saat memuat halaman</h1>
         <p className="mt-1 text-sm text-slate-600">
           Salin teks di bawah ini dan kirimkan ke developer. Coba juga tombol &quot;Bersihkan Cache&quot; terlebih dahulu.
         </p>
       </div>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-900 p-3 text-xs text-slate-100">
+      <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-control bg-brand p-3 text-xs text-slate-100">
         {detail}
       </pre>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void navigator.clipboard?.writeText(detail)}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800"
+          className="min-h-[44px] rounded-control border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800"
         >
           Salin Pesan Error
         </button>
         <button
           type="button"
           onClick={() => reset()}
-          className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800"
+          className="min-h-[44px] rounded-control border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800"
         >
           Coba Lagi
         </button>
@@ -59,7 +59,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
             await clearAppCaches();
             window.location.reload();
           }}
-          className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-sm font-extrabold text-white disabled:opacity-60"
+          className="min-h-[44px] rounded-control bg-primary px-4 text-sm font-bold text-primary-fg disabled:opacity-60"
         >
           Bersihkan Cache &amp; Muat Ulang
         </button>

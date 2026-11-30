@@ -191,7 +191,7 @@ function PriceChart({ buckets, average }: { buckets: Bucket[]; average: number }
       </svg>
       {hb && hover !== null && (
         <div
-          className="pointer-events-none absolute top-2 z-10 w-52 rounded-xl border border-slate-200 bg-white p-2.5 text-[0.6875rem] shadow-lg"
+          className="pointer-events-none absolute top-2 z-10 w-52 rounded-control border border-slate-200 bg-white p-2.5 text-[0.6875rem] shadow-lg"
           style={{
             left: `${Math.min(Math.max((x(hover) / W) * 100, 2), 98)}%`,
             transform: x(hover) > W * 0.6 ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)',
@@ -202,7 +202,7 @@ function PriceChart({ buckets, average }: { buckets: Bucket[]; average: number }
               ? formatShortDate(hb.firstDate)
               : `${formatShortDate(hb.firstDate)} – ${formatShortDate(hb.lastDate)}`}
           </div>
-          <div className="mt-0.5 text-sm font-black text-slate-900">{formatRupiah(Math.round(hb.price))}</div>
+          <div className="mt-0.5 text-sm font-bold text-slate-900">{formatRupiah(Math.round(hb.price))}</div>
           {hb.count > 1 && <div className="text-slate-500">Rata-rata dari {hb.count} pembelian</div>}
           <div className="mt-1 text-slate-700">
             Supplier: <strong>{hb.suppliers.join(', ')}</strong>
@@ -264,8 +264,8 @@ export default function RiwayatHargaPage() {
   // Notulen 6: akun ADMIN_GUDANG tanpa izin lihat & input harga tidak bisa membuka Riwayat Harga
   if (!canViewPrices(snapshot)) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
-        <div className="text-base font-extrabold text-slate-900">Riwayat Harga disembunyikan</div>
+      <div className="rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
+        <div className="text-base font-bold text-slate-900">Riwayat Harga disembunyikan</div>
         Akun Anda tidak diberi izin Lihat & Input Harga oleh OWNER.
       </div>
     );
@@ -289,8 +289,8 @@ export default function RiwayatHargaPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-            <LineChart className="h-6 w-6 text-amber-600" /> Riwayat Harga
+          <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl">
+            <LineChart className="h-6 w-6 text-primary-ink" /> Riwayat Harga
           </h1>
           <p className="text-xs text-slate-500 sm:text-sm">
             Pantau harga beli per {kind === 'ASET' ? 'unit aset' : 'satuan beli material'} dari nota supplier, input manual, dan
@@ -301,7 +301,7 @@ export default function RiwayatHargaPage() {
           <button
             type="button"
             onClick={() => setDraft({ kind, itemId: selectedId })}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
           >
             <Plus className="h-4 w-4" /> Tambah Harga
           </button>
@@ -309,7 +309,7 @@ export default function RiwayatHargaPage() {
       </div>
 
       {/* Selector */}
-      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
         <div className="flex gap-1.5">
           {(['MATERIAL', 'ASET'] as const).map((k) => (
             <button
@@ -319,8 +319,8 @@ export default function RiwayatHargaPage() {
                 setKind(k);
                 setItemId('');
               }}
-              className={`min-h-[42px] rounded-xl border px-4 text-xs font-bold ${
-                kind === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+              className={`min-h-[42px] rounded-control border px-4 text-xs font-bold ${
+                kind === k ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {k === 'ASET' ? 'Aset (SKU)' : 'Material'}
@@ -331,7 +331,7 @@ export default function RiwayatHargaPage() {
           aria-label="Pilih barang"
           value={selectedId}
           onChange={(e) => setItemId(e.target.value)}
-          className="min-h-[42px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+          className="min-h-[42px] flex-1 rounded-control border border-slate-300 bg-white px-3 text-sm"
         >
           {options.map((o) => (
             <option key={o.id} value={o.id}>
@@ -342,7 +342,7 @@ export default function RiwayatHargaPage() {
       </div>
 
       {/* Toggle sumber data */}
-      <div className="inline-flex w-fit rounded-xl border border-slate-300 bg-white p-1">
+      <div className="inline-flex w-fit rounded-control border border-slate-300 bg-white p-1">
         {(
           [
             ['MANUAL', 'Transaksi & Manual'],
@@ -353,7 +353,7 @@ export default function RiwayatHargaPage() {
             key={v}
             type="button"
             onClick={() => setView(v)}
-            className={`min-h-[36px] rounded-lg px-4 text-xs font-bold ${view === v ? 'bg-slate-900 text-white' : 'text-slate-700'}`}
+            className={`min-h-[36px] rounded-lg px-4 text-xs font-bold ${view === v ? 'bg-brand text-white' : 'text-slate-700'}`}
           >
             {label}
           </button>
@@ -365,7 +365,7 @@ export default function RiwayatHargaPage() {
       )}
 
       {points.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           {view === 'MANUAL'
             ? 'Belum ada riwayat harga untuk barang ini. Data muncul dari Tambah Aset/Material, nota Masuk Suplier, atau tombol Tambah Harga.'
             : 'Belum ada data harga eksternal untuk barang ini. Impor dari Google Sheet, Excel, atau Internet di atas.'}
@@ -375,12 +375,12 @@ export default function RiwayatHargaPage() {
           {/* 3 Stat cards — Notulen 5: Harga Terakhir di urutan pertama */}
           {/* Notulen 7 (HP): Card 1 penuh 1 baris di atas, Card 2 | Card 3 berdampingan di bawah */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:col-span-1">
+            <div className="col-span-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:col-span-1">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
-                <LineChart className="h-4 w-4 text-amber-600" /> Harga Terakhir
+                <LineChart className="h-4 w-4 text-primary-ink" /> Harga Terakhir
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="text-2xl font-black text-slate-900">{formatRupiah(last!.price)}</span>
+                <span className="text-2xl font-bold text-slate-900">{formatRupiah(last!.price)}</span>
                 {changePct !== null && (
                   <span
                     className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -414,20 +414,20 @@ export default function RiwayatHargaPage() {
                 </div>
               )}
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
                 <ArrowDownToLine className="h-4 w-4 text-emerald-600" /> Harga Terendah
               </div>
-              <div className="mt-1 break-words text-lg font-black text-slate-900 sm:text-2xl">{formatRupiah(lowest!.price)}</div>
+              <div className="mt-1 break-words text-lg font-bold text-slate-900 sm:text-2xl">{formatRupiah(lowest!.price)}</div>
               <div className="text-[0.6875rem] text-slate-500">
                 {formatShortDate(lowest!.date)} · {lowest!.supplier}
               </div>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
                 <Wallet className="h-4 w-4 text-slate-600" /> Harga Rata-rata
               </div>
-              <div className="mt-1 break-words text-lg font-black text-slate-900 sm:text-2xl">{formatRupiah(Math.round(avg))}</div>
+              <div className="mt-1 break-words text-lg font-bold text-slate-900 sm:text-2xl">{formatRupiah(Math.round(avg))}</div>
               <div className="text-[0.6875rem] text-slate-500">
                 Tertimbang jumlah, dari {points.length} pembelian per {unit}
               </div>
@@ -435,9 +435,9 @@ export default function RiwayatHargaPage() {
           </div>
 
           {/* Chart */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <section className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-slate-900">
+              <h2 className="text-sm font-bold text-slate-900">
                 Harga beli per {unit} — {selected?.label}
               </h2>
               <div className="flex gap-1.5">
@@ -522,9 +522,9 @@ export default function RiwayatHargaPage() {
           </section>
 
           {/* Quick Estimator */}
-          <section className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-sm">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold">
-              <Calculator className="h-4 w-4 text-amber-400" /> Quick Estimator
+          <section className="rounded-card border border-slate-200 bg-brand p-4 text-white shadow-sm">
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <Calculator className="h-4 w-4 text-primary" /> Quick Estimator
             </h2>
             {/* Notulen 7 (HP): Jumlah, Harga Terakhir, Harga Rata-rata bertumpuk 3 baris (grid-cols-1) */}
             <div className="mt-3 grid grid-cols-1 gap-3 md:flex md:flex-wrap md:items-end">
@@ -535,19 +535,19 @@ export default function RiwayatHargaPage() {
                   min={0}
                   value={estQty}
                   onChange={(e) => setEstQty(Math.max(0, Number(e.target.value) || 0))}
-                  className="min-h-[44px] w-full rounded-xl border border-slate-600 bg-slate-800 px-3 text-base font-bold text-white sm:text-sm md:w-32"
+                  className="min-h-[44px] w-full rounded-control border border-slate-600 bg-slate-800 px-3 text-base font-bold text-white sm:text-sm md:w-32"
                 />
               </label>
               <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:gap-2">
-                <div className="rounded-xl bg-slate-800 p-3">
+                <div className="rounded-control bg-slate-800 p-3">
                   <div className="text-[0.6875rem] font-bold text-slate-400">× Harga Terakhir ({formatRupiah(last!.price)})</div>
-                  <div className="text-lg font-black text-amber-400">{formatRupiah(Math.round(estQty * last!.price))}</div>
+                  <div className="text-lg font-bold text-primary">{formatRupiah(Math.round(estQty * last!.price))}</div>
                 </div>
-                <div className="rounded-xl bg-slate-800 p-3">
+                <div className="rounded-control bg-slate-800 p-3">
                   <div className="text-[0.6875rem] font-bold text-slate-400">
                     × Harga Rata-rata ({formatRupiah(Math.round(avg))})
                   </div>
-                  <div className="text-lg font-black text-white">{formatRupiah(Math.round(estQty * avg))}</div>
+                  <div className="text-lg font-bold text-white">{formatRupiah(Math.round(estQty * avg))}</div>
                 </div>
               </div>
             </div>

@@ -44,7 +44,7 @@ import type { AppDatabaseSnapshot, PaymentType, ProcPurchaseOrder, ProcPurchaseR
 
 type Tab = 'pr' | 'po' | 'supplier';
 
-const inputCls = 'min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm';
+const inputCls = 'min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-sm';
 const labelCls = 'flex flex-col gap-1 text-xs font-bold text-slate-700';
 
 function itemOptions(snapshot: AppDatabaseSnapshot) {
@@ -93,8 +93,8 @@ function PembelianContent() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="inline-flex items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">
-          <ShoppingCart className="h-6 w-6 text-amber-600" /> Pembelian
+        <h1 className="inline-flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl">
+          <ShoppingCart className="h-6 w-6 text-primary-ink" /> Pembelian
         </h1>
         <p className="text-xs text-slate-500 sm:text-sm">
           Purchase Request dari Urgent gudang / manual, Purchase Order ke supplier, dan direktori supplier. Barang tetap diterima lewat
@@ -110,13 +110,13 @@ function PembelianContent() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${
-                tab === t.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold ${
+                tab === t.id ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <Icon className="h-4 w-4" /> {t.label}
               {Boolean(t.badge) && (
-                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">{t.badge}</span>
+                <span className="rounded-full bg-primary px-1.5 py-0.5 text-[0.6875rem] font-bold text-primary-fg">{t.badge}</span>
               )}
             </button>
           );
@@ -220,7 +220,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold ${filter === f ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}`}
+              className={`min-h-[36px] rounded-lg border px-3 text-xs font-bold ${filter === f ? 'bg-brand text-white' : 'bg-white text-slate-700'}`}
             >
               {f === 'AKTIF' ? 'Perlu Tindakan' : 'Semua PR'}
             </button>
@@ -229,15 +229,15 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
         <button
           type="button"
           onClick={() => setFormOpen((v) => !v)}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
         >
           <Plus className="h-4 w-4" /> PR Manual
         </button>
       </div>
 
       {formOpen && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
-          <h2 className="text-base font-extrabold text-slate-900">Buat Purchase Request Manual</h2>
+        <div className="flex flex-col gap-3 rounded-card border border-amber-200 bg-white p-4 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Buat Purchase Request Manual</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelCls}>
               Untuk Proyek (opsional)
@@ -257,7 +257,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
               <input type="date" value={neededDate} onChange={(e) => setNeededDate(e.target.value)} className={inputCls} />
             </label>
           </div>
-          <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
             <div className="grid gap-2 sm:grid-cols-[2fr_1fr_0.7fr_0.8fr_auto]">
               <select
                 aria-label="Pilih barang"
@@ -294,7 +294,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                   setCustom('');
                   setQty(1);
                 }}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold disabled:opacity-50"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold disabled:opacity-50"
               >
                 Tambah
               </button>
@@ -312,13 +312,13 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
           </div>
           <label className={labelCls}>
             Catatan
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-xl border border-slate-300 p-2.5 text-sm" />
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-control border border-slate-300 p-2.5 text-sm" />
           </label>
           <button
             type="button"
             disabled={lines.length === 0}
             onClick={() => void submit()}
-            className="min-h-[46px] rounded-xl bg-amber-600 px-4 text-sm font-extrabold text-white disabled:opacity-50"
+            className="min-h-[46px] rounded-control bg-primary px-4 text-sm font-bold text-primary-fg disabled:opacity-50"
           >
             Ajukan PR ({lines.length} barang)
           </button>
@@ -326,7 +326,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
       )}
 
       {list.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
           Belum ada PR{filter === 'AKTIF' ? ' yang perlu ditindaklanjuti' : ''}. PR dari gudang dibuat lewat Mutasi Barang › Urgent & Saran Retur ›
           Ajukan Pembelian (PR).
         </div>
@@ -336,11 +336,11 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
             const items = snapshot.proc_pr_items.filter((i) => i.pr_id === pr.pr_id);
             const po = snapshot.proc_purchase_orders.find((p) => p.pr_id === pr.pr_id && p.status !== 'DIBATALKAN');
             return (
-              <article key={pr.pr_id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <article key={pr.pr_id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="font-mono text-xs font-bold text-slate-500">{pr.pr_number}</div>
-                    <div className="text-sm font-extrabold text-slate-900">
+                    <div className="text-sm font-bold text-slate-900">
                       {pr.project_id ? getProjectName(snapshot, pr.project_id) : 'Stok Gudang'}
                     </div>
                     <div className="text-[0.6875rem] text-slate-500">
@@ -356,7 +356,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                     <li key={it.pr_item_id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
                       <span className="font-semibold text-slate-800">
                         {it.custom_item_name || it.sku_id || it.material_id}
-                        {!it.sku_id && !it.material_id && <span className="ml-1 text-[0.625rem] text-amber-700">(belum ada di master)</span>}
+                        {!it.sku_id && !it.material_id && <span className="ml-1 text-[0.625rem] text-brand">(belum ada di master)</span>}
                       </span>
                       <span className="font-bold">
                         {it.qty_requested} {it.unit}
@@ -372,14 +372,14 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                       <button
                         type="button"
                         onClick={() => void act(() => reviewPurchaseRequest(snapshot, pr.pr_id, 'DISETUJUI'), `${pr.pr_number} disetujui.`)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-emerald-600 px-3 text-xs font-bold text-white"
                       >
                         <CheckCircle2 className="h-4 w-4" /> Setujui
                       </button>
                       <button
                         type="button"
                         onClick={() => void act(() => reviewPurchaseRequest(snapshot, pr.pr_id, 'DITOLAK'), `${pr.pr_number} ditolak.`)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-red-300 bg-white px-3 text-xs font-bold text-red-700"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-red-300 bg-white px-3 text-xs font-bold text-red-700"
                       >
                         <XCircle className="h-4 w-4" /> Tolak
                       </button>
@@ -389,7 +389,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                     <button
                       type="button"
                       onClick={() => onMakePo(pr)}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-extrabold text-white"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-brand px-3 text-xs font-bold text-white"
                     >
                       <FileText className="h-4 w-4" /> Buat PO
                     </button>
@@ -399,7 +399,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                       type="button"
                       aria-label={`Hapus ${pr.pr_number}`}
                       onClick={() => void act(() => deletePurchaseRequest(snapshot, pr.pr_id), `${pr.pr_number} dihapus.`)}
-                      className="rounded-xl bg-red-50 p-2 text-red-700"
+                      className="rounded-control bg-red-50 p-2 text-red-700"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -464,7 +464,7 @@ function PoTab({
           <button
             type="button"
             onClick={() => setFormOpen(!formOpen)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
           >
             <Plus className="h-4 w-4" /> Buat PO
           </button>
@@ -473,7 +473,7 @@ function PoTab({
       {isOwner && formOpen && <PoForm key={fromPr?.pr_id || 'manual'} fromPr={fromPr} onClose={() => setFormOpen(false)} />}
 
       {snapshot.proc_purchase_orders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada Purchase Order.</div>
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada Purchase Order.</div>
       ) : (
         <div className="flex flex-col gap-3">
           {snapshot.proc_purchase_orders.map((po) => {
@@ -481,14 +481,14 @@ function PoTab({
             const links = snapshot.proc_po_receipt_links.filter((l) => l.po_id === po.po_id);
             const pr = po.pr_id ? snapshot.proc_purchase_requests.find((p) => p.pr_id === po.pr_id) : undefined;
             return (
-              <article key={po.po_id} className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <article key={po.po_id} className="flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-bold text-slate-500">{po.po_number}</span>
                       {pr && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.625rem] font-bold">{pr.pr_number}</span>}
                     </div>
-                    <div className="text-sm font-extrabold text-slate-900">{getSupplierName(snapshot, po.supplier_id)}</div>
+                    <div className="text-sm font-bold text-slate-900">{getSupplierName(snapshot, po.supplier_id)}</div>
                     <div className="text-[0.6875rem] text-slate-500">
                       Kirim ke {getPoDestinationName(snapshot, po)} · {PAYMENT_LABEL[po.payment_method]}
                       {po.payment_method === 'TEMPO' ? ` ${po.tempo_days} hari (jatuh tempo ${po.due_date ? formatShortDate(po.due_date) : '-'})` : ''} ·{' '}
@@ -497,7 +497,7 @@ function PoTab({
                   </div>
                   <div className="text-right">
                     <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${statusCls(po.status)}`}>{PO_STATUS_LABEL[po.status]}</span>
-                    <div className="mt-1 text-base font-black text-slate-900">{formatRupiah(po.grand_total)}</div>
+                    <div className="mt-1 text-base font-bold text-slate-900">{formatRupiah(po.grand_total)}</div>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -527,8 +527,8 @@ function PoTab({
                   </table>
                 </div>
                 {links.length > 0 && (
-                  <div className="rounded-xl bg-slate-50 p-2.5 text-[0.6875rem]">
-                    <div className="mb-1 font-extrabold text-slate-700">Penerimaan (3-Way Matching: PO ↔ Surat Jalan ↔ Fisik)</div>
+                  <div className="rounded-control bg-slate-50 p-2.5 text-[0.6875rem]">
+                    <div className="mb-1 font-bold text-slate-700">Penerimaan (3-Way Matching: PO ↔ Surat Jalan ↔ Fisik)</div>
                     {links.map((l) => (
                       <div key={l.link_id} className="flex flex-wrap justify-between gap-2">
                         <span>
@@ -552,7 +552,7 @@ function PoTab({
                             window.open(buildPoWhatsappUrl(snapshot, po), '_blank');
                           }, `${po.po_number} ditandai dikirim ke supplier.`)
                         }
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-emerald-600 px-3 text-xs font-bold text-white"
                       >
                         <Send className="h-4 w-4" /> Setujui & Kirim ke Supplier
                       </button>
@@ -561,14 +561,14 @@ function PoTab({
                       href={buildPoWhatsappUrl(snapshot, po)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-300 bg-white px-3 text-xs font-bold text-emerald-800"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-emerald-300 bg-white px-3 text-xs font-bold text-emerald-800"
                     >
                       <MessageCircle className="h-4 w-4" /> Share WhatsApp
                     </a>
                     <button
                       type="button"
                       onClick={() => printPo(po)}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                     >
                       <Printer className="h-4 w-4" /> Cetak
                     </button>
@@ -576,7 +576,7 @@ function PoTab({
                       <button
                         type="button"
                         onClick={() => void act(() => setPurchaseOrderStatus(snapshot, po.po_id, 'DIBATALKAN'), `${po.po_number} dibatalkan.`)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-red-300 bg-white px-3 text-xs font-bold text-red-700"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-red-300 bg-white px-3 text-xs font-bold text-red-700"
                       >
                         <XCircle className="h-4 w-4" /> Batalkan
                       </button>
@@ -660,8 +660,8 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
-      <h2 className="text-base font-extrabold text-slate-900">Buat Purchase Order{fromPr ? ` dari ${fromPr.pr_number}` : ''}</h2>
+    <div className="flex flex-col gap-3 rounded-card border border-amber-200 bg-white p-4 shadow-sm">
+      <h2 className="text-base font-bold text-slate-900">Buat Purchase Order{fromPr ? ` dari ${fromPr.pr_number}` : ''}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={labelCls}>
           Supplier *
@@ -685,7 +685,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
             ))}
           </select>
           {snapshot.proc_suppliers.length === 0 && (
-            <span className="text-[0.6875rem] font-medium text-amber-700">Tambahkan supplier dulu di tab Direktori Supplier.</span>
+            <span className="text-[0.6875rem] font-medium text-brand">Tambahkan supplier dulu di tab Direktori Supplier.</span>
           )}
         </label>
         <div className={labelCls}>
@@ -735,8 +735,8 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
         )}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <div className="text-xs font-extrabold text-slate-700">Barang & Harga Sepakat</div>
+      <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+        <div className="text-xs font-bold text-slate-700">Barang & Harga Sepakat</div>
         {lines.map((l, i) => (
           <div key={i} className="grid gap-2 rounded-lg bg-white p-2 sm:grid-cols-[2fr_0.7fr_1fr_auto]">
             <div className="flex flex-col gap-0.5">
@@ -780,11 +780,11 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
         <button
           type="button"
           onClick={() => setLines((p) => [...p, { key: '', name: '', qty: 1, price: 0, hint: '' }])}
-          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-dashed border-slate-400 bg-white text-xs font-bold text-slate-700"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-control border border-dashed border-slate-400 bg-white text-xs font-bold text-slate-700"
         >
           <Plus className="h-4 w-4" /> Tambah Baris
         </button>
-        <div className="flex justify-between rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white">
+        <div className="flex justify-between rounded-control bg-brand px-3 py-2 text-xs font-bold text-white">
           <span>{lines.length} barang</span>
           <span>Total {formatRupiah(total)}</span>
         </div>
@@ -794,13 +794,13 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
       </div>
       <label className={labelCls}>
         Catatan untuk Supplier
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-xl border border-slate-300 p-2.5 text-sm" />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-control border border-slate-300 p-2.5 text-sm" />
       </label>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-bold">
+        <button type="button" onClick={onClose} className="min-h-[44px] rounded-control border border-slate-300 px-4 text-xs font-bold">
           Batal
         </button>
-        <button type="button" onClick={() => void submit()} className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white">
+        <button type="button" onClick={() => void submit()} className="min-h-[44px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg">
           Simpan PO (Draft)
         </button>
       </div>
@@ -849,15 +849,15 @@ function SupplierTab() {
           <button
             type="button"
             onClick={() => startEdit(null)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
           >
             <Plus className="h-4 w-4" /> Tambah Supplier
           </button>
         </div>
       )}
       {open && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
-          <h2 className="text-base font-extrabold text-slate-900">{editing ? 'Edit Supplier' : 'Tambah Supplier'}</h2>
+        <div className="flex flex-col gap-3 rounded-card border border-amber-200 bg-white p-4 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">{editing ? 'Edit Supplier' : 'Tambah Supplier'}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelCls}>
               Nama Supplier *
@@ -915,7 +915,7 @@ function SupplierTab() {
             </label>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-bold">
+            <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] rounded-control border border-slate-300 px-4 text-xs font-bold">
               Batal
             </button>
             <button
@@ -930,7 +930,7 @@ function SupplierTab() {
                   notify(err instanceof Error ? err.message : 'Gagal menyimpan', 'error');
                 }
               }}
-              className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white"
+              className="min-h-[44px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
             >
               Simpan
             </button>
@@ -938,13 +938,13 @@ function SupplierTab() {
         </div>
       )}
       {snapshot.proc_suppliers.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada supplier.</div>
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada supplier.</div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {snapshot.proc_suppliers.map((s) => (
-            <article key={s.supplier_id} className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-sm">
+            <article key={s.supplier_id} className="flex flex-col gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-xs shadow-sm">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-sm font-extrabold text-slate-900">{s.supplier_name}</h3>
+                <h3 className="text-sm font-bold text-slate-900">{s.supplier_name}</h3>
                 <div className="flex gap-1">
                   {canEdit && (
                     <button type="button" aria-label={`Edit ${s.supplier_name}`} onClick={() => startEdit(s)} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">

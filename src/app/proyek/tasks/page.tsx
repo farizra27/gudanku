@@ -55,20 +55,20 @@ function GlobalTasksContent() {
       </Link>
 
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Semua Task Proyek</h1>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Semua Task Proyek</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
           Daftar global seluruh task dari semua proyek dengan filter proyek dan status penyelesaian.
         </p>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm">
         <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
           Proyek:
           <select
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900"
+            className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900"
           >
             <option value="ALL">Semua Proyek</option>
             {snapshot.projects.map((p) => (
@@ -87,7 +87,7 @@ function GlobalTasksContent() {
               onClick={() => setStatusFilter(st)}
               className={`min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
                 statusFilter === st
-                  ? 'border-slate-900 bg-slate-900 text-white'
+                  ? 'border-slate-900 bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
@@ -100,14 +100,14 @@ function GlobalTasksContent() {
       {/* Task List */}
       <div className="flex flex-col gap-2.5">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
             Tidak ada task yang sesuai filter.
           </div>
         ) : (
           filtered.map(({ task, inst, proj }) => (
             <div
               key={task.checklist_id}
-              className={`flex items-start gap-3 rounded-2xl border bg-white p-4 shadow-sm ${
+              className={`flex items-start gap-3 rounded-card border bg-white p-4 shadow-sm ${
                 task.is_done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'
               }`}
             >
@@ -158,7 +158,7 @@ function GlobalTasksContent() {
                   </span>
                 </div>
                 <h2
-                  className={`mt-1 text-sm font-extrabold ${
+                  className={`mt-1 text-sm font-bold ${
                     task.is_done ? 'text-emerald-900 line-through' : 'text-slate-900'
                   }`}
                 >
@@ -182,7 +182,7 @@ export default function ProyekTasksPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           Memuat daftar task proyek...
         </div>
       }

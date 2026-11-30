@@ -177,7 +177,7 @@ export default function ProgresKerjaPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
             Master Progres Kerja & Master Task
           </h1>
           <p className="text-xs text-slate-500 sm:text-sm">
@@ -191,7 +191,7 @@ export default function ProgresKerjaPage() {
               <button
                 type="button"
                 onClick={() => openProgressEditor()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
               >
                 <Plus className="h-4 w-4" /> Tambah Progres Kerja
               </button>
@@ -199,7 +199,7 @@ export default function ProgresKerjaPage() {
               <button
                 type="button"
                 onClick={() => openTaskEditor()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
               >
                 <Plus className="h-4 w-4" /> Tambah Master Task
               </button>
@@ -209,8 +209,8 @@ export default function ProgresKerjaPage() {
       </div>
 
       {!isOwner && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+        <div className="flex items-start gap-2.5 rounded-card border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
           <span>
             Mode Lihat Saja: CRUD <strong>Master Progres Kerja</strong> dan <strong>Master Task</strong> khusus akun <strong>OWNER</strong>.
           </span>
@@ -221,8 +221,8 @@ export default function ProgresKerjaPage() {
         <button
           type="button"
           onClick={() => setActiveTab('progress')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
-            activeTab === 'progress' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
+            activeTab === 'progress' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
           }`}
         >
           <Layers className="h-4 w-4" /> Master Progres Kerja ({snapshot.work_progress_masters.length})
@@ -230,8 +230,8 @@ export default function ProgresKerjaPage() {
         <button
           type="button"
           onClick={() => setActiveTab('tasks')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
-            activeTab === 'tasks' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
+            activeTab === 'tasks' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
           }`}
         >
           <ListChecks className="h-4 w-4" /> Master Task ({snapshot.task_masters.length})
@@ -252,19 +252,19 @@ export default function ProgresKerjaPage() {
             return (
               <article
                 key={pm.progress_master_id}
-                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                      <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                         Fase #{pm.sequence_order}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
                         <Clock className="h-3.5 w-3.5" /> Durasi Otomatis: {pm.duration_days} Hari
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-lg font-extrabold text-slate-900">{pm.progress_name}</h2>
+                    <h2 className="mt-1.5 text-lg font-bold text-slate-900">{pm.progress_name}</h2>
                     {pm.description && <p className="text-xs text-slate-500">{pm.description}</p>}
                   </div>
 
@@ -273,7 +273,7 @@ export default function ProgresKerjaPage() {
                       <button
                         type="button"
                         onClick={() => openProgressEditor(pm)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                       >
                         <Edit3 className="h-3.5 w-3.5" /> Edit
                       </button>
@@ -284,7 +284,7 @@ export default function ProgresKerjaPage() {
                           notify('Master Progres Kerja dihapus.', 'info');
                           await reload();
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-red-100 px-3 text-xs font-bold text-red-800"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-red-100 px-3 text-xs font-bold text-red-800"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -293,8 +293,8 @@ export default function ProgresKerjaPage() {
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mb-2 text-xs font-extrabold uppercase text-slate-500">
+                  <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-bold uppercase text-slate-500">
                       Daftar Task ({linkedTasks.length})
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -311,14 +311,14 @@ export default function ProgresKerjaPage() {
                               </span>
                             )}
                           </span>
-                          <span className="font-semibold text-amber-700">{t.estimated_duration_days} Hari</span>
+                          <span className="font-semibold text-brand">{t.estimated_duration_days} Hari</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mb-2 text-xs font-extrabold uppercase text-slate-500">
+                  <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
+                    <div className="mb-2 text-xs font-bold uppercase text-slate-500">
                       Kebutuhan Alat & Material (Terdeduplikasi: {dedupReqs.length})
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -336,7 +336,7 @@ export default function ProgresKerjaPage() {
                               </div>
                             )}
                           </div>
-                          <span className="shrink-0 font-extrabold text-slate-800">
+                          <span className="shrink-0 font-bold text-slate-800">
                             {r.qty_required} {r.unit}
                           </span>
                         </div>
@@ -359,7 +359,7 @@ export default function ProgresKerjaPage() {
             return (
               <article
                 key={t.task_master_id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -378,7 +378,7 @@ export default function ProgresKerjaPage() {
                           <Maximize2 className="h-3 w-3" /> Skala Luas Tanah: {t.scale_by_land_area ? 'Ya' : 'Tidak'}
                         </span>
                       </div>
-                      <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{t.task_name}</h2>
+                      <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
                     </div>
                     {isOwner && (
                       <div className="flex gap-1">
@@ -429,11 +429,11 @@ export default function ProgresKerjaPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
-              <h2 className="text-base font-extrabold text-slate-900">
+              <h2 className="text-base font-bold text-slate-900">
                 {taskModal.task_master_id ? 'Edit Master Task' : 'Tambah Master Task'}
               </h2>
               <button type="button" onClick={() => setTaskModal(null)} className="rounded-lg border p-2">
@@ -458,7 +458,7 @@ export default function ProgresKerjaPage() {
                     required
                     value={taskModal.task_name}
                     onChange={(e) => setTaskModal({ ...taskModal, task_name: e.target.value })}
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -471,16 +471,16 @@ export default function ProgresKerjaPage() {
                     onChange={(e) =>
                       setTaskModal({ ...taskModal, estimated_duration_days: Number(e.target.value) })
                     }
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
               </div>
 
               {/* Skala Luas Tanah Option */}
-              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+              <div className="rounded-control border border-blue-200 bg-blue-50 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-extrabold text-blue-950">Skala Luas Tanah</span>
+                    <span className="font-bold text-blue-950">Skala Luas Tanah</span>
                     <p className="text-[0.6875rem] text-blue-800">
                       Jika Ya, durasi dihitung proporsional acuan 100 m²: Math.ceil(durasi × (luas_tanah / 100))
                     </p>
@@ -505,11 +505,11 @@ export default function ProgresKerjaPage() {
                   rows={2}
                   value={taskModal.task_detail}
                   onChange={(e) => setTaskModal({ ...taskModal, task_detail: e.target.value })}
-                  className="rounded-xl border border-slate-300 p-2.5 text-sm"
+                  className="rounded-control border border-slate-300 p-2.5 text-sm"
                 />
               </label>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
                 <div className="flex flex-wrap gap-2">
                   <select
@@ -565,7 +565,7 @@ export default function ProgresKerjaPage() {
                       const item = buildReqFromPicker();
                       if (item) setTaskModal({ ...taskModal, requirements: [...taskModal.requirements, item] });
                     }}
-                    className="min-h-[38px] rounded-lg bg-slate-900 px-3 font-bold text-white"
+                    className="min-h-[38px] rounded-lg bg-brand px-3 font-bold text-white"
                   >
                     + Tambah
                   </button>
@@ -594,7 +594,7 @@ export default function ProgresKerjaPage() {
                 </div>
               </div>
 
-              <button type="submit" className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+              <button type="submit" className="min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg">
                 Simpan Master Task
               </button>
             </form>
@@ -608,11 +608,11 @@ export default function ProgresKerjaPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
-              <h2 className="text-base font-extrabold text-slate-900">
+              <h2 className="text-base font-bold text-slate-900">
                 {progressModal.progress_master_id ? 'Edit Master Progres Kerja' : 'Tambah Master Progres Kerja'}
               </h2>
               <button type="button" onClick={() => setProgressModal(null)} className="rounded-lg border p-2">
@@ -644,11 +644,11 @@ export default function ProgresKerjaPage() {
                     onChange={(e) =>
                       setProgressModal({ ...progressModal, sequence_order: Number(e.target.value) })
                     }
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                   {/* Notulen 5: autocomplete fase yang sudah ada */}
                   {phaseFocus && snapshot.work_progress_masters.length > 0 && (
-                    <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                    <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-72 overflow-y-auto rounded-control border border-slate-200 bg-white p-1 shadow-xl">
                       <div className="px-2 py-1 text-[0.625rem] font-bold uppercase text-slate-400">Fase yang sudah ada</div>
                       {[...snapshot.work_progress_masters]
                         .sort((a, b) => a.sequence_order - b.sequence_order)
@@ -661,11 +661,11 @@ export default function ProgresKerjaPage() {
                               setProgressModal({ ...progressModal, sequence_order: pm.sequence_order });
                               setPhaseFocus(false);
                             }}
-                            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-amber-50 ${
+                            className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-primary-soft ${
                               pm.sequence_order === progressModal.sequence_order ? 'bg-amber-50' : ''
                             }`}
                           >
-                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-[0.6875rem] font-extrabold text-white">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand text-[0.6875rem] font-bold text-white">
                               {pm.sequence_order}
                             </span>
                             <span className="truncate font-semibold text-slate-800">{pm.progress_name}</span>
@@ -681,7 +681,7 @@ export default function ProgresKerjaPage() {
                           });
                           setPhaseFocus(false);
                         }}
-                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t px-2 py-1.5 text-left text-xs font-bold text-amber-700 hover:bg-amber-50"
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t px-2 py-1.5 text-left text-xs font-bold text-brand hover:bg-primary-soft"
                       >
                         + Fase baru (urutan {Math.max(...snapshot.work_progress_masters.map((w) => w.sequence_order)) + 1})
                       </button>
@@ -694,7 +694,7 @@ export default function ProgresKerjaPage() {
                         w.progress_master_id !== progressModal.progress_master_id
                     );
                     return clash ? (
-                      <span className="text-[0.625rem] font-semibold text-amber-700">Dipakai: {clash.progress_name}</span>
+                      <span className="text-[0.625rem] font-semibold text-brand">Dipakai: {clash.progress_name}</span>
                     ) : null;
                   })()}
                 </div>
@@ -705,7 +705,7 @@ export default function ProgresKerjaPage() {
                     required
                     value={progressModal.progress_name}
                     onChange={(e) => setProgressModal({ ...progressModal, progress_name: e.target.value })}
-                    className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
               </div>
@@ -714,12 +714,12 @@ export default function ProgresKerjaPage() {
                 value={progressModal.description}
                 onChange={(e) => setProgressModal({ ...progressModal, description: e.target.value })}
                 placeholder="Deskripsi fase..."
-                className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
               />
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-extrabold text-slate-800">Pilih Task (Satuan / Batch)</span>
+                  <span className="font-bold text-slate-800">Pilih Task (Satuan / Batch)</span>
                   <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-700">
                     Akumulasi:{' '}
                     {progressModal.task_master_ids.reduce((sum, id) => {
@@ -745,11 +745,11 @@ export default function ProgresKerjaPage() {
                           });
                         }}
                         className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${
-                          selected ? 'border-amber-500 bg-amber-50 font-bold' : 'border-slate-200 bg-white'
+                          selected ? 'border-primary bg-primary-soft font-bold' : 'border-slate-200 bg-white'
                         }`}
                       >
                         {selected ? (
-                          <CheckSquare className="h-4 w-4 shrink-0 text-amber-600" />
+                          <CheckSquare className="h-4 w-4 shrink-0 text-primary-ink" />
                         ) : (
                           <Square className="h-4 w-4 shrink-0 text-slate-400" />
                         )}
@@ -761,8 +761,8 @@ export default function ProgresKerjaPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="mb-2 font-extrabold text-slate-800">
+              <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
+                <div className="mb-2 font-bold text-slate-800">
                   Alat / Material Tambahan Langsung (Otomatis Terdeduplikasi)
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -824,7 +824,7 @@ export default function ProgresKerjaPage() {
                         });
                       }
                     }}
-                    className="min-h-[38px] rounded-lg bg-slate-900 px-3 font-bold text-white"
+                    className="min-h-[38px] rounded-lg bg-brand px-3 font-bold text-white"
                   >
                     + Tambah
                   </button>
@@ -855,7 +855,7 @@ export default function ProgresKerjaPage() {
                 )}
               </div>
 
-              <button type="submit" className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+              <button type="submit" className="min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg">
                 Simpan Master Progres Kerja
               </button>
             </form>
