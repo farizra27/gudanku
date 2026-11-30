@@ -54,7 +54,7 @@ export function CategorySelect({
           disabled={locked}
           value={value}
           onChange={(e) => onChange(e.target.value, true)}
-          className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-2.5 text-sm font-semibold disabled:bg-slate-100"
+          className="min-h-[42px] min-w-0 flex-1 rounded-control border border-slate-300 bg-white px-2.5 text-sm font-semibold disabled:bg-slate-100"
         >
           <option value="" disabled>
             Pilih kategori...
@@ -70,7 +70,7 @@ export function CategorySelect({
           <button
             type="button"
             onClick={() => setQuickOpen(true)}
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[0.6875rem] font-extrabold text-amber-900 hover:bg-amber-100"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-control border border-amber-300 bg-amber-50 px-2.5 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
           >
             <Plus className="h-3.5 w-3.5" /> Kategori Baru
           </button>

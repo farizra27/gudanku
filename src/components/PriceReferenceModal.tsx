@@ -102,12 +102,12 @@ export function PriceReferenceModal({
             setSaving(false);
           }
         }}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
         role="dialog"
         aria-modal="true"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-slate-900">
+          <h2 className="text-base font-bold text-slate-900">
             {source === 'TRANSAKSI_MANUAL' ? 'Tambah Harga' : 'Simpan Harga dari Internet'}
           </h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
@@ -124,8 +124,8 @@ export function PriceReferenceModal({
                 setKind(k);
                 setItemId('');
               }}
-              className={`min-h-[38px] flex-1 rounded-xl border text-xs font-bold ${
-                kind === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+              className={`min-h-[38px] flex-1 rounded-control border text-xs font-bold ${
+                kind === k ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {k === 'ASET' ? 'Aset' : 'Material'}
@@ -138,7 +138,7 @@ export function PriceReferenceModal({
           <select
             value={selected?.id || ''}
             onChange={(e) => setItemId(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm"
           >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
@@ -157,7 +157,7 @@ export function PriceReferenceModal({
               required
               value={price || ''}
               onChange={(e) => setPrice(Number(e.target.value))}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
           </label>
           <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -167,7 +167,7 @@ export function PriceReferenceModal({
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
           </label>
         </div>
@@ -181,7 +181,7 @@ export function PriceReferenceModal({
             value={store}
             onChange={(e) => setStore(e.target.value)}
             placeholder="Misal: TB Sinar Jaya"
-            className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+            className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
           />
           <datalist id="price-store-list">
             {stores.map((s) => (
@@ -190,7 +190,7 @@ export function PriceReferenceModal({
           </datalist>
         </label>
 
-        <fieldset className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <fieldset className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
           <legend className="px-1 font-bold text-slate-700">Diskon Member</legend>
           <label className="flex items-center gap-2 font-semibold">
             <input type="radio" checked={discount === 'MEMBER_DISCOUNT'} onChange={() => setDiscount('MEMBER_DISCOUNT')} />
@@ -230,13 +230,13 @@ export function PriceReferenceModal({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Catatan (opsional)"
-          className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm"
+          className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
         />
 
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-60"
+          className="min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
         >
           Simpan Harga
         </button>

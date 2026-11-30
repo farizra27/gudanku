@@ -118,12 +118,12 @@ export function QrScannerModal({
         role="dialog"
         aria-modal="true"
         aria-label="Pemindai QR Aset dan Material"
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-900">Pemindai QR / Barcode</h2>
+            <h2 className="text-lg font-bold text-slate-900">Pemindai QR / Barcode</h2>
             <p className="text-xs text-slate-500">
               Pindai stiker kode aset (AST-...) atau label rak material (MAT-...)
             </p>
@@ -135,7 +135,7 @@ export function QrScannerModal({
               void stopCamera();
               onClose();
             }}
-            className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+            className="grid h-10 w-10 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -143,7 +143,7 @@ export function QrScannerModal({
 
         <div className="flex flex-col gap-4 overflow-y-auto p-5">
           {/* html5-qrcode container */}
-          <div className="relative overflow-hidden rounded-xl bg-slate-900 text-white">
+          <div className="relative overflow-hidden rounded-control bg-brand text-white">
             <div id="gudanku-html5-qr-reader" className="min-h-[200px] w-full" />
             <div id="gudanku-html5-qr-file-tmp" className="hidden" />
             {!cameraActive && (
@@ -154,7 +154,7 @@ export function QrScannerModal({
                 <button
                   type="button"
                   onClick={() => void handleStartCamera()}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-bold text-primary-fg hover:bg-primary-hover"
                 >
                   <Camera className="h-4 w-4" /> Aktifkan Kamera
                 </button>
@@ -165,7 +165,7 @@ export function QrScannerModal({
 
           {/* Upload QR image fallback */}
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
               <QrCode className="h-4 w-4" />
               Scan dari Foto/Gambar
               <input type="file" accept="image/*" onChange={(e) => void handleFileScan(e)} className="hidden" />
@@ -185,11 +185,11 @@ export function QrScannerModal({
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
                 placeholder="Contoh: AST-CKL-001 atau MAT-CTR-001"
-                className="min-h-[44px] flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[44px] flex-1 rounded-control border border-slate-300 px-3 text-sm"
               />
               <button
                 type="submit"
-                className="min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800"
+                className="min-h-[44px] rounded-control bg-brand px-4 text-sm font-bold text-white hover:bg-slate-800"
               >
                 Gunakan
               </button>
@@ -211,10 +211,10 @@ export function QrScannerModal({
                     onScanned(a.asset_id);
                     onClose();
                   }}
-                  className="flex flex-col items-start rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-left hover:border-amber-400 hover:bg-amber-50"
+                  className="flex flex-col items-start rounded-control border border-slate-200 bg-slate-50 p-2.5 text-left hover:border-primary hover:bg-primary-soft"
                 >
-                  <span className="inline-flex items-center gap-1 font-mono text-xs font-extrabold text-slate-900">
-                    <Wrench className="h-3.5 w-3.5 text-amber-600" /> {a.asset_id}
+                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-slate-900">
+                    <Wrench className="h-3.5 w-3.5 text-primary-ink" /> {a.asset_id}
                   </span>
                   <span className="truncate text-xs text-slate-600">{a.asset_name}</span>
                 </button>
@@ -228,9 +228,9 @@ export function QrScannerModal({
                     onScanned(m.material_id);
                     onClose();
                   }}
-                  className="flex flex-col items-start rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-left hover:border-blue-400 hover:bg-blue-50"
+                  className="flex flex-col items-start rounded-control border border-slate-200 bg-slate-50 p-2.5 text-left hover:border-blue-400 hover:bg-blue-50"
                 >
-                  <span className="inline-flex items-center gap-1 font-mono text-xs font-extrabold text-slate-900">
+                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-slate-900">
                     <Package className="h-3.5 w-3.5 text-blue-600" /> {m.material_id}
                   </span>
                   <span className="truncate text-xs text-slate-600">{m.material_name}</span>

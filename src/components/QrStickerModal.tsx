@@ -42,16 +42,16 @@ export function QrStickerModal({
         role="dialog"
         aria-modal="true"
         aria-label={`Stiker QR ${code}`}
-        className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="w-full max-w-sm overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-extrabold text-slate-900">Stiker Kode QR</h2>
+          <h2 className="text-base font-bold text-slate-900">Stiker Kode QR</h2>
           <button
             type="button"
             aria-label="Tutup stiker QR"
             onClick={onClose}
-            className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600"
+            className="grid h-10 w-10 place-items-center rounded-control border border-slate-200 text-slate-600"
           >
             <X className="h-5 w-5" />
           </button>
@@ -60,15 +60,15 @@ export function QrStickerModal({
         <div className="p-5">
           <div
             id="printable-qr-sticker"
-            className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-800 bg-white p-5 text-center"
+            className="flex flex-col items-center gap-1.5 rounded-card border-2 border-dashed border-slate-800 bg-white p-5 text-center"
           >
-            <div className="text-[0.6875rem] font-extrabold tracking-widest text-amber-700">
+            <div className="text-[0.6875rem] font-bold tracking-widest text-brand">
               GUDANKU KONSTRUKSI
             </div>
             {qrUrl && (
               <img src={qrUrl} alt={`QR Code ${code}`} className="h-44 w-44 object-contain" />
             )}
-            <div className="font-mono text-lg font-black text-slate-950">{code}</div>
+            <div className="font-mono text-lg font-bold text-slate-950">{code}</div>
             <div className="text-sm font-bold text-slate-900">{title}</div>
             {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
             {location && (
@@ -86,14 +86,14 @@ export function QrStickerModal({
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1800);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700"
             >
               <Copy className="h-4 w-4" /> {copied ? 'Tersalin!' : 'Salin Kode'}
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
             >
               <Printer className="h-4 w-4" /> Cetak Stiker
             </button>

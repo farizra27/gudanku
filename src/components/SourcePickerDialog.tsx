@@ -36,11 +36,11 @@ export function SourcePickerDialog({
         aria-modal="true"
         aria-label="Pilih asal barang"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-hidden rounded-2xl bg-white p-5 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-hidden rounded-card bg-white p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">Kirim Barang ke {project.project_name}</h2>
+            <h2 className="text-base font-bold text-slate-900">Kirim Barang ke {project.project_name}</h2>
             <p className="text-xs text-slate-500">
               Barang akan diambil dari Gudang atau Proyek mana? {items.length} barang Urgent · {formatRupiah(total)}
             </p>
@@ -50,7 +50,7 @@ export function SourcePickerDialog({
           </button>
         </div>
         {items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
+          <div className="rounded-control border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
             Tidak ada kebutuhan Urgent untuk proyek ini. Keranjang akan dibuka kosong.
           </div>
         ) : (
@@ -62,8 +62,8 @@ export function SourcePickerDialog({
                   key={o.location}
                   type="button"
                   onClick={() => setPicked(o.location)}
-                  className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
-                    active ? 'border-amber-500 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                  className={`flex items-start gap-3 rounded-control border p-3 text-left transition ${
+                    active ? 'border-primary bg-primary-soft' : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
                   <div
@@ -75,7 +75,7 @@ export function SourcePickerDialog({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-extrabold text-slate-900">{o.location}</span>
+                      <span className="text-sm font-bold text-slate-900">{o.location}</span>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                         {o.kind === 'GUDANG' ? 'Gudang' : 'Proyek'}
                       </span>
@@ -95,7 +95,7 @@ export function SourcePickerDialog({
           </div>
         )}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="min-h-[42px] rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700">
+          <button type="button" onClick={onClose} className="min-h-[42px] rounded-control border border-slate-300 px-4 text-xs font-bold text-slate-700">
             Batal
           </button>
           <button
@@ -113,7 +113,7 @@ export function SourcePickerDialog({
                 }
               )
             }
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             <Truck className="h-4 w-4" /> Isi Keranjang dari {chosen?.location || '...'}
           </button>

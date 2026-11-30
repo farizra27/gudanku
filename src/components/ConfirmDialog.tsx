@@ -26,18 +26,18 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
         aria-modal="true"
         aria-label={request.title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-white p-5 text-sm shadow-2xl"
+        className="flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
       >
         <div className="flex items-start gap-2.5">
           <div
-            className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+            className={`grid h-9 w-9 shrink-0 place-items-center rounded-control ${
               danger ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
             }`}
           >
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">{request.title}</h2>
+            <h2 className="text-base font-bold text-slate-900">{request.title}</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">{request.message}</p>
           </div>
         </div>
@@ -46,7 +46,7 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="min-h-[40px] rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700"
+            className="min-h-[40px] rounded-control border border-slate-300 px-4 text-xs font-bold text-slate-700"
           >
             Batal
           </button>
@@ -62,8 +62,8 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
                 onClose();
               }
             }}
-            className={`min-h-[40px] rounded-xl px-4 text-xs font-extrabold text-white disabled:opacity-60 ${
-              danger ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-600 hover:bg-amber-700'
+            className={`min-h-[40px] rounded-control px-4 text-xs font-bold disabled:opacity-60 ${
+              danger ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-primary text-primary-fg hover:bg-primary-hover'
             }`}
           >
             {request.confirmLabel || 'Ya, Lanjutkan'}

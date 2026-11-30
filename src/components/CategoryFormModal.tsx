@@ -103,10 +103,10 @@ export function CategoryFormModal({
             setSaving(false);
           }
         }}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-slate-900">
+          <h2 className="text-base font-bold text-slate-900">
             {isEdit ? `Edit Kategori: ${initial?.category_name}` : 'Kategori Baru'}
           </h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
@@ -127,7 +127,7 @@ export function CategoryFormModal({
               if (!isEdit && !prefixTouched) setPrefix(suggestUniquePrefix(v, takenPrefixes));
             }}
             placeholder="Misal: Alat Las & Potong"
-            className={`min-h-[42px] rounded-xl border px-3 text-sm ${nameClash ? 'border-red-400' : 'border-slate-300'}`}
+            className={`min-h-[42px] rounded-control border px-3 text-sm ${nameClash ? 'border-red-400' : 'border-slate-300'}`}
           />
           {nameClash && <span className="text-[0.6875rem] font-bold text-red-600">Nama kategori sudah ada.</span>}
         </label>
@@ -139,7 +139,7 @@ export function CategoryFormModal({
               value={type}
               disabled={isEdit || lockType}
               onChange={(e) => setType(e.target.value as CategoryType)}
-              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100"
+              className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100"
             >
               <option value="ASET">Aset</option>
               <option value="MATERIAL">Material</option>
@@ -159,7 +159,7 @@ export function CategoryFormModal({
                 setPrefixTouched(true);
                 setPrefix(sanitizePrefix(e.target.value));
               }}
-              className={`min-h-[42px] rounded-xl border px-3 font-mono text-sm font-bold uppercase ${
+              className={`min-h-[42px] rounded-control border px-3 font-mono text-sm font-bold uppercase ${
                 isEdit ? 'bg-slate-100 text-slate-600' : prefixClash ? 'border-red-400' : 'border-slate-300'
               }`}
             />
@@ -182,7 +182,7 @@ export function CategoryFormModal({
         )}
 
         {type === 'ASET' && (
-          <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
+          <label className="flex items-start gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
             <input type="checkbox" checked={standby} onChange={(e) => setStandby(e.target.checked)} className="mt-0.5" />
             <span>
               Default <strong>Alat Stand-by Proyek</strong>
@@ -200,7 +200,7 @@ export function CategoryFormModal({
             value={keywords}
             onChange={(e) => setKeywords(e.target.value)}
             placeholder="mata bor, gerinda, ..."
-            className="rounded-xl border border-slate-300 p-2.5 text-sm font-normal"
+            className="rounded-control border border-slate-300 p-2.5 text-sm font-normal"
           />
         </label>
         <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -210,14 +210,14 @@ export function CategoryFormModal({
             value={rackNote}
             onChange={(e) => setRackNote(e.target.value)}
             placeholder="Misal: Rak C lantai 2"
-            className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-sm font-normal"
+            className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm font-normal"
           />
         </label>
 
         <button
           type="submit"
           disabled={saving || nameClash || prefixClash || prefix.length !== 3}
-          className="min-h-[44px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+          className="min-h-[44px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
         >
           {isEdit ? 'Simpan Perubahan' : 'Simpan Kategori'}
         </button>

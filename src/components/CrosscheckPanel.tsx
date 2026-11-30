@@ -55,12 +55,12 @@ export function CrosscheckPanel({
   if (compact && pending.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm">
+    <section className="rounded-card border border-sky-200 bg-white p-4 shadow-sm">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
+        <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
           <Truck className="h-5 w-5 text-sky-600" /> {title}
           <span
-            className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
+            className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${
               pending.length > 0 ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
@@ -72,7 +72,7 @@ export function CrosscheckPanel({
         )}
       </div>
       {pending.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
+        <div className="rounded-control border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
           Tidak ada barang dalam perjalanan{destination ? ` menuju ${destination}` : ''}.
         </div>
       ) : (
@@ -82,7 +82,7 @@ export function CrosscheckPanel({
             const lines = getCrosscheckLines(snapshot, b);
             const itemCount = lines.assets.length + lines.materials.length;
             return (
-              <div key={b.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3">
+              <div key={b.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-sky-100 bg-sky-50/60 p-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
@@ -91,7 +91,7 @@ export function CrosscheckPanel({
                     <span className="text-[0.6875rem] font-bold text-slate-500">{BATCH_TYPE_LABEL[b.batch_type]}</span>
                     <span className="font-mono text-[0.6875rem] text-slate-400">{b.batch_id}</span>
                   </div>
-                  <div className="mt-0.5 text-sm font-extrabold text-slate-900">
+                  <div className="mt-0.5 text-sm font-bold text-slate-900">
                     {route.from} → {getBatchDestination(snapshot, b)}
                   </div>
                   <div className="text-xs text-slate-600">
@@ -103,14 +103,14 @@ export function CrosscheckPanel({
                     <button
                       type="button"
                       onClick={() => setOpen({ batch: b, mode: 'quick' })}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white hover:bg-emerald-700"
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-control bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
                     >
                       <CheckCircle2 className="h-4 w-4" /> Semua Sesuai
                     </button>
                     <button
                       type="button"
                       onClick={() => setOpen({ batch: b, mode: 'detail' })}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
                     >
                       <ListChecks className="h-4 w-4" /> Verifikasi Rincian
                     </button>
@@ -209,7 +209,7 @@ function CrosscheckModal({
     }
   };
 
-  const inputCls = 'min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm';
+  const inputCls = 'min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm';
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-3" onClick={() => !busy && onClose()}>
@@ -218,11 +218,11 @@ function CrosscheckModal({
         aria-modal="true"
         aria-label="Cross-Check Bongkar Muat"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-card"
       >
         <div className="flex items-start justify-between gap-2 border-b border-slate-200 p-4">
           <div>
-            <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
               <ClipboardCheck className="h-5 w-5 text-sky-600" /> Cross-Check Bongkar Muat
             </h2>
             <p className="text-xs text-slate-500">
@@ -243,8 +243,8 @@ function CrosscheckModal({
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className={`min-h-[38px] flex-1 rounded-xl border px-3 text-xs font-bold ${
-                  mode === m ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+                className={`min-h-[38px] flex-1 rounded-control border px-3 text-xs font-bold ${
+                  mode === m ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
                 }`}
               >
                 {m === 'quick' ? 'Semua Sesuai (1 klik)' : 'Verifikasi Rincian Per Item'}
@@ -252,8 +252,8 @@ function CrosscheckModal({
             ))}
           </div>
 
-          <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 p-3">
-            <div className="text-xs font-extrabold text-slate-700">
+          <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 p-3">
+            <div className="text-xs font-bold text-slate-700">
               Isi surat jalan ({lines.assets.length + lines.materials.length} baris)
             </div>
             {lines.assets.length === 0 && lines.materials.length === 0 && (
@@ -345,7 +345,7 @@ function CrosscheckModal({
                       </label>
                       <div className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Kurang (otomatis)
-                        <div className={`grid min-h-[40px] place-items-center rounded-xl ${missing > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`grid min-h-[40px] place-items-center rounded-control ${missing > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-500'}`}>
                           {missing}
                         </div>
                       </div>
@@ -370,7 +370,7 @@ function CrosscheckModal({
                 type="button"
                 onClick={() => setPic(activeUser.full_name)}
                 title="Isi dengan nama saya"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-2.5 text-[0.6875rem] font-bold text-slate-700"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 px-2.5 text-[0.6875rem] font-bold text-slate-700"
               >
                 <UserCheck className="h-4 w-4" /> Saya
               </button>
@@ -383,20 +383,20 @@ function CrosscheckModal({
           <div className="flex flex-col gap-1.5">
             <div className="text-xs font-bold text-slate-700">Foto Tumpukan Barang Setelah Diturunkan *</div>
             <div className="flex flex-wrap gap-2">
-              <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-bold">
+              <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 px-3 text-xs font-bold">
                 <Camera className="h-4 w-4" /> Ambil / Unggah Foto
                 <input type="file" accept="image/*" capture="environment" onChange={(e) => void handlePhoto(e.target.files?.[0])} className="hidden" />
               </label>
               <button
                 type="button"
                 onClick={() => void generateSamplePhoto('Tumpukan Bongkar Muat').then(setPhoto)}
-                className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3 text-xs font-bold"
+                className="inline-flex min-h-[42px] items-center rounded-control border border-slate-300 px-3 text-xs font-bold"
               >
                 Foto Sampel Cepat
               </button>
             </div>
             {photo && (
-              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-xs">
+              <div className="flex items-center gap-3 rounded-control border border-emerald-200 bg-emerald-50 p-2 text-xs">
                 <img src={photo.dataUrl} alt="Tumpukan barang" className="h-10 w-14 rounded object-cover" />
                 <span className="font-bold text-emerald-800">Siap ({formatBytes(photo.compressedBytes)})</span>
               </div>
@@ -405,19 +405,19 @@ function CrosscheckModal({
 
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Catatan (opsional)
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-xl border border-slate-300 p-2.5 text-sm" />
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded-control border border-slate-300 p-2.5 text-sm" />
           </label>
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-200 p-3">
-          <button type="button" disabled={busy} onClick={onClose} className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700">
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-[44px] rounded-control border border-slate-300 px-4 text-xs font-bold text-slate-700">
             Batal
           </button>
           <button
             type="button"
             disabled={busy || !photo || !pic.trim()}
             onClick={() => void submit()}
-            className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="min-h-[44px] rounded-control bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             {mode === 'quick' ? 'Konfirmasi Semua Sesuai' : 'Simpan Hasil Cross-Check'}
           </button>

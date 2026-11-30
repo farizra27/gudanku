@@ -9,16 +9,16 @@ import { deleteUserByOwner, resetUserSecurityQuestions, saveUserByOwner } from '
 import type { UserRecord, UserRole } from '@/types/database';
 
 const ROLES: UserRole[] = ['OWNER', 'ADMIN_GUDANG', 'MANDOR'];
-const inputCls = 'min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm';
+const inputCls = 'min-h-[42px] rounded-control border border-slate-300 px-3 text-sm';
 
 /** Status sinkronisasi Mode Online (pengganti form kredensial Supabase manual). */
 export function OnlineSyncPanel() {
   const { snapshot, outboxCount, lastSyncError, triggerSyncNow, online, account } = useAppData();
   const lastAt = typeof snapshot?.meta?.sync_last_at === 'string' ? snapshot.meta.sync_last_at : null;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-        <Cloud className="h-4 w-4 text-amber-600" /> Sinkronisasi Cloud
+    <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+        <Cloud className="h-4 w-4 text-primary-ink" /> Sinkronisasi Cloud
       </h2>
       <div className="grid gap-1 text-xs text-slate-600">
         <div>
@@ -38,7 +38,7 @@ export function OnlineSyncPanel() {
       <button
         type="button"
         onClick={() => void triggerSyncNow()}
-        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-bold text-white"
+        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-control bg-brand px-3.5 text-xs font-bold text-white"
       >
         <RefreshCw className="h-3.5 w-3.5" /> Sinkronkan Sekarang
       </button>
@@ -109,14 +109,14 @@ export function OnlineUserManagement() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-extrabold text-slate-900">Daftar Pengguna & Akun Login</h2>
-        {loadError && <div className="rounded-xl bg-red-50 p-2 text-xs font-semibold text-red-800">{loadError}</div>}
+      <div className="flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">Daftar Pengguna & Akun Login</h2>
+        {loadError && <div className="rounded-control bg-red-50 p-2 text-xs font-semibold text-red-800">{loadError}</div>}
         {snapshot.users.map((u) => {
           const acc = accByUser.get(u.user_id);
           const self = u.user_id === activeUser.user_id;
           return (
-            <div key={u.user_id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <div key={u.user_id} className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <strong className="text-sm text-slate-900">{u.full_name}</strong>
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{u.role}</span>
@@ -134,7 +134,7 @@ export function OnlineUserManagement() {
                   <button
                     type="button"
                     onClick={() => act(() => resetUserSecurityQuestions(snapshot, u.user_id), `Pertanyaan keamanan ${u.full_name} di-reset.`)}
-                    className="ml-2 font-bold text-amber-700 underline"
+                    className="ml-2 font-bold text-brand underline"
                   >
                     Reset
                   </button>
@@ -226,10 +226,10 @@ export function OnlineUserManagement() {
                     onChange={(e) => setPwValue(e.target.value)}
                     className={`${inputCls} flex-1`}
                   />
-                  <button type="submit" disabled={busy} className="rounded-xl bg-amber-600 px-3 text-xs font-extrabold text-white">
+                  <button type="submit" disabled={busy} className="rounded-control bg-primary px-3 text-xs font-bold text-primary-fg">
                     Simpan
                   </button>
-                  <button type="button" onClick={() => setPwFor(null)} className="rounded-xl border border-slate-300 px-3 text-xs font-bold">
+                  <button type="button" onClick={() => setPwFor(null)} className="rounded-control border border-slate-300 px-3 text-xs font-bold">
                     Batal
                   </button>
                 </form>
@@ -266,10 +266,10 @@ export function OnlineUserManagement() {
                     className={inputCls}
                   />
                   <div className="flex gap-2">
-                    <button type="submit" disabled={busy} className="min-h-[38px] flex-1 rounded-xl bg-amber-600 text-xs font-extrabold text-white">
+                    <button type="submit" disabled={busy} className="min-h-[38px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
                       Buat Login
                     </button>
-                    <button type="button" onClick={() => setLoginFor(null)} className="rounded-xl border border-slate-300 px-3 text-xs font-bold">
+                    <button type="button" onClick={() => setLoginFor(null)} className="rounded-control border border-slate-300 px-3 text-xs font-bold">
                       Batal
                     </button>
                   </div>
@@ -304,9 +304,9 @@ export function OnlineUserManagement() {
             setForm({ full_name: '', email: '', phone: '', role: 'ADMIN_GUDANG', password: '' });
           }, 'Pengguna baru & akun loginnya dibuat.');
         }}
-        className="flex h-fit flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="flex h-fit flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
       >
-        <h2 className="text-base font-extrabold text-slate-900">Tambah Pengguna Baru</h2>
+        <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru</h2>
         <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Nama Lengkap" className={inputCls} />
         <input
           type="email"
@@ -339,7 +339,7 @@ export function OnlineUserManagement() {
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-60"
+          className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
         >
           <Plus className="h-4 w-4" /> Tambah Pengguna
         </button>

@@ -203,8 +203,8 @@ export function ExternalPriceImport({
     <button
       type="button"
       onClick={() => setSource(s)}
-      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-        source === s ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-control border px-3 text-xs font-bold ${
+        source === s ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
       }`}
     >
       <Icon className="h-3.5 w-3.5" /> {label}
@@ -212,9 +212,9 @@ export function ExternalPriceImport({
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div>
-        <h2 className="text-sm font-extrabold text-slate-900">Ambil Data Harga Eksternal</h2>
+        <h2 className="text-sm font-bold text-slate-900">Ambil Data Harga Eksternal</h2>
         <p className="text-[0.6875rem] text-slate-500">
           Kolom yang dikenali: Nama/Kode Barang, Harga, Toko, Tanggal, Diskon, URL. Baris dicocokkan otomatis ke aset/material.
         </p>
@@ -225,7 +225,7 @@ export function ExternalPriceImport({
         {tabBtn('INTERNET', 'Internet', Globe)}
       </div>
 
-      {!canEdit && <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Hanya OWNER / ADMIN_GUDANG yang bisa menambah data harga.</div>}
+      {!canEdit && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Hanya OWNER / ADMIN_GUDANG yang bisa menambah data harga.</div>}
 
       {canEdit && source === 'SHEET' && (
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -234,13 +234,13 @@ export function ExternalPriceImport({
             value={sheetUrl}
             onChange={(e) => setSheetUrl(e.target.value)}
             placeholder="https://docs.google.com/spreadsheets/d/... (akses: siapa saja yang punya link)"
-            className="min-h-[42px] flex-1 rounded-xl border border-slate-300 px-3 text-xs"
+            className="min-h-[42px] flex-1 rounded-control border border-slate-300 px-3 text-xs"
           />
           <button
             type="button"
             disabled={loading || !sheetUrl.trim()}
             onClick={loadSheet}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-control bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />} Baca Sheet
           </button>
@@ -248,7 +248,7 @@ export function ExternalPriceImport({
       )}
 
       {canEdit && source === 'EXCEL' && (
-        <label className="flex min-h-[64px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:border-amber-400">
+        <label className="flex min-h-[64px] cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-dashed border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:border-primary">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Pilih file .xlsx / .csv
           <input
             type="file"
@@ -273,13 +273,13 @@ export function ExternalPriceImport({
                 value={productUrl}
                 onChange={(e) => setProductUrl(e.target.value)}
                 placeholder="https://www.tokopedia.com/... atau link toko online lain"
-                className="min-h-[42px] flex-1 rounded-xl border border-slate-300 px-3 text-xs"
+                className="min-h-[42px] flex-1 rounded-control border border-slate-300 px-3 text-xs"
               />
               <button
                 type="button"
                 disabled={loading || !productUrl.trim()}
                 onClick={fetchProductUrl}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-control bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />} Ambil Harga
               </button>
@@ -293,13 +293,13 @@ export function ExternalPriceImport({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={itemName || 'Nama barang'}
-                className="min-h-[42px] flex-1 rounded-xl border border-slate-300 px-3 text-xs"
+                className="min-h-[42px] flex-1 rounded-control border border-slate-300 px-3 text-xs"
               />
               <button
                 type="button"
                 disabled={loading}
                 onClick={runSearch}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-control bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Cari Harga
               </button>
@@ -312,7 +312,7 @@ export function ExternalPriceImport({
                 <div className="text-[0.6875rem] text-slate-500">Tidak ada hasil otomatis. Coba buka marketplace di bawah.</div>
               )}
               {searchRes.results.map((r) => (
-                <div key={r.url} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                <div key={r.url} className="rounded-control border border-slate-200 bg-slate-50 p-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <a href={r.url} target="_blank" rel="noreferrer" className="font-bold text-slate-900 hover:underline">
                       {r.title}
@@ -326,7 +326,7 @@ export function ExternalPriceImport({
                         key={p}
                         type="button"
                         onClick={() => onSaveDraft({ kind, itemId, price: p, store: r.store, url: r.url, source: 'INTERNET', notes: r.title })}
-                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-amber-50"
+                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-primary-soft"
                         title="Simpan harga ini"
                       >
                         {formatRupiah(p)} · Simpan
@@ -368,7 +368,7 @@ export function ExternalPriceImport({
       {rows.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-900">
+            <span className="text-xs font-bold text-slate-900">
               Pratinjau: {rows.filter((r) => r.include).length} dari {rows.length} baris dipilih
             </span>
             <div className="flex gap-1.5">
@@ -379,13 +379,13 @@ export function ExternalPriceImport({
                 type="button"
                 disabled={loading}
                 onClick={saveRows}
-                className="min-h-[34px] rounded-lg bg-amber-600 px-3 text-[0.6875rem] font-extrabold text-white disabled:opacity-50"
+                className="min-h-[34px] rounded-lg bg-primary px-3 text-[0.6875rem] font-bold text-primary-fg disabled:opacity-50"
               >
                 Simpan {rows.filter((r) => r.include && r.itemKey).length} Harga
               </button>
             </div>
           </div>
-          <div className="max-h-80 overflow-auto rounded-xl border">
+          <div className="max-h-80 overflow-auto rounded-control border">
             <table className="w-full min-w-[640px] text-left text-[0.6875rem]">
               <thead className="sticky top-0 bg-slate-50 text-[0.625rem] uppercase text-slate-500">
                 <tr>

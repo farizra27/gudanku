@@ -21,10 +21,10 @@ export function AppSettingsPanel() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Type className="h-4 w-4 text-amber-600" /> Ukuran Font Aplikasi
+          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Type className="h-4 w-4 text-primary-ink" /> Ukuran Font Aplikasi
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             Berlaku untuk seluruh halaman dan hanya untuk akun <strong>{activeUser?.full_name || '-'}</strong>. Akun lain tetap
@@ -42,15 +42,15 @@ export function AppSettingsPanel() {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setChoice(o.value)}
-                className={`flex min-h-[44px] flex-col items-start gap-1 rounded-xl border-2 p-3 text-left transition ${
-                  active ? 'border-amber-500 bg-amber-50' : 'border-slate-200 bg-white hover:border-amber-300'
+                className={`flex min-h-[44px] flex-col items-start gap-1 rounded-control border-2 p-3 text-left transition ${
+                  active ? 'border-primary bg-primary-soft' : 'border-slate-200 bg-white hover:border-primary'
                 }`}
               >
                 <span className="flex w-full items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-900" style={{ fontSize: `${(o.px * 0.875).toFixed(1)}px` }}>
+                  <span className="font-bold text-slate-900" style={{ fontSize: `${(o.px * 0.875).toFixed(1)}px` }}>
                     {o.label}{o.value === 'NORMAL' ? ' (bawaan)' : ''}
                   </span>
-                  {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-600" />}
+                  {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-ink" />}
                 </span>
                 <span className="text-xs text-slate-500">{o.hint}</span>
                 <span className="text-[0.6875rem] font-semibold text-slate-400">Teks isi ±{o.bodyPx}px · judul ±{(o.px * 1.25).toFixed(0)}px</span>
@@ -67,7 +67,7 @@ export function AppSettingsPanel() {
             type="button"
             disabled={!dirty || busy}
             onClick={() => setChoice(fontScale)}
-            className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-50"
+            className="min-h-[44px] rounded-control border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-50"
           >
             Batal
           </button>
@@ -85,33 +85,33 @@ export function AppSettingsPanel() {
                 setBusy(false);
               }
             }}
-            className="min-h-[44px] rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="min-h-[44px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             {busy ? 'Menyimpan...' : 'Simpan Ukuran Font'}
           </button>
         </div>
       </section>
 
-      <section aria-label="Pratinjau teks" className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section aria-label="Pratinjau teks" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-slate-900">Pratinjau Teks</h2>
+          <h2 className="text-base font-bold text-slate-900">Pratinjau Teks</h2>
           <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
             {chosen.label} · teks isi {chosen.bodyPx}px
           </span>
         </div>
         {/* Ukuran px eksplisit agar pratinjau menunjukkan hasil pilihan, bukan ukuran yang aktif sekarang */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="rounded-control border border-slate-200 bg-slate-50 p-4">
           <div className="font-bold uppercase tracking-wide text-slate-400" style={{ fontSize: `${base * 0.6875}px` }}>
             Fase 2: Struktur Bawah
           </div>
-          <div className="font-extrabold text-slate-900" style={{ fontSize: `${base * 1.25}px`, lineHeight: 1.3 }}>
+          <div className="font-bold text-slate-900" style={{ fontSize: `${base * 1.25}px`, lineHeight: 1.3 }}>
             Barang yang dibutuhkan
           </div>
           <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
             <span className="font-bold text-slate-700" style={{ fontSize: `${base * 0.75}px` }}>
               Total dibutuhkan
             </span>
-            <span className="font-black text-slate-900" style={{ fontSize: `${base * 1.5}px` }}>
+            <span className="font-bold text-slate-900" style={{ fontSize: `${base * 1.5}px` }}>
               128 item
             </span>
           </div>
@@ -119,7 +119,7 @@ export function AppSettingsPanel() {
             <span className="text-slate-600" style={{ fontSize: `${base * 0.875}px` }}>
               Scaffolding Frame 1,7 m
             </span>
-            <span className="font-extrabold text-emerald-700" style={{ fontSize: `${base}px` }}>
+            <span className="font-bold text-emerald-700" style={{ fontSize: `${base}px` }}>
               Rp 1.250.000
             </span>
           </div>

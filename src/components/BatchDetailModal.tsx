@@ -42,7 +42,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
         role="dialog"
         aria-modal="true"
         aria-label={`Detail ${batch.batch_id}`}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -77,15 +77,15 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
 
         <div className="flex flex-col gap-3 overflow-y-auto p-5 text-xs">
           {/* Header nominal besar sejajar highlight Tujuan Proyek */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
-            <span className="text-2xl font-black tracking-tight text-slate-900">{nominal}</span>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-slate-50 p-3">
+            <span className="text-2xl font-bold tracking-tight text-slate-900">{nominal}</span>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-fg">
               <MapPin className="h-3.5 w-3.5" /> {destLabel} → {destination}
             </span>
           </div>
 
           {/* Rincian barang (list terstruktur) */}
-          <ul className="flex flex-col divide-y divide-slate-100 rounded-xl border border-slate-200">
+          <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200">
             {lines.length === 0 ? (
               <li className="p-3 font-semibold text-slate-700">{batch.items_summary || '-'}</li>
             ) : (
@@ -97,10 +97,10 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
                         {l.kind === 'Aset' ? <Wrench className="h-3 w-3" /> : <Package className="h-3 w-3" />}
                         {l.code}
                       </div>
-                      <div className="text-sm font-extrabold text-slate-900">{l.name}</div>
+                      <div className="text-sm font-bold text-slate-900">{l.name}</div>
                       <div className="text-slate-500">{l.spec}</div>
                     </div>
-                    <span className="shrink-0 text-right text-sm font-black text-slate-900">{l.qtyLabel}</span>
+                    <span className="shrink-0 text-right text-sm font-bold text-slate-900">{l.qtyLabel}</span>
                   </div>
                   {l.unitIds.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -117,7 +117,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
             )}
           </ul>
 
-          <div className="grid grid-cols-2 gap-2 rounded-xl border p-3">
+          <div className="grid grid-cols-2 gap-2 rounded-control border p-3">
             <div>
               <span className="block text-[0.625rem] font-bold uppercase text-slate-400">
                 {dir === 'MASUK' ? 'Toko / Supplier' : 'Dihitung Oleh'}
@@ -135,13 +135,13 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
           {(batch.evidence_photo_url || batch.signature_url) && (
             <div className="flex flex-wrap gap-3">
               {batch.evidence_photo_url && (
-                <img src={batch.evidence_photo_url} alt="Bukti foto" className="h-28 rounded-xl border object-cover" />
+                <img src={batch.evidence_photo_url} alt="Bukti foto" className="h-28 rounded-control border object-cover" />
               )}
               {batch.signature_url && (
                 <img
                   src={batch.signature_url}
                   alt="Tanda tangan digital"
-                  className="h-28 rounded-xl border bg-white object-contain"
+                  className="h-28 rounded-control border bg-white object-contain"
                 />
               )}
             </div>

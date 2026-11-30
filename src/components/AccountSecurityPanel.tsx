@@ -72,9 +72,9 @@ export function AccountSecurityPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-        <KeyRound className="h-4 w-4 text-amber-600" /> Kata Sandi & Keamanan
+    <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+        <KeyRound className="h-4 w-4 text-primary-ink" /> Kata Sandi & Keamanan
       </h2>
 
       {onlineMode && (
@@ -88,7 +88,7 @@ export function AccountSecurityPanel() {
       <div className="flex flex-col gap-1 text-xs font-bold text-slate-700">
         Kata Sandi
         <div className="flex items-center gap-2">
-          <div className="flex min-h-[42px] flex-1 items-center rounded-xl border border-slate-300 bg-slate-50 px-3 font-mono text-sm font-medium text-slate-900">
+          <div className="flex min-h-[42px] flex-1 items-center rounded-control border border-slate-300 bg-slate-50 px-3 font-mono text-sm font-medium text-slate-900">
             {password ? (revealed ? password : '•'.repeat(Math.max(6, password.length))) : (
               <span className="font-sans text-slate-400">Belum diatur</span>
             )}
@@ -98,7 +98,7 @@ export function AccountSecurityPanel() {
               type="button"
               aria-label={revealed ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
               onClick={() => (revealed ? setRevealed(false) : startVerify('reveal'))}
-              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700"
+              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-control border border-slate-300 bg-white text-slate-700"
             >
               {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -111,7 +111,7 @@ export function AccountSecurityPanel() {
         <button
           type="button"
           onClick={() => startVerify('change')}
-          className="min-h-[42px] rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+          className="min-h-[42px] rounded-control border border-slate-300 bg-white text-xs font-bold text-slate-800"
         >
           {password || onlineMode ? 'Ubah Kata Sandi' : 'Buat Kata Sandi'}
         </button>
@@ -133,7 +133,7 @@ export function AccountSecurityPanel() {
               notify((err as Error).message, 'error');
             }
           }}
-          className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3"
+          className="flex flex-col gap-2 rounded-control border border-amber-200 bg-amber-50 p-3"
         >
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Kata Sandi Baru *
@@ -144,17 +144,17 @@ export function AccountSecurityPanel() {
               minLength={onlineMode ? 6 : 4}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
+              className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
             />
           </label>
           <div className="flex gap-2">
-            <button type="submit" className="min-h-[40px] flex-1 rounded-xl bg-amber-600 text-xs font-extrabold text-white">
+            <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
               Simpan Kata Sandi
             </button>
             <button
               type="button"
               onClick={() => setChanging(false)}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+              className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
             >
               Batal
             </button>
@@ -166,7 +166,7 @@ export function AccountSecurityPanel() {
       <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-            <ShieldQuestion className="h-4 w-4 text-amber-600" /> Pertanyaan Keamanan
+            <ShieldQuestion className="h-4 w-4 text-primary-ink" /> Pertanyaan Keamanan
           </div>
           {activeUser.has_set_security_questions ? (
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Sudah diatur</span>
@@ -192,7 +192,7 @@ export function AccountSecurityPanel() {
               });
               setEditQuestions(true);
             }}
-            className="min-h-[40px] rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+            className="min-h-[40px] rounded-control border border-slate-300 bg-white text-xs font-bold text-slate-800"
           >
             {activeUser.has_set_security_questions ? 'Ubah Pertanyaan Keamanan' : 'Atur Pertanyaan Keamanan'}
           </button>
@@ -214,13 +214,13 @@ export function AccountSecurityPanel() {
           >
             <SecurityQuestionFields value={sq} onChange={setSq} />
             <div className="flex gap-2">
-              <button type="submit" className="min-h-[40px] flex-1 rounded-xl bg-amber-600 text-xs font-extrabold text-white">
+              <button type="submit" className="min-h-[40px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
                 Simpan Pertanyaan
               </button>
               <button
                 type="button"
                 onClick={() => setEditQuestions(false)}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
               >
                 Batal
               </button>
@@ -231,10 +231,10 @@ export function AccountSecurityPanel() {
 
       {/* Toggle global (OWNER) */}
       {isOwner && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="flex items-center justify-between gap-3 rounded-control border border-slate-200 bg-slate-50 p-3">
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-              <ShieldCheck className="h-4 w-4 text-amber-600" /> Security Question (semua pengguna)
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <ShieldCheck className="h-4 w-4 text-primary-ink" /> Security Question (semua pengguna)
             </div>
             <p className="text-[0.6875rem] text-slate-500">
               Bila ON, setiap pengguna wajib mengisi 2 pertanyaan keamanan saat login pertama, dan {onlineMode ? 'mengubah' : 'melihat/mengubah'} kata sandi
@@ -272,9 +272,9 @@ export function AccountSecurityPanel() {
               e.preventDefault();
               submitVerify();
             }}
-            className="flex w-full max-w-sm flex-col gap-3 rounded-2xl bg-white p-5 shadow-xl"
+            className="flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 shadow-xl"
           >
-            <h3 className="text-base font-extrabold text-slate-900">Verifikasi Keamanan</h3>
+            <h3 className="text-base font-bold text-slate-900">Verifikasi Keamanan</h3>
             <p className="text-xs text-slate-500">
               Jawab pertanyaan berikut untuk {verifyFor === 'reveal' ? 'melihat' : 'mengubah'} kata sandi.
             </p>
@@ -286,17 +286,17 @@ export function AccountSecurityPanel() {
                 required
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="min-h-[42px] flex-1 rounded-xl bg-amber-600 text-sm font-extrabold text-white">
+              <button type="submit" className="min-h-[42px] flex-1 rounded-control bg-primary text-sm font-bold text-primary-fg">
                 Verifikasi
               </button>
               <button
                 type="button"
                 onClick={() => setVerifyFor(null)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-bold text-slate-700"
               >
                 Batal
               </button>

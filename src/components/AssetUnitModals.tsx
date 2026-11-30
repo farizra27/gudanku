@@ -23,7 +23,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
     .filter((m) => m.unit_id === unit.unit_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   return (
-    <article className="flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div>
         <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-700">
@@ -44,7 +44,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
             {status}
           </span>
         </div>
-        <h3 className="mt-1.5 text-sm font-extrabold text-slate-900">{sku?.asset_name || unit.asset_id}</h3>
+        <h3 className="mt-1.5 text-sm font-bold text-slate-900">{sku?.asset_name || unit.asset_id}</h3>
         <div className="text-xs text-slate-500">
           {sku?.size || '-'} · Warna {unit.color}
           {unit.serial_number ? ` · S/N ${unit.serial_number}` : ''}
@@ -62,7 +62,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
           <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {unit.damage_detail}</div>
         )}
       </div>
-      <div className="inline-flex w-fit items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-800">
+      <div className="inline-flex w-fit items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800">
         <MapPin className="h-3.5 w-3.5" /> {unit.current_location}
       </div>
     </article>
@@ -91,13 +91,13 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
         role="dialog"
         aria-modal="true"
         aria-label={`Detail unit ${sku.asset_name}`}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-card bg-slate-50 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
           <div>
             <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{sku.asset_id}</span>
-            <h2 className="mt-1 text-base font-extrabold text-slate-900">{sku.asset_name}</h2>
+            <h2 className="mt-1 text-base font-bold text-slate-900">{sku.asset_name}</h2>
             <p className="text-xs text-slate-500">
               {sku.size} · {sku.category}
               {sku.is_project_standby ? ' · Alat Stand-by Proyek' : ''}
@@ -114,7 +114,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
               type="button"
               onClick={() => setFilter(f)}
               className={`min-h-[34px] rounded-full border px-3 text-xs font-bold ${
-                filter === f ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+                filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {f}
@@ -123,7 +123,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
         </div>
         <div className="overflow-y-auto p-4">
           {units.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            <div className="rounded-control border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
               Tidak ada unit untuk filter ini.
             </div>
           ) : (
@@ -135,11 +135,11 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
           )}
           {repairs.length > 0 && (
             <div className="mt-4 flex flex-col gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900">Riwayat Perbaikan</h3>
+              <h3 className="text-sm font-bold text-slate-900">Riwayat Perbaikan</h3>
               {repairs
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
                 .map((r) => (
-                  <div key={r.repair_id} className="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-3 text-xs">
+                  <div key={r.repair_id} className="flex flex-wrap items-center gap-3 rounded-control border bg-white p-3 text-xs">
                     <img src={r.receipt_photo_url} alt="Nota part" className="h-14 w-14 rounded-lg border object-cover" />
                     <div className="min-w-0 flex-1">
                       <div className="font-bold">
@@ -227,10 +227,10 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
             setSaving(false);
           }
         }}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-slate-900">Perbaiki: {sku.asset_name}</h2>
+          <h2 className="text-base font-bold text-slate-900">Perbaiki: {sku.asset_name}</h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
             <X className="h-4 w-4" />
           </button>
@@ -242,7 +242,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
             required
             value={selected}
             onChange={(e) => setUnitId(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm"
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 font-mono text-sm"
           >
             {damaged.map((u) => (
               <option key={u.unit_id} value={u.unit_id}>
@@ -252,14 +252,14 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           </select>
         </label>
         {proofOptional && (
-          <div className="rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-[0.6875rem] font-semibold text-violet-900">
+          <div className="rounded-control border border-violet-200 bg-violet-50 p-2.5 text-[0.6875rem] font-semibold text-violet-900">
             Unit DUMMY QA: bukti nota, video & tempat perbaikan boleh dikosongkan.
           </div>
         )}
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
           <span className="font-bold text-slate-700">2. Foto / Dokumen Nota Pembelian Part *</span>
-          <label className="inline-flex min-h-[40px] w-fit cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 font-bold text-slate-700">
+          <label className="inline-flex min-h-[40px] w-fit cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 bg-white px-3 font-bold text-slate-700">
             <Camera className="h-4 w-4" /> {receipt ? 'Ganti Nota' : 'Unggah Nota'}
             <input
               type="file"
@@ -285,9 +285,9 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           {receipt && <span className="font-semibold text-emerald-700">✓ {receipt.label}</span>}
         </div>
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
           <span className="font-bold text-slate-700">3. Bukti Video Alat Kembali Sehat *</span>
-          <label className="inline-flex min-h-[40px] w-fit cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 font-bold text-slate-700">
+          <label className="inline-flex min-h-[40px] w-fit cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 bg-white px-3 font-bold text-slate-700">
             <Video className="h-4 w-4" /> {video ? 'Ganti Video' : 'Unggah / Rekam Video'}
             <input
               type="file"
@@ -317,7 +317,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
             value={place}
             onChange={(e) => setPlace(e.target.value)}
             placeholder="Misal: Bengkel Dinamo Jaya, Denpasar"
-            className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+            className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
           />
           <datalist id="repair-place-list">
             {placeSuggestions.map((p) => (
@@ -334,7 +334,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
                 min={0}
                 value={cost}
                 onChange={(e) => setCost(Number(e.target.value))}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
           )}
@@ -344,14 +344,14 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
             />
           </label>
         </div>
         <button
           type="submit"
           disabled={saving || !selected || (!proofOptional && (!receipt || !video || !place.trim()))}
-          className="min-h-[46px] rounded-xl bg-emerald-600 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="min-h-[46px] rounded-control bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
         >
           Simpan Perbaikan & Tandai Sehat
         </button>

@@ -145,12 +145,12 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
         role="dialog"
         aria-modal="true"
         aria-label={isEdit ? 'Edit Material' : 'Tambah Material'}
-        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-bold text-slate-900">
               {isEdit ? `Edit Material: ${editMaterial!.material_id}` : 'Tambah Material'}
             </h2>
             <p className="text-xs text-slate-500">
@@ -237,18 +237,18 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 onBlur={() => setTimeout(() => setNameFocus(false), 180)}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Ketik: Semen Tiga Roda, Keramik Roman, Lem Pipa..."
-                className={`min-h-[42px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                className={`min-h-[42px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
               />
             </div>
             {nameFocus && suggestions.length > 0 && (
-              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-control border border-slate-200 bg-white shadow-lg">
+                <div className="px-3 pt-2 text-[0.625rem] font-bold uppercase text-slate-400">Data Master yang sudah ada</div>
                 {suggestions.map(({ mat, stock }) => (
                   <button
                     key={mat.material_id}
                     type="button"
                     onMouseDown={() => pickSuggestion(mat)}
-                    className="block w-full px-3 py-2 text-left hover:bg-amber-50"
+                    className="block w-full px-3 py-2 text-left hover:bg-primary-soft"
                   >
                     <div className="text-xs font-bold text-slate-900">
                       {mat.material_name} <span className="font-medium text-slate-500">· {mat.size}</span>
@@ -264,7 +264,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               </div>
             )}
             {locked && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
                 <span className="inline-flex items-center gap-1 font-bold">
                   <Lock className="h-3.5 w-3.5" /> Dari data Master {baseMat!.material_id}: Kategori, Prefix, Ukuran & Kemasan dikunci.
                 </span>
@@ -308,7 +308,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 value={size}
                 onChange={(e) => setSize(e.target.value)}
                 placeholder="50 kg / 40 x 40 cm"
-                className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                className={`min-h-[42px] rounded-control border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -318,12 +318,12 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 value={factoryCode}
                 onChange={(e) => setFactoryCode(e.target.value.toUpperCase())}
                 placeholder="Misal: KIH097 (opsional)"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 font-mono text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 font-mono text-sm"
               />
             </label>
           </div>
           {differentCode && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
+            <div className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
               Kode Pabrik / Motif berbeda dari {baseMat!.material_id} → akan dibuat ID Material baru.
             </div>
           )}
@@ -336,13 +336,13 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 value={colorMotif}
                 onChange={(e) => setColorMotif(e.target.value)}
                 placeholder="Putih Marmer / Abu Matte"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <div className="flex flex-col gap-1">
               <span className="font-bold text-slate-700">Foto Warna / Motif</span>
               <div className="flex gap-1.5">
-                <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1 rounded-xl border border-slate-300 px-2.5 font-bold text-slate-700">
+                <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1 rounded-control border border-slate-300 px-2.5 font-bold text-slate-700">
                   <Camera className="h-3.5 w-3.5" /> Upload
                   <input
                     type="file"
@@ -360,7 +360,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 <button
                   type="button"
                   onClick={async () => setMotifPhoto((await generateSamplePhoto(colorMotif || 'Motif')).dataUrl)}
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-2.5 font-bold text-slate-700"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-2.5 font-bold text-slate-700"
                 >
                   Sampel
                 </button>
@@ -377,7 +377,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 value={purchaseUnit}
                 disabled={locked}
                 onChange={(e) => setPurchaseUnit(e.target.value as PurchaseUnit)}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
               >
                 <option value="Box">Box</option>
                 <option value="Sak">Sak</option>
@@ -394,7 +394,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     readOnly={locked}
                     value={packsPerBox}
                     onChange={(e) => setPacksPerBox(Math.max(1, Number(e.target.value)))}
-                    className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                    className={`min-h-[42px] rounded-control border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
                   />
                 </label>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -405,14 +405,14 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     readOnly={locked}
                     value={pcsPerPack}
                     onChange={(e) => setPcsPerPack(Math.max(1, Number(e.target.value)))}
-                    className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                    className={`min-h-[42px] rounded-control border border-slate-300 px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
                   />
                 </label>
               </>
             )}
           </div>
 
-          <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
+          <label className="flex items-start gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
             <input type="checkbox" checked={isFifo} onChange={(e) => setIsFifo(e.target.checked)} className="mt-0.5" />
             <span>
               Metode FIFO
@@ -435,7 +435,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     required
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
                 {isPriceVisible() && (
@@ -447,7 +447,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                       required
                       value={price}
                       onChange={(e) => setPrice(Number(e.target.value))}
-                      className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                      className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                     />
                   </label>
                 )}
@@ -460,7 +460,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     required
                     value={entryDate}
                     onChange={(e) => setEntryDate(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -471,7 +471,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     value={supplier}
                     onChange={(e) => setSupplier(e.target.value)}
                     placeholder="Opsional"
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                   <datalist id="mat-supplier-list">
                     {Array.from(new Set(snapshot.material_stocks.map((s) => s.supplier_name || '').filter(Boolean))).map(
@@ -493,7 +493,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                       if (next !== placement) setPosition('');
                       setPlacement(next);
                     }}
-                    className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+                    className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
                   >
                     <optgroup label="Gudang">
                       {getWarehouses(snapshot).map((w) => (
@@ -519,7 +519,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
                     placeholder={isWarehouseLocation(placement) ? 'di gudang bagian depan' : 'di lantai 1'}
-                    className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                   <datalist id="mat-position-list">
                     {positionSuggestions.map((p) => (
@@ -532,8 +532,8 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
           )}
 
           {preview.materialId && (
-            <div className="rounded-xl bg-slate-900 px-3 py-2.5 text-[0.6875rem] text-slate-200">
-              ID Material: <strong className="font-mono text-amber-300">{preview.materialId}</strong>
+            <div className="rounded-control bg-brand px-3 py-2.5 text-[0.6875rem] text-slate-200">
+              ID Material: <strong className="font-mono text-primary">{preview.materialId}</strong>
               {isEdit
                 ? ' (tetap)'
                 : preview.mergeTarget
@@ -548,7 +548,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
           <button
             type="submit"
             disabled={saving || !category}
-            className="mt-1 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="mt-1 min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             {isEdit ? 'Simpan Perubahan Material' : preview.mergeTarget ? 'Tambah Batch ke Material Lama' : 'Simpan Material & Batch'}
           </button>

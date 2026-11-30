@@ -52,11 +52,11 @@ export function DummyQaPanel() {
             setBusy(false);
           }
         }}
-        className="flex h-fit flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="flex h-fit flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
       >
         <div>
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <FlaskConical className="h-4 w-4 text-amber-600" /> Generate Data Dummy QA
+          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <FlaskConical className="h-4 w-4 text-primary-ink" /> Generate Data Dummy QA
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             Unit dummy ditandai <strong>DUMMY</strong>, SKU berawalan DMY. Unit Rusak dummy bisa langsung diuji lewat tombol
@@ -69,8 +69,8 @@ export function DummyQaPanel() {
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`min-h-[38px] flex-1 rounded-xl border text-xs font-bold ${
-                mode === m ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+              className={`min-h-[38px] flex-1 rounded-control border text-xs font-bold ${
+                mode === m ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {m === 'SATUAN' ? 'Satuan (1 unit)' : 'Batch (banyak unit)'}
@@ -84,7 +84,7 @@ export function DummyQaPanel() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Kosongkan untuk nama otomatis"
-            className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+            className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
           />
         </label>
         <div className="grid grid-cols-2 gap-3">
@@ -97,7 +97,7 @@ export function DummyQaPanel() {
                 max={50}
                 value={count}
                 onChange={(e) => setCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
               />
             </label>
           )}
@@ -109,7 +109,7 @@ export function DummyQaPanel() {
               max={total}
               value={Math.min(damaged, total)}
               onChange={(e) => setDamaged(Math.max(0, Number(e.target.value) || 0))}
-              className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-medium"
+              className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
             />
           </label>
         </div>
@@ -118,7 +118,7 @@ export function DummyQaPanel() {
           <select
             value={loc}
             onChange={(e) => setLocation(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
           >
             <optgroup label="Gudang">
               {locations.filter((l) => l.kind === 'GUDANG').map((l) => (
@@ -135,15 +135,15 @@ export function DummyQaPanel() {
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-60"
+          className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
         >
           <Wand2 className="h-4 w-4" /> Generate {total} Unit Dummy
         </button>
       </form>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-slate-900">Unit Dummy ({units.length})</h2>
+          <h2 className="text-base font-bold text-slate-900">Unit Dummy ({units.length})</h2>
           {units.length > 0 &&
             (confirmAll ? (
               <div className="flex gap-1.5">
@@ -183,11 +183,11 @@ export function DummyQaPanel() {
         </div>
         <p className="text-[0.6875rem] text-slate-500">Hanya data bertanda dummy yang bisa dihapus di sini. Data asli tidak tersentuh.</p>
         <div className="flex max-h-[480px] flex-col gap-1.5 overflow-y-auto">
-          {units.length === 0 && <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Belum ada data dummy.</div>}
+          {units.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada data dummy.</div>}
           {units.map((u) => {
             const sku = snapshot.assets.find((a) => a.asset_id === u.asset_id);
             return (
-              <div key={u.unit_id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div key={u.unit_id} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <strong className="text-slate-900">{u.unit_id}</strong>

@@ -47,7 +47,7 @@ export function EditProjectModal({
   }, [open, project]);
 
   if (!open || !snapshot) return null;
-  const input = 'min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-normal';
+  const input = 'min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-normal';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
@@ -79,10 +79,10 @@ export function EditProjectModal({
             setSaving(false);
           }
         }}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-slate-900">Edit Detail Proyek</h2>
+          <h2 className="text-base font-bold text-slate-900">Edit Detail Proyek</h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
             <X className="h-4 w-4" />
           </button>
@@ -144,7 +144,7 @@ export function EditProjectModal({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-[44px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+          className="min-h-[44px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
         >
           Simpan Perubahan
         </button>
@@ -185,10 +185,10 @@ export function ExtraUnitRequestModal({
         aria-modal="true"
         aria-label="Minta Unit Tambahan"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-slate-900">Minta Unit Tambahan</h2>
+          <h2 className="text-base font-bold text-slate-900">Minta Unit Tambahan</h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
             <X className="h-4 w-4" />
           </button>
@@ -223,7 +223,7 @@ export function ExtraUnitRequestModal({
               required
               value={assetId}
               onChange={(e) => setAssetId(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal"
+              className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-normal"
             >
               <option value="">Pilih SKU aset...</option>
               {assets.map((a) => (
@@ -241,7 +241,7 @@ export function ExtraUnitRequestModal({
                 min={1}
                 value={qty}
                 onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-normal"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-normal"
               />
             </label>
             <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
@@ -250,31 +250,31 @@ export function ExtraUnitRequestModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Misal: 2 tim galian paralel"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm font-normal"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-normal"
               />
             </label>
           </div>
           <button
             type="submit"
             disabled={saving || !assetId || !canManage}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-sm font-extrabold text-white disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control bg-brand text-sm font-bold text-white disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> Tambah Permintaan
           </button>
         </form>
 
         <div>
-          <h3 className="mb-1.5 text-[0.6875rem] font-extrabold uppercase text-slate-500">Permintaan Aktif</h3>
+          <h3 className="mb-1.5 text-[0.6875rem] font-bold uppercase text-slate-500">Permintaan Aktif</h3>
           {active.length === 0 ? (
             <p className="text-slate-500">Belum ada permintaan unit tambahan.</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-slate-100 rounded-xl border border-slate-200">
+            <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200">
               {active.map((r) => {
                 const sku = snapshot.assets.find((a) => a.asset_id === r.asset_id);
                 return (
                   <li key={r.request_id} className="flex items-center justify-between gap-2 p-2.5">
                     <div className="min-w-0">
-                      <div className="font-extrabold text-slate-900">
+                      <div className="font-bold text-slate-900">
                         +{r.qty_extra} {sku?.asset_name || r.asset_id}
                       </div>
                       <div className="text-[0.6875rem] text-slate-500">

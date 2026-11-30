@@ -44,10 +44,10 @@ export function MasterCategoryPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-extrabold text-slate-900">Master Kategori</h2>
+          <h2 className="text-base font-bold text-slate-900">Master Kategori</h2>
           <p className="text-xs text-slate-500">
             Prefix 3 huruf dipakai untuk ID barang & stiker QR, dan dikunci setelah disimpan.
           </p>
@@ -58,7 +58,7 @@ export function MasterCategoryPanel() {
             setEditing(null);
             setFormOpen(true);
           }}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-xs font-extrabold text-white hover:bg-amber-700"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3.5 text-xs font-bold text-primary-fg hover:bg-primary-hover"
         >
           <Plus className="h-4 w-4" /> Kategori Baru
         </button>
@@ -77,8 +77,8 @@ export function MasterCategoryPanel() {
               key={k}
               type="button"
               onClick={() => setFilter(k)}
-              className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold ${
-                filter === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'
+              className={`min-h-[38px] rounded-control border px-3 text-xs font-bold ${
+                filter === k ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {label} ({counts[k]})
@@ -92,26 +92,26 @@ export function MasterCategoryPanel() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama, prefix, atau kata kunci..."
-            className="min-h-[38px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-xs"
+            className="min-h-[38px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-xs"
           />
         </div>
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+        <div className="rounded-control border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
           Tidak ada kategori yang cocok.
         </div>
       ) : (
-        <ul className="flex flex-col divide-y divide-slate-100 rounded-xl border border-slate-200">
+        <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200">
           {rows.map(({ cat, usage }) => (
             <li key={cat.category_id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[0.6875rem] font-black text-amber-400">
+                  <span className="inline-flex items-center gap-1 rounded bg-brand px-1.5 py-0.5 font-mono text-[0.6875rem] font-bold text-primary">
                     <Lock className="h-2.5 w-2.5" />
                     {cat.prefix_code}
                   </span>
-                  <span className="text-sm font-extrabold text-slate-900">{cat.category_name}</span>
+                  <span className="text-sm font-bold text-slate-900">{cat.category_name}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       cat.category_type === 'ASET' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'

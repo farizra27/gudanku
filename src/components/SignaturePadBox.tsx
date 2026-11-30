@@ -72,7 +72,7 @@ export function SignaturePadBox({ onChange, resetSignal = 0 }: SignaturePadBoxPr
   };
 
   return (
-    <div ref={containerRef} className="overflow-hidden rounded-xl border border-slate-300 bg-white">
+    <div ref={containerRef} className="overflow-hidden rounded-control border border-slate-300 bg-white">
       <div className="relative">
         <SignatureCanvas
           ref={sigRef}

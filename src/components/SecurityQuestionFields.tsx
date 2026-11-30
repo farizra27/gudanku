@@ -23,7 +23,7 @@ export function SecurityQuestionFields({
     const a = no === 1 ? value.a1 : value.a2;
     const other = no === 1 ? value.q2 : value.q1;
     return (
-      <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
         <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
           Pertanyaan {no} *
           <input
@@ -32,7 +32,7 @@ export function SecurityQuestionFields({
             value={q}
             onChange={(e) => onChange({ ...value, [no === 1 ? 'q1' : 'q2']: e.target.value })}
             placeholder="Pilih saran atau tulis pertanyaan sendiri"
-            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
             required
           />
           <datalist id={`sq-suggest-${no}`}>
@@ -50,7 +50,7 @@ export function SecurityQuestionFields({
                 type="button"
                 onClick={() => onChange({ ...value, [no === 1 ? 'q1' : 'q2']: x })}
                 className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-                  q === x ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-slate-300 bg-white text-slate-700'
+                  q === x ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
                 }`}
               >
                 {x}
@@ -64,7 +64,7 @@ export function SecurityQuestionFields({
             value={a}
             onChange={(e) => onChange({ ...value, [no === 1 ? 'a1' : 'a2']: e.target.value })}
             autoComplete="off"
-            className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
+            className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
             required
           />
         </label>

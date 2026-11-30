@@ -13,22 +13,22 @@ import {
   uploadAllLocalData,
 } from '@/lib/syncEngine';
 
-const inputCls = 'min-h-[46px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium';
+const inputCls = 'min-h-[46px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium';
 const btnPrimary =
-  'inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-extrabold text-white disabled:opacity-60';
+  'inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-primary px-4 text-sm font-bold text-primary-fg disabled:opacity-60';
 const btnGhost =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60';
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60';
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
+      <div className="flex w-full max-w-sm flex-col gap-4 rounded-card border border-slate-200 bg-white p-6 shadow-lg">
         <div className="flex items-center gap-2">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-slate-900 text-amber-400">
+          <div className="grid h-10 w-10 place-items-center rounded-control bg-brand text-primary">
             <Warehouse className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-lg font-extrabold text-slate-900">GudanKu</div>
+            <div className="text-lg font-bold text-slate-900">GudanKu</div>
             <div className="text-xs text-slate-500">Pergudangan, Aset & Progres Proyek</div>
           </div>
         </div>
@@ -40,7 +40,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 
 function ErrorBox({ message }: { message: string | null }) {
   if (!message) return null;
-  return <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800">{message}</div>;
+  return <div className="rounded-control border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800">{message}</div>;
 }
 
 /** Layar login + Setup OWNER pertama (Mode Online). */
@@ -101,8 +101,8 @@ export function OnlineLoginScreen() {
     return (
       <Frame>
         <div>
-          <h1 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Sparkles className="h-4 w-4 text-amber-600" /> Setup Pertama: Akun OWNER
+          <h1 className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Sparkles className="h-4 w-4 text-primary-ink" /> Setup Pertama: Akun OWNER
           </h1>
           <p className="mt-1 text-xs text-slate-500">
             Belum ada akun sama sekali. Buat akun OWNER utama. Kode Setup ada di Environment Variables server
@@ -129,7 +129,7 @@ export function OnlineLoginScreen() {
           </button>
         </form>
         {hasAccounts !== false && (
-          <button type="button" onClick={() => setMode('login')} className="text-xs font-bold text-amber-700 underline">
+          <button type="button" onClick={() => setMode('login')} className="text-xs font-bold text-brand underline">
             Sudah punya akun? Login
           </button>
         )}
@@ -139,7 +139,7 @@ export function OnlineLoginScreen() {
 
   return (
     <Frame>
-      <h1 className="text-base font-extrabold text-slate-900">Masuk</h1>
+      <h1 className="text-base font-bold text-slate-900">Masuk</h1>
       <ErrorBox message={authError || serverError || error} />
       <form onSubmit={submitLogin} className="flex flex-col gap-3">
         <input className={inputCls} required type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -160,7 +160,7 @@ export function OnlineLoginScreen() {
         Lupa password? Minta OWNER mengatur ulang password Anda di Settings → Daftar Pengguna.
       </p>
       {hasAccounts === false && (
-        <button type="button" onClick={() => setMode('setup')} className="text-xs font-bold text-amber-700 underline">
+        <button type="button" onClick={() => setMode('setup')} className="text-xs font-bold text-brand underline">
           Setup pertama (buat akun OWNER)
         </button>
       )}
@@ -213,7 +213,7 @@ export function DeviceInitScreen() {
   return (
     <Frame>
       <div>
-        <h1 className="text-base font-extrabold text-slate-900">Halo, {account.full_name || account.email}</h1>
+        <h1 className="text-base font-bold text-slate-900">Halo, {account.full_name || account.email}</h1>
         <p className="mt-1 text-xs text-slate-500">
           Ini pertama kalinya akun Anda dipakai di perangkat ini. Pilih cara menyiapkan data.
         </p>
@@ -283,7 +283,7 @@ export function DeviceInitScreen() {
       )}
 
       {remoteCount === 0 && !isOwner && (
-        <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+        <p className="rounded-control bg-amber-50 p-3 text-xs font-semibold text-amber-900">
           Data cloud belum disiapkan. Minta OWNER login lebih dulu untuk menyiapkan data awal, lalu coba lagi.
         </p>
       )}

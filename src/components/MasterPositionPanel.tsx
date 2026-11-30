@@ -46,10 +46,10 @@ export function MasterPositionPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-          <MapPin className="h-4 w-4 text-amber-600" /> Master Posisi Akurat
+        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <MapPin className="h-4 w-4 text-primary-ink" /> Master Posisi Akurat
         </h2>
         <p className="mt-1 text-xs text-slate-500">
           Posisi Gudang berlaku untuk satu gudang. Posisi Proyek dipakai bersama oleh semua proyek. Daftar ini muncul sebagai
@@ -67,8 +67,8 @@ export function MasterPositionPanel() {
               setEditing(null);
               setName('');
             }}
-            className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold ${
-              scope === s ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+            className={`min-h-[38px] rounded-control border px-3 text-xs font-bold ${
+              scope === s ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
             }`}
           >
             {s === 'GUDANG' ? 'Per Gudang' : 'Proyek (Shared)'}
@@ -79,7 +79,7 @@ export function MasterPositionPanel() {
             aria-label="Pilih gudang"
             value={activeWarehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
-            className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold"
+            className="min-h-[38px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold"
           >
             {warehouses.map((w) => (
               <option key={w.warehouse_id} value={w.warehouse_id}>
@@ -97,11 +97,11 @@ export function MasterPositionPanel() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={scope === 'GUDANG' ? 'contoh: di rak A bagian depan' : 'contoh: di lantai 3'}
-          className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+          className="min-h-[42px] min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-sm"
         />
         <button
           type="submit"
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
         >
           {editing ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {editing ? 'Simpan' : 'Tambah'}
         </button>
@@ -113,7 +113,7 @@ export function MasterPositionPanel() {
               setEditing(null);
               setName('');
             }}
-            className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3 text-slate-600"
+            className="inline-flex min-h-[42px] items-center rounded-control border border-slate-300 px-3 text-slate-600"
           >
             <X className="h-4 w-4" />
           </button>
@@ -121,11 +121,11 @@ export function MasterPositionPanel() {
       </form>
 
       <div className="flex flex-col gap-1.5">
-        {list.length === 0 && <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Belum ada posisi.</div>}
+        {list.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada posisi.</div>}
         {list.map((p) => (
           <div
             key={p.position_id}
-            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+            className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
           >
             <span className="font-semibold text-slate-800">{p.position_name}</span>
             <div className="flex items-center gap-1.5">

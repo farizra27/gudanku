@@ -164,12 +164,12 @@ export function AddAssetModal({
         role="dialog"
         aria-modal="true"
         aria-label="Tambah Aset dan Unit Satuan"
-        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">Tambah Aset & Unit Satuan</h2>
+            <h2 className="text-base font-bold text-slate-900">Tambah Aset & Unit Satuan</h2>
             <p className="text-xs text-slate-500">
               ID SKU memakai tanda minus (MSN-MKT-001); ID unit ditulis rapat tanpa minus (MKTBRU738KHN).
             </p>
@@ -241,20 +241,20 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setNameFocus(false), 180)}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Ketik: Gerinda Makita, Cangkul, Molen..."
-                className={`min-h-[42px] w-full rounded-xl border border-slate-300 pl-9 pr-3 text-sm font-medium ${
+                className={`min-h-[42px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-sm font-medium ${
                   lockedSku ? 'bg-slate-100' : ''
                 }`}
               />
             </div>
             {nameFocus && nameSuggestions.length > 0 && (
-              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+              <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-control border border-slate-200 bg-white shadow-lg">
+                <div className="px-3 pt-2 text-[0.625rem] font-bold uppercase text-slate-400">Data Master yang sudah ada</div>
                 {nameSuggestions.map(({ sku, healthyCount, totalUnits, colors }) => (
                   <button
                     key={sku.asset_id}
                     type="button"
                     onMouseDown={() => pickSuggestion(sku)}
-                    className="block w-full px-3 py-2 text-left hover:bg-amber-50"
+                    className="block w-full px-3 py-2 text-left hover:bg-primary-soft"
                   >
                     <div className="text-xs font-bold text-slate-900">
                       {sku.asset_name} <span className="font-medium text-slate-500">· {sku.size}</span>
@@ -269,7 +269,7 @@ export function AddAssetModal({
               </div>
             )}
             {lockedSku && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
                 <span className="inline-flex items-center gap-1 font-bold">
                   <Lock className="h-3.5 w-3.5" /> Menambah unit ke SKU lama {lockedSku.asset_id} — Kategori, SKU & Ukuran dikunci.
                 </span>
@@ -320,17 +320,17 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setSizeFocus(false), 180)}
                 onChange={(e) => setSize(e.target.value)}
                 placeholder="4 Inch (100 mm)"
-                className={`min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm ${lockedSku ? 'bg-slate-100' : ''}`}
+                className={`min-h-[42px] rounded-control border border-slate-300 px-3 text-sm ${lockedSku ? 'bg-slate-100' : ''}`}
               />
               {sizeFocus && !lockedSku && sizeSuggestions.length > 0 && (
-                <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
-                  <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Ukuran yang sudah ada</div>
+                <div className="absolute top-[62px] z-20 w-full rounded-control border border-slate-200 bg-white shadow-lg">
+                  <div className="px-3 pt-2 text-[0.625rem] font-bold uppercase text-slate-400">Ukuran yang sudah ada</div>
                   {sizeSuggestions.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onMouseDown={() => setSize(s)}
-                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-amber-50"
+                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-primary-soft"
                     >
                       {s}
                     </button>
@@ -352,17 +352,17 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setColorFocus(false), 180)}
                 onChange={(e) => setColor(e.target.value)}
                 placeholder="Biru / Orange / Navy"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
               {colorFocus && colorSuggestions.length > 0 && (
-                <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
-                  <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Warna yang sudah ada</div>
+                <div className="absolute top-[62px] z-20 w-full rounded-control border border-slate-200 bg-white shadow-lg">
+                  <div className="px-3 pt-2 text-[0.625rem] font-bold uppercase text-slate-400">Warna yang sudah ada</div>
                   {colorSuggestions.map((c) => (
                     <button
                       key={c}
                       type="button"
                       onMouseDown={() => setColor(c)}
-                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-amber-50"
+                      className="block w-full px-3 py-1.5 text-left text-xs font-semibold hover:bg-primary-soft"
                     >
                       {c}
                     </button>
@@ -373,7 +373,7 @@ export function AddAssetModal({
           </div>
 
           {identicalSku && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
+            <div className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
               SKU identik sudah ada ({identicalSku.asset_id}). Unit baru otomatis digabung ke SKU tersebut — tidak dibuat SKU ganda.
             </div>
           )}
@@ -392,7 +392,7 @@ export function AddAssetModal({
                   setQtyTotal(n);
                   setSerials((prev) => Array.from({ length: n }, (_, i) => prev[i] || ''));
                 }}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -400,7 +400,7 @@ export function AddAssetModal({
               <select
                 value={effectiveStandby ? 'Ya' : 'Tidak'}
                 onChange={(e) => setStandby(e.target.value === 'Ya')}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
               >
                 <option value="Ya">Ya (tetap di proyek selama Berjalan)</option>
                 <option value="Tidak">Tidak</option>
@@ -409,7 +409,7 @@ export function AddAssetModal({
           </div>
 
           {/* S/N opsional per unit */}
-          <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
             <span className="font-bold text-slate-700">
               Serial Number (S/N) per Unit <span className="font-normal text-slate-500">— opsional</span>
             </span>
@@ -444,7 +444,7 @@ export function AddAssetModal({
               <select
                 value={targetLocation}
                 onChange={(e) => setTargetLocation(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold"
+                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
               >
                 {!lockToProjectsOnly && (
                   <optgroup label="Gudang">
@@ -473,7 +473,7 @@ export function AddAssetModal({
                   required
                   value={purchasePrice}
                   onChange={(e) => setPurchasePrice(Number(e.target.value))}
-                  className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
             )}
@@ -486,7 +486,7 @@ export function AddAssetModal({
                 type="date"
                 value={purchaseDate}
                 onChange={(e) => setPurchaseDate(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -497,7 +497,7 @@ export function AddAssetModal({
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
                 placeholder="Opsional"
-                className="min-h-[42px] rounded-xl border border-slate-300 px-3 text-sm"
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
               />
               <datalist id="add-asset-supplier-list">
                 {Array.from(
@@ -512,7 +512,7 @@ export function AddAssetModal({
           <div className="flex flex-col gap-1.5">
             <span className="font-bold text-slate-700">Foto Aset</span>
             <div className="flex flex-wrap gap-2">
-              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-bold text-slate-700">
+              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 px-3 font-bold text-slate-700">
                 <Camera className="h-4 w-4" /> Pilih Foto
                 <input
                   type="file"
@@ -529,13 +529,13 @@ export function AddAssetModal({
                     setPhotoSizeLabel(formatBytes(r.compressedBytes));
                   })
                 }
-                className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 px-3 font-bold text-slate-700"
+                className="inline-flex min-h-[40px] items-center rounded-control border border-slate-300 px-3 font-bold text-slate-700"
               >
                 Foto Sampel Cepat
               </button>
             </div>
             {photoUrl && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2">
+              <div className="flex items-center gap-2 rounded-control border border-emerald-200 bg-emerald-50 p-2">
                 <img src={photoUrl} alt="Preview Aset" className="h-10 w-14 rounded object-cover" />
                 <span className="font-bold text-emerald-800">Foto siap ({photoSizeLabel})</span>
               </div>
@@ -543,9 +543,9 @@ export function AddAssetModal({
           </div>
 
           {preview.skuId && (
-            <div className="rounded-xl border border-slate-200 bg-slate-900 px-3 py-2.5 text-[0.6875rem] text-slate-200">
+            <div className="rounded-control border border-slate-200 bg-brand px-3 py-2.5 text-[0.6875rem] text-slate-200">
               <div>
-                ID SKU: <strong className="font-mono text-amber-300">{preview.skuId}</strong>
+                ID SKU: <strong className="font-mono text-primary">{preview.skuId}</strong>
                 {preview.existingSku ? ' (SKU lama)' : ' (baru)'}
               </div>
               <div className="mt-0.5 break-all">
@@ -557,7 +557,7 @@ export function AddAssetModal({
           <button
             type="submit"
             disabled={saving || !effectiveCategory}
-            className="mt-1 min-h-[46px] rounded-xl bg-amber-600 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="mt-1 min-h-[46px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             Simpan & Generate {qtyTotal} Unit
           </button>
