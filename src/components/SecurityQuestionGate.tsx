@@ -17,7 +17,7 @@ export function SecurityQuestionGate() {
   if (!snapshot || !activeUser || !userNeedsSecurityQuestions(snapshot, activeUser)) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-3">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4">
       <form
         role="dialog"
         aria-modal="true"

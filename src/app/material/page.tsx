@@ -127,8 +127,8 @@ export default function MaterialPage() {
         )}
       </div>
 
-      {/* Filter & Sort — Notulen 8: Sort diam di kanan atas baris filter; baris filter scroll horizontal */}
-      <div className="flex flex-col gap-2">
+      {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}
+      <div className="flex flex-col gap-2.5">
         <input
           type="search"
           value={search}
@@ -136,25 +136,7 @@ export default function MaterialPage() {
           placeholder="Cari kode (KRM-RMN-KIH097), nama, kode pabrik, motif..."
           className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
-        <div className="sticky left-0 flex justify-end">
-          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
-            <select
-              aria-label="Urutkan material"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="border-0 bg-transparent text-sm font-medium"
-            >
-              <option value="newest">Terbaru</option>
-              <option value="oldest">Terlama</option>
-              <option value="asc">Nama A-Z</option>
-              <option value="desc">Nama Z-A</option>
-              <option value="price_high">Harga Tertinggi</option>
-              <option value="price_low">Harga Terendah</option>
-            </select>
-          </div>
-        </div>
-        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto whitespace-nowrap px-1 pb-0.5">
+        <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-wrap md:px-0">
           {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
             <button
               key={f}
@@ -167,6 +149,22 @@ export default function MaterialPage() {
               {f}
             </button>
           ))}
+        </div>
+        <div className="flex w-full items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5 md:w-auto md:self-start">
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <select
+            aria-label="Urutkan material"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            className="w-full flex-1 border-0 bg-transparent text-sm font-medium md:w-auto"
+          >
+            <option value="newest">Urutkan: Terbaru</option>
+            <option value="oldest">Urutkan: Terlama</option>
+            <option value="asc">Urutkan: Nama A-Z</option>
+            <option value="desc">Urutkan: Nama Z-A</option>
+            <option value="price_high">Urutkan: Harga Tertinggi</option>
+            <option value="price_low">Urutkan: Harga Terendah</option>
+          </select>
         </div>
       </div>
 
@@ -350,12 +348,12 @@ export default function MaterialPage() {
 
       {/* Detail Sebaran Stok: tiap gudang + tiap proyek, beserta rincian batch FIFO */}
       {detailMat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setDetailMat(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setDetailMat(null)}>
           <div
             role="dialog"
             aria-modal="true"
             aria-label={`Detail ${detailMat.material_name}`}
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between border-b px-5 py-4">
@@ -474,11 +472,11 @@ export default function MaterialPage() {
 
       {/* Ledger Modal */}
       {ledgerMat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setLedgerMat(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setLedgerMat(null)}>
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
@@ -558,7 +556,7 @@ export default function MaterialPage() {
 
       {/* Opname Modal */}
       {opnameStock && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setOpnameStock(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setOpnameStock(null)}>
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={async (e) => {

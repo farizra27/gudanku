@@ -5,8 +5,9 @@ import { CheckCircle2, Type } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useFontScale } from '@/context/FontScaleContext';
 import { FONT_SCALE_OPTIONS, type FontScale } from '@/lib/fontScale';
+import { ThemeSettingsSection } from '@/components/ThemeSettingsSection';
 
-/** Notulen 7/8: Tab Pengaturan Aplikasi — Ukuran Font Aplikasi per user + Pratinjau Teks langsung. */
+/** Notulen 7/8/8.1: Tab Pengaturan Aplikasi — Tema + Ukuran Font Aplikasi per user + Pratinjau Teks langsung. */
 export function AppSettingsPanel() {
   const { activeUser, notify } = useAppData();
   const { fontScale, saveFontScale } = useFontScale();
@@ -57,6 +58,8 @@ export function AppSettingsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Notulen 8.1: Tema Mode Siang / Malam / Otomatis */}
+      <ThemeSettingsSection />
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:max-w-3xl">
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">

@@ -108,7 +108,7 @@ export function QrScannerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       onClick={() => {
         void stopCamera();
         onClose();
@@ -147,7 +147,7 @@ export function QrScannerModal({
             <div id="gudanku-html5-qr-reader" className="min-h-[200px] w-full" />
             <div id="gudanku-html5-qr-file-tmp" className="hidden" />
             {!cameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-900/90 p-4 text-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-4 text-center">
                 <p className="text-xs text-slate-300">
                   Aktifkan kamera HP/laptop untuk memindai QR Code secara langsung.
                 </p>
@@ -189,7 +189,7 @@ export function QrScannerModal({
               />
               <button
                 type="submit"
-                className="min-h-[44px] rounded-control bg-brand px-4 text-sm font-bold text-white hover:bg-slate-800"
+                className="min-h-[44px] rounded-control bg-brand px-4 text-sm font-bold text-white hover:bg-brand/90"
               >
                 Gunakan
               </button>

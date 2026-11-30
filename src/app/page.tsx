@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { PhotoPopup } from '@/components/PhotoPopup';
+import type { MediaRef } from '@/lib/mediaRetention';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { getOpenDiscrepancies } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
@@ -26,6 +27,7 @@ import {
   formatUrgencyLabel,
   getCurrentProjectInstance,
   formatShortDate,
+  getBatchItemLines,
   getDashboardMetrics,
 } from '@/lib/inventoryEngine';
 
@@ -34,7 +36,7 @@ export default function DashboardPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [showLatestBatch, setShowLatestBatch] = useState(false);
   const [pickSource, setPickSource] = useState(false);
-  const [photoCard, setPhotoCard] = useState<{ title: string; subtitle?: string; photo: string | null } | null>(null);
+  const [photoCard, setPhotoCard] = useState<{ title: string; subtitle?: string; photo: string | null; media?: MediaRef | null } | null>(null);
   const router = useRouter();
 
   const visibleProjects = useMemo(() => {
@@ -55,6 +57,13 @@ export default function DashboardPage() {
   const metrics = getDashboardMetrics(snapshot);
   const { kpi, damagedCards, totalAssetValuation } = metrics;
   const latestOutBatch = snapshot.surat_jalan_batches.find((b) => b.batch_id === kpi.latestBatchId) || null;
+  // Notulen 8.1: Card 2 menampilkan nama barang yang keluar (ringkasan bila batch berisi banyak barang)
+  const latestOutNames = (() => {
+    if (!latestOutBatch) return '-';
+    const names = Array.from(new Set(getBatchItemLines(snapshot, latestOutBatch).map((l) => l.name).filter(Boolean)));
+    if (names.length === 0) return latestOutBatch.items_summary || '-';
+    return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1} barang lain`;
+  })();
 
   const activeInstance = currentProject
     ? getCurrentProjectInstance(snapshot, currentProject.project_id)
@@ -114,9 +123,11 @@ export default function DashboardPage() {
               <PackageCheck className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {kpi.latestBatchUnits} Unit{' '}
-              <span className="text-xs font-bold text-slate-500">{kpi.latestBatchId}</span>
+              {kpi.latestBatchUnits} Unit
             </h2>
+            <h5 className="line-clamp-2 text-xs font-semibold text-slate-700" title={latestOutNames}>
+              {latestOutNames}
+            </h5>
             <h5 className="text-xs font-medium text-slate-500">
               last update {formatShortDate(kpi.latestBatchDate)}
             </h5>
@@ -353,7 +364,16 @@ export default function DashboardPage() {
                   type="button"
                   title="Lihat foto"
                   aria-label={`Foto ${card.itemName}`}
-                  onClick={() => setPhotoCard({ title: card.itemName, photo: card.photo, subtitle: card.damageTitle })}
+                  onClick={() =>
+                    setPhotoCard({
+                      title: card.itemName,
+                      photo: card.photo,
+                      subtitle: card.damageTitle,
+                      media: card.damagePhoto
+                        ? { category: 'FOTO_RUSAK', table: 'asset_units', recordId: card.id, column: 'damage_photo_url' }
+                        : null,
+                    })
+                  }
                   className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                 >
                   <ImageIcon className="h-4 w-4" />
@@ -376,7 +396,7 @@ export default function DashboardPage() {
       </section>
 
       {photoCard && (
-        <PhotoPopup photo={photoCard.photo} title={photoCard.title} subtitle={photoCard.subtitle} onClose={() => setPhotoCard(null)} />
+        <PhotoPopup photo={photoCard.photo} title={photoCard.title} subtitle={photoCard.subtitle} media={photoCard.media} onClose={() => setPhotoCard(null)} />
       )}
 
       {/* OWNER VALUATION SUMMARY (hanya unit Sehat/Aktif) */}

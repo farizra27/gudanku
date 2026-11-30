@@ -67,7 +67,7 @@ export function CategoryFormModal({
   // Portal: modal ini bisa dibuka dari dalam form lain (Tambah Aset / Material) — hindari <form> bersarang
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
       onClick={(e) => {
         e.stopPropagation();
         onClose();

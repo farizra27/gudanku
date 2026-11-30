@@ -168,7 +168,7 @@ export default function BarangDiProyekPage() {
         <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex min-h-[2rem] flex-col items-start gap-0.5 text-xs font-bold text-slate-500 sm:flex-row sm:justify-between sm:gap-2">
             <span className="flex items-center gap-2">
-              <Truck className="h-4 w-4 shrink-0 text-blue-600" /> Barang Terakhir ke Proyek
+              <Truck className="h-4 w-4 shrink-0 text-blue-600" /> Barang ke Proyek
             </span>
             <span className="shrink-0 whitespace-nowrap text-[0.6875rem] font-medium text-slate-400">
               {latestOutboundBatch ? formatShortDate(latestOutboundBatch.created_at) : ''}

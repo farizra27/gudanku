@@ -272,7 +272,7 @@ export function AccountSecurityPanel() {
               e.preventDefault();
               submitVerify();
             }}
-            className="flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 shadow-xl"
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 shadow-xl"
           >
             <h3 className="text-base font-bold text-slate-900">Verifikasi Keamanan</h3>
             <p className="text-xs text-slate-500">

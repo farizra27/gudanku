@@ -5,6 +5,7 @@ import { AlertOctagon, CheckCircle2 } from 'lucide-react';
 import { describeDiscrepancyItem, getOpenDiscrepancies, resolveDiscrepancy } from '@/lib/crosscheckEngine';
 import { formatShortDate, getBatchRoute } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, UserRecord } from '@/types/database';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
 
 type Notify = (message: string, kind?: 'success' | 'error' | 'info') => void;
 
@@ -21,6 +22,7 @@ export function DiscrepancyReport({
   onDone: () => Promise<void> | void;
 }) {
   const [showResolved, setShowResolved] = useState(false);
+  const [viewer, setViewer] = useState<{ src: string; id: string } | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const isOwner = activeUser.role === 'OWNER';
@@ -85,7 +87,16 @@ export function DiscrepancyReport({
                     {d.notes && <div className="text-slate-500">{d.notes}</div>}
                     {d.resolved_note && <div className="text-emerald-700">Tindak lanjut: {d.resolved_note}</div>}
                   </div>
-                  {d.photo_url && <img src={d.photo_url} alt="Foto bongkar muat" className="h-14 w-20 rounded-lg object-cover" />}
+                  {d.photo_url && (
+                    <button
+                      type="button"
+                      onClick={() => setViewer({ src: d.photo_url!, id: d.discrepancy_id })}
+                      aria-label="Buka foto bongkar muat"
+                      className="shrink-0 overflow-hidden rounded-lg border"
+                    >
+                      <img src={d.photo_url} alt="Foto bongkar muat" className="h-14 w-20 object-cover" />
+                    </button>
+                  )}
                 </div>
                 {isOwner && !d.is_resolved_by_owner && (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -135,6 +146,13 @@ export function DiscrepancyReport({
           })}
         </div>
       )}
+      {/* Notulen 8.1: foto bukti cross-check = media non-produk (Download + retensi 24 jam) */}
+      <PhotoLightbox
+        src={viewer?.src || null}
+        title="Foto bongkar muat"
+        media={viewer ? { category: 'BUKTI_CROSSCHECK', table: 'unloading_discrepancies', recordId: viewer.id, column: 'photo_url' } : null}
+        onClose={() => setViewer(null)}
+      />
     </section>
   );
 }

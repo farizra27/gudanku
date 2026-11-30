@@ -51,7 +51,7 @@ export function EditProjectModal({
   const input = 'min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-normal';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <form
         role="dialog"
         aria-modal="true"
@@ -180,13 +180,13 @@ export function ExtraUnitRequestModal({
   const canManage = activeUser ? ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role) : false;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Minta Unit Tambahan"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900">Minta Unit Tambahan</h2>

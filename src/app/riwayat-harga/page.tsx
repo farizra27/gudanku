@@ -524,28 +524,28 @@ export default function RiwayatHargaPage() {
           </section>
 
           {/* Quick Estimator */}
-          <section className="rounded-card border border-slate-200 bg-brand p-4 text-white shadow-sm">
+          <section className="rounded-card border border-white/10 bg-brand p-4 text-white shadow-sm">
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <Calculator className="h-4 w-4 text-primary" /> Quick Estimator
             </h2>
             {/* Notulen 7 (HP): Jumlah, Harga Terakhir, Harga Rata-rata bertumpuk 3 baris (grid-cols-1) */}
             <div className="mt-3 grid grid-cols-1 gap-3 md:flex md:flex-wrap md:items-end">
-              <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-300">
+              <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-white/75">
                 Jumlah ({unit})
                 <NumberInput
                   min={0}
                   value={estQty}
                   onChange={(e) => setEstQty(Math.max(0, Number(e.target.value) || 0))}
-                  className="min-h-[44px] w-full rounded-control border border-slate-600 bg-slate-800 px-3 text-base font-bold text-white sm:text-sm md:w-32"
+                  className="min-h-[44px] w-full rounded-control border border-white/20 bg-white/10 px-3 text-base font-bold text-white sm:text-sm md:w-32"
                 />
               </label>
               <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:gap-2">
-                <div className="rounded-control bg-slate-800 p-3">
-                  <div className="text-[0.6875rem] font-bold text-slate-400">× Harga Terakhir ({formatRupiah(last!.price)})</div>
+                <div className="rounded-control bg-white/10 p-3">
+                  <div className="text-[0.6875rem] font-bold text-white/60">× Harga Terakhir ({formatRupiah(last!.price)})</div>
                   <div className="text-lg font-bold text-primary">{formatRupiah(Math.round(estQty * last!.price))}</div>
                 </div>
-                <div className="rounded-control bg-slate-800 p-3">
-                  <div className="text-[0.6875rem] font-bold text-slate-400">
+                <div className="rounded-control bg-white/10 p-3">
+                  <div className="text-[0.6875rem] font-bold text-white/60">
                     × Harga Rata-rata ({formatRupiah(Math.round(avg))})
                   </div>
                   <div className="text-lg font-bold text-white">{formatRupiah(Math.round(estQty * avg))}</div>

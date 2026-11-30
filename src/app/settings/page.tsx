@@ -2,17 +2,19 @@
 
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes } from 'lucide-react';
 import { SkuArchivePanel } from '@/components/SkuArchivePanel';
 import { AppSettingsPanel } from '@/components/AppSettingsPanel';
 import { MasterCategoryPanel } from '@/components/MasterCategoryPanel';
 import { MasterPositionPanel } from '@/components/MasterPositionPanel';
+import { WarehousePanel } from '@/components/WarehousePanel';
 import { DummyQaPanel } from '@/components/DummyQaPanel';
 import { AccountSecurityPanel } from '@/components/AccountSecurityPanel';
 import { OnlineSyncPanel, OnlineUserManagement } from '@/components/OnlineSettingsPanels';
 import { useAppData } from '@/context/AppDataContext';
 import {
   deleteUserByOwner,
+  getWarehouses,
   resetUserSecurityQuestions,
   resetDatabaseToSeed,
   saveSupabaseSettings,
@@ -24,7 +26,7 @@ import type { UserRole } from '@/types/database';
 export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   const [tab, setTab] = useState<'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app'>('account');
-  const [masterSub, setMasterSub] = useState<'categories' | 'positions'>('categories');
+  const [masterSub, setMasterSub] = useState<'categories' | 'positions' | 'warehouses'>('categories');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -112,19 +114,6 @@ export default function SettingsPage() {
           <SlidersHorizontal className="h-4 w-4" /> Pengaturan Aplikasi
         </button>
 
-        {isOwner && (
-          <button
-            type="button"
-            onClick={() => setTab('users')}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-              tab === 'users'
-                ? 'border-slate-900 bg-brand text-white'
-                : 'border-slate-300 bg-white text-slate-700'
-            }`}
-          >
-            <Users className="h-4 w-4" /> Daftar Pengguna ({snapshot.users.length})
-          </button>
-        )}
 
         {canManageCategories && (
           <button
@@ -154,6 +143,19 @@ export default function SettingsPage() {
           </button>
         )}
 
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => setTab('users')}
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
+              tab === 'users'
+                ? 'border-slate-900 bg-brand text-white'
+                : 'border-slate-300 bg-white text-slate-700'
+            }`}
+          >
+            <Users className="h-4 w-4" /> Daftar Pengguna ({snapshot.users.length})
+          </button>
+        )}
         {isOwner && (
           <button
             type="button"
@@ -483,7 +485,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 3: MASTER DATA (OWNER & ADMIN_GUDANG) — Master Kategori + Master Posisi Akurat */}
+      {/* TAB 3: MASTER DATA (OWNER & ADMIN_GUDANG) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
           <div className="no-scrollbar flex gap-2 overflow-x-auto whitespace-nowrap">
@@ -505,9 +507,20 @@ export default function SettingsPage() {
             >
               <MapPin className="h-3.5 w-3.5" /> Master Posisi Akurat ({(snapshot.accurate_positions || []).length})
             </button>
+            {/* Notulen 8.1: Gudang dipindah dari Sidebar ke Master Data */}
+            <button
+              type="button"
+              onClick={() => setMasterSub('warehouses')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-control border px-3 text-xs font-bold ${
+                masterSub === 'warehouses' ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <Boxes className="h-3.5 w-3.5" /> Gudang ({getWarehouses(snapshot).length})
+            </button>
           </div>
           {masterSub === 'categories' && <MasterCategoryPanel />}
           {masterSub === 'positions' && <MasterPositionPanel />}
+          {masterSub === 'warehouses' && <WarehousePanel />}
         </div>
       )}
 

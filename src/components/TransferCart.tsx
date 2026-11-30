@@ -12,7 +12,7 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
-import { SignaturePadBox } from '@/components/SignaturePadBox';
+import { SignatureModalField } from '@/components/SignatureModalField';
 import { useOverflowCompact } from '@/hooks/useOverflowCompact';
 import { PhotoPopup } from '@/components/PhotoPopup';
 import {
@@ -906,7 +906,7 @@ export function TransferCart({
               <span className="font-bold text-emerald-800">Siap ({formatBytes(photo.compressedBytes)})</span>
             </div>
           )}
-          <SignaturePadBox onChange={setSig} resetSignal={sigReset} />
+          <SignatureModalField onChange={setSig} resetSignal={sigReset} />
           <button
             type="submit"
             disabled={!canTransact || busy || lines.length === 0}

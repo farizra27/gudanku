@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Camera, Check, Clock, MapPin, Video, Wrench, X } from 'lucide-react';
+import { Camera, Check, Clock, MapPin, PlayCircle, Video, Wrench, X } from 'lucide-react';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
+import type { MediaRef } from '@/lib/mediaRetention';
 import { useAppData } from '@/context/AppDataContext';
 import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
 import {
@@ -79,7 +80,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
 export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClose: () => void }) {
   const { snapshot } = useAppData();
   const [filter, setFilter] = useState<'Semua' | 'Sehat' | 'Rusak' | 'Dibuang/Hilang'>('Semua');
-  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; title: string; media?: MediaRef } | null>(null);
   if (!sku || !snapshot) return null;
   const units = snapshot.asset_units
     .filter((u) => u.asset_id === sku.asset_id)
@@ -93,12 +94,12 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
   const repairs = (snapshot.asset_repairs || []).filter((r) => r.asset_id === sku.asset_id);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Detail unit ${sku.asset_name}`}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-card bg-slate-50 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-card bg-slate-50 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
@@ -146,13 +147,13 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
               {repairs
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
                 .map((r) => (
-                  <RepairHistoryRow key={r.repair_id} repair={r} onOpenPhoto={(src) => setLightbox({ src, title: `Nota ${r.unit_id}` })} />
+                  <RepairHistoryRow key={r.repair_id} repair={r} onOpenPhoto={(src, media, title) => setLightbox({ src, title, media })} />
                 ))}
             </div>
           )}
         </div>
       </div>
-      <PhotoLightbox src={lightbox?.src || null} title={lightbox?.title} onClose={() => setLightbox(null)} />
+      <PhotoLightbox src={lightbox?.src || null} title={lightbox?.title} media={lightbox?.media} onClose={() => setLightbox(null)} />
     </div>
   );
 }
@@ -214,14 +215,27 @@ export function RepairApprovalActions({ repair }: { repair: AssetRepairRecord })
 }
 
 /** Satu baris riwayat perbaikan: foto nota bisa diketuk → layar penuh. */
-export function RepairHistoryRow({ repair: r, onOpenPhoto }: { repair: AssetRepairRecord; onOpenPhoto: (src: string) => void }) {
+export function RepairHistoryRow({
+  repair: r,
+  onOpenPhoto,
+}: {
+  repair: AssetRepairRecord;
+  /** Notulen 8.1: media = rujukan media non-produk (nota / video servis) untuk Download + retensi 24 jam */
+  onOpenPhoto: (src: string, media: MediaRef, title: string) => void;
+}) {
   return (
     <div className="flex flex-col gap-2 rounded-control border bg-white p-3 text-xs">
       <div className="flex flex-wrap items-center gap-3">
         {r.receipt_photo_url ? (
           <button
             type="button"
-            onClick={() => onOpenPhoto(r.receipt_photo_url)}
+            onClick={() =>
+              onOpenPhoto(
+                r.receipt_photo_url,
+                { category: 'NOTA_PEMBELIAN', table: 'asset_repairs', recordId: r.repair_id, column: 'receipt_photo_url' },
+                `Nota ${r.unit_id}`
+              )
+            }
             aria-label={`Buka nota ${r.unit_id} layar penuh`}
             className="shrink-0 overflow-hidden rounded-lg border"
           >
@@ -245,7 +259,26 @@ export function RepairHistoryRow({ repair: r, onOpenPhoto }: { repair: AssetRepa
             {r.notes ? ` · ${r.notes}` : ''}
           </div>
         </div>
-        {r.proof_video_url && <video src={r.proof_video_url} controls className="h-20 rounded-lg border bg-black" />}
+        {r.proof_video_url && (
+          // Notulen 8.1: video bukti servis dibuka di lightbox (Download + retensi 24 jam)
+          <button
+            type="button"
+            onClick={() =>
+              onOpenPhoto(
+                r.proof_video_url,
+                { category: 'VIDEO_SERVIS', table: 'asset_repairs', recordId: r.repair_id, column: 'proof_video_url' },
+                `Video servis ${r.unit_id}`
+              )
+            }
+            aria-label={`Putar video servis ${r.unit_id}`}
+            className="relative h-20 shrink-0 overflow-hidden rounded-lg border bg-black"
+          >
+            <video src={r.proof_video_url} muted playsInline preload="metadata" className="pointer-events-none h-full" />
+            <span className="absolute inset-0 grid place-items-center bg-black/30 text-white">
+              <PlayCircle className="h-7 w-7" />
+            </span>
+          </button>
+        )}
       </div>
       <RepairApprovalActions repair={r} />
     </div>
@@ -321,7 +354,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
   const placeSuggestions = Array.from(new Set((snapshot.asset_repairs || []).map((r) => r.repair_place)));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
