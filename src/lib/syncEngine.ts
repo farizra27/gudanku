@@ -54,6 +54,8 @@ export const SYNC_TABLES = [
   'unloading_discrepancies',
   // Notulen 8.1
   'media_retention_logs',
+  // Notulen 9
+  'master_unit_scales',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

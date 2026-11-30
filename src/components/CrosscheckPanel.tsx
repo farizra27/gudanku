@@ -293,6 +293,12 @@ function CrosscheckModal({
                       {l.sku?.asset_name || l.unit.asset_id} <span className="font-mono text-[0.6875rem] text-slate-500">{l.unit.unit_id}</span>
                     </div>
                     <div className="text-slate-500">Dikirim: {l.sentCondition}</div>
+                    {/* Notulen 9: cek kelengkapan isi set saat bongkar muat */}
+                    {l.sku?.is_set && (
+                      <div className="text-slate-600">
+                        <strong>Isi Set:</strong> {l.sku.set_contents || '-'}
+                      </div>
+                    )}
                   </div>
                   {mode === 'detail' ? (
                     <select

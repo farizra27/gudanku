@@ -199,6 +199,10 @@ export interface AssetRecord {
   is_archived?: boolean;
   archived_at?: string | null;
   is_dummy?: boolean;
+  // Notulen 9: Aset bertipe Set (1 ID = 1 set lengkap) + skala satuan dari Master Skala Satuan
+  is_set?: boolean;
+  set_contents?: string | null; // rincian isi kelengkapan, misal "1x Mesin Bor, 2x Baterai, 1x Charger"
+  unit_scale_id?: string | null;
 }
 
 export interface AssetUnit {
@@ -232,6 +236,9 @@ export interface AssetUnit {
   // Notulen 8: perbaikan diajukan ADMIN_GUDANG, menunggu ACC OWNER (unit tetap 'Rusak' sampai di-ACC).
   // UI menampilkan status sementara "Menunggu ACC Servis" bila field ini terisi.
   repair_pending_id?: string | null;
+  // Notulen 9: Super Delete per unit (hanya unit Hilang / Dibuang) → Recycle Bin. Riwayat tetap tersimpan.
+  is_archived?: boolean;
+  archived_at?: string | null;
 }
 
 export type AssetMovementType =
@@ -288,7 +295,9 @@ export interface AssetDisposalRequest {
   created_at: string;
 }
 
-export type PurchaseUnit = 'Box' | 'Dus' | 'Sak' | 'Pickup';
+// Notulen 9: satuan beli fleksibel dari Master Skala Satuan (Kubik, Botol, Kaleng, Pail, Kg, Set, ...).
+// 4 nilai lama tetap dikenali; string lain diperbolehkan.
+export type PurchaseUnit = 'Box' | 'Dus' | 'Sak' | 'Pickup' | (string & {});
 export type RemainingUnit = 'Pack' | 'Biji' | 'Dus' | 'Box' | 'Sak' | 'Pickup';
 export type MaterialStatus = 'Sehat' | 'Stok Menipis' | 'Sebagian Rusak' | 'Dibuang' | 'Hilang';
 
@@ -318,6 +327,32 @@ export interface MaterialRecord {
   is_fifo?: boolean; // Metode FIFO (material bisa mengeras / kedaluwarsa)
   factory_code?: string | null; // Kode Pabrik / Kode Keramik / Motif (pembeda ID material)
   category_id?: string | null;
+  // Notulen 9: skala satuan berjenjang (nilai dari master, tetap bisa diedit per barang/merk/toko).
+  // Tingkat 1 = purchase_unit; tingkat 2 = level_2_unit (isi = packs_per_box); tingkat 3 = level_3_unit
+  // (isi = pcs_per_pack, disalin juga ke conv_2_to_3). Data lama tanpa field: "Pack" & "Biji".
+  unit_scale_id?: string | null;
+  level_2_unit?: string | null;
+  level_3_unit?: string | null;
+  conv_2_to_3?: number | null;
+  custom_conversion_note?: string | null; // misal "1 Botol = 0,5 Liter" (konversi pecahan / catatan toko)
+  // Notulen 9: Super Delete Master Material berstok 0 → Recycle Bin
+  is_archived?: boolean;
+  archived_at?: string | null;
+}
+
+/** Notulen 9: Master_Unit_Scales — templat satuan beli & konversi berjenjang (1–3 tingkat). */
+export type UnitScaleScope = 'MATERIAL' | 'ASET';
+export interface MasterUnitScale {
+  scale_id: string; // UUID
+  scale_name: string; // UNIQUE
+  item_scope: UnitScaleScope;
+  level_1_unit: string;
+  level_2_unit: string | null;
+  default_l1_to_l2: number | null;
+  level_3_unit: string | null;
+  default_l2_to_l3: number | null;
+  notes: string | null;
+  created_at: string;
 }
 
 export interface MaterialStock {
@@ -500,6 +535,8 @@ export interface AppDatabaseSnapshot {
   unloading_discrepancies: UnloadingDiscrepancy[];
   // Notulen 8.1
   media_retention_logs: MediaRetentionLog[];
+  // Notulen 9
+  master_unit_scales: MasterUnitScale[];
   meta: Record<string, string | boolean>;
 }
 

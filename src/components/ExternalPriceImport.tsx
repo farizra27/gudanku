@@ -59,7 +59,7 @@ export function ExternalPriceImport({
   const itemOptions = useMemo(() => {
     if (!snapshot) return [];
     return [
-      ...snapshot.materials.map((m) => ({ key: `MATERIAL:${m.material_id}`, label: `Material · ${m.material_name} (${m.size})` })),
+      ...snapshot.materials.filter((m) => !m.is_archived).map((m) => ({ key: `MATERIAL:${m.material_id}`, label: `Material · ${m.material_name} (${m.size})` })),
       ...snapshot.assets
         .filter((a) => !a.is_archived)
         .map((a) => ({ key: `ASET:${a.asset_id}`, label: `Aset · ${a.asset_name} (${a.size})` })),

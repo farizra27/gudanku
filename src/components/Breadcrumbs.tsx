@@ -40,6 +40,17 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
     const name = snapshot?.projects.find((p) => p.project_id === id)?.project_name;
     return [ROOT, { label: 'Proyek', href: '/proyek' }, { label: name ? `Detail Proyek · ${name}` : 'Detail Proyek' }];
   }
+  // Notulen 9: Detail Barang per ID (unit aset / material)
+  const detailMatch = path.match(/^\/detail-barang\/([^/]+)$/);
+  if (detailMatch) {
+    const id = decodeURIComponent(detailMatch[1]);
+    const isUnit = Boolean(snapshot?.asset_units.some((u) => u.unit_id === id));
+    return [
+      ROOT,
+      isUnit ? { label: 'Master Aset', href: '/aset' } : { label: 'Master Material', href: '/material' },
+      { label: `Detail Barang · ${id}` },
+    ];
+  }
   // Fallback: ubah segmen URL jadi label (mis. /abc-def → "Abc Def")
   const segs = path.split('/').filter(Boolean);
   return [

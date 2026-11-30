@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, Lock, Search, Unlock, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { CategorySelect } from '@/components/CategorySelect';
-import { SuccessDialog, type SuccessInfo } from '@/components/SuccessDialog';
 import { compressEvidenceFile, formatBytes, generateSamplePhoto } from '@/lib/imageCompression';
 import {
   isPriceVisible,
@@ -20,6 +19,8 @@ import {
 import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEngine';
 import type { MaterialRecord, PurchaseUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { getScalesForScope } from '@/lib/notulen9Engine';
+import { materialFieldsFromScale } from '@/lib/unitScales';
 
 interface MaterialFormModalProps {
   open: boolean;
@@ -54,12 +55,16 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
   const [purchaseUnit, setPurchaseUnit] = useState<PurchaseUnit>('Sak');
   const [packsPerBox, setPacksPerBox] = useState(1);
   const [pcsPerPack, setPcsPerPack] = useState(1);
+  // Notulen 9: Master Skala Satuan (nilai konversi terisi otomatis, tetap bisa diedit per barang/merk/toko)
+  const [scaleId, setScaleId] = useState('');
+  const [level2Unit, setLevel2Unit] = useState('');
+  const [level3Unit, setLevel3Unit] = useState('');
+  const [convNote, setConvNote] = useState('');
   const [qty, setQty] = useState(1);
   const [price, setPrice] = useState(0);
   const [isFifo, setIsFifo] = useState(false);
   const [entryDate, setEntryDate] = useState(todayStr());
   const [placement, setPlacement] = useState(getDefaultWarehouseName());
-  const [success, setSuccess] = useState<SuccessInfo | null>(null);
   const [position, setPosition] = useState('');
   const [supplier, setSupplier] = useState('');
   const [saving, setSaving] = useState(false);
@@ -79,6 +84,10 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     setPurchaseUnit(m ? ((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit) : 'Sak');
     setPacksPerBox(m?.packs_per_box || 1);
     setPcsPerPack(m?.pcs_per_pack || 1);
+    setScaleId(m?.unit_scale_id || '');
+    setLevel2Unit(m?.level_2_unit || '');
+    setLevel3Unit(m?.level_3_unit || '');
+    setConvNote(m?.custom_conversion_note || '');
     setQty(1);
     setPrice(m?.harga_beli_terakhir || 0);
     setIsFifo(Boolean(m?.is_fifo));
@@ -93,12 +102,32 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     [snapshot, name, isEdit, baseMat]
   );
 
-  if (!open || !snapshot) return <SuccessDialog info={success} onClose={() => setSuccess(null)} />;
+  if (!open || !snapshot) return null;
 
   const activeProjects = snapshot.projects.filter((p) => p.status === 'BERJALAN');
   // Notulen 5: saran Posisi Akurat mengikuti Lokasi Penempatan (posisi gudang tsb / posisi proyek shared)
   const positionSuggestions = getPositionSuggestions(snapshot, placement);
-  const isBox = purchaseUnit === 'Box';
+  const scaled = Boolean(scaleId);
+  const isBox = purchaseUnit === 'Box' && !scaled;
+  const materialScales = getScalesForScope(snapshot, 'MATERIAL');
+  const applyScale = (id: string) => {
+    setScaleId(id);
+    const sc = materialScales.find((x) => x.scale_id === id);
+    if (!sc) {
+      setLevel2Unit('');
+      setLevel3Unit('');
+      setConvNote('');
+      if (!['Box', 'Sak', 'Pickup'].includes(purchaseUnit)) setPurchaseUnit('Sak');
+      return;
+    }
+    const f = materialFieldsFromScale(sc);
+    setPurchaseUnit(f.purchase_unit);
+    setLevel2Unit(f.level_2_unit || '');
+    setLevel3Unit(f.level_3_unit || '');
+    setPacksPerBox(f.packs_per_box);
+    setPcsPerPack(f.pcs_per_pack);
+    setConvNote(f.custom_conversion_note || '');
+  };
   const preview = !isEdit
     ? previewMaterialId(snapshot, { material_name: name, size, category, factory_code: factoryCode })
     : { materialId: editMaterial!.material_id, mergeTarget: null };
@@ -133,6 +162,10 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     setPurchaseUnit((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit);
     setPacksPerBox(m.packs_per_box);
     setPcsPerPack(m.pcs_per_pack);
+    setScaleId(m.unit_scale_id || '');
+    setLevel2Unit(m.level_2_unit || '');
+    setLevel3Unit(m.level_3_unit || '');
+    setConvNote(m.custom_conversion_note || '');
     setPrice(m.harga_beli_terakhir);
     setIsFifo(Boolean(m.is_fifo));
     setNameFocus(false);
@@ -181,8 +214,12 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                   color_motif: colorMotif || null,
                   motif_photo_url: motifPhoto || null,
                   purchase_unit: purchaseUnit,
-                  packs_per_box: isBox ? packsPerBox : 1,
-                  pcs_per_pack: isBox ? pcsPerPack : 1,
+                  packs_per_box: isBox || (scaled && level2Unit) ? packsPerBox : 1,
+                  pcs_per_pack: isBox || (scaled && level3Unit) ? pcsPerPack : 1,
+                  unit_scale_id: scaled ? scaleId : null,
+                  level_2_unit: scaled ? level2Unit || null : null,
+                  level_3_unit: scaled ? level3Unit || null : null,
+                  custom_conversion_note: convNote || null,
                   qty_purchased: qty,
                   price_per_unit: price,
                   is_fifo: isFifo,
@@ -193,24 +230,25 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 },
                 !isEdit
               );
+              // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
               notify(
                 isEdit
                   ? `Material ${res.material_id} diperbarui.`
                   : res.merged
                   ? `Batch baru ditambahkan ke material lama ${res.material_id}.`
                   : `Material baru ${res.material_id} tersimpan.`,
-                'success'
+                'success',
+                isEdit
+                  ? undefined
+                  : {
+                      title: res.merged ? 'Batch material berhasil ditambahkan' : 'Material berhasil ditambahkan',
+                      lines: [
+                        `${name} (${res.material_id})`,
+                        `${qty} ${purchaseUnit} masuk ke ${placement}${position ? ` · ${position}` : ''}`,
+                        ...(res.merged ? ['Digabung ke record material lama (kode/motif sama).'] : []),
+                      ],
+                    }
               );
-              if (!isEdit) {
-                setSuccess({
-                  title: res.merged ? 'Batch material berhasil ditambahkan' : 'Material berhasil ditambahkan',
-                  lines: [
-                    `${name} (${res.material_id})`,
-                    `${qty} ${purchaseUnit} masuk ke ${placement}${position ? ` · ${position}` : ''}`,
-                    ...(res.merged ? ['Digabung ke record material lama (kode/motif sama).'] : []),
-                  ],
-                });
-              }
               onClose();
               await reload();
             } catch (err) {
@@ -370,7 +408,78 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
             </div>
           </div>
 
-          {/* Satuan Beli (Box / Sak / Pickup) — Pack/Box & Biji/Pack hanya untuk Box */}
+          {/* Notulen 9: Skala Satuan dari Master Skala Satuan — konversi otomatis, tetap bisa diedit */}
+          <label className="flex flex-col gap-1 font-bold text-slate-700">
+            Skala Satuan
+            <select
+              value={scaleId}
+              disabled={locked}
+              onChange={(e) => applyScale(e.target.value)}
+              className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
+            >
+              <option value="">Manual (Box / Sak / Pickup)</option>
+              {materialScales.map((sc) => (
+                <option key={sc.scale_id} value={sc.scale_id}>
+                  {sc.scale_name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {scaled ? (
+            <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 font-bold text-slate-700">
+                  Satuan Beli (tingkat 1)
+                  <input
+                    type="text"
+                    value={purchaseUnit}
+                    readOnly={locked}
+                    onChange={(e) => setPurchaseUnit(e.target.value)}
+                    className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm"
+                  />
+                </label>
+                {level2Unit && (
+                  <label className="flex flex-col gap-1 font-bold text-slate-700">
+                    {level2Unit} / {purchaseUnit}
+                    <NumberInput
+                      min={1}
+                      readOnly={locked}
+                      value={packsPerBox}
+                      onChange={(e) => setPacksPerBox(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+                      className={`min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                    />
+                  </label>
+                )}
+                {level2Unit && level3Unit && (
+                  <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                    {level3Unit} / {level2Unit}
+                    <NumberInput
+                      min={1}
+                      readOnly={locked}
+                      value={pcsPerPack}
+                      onChange={(e) => setPcsPerPack(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+                      className={`min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm ${locked ? 'bg-slate-100' : ''}`}
+                    />
+                  </label>
+                )}
+              </div>
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Catatan konversi (per merk / toko)
+                <input
+                  type="text"
+                  value={convNote}
+                  onChange={(e) => setConvNote(e.target.value)}
+                  placeholder="Misal: 1 Botol = 0,5 Liter · Pail merk X isi 25 Kg"
+                  className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm"
+                />
+              </label>
+              <span className="text-[0.6875rem] font-medium text-slate-500">
+                Stok dihitung dalam satuan terkecil ({level3Unit || level2Unit || purchaseUnit}). Angka konversi dari master boleh diubah
+                untuk barang ini saja.
+              </span>
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-2">
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Satuan Beli *
@@ -410,6 +519,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               </>
             )}
           </div>
+          )}
 
           <label className="flex items-start gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 font-semibold text-slate-700">
             <input type="checkbox" checked={isFifo} onChange={(e) => setIsFifo(e.target.checked)} className="mt-0.5" />
@@ -460,7 +570,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                   />
                 </label>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
-                  Nama Toko / Supplier
+                  Sumber (Toko / Supplier)
                   <input
                     type="text"
                     list="mat-supplier-list"

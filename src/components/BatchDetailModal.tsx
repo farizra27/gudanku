@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
+import { detailHref } from '@/lib/notulen9Engine';
 import { useAppData } from '@/context/AppDataContext';
 import {
   formatShortDate,
@@ -121,9 +123,13 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
                   {l.unitIds.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {l.unitIds.map((u) => (
-                        <span key={u} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-slate-700">
-                          {u}
-                        </span>
+                        <Link
+                          key={u}
+                          href={detailHref(u)}
+                          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-slate-700 underline-offset-2 hover:underline"
+                        >
+                          {u} <ChevronRight className="h-3 w-3" />
+                        </Link>
                       ))}
                     </div>
                   )}
@@ -136,13 +142,13 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
           <div className="grid grid-cols-2 gap-2 rounded-control border p-3">
             <div>
               <span className="block text-[0.625rem] font-bold uppercase text-slate-400">
-                {dir === 'MASUK' ? 'Toko / Supplier' : 'Dihitung Oleh'}
+                {dir === 'MASUK' ? 'Sumber' : 'Dihitung Oleh'}
               </span>
               <span className="font-semibold">{batch.handed_by}</span>
             </div>
             <div>
               <span className="block text-[0.625rem] font-bold uppercase text-slate-400">
-                {dir === 'MASUK' ? 'Diterima Oleh' : 'Pembawa Barang'}
+                {dir === 'MASUK' ? 'Penerima' : 'Pembawa Barang'}
               </span>
               <span className="font-semibold">{batch.received_by}</span>
             </div>
