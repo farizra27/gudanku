@@ -54,6 +54,15 @@ export const SYNC_TABLES = [
   'unloading_discrepancies',
   // Notulen 8.1
   'media_retention_logs',
+  // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER (migration_rab_notulen1.sql)
+  'rab_headers',
+  'rab_work_items',
+  'rab_rap_breakdowns',
+  'rab_historical_imports',
+  'rab_work_masters',
+  'rab_companion_rules',
+  'rab_addendums',
+  'rab_addendum_items',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

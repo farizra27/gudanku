@@ -206,7 +206,7 @@
   * *Progres Kerja:* teks daftar task diperbesar (`text-sm`); Edit & Delete tetap di kanan, judul & deskripsi turun ke bawah saat sempit; `Tambah Progres Kerja` & `Tambah Master Task` berdampingan `grid-cols-2 w-full` di HP; `Durasi Standar` bisa `Hari/Minggu/Bulan` (disimpan juga sebagai hari: 1 Minggu = 7, 1 Bulan = 30 — `durationToDays`, `formatTaskDuration`).
   * *Riwayat Harga:* `Tambah Harga` `w-full md:w-auto`; tab `Material` / `Aset (SKU)` `grid-cols-2 w-full` di HP.
   * *Settings:* tab `Pengaturan Aplikasi` tepat di kanan `Pengaturan Akun`. `Ukuran Font Aplikasi`: kotak `Pratinjau Teks` di bawah deskripsi, di atas 4 pilihan radio (`Kecil`, `Normal`, `Besar`, `Sangat Besar` dengan % / px).
-* `public/sw.js` cache `gudanku-next-pwa-v8`.
+* `public/sw.js` cache `gudanku-next-pwa-v10`.
 
 ## 3i. Mode Siang/Malam, Login Gradasi, Breadcrumbs Pintar & Retensi Media 24 Jam (Notulen 8.1)
 
@@ -277,6 +277,55 @@
 ## 5. Catatan Operasional (Build & PWA)
 
 * `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
-* `public/sw.js` memakai cache `gudanku-next-pwa-v8` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`; cache versi lama dihapus otomatis saat service worker aktif.
+* `public/sw.js` memakai cache `gudanku-next-pwa-v10` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
 * `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
 * Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.
+
+---
+
+## 6. Modul 1: Aplikasi RaB.Ku (`/rab`) — RAB & RAP Proyek (RAB Notulen 01–04)
+
+RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **OWNER**. Pengguna utama memakai laptop (tabel lebar, navigasi `Tab`/`Enter`, indikator `Tersimpan`), dan iPhone dipakai untuk memantau.
+
+### 6.1 Design System & Navigasi
+* Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
+* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER. Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
+* **Breadcrumbs pintar** mengenali `/rab` dan `/rab/[id]` (label `Lembar Kerja RAB · <proyek>`, dibaca dari `sessionStorage` `rab_project_of_<id>` yang ditulis lembar kerja).
+* Warna RAB (harga klien) = **sky**, warna RAP (modal) = **violet**, dipakai konsisten di kolom tabel, subtotal tab, dan rekap. Stabilo baris: `FIX` hijau, `PERKIRAAN` kuning, `CEK_HARGA` merah.
+
+### 6.2 Database (`supabase/migration_rab_notulen1.sql`)
+* Hanya **CREATE** (idempoten, `IF NOT EXISTS`). Tidak ada DROP/ALTER pada tabel Gudangku.
+* 8 tabel baru: `rab_headers`, `rab_work_items`, `rab_rap_breakdowns`, `rab_historical_imports`, `rab_work_masters`, `rab_companion_rules` (seed 22 aturan, ID tetap `7ab00000-…`), `rab_addendums`, `rab_addendum_items`. Semua punya index, CHECK constraint, dan trigger `updated_at`.
+* Satu revisi aktif per proyek (partial unique index). `rab_rap_breakdowns.subtotal` adalah kolom generated. Baris Sisa Proyek/milik sendiri dipaksa harga 0. Trigger `rab_sync_rinci_unit_price` menjaga harga RAP baris RINCI = Σ rincian / volume.
+* FK ke tabel Gudangku (`projects`, `users`, `work_progress_masters`, `materials`, `assets`) dibuat kondisional (`NOT VALID`) hanya bila tabel/kolomnya ada.
+* **RLS OWNER-only:** fungsi `gk_rab_is_owner()`, policy `<tabel>_owner_only` di semua tabel `rab_*`, ditambah policy **RESTRICTIVE** di `sync_records` untuk `table_name LIKE 'rab\_%'` (select/insert/update). Akibatnya Mandor/Admin tidak bisa membaca atau menulis baris RAB walau tersinkron, sementara baris non-RAB tetap berjalan seperti biasa. Sudah diuji di PostgreSQL 16 lokal.
+* Di aplikasi: Dexie **versi 8** menambah tabel `rab_*`, dan `SYNC_TABLES` ikut mencerminkannya ke `sync_records`. Kolom lokal `skipped_phase_ids` (fase yang dikonfirmasi "memang tidak dikerjakan") hanya ada di JSON sinkron, tidak di tabel SQL.
+
+### 6.3 Batas Read-Only Gudangku
+* Modul RAB **hanya membaca** `projects`, `work_progress_masters`, `project_task_checklists`, `materials`, `asset_skus`, `price_history`, `material_stocks`, `material_transactions` dari snapshot (`src/lib/rab/gudangkuRead.ts`).
+* Semua tulis lewat `src/lib/rab/rabStore.ts` yang hanya menyentuh tabel `rab_*` dan memanggil `assertOwner()` di setiap aksi. RAB yang `LOCKED` atau revisi arsip ditolak oleh `assertEditable()`.
+* **Tanpa middleware:** sesi Supabase disimpan di localStorage browser (bukan cookie), jadi `middleware.ts` tidak bisa membaca peran. Proteksi dilakukan oleh guard di `src/app/rab/layout.tsx` (kartu `Akses Ditolak` untuk non-OWNER) dan RLS di database sebagai pengaman sebenarnya.
+
+### 6.4 Halaman
+* **`/rab` (Beranda):** daftar proyek dengan status RAB (`Belum Ada RAB` / `Draft` / `Locked` / `Ada Addendum`), Harga Klien, Modal, Profit, dan biaya per m² dibanding rata-rata (di bawah 0,8× rata-rata muncul `Cek pekerjaan terlewat`). Tombol: `Buat RAB Baru` (kosong / Opsi B dari Pustaka Harga / salin dari RAB lain dengan rasio luas tanah; satuan `ls`, `unit`, `titik`, dll. tidak diskalakan), `Impor Excel RAB Lama`, `Aturan Saran Item`. Query `?aksi=baru|impor|aturan&proyek=<id>` membuka modal terkait.
+* **Impor Excel:** parser `.xlsx`/`.csv` tanpa dependensi (`spreadsheetParser.ts` + `historicalImport.ts`), dengan deteksi baris header, baris fase (romawi / huruf besar), dan baris jumlah yang dilewati. Metadata tahun dan nama proyek lama, lalu pratinjau sebelum disimpan ke `rab_historical_imports` + `rab_work_masters`. `.xls` lama diminta disimpan ulang sebagai `.xlsx`. *Catatan:* SheetJS tidak dipakai karena paket npm `xlsx@0.18.5` punya CVE terbuka dan CDN resminya tidak bisa diakses dari lingkungan build.
+* **`/rab/[id]` (Lembar Kerja):**
+  * Tab per fase `work_progress_masters` (subtotal RAB di tiap tab) + `Lain-lain`, `Rekap & Negosiasi`, `Kontrol Budget`, `Addendum (CCO)`. Pemilih revisi dan indikator `Tersimpan`.
+  * Tabel baris: Uraian (autocomplete Pustaka Harga per tahun + tombol `Pakai AVERAGE`), Blok, Volume, Satuan, Harga Satuan RAB, Mode RAP `CEPAT`/`RINCI`, Harga Satuan RAP, margin, stabilo. Aksi baris: sisip, naik/turun, duplikat, hapus. `Enter` pindah ke sel bawah. Di HP tampil sebagai kartu.
+  * **Laci Rinci:** kategori Material/Alat/Upah/Subkon dengan filter `Semua`. Material dan aset dipilih dari gudang (harga terakhir per satuan dasar). Material dengan stok `SISA_PROYEK` atau aset milik sendiri otomatis RAP Rp. 0.
+  * **Alat harga:** Auto-Markup % (per fase / seluruh proyek, bisa sekalian dibulatkan), Bulatkan Harga RAB (ROUNDUP 500/1.000/5.000), Duplikat Blok Pekerjaan.
+  * **Simulasi negosiasi:** Cara A (toggle, potongan disebar ke baris `boleh dipotong` tanpa pernah di bawah RAP; data asli tidak diubah) atau Cara B (potongan nominal di rekap). Keduanya saling meniadakan. `Simpan Revisi Baru` menyalin header + baris + rincian; revisi lama menjadi arsip.
+  * **Co-Pilot Checklist:** task standar fase, task proyek, dan kebutuhan yang `Belum Dianggarkan`, dengan tombol `Masukkan ke RAB` (stabilo Cek Harga). **Saran item pendamping** dari `rab_companion_rules`.
+  * **Periksa Dulu (Pre-Lock):** fase kosong, material tanpa upah, baris Cek Harga, harga 0. Kunci ditahan sampai tiap temuan dibuka atau dikonfirmasi. Saat dikunci, harga baris masuk Pustaka Harga (`PROJECT_RAB`).
+  * **Rekap:** subtotal, potongan, Management Fee (toggle, dari nilai bersih), PPN (toggle, dari bersih + fee), Grand Total; sisi modal: RAP + Contingency %, Profit bersih.
+  * **Addendum (CCO)** aktif setelah `LOCKED`: tambah/kurang pekerjaan dan approve, tanpa mengubah angka kontrak.
+* **Ekspor klien (anti-bocor):** `buildClientOffer()` membangun dokumen whitelist (`ClientOfferDoc`) hanya berisi uraian, volume, satuan, harga satuan, jumlah, potongan, fee, PPN, dan grand total, dihitung ulang dari angka yang dicetak. `assertNoLeak()` menolak kunci yang mengandung `rap|contingency|margin|profit|breakdown|sisa|modal|internal|discountable|highlight`. PDF lewat jendela cetak (`Save as PDF`); Excel lewat penulis `.xlsx` mini tanpa dependensi (`xlsxWriter.ts`, format `"Rp. "#,##0`).
+
+### 6.5 [HIGHLIGHT TRACE: GUARDRAIL-V1] Budget Guardrail Dual-Mode
+* Tab `Kontrol Budget` di Lembar Kerja, ditandai badge mencolok **`[Beta • Kontrol Budget v1]`** (`data-trace="GUARDRAIL-V1"`, komponen `GuardrailPanel.tsx`; logika `computeBudgetGuardrail()` di `gudangkuRead.ts`) agar mudah dicari (`grep GUARDRAIL-V1`) dan direvisi setelah uji lapangan.
+* **Realisasi** = transaksi `KELUAR_PROYEK` ke proyek (yang tidak menunggu cross-check) − `RETUR_SISA_PROYEK`, dalam rupiah, dipetakan ke fase menurut tanggal transaksi vs `started_at` instance progres proyek. Pemakaian sebelum fase pertama ditampilkan sebagai "tidak terpetakan".
+* **Mode Cepat:** RAP fase vs rupiah pemakaian, status `Aman` (< 80%), `Waspada` (80–100%), `Lewat Budget` (> 100%). **Mode Rinci:** untuk baris RINCI, sisa kuota volume dan rupiah per material.
+* Hanya membaca data Gudangku, tidak menulis apa pun. Hal yang perlu ditinjau di uji lapangan: ambang 80%, pemetaan fase per tanggal (fase tumpang-tindih), dan pemakaian alat/upah yang belum tercatat di gudang.
+
+### 6.6 File Utama
+`src/app/rab/{layout,page}.tsx`, `src/app/rab/[id]/page.tsx`, `src/components/rab/*`, `src/context/RabDataContext.tsx`, `src/lib/rab/*`, `src/types/rab.ts`, `supabase/migration_rab_notulen1.sql`.

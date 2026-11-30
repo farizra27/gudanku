@@ -1,0 +1,765 @@
+/**
+ * RaB.Ku — penyimpanan & aksi CRUD Modul 1.
+ *
+ * BATAS ARSITEKTUR (wajib):
+ *   File ini HANYA menulis ke tabel rab_* (lihat objek `T`). Tabel AplikasiGudangku (projects,
+ *   work_progress_masters, project_task_checklists, materials, assets/Asset_SKUs, price_references,
+ *   material_stocks, material_transactions, …) hanya DIBACA lewat snapshot AppDataContext
+ *   (lihat gudangkuRead.ts). Tidak ada INSERT / UPDATE / DELETE ke tabel Gudangku dari modul ini.
+ *
+ * Semua aksi diawali assertOwner(): role selain OWNER ditolak (selain RLS di server).
+ */
+import { db } from '@/lib/dexieDb';
+import type { ProjectRecord, UserRecord } from '@/types/database';
+import type {
+  CostCategory,
+  RabAddendum,
+  RabAddendumItem,
+  RabCompanionRule,
+  RabDataSnapshot,
+  RabHeader,
+  RabHistoricalImport,
+  RabRapBreakdown,
+  RabWorkItem,
+  RabWorkMaster,
+  RapMode,
+} from '@/types/rab';
+import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
+import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo } from './rabCalc';
+
+/** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
+const T = {
+  headers: () => db.rab_headers,
+  items: () => db.rab_work_items,
+  breakdowns: () => db.rab_rap_breakdowns,
+  imports: () => db.rab_historical_imports,
+  masters: () => db.rab_work_masters,
+  rules: () => db.rab_companion_rules,
+  addendums: () => db.rab_addendums,
+  addendumItems: () => db.rab_addendum_items,
+};
+const ALL_RAB_TABLES = () => [
+  db.rab_headers,
+  db.rab_work_items,
+  db.rab_rap_breakdowns,
+  db.rab_historical_imports,
+  db.rab_work_masters,
+  db.rab_companion_rules,
+  db.rab_addendums,
+  db.rab_addendum_items,
+];
+
+export function rabUid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // Cadangan (browser lama): UUID v4 dari Math.random
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+const nowIso = () => new Date().toISOString();
+
+export function assertOwner(user: UserRecord | null | undefined) {
+  if (!user || !user.is_active || user.role !== 'OWNER') {
+    throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role OWNER.');
+  }
+}
+
+export async function loadRabData(): Promise<RabDataSnapshot> {
+  const [rab_headers, rab_work_items, rab_rap_breakdowns, rab_historical_imports, rab_work_masters, rab_companion_rules, rab_addendums, rab_addendum_items] =
+    await Promise.all(ALL_RAB_TABLES().map((t) => t.toArray()));
+  return {
+    rab_headers: rab_headers as RabHeader[],
+    rab_work_items: rab_work_items as RabWorkItem[],
+    rab_rap_breakdowns: rab_rap_breakdowns as RabRapBreakdown[],
+    rab_historical_imports: rab_historical_imports as RabHistoricalImport[],
+    rab_work_masters: rab_work_masters as RabWorkMaster[],
+    rab_companion_rules: rab_companion_rules as RabCompanionRule[],
+    rab_addendums: rab_addendums as RabAddendum[],
+    rab_addendum_items: rab_addendum_items as RabAddendumItem[],
+  };
+}
+
+/** Seed aturan saran bawaan (ID tetap, idempoten). Dipanggil dari HP OWNER. */
+export async function ensureDefaultCompanionRules(user: UserRecord | null) {
+  if (user?.role !== 'OWNER') return;
+  // Hanya saat pustaka aturan masih kosong (aturan yang dihapus Owner tidak dibuat ulang),
+  // dan sekali per perangkat (penanda lokal di localStorage, bukan tabel Gudangku).
+  const FLAG = 'rab_default_rules_seeded';
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(FLAG)) return;
+  } catch {
+    /* localStorage tidak tersedia: lanjut cek isi tabel */
+  }
+  if ((await T.rules().count()) === 0) {
+    await T.rules().bulkPut(DEFAULT_COMPANION_RULES.map((r) => ({ ...r, is_system_default: true, created_at: nowIso() })));
+  }
+  try {
+    localStorage.setItem(FLAG, '1');
+  } catch {
+    /* abaikan */
+  }
+}
+
+async function getHeaderOrThrow(id: string): Promise<RabHeader> {
+  const h = await T.headers().get(id);
+  if (!h) throw new Error('RAB tidak ditemukan.');
+  return h;
+}
+
+async function assertEditable(rabId: string): Promise<RabHeader> {
+  const h = await getHeaderOrThrow(rabId);
+  if (h.status === 'LOCKED') throw new Error('RAB sudah dikunci (LOCKED). Perubahan dicatat lewat Addendum.');
+  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip). Buka revisi aktif untuk mengubah.');
+  return h;
+}
+
+async function itemRabId(itemId: string): Promise<string> {
+  const it = await T.items().get(itemId);
+  if (!it) throw new Error('Baris pekerjaan tidak ditemukan.');
+  return it.rab_id;
+}
+
+// ---------------------------------------------------------------------------
+// RAB header
+// ---------------------------------------------------------------------------
+function makeRabCode(project: ProjectRecord, existing: RabHeader[]): string {
+  const year = new Date().getFullYear();
+  const base = `RAB-${(project.project_id || 'PRJ').replace(/[^A-Za-z0-9]+/g, '').slice(-8).toUpperCase()}-${year}`;
+  const taken = new Set(existing.map((h) => h.rab_code));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 100; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+export interface CreateRabInput {
+  user: UserRecord | null;
+  project: ProjectRecord;
+  copyFromRabId?: string | null;
+  /** Rasio volume = luas tanah proyek baru / luas tanah proyek sumber (null = tanpa penyesuaian). */
+  volumeRatio?: number | null;
+}
+
+/**
+ * + Buat RAB Baru (Opsi B): hanya header + urutan tab fase dari work_progress_masters (dibaca
+ * di UI), tanpa membanjiri tabel dengan item otomatis. Opsional salin dari RAB proyek lain.
+ */
+export async function createRab(input: CreateRabInput): Promise<string> {
+  assertOwner(input.user);
+  const all = await T.headers().toArray();
+  if (all.some((h) => h.project_id === input.project.project_id && h.is_active_revision)) {
+    throw new Error('Proyek ini sudah punya RAB. Buka RAB yang ada atau simpan sebagai revisi baru.');
+  }
+  const id = rabUid();
+  const ts = nowIso();
+  let header: RabHeader = {
+    id,
+    project_id: input.project.project_id,
+    rab_code: makeRabCode(input.project, all),
+    revision_no: 1,
+    revision_label: 'Draf Awal',
+    is_active_revision: true,
+    status: 'DRAFT',
+    contingency_pct: 0,
+    enable_management_fee: false,
+    management_fee_pct: 0,
+    enable_ppn: false,
+    ppn_pct: 11,
+    client_target_price: null,
+    discount_mode_a_enabled: false,
+    discount_mode_b_amount: 0,
+    notes: null,
+    locked_at: null,
+    created_by: input.user?.user_id || null,
+    created_at: ts,
+    updated_at: ts,
+  };
+  const newItems: RabWorkItem[] = [];
+  const newBds: RabRapBreakdown[] = [];
+  if (input.copyFromRabId) {
+    const src = await getHeaderOrThrow(input.copyFromRabId);
+    header = {
+      ...header,
+      contingency_pct: src.contingency_pct,
+      enable_management_fee: src.enable_management_fee,
+      management_fee_pct: src.management_fee_pct,
+      enable_ppn: src.enable_ppn,
+      ppn_pct: src.ppn_pct,
+      notes: `Disalin dari ${src.rab_code}${input.volumeRatio ? ` (volume × ${round2(input.volumeRatio)})` : ''}`,
+    };
+    const ratio = input.volumeRatio && input.volumeRatio > 0 ? input.volumeRatio : null;
+    const srcItems = await T.items().where('rab_id').equals(src.id).toArray();
+    const srcBds = await T.breakdowns().where('work_item_id').anyOf(srcItems.map((i) => i.id)).toArray();
+    for (const it of srcItems) {
+      const scale = ratio && !NON_SCALING_UNITS.has(it.unit.trim().toLowerCase()) ? ratio : 1;
+      const nid = rabUid();
+      newItems.push({ ...it, id: nid, rab_id: id, volume: round2(it.volume * scale), created_at: ts, updated_at: ts });
+      for (const b of srcBds.filter((x) => x.work_item_id === it.id)) {
+        newBds.push({ ...b, id: rabUid(), work_item_id: nid, qty: round2(b.qty * scale), created_at: ts });
+      }
+    }
+  }
+  await db.transaction('rw', [T.headers(), T.items(), T.breakdowns()], async () => {
+    await T.headers().put(header);
+    if (newItems.length) await T.items().bulkPut(newItems);
+    if (newBds.length) await T.breakdowns().bulkPut(newBds);
+  });
+  return id;
+}
+
+export type HeaderPatch = Partial<
+  Pick<
+    RabHeader,
+    | 'contingency_pct'
+    | 'enable_management_fee'
+    | 'management_fee_pct'
+    | 'enable_ppn'
+    | 'ppn_pct'
+    | 'client_target_price'
+    | 'discount_mode_a_enabled'
+    | 'discount_mode_b_amount'
+    | 'notes'
+    | 'revision_label'
+    | 'skipped_phase_ids'
+  >
+>;
+
+/**
+ * Pengaturan rekap & simulasi boleh diubah selama DRAFT. Setelah LOCKED angka kontrak tetap,
+ * hanya catatan yang boleh diubah.
+ */
+export async function updateRabHeader(user: UserRecord | null, id: string, patch: HeaderPatch) {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(id);
+  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip).');
+  if (h.status === 'LOCKED' && Object.keys(patch).some((k) => k !== 'notes')) {
+    throw new Error('RAB sudah dikunci (LOCKED). Angka kontrak tidak bisa diubah.');
+  }
+  const next: Partial<RabHeader> = { ...patch, updated_at: nowIso() };
+  // Cara A & Cara B tidak boleh bentrok
+  if (patch.discount_mode_a_enabled === true) next.discount_mode_b_amount = 0;
+  if (patch.discount_mode_b_amount && patch.discount_mode_b_amount > 0) next.discount_mode_a_enabled = false;
+  await T.headers().update(id, next);
+}
+
+/** Simpan sebagai Revisi Baru: salin header + baris + rincian; revisi lama jadi arsip (tidak ditimpa). */
+export async function saveAsNewRevision(user: UserRecord | null, rabId: string): Promise<string> {
+  assertOwner(user);
+  const src = await getHeaderOrThrow(rabId);
+  if (!src.is_active_revision) throw new Error('Hanya revisi aktif yang bisa dijadikan revisi baru.');
+  const siblings = (await T.headers().where('project_id').equals(src.project_id).toArray()).filter((h) => h.rab_code === src.rab_code);
+  const nextNo = Math.max(...siblings.map((h) => h.revision_no)) + 1;
+  const id = rabUid();
+  const ts = nowIso();
+  const header: RabHeader = {
+    ...src,
+    id,
+    revision_no: nextNo,
+    revision_label: `Revisi ${nextNo - 1}`,
+    is_active_revision: true,
+    status: 'DRAFT',
+    locked_at: null,
+    created_by: user?.user_id || null,
+    created_at: ts,
+    updated_at: ts,
+  };
+  const items = await T.items().where('rab_id').equals(src.id).toArray();
+  const bds = await T.breakdowns().where('work_item_id').anyOf(items.map((i) => i.id)).toArray();
+  const idMap = new Map(items.map((i) => [i.id, rabUid()]));
+  await db.transaction('rw', [T.headers(), T.items(), T.breakdowns()], async () => {
+    await T.headers().update(src.id, { is_active_revision: false, updated_at: ts });
+    await T.headers().put(header);
+    await T.items().bulkPut(items.map((i) => ({ ...i, id: idMap.get(i.id)!, rab_id: id, created_at: ts, updated_at: ts })));
+    await T.breakdowns().bulkPut(bds.map((b) => ({ ...b, id: rabUid(), work_item_id: idMap.get(b.work_item_id)!, created_at: ts })));
+  });
+  return id;
+}
+
+/** Kunci RAB (LOCKED) + simpan harga ke Pustaka Harga Proses Kerja (source PROJECT_RAB). */
+export async function lockRab(
+  user: UserRecord | null,
+  rabId: string,
+  opts: { skippedPhaseIds: string[]; phaseNameById: Map<string, string> }
+) {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const items = await T.items().where('rab_id').equals(rabId).toArray();
+  const ts = nowIso();
+  const year = new Date().getFullYear();
+  const masters: RabWorkMaster[] = items
+    .filter((i) => i.work_name.trim() && Number(i.unit_price_rab) > 0)
+    .map((i) => ({
+      id: rabUid(),
+      work_name: i.work_name.trim(),
+      normalized_name: normalizeWorkName(i.work_name),
+      phase_name: (i.progress_master_id && opts.phaseNameById.get(i.progress_master_id)) || null,
+      unit: i.unit,
+      unit_price: Number(i.unit_price_rab),
+      source_type: 'PROJECT_RAB',
+      import_id: null,
+      project_id: h.project_id,
+      reference_year: year,
+      created_at: ts,
+    }));
+  await db.transaction('rw', [T.headers(), T.masters()], async () => {
+    await T.headers().update(rabId, { status: 'LOCKED', locked_at: ts, skipped_phase_ids: opts.skippedPhaseIds, updated_at: ts });
+    // Revisi ulang proyek yang sama mengganti entri pustaka lama proyek tsb (tidak dobel)
+    const old = await T.masters().where('project_id').equals(h.project_id).filter((m) => m.source_type === 'PROJECT_RAB').primaryKeys();
+    if (old.length) await T.masters().bulkDelete(old as string[]);
+    if (masters.length) await T.masters().bulkPut(masters);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Baris "Proses Kerja"
+// ---------------------------------------------------------------------------
+export type ItemPatch = Partial<
+  Pick<
+    RabWorkItem,
+    | 'work_name'
+    | 'block_group'
+    | 'volume'
+    | 'unit'
+    | 'unit_price_rab'
+    | 'unit_price_rap'
+    | 'highlight_status'
+    | 'is_discountable'
+    | 'progress_master_id'
+  >
+>;
+
+async function phaseItems(rabId: string, phaseId: string | null): Promise<RabWorkItem[]> {
+  const all = await T.items().where('rab_id').equals(rabId).toArray();
+  return all.filter((i) => (i.progress_master_id || null) === (phaseId || null)).sort((a, b) => a.sort_order - b.sort_order);
+}
+
+async function renumber(list: RabWorkItem[]) {
+  const ts = nowIso();
+  await T.items().bulkPut(list.map((it, idx) => (it.sort_order === (idx + 1) * 10 ? it : { ...it, sort_order: (idx + 1) * 10, updated_at: ts })));
+}
+
+export interface NewItemInput {
+  rabId: string;
+  phaseId: string | null;
+  afterItemId?: string | null;
+  values?: Partial<RabWorkItem>;
+}
+
+/** Tambah baris (atau "+ Sisipkan di Bawah" bila afterItemId diisi). */
+export async function addWorkItem(user: UserRecord | null, input: NewItemInput): Promise<string> {
+  assertOwner(user);
+  await assertEditable(input.rabId);
+  const list = await phaseItems(input.rabId, input.phaseId);
+  const ts = nowIso();
+  const item: RabWorkItem = {
+    id: rabUid(),
+    rab_id: input.rabId,
+    progress_master_id: input.phaseId,
+    sort_order: 0,
+    work_name: '',
+    block_group: null,
+    volume: 1,
+    unit: 'm²',
+    unit_price_rab: 0,
+    rap_mode: 'CEPAT',
+    unit_price_rap: 0,
+    highlight_status: 'PERKIRAAN',
+    is_discountable: true,
+    created_at: ts,
+    updated_at: ts,
+    ...input.values,
+  };
+  const idx = input.afterItemId ? list.findIndex((i) => i.id === input.afterItemId) : -1;
+  const next = [...list];
+  next.splice(idx >= 0 ? idx + 1 : next.length, 0, item);
+  await db.transaction('rw', [T.items()], async () => {
+    await renumber(next);
+  });
+  return item.id;
+}
+
+export async function updateWorkItem(user: UserRecord | null, itemId: string, patch: ItemPatch) {
+  assertOwner(user);
+  const rabId = await itemRabId(itemId);
+  await assertEditable(rabId);
+  const cur = (await T.items().get(itemId))!;
+  const next: Partial<RabWorkItem> = { ...patch, updated_at: nowIso() };
+  if (cur.rap_mode === 'RINCI' && patch.unit_price_rap !== undefined) delete next.unit_price_rap; // RINCI = otomatis
+  if (cur.rap_mode === 'RINCI' && patch.volume !== undefined) {
+    const bds = await T.breakdowns().where('work_item_id').equals(itemId).toArray();
+    if (bds.length) next.unit_price_rap = rinciUnitPrice(Number(patch.volume), bds);
+  }
+  await T.items().update(itemId, next);
+}
+
+export async function setRapMode(user: UserRecord | null, itemId: string, mode: RapMode) {
+  assertOwner(user);
+  const rabId = await itemRabId(itemId);
+  await assertEditable(rabId);
+  const it = (await T.items().get(itemId))!;
+  const patch: Partial<RabWorkItem> = { rap_mode: mode, updated_at: nowIso() };
+  if (mode === 'RINCI') {
+    const bds = await T.breakdowns().where('work_item_id').equals(itemId).toArray();
+    if (bds.length) patch.unit_price_rap = rinciUnitPrice(it.volume, bds);
+  }
+  await T.items().update(itemId, patch);
+}
+
+export async function deleteWorkItem(user: UserRecord | null, itemId: string) {
+  assertOwner(user);
+  const rabId = await itemRabId(itemId);
+  await assertEditable(rabId);
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const bdIds = (await T.breakdowns().where('work_item_id').equals(itemId).primaryKeys()) as string[];
+    if (bdIds.length) await T.breakdowns().bulkDelete(bdIds);
+    await T.items().delete(itemId);
+  });
+}
+
+export async function moveWorkItem(user: UserRecord | null, itemId: string, dir: -1 | 1) {
+  assertOwner(user);
+  const it = await T.items().get(itemId);
+  if (!it) return;
+  await assertEditable(it.rab_id);
+  const list = await phaseItems(it.rab_id, it.progress_master_id);
+  const idx = list.findIndex((x) => x.id === itemId);
+  const j = idx + dir;
+  if (idx < 0 || j < 0 || j >= list.length) return;
+  [list[idx], list[j]] = [list[j], list[idx]];
+  await renumber(list);
+}
+
+async function cloneItems(items: RabWorkItem[], overrides: (it: RabWorkItem) => Partial<RabWorkItem>): Promise<RabWorkItem[]> {
+  const ts = nowIso();
+  const bds = await T.breakdowns().where('work_item_id').anyOf(items.map((i) => i.id)).toArray();
+  const clones: RabWorkItem[] = [];
+  const bdClones: RabRapBreakdown[] = [];
+  for (const it of items) {
+    const nid = rabUid();
+    clones.push({ ...it, id: nid, created_at: ts, updated_at: ts, ...overrides(it) });
+    for (const b of bds.filter((x) => x.work_item_id === it.id)) bdClones.push({ ...b, id: rabUid(), work_item_id: nid, created_at: ts });
+  }
+  if (bdClones.length) await T.breakdowns().bulkPut(bdClones);
+  return clones;
+}
+
+export async function duplicateWorkItem(user: UserRecord | null, itemId: string): Promise<string> {
+  assertOwner(user);
+  const it = await T.items().get(itemId);
+  if (!it) throw new Error('Baris tidak ditemukan.');
+  await assertEditable(it.rab_id);
+  let newId = '';
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const list = await phaseItems(it.rab_id, it.progress_master_id);
+    const [clone] = await cloneItems([it], () => ({}));
+    newId = clone.id;
+    const idx = list.findIndex((x) => x.id === itemId);
+    list.splice(idx + 1, 0, clone);
+    await renumber(list);
+  });
+  return newId;
+}
+
+/** Duplikat Blok Pekerjaan: salin semua baris ber-block_group sama (mis. Kamar Mandi Lt. 1 → Lt. 2). */
+export async function duplicateBlock(user: UserRecord | null, rabId: string, blockGroup: string, newBlockName: string) {
+  assertOwner(user);
+  await assertEditable(rabId);
+  const name = newBlockName.trim();
+  if (!name) throw new Error('Nama blok baru wajib diisi.');
+  const all = await T.items().where('rab_id').equals(rabId).toArray();
+  if (all.some((i) => (i.block_group || '').toLowerCase() === name.toLowerCase())) throw new Error(`Blok "${name}" sudah ada.`);
+  const src = all.filter((i) => i.block_group === blockGroup).sort((a, b) => a.sort_order - b.sort_order);
+  if (src.length === 0) throw new Error('Blok sumber kosong.');
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const clones = await cloneItems(src, (it) => ({
+      block_group: name,
+      work_name: it.work_name.includes(blockGroup) ? it.work_name.split(blockGroup).join(name) : it.work_name,
+    }));
+    // Sisipkan tepat setelah baris terakhir blok sumber di setiap fase
+    const phases = new Set(clones.map((c) => c.progress_master_id || ''));
+    for (const ph of phases) {
+      const list = await phaseItems(rabId, ph || null);
+      const lastIdx = list.reduce((acc, x, i) => (x.block_group === blockGroup ? i : acc), list.length - 1);
+      list.splice(lastIdx + 1, 0, ...clones.filter((c) => (c.progress_master_id || '') === ph));
+      await renumber(list);
+    }
+  });
+  return src.length;
+}
+
+/** Auto-Markup %: unit_price_rab = unit_price_rap × (1 + markup%) (+ opsional bulatkan). */
+export async function applyMarkup(user: UserRecord | null, rabId: string, phaseId: string | null | 'ALL', markupPct: number, roundStep = 0) {
+  assertOwner(user);
+  await assertEditable(rabId);
+  const all = await T.items().where('rab_id').equals(rabId).toArray();
+  const target = all.filter((i) => phaseId === 'ALL' || (i.progress_master_id || null) === phaseId).filter((i) => Number(i.unit_price_rap) > 0);
+  const ts = nowIso();
+  await T.items().bulkPut(
+    target.map((i) => {
+      const raw = Number(i.unit_price_rap) * (1 + markupPct / 100);
+      return { ...i, unit_price_rab: roundStep > 0 ? roundUpTo(raw, roundStep) : round2(raw), updated_at: ts };
+    })
+  );
+  return target.length;
+}
+
+/** Bulatkan Harga RAB ke atas (ROUNDUP) ke kelipatan step. */
+export async function applyRounding(user: UserRecord | null, rabId: string, phaseId: string | null | 'ALL', step: number) {
+  assertOwner(user);
+  await assertEditable(rabId);
+  const all = await T.items().where('rab_id').equals(rabId).toArray();
+  const target = all.filter((i) => phaseId === 'ALL' || (i.progress_master_id || null) === phaseId);
+  const ts = nowIso();
+  const changed = target
+    .map((i) => ({ i, v: roundUpTo(Number(i.unit_price_rab), step) }))
+    .filter(({ i, v }) => v !== Number(i.unit_price_rab))
+    .map(({ i, v }) => ({ ...i, unit_price_rab: v, updated_at: ts }));
+  if (changed.length) await T.items().bulkPut(changed);
+  return changed.length;
+}
+
+/** Simulasi: tandai item aman dipotong (is_discountable) sesuai rekomendasi. */
+export async function setDiscountableFlags(user: UserRecord | null, rabId: string, flags: Map<string, boolean>) {
+  assertOwner(user);
+  await assertEditable(rabId);
+  const items = await T.items().where('rab_id').equals(rabId).toArray();
+  const ts = nowIso();
+  const changed = items.filter((i) => flags.has(i.id) && flags.get(i.id) !== i.is_discountable).map((i) => ({ ...i, is_discountable: flags.get(i.id)!, updated_at: ts }));
+  if (changed.length) await T.items().bulkPut(changed);
+}
+
+// ---------------------------------------------------------------------------
+// Laci rincian (Mode Rinci)
+// ---------------------------------------------------------------------------
+async function resyncRinci(itemId: string) {
+  const it = await T.items().get(itemId);
+  if (!it || it.rap_mode !== 'RINCI') return;
+  const bds = await T.breakdowns().where('work_item_id').equals(itemId).toArray();
+  await T.items().update(itemId, { unit_price_rap: rinciUnitPrice(it.volume, bds), updated_at: nowIso() });
+}
+
+export interface BreakdownInput {
+  cost_category: CostCategory;
+  item_name: string;
+  qty: number;
+  unit: string;
+  unit_price_rap: number;
+  material_id?: string | null;
+  asset_sku_id?: string | null;
+  is_sisa_proyek_or_owned?: boolean;
+  notes?: string | null;
+}
+
+export async function addBreakdown(user: UserRecord | null, itemId: string, input: BreakdownInput): Promise<string> {
+  assertOwner(user);
+  await assertEditable(await itemRabId(itemId));
+  const owned = Boolean(input.is_sisa_proyek_or_owned);
+  const rec: RabRapBreakdown = {
+    id: rabUid(),
+    work_item_id: itemId,
+    cost_category: input.cost_category,
+    material_id: input.material_id || null,
+    asset_sku_id: input.asset_sku_id || null,
+    item_name: input.item_name.trim() || '(tanpa nama)',
+    qty: Math.max(0, Number(input.qty) || 0),
+    unit: input.unit || 'ls',
+    unit_price_rap: owned ? 0 : Math.max(0, Number(input.unit_price_rap) || 0),
+    is_sisa_proyek_or_owned: owned,
+    notes: input.notes || null,
+    created_at: nowIso(),
+  };
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    await T.breakdowns().put(rec);
+    await resyncRinci(itemId);
+  });
+  return rec.id;
+}
+
+export async function updateBreakdown(user: UserRecord | null, id: string, patch: Partial<BreakdownInput>) {
+  assertOwner(user);
+  const b = await T.breakdowns().get(id);
+  if (!b) return;
+  await assertEditable(await itemRabId(b.work_item_id));
+  const next: Partial<RabRapBreakdown> = { ...patch } as Partial<RabRapBreakdown>;
+  const owned = patch.is_sisa_proyek_or_owned ?? b.is_sisa_proyek_or_owned;
+  if (owned) next.unit_price_rap = 0;
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    await T.breakdowns().update(id, next);
+    await resyncRinci(b.work_item_id);
+  });
+}
+
+export async function deleteBreakdown(user: UserRecord | null, id: string) {
+  assertOwner(user);
+  const b = await T.breakdowns().get(id);
+  if (!b) return;
+  await assertEditable(await itemRabId(b.work_item_id));
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    await T.breakdowns().delete(id);
+    await resyncRinci(b.work_item_id);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Addendum (CCO) — hanya setelah LOCKED, angka kontrak awal tidak diubah
+// ---------------------------------------------------------------------------
+export async function createAddendum(user: UserRecord | null, rabId: string, title: string): Promise<string> {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(rabId);
+  if (h.status !== 'LOCKED') throw new Error('Addendum hanya bisa dibuat setelah RAB dikunci (LOCKED).');
+  const existing = await T.addendums().where('rab_id').equals(rabId).toArray();
+  const next = existing.reduce((m, a) => Math.max(m, Number(a.addendum_code.replace(/\D+/g, '')) || 0), 0) + 1;
+  const rec: RabAddendum = {
+    id: rabUid(),
+    rab_id: rabId,
+    addendum_code: `ADDENDUM-${String(next).padStart(2, '0')}`,
+    title: title.trim() || null,
+    status: 'DRAFT',
+    approved_at: null,
+    created_at: nowIso(),
+  };
+  await T.addendums().put(rec);
+  return rec.id;
+}
+
+async function assertAddendumDraft(addendumId: string) {
+  const a = await T.addendums().get(addendumId);
+  if (!a) throw new Error('Addendum tidak ditemukan.');
+  if (a.status === 'APPROVED') throw new Error('Addendum sudah disetujui dan terkunci.');
+  return a;
+}
+
+export async function upsertAddendumItem(user: UserRecord | null, rec: Omit<RabAddendumItem, 'id'> & { id?: string }) {
+  assertOwner(user);
+  await assertAddendumDraft(rec.addendum_id);
+  const abs = Math.abs(Number(rec.volume_delta) || 0);
+  const item: RabAddendumItem = {
+    ...rec,
+    id: rec.id || rabUid(),
+    volume_delta: rec.change_type === 'KURANG' ? -abs : abs,
+    unit_price_rab: Math.max(0, Number(rec.unit_price_rab) || 0),
+    unit_price_rap: Math.max(0, Number(rec.unit_price_rap) || 0),
+  };
+  await T.addendumItems().put(item);
+  return item.id;
+}
+
+export async function deleteAddendumItem(user: UserRecord | null, id: string) {
+  assertOwner(user);
+  const it = await T.addendumItems().get(id);
+  if (!it) return;
+  await assertAddendumDraft(it.addendum_id);
+  await T.addendumItems().delete(id);
+}
+
+export async function updateAddendum(user: UserRecord | null, id: string, patch: { title?: string | null; approve?: boolean }) {
+  assertOwner(user);
+  await assertAddendumDraft(id);
+  const next: Partial<RabAddendum> = {};
+  if (patch.title !== undefined) next.title = patch.title;
+  if (patch.approve) {
+    const n = await T.addendumItems().where('addendum_id').equals(id).count();
+    if (n === 0) throw new Error('Addendum masih kosong.');
+    next.status = 'APPROVED';
+    next.approved_at = nowIso();
+  }
+  await T.addendums().update(id, next);
+}
+
+export async function deleteAddendum(user: UserRecord | null, id: string) {
+  assertOwner(user);
+  await assertAddendumDraft(id);
+  await db.transaction('rw', [T.addendums(), T.addendumItems()], async () => {
+    const ids = (await T.addendumItems().where('addendum_id').equals(id).primaryKeys()) as string[];
+    if (ids.length) await T.addendumItems().bulkDelete(ids);
+    await T.addendums().delete(id);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Impor Excel RAB lama → pustaka harga (tanpa membuat draf proyek aktif)
+// ---------------------------------------------------------------------------
+export interface ImportRowInput {
+  work_name: string;
+  phase_name: string | null;
+  unit: string;
+  unit_price: number;
+}
+
+export async function saveHistoricalImport(
+  user: UserRecord | null,
+  meta: { rab_year: number; old_project_name: string; file_name: string | null },
+  rows: ImportRowInput[]
+): Promise<number> {
+  assertOwner(user);
+  const year = Math.round(Number(meta.rab_year));
+  if (!year || year < 1990 || year > 2200) throw new Error('Tahun RAB tidak valid.');
+  if (!meta.old_project_name.trim()) throw new Error('Nama Proyek Lama wajib diisi.');
+  const valid = rows.filter((r) => r.work_name.trim() && Number(r.unit_price) > 0);
+  if (valid.length === 0) throw new Error('Tidak ada baris pekerjaan yang valid untuk disimpan.');
+  const ts = nowIso();
+  const imp: RabHistoricalImport = {
+    id: rabUid(),
+    rab_year: year,
+    old_project_name: meta.old_project_name.trim(),
+    file_name: meta.file_name,
+    items_extracted: valid.length,
+    imported_by: user?.user_id || null,
+    created_at: ts,
+  };
+  await db.transaction('rw', [T.imports(), T.masters()], async () => {
+    await T.imports().put(imp);
+    await T.masters().bulkPut(
+      valid.map((r) => ({
+        id: rabUid(),
+        work_name: r.work_name.trim(),
+        normalized_name: normalizeWorkName(r.work_name),
+        phase_name: r.phase_name?.trim() || null,
+        unit: r.unit.trim() || 'ls',
+        unit_price: Number(r.unit_price),
+        source_type: 'EXCEL_IMPORT' as const,
+        import_id: imp.id,
+        project_id: null,
+        reference_year: year,
+        created_at: ts,
+      }))
+    );
+  });
+  return valid.length;
+}
+
+export async function deleteHistoricalImport(user: UserRecord | null, importId: string) {
+  assertOwner(user);
+  await db.transaction('rw', [T.imports(), T.masters()], async () => {
+    const ids = (await T.masters().where('import_id').equals(importId).primaryKeys()) as string[];
+    if (ids.length) await T.masters().bulkDelete(ids);
+    await T.imports().delete(importId);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Aturan Saran Item (Smart Companion)
+// ---------------------------------------------------------------------------
+export async function upsertCompanionRule(
+  user: UserRecord | null,
+  rec: Pick<RabCompanionRule, 'trigger_keyword' | 'suggested_category' | 'suggested_item_name' | 'suggested_unit'> & { id?: string }
+) {
+  assertOwner(user);
+  if (!rec.trigger_keyword.trim() || !rec.suggested_item_name.trim()) throw new Error('Kata kunci dan nama item saran wajib diisi.');
+  const prev = rec.id ? await T.rules().get(rec.id) : undefined;
+  await T.rules().put({
+    id: rec.id || rabUid(),
+    trigger_keyword: rec.trigger_keyword.trim(),
+    suggested_category: rec.suggested_category,
+    suggested_item_name: rec.suggested_item_name.trim(),
+    suggested_unit: rec.suggested_unit?.trim() || null,
+    is_system_default: prev?.is_system_default ?? false,
+    created_at: prev?.created_at || nowIso(),
+  });
+}
+
+export async function deleteCompanionRule(user: UserRecord | null, id: string) {
+  assertOwner(user);
+  await T.rules().delete(id);
+}

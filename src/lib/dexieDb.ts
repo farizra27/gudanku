@@ -42,6 +42,16 @@ import type {
   UserRecord,
   WorkProgressMaster,
 } from '@/types/database';
+import type {
+  RabAddendum,
+  RabAddendumItem,
+  RabCompanionRule,
+  RabHeader,
+  RabHistoricalImport,
+  RabRapBreakdown,
+  RabWorkItem,
+  RabWorkMaster,
+} from '@/types/rab';
 
 export class GudanKuDexieDB extends Dexie {
   users!: Table<UserRecord, string>;
@@ -80,6 +90,15 @@ export class GudanKuDexieDB extends Dexie {
   unloading_discrepancies!: Table<UnloadingDiscrepancy, string>;
   // Notulen 8.1
   media_retention_logs!: Table<MediaRetentionLog, string>;
+  // RaB.Ku (/rab) — Modul 1 RAB Notulen 01. Hanya OWNER (RLS sync_records 'rab_%').
+  rab_headers!: Table<RabHeader, string>;
+  rab_work_items!: Table<RabWorkItem, string>;
+  rab_rap_breakdowns!: Table<RabRapBreakdown, string>;
+  rab_historical_imports!: Table<RabHistoricalImport, string>;
+  rab_work_masters!: Table<RabWorkMaster, string>;
+  rab_companion_rules!: Table<RabCompanionRule, string>;
+  rab_addendums!: Table<RabAddendum, string>;
+  rab_addendum_items!: Table<RabAddendumItem, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -255,6 +274,18 @@ export class GudanKuDexieDB extends Dexie {
     // Notulen 8.1: log retensi 24 jam media non-produk. Hanya MENAMBAH tabel (data QA lama aman).
     this.version(7).stores({
       media_retention_logs: 'media_id, &file_path, source_table, source_record_id, scheduled_delete_at, is_deleted',
+    });
+
+    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    this.version(8).stores({
+      rab_headers: 'id, project_id, rab_code, status, is_active_revision, created_at',
+      rab_work_items: 'id, rab_id, progress_master_id, sort_order, block_group',
+      rab_rap_breakdowns: 'id, work_item_id, material_id, asset_sku_id',
+      rab_historical_imports: 'id, rab_year, created_at',
+      rab_work_masters: 'id, normalized_name, import_id, project_id, reference_year',
+      rab_companion_rules: 'id, trigger_keyword',
+      rab_addendums: 'id, rab_id, status',
+      rab_addendum_items: 'id, addendum_id, work_item_id',
     });
   }
 }

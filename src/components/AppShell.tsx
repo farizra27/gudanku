@@ -24,6 +24,10 @@ import {
   ShoppingCart,
   Sun,
   Moon,
+  Calculator,
+  FileSpreadsheet,
+  Lightbulb,
+  FilePlus2,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -61,6 +65,13 @@ const MAIN_MENU: NavItem[] = [
 const LOCATION_MENU: NavItem[] = [
   { href: '/barang-di-proyek', label: 'Barang di Proyek', shortLabel: 'Di Proyek', icon: Building2 },
   { href: '/barang-di-gudang', label: 'Barang di Gudang', shortLabel: 'Di Gudang', icon: Warehouse },
+];
+
+// RaB.Ku (/rab) — menu aplikasi RAB (khusus OWNER), tampil saat App-Switcher berada di RaB.Ku
+const RAB_MENU: NavItem[] = [
+  { href: '/rab', label: 'Daftar Proyek & RAB', shortLabel: 'RAB', icon: Calculator },
+  { href: '/rab?aksi=impor', label: 'Impor Excel RAB Lama', shortLabel: 'Impor', icon: FileSpreadsheet },
+  { href: '/rab?aksi=aturan', label: 'Aturan Saran Item', shortLabel: 'Aturan', icon: Lightbulb },
 ];
 
 const MASTER_MENU: NavItem[] = [
@@ -122,7 +133,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(snapshot), ownerDevice]);
 
+  const isRab = pathname === '/rab' || pathname.startsWith('/rab/');
   const isActivePath = (href: string) => {
+    if (href.includes('?')) return false;
     if (href === '/') return pathname === '/';
     return pathname === href || pathname.startsWith(`${href}/`);
   };
@@ -177,11 +190,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Brand */}
       <div className="mb-3 flex items-center gap-3 border-b border-white/10 pb-3.5">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-primary text-sm font-bold text-primary-fg">
-          GK
+          {isRab ? 'RB' : 'GK'}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-bold text-white">GudanKu</div>
-          <div className="truncate text-xs text-white/60">Pergudangan & Konstruksi</div>
+          <div className="truncate text-base font-bold text-white">{isRab ? 'RaB.Ku' : 'GudanKu'}</div>
+          <div className="truncate text-xs text-white/60">{isRab ? 'Rencana Anggaran Biaya' : 'Pergudangan & Konstruksi'}</div>
         </div>
         {/* Notulen 8.1: toggle cepat Mode Malam / Siang tepat di sebelah judul aplikasi */}
         <button
@@ -205,16 +218,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
+      {/* RaB.Ku: App-Switcher GudanKu ⇄ RaB.Ku (hanya OWNER; RaB.Ku dikunci OWNER-only) */}
+      {isOwnerUser && (
+        <nav aria-label="App-Switcher" className="mb-3 grid grid-cols-2 gap-1 rounded-control border border-white/10 bg-white/5 p-1">
+          {[
+            { href: '/', label: 'GudanKu', active: !isRab },
+            { href: '/rab', label: 'RaB.Ku', active: isRab },
+          ].map((app) => (
+            <Link
+              key={app.href}
+              href={app.href}
+              onClick={onNavigate}
+              aria-current={app.active ? 'page' : undefined}
+              className={`flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold transition-colors ${
+                app.active ? 'bg-primary text-primary-fg shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {app.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {/* Tombol Aksi Utama Paling Atas (shade lebih cerah dari latar sidebar) */}
       <Link
-        href="/mutasi-barang?tab=transfer&mode=outbound"
+        href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
         onClick={onNavigate}
         className="mb-3 flex min-h-touch-lg items-center justify-center gap-2 rounded-control bg-primary px-3 py-2.5 text-center text-sm font-bold text-primary-fg shadow-sm transition hover:bg-primary-hover"
       >
         <Plus className="h-4 w-4 shrink-0" />
-        <span>Kirim Barang ke Proyek</span>
+        <span>{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
       </Link>
 
+      {isRab ? (
+        <nav aria-label="Menu RaB.Ku" className="flex flex-col gap-1">
+          {RAB_MENU.map((item) => renderMenuItem(item, onNavigate))}
+        </nav>
+      ) : (
+      <>
       {/* Kelompok Menu Utama */}
       <nav aria-label="Kelompok Menu Utama" className="flex flex-col gap-1">
         {MAIN_MENU.map((item) => renderMenuItem(item, onNavigate))}
@@ -233,6 +274,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <nav aria-label="Kelompok Menu Master" className="flex flex-col gap-1">
         {masterMenu.map((item) => renderMenuItem(item, onNavigate))}
       </nav>
+      </>
+      )}
 
       {/* Bottom Menu — Tersemat di Bagian Paling Bawah Sidebar */}
       <div className="mt-auto border-t border-white/10 pt-2.5">
@@ -301,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-64 md:pb-8">
         {/* Top Header */}
         <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+          <div className={`mx-auto flex items-center justify-between gap-2 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -312,7 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Menu className="h-5 w-5" />
               </button>
               <div className="md:hidden">
-                <div className="text-sm font-bold text-brand">GudanKu</div>
+                <div className="text-sm font-bold text-brand">{isRab ? 'RaB.Ku' : 'GudanKu'}</div>
                 <div className="text-xs text-slate-500">
                   {activeUser ? `${activeUser.full_name} (${activeUser.role})` : 'Memuat...'}
                 </div>
@@ -403,7 +446,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Container */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-3 md:px-6 md:py-4">
+        <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
           <Breadcrumbs snapshot={snapshot} />
           {loading || !snapshot ? (
@@ -424,13 +467,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Navigasi Cepat Bawah"
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-1 py-1 shadow-lg md:hidden"
       >
-        {[
-          { href: '/', label: 'Home', icon: LayoutDashboard },
-          { href: '/mutasi-barang', label: 'Mutasi', icon: ArrowLeftRight },
-          { href: '/proyek', label: 'Proyek', icon: FolderKanban },
-          { href: '/barang-di-proyek', label: 'Di Proyek', icon: Building2 },
-          { href: '/barang-di-gudang', label: 'Gudang', icon: Warehouse },
-        ].map((item) => {
+        {(isRab
+          ? [
+              { href: '/', label: 'GudanKu', icon: LayoutDashboard },
+              { href: '/rab', label: 'RAB', icon: Calculator },
+              { href: '/rab?aksi=baru', label: 'Buat RAB', icon: FilePlus2 },
+              { href: '/rab?aksi=impor', label: 'Impor', icon: FileSpreadsheet },
+              { href: '/rab?aksi=aturan', label: 'Aturan', icon: Lightbulb },
+            ]
+          : [
+              { href: '/', label: 'Home', icon: LayoutDashboard },
+              { href: '/mutasi-barang', label: 'Mutasi', icon: ArrowLeftRight },
+              { href: '/proyek', label: 'Proyek', icon: FolderKanban },
+              { href: '/barang-di-proyek', label: 'Di Proyek', icon: Building2 },
+              { href: '/barang-di-gudang', label: 'Gudang', icon: Warehouse },
+            ]
+        ).map((item) => {
           const Icon = item.icon;
           const active = isActivePath(item.href);
           return (
