@@ -49,7 +49,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
                   dir === 'MASUK'
                     ? 'bg-emerald-100 text-emerald-800'
                     : dir === 'REFUND'
@@ -93,7 +93,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
                 <li key={l.key} className="flex flex-col gap-0.5 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-slate-500">
+                      <div className="flex items-center gap-1 font-mono text-[0.6875rem] font-bold text-slate-500">
                         {l.kind === 'Aset' ? <Wrench className="h-3 w-3" /> : <Package className="h-3 w-3" />}
                         {l.code}
                       </div>
@@ -105,13 +105,13 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
                   {l.unitIds.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {l.unitIds.map((u) => (
-                        <span key={u} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                        <span key={u} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-slate-700">
                           {u}
                         </span>
                       ))}
                     </div>
                   )}
-                  {l.detail && <div className="mt-0.5 text-[11px] text-slate-500">{l.detail}</div>}
+                  {l.detail && <div className="mt-0.5 text-[0.6875rem] text-slate-500">{l.detail}</div>}
                 </li>
               ))
             )}
@@ -119,13 +119,13 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
 
           <div className="grid grid-cols-2 gap-2 rounded-xl border p-3">
             <div>
-              <span className="block text-[10px] font-bold uppercase text-slate-400">
+              <span className="block text-[0.625rem] font-bold uppercase text-slate-400">
                 {dir === 'MASUK' ? 'Toko / Supplier' : 'Dihitung Oleh'}
               </span>
               <span className="font-semibold">{batch.handed_by}</span>
             </div>
             <div>
-              <span className="block text-[10px] font-bold uppercase text-slate-400">
+              <span className="block text-[0.625rem] font-bold uppercase text-slate-400">
                 {dir === 'MASUK' ? 'Diterima Oleh' : 'Pembawa Barang'}
               </span>
               <span className="font-semibold">{batch.received_by}</span>

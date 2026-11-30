@@ -37,12 +37,12 @@ export function CategorySelect({
       <label htmlFor={id} className="flex flex-wrap items-center gap-1.5 font-bold text-slate-700">
         Kategori *
         {autoSelected && !locked && (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-extrabold text-violet-800">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-extrabold text-violet-800">
             <Sparkles className="h-3 w-3" /> Dipilih Otomatis
           </span>
         )}
         {locked && (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-extrabold text-slate-700">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 px-2 py-0.5 text-[0.625rem] font-extrabold text-slate-700">
             <Lock className="h-3 w-3" /> {lockedReason || 'Terkunci'}
           </span>
         )}
@@ -70,7 +70,7 @@ export function CategorySelect({
           <button
             type="button"
             onClick={() => setQuickOpen(true)}
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[0.6875rem] font-extrabold text-amber-900 hover:bg-amber-100"
           >
             <Plus className="h-3.5 w-3.5" /> Kategori Baru
           </button>

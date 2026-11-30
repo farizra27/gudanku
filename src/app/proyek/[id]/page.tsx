@@ -19,6 +19,7 @@ import {
   Edit3,
   RotateCcw,
   Plus,
+  ListChecks,
 } from 'lucide-react';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { useAppData } from '@/context/AppDataContext';
@@ -207,7 +208,7 @@ export default function DetailProyekPage() {
       ) : (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+            <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-amber-900">
               Prioritas Utama: Kebutuhan Belum Terpenuhi
             </span>
             <h3 className="mt-1 text-base font-extrabold text-slate-900">
@@ -228,7 +229,7 @@ export default function DetailProyekPage() {
 
       {canEditInfo && project.status === 'BERJALAN' && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2">
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[0.6875rem] text-slate-500">
             {extraRequests.length > 0
               ? `${extraRequests.length} permintaan unit tambahan aktif (kerja paralel).`
               : 'Butuh unit lebih untuk kerja paralel?'}
@@ -236,7 +237,7 @@ export default function DetailProyekPage() {
           <button
             type="button"
             onClick={() => setExtraOpen(true)}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-extrabold text-slate-800 hover:bg-slate-50"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-extrabold text-slate-800 hover:bg-slate-50"
           >
             <Plus className="h-3.5 w-3.5" /> Minta Unit Tambahan
           </button>
@@ -259,12 +260,12 @@ export default function DetailProyekPage() {
                 <div className="text-sm font-extrabold text-slate-900">
                   {req.item_name} <span className="font-medium text-slate-600">({req.item_size})</span>
                   {req.is_standby && (
-                    <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                    <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[0.625rem] font-bold text-slate-700">
                       Stand-by Proyek
                     </span>
                   )}
                   {req.qty_extra_requested ? (
-                    <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                    <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-blue-800">
                       +{req.qty_extra_requested} tambahan
                     </span>
                   ) : null}
@@ -297,7 +298,7 @@ export default function DetailProyekPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           {/* Notulen 5: nama/nomor fase di atas judul, badge "Daftar Task Detail" dihapus */}
-          <div className="text-[11px] font-extrabold uppercase tracking-wide text-blue-700">
+          <div className="text-[0.6875rem] font-extrabold uppercase tracking-wide text-blue-700">
             {activeInstance ? `Fase ${activeInstance.sequence_order} · ${activeInstance.progress_name}` : 'Belum ada fase aktif'}
           </div>
           <h3 className="mt-0.5 text-base font-extrabold text-slate-900">Daftar Task Detail</h3>
@@ -494,37 +495,38 @@ export default function DetailProyekPage() {
 
         {/* 2. INFORMASI PROYEK & GOOGLE MAPS HIGHLIGHT BAR */}
         <div className="flex flex-col gap-4 p-4 sm:p-5">
+          {/* Notulen 7: rute navigasi Google Maps langsung dari lokasi user ke proyek */}
           <a
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 transition hover:bg-amber-100"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <MapPin className="h-5 w-5 shrink-0 text-amber-700" />
-              <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700">
-                  Alamat Proyek (Klik untuk Navigasi Google Maps)
-                </div>
-                <div className="text-sm font-bold">{project.address || project.project_name}</div>
+              <div className="min-w-0">
+                <div className="text-[0.6875rem] font-extrabold uppercase tracking-wide text-amber-700">Alamat Proyek</div>
+                <div className="break-words text-sm font-bold">{project.address || project.project_name}</div>
+                <div className="mt-0.5 text-[0.6875rem] font-medium text-amber-800/80">(Klik untuk navigasi di google maps)</div>
               </div>
             </div>
             <ExternalLink className="h-4 w-4 shrink-0 text-amber-700" />
           </a>
 
-          <div className="grid gap-3 sm:grid-cols-4">
+          {/* Notulen 7: di HP tersusun 2x2 seperti card 1–4 Dashboard */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Owner Proyek</div>
+              <div className="text-[0.6875rem] font-bold uppercase text-slate-500">Owner Proyek</div>
               <div className="mt-0.5 text-sm font-extrabold text-slate-900">{project.owner_name}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Luas Tanah</div>
+              <div className="text-[0.6875rem] font-bold uppercase text-slate-500">Luas Tanah</div>
               <div className="mt-0.5 text-sm font-extrabold text-slate-900">
                 {project.land_area_m2 ? `${project.land_area_m2} m²` : '-'}
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="flex items-center gap-1 text-[11px] font-bold uppercase text-slate-500">
+              <div className="flex items-center gap-1 text-[0.6875rem] font-bold uppercase text-slate-500">
                 <Calendar className="h-3.5 w-3.5" /> Tanggal Mulai
               </div>
               <div className="mt-0.5 text-sm font-extrabold text-slate-900">
@@ -532,15 +534,15 @@ export default function DetailProyekPage() {
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Estimasi Selesai</div>
+              <div className="text-[0.6875rem] font-bold uppercase text-slate-500">Estimasi Selesai</div>
               {canEditInfo ? (
-                <div className="mt-1 flex items-center gap-1.5">
+                <div className="mt-1 flex flex-col gap-1.5 lg:flex-row lg:items-center">
                   <input
                     type="date"
                     aria-label="Estimasi selesai pengerjaan"
                     value={activeEstValue}
                     onChange={(e) => setEstInput(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                    className="min-h-[36px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
                   />
                   <button
                     type="button"
@@ -550,7 +552,7 @@ export default function DetailProyekPage() {
                       notify('Estimasi selesai diperbarui.', 'success');
                       await reload();
                     }}
-                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white"
+                    className="min-h-[36px] rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white"
                   >
                     Simpan
                   </button>
@@ -563,21 +565,22 @@ export default function DetailProyekPage() {
             </div>
           </div>
 
-          {/* Tombol Selesaikan Proyek + Tombol Lihat Task */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
-              <span>
-                Status Selesai Proyek: <strong>{finishCheck.reason}</strong>
-              </span>
-              {!finishCheck.allowed && (
-                <Link
-                  href={`/proyek/tasks?project=${project.project_id}&status=Belum%20Selesai`}
-                  className="inline-flex min-h-[32px] items-center rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-blue-700 hover:bg-slate-100"
-                >
-                  Lihat Task
-                </Link>
-              )}
+          {/* Tombol Selesaikan Proyek + Tombol Lihat Task (Notulen 7: berdampingan 50/50 di HP) */}
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:flex-row md:items-center md:justify-between">
+            <div className="text-xs text-slate-600">
+              Status Selesai Proyek: <strong>{finishCheck.reason}</strong>
             </div>
+            <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
+            <Link
+              href={
+                finishCheck.allowed
+                  ? `/proyek/tasks?project=${project.project_id}`
+                  : `/proyek/tasks?project=${project.project_id}&status=Belum%20Selesai`
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-blue-700 hover:bg-slate-100"
+            >
+              <ListChecks className="h-4 w-4" /> Lihat Task
+            </Link>
             <button
               type="button"
               disabled={!isOwner || !finishCheck.allowed}
@@ -590,10 +593,11 @@ export default function DetailProyekPage() {
                   notify(err instanceof Error ? err.message : 'Gagal menyelesaikan proyek', 'error');
                 }
               }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
             >
               <CheckCircle2 className="h-4 w-4" /> Selesaikan Proyek
             </button>
+            </div>
           </div>
         </div>
       </section>
@@ -625,7 +629,7 @@ export default function DetailProyekPage() {
                     {t.label}
                     {t.badge && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
                           t.id === 'kebutuhan' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
@@ -697,7 +701,7 @@ export default function DetailProyekPage() {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500">
+                    <div className="flex items-center justify-between gap-1 text-[0.6875rem] text-slate-500">
                       <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-600">
                         {item.kind === 'Aset' ? (
                           <Wrench className="h-3 w-3 text-slate-400" />
@@ -712,13 +716,13 @@ export default function DetailProyekPage() {
                     <p className="text-xs text-slate-500">{item.size}</p>
                     <p className="mt-1 text-xs text-slate-500">{item.qtyText}</p>
                     {/* Highlight abu-abu HANYA pada last_location */}
-                    <div className="mt-2 inline-flex items-center gap-1 rounded-lg bg-slate-200 px-2 py-1 text-[11px] font-bold text-slate-800">
+                    <div className="mt-2 inline-flex items-center gap-1 rounded-lg bg-slate-200 px-2 py-1 text-[0.6875rem] font-bold text-slate-800">
                       <MapPin className="h-3 w-3" /> {item.lastLocation}
                     </div>
                   </div>
 
                   {item.idleWarning && (
-                    <div className="mt-1 rounded-xl border border-amber-300 bg-amber-100 p-2 text-[11px] text-amber-950">
+                    <div className="mt-1 rounded-xl border border-amber-300 bg-amber-100 p-2 text-[0.6875rem] text-amber-950">
                       <div className="flex items-center gap-1 font-extrabold">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
                         Saran Kembalikan ke Gudang
@@ -726,7 +730,7 @@ export default function DetailProyekPage() {
                       <p className="mt-0.5 leading-snug">{item.idleWarning.reason}</p>
                       <Link
                         href={`/mutasi-barang?tab=transfer&mode=return&project=${project.project_id}`}
-                        className="mt-1.5 inline-block rounded-lg bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white"
+                        className="mt-1.5 inline-block rounded-lg bg-amber-700 px-2.5 py-1 text-[0.6875rem] font-bold text-white"
                       >
                         Retur ke Gudang →
                       </Link>

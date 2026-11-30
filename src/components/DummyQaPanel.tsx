@@ -181,7 +181,7 @@ export function DummyQaPanel() {
               </button>
             ))}
         </div>
-        <p className="text-[11px] text-slate-500">Hanya data bertanda dummy yang bisa dihapus di sini. Data asli tidak tersentuh.</p>
+        <p className="text-[0.6875rem] text-slate-500">Hanya data bertanda dummy yang bisa dihapus di sini. Data asli tidak tersentuh.</p>
         <div className="flex max-h-[480px] flex-col gap-1.5 overflow-y-auto">
           {units.length === 0 && <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Belum ada data dummy.</div>}
           {units.map((u) => {
@@ -192,13 +192,13 @@ export function DummyQaPanel() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <strong className="text-slate-900">{u.unit_id}</strong>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] ${
+                      className={`rounded-full px-2 py-0.5 text-[0.6875rem] ${
                         u.condition_status === 'Rusak' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'
                       }`}
                     >
                       {u.condition_status}
                     </span>
-                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">DUMMY</span>
+                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
                   </div>
                   <div className="truncate text-slate-500">
                     {sku?.asset_name || u.asset_id} · {u.current_location || getDefaultWarehouseName()}

@@ -215,7 +215,7 @@ export function ExternalPriceImport({
     <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div>
         <h2 className="text-sm font-extrabold text-slate-900">Ambil Data Harga Eksternal</h2>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.6875rem] text-slate-500">
           Kolom yang dikenali: Nama/Kode Barang, Harga, Toko, Tanggal, Diskon, URL. Baris dicocokkan otomatis ke aset/material.
         </p>
       </div>
@@ -266,7 +266,7 @@ export function ExternalPriceImport({
       {canEdit && source === 'INTERNET' && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold text-slate-700">a. Ambil harga dari URL produk</span>
+            <span className="text-[0.6875rem] font-bold text-slate-700">a. Ambil harga dari URL produk</span>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="url"
@@ -286,7 +286,7 @@ export function ExternalPriceImport({
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold text-slate-700">b. Cari harga pasar berdasarkan nama barang</span>
+            <span className="text-[0.6875rem] font-bold text-slate-700">b. Cari harga pasar berdasarkan nama barang</span>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="search"
@@ -307,9 +307,9 @@ export function ExternalPriceImport({
           </div>
           {searchRes && (
             <div className="flex flex-col gap-2">
-              {searchRes.error && <div className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">{searchRes.error}</div>}
+              {searchRes.error && <div className="rounded-lg bg-amber-50 p-2 text-[0.6875rem] text-amber-900">{searchRes.error}</div>}
               {searchRes.results.length === 0 && !searchRes.error && (
-                <div className="text-[11px] text-slate-500">Tidak ada hasil otomatis. Coba buka marketplace di bawah.</div>
+                <div className="text-[0.6875rem] text-slate-500">Tidak ada hasil otomatis. Coba buka marketplace di bawah.</div>
               )}
               {searchRes.results.map((r) => (
                 <div key={r.url} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs">
@@ -317,16 +317,16 @@ export function ExternalPriceImport({
                     <a href={r.url} target="_blank" rel="noreferrer" className="font-bold text-slate-900 hover:underline">
                       {r.title}
                     </a>
-                    <span className="shrink-0 text-[10px] text-slate-500">{r.store}</span>
+                    <span className="shrink-0 text-[0.625rem] text-slate-500">{r.store}</span>
                   </div>
-                  {r.snippet && <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{r.snippet}</div>}
+                  {r.snippet && <div className="mt-0.5 line-clamp-2 text-[0.6875rem] text-slate-500">{r.snippet}</div>}
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {r.prices.map((p) => (
                       <button
                         key={p}
                         type="button"
                         onClick={() => onSaveDraft({ kind, itemId, price: p, store: r.store, url: r.url, source: 'INTERNET', notes: r.title })}
-                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-900 hover:bg-amber-50"
+                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-slate-900 hover:bg-amber-50"
                         title="Simpan harga ini"
                       >
                         {formatRupiah(p)} · Simpan
@@ -336,7 +336,7 @@ export function ExternalPriceImport({
                       <button
                         type="button"
                         onClick={() => onSaveDraft({ kind, itemId, store: r.store, url: r.url, source: 'INTERNET', notes: r.title })}
-                        className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700"
+                        className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-slate-700"
                       >
                         Isi harga manual
                       </button>
@@ -351,13 +351,13 @@ export function ExternalPriceImport({
                     href={l.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[0.6875rem] font-bold text-slate-700"
                   >
                     {l.label} <ExternalLink className="h-3 w-3" />
                   </a>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[0.625rem] text-slate-400">
                 Harga internet bersifat referensi. Marketplace tertentu memblokir pembacaan otomatis, jadi cek ulang sebelum menyimpan.
               </p>
             </div>
@@ -372,22 +372,22 @@ export function ExternalPriceImport({
               Pratinjau: {rows.filter((r) => r.include).length} dari {rows.length} baris dipilih
             </span>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => setRows([])} className="min-h-[34px] rounded-lg border px-3 text-[11px] font-bold">
+              <button type="button" onClick={() => setRows([])} className="min-h-[34px] rounded-lg border px-3 text-[0.6875rem] font-bold">
                 Batal
               </button>
               <button
                 type="button"
                 disabled={loading}
                 onClick={saveRows}
-                className="min-h-[34px] rounded-lg bg-amber-600 px-3 text-[11px] font-extrabold text-white disabled:opacity-50"
+                className="min-h-[34px] rounded-lg bg-amber-600 px-3 text-[0.6875rem] font-extrabold text-white disabled:opacity-50"
               >
                 Simpan {rows.filter((r) => r.include && r.itemKey).length} Harga
               </button>
             </div>
           </div>
           <div className="max-h-80 overflow-auto rounded-xl border">
-            <table className="w-full min-w-[640px] text-left text-[11px]">
-              <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500">
+            <table className="w-full min-w-[640px] text-left text-[0.6875rem]">
+              <thead className="sticky top-0 bg-slate-50 text-[0.625rem] uppercase text-slate-500">
                 <tr>
                   <th className="p-2"></th>
                   <th className="p-2">Nama di file</th>

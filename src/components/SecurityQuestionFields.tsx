@@ -49,7 +49,7 @@ export function SecurityQuestionFields({
                 key={x}
                 type="button"
                 onClick={() => onChange({ ...value, [no === 1 ? 'q1' : 'q2']: x })}
-                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                className={`rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold ${
                   q === x ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600'
                 }`}
               >
@@ -75,7 +75,7 @@ export function SecurityQuestionFields({
     <div className="flex flex-col gap-2.5">
       {renderOne(1)}
       {renderOne(2)}
-      <p className="text-[11px] text-slate-500">Jawaban tidak membedakan huruf besar/kecil.</p>
+      <p className="text-[0.6875rem] text-slate-500">Jawaban tidak membedakan huruf besar/kecil.</p>
     </div>
   );
 }

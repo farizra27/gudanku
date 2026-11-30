@@ -361,7 +361,13 @@ function MutasiBarangContent() {
     const unitMatch = snapshot.asset_units.find(
       (u) => u.unit_id.toUpperCase() === code || (u.serial_number || '').toUpperCase() === code
     );
-    const asset = assetBySku || (unitMatch ? snapshot.assets.find((a) => a.asset_id === unitMatch.asset_id) : undefined);
+    const assetFound = assetBySku || (unitMatch ? snapshot.assets.find((a) => a.asset_id === unitMatch.asset_id) : undefined);
+    // Notulen 7: SKU yang diarsipkan (Recycle Bin) tidak bisa dipakai di operasional aktif
+    if (assetFound?.is_archived) {
+      notify(`SKU ${assetFound.asset_name} sudah diarsipkan (Recycle Bin). Pulihkan dulu di Settings › Arsip SKU.`, 'error');
+      return;
+    }
+    const asset = assetFound;
     const mat = snapshot.materials.find(
       (m) => m.material_id.toUpperCase() === code || (m.factory_code || '').toUpperCase() === code
     );
@@ -441,7 +447,7 @@ function MutasiBarangContent() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">Mutasi Barang</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
@@ -451,18 +457,23 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setScannerOpen(true)}
-          className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-amber-700"
+          className="inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-amber-700 md:w-auto"
         >
           <QrCode className="h-5 w-5" /> Pindai QR (AST / MAT)
         </button>
       </div>
 
-      {/* 5 TABS: 4 Rata Kiri + 1 Rata Kanan (ml-auto: Riwayat) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+      {/* Notulen 7: 6 tab dalam 1 baris horizontal-scroll (tanpa wrap), jarak antar tab seragam
+          (Riwayat tidak lagi didorong ke kanan dengan ml-auto). */}
+      <div
+        role="tablist"
+        aria-label="Menu Mutasi Barang"
+        className="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 px-3 pb-2 md:mx-0 md:px-0"
+      >
         <button
           type="button"
           onClick={() => setActiveTab('transfer')}
-          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'transfer'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -475,7 +486,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('supplier')}
-          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'supplier'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -488,7 +499,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('urgent')}
-          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'urgent'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -497,12 +508,12 @@ function MutasiBarangContent() {
           <AlertTriangle className="h-4 w-4" />
           <span>Urgent & Saran Retur</span>
           {urgentRows.length > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
               {urgentRows.length}
             </span>
           )}
           {newIdleReturnCount > 0 && (
-            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
               {newIdleReturnCount}
             </span>
           )}
@@ -511,7 +522,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('crosscheck')}
-          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'crosscheck'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -520,12 +531,12 @@ function MutasiBarangContent() {
           <ClipboardCheck className="h-4 w-4" />
           <span>Cross-Check</span>
           {pendingCrosscheck.length > 0 && (
-            <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
               {pendingCrosscheck.length}
             </span>
           )}
           {activeUser.role === 'OWNER' && openDiscrepancies.length > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
               {openDiscrepancies.length}
             </span>
           )}
@@ -534,7 +545,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('approvals')}
-          className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'approvals'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -543,7 +554,7 @@ function MutasiBarangContent() {
           <ShieldCheck className="h-4 w-4" />
           <span>Approval</span>
           {pendingApprovals.length > 0 && (
-            <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">
+            <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">
               {pendingApprovals.length}
             </span>
           )}
@@ -552,7 +563,7 @@ function MutasiBarangContent() {
         <button
           type="button"
           onClick={() => setActiveTab('riwayat')}
-          className={`ml-auto inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
             activeTab === 'riwayat'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -561,7 +572,7 @@ function MutasiBarangContent() {
           <History className="h-4 w-4" />
           <span>Riwayat</span>
           {unseenHistoryCount > 0 && (
-            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+            <span className="rounded-full bg-slate-400 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
               {unseenHistoryCount}
             </span>
           )}
@@ -682,7 +693,7 @@ function MutasiBarangContent() {
                             {transit > 0 ? ` · Dalam perjalanan ${transit}` : ''} · <strong>Sisa {remaining}</strong> {unit}
                           </div>
                         </div>
-                        <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                        <label className="flex items-center gap-1 text-[0.6875rem] font-bold text-slate-600">
                           Kirim kali ini
                           <input
                             type="number"
@@ -729,7 +740,7 @@ function MutasiBarangContent() {
                   >
                     Masukkan Kiriman PO ke Nota
                   </button>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[0.6875rem] text-slate-500">
                     Harga mengikuti harga sepakat PO. Saat Cross-Check selesai, jumlah diterima PO & status PO diperbarui otomatis.
                   </p>
                 </div>
@@ -759,7 +770,7 @@ function MutasiBarangContent() {
                 ))}
               </select>
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
                   <input
                     type="number"
@@ -771,7 +782,7 @@ function MutasiBarangContent() {
                   />
                 </label>
                 {showPrices && (
-                  <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                  <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                     Harga Beli / {selectedSupMat?.purchase_unit || 'satuan'} (Rp)
                     <input
                       type="number"
@@ -830,7 +841,7 @@ function MutasiBarangContent() {
                 ))}
               </select>
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Warna
                   <input
                     type="text"
@@ -840,7 +851,7 @@ function MutasiBarangContent() {
                     className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah Unit
                   <input
                     type="number"
@@ -851,7 +862,7 @@ function MutasiBarangContent() {
                   />
                 </label>
                 {showPrices && (
-                  <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600">
+                  <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                     Harga / Unit (Rp)
                     <input
                       type="number"
@@ -901,9 +912,9 @@ function MutasiBarangContent() {
                       <div key={`m-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-bold text-slate-500">{l.material_id}</span>
+                            <span className="font-mono text-[0.6875rem] font-bold text-slate-500">{l.material_id}</span>
                             {l.is_fifo && (
-                              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-800">FIFO</span>
+                              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-violet-800">FIFO</span>
                             )}
                           </div>
                           <div className="text-sm font-bold text-slate-900">
@@ -929,7 +940,7 @@ function MutasiBarangContent() {
                     return (
                       <div key={`a-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
                         <div className="min-w-0">
-                          <span className="font-mono text-[11px] font-bold text-slate-500">{l.asset_id}</span>
+                          <span className="font-mono text-[0.6875rem] font-bold text-slate-500">{l.asset_id}</span>
                           <div className="text-sm font-bold text-slate-900">
                             {a?.asset_name} — {l.qty} Unit ({l.color})
                           </div>
@@ -1035,8 +1046,8 @@ function MutasiBarangContent() {
                 </optgroup>
               </select>
             </label>
-            <div className="flex flex-wrap gap-2">
-              <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-xs font-bold">
+            <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 text-center text-xs font-bold">
                 <Camera className="h-4 w-4" /> Foto Nota
                 <input
                   type="file"
@@ -1048,7 +1059,7 @@ function MutasiBarangContent() {
               <button
                 type="button"
                 onClick={() => void generateSamplePhoto('Nota Suplier').then(setSupPhoto)}
-                className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3 text-xs font-bold"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 px-3 text-center text-xs font-bold"
               >
                 Foto Sampel Cepat
               </button>
@@ -1067,7 +1078,7 @@ function MutasiBarangContent() {
             >
               Catat Nota Kedatangan ({supMatLines.length + supAssetLines.length} item)
             </button>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[0.6875rem] text-slate-500">
               Barang berstatus <strong>Dalam Perjalanan</strong> dan stok tujuan baru bertambah setelah Cross-Check Bongkar Muat di lokasi tujuan.
             </p>
           </div>
@@ -1142,7 +1153,7 @@ function MutasiBarangContent() {
                         </div>
                         <div className="flex items-center gap-2.5">
                           <div className="text-right leading-tight">
-                            <div className="text-[10px] font-bold uppercase text-slate-400">Nominal</div>
+                            <div className="text-[0.625rem] font-bold uppercase text-slate-400">Nominal</div>
                             <div className="text-sm font-black text-slate-900">{formatRupiah(nominal)}</div>
                           </div>
                           <button
@@ -1211,7 +1222,7 @@ function MutasiBarangContent() {
                               </span>
                               {info && (
                                 <span
-                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
                                     info.canRequestPr ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
@@ -1219,7 +1230,7 @@ function MutasiBarangContent() {
                                 </span>
                               )}
                               {openPr && (
-                                <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-sky-800">
                                   Sudah diajukan {openPr.pr_number}
                                 </span>
                               )}
@@ -1256,7 +1267,7 @@ function MutasiBarangContent() {
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3"
                       >
                         <div>
-                          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">
+                          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[0.625rem] font-extrabold text-amber-950">
                             Saran Kembalikan ke Gudang
                           </span>
                           <div className="mt-1 text-sm font-extrabold text-slate-900">
@@ -1469,7 +1480,7 @@ function MutasiBarangContent() {
                         <span className="font-mono text-xs font-bold text-slate-700">{b.batch_id}</span>
                         {b.crosscheck_status && (
                           <span
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
                               b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
                                 ? 'bg-amber-100 text-amber-900'
                                 : b.crosscheck_status === 'SELISIH'
@@ -1502,7 +1513,7 @@ function MutasiBarangContent() {
                         <>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-lg font-black tracking-tight text-slate-900">{nominal}</span>
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">
                               {dest}
                             </span>
                           </div>
@@ -1514,7 +1525,7 @@ function MutasiBarangContent() {
                         </>
                       );
                     })()}
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[0.6875rem] text-slate-500">
                       {dir === 'MASUK' ? 'Supplier' : 'Dihitung'}: {b.handed_by} · {dir === 'MASUK' ? 'Penerima' : 'Pembawa'}:{' '}
                       {b.received_by}
                     </div>

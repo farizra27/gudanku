@@ -91,7 +91,7 @@ export function EditProjectModal({
           Nama Proyek *
           <input required value={name} onChange={(e) => setName(e.target.value)} className={input} />
           {name.trim() !== project.project_name && (
-            <span className="text-[11px] font-normal text-slate-500">
+            <span className="text-[0.6875rem] font-normal text-slate-500">
               Lokasi barang di proyek ini ikut diganti ke nama baru.
             </span>
           )}
@@ -138,7 +138,7 @@ export function EditProjectModal({
                 notify('Gagal memproses foto banner', 'error');
               }
             }}
-            className="text-[11px] font-normal"
+            className="text-[0.6875rem] font-normal"
           />
         </label>
         <button
@@ -264,7 +264,7 @@ export function ExtraUnitRequestModal({
         </form>
 
         <div>
-          <h3 className="mb-1.5 text-[11px] font-extrabold uppercase text-slate-500">Permintaan Aktif</h3>
+          <h3 className="mb-1.5 text-[0.6875rem] font-extrabold uppercase text-slate-500">Permintaan Aktif</h3>
           {active.length === 0 ? (
             <p className="text-slate-500">Belum ada permintaan unit tambahan.</p>
           ) : (
@@ -277,7 +277,7 @@ export function ExtraUnitRequestModal({
                       <div className="font-extrabold text-slate-900">
                         +{r.qty_extra} {sku?.asset_name || r.asset_id}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[0.6875rem] text-slate-500">
                         {formatShortDate(r.created_at)}
                         {r.note ? ` · ${r.note}` : ''}
                       </div>
@@ -294,7 +294,7 @@ export function ExtraUnitRequestModal({
                           notify(err instanceof Error ? err.message : 'Gagal membatalkan', 'error');
                         }
                       }}
-                      className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-bold text-red-700 disabled:opacity-50"
+                      className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1 text-[0.6875rem] font-bold text-red-700 disabled:opacity-50"
                     >
                       Batalkan
                     </button>

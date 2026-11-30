@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AppDataProvider } from '@/context/AppDataContext';
 import { AppShell } from '@/components/AppShell';
+import { FontScaleProvider } from '@/context/FontScaleContext';
+import { FONT_SCALE_INLINE_SCRIPT } from '@/lib/fontScale';
 
 export const metadata: Metadata = {
   title: 'GudanKu Konstruksi — Pergudangan, Aset & Progres Proyek',
@@ -22,8 +24,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="id" suppressHydrationWarning>
       <head>
+        {/* Notulen 7: terapkan ukuran font tersimpan sebelum render pertama (tanpa flicker) */}
+        <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INLINE_SCRIPT }} />
         {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):
             hapus SW & cache lalu muat ulang sekali. */}
         <script
@@ -34,7 +38,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <AppDataProvider>
-          <AppShell>{children}</AppShell>
+          <FontScaleProvider>
+            <AppShell>{children}</AppShell>
+          </FontScaleProvider>
         </AppDataProvider>
       </body>
     </html>

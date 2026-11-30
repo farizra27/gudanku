@@ -5,7 +5,7 @@
  */
 import { db } from './dexieDb';
 import { getAuthClient } from './supabaseClient';
-import type { UserRecord, UserRole } from '@/types/database';
+import type { FontScale, UserRecord, UserRole } from '@/types/database';
 
 export interface OnlineAccount {
   auth_user_id: string;
@@ -14,6 +14,7 @@ export interface OnlineAccount {
   full_name: string;
   role: UserRole;
   is_active: boolean;
+  font_scale?: FontScale | null; // Notulen 7 (kolom app_accounts.font_scale)
 }
 
 const ACCOUNT_CACHE_KEY = 'online_account';
@@ -155,4 +156,28 @@ export function manageLoginAccount(payload: Record<string, unknown> & { action: 
 export async function verifyOwnerPasswordOnline(password: string): Promise<boolean> {
   const res = await api<{ ok: boolean }>('/api/auth/verify-owner', { method: 'POST', body: JSON.stringify({ password }) });
   return res.ok;
+}
+
+/**
+ * Notulen 7: simpan ukuran font akun yang login ke app_accounts.font_scale (lewat fungsi
+ * SECURITY DEFINER gk_set_my_font_scale, hanya baris milik sendiri). Best-effort: bila offline
+ * atau migrasi belum dijalankan, preferensi tetap tersinkron lewat record users.
+ */
+export async function saveMyFontScaleOnline(scale: FontScale): Promise<void> {
+  const c = getAuthClient();
+  if (!c) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const { error } = await c.rpc('gk_set_my_font_scale', { p_scale: scale });
+  if (error) console.warn('[GudanKu] Simpan font_scale ke app_accounts gagal:', error.message);
+  else {
+    const cached = (await db.app_meta.get(ACCOUNT_CACHE_KEY))?.value;
+    if (typeof cached === 'string') {
+      try {
+        const acc = JSON.parse(cached) as OnlineAccount;
+        await db.app_meta.put({ key: ACCOUNT_CACHE_KEY, value: JSON.stringify({ ...acc, font_scale: scale }) });
+      } catch {
+        /* abaikan */
+      }
+    }
+  }
 }

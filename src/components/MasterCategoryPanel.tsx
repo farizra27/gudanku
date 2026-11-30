@@ -107,28 +107,28 @@ export function MasterCategoryPanel() {
             <li key={cat.category_id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-black text-amber-400">
+                  <span className="inline-flex items-center gap-1 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[0.6875rem] font-black text-amber-400">
                     <Lock className="h-2.5 w-2.5" />
                     {cat.prefix_code}
                   </span>
                   <span className="text-sm font-extrabold text-slate-900">{cat.category_name}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`rounded-full px-2 py-0.5 text-[0.625rem] font-bold ${
                       cat.category_type === 'ASET' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
                     }`}
                   >
                     {cat.category_type === 'ASET' ? 'Aset' : 'Material'}
                   </span>
                   {cat.is_default_standby && (
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[0.625rem] font-bold text-slate-700">
                       Stand-by Proyek
                     </span>
                   )}
                 </div>
                 {cat.auto_keywords && (
-                  <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">Kata kunci: {cat.auto_keywords}</p>
+                  <p className="mt-1 line-clamp-2 text-[0.6875rem] text-slate-500">Kata kunci: {cat.auto_keywords}</p>
                 )}
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-[0.6875rem] text-slate-500">
                   Dipakai: <strong>{usage.assetSkus.length}</strong> SKU Aset · <strong>{usage.materials.length}</strong>{' '}
                   Material
                   {cat.rack_note ? ` · Rak: ${cat.rack_note}` : ''}

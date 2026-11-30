@@ -129,7 +129,7 @@ export function CategoryFormModal({
             placeholder="Misal: Alat Las & Potong"
             className={`min-h-[42px] rounded-xl border px-3 text-sm ${nameClash ? 'border-red-400' : 'border-slate-300'}`}
           />
-          {nameClash && <span className="text-[11px] font-bold text-red-600">Nama kategori sudah ada.</span>}
+          {nameClash && <span className="text-[0.6875rem] font-bold text-red-600">Nama kategori sudah ada.</span>}
         </label>
 
         <div className="grid grid-cols-2 gap-3">
@@ -167,7 +167,7 @@ export function CategoryFormModal({
         </div>
         {!isEdit && prefix.length === 3 && (
           <div
-            className={`inline-flex items-center gap-1 text-[11px] font-bold ${prefixClash ? 'text-red-600' : 'text-emerald-700'}`}
+            className={`inline-flex items-center gap-1 text-[0.6875rem] font-bold ${prefixClash ? 'text-red-600' : 'text-emerald-700'}`}
           >
             {prefixClash ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             {prefixClash
@@ -176,7 +176,7 @@ export function CategoryFormModal({
           </div>
         )}
         {isEdit && (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[0.6875rem] text-slate-500">
             Prefix dikunci agar ID & stiker QR yang sudah tercetak tidak berubah.
           </p>
         )}
@@ -186,7 +186,7 @@ export function CategoryFormModal({
             <input type="checkbox" checked={standby} onChange={(e) => setStandby(e.target.checked)} className="mt-0.5" />
             <span>
               Default <strong>Alat Stand-by Proyek</strong>
-              <span className="block text-[11px] font-normal text-slate-500">
+              <span className="block text-[0.6875rem] font-normal text-slate-500">
                 SKU baru di kategori ini otomatis tinggal di proyek selama proyek Berjalan (tidak masuk Saran Retur).
               </span>
             </span>

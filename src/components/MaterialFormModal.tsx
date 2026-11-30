@@ -242,7 +242,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
             </div>
             {nameFocus && suggestions.length > 0 && (
               <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+                <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
                 {suggestions.map(({ mat, stock }) => (
                   <button
                     key={mat.material_id}
@@ -253,7 +253,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     <div className="text-xs font-bold text-slate-900">
                       {mat.material_name} <span className="font-medium text-slate-500">· {mat.size}</span>
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[0.6875rem] text-slate-500">
                       <span className="font-mono">{mat.material_id}</span> · {mat.category}
                       {mat.factory_code ? ` · Kode ${mat.factory_code}` : ''} · Stok gudang {stock}
                       {stock === 0 ? ' (habis)' : ''}
@@ -264,7 +264,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               </div>
             )}
             {locked && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
                 <span className="inline-flex items-center gap-1 font-bold">
                   <Lock className="h-3.5 w-3.5" /> Dari data Master {baseMat!.material_id}: Kategori, Prefix, Ukuran & Kemasan dikunci.
                 </span>
@@ -323,7 +323,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
             </label>
           </div>
           {differentCode && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
               Kode Pabrik / Motif berbeda dari {baseMat!.material_id} → akan dibuat ID Material baru.
             </div>
           )}
@@ -416,7 +416,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
             <input type="checkbox" checked={isFifo} onChange={(e) => setIsFifo(e.target.checked)} className="mt-0.5" />
             <span>
               Metode FIFO
-              <span className="block text-[11px] font-normal text-slate-500">
+              <span className="block text-[0.6875rem] font-normal text-slate-500">
                 Untuk material yang bisa mengeras/kedaluwarsa (semen, Sika waterproofing, dll). Kirim Barang ke Proyek otomatis
                 memotong batch dengan Tanggal Masuk terlama lebih dulu.
               </span>
@@ -532,7 +532,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
           )}
 
           {preview.materialId && (
-            <div className="rounded-xl bg-slate-900 px-3 py-2.5 text-[11px] text-slate-200">
+            <div className="rounded-xl bg-slate-900 px-3 py-2.5 text-[0.6875rem] text-slate-200">
               ID Material: <strong className="font-mono text-amber-300">{preview.materialId}</strong>
               {isEdit
                 ? ' (tetap)'

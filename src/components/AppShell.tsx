@@ -28,6 +28,7 @@ import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
+import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
 
 interface NavItem {
@@ -121,12 +122,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Icon className="h-4.5 w-4.5 shrink-0" />
         <span className="flex-1">{item.label}</span>
         {item.href === '/mutasi-barang' && mutasiBadge > 0 && (
-          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-bold text-white">
             {mutasiBadge}
           </span>
         )}
         {item.href === '/pembelian' && waitingPrCount > 0 && (
-          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950">{waitingPrCount}</span>
+          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-950">{waitingPrCount}</span>
         )}
       </Link>
     );
@@ -141,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="min-w-0">
           <div className="truncate text-base font-extrabold text-white">GudanKu</div>
-          <div className="truncate text-[11px] text-slate-400">Pergudangan & Konstruksi</div>
+          <div className="truncate text-[0.6875rem] text-slate-400">Pergudangan & Konstruksi</div>
         </div>
       </div>
 
@@ -287,7 +288,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
                 <span>{online ? 'Online' : 'Offline'}</span>
                 {pendingSyncCount > 0 && (
-                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-black text-slate-950">
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-black text-slate-950">
                     {pendingSyncCount} {onlineMode ? 'Belum terkirim' : 'Antrean'}
                   </span>
                 )}
@@ -343,7 +344,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Container */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 md:px-6 md:py-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-3 md:px-6 md:py-4">
+          {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
+          <Breadcrumbs snapshot={snapshot} />
           {loading || !snapshot ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
               Menyiapkan database offline Dexie & data proyek...
@@ -375,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-bold ${
                 active ? 'bg-amber-100 text-amber-800' : 'text-slate-600'
               }`}
             >

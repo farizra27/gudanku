@@ -36,7 +36,7 @@ function QtyStack({ mat, qty, className = '' }: { mat: MaterialRecord; qty: numb
   return (
     <span className={`flex shrink-0 flex-col items-end text-right ${className}`}>
       <strong className="text-slate-900">{main}</strong>
-      {sub && <span className="text-[11px] font-normal text-slate-500">{sub}</span>}
+      {sub && <span className="text-[0.6875rem] font-normal text-slate-500">{sub}</span>}
     </span>
   );
 }
@@ -205,17 +205,17 @@ export default function MaterialPage() {
                           {m.material_id}
                         </span>
                         {hasNew && (
-                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                          <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-white">
                             Stok Baru
                           </span>
                         )}
                         {m.is_fifo && (
-                          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-violet-800">
                             FIFO
                           </span>
                         )}
                         {isLow && (
-                          <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                          <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[0.6875rem] font-bold text-red-800">
                             Stok Menipis
                           </span>
                         )}
@@ -240,7 +240,7 @@ export default function MaterialPage() {
 
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase text-slate-500">Stok Gudang</span>
+                    <span className="text-[0.6875rem] font-bold uppercase text-slate-500">Stok Gudang</span>
                     <strong className={`text-sm font-extrabold ${isLow ? 'text-red-700' : 'text-slate-900'}`}>
                       {formatPcsBreakdown(m, totalAvail)}
                     </strong>
@@ -262,19 +262,19 @@ export default function MaterialPage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1">
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            className={`rounded px-1.5 py-0.5 text-[0.625rem] font-extrabold ${
                               s.stock_source === 'SISA_PROYEK' ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-800'
                             }`}
                           >
                             {s.stock_source === 'SISA_PROYEK' ? 'SISA PROYEK' : 'BATCH'} · Masuk {formatShortDate(getStockEntryDate(s))}
                           </span>
                           {m.is_fifo && idx === 0 && (
-                            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            <span className="rounded bg-violet-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">
                               Ambil duluan
                             </span>
                           )}
                           {isBatchNew(s, nowMs) && (
-                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">Stok Baru</span>
+                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">Stok Baru</span>
                           )}
                         </div>
                         <div className="mt-0.5 truncate text-slate-600">
@@ -296,7 +296,7 @@ export default function MaterialPage() {
                     </div>
                   ))}
                   {batches.length > 3 && (
-                    <div className="text-[11px] font-semibold text-slate-500">+{batches.length - 3} batch lain — lihat Detail</div>
+                    <div className="text-[0.6875rem] font-semibold text-slate-500">+{batches.length - 3} batch lain — lihat Detail</div>
                   )}
                 </div>
               </div>
@@ -404,7 +404,7 @@ export default function MaterialPage() {
                                   {m.is_fifo ? `FIFO #${idx + 1}` : s.stock_source === 'SISA_PROYEK' ? 'Sisa Proyek' : 'Batch'} · Masuk{' '}
                                   {formatShortDate(getStockEntryDate(s))}
                                   {isBatchNew(s, nowMs) && (
-                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">Stok Baru</span>
+                                    <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[0.625rem] font-extrabold text-white">Stok Baru</span>
                                   )}
                                 </div>
                                 <div className="text-slate-500">
@@ -518,7 +518,7 @@ export default function MaterialPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                           <span className="font-extrabold text-slate-900">{MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type}</span>
-                          <span className="inline-flex min-w-0 items-center gap-1 text-[11px] font-semibold text-slate-600">
+                          <span className="inline-flex min-w-0 items-center gap-1 text-[0.6875rem] font-semibold text-slate-600">
                             <span className="truncate">{route.from}</span>
                             <ArrowRight className="h-3 w-3 shrink-0" />
                             <span className="truncate">{route.to}</span>
@@ -537,7 +537,7 @@ export default function MaterialPage() {
                           {isSupplier && perBase > 0 && (
                             <div className="text-right">
                               <div className="text-sm font-extrabold text-slate-900">{formatRupiah(totalPrice)}</div>
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-[0.6875rem] text-slate-500">
                                 {formatRupiah(perBase)} / {getBaseUnitLabel(ledgerMat)}
                               </div>
                             </div>

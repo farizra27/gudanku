@@ -2,7 +2,9 @@
 
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal } from 'lucide-react';
+import { SkuArchivePanel } from '@/components/SkuArchivePanel';
+import { AppSettingsPanel } from '@/components/AppSettingsPanel';
 import { MasterCategoryPanel } from '@/components/MasterCategoryPanel';
 import { MasterPositionPanel } from '@/components/MasterPositionPanel';
 import { DummyQaPanel } from '@/components/DummyQaPanel';
@@ -12,7 +14,6 @@ import { useAppData } from '@/context/AppDataContext';
 import {
   deleteUserByOwner,
   resetUserSecurityQuestions,
-  restoreArchivedSku,
   resetDatabaseToSeed,
   saveSupabaseSettings,
   saveUserByOwner,
@@ -22,8 +23,8 @@ import type { UserRole } from '@/types/database';
 
 export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
-  const [tab, setTab] = useState<'account' | 'users' | 'masterdata' | 'dummy'>('account');
-  const [masterSub, setMasterSub] = useState<'categories' | 'positions' | 'archive'>('categories');
+  const [tab, setTab] = useState<'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app'>('account');
+  const [masterSub, setMasterSub] = useState<'categories' | 'positions'>('categories');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -58,7 +59,7 @@ export default function SettingsPage() {
   }, [snapshot]);
 
   useEffect(() => {
-    if (activeUser && activeUser.role !== 'OWNER' && (tab === 'users' || tab === 'dummy')) {
+    if (activeUser && activeUser.role !== 'OWNER' && (tab === 'users' || tab === 'dummy' || tab === 'archive')) {
       setTab('account');
     }
     if (activeUser && !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role) && tab === 'masterdata') {
@@ -83,25 +84,26 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Tabs: Tab 2 Daftar Pengguna ONLY visible if OWNER */}
-      <div className="flex flex-wrap gap-2">
+      {/* Tabs: Tab 2 Daftar Pengguna ONLY visible if OWNER.
+          Notulen 7: 1 baris horizontal-scroll di HP (tidak terpotong / tidak wrap). */}
+      <div role="tablist" aria-label="Menu Settings" className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 pb-1 md:mx-0 md:px-0">
         <button
           type="button"
           onClick={() => setTab('account')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
             tab === 'account'
               ? 'border-slate-900 bg-slate-900 text-white'
               : 'border-slate-300 bg-white text-slate-700'
           }`}
         >
-          <UserCog className="h-4 w-4" /> Pengaturan akun
+          <UserCog className="h-4 w-4" /> Pengaturan Akun
         </button>
 
         {isOwner && (
           <button
             type="button"
             onClick={() => setTab('users')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
               tab === 'users'
                 ? 'border-slate-900 bg-slate-900 text-white'
                 : 'border-slate-300 bg-white text-slate-700'
@@ -115,7 +117,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setTab('masterdata')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
               tab === 'masterdata'
                 ? 'border-slate-900 bg-slate-900 text-white'
                 : 'border-slate-300 bg-white text-slate-700'
@@ -128,8 +130,22 @@ export default function SettingsPage() {
         {isOwner && (
           <button
             type="button"
+            onClick={() => setTab('archive')}
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+              tab === 'archive'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-300 bg-white text-slate-700'
+            }`}
+          >
+            <Archive className="h-4 w-4" /> Arsip SKU ({snapshot.assets.filter((a) => a.is_archived).length})
+          </button>
+        )}
+
+        {isOwner && (
+          <button
+            type="button"
             onClick={() => setTab('dummy')}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
               tab === 'dummy'
                 ? 'border-slate-900 bg-slate-900 text-white'
                 : 'border-slate-300 bg-white text-slate-700'
@@ -138,6 +154,18 @@ export default function SettingsPage() {
             <FlaskConical className="h-4 w-4" /> Data Dummy QA
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => setTab('app')}
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-bold ${
+            tab === 'app'
+              ? 'border-slate-900 bg-slate-900 text-white'
+              : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          <SlidersHorizontal className="h-4 w-4" /> Pengaturan Aplikasi
+        </button>
       </div>
 
       {/* TAB 1: PENGATURAN AKUN */}
@@ -311,11 +339,11 @@ export default function SettingsPage() {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <strong className="text-sm text-slate-900">{u.full_name}</strong>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-900">
                       {u.role}
                     </span>
                     {!u.is_active && (
-                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[0.6875rem] font-bold text-red-800">
                         Nonaktif
                       </span>
                     )}
@@ -323,7 +351,7 @@ export default function SettingsPage() {
                   <div className="text-slate-500">
                     {u.email} · {u.phone}
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[0.6875rem] text-slate-500">
                     Pertanyaan keamanan: {u.has_set_security_questions ? 'sudah diatur' : 'belum diatur'}
                     {u.has_set_security_questions && u.user_id !== activeUser.user_id && (
                       <button
@@ -456,7 +484,7 @@ export default function SettingsPage() {
       {/* TAB 3: MASTER DATA (OWNER & ADMIN_GUDANG) — Master Kategori + Master Posisi Akurat */}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto whitespace-nowrap">
             <button
               type="button"
               onClick={() => setMasterSub('categories')}
@@ -475,59 +503,20 @@ export default function SettingsPage() {
             >
               <MapPin className="h-3.5 w-3.5" /> Master Posisi Akurat ({(snapshot.accurate_positions || []).length})
             </button>
-            {isOwner && (
-              <button
-                type="button"
-                onClick={() => setMasterSub('archive')}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-                  masterSub === 'archive' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
-                }`}
-              >
-                <Archive className="h-3.5 w-3.5" /> Arsip SKU ({snapshot.assets.filter((a) => a.is_archived).length})
-              </button>
-            )}
           </div>
           {masterSub === 'categories' && <MasterCategoryPanel />}
           {masterSub === 'positions' && <MasterPositionPanel />}
-          {masterSub === 'archive' && isOwner && (
-            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-extrabold text-slate-900">Arsip SKU (hasil Super Delete)</h2>
-              <p className="text-xs text-slate-500">
-                SKU di sini disembunyikan dari Master Aset dan saran Tambah Barang, tetapi riwayatnya tetap utuh. Pulihkan bila salah arsip.
-              </p>
-              {snapshot.assets.filter((a) => a.is_archived).length === 0 && (
-                <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Belum ada SKU yang diarsipkan.</div>
-              )}
-              {snapshot.assets
-                .filter((a) => a.is_archived)
-                .map((a) => (
-                  <div key={a.asset_id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                    <div>
-                      <strong className="text-slate-900">{a.asset_name}</strong>
-                      <div className="text-slate-500">
-                        {a.asset_id} · diarsipkan {a.archived_at ? new Date(a.archived_at).toLocaleDateString('id-ID') : '-'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await restoreArchivedSku(snapshot, a.asset_id);
-                        notify(`SKU ${a.asset_name} dipulihkan.`, 'success');
-                        await reload();
-                      }}
-                      className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-800"
-                    >
-                      Pulihkan
-                    </button>
-                  </div>
-                ))}
-            </div>
-          )}
         </div>
       )}
 
+      {/* Notulen 7: TAB ARSIP SKU (OWNER) — Super Delete 2 tahap + Recycle Bin */}
+      {tab === 'archive' && isOwner && <SkuArchivePanel />}
+
       {/* TAB 4: DATA DUMMY QA (OWNER) */}
       {tab === 'dummy' && isOwner && <DummyQaPanel />}
+
+      {/* Notulen 7: TAB PENGATURAN APLIKASI (semua role) — ukuran font per user */}
+      {tab === 'app' && <AppSettingsPanel />}
     </div>
   );
 }

@@ -306,7 +306,7 @@ export default function ProgresKerjaPage() {
                           <span className="font-bold text-slate-800">
                             {t.task_name}
                             {t.scale_by_land_area && (
-                              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700">
+                              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[0.625rem] text-blue-700">
                                 Skala Luas
                               </span>
                             )}
@@ -331,7 +331,7 @@ export default function ProgresKerjaPage() {
                             <strong className="text-slate-900">{r.item_name}</strong>{' '}
                             <span className="text-slate-500">({r.item_size})</span>
                             {r.sources.length > 1 && (
-                              <div className="text-[10px] font-semibold text-blue-700">
+                              <div className="text-[0.625rem] font-semibold text-blue-700">
                                 Dibaca Satu dari: {r.sources.join(' + ')}
                               </div>
                             )}
@@ -405,7 +405,7 @@ export default function ProgresKerjaPage() {
                   </div>
                   {t.task_detail && <p className="mt-1 text-xs text-slate-600">{t.task_detail}</p>}
                   <div className="mt-3 flex flex-col gap-1">
-                    <span className="text-[11px] font-bold uppercase text-slate-400">Kebutuhan Alat / Material:</span>
+                    <span className="text-[0.6875rem] font-bold uppercase text-slate-400">Kebutuhan Alat / Material:</span>
                     {reqs.length === 0 ? (
                       <span className="text-xs text-slate-400">- Tidak ada -</span>
                     ) : (
@@ -481,7 +481,7 @@ export default function ProgresKerjaPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-extrabold text-blue-950">Skala Luas Tanah</span>
-                    <p className="text-[11px] text-blue-800">
+                    <p className="text-[0.6875rem] text-blue-800">
                       Jika Ya, durasi dihitung proporsional acuan 100 m²: Math.ceil(durasi × (luas_tanah / 100))
                     </p>
                   </div>
@@ -649,7 +649,7 @@ export default function ProgresKerjaPage() {
                   {/* Notulen 5: autocomplete fase yang sudah ada */}
                   {phaseFocus && snapshot.work_progress_masters.length > 0 && (
                     <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                      <div className="px-2 py-1 text-[10px] font-bold uppercase text-slate-400">Fase yang sudah ada</div>
+                      <div className="px-2 py-1 text-[0.625rem] font-bold uppercase text-slate-400">Fase yang sudah ada</div>
                       {[...snapshot.work_progress_masters]
                         .sort((a, b) => a.sequence_order - b.sequence_order)
                         .map((pm) => (
@@ -665,7 +665,7 @@ export default function ProgresKerjaPage() {
                               pm.sequence_order === progressModal.sequence_order ? 'bg-amber-50' : ''
                             }`}
                           >
-                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-[11px] font-extrabold text-white">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-[0.6875rem] font-extrabold text-white">
                               {pm.sequence_order}
                             </span>
                             <span className="truncate font-semibold text-slate-800">{pm.progress_name}</span>
@@ -694,7 +694,7 @@ export default function ProgresKerjaPage() {
                         w.progress_master_id !== progressModal.progress_master_id
                     );
                     return clash ? (
-                      <span className="text-[10px] font-semibold text-amber-700">Dipakai: {clash.progress_name}</span>
+                      <span className="text-[0.625rem] font-semibold text-amber-700">Dipakai: {clash.progress_name}</span>
                     ) : null;
                   })()}
                 </div>
@@ -754,7 +754,7 @@ export default function ProgresKerjaPage() {
                           <Square className="h-4 w-4 shrink-0 text-slate-400" />
                         )}
                         <span className="flex-1 truncate">{t.task_name}</span>
-                        <span className="text-[11px] text-slate-500">{t.estimated_duration_days} hr</span>
+                        <span className="text-[0.6875rem] text-slate-500">{t.estimated_duration_days} hr</span>
                       </button>
                     );
                   })}

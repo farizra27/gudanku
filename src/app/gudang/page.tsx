@@ -62,7 +62,7 @@ export default function GudangPage() {
                     <span className="truncate">{w.warehouse_name}</span>
                   </h2>
                   {w.is_default && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[0.6875rem] font-semibold text-amber-800">
                       <Star className="h-3 w-3" /> Gudang default
                     </span>
                   )}
@@ -121,16 +121,16 @@ export default function GudangPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <div className="text-[11px] text-slate-500">Total Aset</div>
+                  <div className="text-[0.6875rem] text-slate-500">Total Aset</div>
                   <div className="text-lg font-extrabold text-slate-900">{sum.assetUnitCount} <span className="text-xs font-medium text-slate-500">unit</span></div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[0.6875rem] text-slate-500">
                     {sum.healthyUnitCount} sehat · {sum.damagedUnitCount} rusak
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2.5">
-                  <div className="text-[11px] text-slate-500">Total Material</div>
+                  <div className="text-[0.6875rem] text-slate-500">Total Material</div>
                   <div className="text-lg font-extrabold text-slate-900">{sum.materialCount} <span className="text-xs font-medium text-slate-500">jenis</span></div>
-                  <div className="text-[11px] text-slate-500">{sum.materialBaseQty.toLocaleString('id-ID')} biji/satuan dasar</div>
+                  <div className="text-[0.6875rem] text-slate-500">{sum.materialBaseQty.toLocaleString('id-ID')} biji/satuan dasar</div>
                 </div>
               </div>
 
@@ -184,7 +184,7 @@ export default function GudangPage() {
               />
             </label>
             {editing && editing.warehouse_name !== name.trim() && name.trim() && (
-              <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">
+              <p className="rounded-lg bg-amber-50 p-2 text-[0.6875rem] text-amber-900">
                 Lokasi semua barang di gudang ini ikut berganti nama. Riwayat mutasi lama tetap menampilkan nama lama.
               </p>
             )}

@@ -24,7 +24,7 @@ export function PricePermissionToggle({
   if (user.role !== 'ADMIN_GUDANG') return null;
   const allowed = user.can_view_prices !== false;
   return (
-    <span className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-700">
+    <span className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-bold text-slate-700">
       {allowed ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-slate-400" />}
       Izin Lihat & Input Harga
       <button

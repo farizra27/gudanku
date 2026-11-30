@@ -156,7 +156,7 @@ export function OnlineLoginScreen() {
           <LogIn className="h-4 w-4" /> {busy ? 'Masuk...' : 'Masuk'}
         </button>
       </form>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[0.6875rem] text-slate-500">
         Lupa password? Minta OWNER mengatur ulang password Anda di Settings → Daftar Pengguna.
       </p>
       {hasAccounts === false && (
@@ -263,7 +263,7 @@ export function DeviceInitScreen() {
           >
             <Sparkles className="h-4 w-4" /> {busy === 'clean' ? 'Menyiapkan...' : 'Mulai bersih (master saja)'}
           </button>
-          <p className="-mt-2 text-[11px] text-slate-500">
+          <p className="-mt-2 text-[0.6875rem] text-slate-500">
             Menyimpan Master Kategori, Gudang, Posisi, Progres Kerja & Task. Data contoh, barang, proyek, dan pengguna lain dihapus.
           </p>
           <button

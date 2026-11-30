@@ -76,18 +76,18 @@ export function SourcePickerDialog({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-extrabold text-slate-900">{o.location}</span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.625rem] font-bold text-slate-600">
                         {o.kind === 'GUDANG' ? 'Gudang' : 'Proyek'}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full px-2 py-0.5 text-[0.625rem] font-bold ${
                           o.coveredItems === o.totalItems ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                         }`}
                       >
                         Cukup {o.coveredItems}/{o.totalItems} barang
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">{o.detail}</div>
+                    <div className="mt-0.5 text-[0.6875rem] text-slate-500">{o.detail}</div>
                   </div>
                 </button>
               );

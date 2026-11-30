@@ -169,9 +169,9 @@ export function AccountSecurityPanel() {
             <ShieldQuestion className="h-4 w-4 text-amber-600" /> Pertanyaan Keamanan
           </div>
           {activeUser.has_set_security_questions ? (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Sudah diatur</span>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[0.6875rem] font-semibold text-emerald-700">Sudah diatur</span>
           ) : (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Belum diatur</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600">Belum diatur</span>
           )}
         </div>
         {activeUser.has_set_security_questions && !editQuestions && (
@@ -236,7 +236,7 @@ export function AccountSecurityPanel() {
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
               <ShieldCheck className="h-4 w-4 text-amber-600" /> Security Question (semua pengguna)
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[0.6875rem] text-slate-500">
               Bila ON, setiap pengguna wajib mengisi 2 pertanyaan keamanan saat login pertama, dan {onlineMode ? 'mengubah' : 'melihat/mengubah'} kata sandi
               butuh jawaban yang benar.
             </p>
