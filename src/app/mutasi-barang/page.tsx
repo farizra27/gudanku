@@ -78,8 +78,12 @@ import {
   reviewAssetDisposal,
   submitSupplierBatch,
   type SourceOption,
+  getPendingRepairs,
 } from '@/lib/inventoryEngine';
 import type { MutationDirection, ProjectRecord, SuratJalanBatch } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
+import { RepairHistoryRow } from '@/components/AssetUnitModals';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
 
 type MainTab = 'transfer' | 'supplier' | 'urgent' | 'crosscheck' | 'approvals' | 'riwayat';
 
@@ -88,6 +92,7 @@ function MutasiBarangContent() {
   const { snapshot, activeUser, reload, notify } = useAppData();
 
   const [activeTab, setActiveTab] = useState<MainTab>('transfer');
+  const [repairLightbox, setRepairLightbox] = useState<string | null>(null);
   const [transferMode, setTransferMode] = useState<TransferMode>('outbound');
   const [scannerOpen, setScannerOpen] = useState(false);
 
@@ -310,7 +315,12 @@ function MutasiBarangContent() {
   const receivablePos = getReceivablePurchaseOrders(snapshot);
   const linkedPo = supPoId ? snapshot.proc_purchase_orders.find((p) => p.po_id === supPoId) : undefined;
   const activeProjects = snapshot.projects.filter((p) => p.status === 'BERJALAN');
-  const pendingApprovals = snapshot.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING');
+  // Notulen 8: antrean Approval = penghapusan aset + ACC Servis (perbaikan dari ADMIN_GUDANG)
+  const pendingRepairs = getPendingRepairs(snapshot);
+  const pendingApprovals = [
+    ...snapshot.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING'),
+    ...pendingRepairs,
+  ];
   const unseenHistoryCount = getUnseenHistoryCount(snapshot);
   const warehouseList = getWarehouses(snapshot);
 
@@ -695,8 +705,7 @@ function MutasiBarangContent() {
                         </div>
                         <label className="flex items-center gap-1 text-[0.6875rem] font-bold text-slate-600">
                           Kirim kali ini
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             max={remaining}
                             step={it.sku_id ? 1 : 'any'}
@@ -772,10 +781,8 @@ function MutasiBarangContent() {
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
-                  <input
-                    type="number"
+                  <NumberInput decimals={2}
                     min={0}
-                    step="any"
                     value={supQty}
                     onChange={(e) => setSupQty(Number(e.target.value))}
                     className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
@@ -784,8 +791,7 @@ function MutasiBarangContent() {
                 {showPrices && (
                   <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                     Harga Beli / {selectedSupMat?.purchase_unit || 'satuan'} (Rp)
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       value={supPrice}
                       onChange={(e) => setSupPrice(Number(e.target.value))}
@@ -853,8 +859,7 @@ function MutasiBarangContent() {
                 </label>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah Unit
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     value={supAssetQty}
                     onChange={(e) => setSupAssetQty(Math.max(1, Number(e.target.value)))}
@@ -864,8 +869,7 @@ function MutasiBarangContent() {
                 {showPrices && (
                   <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                     Harga / Unit (Rp)
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       value={supAssetPrice}
                       onChange={(e) => setSupAssetPrice(Number(e.target.value))}
@@ -1160,7 +1164,7 @@ function MutasiBarangContent() {
                             type="button"
                             disabled={!canTransact}
                             onClick={() => setPickSourceFor(proj)}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
                           >
                             <Truck className="h-4 w-4" /> Kirim Barang
                           </button>
@@ -1296,7 +1300,7 @@ function MutasiBarangContent() {
                               notify(`${s.item_name} masuk ke keranjang Retur Sisa & Alat.`, 'success');
                             }
                           }}
-                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-control px-3 text-xs font-bold ${
+                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-control px-3 text-sm font-semibold ${
                             inCart ? 'bg-slate-200 text-slate-500' : 'bg-primary text-primary-fg hover:bg-primary-hover'
                           } disabled:cursor-not-allowed`}
                         >
@@ -1342,6 +1346,28 @@ function MutasiBarangContent() {
 
       {/* TAB 4: APPROVAL */}
       {activeTab === 'approvals' && (
+        <div className="flex flex-col gap-4">
+        <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="mb-1 text-base font-bold text-slate-900">ACC Servis Aset (Perbaiki)</h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Perbaikan yang diinput Admin Gudang. Unit tetap Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
+          </p>
+          <div className="flex flex-col gap-2.5">
+            {pendingRepairs.length === 0 ? (
+              <div className="text-sm text-slate-500">Tidak ada perbaikan yang menunggu ACC.</div>
+            ) : (
+              pendingRepairs.map((r) => (
+                <div key={r.repair_id} className="flex flex-col gap-1">
+                  <div className="text-sm font-bold text-slate-900">
+                    {snapshot.assets.find((a) => a.asset_id === r.asset_id)?.asset_name || r.asset_id}
+                  </div>
+                  <RepairHistoryRow repair={r} onOpenPhoto={(src) => setRepairLightbox(src)} />
+                </div>
+              ))
+            )}
+          </div>
+          <PhotoLightbox src={repairLightbox} title="Nota perbaikan" onClose={() => setRepairLightbox(null)} />
+        </div>
         <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-3 text-base font-bold text-slate-900">
             Persetujuan Owner (Status Dibuang / Hilang)
@@ -1397,7 +1423,7 @@ function MutasiBarangContent() {
                           type="button"
                           onClick={async () => {
                             await reviewAssetDisposal(snapshot, req.request_id, 'REJECTED');
-                            notify('Pengajuan ditolak.', 'info');
+                            notify('Pengajuan ditolak.', 'success');
                             await reload();
                           }}
                           className="min-h-[38px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
@@ -1411,6 +1437,7 @@ function MutasiBarangContent() {
               })
             )}
           </div>
+        </div>
         </div>
       )}
 

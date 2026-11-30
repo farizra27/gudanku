@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { getTodayIsoDate, savePriceReference } from '@/lib/inventoryEngine';
 import type { DiscountStatus, PriceSourceCategory } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 export interface PriceDraft {
   kind: 'ASET' | 'MATERIAL';
@@ -151,8 +152,7 @@ export function PriceReferenceModal({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Harga / {selected?.unit || 'Unit'} (Rp) *
-            <input
-              type="number"
+            <NumberInput
               min={1}
               required
               value={price || ''}
@@ -197,11 +197,9 @@ export function PriceReferenceModal({
             Diskon Member
             {discount === 'MEMBER_DISCOUNT' && (
               <span className="inline-flex items-center gap-1">
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   max={100}
-                  step="0.5"
                   value={percent}
                   onChange={(e) => setPercent(Number(e.target.value))}
                   aria-label="Persen diskon"

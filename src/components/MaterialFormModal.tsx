@@ -19,6 +19,7 @@ import {
 } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEngine';
 import type { MaterialRecord, PurchaseUnit } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 interface MaterialFormModalProps {
   open: boolean;
@@ -388,8 +389,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               <>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
                   Pack / Box
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     readOnly={locked}
                     value={packsPerBox}
@@ -399,8 +399,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 </label>
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
                   Biji / Pack
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     readOnly={locked}
                     value={pcsPerPack}
@@ -428,10 +427,8 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               <div className="grid grid-cols-3 gap-2">
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
                   Jumlah ({purchaseUnit}) *
-                  <input
-                    type="number"
+                  <NumberInput decimals={2}
                     min={0}
-                    step="any"
                     required
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
@@ -441,8 +438,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 {isPriceVisible() && (
                   <label className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
                     Harga Beli / {purchaseUnit} (Rp) *
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       required
                       value={price}

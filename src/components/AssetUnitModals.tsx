@@ -1,19 +1,23 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Camera, MapPin, Video, Wrench, X } from 'lucide-react';
+import { Camera, Check, Clock, MapPin, Video, Wrench, X } from 'lucide-react';
+import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { useAppData } from '@/context/AppDataContext';
 import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
 import {
-  isPriceVisible, formatRupiah, formatShortDate, isDummyUnit, repairAssetUnit } from '@/lib/inventoryEngine';
-import type { AssetRecord, AssetUnit } from '@/types/database';
+  isPriceVisible, formatRupiah, formatShortDate, isDummyUnit, repairAssetUnit, decideRepairApproval, getUnitConditionLabel,
+} from '@/lib/inventoryEngine';
+import type { AssetRecord, AssetRepairRecord, AssetUnit } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 /** Kartu unit satuan — desain sama seperti di halaman Barang di Gudang. */
 export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | null }) {
   const { snapshot } = useAppData();
   const status =
     unit.condition_status === 'Rusak'
-      ? 'Rusak'
+      ? getUnitConditionLabel(unit)
       : unit.condition_status === 'Dibuang' || unit.condition_status === 'Hilang'
       ? unit.condition_status
       : unit.arrival_status === 'Baru Tiba'
@@ -34,6 +38,8 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
             className={`rounded-full px-2 py-0.5 text-xs font-medium ${
               status === 'Rusak'
                 ? 'bg-red-50 text-red-700'
+                : status === 'Menunggu ACC Servis'
+                ? 'bg-amber-50 text-amber-700'
                 : status === 'Baru Tiba'
                 ? 'bg-blue-50 text-blue-700'
                 : status === 'Sehat'
@@ -73,6 +79,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
 export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClose: () => void }) {
   const { snapshot } = useAppData();
   const [filter, setFilter] = useState<'Semua' | 'Sehat' | 'Rusak' | 'Dibuang/Hilang'>('Semua');
+  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
   if (!sku || !snapshot) return null;
   const units = snapshot.asset_units
     .filter((u) => u.asset_id === sku.asset_id)
@@ -139,24 +146,108 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
               {repairs
                 .sort((a, b) => b.created_at.localeCompare(a.created_at))
                 .map((r) => (
-                  <div key={r.repair_id} className="flex flex-wrap items-center gap-3 rounded-control border bg-white p-3 text-xs">
-                    <img src={r.receipt_photo_url} alt="Nota part" className="h-14 w-14 rounded-lg border object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold">
-                        {r.unit_id} · {r.repair_place}
-                        {r.repair_cost ? ` · ${formatRupiah(r.repair_cost)}` : ''}
-                      </div>
-                      <div className="text-slate-500">
-                        {formatShortDate(r.created_at)} · oleh {r.repaired_by}
-                      </div>
-                    </div>
-                    <video src={r.proof_video_url} controls className="h-20 rounded-lg border bg-black" />
-                  </div>
+                  <RepairHistoryRow key={r.repair_id} repair={r} onOpenPhoto={(src) => setLightbox({ src, title: `Nota ${r.unit_id}` })} />
                 ))}
             </div>
           )}
         </div>
       </div>
+      <PhotoLightbox src={lightbox?.src || null} title={lightbox?.title} onClose={() => setLightbox(null)} />
+    </div>
+  );
+}
+
+/** Badge status ACC servis (data lama tanpa status = disetujui). */
+export function RepairApprovalBadge({ status }: { status: AssetRepairRecord['approval_status'] }) {
+  if (status === 'MENUNGGU_ACC_OWNER')
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+        <Clock className="h-3 w-3" /> Menunggu ACC Owner
+      </span>
+    );
+  if (status === 'REJECTED')
+    return <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Ditolak</span>;
+  return <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Disetujui</span>;
+}
+
+/** Notulen 8: tombol ACC / Tolak servis untuk OWNER (dipakai di detail unit & antrean Approval). */
+export function RepairApprovalActions({ repair }: { repair: AssetRepairRecord }) {
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  if (!snapshot || activeUser?.role !== 'OWNER' || repair.approval_status !== 'MENUNGGU_ACC_OWNER') return null;
+  const decide = async (approve: boolean) => {
+    try {
+      await decideRepairApproval(snapshot, repair.repair_id, approve);
+      notify(approve ? 'Update data berhasil' : `Perbaikan ${repair.unit_id} ditolak. Unit tetap Rusak.`, 'success');
+      await reload();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal memproses ACC servis', 'error');
+    }
+  };
+  return (
+    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+      <button
+        type="button"
+        onClick={() =>
+          setConfirmReq({
+            title: 'Tolak perbaikan ini?',
+            message: `Unit ${repair.unit_id} tetap berstatus Rusak dan bisa diajukan ulang.`,
+            confirmLabel: 'Ya, Tolak',
+            tone: 'danger',
+            onConfirm: () => decide(false),
+          })
+        }
+        className="min-h-[40px] rounded-control border border-red-300 bg-white px-3 text-sm font-medium text-red-700"
+      >
+        Tolak
+      </button>
+      <button
+        type="button"
+        onClick={() => void decide(true)}
+        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-control bg-primary px-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
+      >
+        <Check className="h-4 w-4" /> ACC Servis
+      </button>
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
+    </div>
+  );
+}
+
+/** Satu baris riwayat perbaikan: foto nota bisa diketuk → layar penuh. */
+export function RepairHistoryRow({ repair: r, onOpenPhoto }: { repair: AssetRepairRecord; onOpenPhoto: (src: string) => void }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-control border bg-white p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3">
+        {r.receipt_photo_url ? (
+          <button
+            type="button"
+            onClick={() => onOpenPhoto(r.receipt_photo_url)}
+            aria-label={`Buka nota ${r.unit_id} layar penuh`}
+            className="shrink-0 overflow-hidden rounded-lg border"
+          >
+            {r.receipt_photo_url.startsWith('data:image') ? (
+              <img src={r.receipt_photo_url} alt="Nota part" className="h-14 w-14 object-cover" />
+            ) : (
+              <span className="grid h-14 w-14 place-items-center bg-slate-100 text-[0.6875rem] font-semibold text-slate-600">Dokumen</span>
+            )}
+          </button>
+        ) : (
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border bg-slate-50 text-[0.6875rem] text-slate-400">Tanpa nota</span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 font-bold">
+            {r.unit_id} · {r.repair_place}
+            {r.repair_cost ? ` · ${formatRupiah(r.repair_cost)}` : ''}
+            <RepairApprovalBadge status={r.approval_status} />
+          </div>
+          <div className="text-slate-500">
+            {formatShortDate(r.created_at)} · oleh {r.repaired_by}
+            {r.notes ? ` · ${r.notes}` : ''}
+          </div>
+        </div>
+        {r.proof_video_url && <video src={r.proof_video_url} controls className="h-20 rounded-lg border bg-black" />}
+      </div>
+      <RepairApprovalActions repair={r} />
     </div>
   );
 }
@@ -174,7 +265,8 @@ function readAsDataUrl(file: File): Promise<string> {
 
 /** Alur "Perbaiki": pilih ID unit spesifik -> wajib 3 bukti perbaikan. */
 export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onClose: () => void }) {
-  const { snapshot, reload, notify } = useAppData();
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [unitId, setUnitId] = useState('');
   const [receipt, setReceipt] = useState<{ url: string; label: string } | null>(null);
   const [video, setVideo] = useState<{ url: string; label: string } | null>(null);
@@ -192,7 +284,36 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
   }, [sku]);
   if (!sku || !snapshot) return null;
 
-  const damaged = snapshot.asset_units.filter((u) => u.asset_id === sku.asset_id && u.condition_status === 'Rusak');
+  const isOwner = activeUser?.role === 'OWNER';
+  // Notulen 8: unit yang perbaikannya sudah diajukan (menunggu ACC) tidak bisa diajukan lagi
+  const damaged = snapshot.asset_units.filter(
+    (u) => u.asset_id === sku.asset_id && u.condition_status === 'Rusak' && !u.repair_pending_id
+  );
+  const pendingCount = snapshot.asset_units.filter((u) => u.asset_id === sku.asset_id && u.repair_pending_id).length;
+  const submitRepair = async () => {
+    setSaving(true);
+    try {
+      const rep = await repairAssetUnit(snapshot, selected, {
+        receipt_photo_url: receipt?.url || '',
+        proof_video_url: video?.url || '',
+        repair_place: place,
+        repair_cost: cost,
+        notes,
+      });
+      notify(
+        rep.approval_status === 'APPROVED'
+          ? 'Update data berhasil'
+          : `Perbaikan unit ${selected} diajukan. Menunggu ACC Owner sebelum unit kembali Sehat.`,
+        'success'
+      );
+      onClose();
+      await reload();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal simpan perbaikan', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
   const selected = damaged.some((u) => u.unit_id === unitId) ? unitId : damaged[0]?.unit_id || '';
   const selectedUnit = damaged.find((u) => u.unit_id === selected);
   // Notulen 5: unit dummy QA boleh diperbaiki tanpa nota/video/nama tempat
@@ -209,23 +330,18 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
             notify('Lengkapi 3 bukti perbaikan: nota part, video, dan nama tempat.', 'error');
             return;
           }
-          setSaving(true);
-          try {
-            await repairAssetUnit(snapshot, selected, {
-              receipt_photo_url: receipt?.url || '',
-              proof_video_url: video?.url || '',
-              repair_place: place,
-              repair_cost: cost,
-              notes,
+          if (isOwner) {
+            // Notulen 8: OWNER — konfirmasi dulu, lalu langsung ter-ACC (Sehat)
+            setConfirmReq({
+              title: 'Apakah data sudah benar?',
+              message: `Unit ${selected} akan langsung ter-ACC dan kembali berstatus Sehat.`,
+              confirmLabel: 'Ya',
+              tone: 'warning',
+              onConfirm: submitRepair,
             });
-            notify(`Unit ${selected} selesai diperbaiki & kembali Sehat.`, 'success');
-            onClose();
-            await reload();
-          } catch (err) {
-            notify(err instanceof Error ? err.message : 'Gagal simpan perbaikan', 'error');
-          } finally {
-            setSaving(false);
+            return;
           }
+          await submitRepair();
         }}
         className="flex max-h-[92vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
@@ -329,8 +445,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           {isPriceVisible() && (
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Biaya (Rp, opsional)
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={cost}
                 onChange={(e) => setCost(Number(e.target.value))}
@@ -353,8 +468,19 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           disabled={saving || !selected || (!proofOptional && (!receipt || !video || !place.trim()))}
           className="min-h-[46px] rounded-control bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
         >
-          Simpan Perbaikan & Tandai Sehat
+          {isOwner ? 'Simpan Perbaikan & Tandai Sehat' : 'Simpan & Kirim ke ACC Owner'}
         </button>
+        {!isOwner && (
+          <p className="text-center text-[0.6875rem] text-slate-500">
+            Unit tetap berstatus Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
+          </p>
+        )}
+        {pendingCount > 0 && (
+          <p className="rounded-control bg-amber-50 p-2 text-[0.6875rem] font-semibold text-amber-800">
+            {pendingCount} unit lain dari SKU ini sedang menunggu ACC Servis.
+          </p>
+        )}
+        <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
       </form>
     </div>
   );

@@ -11,6 +11,7 @@ import {
   getLocationOptions,
   getDefaultWarehouseName,
 } from '@/lib/inventoryEngine';
+import { NumberInput } from '@/components/ui/number-input';
 
 /** Notulen 5 — Data Dummy QA (OWNER): generate unit Sehat/Rusak untuk uji alur Perbaiki tanpa nota/video. */
 export function DummyQaPanel() {
@@ -91,8 +92,7 @@ export function DummyQaPanel() {
           {mode === 'BATCH' && (
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               Jumlah Unit (maks 50)
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 max={50}
                 value={count}
@@ -103,8 +103,7 @@ export function DummyQaPanel() {
           )}
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Jumlah Rusak
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={total}
               value={Math.min(damaged, total)}
@@ -152,7 +151,7 @@ export function DummyQaPanel() {
                   onClick={async () => {
                     try {
                       const n = await deleteAllDummyData(snapshot);
-                      notify(`${n} unit dummy beserta SKU & riwayatnya dihapus.`, 'info');
+                      notify(`${n} unit dummy beserta SKU & riwayatnya dihapus.`, 'success');
                       setConfirmAll(false);
                       await reload();
                     } catch (err) {
@@ -210,7 +209,7 @@ export function DummyQaPanel() {
                   onClick={async () => {
                     try {
                       await deleteDummyUnit(snapshot, u.unit_id);
-                      notify(`Unit dummy ${u.unit_id} dihapus.`, 'info');
+                      notify(`Unit dummy ${u.unit_id} dihapus.`, 'success');
                       await reload();
                     } catch (err) {
                       notify((err as Error).message, 'error');

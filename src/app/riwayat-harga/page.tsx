@@ -17,6 +17,7 @@ import {
 import { PriceReferenceModal, type PriceDraft } from '@/components/PriceReferenceModal';
 import { ExternalPriceImport } from '@/components/ExternalPriceImport';
 import type { PriceReference } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 /** Titik harga + info referensi (Notulen 5: badge diskon & sumber data). */
 type Point = PricePoint & { ref?: PriceReference };
@@ -287,7 +288,7 @@ export default function RiwayatHargaPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl">
             <LineChart className="h-6 w-6 text-primary-ink" /> Riwayat Harga
@@ -301,7 +302,7 @@ export default function RiwayatHargaPage() {
           <button
             type="button"
             onClick={() => setDraft({ kind, itemId: selectedId })}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Harga
           </button>
@@ -310,7 +311,8 @@ export default function RiwayatHargaPage() {
 
       {/* Selector */}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
-        <div className="flex gap-1.5">
+        {/* Notulen 8: tab Material / Aset (SKU) memenuhi lebar layar di HP */}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           {(['MATERIAL', 'ASET'] as const).map((k) => (
             <button
               key={k}
@@ -504,7 +506,7 @@ export default function RiwayatHargaPage() {
                               aria-label="Hapus harga"
                               onClick={async () => {
                                 await deletePriceReference(snapshot, p.ref!.ref_id);
-                                notify('Data harga dihapus.', 'info');
+                                notify('Data harga dihapus.', 'success');
                                 await reload();
                               }}
                               className="rounded p-1 text-red-600 hover:bg-red-50"
@@ -530,8 +532,7 @@ export default function RiwayatHargaPage() {
             <div className="mt-3 grid grid-cols-1 gap-3 md:flex md:flex-wrap md:items-end">
               <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-300">
                 Jumlah ({unit})
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   value={estQty}
                   onChange={(e) => setEstQty(Math.max(0, Number(e.target.value) || 0))}

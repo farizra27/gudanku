@@ -226,7 +226,7 @@ export function OnlineUserManagement() {
                     onChange={(e) => setPwValue(e.target.value)}
                     className={`${inputCls} flex-1`}
                   />
-                  <button type="submit" disabled={busy} className="rounded-control bg-primary px-3 text-xs font-bold text-primary-fg">
+                  <button type="submit" disabled={busy} className="rounded-control bg-primary px-3 text-sm font-semibold text-primary-fg">
                     Simpan
                   </button>
                   <button type="button" onClick={() => setPwFor(null)} className="rounded-control border border-slate-300 px-3 text-xs font-bold">
@@ -266,7 +266,7 @@ export function OnlineUserManagement() {
                     className={inputCls}
                   />
                   <div className="flex gap-2">
-                    <button type="submit" disabled={busy} className="min-h-[38px] flex-1 rounded-control bg-primary text-xs font-bold text-primary-fg">
+                    <button type="submit" disabled={busy} className="min-h-[38px] flex-1 rounded-control bg-primary text-sm font-semibold text-primary-fg">
                       Buat Login
                     </button>
                     <button type="button" onClick={() => setLoginFor(null)} className="rounded-control border border-slate-300 px-3 text-xs font-bold">

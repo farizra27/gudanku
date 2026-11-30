@@ -58,7 +58,7 @@ export function MasterCategoryPanel() {
             setEditing(null);
             setFormOpen(true);
           }}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3.5 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-3.5 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
         >
           <Plus className="h-4 w-4" /> Kategori Baru
         </button>

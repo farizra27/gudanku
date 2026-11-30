@@ -41,6 +41,7 @@ import {
 } from '@/lib/procurementEngine';
 import { formatRupiah, formatShortDate, getProjectName, getUserName, getWarehouses } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, PaymentType, ProcPurchaseOrder, ProcPurchaseRequest, ProcSupplier } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 type Tab = 'pr' | 'po' | 'supplier';
 
@@ -102,7 +103,8 @@ function PembelianContent() {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      {/* Notulen 8: tab scroll horizontal di HP (seragam dengan Mutasi Barang) */}
+      <div className="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 px-3 pb-2 md:mx-0 md:px-0">
         {tabs.map((t) => {
           const Icon = t.icon;
           return (
@@ -110,7 +112,7 @@ function PembelianContent() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-control border px-3.5 text-xs font-bold ${
                 tab === t.id ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -229,7 +231,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
         <button
           type="button"
           onClick={() => setFormOpen((v) => !v)}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
         >
           <Plus className="h-4 w-4" /> PR Manual
         </button>
@@ -283,7 +285,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                 placeholder="atau nama barang baru"
                 className={inputCls}
               />
-              <input type="number" min={0} step="any" value={qty} onChange={(e) => setQty(Number(e.target.value))} aria-label="Jumlah" className={inputCls} />
+              <NumberInput decimals={2} min={0} value={qty} onChange={(e) => setQty(Number(e.target.value))} aria-label="Jumlah" className={inputCls} />
               <input type="text" value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Satuan" className={inputCls} />
               <button
                 type="button"
@@ -464,7 +466,7 @@ function PoTab({
           <button
             type="button"
             onClick={() => setFormOpen(!formOpen)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
           >
             <Plus className="h-4 w-4" /> Buat PO
           </button>
@@ -730,7 +732,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
         {payment === 'TEMPO' && (
           <label className={labelCls}>
             Tempo (hari)
-            <input type="number" min={0} value={tempo} onChange={(e) => setTempo(Number(e.target.value))} className={inputCls} />
+            <NumberInput min={0} value={tempo} onChange={(e) => setTempo(Number(e.target.value))} className={inputCls} />
           </label>
         )}
       </div>
@@ -755,17 +757,14 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
               </select>
               {l.hint && <span className="text-[0.625rem] text-slate-500">{l.hint}</span>}
             </div>
-            <input
-              type="number"
+            <NumberInput decimals={2}
               min={0}
-              step="any"
               aria-label="Jumlah"
               value={l.qty}
               onChange={(e) => setLines((p) => p.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))}
               className={inputCls}
             />
-            <input
-              type="number"
+            <NumberInput
               min={0}
               aria-label="Harga satuan sepakat"
               value={l.price}
@@ -800,7 +799,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
         <button type="button" onClick={onClose} className="min-h-[44px] rounded-control border border-slate-300 px-4 text-xs font-bold">
           Batal
         </button>
-        <button type="button" onClick={() => void submit()} className="min-h-[44px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg">
+        <button type="button" onClick={() => void submit()} className="min-h-[44px] rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg">
           Simpan PO (Draft)
         </button>
       </div>
@@ -849,7 +848,7 @@ function SupplierTab() {
           <button
             type="button"
             onClick={() => startEdit(null)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg"
           >
             <Plus className="h-4 w-4" /> Tambah Supplier
           </button>
@@ -895,8 +894,7 @@ function SupplierTab() {
               {form.default_payment_type === 'TEMPO' && (
                 <label className={labelCls}>
                   Tempo (hari)
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     value={form.default_tempo_days}
                     onChange={(e) => setForm({ ...form, default_tempo_days: Number(e.target.value) })}
@@ -930,7 +928,7 @@ function SupplierTab() {
                   notify(err instanceof Error ? err.message : 'Gagal menyimpan', 'error');
                 }
               }}
-              className="min-h-[44px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
+              className="min-h-[44px] rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg"
             >
               Simpan
             </button>
@@ -958,7 +956,7 @@ function SupplierTab() {
                       onClick={async () => {
                         try {
                           await deleteSupplier(snapshot, s.supplier_id);
-                          notify('Supplier dihapus.', 'info');
+                          notify('Supplier dihapus.', 'success');
                           await reload();
                         } catch (err) {
                           notify(err instanceof Error ? err.message : 'Gagal menghapus', 'error');

@@ -43,7 +43,7 @@ export default function GudangPage() {
           <button
             type="button"
             onClick={() => openForm(null)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control bg-primary px-4 text-xs font-bold text-primary-fg shadow-sm hover:bg-primary-hover md:self-auto"
+            className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg shadow-sm hover:bg-primary-hover md:self-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Gudang
           </button>
@@ -84,7 +84,7 @@ export default function GudangPage() {
                           onClick={async () => {
                             try {
                               await deleteWarehouse(snapshot, w.warehouse_id);
-                              notify(`Gudang ${w.warehouse_name} dihapus.`, 'info');
+                              notify(`Gudang ${w.warehouse_name} dihapus.`, 'success');
                               setConfirmDelete(null);
                               await reload();
                             } catch (err) {

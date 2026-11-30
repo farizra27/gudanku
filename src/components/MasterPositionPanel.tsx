@@ -101,7 +101,7 @@ export function MasterPositionPanel() {
         />
         <button
           type="submit"
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 text-sm font-semibold text-primary-fg"
         >
           {editing ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {editing ? 'Simpan' : 'Tambah'}
         </button>
@@ -146,7 +146,7 @@ export function MasterPositionPanel() {
                   onClick={async () => {
                     try {
                       await deleteAccuratePosition(snapshot, p.position_id);
-                      notify('Posisi dihapus.', 'info');
+                      notify('Posisi dihapus.', 'success');
                       setConfirmDelete(null);
                       await reload();
                     } catch (err) {

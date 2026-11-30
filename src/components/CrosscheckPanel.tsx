@@ -14,6 +14,7 @@ import {
 import { compressEvidenceFile, formatBytes, generateSamplePhoto, type CompressedPhotoResult } from '@/lib/imageCompression';
 import { formatPcsBreakdown, getBaseUnitLabel, getBatchRoute } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, SuratJalanBatch, UserRecord } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 type Notify = (message: string, kind?: 'success' | 'error' | 'info') => void;
 
@@ -81,9 +82,27 @@ export function CrosscheckPanel({
             const route = getBatchRoute(snapshot, b);
             const lines = getCrosscheckLines(snapshot, b);
             const itemCount = lines.assets.length + lines.materials.length;
+            // Notulen 8: judul = nama barang (1 jenis) atau "Pengiriman Batch (X Jenis Barang)"; total unit di kanan
+            const typeKeys = new Set([
+              ...lines.assets.map((l) => `A:${l.unit.asset_id}`),
+              ...lines.materials.map((l) => `M:${l.material.material_id}`),
+            ]);
+            const totalQty = lines.assets.length + lines.materials.reduce((sum, l) => sum + l.expected, 0);
+            let headline = `Pengiriman Batch (${typeKeys.size} Jenis Barang)`;
+            let qtyUnit = 'Unit';
+            if (typeKeys.size === 1) {
+              if (lines.assets.length > 0) {
+                headline = lines.assets[0].sku?.asset_name || lines.assets[0].unit.asset_id;
+              } else if (lines.materials.length > 0) {
+                headline = lines.materials[0].material.material_name;
+                qtyUnit = getBaseUnitLabel(lines.materials[0].material);
+              }
+            } else if (typeKeys.size === 0) {
+              headline = b.items_summary || `${itemCount} jenis barang`;
+            }
             return (
-              <div key={b.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-sky-100 bg-sky-50/60 p-3">
-                <div className="min-w-0">
+              <div key={b.batch_id} className="flex flex-col gap-2.5 rounded-control border border-sky-100 bg-sky-50/60 p-3 md:flex-row md:items-center md:justify-between">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                       Dalam Perjalanan
@@ -91,26 +110,32 @@ export function CrosscheckPanel({
                     <span className="text-[0.6875rem] font-bold text-slate-500">{BATCH_TYPE_LABEL[b.batch_type]}</span>
                     <span className="font-mono text-[0.6875rem] text-slate-400">{b.batch_id}</span>
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900">
-                    {route.from} → {getBatchDestination(snapshot, b)}
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-sm font-bold text-slate-900">{headline}</span>
+                    <span className="shrink-0 text-sm font-bold text-slate-900">
+                      {totalQty.toLocaleString('id-ID')} {qtyUnit}
+                    </span>
                   </div>
-                  <div className="text-xs text-slate-600">
-                    {b.items_summary || `${itemCount} jenis barang`} · Pembawa: {b.received_by || '-'} · {formatDateTime(b.created_at)}
+                  <div className="text-xs font-medium text-slate-700">
+                    {route.from} - {getBatchDestination(snapshot, b)}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Pembawa: {b.received_by || '-'} · {formatDateTime(b.created_at)}
                   </div>
                 </div>
                 {allowed && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
                     <button
                       type="button"
                       onClick={() => setOpen({ batch: b, mode: 'quick' })}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-control bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-control bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700"
                     >
                       <CheckCircle2 className="h-4 w-4" /> Semua Sesuai
                     </button>
                     <button
                       type="button"
                       onClick={() => setOpen({ batch: b, mode: 'detail' })}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                     >
                       <ListChecks className="h-4 w-4" /> Verifikasi Rincian
                     </button>
@@ -312,11 +337,9 @@ function CrosscheckModal({
                     <div className="grid grid-cols-3 gap-2">
                       <label className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Sehat diterima ({unit})
-                        <input
-                          type="number"
+                        <NumberInput decimals={2}
                           min={0}
                           max={l.expected}
-                          step="any"
                           value={v.good}
                           onChange={(e) =>
                             setMatRes((p) => ({
@@ -329,10 +352,8 @@ function CrosscheckModal({
                       </label>
                       <label className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Rusak saat bongkar
-                        <input
-                          type="number"
+                        <NumberInput decimals={2}
                           min={0}
-                          step="any"
                           value={v.damaged}
                           onChange={(e) =>
                             setMatRes((p) => ({

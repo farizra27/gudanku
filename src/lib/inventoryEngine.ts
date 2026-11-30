@@ -32,6 +32,7 @@ import type {
   AssetDisposalRequest,
   AssetMovement,
   AssetRecord,
+  DurationUnit,
   AssetRepairRecord,
   AssetUnit,
   CategoryType,
@@ -142,7 +143,7 @@ export function applyPriceVisibility(snapshot: AppDatabaseSnapshot | null | unde
   priceVisible = canViewPrices(snapshot);
 }
 
-export const HIDDEN_PRICE_LABEL = 'Rp •••';
+export const HIDDEN_PRICE_LABEL = 'Rp. •••';
 
 /** Izin harga user aktif (mengikuti snapshot terakhir yang dimuat). */
 export function isPriceVisible(): boolean {
@@ -210,13 +211,19 @@ export function formatShortDate(isoOrDate: string | null | undefined): string {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+/** Notulen 8: angka dengan titik pemisah ribuan (1500000 → "1.500.000"). */
+export function formatThousands(amount: number | string | null | undefined, maxDecimals = 0): string {
+  const n = Number(amount || 0);
+  if (!Number.isFinite(n)) return '0';
+  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: maxDecimals }).format(n);
+}
+
+/** Notulen 8: format Rupiah selalu "Rp. 1.500.000" (titik setelah Rp, titik pemisah ribuan). */
 export function formatRupiah(amount: number): string {
   if (!priceVisible) return HIDDEN_PRICE_LABEL;
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(Number(amount || 0));
+  const n = Math.round(Number(amount || 0));
+  const abs = formatThousands(Math.abs(n));
+  return n < 0 ? `-Rp. ${abs}` : `Rp. ${abs}`;
 }
 
 export function formatProjectStatusLabel(status: ProjectRecord['status']): string {
@@ -1475,6 +1482,21 @@ async function recalculateAllProgressDurationsInDb() {
   }
 }
 
+/** Notulen 8: 1 Minggu = 7 hari, 1 Bulan = 30 hari. */
+export const DURATION_UNIT_DAYS: Record<DurationUnit, number> = { HARI: 1, MINGGU: 7, BULAN: 30 };
+export const DURATION_UNIT_LABEL: Record<DurationUnit, string> = { HARI: 'Hari', MINGGU: 'Minggu', BULAN: 'Bulan' };
+
+export function durationToDays(value: number, unit: DurationUnit): number {
+  return Math.max(1, Math.round(Math.max(1, Number(value || 1)) * DURATION_UNIT_DAYS[unit]));
+}
+
+/** Label durasi Master Task sesuai satuan input ("2 Minggu"), data lama = "X Hari". */
+export function formatTaskDuration(t: Pick<TaskMaster, 'estimated_duration_days' | 'duration_unit' | 'duration_value'>): string {
+  const unit = t.duration_unit || 'HARI';
+  if (unit === 'HARI' || !t.duration_value) return `${t.estimated_duration_days} Hari`;
+  return `${formatThousands(t.duration_value, 1)} ${DURATION_UNIT_LABEL[unit]} (${t.estimated_duration_days} hari)`;
+}
+
 export async function saveTaskMaster(
   snapshot: AppDatabaseSnapshot,
   payload: {
@@ -1483,6 +1505,8 @@ export async function saveTaskMaster(
     task_detail: string;
     estimated_duration_days: number;
     scale_by_land_area: boolean;
+    duration_unit?: DurationUnit;
+    duration_value?: number;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1502,8 +1526,12 @@ export async function saveTaskMaster(
     task_master_id: taskId,
     task_name: payload.task_name.trim(),
     task_detail: payload.task_detail.trim() || null,
-    estimated_duration_days: Math.max(1, Number(payload.estimated_duration_days || 1)),
+    estimated_duration_days: payload.duration_unit
+      ? durationToDays(payload.duration_value ?? payload.estimated_duration_days, payload.duration_unit)
+      : Math.max(1, Number(payload.estimated_duration_days || 1)),
     scale_by_land_area: Boolean(payload.scale_by_land_area),
+    duration_unit: payload.duration_unit || 'HARI',
+    duration_value: Math.max(1, Number(payload.duration_value ?? payload.estimated_duration_days ?? 1)),
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -2387,6 +2415,10 @@ export async function recordUnitDamage(
  * Perbaiki unit spesifik (Notulen 4 B.4) — wajib 3 bukti:
  * (1) Foto/Dokumen Nota Pembelian Part, (2) Bukti Video alat kembali sehat,
  * (3) Nama Tempat Perbaikan / Pembelian Part.
+ *
+ * Notulen 8: bila diinput ADMIN_GUDANG, perbaikan masuk antrean "Menunggu ACC Servis"
+ * (unit tetap Rusak, ditandai repair_pending_id) sampai OWNER menekan ACC.
+ * Bila diinput OWNER (setelah konfirmasi "Apakah data sudah benar?"), langsung ter-ACC → Sehat.
  */
 export async function repairAssetUnit(
   snapshot: AppDatabaseSnapshot,
@@ -2398,12 +2430,13 @@ export async function repairAssetUnit(
     repair_cost?: number;
     notes?: string;
   }
-) {
+): Promise<AssetRepairRecord> {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Perbaikan Unit Aset');
   const unit = snapshot.asset_units.find((u) => u.unit_id === unitId);
   if (!unit) throw new Error('Unit tidak ditemukan.');
   if (unit.condition_status !== 'Rusak') throw new Error(`Unit ${unitId} tidak berstatus Rusak.`);
+  if (unit.repair_pending_id) throw new Error(`Perbaikan unit ${unitId} sudah diajukan dan menunggu ACC Owner.`);
   // Notulen 5: unit dummy QA tidak wajib upload nota/video asli
   const isDummy = isDummyUnit(snapshot, unit);
   if (!isDummy) {
@@ -2412,6 +2445,7 @@ export async function repairAssetUnit(
     if (!proof?.repair_place?.trim()) throw new Error('Nama Tempat Perbaikan / Pembelian Part wajib diisi.');
   }
   const now = new Date().toISOString();
+  const isOwner = user!.role === 'OWNER';
 
   const repair: AssetRepairRecord = {
     repair_id: uuid(),
@@ -2424,13 +2458,38 @@ export async function repairAssetUnit(
     notes: proof.notes?.trim() || null,
     repaired_by: user!.full_name,
     created_at: now,
+    approval_status: isOwner ? 'APPROVED' : 'MENUNGGU_ACC_OWNER',
+    submitted_by: user!.user_id,
+    approved_by: isOwner ? user!.user_id : null,
+    approved_at: isOwner ? now : null,
   };
 
+  if (!isOwner) {
+    await db.transaction('rw', [db.asset_units, db.asset_repairs], async () => {
+      await db.asset_repairs.put(repair);
+      await db.asset_units.update(unitId, { repair_pending_id: repair.repair_id, updated_at: now });
+    });
+    return repair;
+  }
+
+  await finalizeRepair(snapshot, unit, repair, user!.full_name, now);
+  return repair;
+}
+
+/** Unit kembali Sehat + catat SELESAI_SERVIS (dipakai OWNER langsung & saat ACC). */
+async function finalizeRepair(
+  snapshot: AppDatabaseSnapshot,
+  unit: AssetUnit,
+  repair: AssetRepairRecord,
+  actorName: string,
+  now: string
+) {
   await db.transaction('rw', [db.asset_units, db.assets, db.asset_movements, db.asset_repairs], async () => {
     await db.asset_repairs.put(repair);
-    await db.asset_units.update(unitId, {
+    await db.asset_units.update(unit.unit_id, {
       condition_status: 'Sehat',
       damage_detail: null,
+      repair_pending_id: null,
       updated_at: now,
     });
     const sku = snapshot.assets.find((a) => a.asset_id === unit.asset_id);
@@ -2452,11 +2511,11 @@ export async function repairAssetUnit(
       movement_type: 'SELESAI_SERVIS',
       from_location: unit.current_location,
       to_location: unit.current_location,
-      handed_by: user!.full_name,
+      handed_by: actorName,
       received_by: repair.repair_place,
       confirmation_status: 'TERKONFIRMASI',
       qty_moved: 1,
-      evidence_photo_url: proof?.receipt_photo_url || null,
+      evidence_photo_url: repair.receipt_photo_url || null,
       signature_url: null,
       notes: `Unit ${unit.unit_id} selesai diperbaiki di ${repair.repair_place}${
         repair.repair_cost ? ` (${formatRupiah(repair.repair_cost)})` : ''
@@ -2464,7 +2523,59 @@ export async function repairAssetUnit(
       created_at: now,
     });
   });
-  return repair;
+}
+
+/** Notulen 8: daftar perbaikan yang menunggu ACC OWNER. */
+export function getPendingRepairs(snapshot: AppDatabaseSnapshot): AssetRepairRecord[] {
+  return (snapshot.asset_repairs || [])
+    .filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+/** Notulen 8: OWNER ACC (approve=true → unit Sehat) atau tolak (unit tetap Rusak, bisa diajukan ulang). */
+export async function decideRepairApproval(
+  snapshot: AppDatabaseSnapshot,
+  repairId: string,
+  approve: boolean,
+  note?: string
+) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'ACC Servis Aset');
+  const repair = (snapshot.asset_repairs || []).find((r) => r.repair_id === repairId);
+  if (!repair) throw new Error('Data perbaikan tidak ditemukan.');
+  if (repair.approval_status !== 'MENUNGGU_ACC_OWNER') throw new Error('Perbaikan ini sudah diproses.');
+  const unit = snapshot.asset_units.find((u) => u.unit_id === repair.unit_id);
+  if (!unit) throw new Error('Unit tidak ditemukan.');
+  const now = new Date().toISOString();
+  const decided: AssetRepairRecord = {
+    ...repair,
+    approval_status: approve ? 'APPROVED' : 'REJECTED',
+    approved_by: user!.user_id,
+    approved_at: now,
+    rejection_note: approve ? null : note?.trim() || null,
+  };
+  if (!approve) {
+    await db.transaction('rw', [db.asset_units, db.asset_repairs], async () => {
+      await db.asset_repairs.put(decided);
+      await db.asset_units.update(unit.unit_id, { repair_pending_id: null, updated_at: now });
+    });
+    return;
+  }
+  if (unit.condition_status !== 'Rusak') {
+    // Unit sudah tidak rusak (mis. dibuang): cukup tandai keputusan
+    await db.transaction('rw', [db.asset_units, db.asset_repairs], async () => {
+      await db.asset_repairs.put(decided);
+      await db.asset_units.update(unit.unit_id, { repair_pending_id: null, updated_at: now });
+    });
+    return;
+  }
+  await finalizeRepair(snapshot, unit, decided, user!.full_name, now);
+}
+
+/** Label kondisi unit untuk UI (Notulen 8: "Menunggu ACC Servis"). */
+export function getUnitConditionLabel(unit: Pick<AssetUnit, 'condition_status' | 'repair_pending_id'>): string {
+  if (unit.condition_status === 'Rusak' && unit.repair_pending_id) return 'Menunggu ACC Servis';
+  return unit.condition_status;
 }
 
 export async function requestUnitDisposal(
@@ -4323,11 +4434,14 @@ export function getDashboardMetrics(snapshot: AppDatabaseSnapshot) {
       return {
         id: u.unit_id,
         damageTitle: u.damage_detail || 'Perlu Perbaikan',
-        itemName: `${sku?.asset_name || u.asset_id} (${u.unit_id})`,
+        // Notulen 8: judul card = nama barang saja (ID tidak ditampilkan)
+        itemName: sku?.asset_name || u.asset_id,
         lastUpdate: u.service_date || u.updated_at,
         qtyDamaged: 1,
         unit: 'Biji',
         location: u.current_location,
+        photo: u.photo_url || sku?.photo_url || null,
+        pendingRepair: Boolean(u.repair_pending_id),
       };
     }),
     ...damagedMaterials.map((m) => ({
@@ -4338,6 +4452,8 @@ export function getDashboardMetrics(snapshot: AppDatabaseSnapshot) {
       qtyDamaged: m.qty_damaged,
       unit: 'Biji',
       location: m.project_location,
+      photo: m.motif_photo_url || null,
+      pendingRepair: false,
     })),
   ];
 

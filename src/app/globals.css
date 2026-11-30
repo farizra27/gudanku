@@ -23,8 +23,8 @@
   /* Notulen 7: ukuran font global diatur FontScaleProvider lewat html { font-size } (100/115/130%).
      Cegah iOS memperbesar teks otomatis saat rotasi agar skala tetap konsisten. */
   html {
-    /* Ukuran Normal (keputusan user): teks isi text-xs = 11px → dasar 14,67px */
-    font-size: 91.667%;
+    /* Notulen 8: Normal = 100% (16px). Teks isi text-xs tetap 11px (0.6875rem, tailwind.config.ts) */
+    font-size: 100%;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -65,14 +65,23 @@
 select:not([multiple]):not([size]) {
   padding-right: 2.25rem;
 }
-/* Minimal 16px untuk semua kolom isian di HP agar iOS tidak zoom saat kolom disentuh
-   (berlaku di semua pilihan ukuran font, termasuk Kecil/Normal). */
-@media (max-width: 639.98px) {
-  select:not([multiple]):not([size]),
-  textarea,
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']) {
-    font-size: max(16px, 1rem) !important;
-  }
+/* Notulen 8: ukuran teks dropdown, search bar (juga saat belum aktif/placeholder) dan semua kolom isian
+   = ukuran teks tombol sistem (text-sm, 0.875rem) dan ikut skala font per user (Kecil/Normal/Besar/Sangat Besar).
+   Zoom otomatis iOS saat kolom disentuh dicegah lewat viewport maximum-scale=1 (layout.tsx),
+   sehingga kolom tidak lagi perlu dipaksa 16px di HP. */
+select:not([multiple]):not([size]),
+textarea,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']) {
+  font-size: 0.875rem !important;
+  line-height: 1.25rem;
+}
+select,
+textarea,
+input {
+  font-weight: 500;
+}
+:where(input, textarea)::placeholder {
+  font-weight: 500;
 }
 
 @layer utilities {
@@ -100,4 +109,32 @@ select:not([multiple]):not([size]) {
     left: 24px;
     top: 24px;
   }
+}
+
+/* Notulen 8: animasi pop-up feedback CRUD */
+@keyframes gk-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.gk-pop {
+  animation: gk-pop-in 160ms ease-out;
+}
+
+/* Notulen 8: input tanggal iOS Safari/Chrome mengikuti lebar kolom (w-full), teks rata kiri */
+input[type='date'],
+input[type='datetime-local'],
+input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
 }

@@ -18,6 +18,7 @@ import {
 } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 interface AddAssetModalProps {
   open: boolean;
@@ -241,7 +242,7 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setNameFocus(false), 180)}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Ketik: Gerinda Makita, Cangkul, Molen..."
-                className={`min-h-[42px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-sm font-medium ${
+                className={`h-11 min-h-[44px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-sm font-medium ${
                   lockedSku ? 'bg-slate-100' : ''
                 }`}
               />
@@ -320,7 +321,7 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setSizeFocus(false), 180)}
                 onChange={(e) => setSize(e.target.value)}
                 placeholder="4 Inch (100 mm)"
-                className={`min-h-[42px] rounded-control border border-slate-300 px-3 text-sm ${lockedSku ? 'bg-slate-100' : ''}`}
+                className={`h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm ${lockedSku ? 'bg-slate-100' : ''}`}
               />
               {sizeFocus && !lockedSku && sizeSuggestions.length > 0 && (
                 <div className="absolute top-[62px] z-20 w-full rounded-control border border-slate-200 bg-white shadow-lg">
@@ -352,7 +353,7 @@ export function AddAssetModal({
                 onBlur={() => setTimeout(() => setColorFocus(false), 180)}
                 onChange={(e) => setColor(e.target.value)}
                 placeholder="Biru / Orange / Navy"
-                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
               />
               {colorFocus && colorSuggestions.length > 0 && (
                 <div className="absolute top-[62px] z-20 w-full rounded-control border border-slate-200 bg-white shadow-lg">
@@ -381,8 +382,7 @@ export function AddAssetModal({
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Total Unit *
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 max={200}
                 required
@@ -392,7 +392,7 @@ export function AddAssetModal({
                   setQtyTotal(n);
                   setSerials((prev) => Array.from({ length: n }, (_, i) => prev[i] || ''));
                 }}
-                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -400,7 +400,7 @@ export function AddAssetModal({
               <select
                 value={effectiveStandby ? 'Ya' : 'Tidak'}
                 onChange={(e) => setStandby(e.target.value === 'Ya')}
-                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
               >
                 <option value="Ya">Ya (tetap di proyek selama Berjalan)</option>
                 <option value="Tidak">Tidak</option>
@@ -428,7 +428,7 @@ export function AddAssetModal({
                       })
                     }
                     placeholder="S/N (kosongkan bila tidak ada)"
-                    className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs"
+                    className="h-11 min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs"
                   />
                   <span className="hidden w-28 shrink-0 truncate font-mono text-[0.625rem] font-bold text-slate-600 sm:inline">
                     {preview.unitIds[i] || ''}
@@ -444,7 +444,7 @@ export function AddAssetModal({
               <select
                 value={targetLocation}
                 onChange={(e) => setTargetLocation(e.target.value)}
-                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
               >
                 {!lockToProjectsOnly && (
                   <optgroup label="Gudang">
@@ -467,13 +467,12 @@ export function AddAssetModal({
             {isPriceVisible() && (
               <label className="flex flex-col gap-1 font-bold text-slate-700">
                 Harga Beli / Unit (Rp) *
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   required
                   value={purchasePrice}
                   onChange={(e) => setPurchasePrice(Number(e.target.value))}
-                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
+                  className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
                 />
               </label>
             )}
@@ -486,7 +485,7 @@ export function AddAssetModal({
                 type="date"
                 value={purchaseDate}
                 onChange={(e) => setPurchaseDate(e.target.value)}
-                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -497,7 +496,7 @@ export function AddAssetModal({
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
                 placeholder="Opsional"
-                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
+                className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
               />
               <datalist id="add-asset-supplier-list">
                 {Array.from(
@@ -511,8 +510,9 @@ export function AddAssetModal({
 
           <div className="flex flex-col gap-1.5">
             <span className="font-bold text-slate-700">Foto Aset</span>
-            <div className="flex flex-wrap gap-2">
-              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 px-3 font-bold text-slate-700">
+            {/* Notulen 8: tombol foto memenuhi lebar form (2 kolom) */}
+            <div className="grid w-full grid-cols-2 gap-2">
+              <label className="inline-flex h-11 min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-control border border-slate-300 px-3 font-bold text-slate-700">
                 <Camera className="h-4 w-4" /> Pilih Foto
                 <input
                   type="file"
@@ -529,7 +529,7 @@ export function AddAssetModal({
                     setPhotoSizeLabel(formatBytes(r.compressedBytes));
                   })
                 }
-                className="inline-flex min-h-[40px] items-center rounded-control border border-slate-300 px-3 font-bold text-slate-700"
+                className="inline-flex h-11 min-h-[44px] w-full items-center justify-center rounded-control border border-slate-300 px-3 font-bold text-slate-700"
               >
                 Foto Sampel Cepat
               </button>

@@ -93,7 +93,7 @@ export function QrStickerModal({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
             >
               <Printer className="h-4 w-4" /> Cetak Stiker
             </button>

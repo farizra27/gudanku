@@ -73,10 +73,15 @@ export interface TaskMaster {
   task_master_id: string;
   task_name: string;
   task_detail: string | null;
-  estimated_duration_days: number;
+  estimated_duration_days: number; // selalu dalam hari (dipakai semua perhitungan jadwal)
   scale_by_land_area: boolean;
   created_at: string;
+  // Notulen 8: satuan input Durasi Standar (data lama tanpa field = HARI)
+  duration_unit?: DurationUnit;
+  duration_value?: number;
 }
+
+export type DurationUnit = 'HARI' | 'MINGGU' | 'BULAN';
 
 export interface TaskMasterRequirement {
   task_req_id: string;
@@ -218,6 +223,9 @@ export interface AssetUnit {
   transit_batch_id?: string | null;
   transit_destination?: string | null;
   transit_position?: string | null;
+  // Notulen 8: perbaikan diajukan ADMIN_GUDANG, menunggu ACC OWNER (unit tetap 'Rusak' sampai di-ACC).
+  // UI menampilkan status sementara "Menunggu ACC Servis" bila field ini terisi.
+  repair_pending_id?: string | null;
 }
 
 export type AssetMovementType =
@@ -413,7 +421,15 @@ export interface AssetRepairRecord {
   notes: string | null;
   repaired_by: string;
   created_at: string;
+  // Notulen 8: alur ACC servis (data lama tanpa field = APPROVED)
+  approval_status?: RepairApprovalStatus;
+  submitted_by?: string | null; // user_id pengaju
+  approved_by?: string | null; // user_id OWNER yang ACC / menolak
+  approved_at?: string | null;
+  rejection_note?: string | null;
 }
+
+export type RepairApprovalStatus = 'MENUNGGU_ACC_OWNER' | 'APPROVED' | 'REJECTED';
 
 export interface ProjectUnitRequest {
   request_id: string;

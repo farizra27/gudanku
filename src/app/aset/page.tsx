@@ -21,6 +21,7 @@ import { QrStickerModal } from '@/components/QrStickerModal';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { CategorySelect } from '@/components/CategorySelect';
 import { RepairUnitModal, SkuUnitsModal } from '@/components/AssetUnitModals';
+import { ActionMenu } from '@/components/ActionMenu';
 import { DEFAULT_ASSET_PHOTO } from '@/lib/seedData';
 import {
   isPriceVisible,
@@ -38,6 +39,7 @@ import {
   updateSkuMasterInfo,
 } from '@/lib/inventoryEngine';
 import type { AssetRecord } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
@@ -176,7 +178,7 @@ function AsetCatalogContent() {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover md:w-auto"
+            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Aset
           </button>
@@ -266,7 +268,7 @@ function AsetCatalogContent() {
                   </div>
                 </div>
 
-                {/* Notulen 5: 4 tombol ikon kanan atas — Gambar SKU, Riwayat, Edit, Detail */}
+                {/* Notulen 8: kanan atas = ikon Gambar SKU + ikon menu (Riwayat / Edit SKU / Detail) */}
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
@@ -277,45 +279,29 @@ function AsetCatalogContent() {
                   >
                     <ImageIcon className="h-4 w-4" />
                   </button>
-                  <button
-                    type="button"
-                    title="Riwayat"
-                    aria-label={`Riwayat ${sku.asset_name}`}
-                    onClick={() => setHistoryAsset(sku)}
-                    className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
-                  >
-                    <History className="h-4 w-4" />
-                  </button>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      title="Edit Aset"
-                      aria-label={`Edit ${sku.asset_name}`}
-                      onClick={() =>
-                        setEditSku({
-                          asset_id: sku.asset_id,
-                          asset_name: sku.asset_name,
-                          size: sku.size,
-                          category: sku.category,
-                          purchase_date: sku.purchase_date,
-                          purchase_price: sku.purchase_price,
-                          is_project_standby: Boolean(sku.is_project_standby),
-                        })
-                      }
-                      className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    title="Detail Unit"
-                    aria-label={`Detail ${sku.asset_name}`}
-                    onClick={() => setDetailSku(sku)}
-                    className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
-                  >
-                    <BookOpen className="h-4 w-4" />
-                  </button>
+                  {/* Notulen 8: Riwayat, Edit SKU & Detail disatukan dalam 1 menu pop-up (ikon hamburger) */}
+                  <ActionMenu
+                    label={`Menu ${sku.asset_name}`}
+                    items={[
+                      { label: 'Riwayat', icon: <History />, onSelect: () => setHistoryAsset(sku) },
+                      {
+                        label: 'Edit SKU',
+                        icon: <Edit3 />,
+                        hidden: !canEdit,
+                        onSelect: () =>
+                          setEditSku({
+                            asset_id: sku.asset_id,
+                            asset_name: sku.asset_name,
+                            size: sku.size,
+                            category: sku.category,
+                            purchase_date: sku.purchase_date,
+                            purchase_price: sku.purchase_price,
+                            is_project_standby: Boolean(sku.is_project_standby),
+                          }),
+                      },
+                      { label: 'Detail', icon: <BookOpen />, onSelect: () => setDetailSku(sku) },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -359,15 +345,16 @@ function AsetCatalogContent() {
               {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
               <div className="min-h-[26px] text-xs">
                 {recentBadge && (
-                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-fg">
+                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold text-primary-fg">
                     <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex items-end justify-between gap-2 pt-1">
-            <div className="flex flex-wrap gap-1.5">
+            {/* Notulen 8: Valuasi Sehat sejajar tengah dengan tombol Catat Rusak & Dibuang/Hilang */}
+            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               {canEdit && (
                 <>
                   {stats.healthyCount > 0 && (
@@ -396,13 +383,22 @@ function AsetCatalogContent() {
                     </button>
                   )}
 
-                  {stats.damagedUnits.length > 0 && (
+                  {stats.damagedUnits.some((u) => !u.repair_pending_id) && (
                     <button
                       type="button"
                       onClick={() => setRepairSku(sku)}
                       className="inline-flex min-h-[38px] items-center rounded-control bg-emerald-100 px-2.5 text-xs font-bold text-emerald-800"
                     >
-                      Perbaiki ({stats.damagedUnits.length} unit rusak)
+                      Perbaiki ({stats.damagedUnits.filter((u) => !u.repair_pending_id).length} unit rusak)
+                    </button>
+                  )}
+                  {stats.damagedUnits.some((u) => u.repair_pending_id) && (
+                    <button
+                      type="button"
+                      onClick={() => setDetailSku(sku)}
+                      className="inline-flex min-h-[38px] items-center rounded-control bg-amber-50 px-2.5 text-xs font-medium text-amber-700"
+                    >
+                      Menunggu ACC Servis ({stats.damagedUnits.filter((u) => u.repair_pending_id).length})
                     </button>
                   )}
 
@@ -632,8 +628,7 @@ function AsetCatalogContent() {
               {isPriceVisible() && (
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
                   Harga Beli / Unit (Rp)
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     value={editSku.purchase_price}
                     onChange={(e) => setEditSku({ ...editSku, purchase_price: Number(e.target.value) })}

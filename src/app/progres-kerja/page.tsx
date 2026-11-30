@@ -20,9 +20,12 @@ import {
   deleteTaskMaster,
   deleteWorkProgressMaster,
   saveTaskMaster,
+  durationToDays,
+  formatTaskDuration,
   saveWorkProgressMaster,
 } from '@/lib/inventoryEngine';
-import type { ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
+import type { DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 interface ReqDraft {
   item_type: ItemType;
@@ -44,6 +47,8 @@ export default function ProgresKerjaPage() {
     task_detail: string;
     estimated_duration_days: number;
     scale_by_land_area: boolean;
+    duration_unit: DurationUnit;
+    duration_value: number;
     requirements: ReqDraft[];
   } | null>(null);
 
@@ -112,6 +117,8 @@ export default function ProgresKerjaPage() {
         task_detail: existing.task_detail || '',
         estimated_duration_days: existing.estimated_duration_days,
         scale_by_land_area: Boolean(existing.scale_by_land_area),
+        duration_unit: existing.duration_unit || 'HARI',
+        duration_value: existing.duration_value || existing.estimated_duration_days,
         requirements: reqs,
       });
     } else {
@@ -120,6 +127,8 @@ export default function ProgresKerjaPage() {
         task_detail: '',
         estimated_duration_days: 2,
         scale_by_land_area: false,
+        duration_unit: 'HARI',
+        duration_value: 2,
         requirements: [],
       });
     }
@@ -175,7 +184,7 @@ export default function ProgresKerjaPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
             Master Progres Kerja & Master Task
@@ -186,24 +195,36 @@ export default function ProgresKerjaPage() {
         </div>
 
         {isOwner && (
-          <div className="flex gap-2">
-            {activeTab === 'progress' ? (
-              <button
-                type="button"
-                onClick={() => openProgressEditor()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
-              >
-                <Plus className="h-4 w-4" /> Tambah Progres Kerja
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openTaskEditor()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 text-xs font-bold text-primary-fg hover:bg-primary-hover"
-              >
-                <Plus className="h-4 w-4" /> Tambah Master Task
-              </button>
-            )}
+          /* Notulen 8: 2 tombol berdampingan memenuhi lebar layar di HP */
+          <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('progress');
+                openProgressEditor();
+              }}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control px-3 text-sm font-semibold ${
+                activeTab === 'progress'
+                  ? 'bg-primary text-primary-fg hover:bg-primary-hover'
+                  : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Plus className="h-4 w-4 shrink-0" /> Tambah Progres Kerja
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('tasks');
+                openTaskEditor();
+              }}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control px-3 text-sm font-semibold ${
+                activeTab === 'tasks'
+                  ? 'bg-primary text-primary-fg hover:bg-primary-hover'
+                  : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Plus className="h-4 w-4 shrink-0" /> Tambah Master Task
+            </button>
           </div>
         )}
       </div>
@@ -254,8 +275,9 @@ export default function ProgresKerjaPage() {
                 key={pm.progress_master_id}
                 className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                {/* Notulen 8: Edit & Delete tetap di kanan; judul & deskripsi turun ke bawah bila sempit */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                         Fase #{pm.sequence_order}
@@ -265,11 +287,11 @@ export default function ProgresKerjaPage() {
                       </span>
                     </div>
                     <h2 className="mt-1.5 text-lg font-bold text-slate-900">{pm.progress_name}</h2>
-                    {pm.description && <p className="text-xs text-slate-500">{pm.description}</p>}
+                    {pm.description && <p className="break-words text-sm text-slate-500">{pm.description}</p>}
                   </div>
 
                   {isOwner && (
-                    <div className="flex gap-1.5">
+                    <div className="flex shrink-0 gap-1.5">
                       <button
                         type="button"
                         onClick={() => openProgressEditor(pm)}
@@ -281,7 +303,7 @@ export default function ProgresKerjaPage() {
                         type="button"
                         onClick={async () => {
                           await deleteWorkProgressMaster(snapshot, pm.progress_master_id);
-                          notify('Master Progres Kerja dihapus.', 'info');
+                          notify('Master Progres Kerja dihapus.', 'success');
                           await reload();
                         }}
                         className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-red-100 px-3 text-xs font-bold text-red-800"
@@ -301,9 +323,9 @@ export default function ProgresKerjaPage() {
                       {linkedTasks.map((t) => (
                         <div
                           key={t.task_master_id}
-                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                         >
-                          <span className="font-bold text-slate-800">
+                          <span className="min-w-0 font-bold text-slate-800">
                             {t.task_name}
                             {t.scale_by_land_area && (
                               <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[0.625rem] text-blue-700">
@@ -311,7 +333,7 @@ export default function ProgresKerjaPage() {
                               </span>
                             )}
                           </span>
-                          <span className="font-semibold text-brand">{t.estimated_duration_days} Hari</span>
+                          <span className="shrink-0 font-semibold text-brand">{formatTaskDuration(t)}</span>
                         </div>
                       ))}
                     </div>
@@ -325,9 +347,9 @@ export default function ProgresKerjaPage() {
                       {dedupReqs.map((r) => (
                         <div
                           key={r.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <strong className="text-slate-900">{r.item_name}</strong>{' '}
                             <span className="text-slate-500">({r.item_size})</span>
                             {r.sources.length > 1 && (
@@ -363,10 +385,10 @@ export default function ProgresKerjaPage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-                          <Clock className="h-3.5 w-3.5" /> {t.estimated_duration_days} Hari
+                          <Clock className="h-3.5 w-3.5" /> {formatTaskDuration(t)}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -379,9 +401,10 @@ export default function ProgresKerjaPage() {
                         </span>
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
+                      {t.task_detail && <p className="mt-1 break-words text-sm text-slate-600">{t.task_detail}</p>}
                     </div>
                     {isOwner && (
-                      <div className="flex gap-1">
+                      <div className="flex shrink-0 gap-1">
                         <button
                           type="button"
                           onClick={() => openTaskEditor(t)}
@@ -393,7 +416,7 @@ export default function ProgresKerjaPage() {
                           type="button"
                           onClick={async () => {
                             await deleteTaskMaster(snapshot, t.task_master_id);
-                            notify('Master Task dihapus.', 'info');
+                            notify('Master Task dihapus.', 'success');
                             await reload();
                           }}
                           className="rounded-lg bg-red-50 p-2 text-red-700"
@@ -403,14 +426,13 @@ export default function ProgresKerjaPage() {
                       </div>
                     )}
                   </div>
-                  {t.task_detail && <p className="mt-1 text-xs text-slate-600">{t.task_detail}</p>}
                   <div className="mt-3 flex flex-col gap-1">
                     <span className="text-[0.6875rem] font-bold uppercase text-slate-400">Kebutuhan Alat / Material:</span>
                     {reqs.length === 0 ? (
                       <span className="text-xs text-slate-400">- Tidak ada -</span>
                     ) : (
                       reqs.map((r) => (
-                        <div key={r.task_req_id} className="text-xs font-semibold text-slate-800">
+                        <div key={r.task_req_id} className="text-sm font-semibold text-slate-800">
                           • {r.item_name} ({r.item_size}) — {r.qty_required} {r.unit}
                         </div>
                       ))
@@ -461,19 +483,49 @@ export default function ProgresKerjaPage() {
                     className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
-                <label className="flex flex-col gap-1 font-bold text-slate-700">
-                  Durasi Standar (Hari) *
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={taskModal.estimated_duration_days}
-                    onChange={(e) =>
-                      setTaskModal({ ...taskModal, estimated_duration_days: Number(e.target.value) })
-                    }
-                    className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
-                  />
-                </label>
+                <div className="col-span-2 flex flex-col gap-1 font-bold text-slate-700">
+                  <span>Durasi Standar *</span>
+                  {/* Notulen 8: satuan Hari / Minggu / Bulan (disimpan juga dalam hari untuk jadwal) */}
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                    <NumberInput
+                      aria-label="Durasi standar"
+                      min={1}
+                      required
+                      value={taskModal.duration_value}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setTaskModal({
+                          ...taskModal,
+                          duration_value: v,
+                          estimated_duration_days: durationToDays(v, taskModal.duration_unit),
+                        });
+                      }}
+                      className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3"
+                    />
+                    <select
+                      aria-label="Satuan durasi"
+                      value={taskModal.duration_unit}
+                      onChange={(e) => {
+                        const unit = e.target.value as DurationUnit;
+                        setTaskModal({
+                          ...taskModal,
+                          duration_unit: unit,
+                          estimated_duration_days: durationToDays(taskModal.duration_value, unit),
+                        });
+                      }}
+                      className="rounded-control border border-slate-300"
+                    >
+                      <option value="HARI">Hari</option>
+                      <option value="MINGGU">Minggu</option>
+                      <option value="BULAN">Bulan</option>
+                    </select>
+                  </div>
+                  {taskModal.duration_unit !== 'HARI' && (
+                    <span className="text-[0.6875rem] font-medium text-slate-500">
+                      = {taskModal.estimated_duration_days} hari (1 Minggu = 7 hari, 1 Bulan = 30 hari)
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Skala Luas Tanah Option */}
@@ -546,8 +598,7 @@ export default function ProgresKerjaPage() {
                           </option>
                         ))}
                   </select>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     value={reqQty}
                     onChange={(e) => setReqQty(Number(e.target.value))}
@@ -632,9 +683,8 @@ export default function ProgresKerjaPage() {
               <div className="grid grid-cols-4 gap-3">
                 <div className="relative flex flex-col gap-1 font-bold text-slate-700">
                   <label htmlFor="phase-order-input">Urutan Fase *</label>
-                  <input
+                  <NumberInput
                     id="phase-order-input"
-                    type="number"
                     min={1}
                     required
                     autoComplete="off"
@@ -800,8 +850,7 @@ export default function ProgresKerjaPage() {
                           </option>
                         ))}
                   </select>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     value={reqQty}
                     onChange={(e) => setReqQty(Number(e.target.value))}

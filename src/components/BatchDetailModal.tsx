@@ -79,7 +79,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
           {/* Header nominal besar sejajar highlight Tujuan Proyek */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-slate-50 p-3">
             <span className="text-2xl font-bold tracking-tight text-slate-900">{nominal}</span>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-fg">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold text-primary-fg">
               <MapPin className="h-3.5 w-3.5" /> {destLabel} → {destination}
             </span>
           </div>

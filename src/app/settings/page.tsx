@@ -99,6 +99,19 @@ export default function SettingsPage() {
           <UserCog className="h-4 w-4" /> Pengaturan Akun
         </button>
 
+        {/* Notulen 8: Pengaturan Aplikasi tepat di kanan Pengaturan Akun */}
+        <button
+          type="button"
+          onClick={() => setTab('app')}
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
+            tab === 'app'
+              ? 'border-slate-900 bg-brand text-white'
+              : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          <SlidersHorizontal className="h-4 w-4" /> Pengaturan Aplikasi
+        </button>
+
         {isOwner && (
           <button
             type="button"
@@ -155,17 +168,6 @@ export default function SettingsPage() {
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => setTab('app')}
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-            tab === 'app'
-              ? 'border-slate-900 bg-brand text-white'
-              : 'border-slate-300 bg-white text-slate-700'
-          }`}
-        >
-          <SlidersHorizontal className="h-4 w-4" /> Pengaturan Aplikasi
-        </button>
       </div>
 
       {/* TAB 1: PENGATURAN AKUN */}
@@ -404,7 +406,7 @@ export default function SettingsPage() {
                         aria-label={`Hapus ${u.full_name}`}
                         onClick={async () => {
                           await deleteUserByOwner(snapshot, u.user_id);
-                          notify('Pengguna dihapus.', 'info');
+                          notify('Pengguna dihapus.', 'success');
                           await reload();
                         }}
                         className="rounded-lg bg-red-100 p-2 text-red-700"

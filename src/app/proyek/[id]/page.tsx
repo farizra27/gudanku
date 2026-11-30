@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Plus,
   ListChecks,
+  ArrowUpDown,
 } from 'lucide-react';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { useAppData } from '@/context/AppDataContext';
@@ -54,6 +55,8 @@ export default function DetailProyekPage() {
 
   const [invSearch, setInvSearch] = useState('');
   const [invFilter, setInvFilter] = useState<'Semua' | 'Aset' | 'Material'>('Semua');
+  // Notulen 8: sort inventaris di lokasi proyek
+  const [invSort, setInvSort] = useState<'name_asc' | 'name_desc' | 'code' | 'kind'>('name_asc');
   const [estInput, setEstInput] = useState<string | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -194,6 +197,11 @@ export default function DetailProyekPage() {
       item.code.toLowerCase().includes(q) ||
       item.keywords.some((kw) => kw.toLowerCase().includes(q));
     return matchType && matchSearch;
+  }).sort((a, b) => {
+    if (invSort === 'name_desc') return b.name.localeCompare(a.name);
+    if (invSort === 'code') return a.code.localeCompare(b.code);
+    if (invSort === 'kind') return a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name) || a.code.localeCompare(b.code);
   });
 
   const mapsUrl = getProjectMapsUrl(project);
@@ -384,12 +392,14 @@ export default function DetailProyekPage() {
                       tone: 'danger',
                       onConfirm: async () => {
                         await toggleProjectTaskChecklist(snapshot, task.checklist_id, false);
+                        notify(`Task "${task.task_name}" ditandai belum selesai.`, 'success');
                         await reload();
                       },
                     });
                     return;
                   }
                   await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
+                  notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
                   await reload();
                 }}
                 className="mt-0.5 shrink-0 disabled:cursor-default"
@@ -441,9 +451,9 @@ export default function DetailProyekPage() {
           <button
             type="button"
             onClick={() => setEditOpen(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center gap-1.5 px-1 text-sm font-semibold text-slate-800 hover:text-slate-950 hover:underline"
           >
-            <Edit3 className="h-3.5 w-3.5" /> Edit Detail Proyek
+            <Edit3 className="h-4 w-4" /> Edit Detail Proyek
           </button>
         )}
       </div>
@@ -542,7 +552,7 @@ export default function DetailProyekPage() {
                     aria-label="Estimasi selesai pengerjaan"
                     value={activeEstValue}
                     onChange={(e) => setEstInput(e.target.value)}
-                    className="min-h-[36px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+                    className="block h-11 min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 bg-white px-2 py-1"
                   />
                   <button
                     type="button"
@@ -552,7 +562,7 @@ export default function DetailProyekPage() {
                       notify('Estimasi selesai diperbarui.', 'success');
                       await reload();
                     }}
-                    className="min-h-[36px] rounded-lg bg-brand px-2.5 py-1 text-xs font-bold text-white"
+                    className="min-h-[40px] w-full rounded-control bg-brand px-2.5 py-1 text-sm font-semibold text-white lg:w-auto"
                   >
                     Simpan
                   </button>
@@ -657,8 +667,8 @@ export default function DetailProyekPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[240px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <div className="relative w-full min-w-0 flex-1 sm:min-w-[240px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={invSearch}
@@ -667,7 +677,7 @@ export default function DetailProyekPage() {
               className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3 text-xs font-medium"
             />
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto">
             {(['Semua', 'Aset', 'Material'] as const).map((f) => (
               <button
                 key={f}
@@ -682,6 +692,20 @@ export default function DetailProyekPage() {
                 {f}
               </button>
             ))}
+            <div className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5">
+              <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+              <select
+                aria-label="Urutkan inventaris"
+                value={invSort}
+                onChange={(e) => setInvSort(e.target.value as typeof invSort)}
+                className="border-0 bg-transparent"
+              >
+                <option value="name_asc">Nama A–Z</option>
+                <option value="name_desc">Nama Z–A</option>
+                <option value="code">Kode / ID</option>
+                <option value="kind">Jenis (Aset / Material)</option>
+              </select>
+            </div>
           </div>
         </div>
 

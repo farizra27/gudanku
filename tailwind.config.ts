@@ -15,6 +15,10 @@ const config: Config = {
         sans: ['var(--font-sans)', ...defaultTheme.fontFamily.sans],
       },
       // Hanya 3 ketebalan: 500 / 600 / 700. extrabold & black lama dipetakan ke 700.
+      // Notulen 8: dasar html Normal = 16px, teks isi (text-xs) tetap 11px sesuai keputusan user
+      fontSize: {
+        xs: ['0.6875rem', { lineHeight: '1rem' }],
+      },
       fontWeight: {
         extrabold: '700',
         black: '700',

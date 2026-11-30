@@ -24,6 +24,7 @@ import {
   performStockOpname,
 } from '@/lib/inventoryEngine';
 import type { MaterialRecord, MaterialStock } from '@/types/database';
+import { NumberInput } from '@/components/ui/number-input';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -105,7 +106,7 @@ export default function MaterialPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Master Material & Batch Stok</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
@@ -119,42 +120,30 @@ export default function MaterialPage() {
               setEditMat(null);
               setFormOpen(true);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Material
           </button>
         )}
       </div>
 
-      {/* Filter & Sort */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      {/* Filter & Sort — Notulen 8: Sort diam di kanan atas baris filter; baris filter scroll horizontal */}
+      <div className="flex flex-col gap-2">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari kode (KRM-RMN-KIH097), nama, kode pabrik, motif..."
-          className="min-h-[42px] flex-1 rounded-control border border-slate-300 bg-white px-3.5 text-sm"
+          className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={`min-h-[40px] rounded-full border px-3.5 text-xs font-bold ${
-                filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
-          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5">
+        <div className="sticky left-0 flex justify-end">
+          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5">
             <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
             <select
               aria-label="Urutkan material"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="min-h-[38px] bg-transparent text-xs font-bold"
+              className="border-0 bg-transparent text-sm font-medium"
             >
               <option value="newest">Terbaru</option>
               <option value="oldest">Terlama</option>
@@ -164,6 +153,20 @@ export default function MaterialPage() {
               <option value="price_low">Harga Terendah</option>
             </select>
           </div>
+        </div>
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto whitespace-nowrap px-1 pb-0.5">
+          {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-bold ${
+                filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -305,7 +308,7 @@ export default function MaterialPage() {
                 <button
                   type="button"
                   onClick={() => setDetailMat(m)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-900 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-slate-50"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
                   <Eye className="h-3.5 w-3.5" /> Detail
                 </button>
@@ -574,8 +577,7 @@ export default function MaterialPage() {
             <h2 className="text-base font-bold text-slate-900">Stok Opname: {opnameStock.mat.material_name}</h2>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Jumlah Fisik ({getBaseUnitLabel(opnameStock.mat)})
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={opnameQty}
                 onChange={(e) => setOpnameQty(Number(e.target.value))}

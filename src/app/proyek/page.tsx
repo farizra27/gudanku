@@ -17,6 +17,8 @@ import {
   AlertTriangle,
   Wrench,
   X,
+  Search,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
@@ -34,10 +36,15 @@ import {
   getCurrentProjectInstance,
   toggleProjectTaskChecklist,
 } from '@/lib/inventoryEngine';
+import { NumberInput } from '@/components/ui/number-input';
 
 export default function ProyekPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [addOpen, setAddOpen] = useState(false);
+  // Notulen 8: bar kontrol Search + Filter status + Sort
+  const [projSearch, setProjSearch] = useState('');
+  const [projFilter, setProjFilter] = useState<'SEMUA' | ProjectRecord['status']>('SEMUA');
+  const [projSort, setProjSort] = useState<'newest' | 'oldest' | 'name' | 'est_end'>('newest');
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [sendProject, setSendProject] = useState<ProjectRecord | null>(null);
   const router = useRouter();
@@ -62,6 +69,25 @@ export default function ProyekPage() {
   const isOwner = activeUser.role === 'OWNER';
   const canAddProject = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
 
+  const q = projSearch.trim().toLowerCase();
+  const visibleProjects = snapshot.projects
+    .filter((p) => projFilter === 'SEMUA' || p.status === projFilter)
+    .filter(
+      (p) =>
+        !q ||
+        [p.project_name, p.owner_name, p.address].some((v) => (v || '').toLowerCase().includes(q))
+    )
+    .sort((a, b) => {
+      if (projSort === 'name') return a.project_name.localeCompare(b.project_name);
+      if (projSort === 'oldest') return (a.created_at || a.start_date).localeCompare(b.created_at || b.start_date);
+      if (projSort === 'est_end') {
+        const ea = a.estimated_end_date || '9999-12-31';
+        const eb = b.estimated_end_date || '9999-12-31';
+        return ea.localeCompare(eb);
+      }
+      return (b.created_at || b.start_date).localeCompare(a.created_at || a.start_date);
+    });
+
   const setSlide = (projectId: string, idx: number) => {
     setCardSlides((prev) => ({ ...prev, [projectId]: idx }));
   };
@@ -77,7 +103,7 @@ export default function ProyekPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
+        <div className="flex flex-col gap-2 md:shrink-0 md:flex-row md:flex-nowrap md:items-center">
           <div className="flex min-h-[42px] items-center gap-1.5 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
             <Calendar className="h-3.5 w-3.5 text-slate-500" />
             <span className="font-semibold text-slate-600">Kalender:</span>
@@ -98,7 +124,7 @@ export default function ProyekPage() {
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
             >
               <Plus className="h-4 w-4" /> Tambah Proyek
             </button>
@@ -106,9 +132,68 @@ export default function ProyekPage() {
         </div>
       </div>
 
+      {/* Notulen 8: Search, Filter status & Sort */}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="relative md:flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={projSearch}
+            onChange={(e) => setProjSearch(e.target.value)}
+            placeholder="Cari nama proyek, owner, alamat..."
+            aria-label="Cari proyek"
+            className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3"
+          />
+        </div>
+        <div className="flex flex-col-reverse gap-2 md:flex-row md:items-center">
+          <div className="no-scrollbar flex min-w-0 gap-1.5 md:flex-1 overflow-x-auto whitespace-nowrap">
+            {(
+              [
+                ['SEMUA', 'Semua'],
+                ['BERJALAN', 'Berjalan'],
+                ['TERJADWAL', 'Terjadwal'],
+                ['SELESAI', 'Selesai'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setProjFilter(val)}
+                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-bold ${
+                  projFilter === val ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end">
+          <div className="inline-flex shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5">
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+            <select
+              aria-label="Urutkan proyek"
+              value={projSort}
+              onChange={(e) => setProjSort(e.target.value as typeof projSort)}
+              className="border-0 bg-transparent"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="name">Nama A–Z</option>
+              <option value="est_end">Estimasi Selesai</option>
+            </select>
+          </div>
+          </div>
+        </div>
+      </div>
+
       {/* Project Cards */}
       <div className="grid gap-4 md:grid-cols-2">
-        {snapshot.projects.map((proj) => {
+        {visibleProjects.length === 0 && (
+          <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 md:col-span-2">
+            Tidak ada proyek yang cocok dengan pencarian / filter.
+          </div>
+        )}
+        {visibleProjects.map((proj) => {
           const activeInstance = getCurrentProjectInstance(snapshot, proj.project_id, true);
 
           const checklists = activeInstance
@@ -294,12 +379,14 @@ export default function ProyekPage() {
                                   tone: 'danger',
                                   onConfirm: async () => {
                                     await toggleProjectTaskChecklist(snapshot, task.checklist_id, false);
+                                    notify(`Task "${task.task_name}" ditandai belum selesai.`, 'success');
                                     await reload();
                                   },
                                 });
                                 return;
                               }
                               await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
+                              notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
                               await reload();
                             }}
                             className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-left text-xs ${
@@ -321,7 +408,8 @@ export default function ProyekPage() {
                         ))}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {/* Notulen 8: jarak task terakhir → Lihat Semua Task = jarak toggle → teks Fase (10px) */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <Link
                           href={`/proyek/tasks?project=${proj.project_id}`}
                           className="text-xs font-bold text-blue-700 hover:underline"
@@ -377,7 +465,7 @@ export default function ProyekPage() {
                           <button
                             type="button"
                             onClick={() => setSendProject(proj)}
-                            className="inline-flex min-h-[40px] items-center justify-center rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+                            className="inline-flex min-h-[40px] items-center justify-center rounded-control bg-primary px-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
                           >
                             Kirim Barang
                           </button>
@@ -473,8 +561,7 @@ export default function ProyekPage() {
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
                   Luas Tanah Proyek (m²)
-                  <input
-                    type="number"
+                  <NumberInput decimals={2}
                     min={1}
                     value={landArea}
                     onChange={(e) => setLandArea(e.target.value)}
