@@ -2,10 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Token design system GudanKu, opsi A "Navy & Amber" (nilai RGB tanpa koma untuk Tailwind). */
+:root {
+  --gk-brand: 21 32 55; /* #152037 navy: kerangka & menu (tema Dsg.Sys-30.11.26) */
+  --gk-brand-fg: 255 255 255;
+  --gk-primary: 250 208 0; /* #FAD000 kuning: tombol aksi utama saja */
+  --gk-primary-hover: 215 179 0; /* #D7B300 */
+  --gk-primary-fg: 17 24 39; /* #111827: teks gelap di atas kuning (putih tidak terbaca) */
+  --gk-primary-soft: 254 249 224; /* #FEF9E0: kotak petunjuk */
+  --gk-primary-ink: 145 121 0; /* #917900: teks di atas primary-soft */
+}
+
 @layer base {
   html,
   body {
-    @apply bg-slate-100 text-slate-900 antialiased;
+    @apply bg-slate-100 font-sans text-slate-900 antialiased;
   }
 
   /* Notulen 7: ukuran font global diatur FontScaleProvider lewat html { font-size } (100/115/130%).

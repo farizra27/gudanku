@@ -61,7 +61,7 @@ export function CrosscheckPanel({
           <Truck className="h-5 w-5 text-sky-600" /> {title}
           <span
             className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
-              pending.length > 0 ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-600'
+              pending.length > 0 ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
             {pending.length}
@@ -85,7 +85,7 @@ export function CrosscheckPanel({
               <div key={b.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.625rem] font-extrabold text-amber-900">
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                       Dalam Perjalanan
                     </span>
                     <span className="text-[0.6875rem] font-bold text-slate-500">{BATCH_TYPE_LABEL[b.batch_type]}</span>

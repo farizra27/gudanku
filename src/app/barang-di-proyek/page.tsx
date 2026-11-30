@@ -311,11 +311,11 @@ export default function BarangDiProyekPage() {
                     </span>
                     {item.kind === 'Aset' && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[0.6875rem] ${
+                      className={`rounded-full px-2 py-0.5 text-xs ${
                         item.status === 'Rusak'
                           ? 'bg-red-50 font-medium text-red-700'
                           : item.status === 'Baru Tiba'
-                          ? 'bg-blue-100 font-bold text-blue-800'
+                          ? 'bg-blue-50 font-medium text-blue-700'
                           : 'bg-emerald-50 font-medium text-emerald-700'
                       }`}
                     >

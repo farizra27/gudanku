@@ -119,10 +119,10 @@ export function OnlineUserManagement() {
             <div key={u.user_id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <strong className="text-sm text-slate-900">{u.full_name}</strong>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-900">{u.role}</span>
-                {!u.is_active && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[0.6875rem] font-bold text-red-800">Nonaktif</span>}
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{u.role}</span>
+                {!u.is_active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Nonaktif</span>}
                 {accounts && !acc && (
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-700">Belum punya login</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Belum punya login</span>
                 )}
               </div>
               <div className="text-slate-500">

@@ -246,18 +246,18 @@ function AsetCatalogContent() {
                       {sku.asset_id}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         stats.derivedStatus === 'Sehat'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-50 text-emerald-700'
                           : stats.derivedStatus === 'Rusak'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-slate-200 text-slate-700'
+                          ? 'bg-red-50 text-red-700'
+                          : 'bg-slate-100 text-slate-700'
                       }`}
                     >
                       {stats.derivedStatus}
                     </span>
                     {sku.is_dummy && (
-                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                     )}
                   </div>
                   <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{sku.asset_name}</h2>
@@ -339,7 +339,7 @@ function AsetCatalogContent() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span>Beli terakhir: {formatShortDate(sku.purchase_date)}</span>
                   {sku.is_project_standby && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-100 px-2 py-0.5 text-[0.6875rem] font-bold text-teal-800">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
                       <Anchor className="h-3 w-3" /> Stand-by Proyek
                     </span>
                   )}

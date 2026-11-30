@@ -1222,15 +1222,15 @@ function MutasiBarangContent() {
                               </span>
                               {info && (
                                 <span
-                                  className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
-                                    info.canRequestPr ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-600'
+                                  className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${
+                                    info.canRequestPr ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-700'
                                   }`}
                                 >
                                   {info.label}
                                 </span>
                               )}
                               {openPr && (
-                                <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-sky-800">
+                                <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-700">
                                   Sudah diajukan {openPr.pr_number}
                                 </span>
                               )}
@@ -1267,7 +1267,7 @@ function MutasiBarangContent() {
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3"
                       >
                         <div>
-                          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[0.625rem] font-extrabold text-amber-950">
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                             Saran Kembalikan ke Gudang
                           </span>
                           <div className="mt-1 text-sm font-extrabold text-slate-900">
@@ -1359,17 +1359,17 @@ function MutasiBarangContent() {
                         {req.unit_id || req.asset_id}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                           req.approval_status === 'APPROVED'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-50 text-emerald-700'
                             : req.approval_status === 'REJECTED'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-amber-50 text-amber-700'
                         }`}
                       >
                         {req.approval_status}
                       </span>
-                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800">
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
                         Target: {req.requested_status}
                       </span>
                     </div>
@@ -1460,12 +1460,12 @@ function MutasiBarangContent() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
                             dir === 'MASUK'
-                              ? 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-emerald-50 text-emerald-700'
                               : dir === 'REFUND'
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-blue-100 text-blue-800'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-blue-50 text-blue-700'
                           }`}
                         >
                           {dir === 'MASUK' ? (
@@ -1480,12 +1480,12 @@ function MutasiBarangContent() {
                         <span className="font-mono text-xs font-bold text-slate-700">{b.batch_id}</span>
                         {b.crosscheck_status && (
                           <span
-                            className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
+                            className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${
                               b.crosscheck_status === 'MENUNGGU_CROSSCHECK'
-                                ? 'bg-amber-100 text-amber-900'
+                                ? 'bg-amber-50 text-amber-700'
                                 : b.crosscheck_status === 'SELISIH'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-emerald-100 text-emerald-800'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-emerald-50 text-emerald-700'
                             }`}
                           >
                             {b.crosscheck_status === 'MENUNGGU_CROSSCHECK'

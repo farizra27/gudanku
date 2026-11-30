@@ -37,12 +37,12 @@ export function CategorySelect({
       <label htmlFor={id} className="flex flex-wrap items-center gap-1.5 font-bold text-slate-700">
         Kategori *
         {autoSelected && !locked && (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-extrabold text-violet-800">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
             <Sparkles className="h-3 w-3" /> Dipilih Otomatis
           </span>
         )}
         {locked && (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 px-2 py-0.5 text-[0.625rem] font-extrabold text-slate-700">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
             <Lock className="h-3 w-3" /> {lockedReason || 'Terkunci'}
           </span>
         )}

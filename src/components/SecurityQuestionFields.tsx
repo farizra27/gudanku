@@ -49,8 +49,8 @@ export function SecurityQuestionFields({
                 key={x}
                 type="button"
                 onClick={() => onChange({ ...value, [no === 1 ? 'q1' : 'q2']: x })}
-                className={`rounded-full border px-2 py-0.5 text-[0.6875rem] font-semibold ${
-                  q === x ? 'border-amber-500 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600'
+                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                  q === x ? 'border-amber-500 bg-amber-50 text-amber-700' : 'border-slate-300 bg-white text-slate-700'
                 }`}
               >
                 {x}

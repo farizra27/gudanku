@@ -266,18 +266,18 @@ export default function BarangDiGudangPage() {
                       {item.id}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[0.6875rem] ${
+                      className={`rounded-full px-2 py-0.5 text-xs ${
                         item.status === 'Rusak'
                           ? 'bg-red-50 font-medium text-red-700'
                           : item.status === 'Baru Tiba'
-                          ? 'bg-blue-100 font-bold text-blue-800'
+                          ? 'bg-blue-50 font-medium text-blue-700'
                           : 'bg-emerald-50 font-medium text-emerald-700'
                       }`}
                     >
                       {item.status}
                     </span>
                     {item.isDummy && (
-                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                     )}
                   </div>
                 </div>

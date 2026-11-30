@@ -326,7 +326,7 @@ export function ExternalPriceImport({
                         key={p}
                         type="button"
                         onClick={() => onSaveDraft({ kind, itemId, price: p, store: r.store, url: r.url, source: 'INTERNET', notes: r.title })}
-                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-slate-900 hover:bg-amber-50"
+                        className="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-amber-50"
                         title="Simpan harga ini"
                       >
                         {formatRupiah(p)} · Simpan

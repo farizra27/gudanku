@@ -262,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Role Aktif:
                 </span>
-                <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
                   {activeUser?.role || '...'}
                 </span>
               </div>
@@ -279,10 +279,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       : 'Klik untuk sinkron sekarang'
                     : 'Klik untuk toggle Simulasi Offline / Online'
                 }
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                   online
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-red-300 bg-red-50 text-red-800'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-red-300 bg-red-50 text-red-700'
                 }`}
               >
                 {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}

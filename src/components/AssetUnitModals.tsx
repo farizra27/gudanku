@@ -31,14 +31,14 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
             {unit.unit_id}
           </span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
               status === 'Rusak'
-                ? 'bg-red-100 text-red-800'
+                ? 'bg-red-50 text-red-700'
                 : status === 'Baru Tiba'
-                ? 'bg-blue-100 text-blue-800'
+                ? 'bg-blue-50 text-blue-700'
                 : status === 'Sehat'
-                ? 'bg-emerald-100 text-emerald-800'
-                : 'bg-slate-200 text-slate-700'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-slate-100 text-slate-700'
             }`}
           >
             {status}

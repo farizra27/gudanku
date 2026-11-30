@@ -208,7 +208,7 @@ export default function DetailProyekPage() {
       ) : (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-amber-900">
+            <span className="inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
               Prioritas Utama: Kebutuhan Belum Terpenuhi
             </span>
             <h3 className="mt-1 text-base font-extrabold text-slate-900">
@@ -276,12 +276,12 @@ export default function DetailProyekPage() {
                 </div>
               </div>
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                   req.urgency_status === 'URGENT'
-                    ? 'bg-red-100 text-red-800'
+                    ? 'bg-red-50 text-red-700'
                     : req.urgency_status === 'TERSEDIA_DI_PROYEK'
-                    ? 'bg-blue-100 text-blue-800'
-                    : 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'bg-emerald-50 text-emerald-700'
                 }`}
               >
                 {formatUrgencyLabel(req.urgency_status)}
@@ -409,7 +409,7 @@ export default function DetailProyekPage() {
                   >
                     {task.task_name}
                   </h4>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                     Estimasi: {task.estimated_duration_days} Hari
                     {task.scale_by_land_area ? ' (Skala Luas Tanah)' : ''}
                   </span>
@@ -629,8 +629,8 @@ export default function DetailProyekPage() {
                     {t.label}
                     {t.badge && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold ${
-                          t.id === 'kebutuhan' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
+                        className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${
+                          t.id === 'kebutuhan' ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         {t.badge}

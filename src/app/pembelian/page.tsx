@@ -349,7 +349,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                       {pr.needed_date ? ` · butuh ${formatShortDate(pr.needed_date)}` : ''}
                     </div>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${statusCls(pr.status)}`}>{PR_STATUS_LABEL[pr.status]}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusCls(pr.status)}`}>{PR_STATUS_LABEL[pr.status]}</span>
                 </div>
                 <ul className="flex flex-col gap-1">
                   {items.map((it) => (

@@ -210,12 +210,12 @@ export default function MaterialPage() {
                           </span>
                         )}
                         {m.is_fifo && (
-                          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[0.6875rem] font-extrabold text-violet-800">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                             FIFO
                           </span>
                         )}
                         {isLow && (
-                          <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[0.6875rem] font-bold text-red-800">
+                          <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                             Stok Menipis
                           </span>
                         )}

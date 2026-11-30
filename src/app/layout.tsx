@@ -1,9 +1,18 @@
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
 import './globals.css';
 import { AppDataProvider } from '@/context/AppDataContext';
 import { AppShell } from '@/components/AppShell';
 import { FontScaleProvider } from '@/context/FontScaleContext';
 import { FONT_SCALE_INLINE_SCRIPT } from '@/lib/fontScale';
+
+// Design system: Plus Jakarta Sans disimpan di dalam aplikasi (tetap tampil saat offline).
+const jakarta = localFont({
+  src: './fonts/PlusJakartaSans-latin.woff2',
+  weight: '200 800',
+  display: 'swap',
+  variable: '--font-sans',
+});
 
 export const metadata: Metadata = {
   title: 'GudanKu Konstruksi — Pergudangan, Aset & Progres Proyek',
@@ -24,7 +33,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" className={jakarta.variable} suppressHydrationWarning>
       <head>
         {/* Notulen 7: terapkan ukuran font tersimpan sebelum render pertama (tanpa flicker) */}
         <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INLINE_SCRIPT }} />

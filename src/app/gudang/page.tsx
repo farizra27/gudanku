@@ -62,7 +62,7 @@ export default function GudangPage() {
                     <span className="truncate">{w.warehouse_name}</span>
                   </h2>
                   {w.is_default && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[0.6875rem] font-semibold text-amber-800">
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                       <Star className="h-3 w-3" /> Gudang default
                     </span>
                   )}

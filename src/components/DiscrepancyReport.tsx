@@ -32,7 +32,7 @@ export function DiscrepancyReport({
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
           <AlertOctagon className="h-5 w-5 text-red-600" /> Laporan Selisih Bongkar Muat
-          <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${open.length ? 'bg-red-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${open.length ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
             {open.length}
           </span>
         </h2>
@@ -60,8 +60,8 @@ export function DiscrepancyReport({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[0.625rem] font-extrabold ${
-                          d.discrepancy_type === 'KURANG_KIRIM' ? 'bg-amber-200 text-amber-950' : 'bg-red-200 text-red-900'
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          d.discrepancy_type === 'KURANG_KIRIM' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
                         }`}
                       >
                         {d.discrepancy_type === 'KURANG_KIRIM' ? 'Kurang Kirim' : 'Rusak Saat Bongkar'}
@@ -69,7 +69,7 @@ export function DiscrepancyReport({
                       <span className="font-mono text-[0.6875rem] text-slate-500">{d.mutation_id}</span>
                       {po && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[0.625rem] font-bold">PO {po.po_number}</span>}
                       {d.is_resolved_by_owner && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.625rem] font-bold text-emerald-800">Selesai</span>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Selesai</span>
                       )}
                     </div>
                     <div className="mt-0.5 text-sm font-extrabold text-slate-900">{describeDiscrepancyItem(snapshot, d)}</div>

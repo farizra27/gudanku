@@ -192,13 +192,13 @@ export function DummyQaPanel() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <strong className="text-slate-900">{u.unit_id}</strong>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[0.6875rem] ${
+                      className={`rounded-full px-2 py-0.5 text-xs ${
                         u.condition_status === 'Rusak' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'
                       }`}
                     >
                       {u.condition_status}
                     </span>
-                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                   </div>
                   <div className="truncate text-slate-500">
                     {sku?.asset_name || u.asset_id} · {u.current_location || getDefaultWarehouseName()}

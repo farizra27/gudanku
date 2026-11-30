@@ -145,18 +145,18 @@ export default function ProyekPage() {
                       {proj.project_id}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         proj.status === 'BERJALAN'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-50 text-emerald-700'
                           : proj.status === 'TERJADWAL'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-blue-100 text-blue-800'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-blue-50 text-blue-700'
                       }`}
                     >
                       {formatProjectStatusLabel(proj.status)}
                     </span>
                     {urgentReqs.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-extrabold text-red-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                         <AlertTriangle className="h-3 w-3" /> Barang Urgent
                       </span>
                     )}

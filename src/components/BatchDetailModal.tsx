@@ -49,12 +49,12 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                   dir === 'MASUK'
-                    ? 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-emerald-50 text-emerald-700'
                     : dir === 'REFUND'
-                    ? 'bg-amber-100 text-amber-900'
-                    : 'bg-blue-100 text-blue-800'
+                    ? 'bg-amber-50 text-amber-700'
+                    : 'bg-blue-50 text-blue-700'
                 }`}
               >
                 {dir === 'MASUK' ? (

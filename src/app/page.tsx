@@ -210,7 +210,7 @@ export default function DashboardPage() {
                 className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${
                   active
                     ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <span>{proj.project_name}</span>
@@ -301,12 +301,12 @@ export default function DashboardPage() {
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
                                 req.urgency_status === 'URGENT'
-                                  ? 'bg-red-100 text-red-800'
+                                  ? 'bg-red-50 text-red-700'
                                   : req.urgency_status === 'TERSEDIA_DI_PROYEK'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                                  ? 'bg-blue-50 text-blue-700'
+                                  : 'bg-emerald-50 text-emerald-700'
                               }`}
                             >
                               {formatUrgencyLabel(req.urgency_status)}

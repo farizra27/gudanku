@@ -383,11 +383,11 @@ export default function RiwayatHargaPage() {
                 <span className="text-2xl font-black text-slate-900">{formatRupiah(last!.price)}</span>
                 {changePct !== null && (
                   <span
-                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
+                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium ${
                       changePct > 0.05
-                        ? 'bg-red-100 text-red-800'
+                        ? 'bg-red-50 text-red-700'
                         : changePct < -0.05
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-emerald-50 text-emerald-700'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                     title="Dibanding pembelian sebelumnya"

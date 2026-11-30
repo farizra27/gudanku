@@ -113,14 +113,14 @@ export function MasterCategoryPanel() {
                   </span>
                   <span className="text-sm font-extrabold text-slate-900">{cat.category_name}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[0.625rem] font-bold ${
-                      cat.category_type === 'ASET' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      cat.category_type === 'ASET' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'
                     }`}
                   >
                     {cat.category_type === 'ASET' ? 'Aset' : 'Material'}
                   </span>
                   {cat.is_default_standby && (
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[0.625rem] font-bold text-slate-700">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                       Stand-by Proyek
                     </span>
                   )}

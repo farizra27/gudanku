@@ -55,7 +55,7 @@ export function AppSettingsPanel() {
                 <span className="text-xs text-slate-500">{o.hint}</span>
                 <span className="text-[0.6875rem] font-semibold text-slate-400">Teks isi ±{o.bodyPx}px · judul ±{(o.px * 1.25).toFixed(0)}px</span>
                 {fontScale === o.value && (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-600">Sedang dipakai</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Sedang dipakai</span>
                 )}
               </button>
             );
@@ -95,7 +95,7 @@ export function AppSettingsPanel() {
       <section aria-label="Pratinjau teks" className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-slate-900">Pratinjau Teks</h2>
-          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
             {chosen.label} · teks isi {chosen.bodyPx}px
           </span>
         </div>
