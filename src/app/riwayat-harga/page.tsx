@@ -206,7 +206,7 @@ function PriceChart({ buckets, average }: { buckets: Bucket[]; average: number }
           <div className="mt-0.5 text-sm font-bold text-slate-900">{formatRupiah(Math.round(hb.price))}</div>
           {hb.count > 1 && <div className="text-slate-500">Rata-rata dari {hb.count} pembelian</div>}
           <div className="mt-1 text-slate-700">
-            Supplier: <strong>{hb.suppliers.join(', ')}</strong>
+            Sumber: <strong>{hb.suppliers.join(', ')}</strong>
           </div>
         </div>
       )}

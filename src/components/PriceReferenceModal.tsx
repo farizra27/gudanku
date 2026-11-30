@@ -57,7 +57,7 @@ export function PriceReferenceModal({
       ? snapshot.assets
           .filter((a) => !a.is_archived)
           .map((a) => ({ id: a.asset_id, label: `${a.asset_name} (${a.size})`, unit: 'Unit' }))
-      : snapshot.materials.map((m) => ({ id: m.material_id, label: `${m.material_name} (${m.size})`, unit: m.purchase_unit }));
+      : snapshot.materials.filter((m) => !m.is_archived).map((m) => ({ id: m.material_id, label: `${m.material_name} (${m.size})`, unit: m.purchase_unit }));
   }, [snapshot, kind]);
 
   const stores = useMemo(() => {

@@ -42,10 +42,46 @@ import {
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 
-type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
+
+type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Baru Tiba' | 'Rusak' | 'Dibuang' | 'Hilang';
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
-const FILTER_OPTIONS: FilterKind[] = ['Semua', 'Di Proyek', 'Di Gudang', 'Sehat', 'Rusak', 'Dibuang', 'Hilang'];
+const FILTER_OPTIONS: FilterKind[] = ['Semua', 'Di Proyek', 'Di Gudang', 'Sehat', 'Baru Tiba', 'Rusak', 'Dibuang', 'Hilang'];
+
+type SkuStats = ReturnType<typeof getSkuAggregateStats>;
+
+/** Notulen 9: unit yang sesuai filter status (untuk counter tombol filter & angka besar di card SKU). */
+function unitsForFilter(stats: SkuStats, f: FilterKind) {
+  switch (f) {
+    case 'Semua':
+      return stats.units;
+    case 'Di Proyek':
+      return stats.inProjectHealthy;
+    case 'Di Gudang':
+      return stats.inWarehouseHealthy;
+    case 'Sehat':
+      return stats.healthyUnits;
+    case 'Baru Tiba':
+      return stats.newArrivalUnits;
+    case 'Rusak':
+      return stats.damagedUnits;
+    case 'Dibuang':
+      return stats.disposedUnits.filter((u) => u.condition_status === 'Dibuang');
+    case 'Hilang':
+      return stats.disposedUnits.filter((u) => u.condition_status === 'Hilang');
+  }
+}
+
+/** Angka besar card: filter Rusak/Dibuang/Hilang/… menampilkan jumlah unit sesuai filter, bukan unit Sehat. */
+function bigNumberFor(stats: SkuStats, f: FilterKind): { count: number; label: string; tone: string } {
+  if (f === 'Semua' || f === 'Sehat') return { count: stats.healthyCount, label: 'Unit Sehat', tone: 'text-emerald-700' };
+  const n = unitsForFilter(stats, f).length;
+  if (f === 'Rusak') return { count: n, label: 'Unit Rusak', tone: 'text-red-700' };
+  if (f === 'Hilang') return { count: n, label: 'Unit Hilang', tone: 'text-red-700' };
+  if (f === 'Dibuang') return { count: n, label: 'Unit Dibuang', tone: 'text-slate-700' };
+  if (f === 'Baru Tiba') return { count: n, label: 'Unit Baru Tiba', tone: 'text-blue-700' };
+  return { count: n, label: `Unit Sehat ${f}`, tone: 'text-emerald-700' };
+}
 
 function AsetCatalogContent() {
   const searchParams = useSearchParams();
@@ -74,6 +110,9 @@ function AsetCatalogContent() {
     purchase_date: string;
     purchase_price: number;
     is_project_standby: boolean;
+    // Notulen 9: Aset bertipe Set
+    is_set: boolean;
+    set_contents: string;
   } | null>(null);
 
   // Catat Rusak Modal: Location -> Specific Unit ID -> Hold at Project vs Transfer to Warehouse
@@ -108,14 +147,14 @@ function AsetCatalogContent() {
     stats: getSkuAggregateStats(sku, snapshot.asset_units),
   }));
 
+  const filterCounts = Object.fromEntries(
+    FILTER_OPTIONS.map((f) => [f, enrichedSkus.reduce((sum, { stats }) => sum + unitsForFilter(stats, f).length, 0)])
+  ) as Record<FilterKind, number>;
+
   const filtered = enrichedSkus
     .filter(({ sku, stats }) => {
-      if (statusFilter === 'Di Proyek' && stats.inProjectHealthy.length === 0) return false;
-      if (statusFilter === 'Di Gudang' && stats.inWarehouseHealthy.length === 0) return false;
-      if (statusFilter === 'Sehat' && stats.healthyCount === 0) return false;
-      if (statusFilter === 'Rusak' && stats.damagedCount === 0) return false;
-      if (statusFilter === 'Dibuang' && !stats.disposedUnits.some((u) => u.condition_status === 'Dibuang')) return false;
-      if (statusFilter === 'Hilang' && !stats.disposedUnits.some((u) => u.condition_status === 'Hilang')) return false;
+      // Notulen 9: hanya SKU yang punya unit dengan status filter aktif
+      if (statusFilter !== 'Semua' && unitsForFilter(stats, statusFilter).length === 0) return false;
 
       const q = search.toLowerCase();
       if (
@@ -209,7 +248,7 @@ function AsetCatalogContent() {
                   : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
-              {st}
+              {st} • {filterCounts[st]}
             </button>
           ))}
         </div>
@@ -284,7 +323,9 @@ function AsetCatalogContent() {
                   <ActionMenu
                     label={`Menu ${sku.asset_name}`}
                     items={[
+                      // Notulen 9: urutan menu Riwayat → Detail → Edit SKU
                       { label: 'Riwayat', icon: <History />, onSelect: () => setHistoryAsset(sku) },
+                      { label: 'Detail', icon: <BookOpen />, onSelect: () => setDetailSku(sku) },
                       {
                         label: 'Edit SKU',
                         icon: <Edit3 />,
@@ -298,9 +339,10 @@ function AsetCatalogContent() {
                             purchase_date: sku.purchase_date,
                             purchase_price: sku.purchase_price,
                             is_project_standby: Boolean(sku.is_project_standby),
+                            is_set: Boolean(sku.is_set),
+                            set_contents: sku.set_contents || '',
                           }),
                       },
-                      { label: 'Detail', icon: <BookOpen />, onSelect: () => setDetailSku(sku) },
                     ]}
                   />
                 </div>
@@ -312,16 +354,23 @@ function AsetCatalogContent() {
               <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2">
               <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-500">
                 <div className="flex flex-wrap items-end justify-between gap-2">
-                  <div className="flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-3xl font-bold leading-none text-emerald-700">{stats.healthyCount}</span>
-                    <span className="font-bold text-slate-600">Unit Sehat</span>
-                    {stats.damagedCount > 0 && (
-                      <span className="font-semibold text-red-600">· {stats.damagedCount} Rusak</span>
-                    )}
-                    {stats.disposedUnits.length > 0 && (
-                      <span className="text-slate-400">· {stats.disposedUnits.length} Dibuang/Hilang</span>
-                    )}
-                  </div>
+                  {(() => {
+                    const big = bigNumberFor(stats, statusFilter);
+                    const showHealthyNote = !['Semua', 'Sehat'].includes(statusFilter);
+                    return (
+                      <div className="flex flex-wrap items-baseline gap-1.5">
+                        <span className={`text-3xl font-bold leading-none ${big.tone}`}>{big.count}</span>
+                        <span className="font-bold text-slate-600">{big.label}</span>
+                        {showHealthyNote && <span className="text-slate-400">· {stats.healthyCount} Sehat</span>}
+                        {!showHealthyNote && stats.damagedCount > 0 && (
+                          <span className="font-semibold text-red-600">· {stats.damagedCount} Rusak</span>
+                        )}
+                        {!showHealthyNote && stats.disposedUnits.length > 0 && (
+                          <span className="text-slate-400">· {stats.disposedUnits.length} Dibuang/Hilang</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span>Beli terakhir: {formatShortDate(sku.purchase_date)}</span>
@@ -558,7 +607,12 @@ function AsetCatalogContent() {
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await updateSkuMasterInfo(snapshot, editSku);
+                await updateSkuMasterInfo(snapshot, {
+                  ...editSku,
+                  unit_scale_id: editSku.is_set
+                    ? snapshot.master_unit_scales.find((x) => x.item_scope === 'ASET' && /set/i.test(x.level_1_unit))?.scale_id || null
+                    : null,
+                });
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Gagal simpan SKU', 'error');
                 return;
@@ -639,6 +693,28 @@ function AsetCatalogContent() {
                 </label>
               )}
             </div>
+            {/* Notulen 9: satuan Set + Isi Kelengkapan Set */}
+            <label className="flex items-center gap-2 font-bold text-slate-700">
+              <input
+                type="checkbox"
+                checked={editSku.is_set}
+                onChange={(e) => setEditSku({ ...editSku, is_set: e.target.checked })}
+                className="h-4 w-4"
+              />
+              Satuan Set (1 ID = 1 set lengkap)
+            </label>
+            {editSku.is_set && (
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Isi Kelengkapan Set
+                <textarea
+                  rows={3}
+                  value={editSku.set_contents}
+                  onChange={(e) => setEditSku({ ...editSku, set_contents: e.target.value })}
+                  placeholder="1x Mesin Bor, 2x Baterai, 1x Charger, 1x Box Carrier, 1 Set Mata Bor"
+                  className="rounded-control border border-slate-300 px-3 py-2 text-sm font-medium"
+                />
+              </label>
+            )}
             <button type="submit" className="min-h-[44px] rounded-control bg-primary text-sm font-bold text-primary-fg">
               Simpan Perubahan SKU
             </button>

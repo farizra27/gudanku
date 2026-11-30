@@ -700,6 +700,12 @@ export function TransferCart({
                         {line.condition ? ` · ${line.condition}` : ''}
                         {m && line.unit !== baseLbl ? ` · ${baseQty} ${baseLbl}` : ''}
                       </div>
+                      {/* Notulen 9: isi kelengkapan Aset Set (cek saat Kirim / Retur Sisa & Alat) */}
+                      {sku?.is_set && (
+                        <div className="text-[0.6875rem] text-slate-600">
+                          <strong>Isi Set:</strong> {sku.set_contents || '-'}
+                        </div>
+                      )}
                     </div>
                     <span className="shrink-0 text-base font-bold text-slate-900">
                       {line.qty} <span className="text-xs font-bold text-slate-500">{line.unit}</span>

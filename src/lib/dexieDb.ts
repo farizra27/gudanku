@@ -18,6 +18,7 @@ import type {
   ProcSupplier,
   UnloadingDiscrepancy,
   MediaRetentionLog,
+  MasterUnitScale,
   WarehouseRecord,
   AssetDisposalRequest,
   AssetMovement,
@@ -80,6 +81,8 @@ export class GudanKuDexieDB extends Dexie {
   unloading_discrepancies!: Table<UnloadingDiscrepancy, string>;
   // Notulen 8.1
   media_retention_logs!: Table<MediaRetentionLog, string>;
+  // Notulen 9
+  master_unit_scales!: Table<MasterUnitScale, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -255,6 +258,12 @@ export class GudanKuDexieDB extends Dexie {
     // Notulen 8.1: log retensi 24 jam media non-produk. Hanya MENAMBAH tabel (data QA lama aman).
     this.version(7).stores({
       media_retention_logs: 'media_id, &file_path, source_table, source_record_id, scheduled_delete_at, is_deleted',
+    });
+
+    // Notulen 9: Master Skala Satuan. Hanya MENAMBAH tabel; data QA lama (aset/material/unit) tidak disentuh.
+    // Field baru (is_set, set_contents, unit_scale_id, level_3_unit, is_archived unit/material) opsional & tidak diindeks.
+    this.version(8).stores({
+      master_unit_scales: 'scale_id, &scale_name, item_scope',
     });
   }
 }

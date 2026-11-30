@@ -16,7 +16,9 @@ import {
 import { PhotoPopup } from '@/components/PhotoPopup';
 import { useAppData } from '@/context/AppDataContext';
 import { AddAssetModal } from '@/components/AddAssetModal';
-import { formatPcsBreakdown, formatRupiah, formatShortDate, getItemPhoto, getItemsAtProjectsSummary, getUnitConditionLabel } from '@/lib/inventoryEngine';
+import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getItemPhoto, getItemsAtProjectsSummary, getUnitConditionLabel } from '@/lib/inventoryEngine';
+import { DetailChevronLink, QtyNominalStack } from '@/components/Notulen9Shared';
+import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -58,6 +60,7 @@ export default function BarangDiProyekPage() {
         category: sku?.category || 'Peralatan',
         spec: `${sku?.size || '-'} · Warna ${u.color}`,
         qtyLabel: '1 Unit',
+        qty: null as null | { value: string; unit: string; breakdown: string },
         status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
         rawCondition: u.condition_status,
         lastLocation: u.current_location,
@@ -75,6 +78,7 @@ export default function BarangDiProyekPage() {
       category: m.category,
       spec: `${m.size}${m.color_motif ? ` · ${m.color_motif}` : ''}`,
       qtyLabel: formatPcsBreakdown(m, bal),
+      qty: splitQtyBreakdown(formatPcsBreakdown(m, bal), bal, getBaseUnitLabel(m)),
       status: m.status === 'Sebagian Rusak' ? 'Rusak' : 'Sehat',
       rawCondition: m.status,
       lastLocation: proj.project_name,
@@ -327,12 +331,18 @@ export default function BarangDiProyekPage() {
                   )}
                 </div>
 
-                <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
+                <div className="mt-1.5 flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
+                </div>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  Jumlah: {item.qtyLabel} · {formatRupiah(item.price)}
+                  {item.qty
+                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
+                    : `Jumlah: ${item.qtyLabel} · ${formatRupiah(item.price)}`}
                 </div>
                 {item.damageDetail && (
                   <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
@@ -350,10 +360,11 @@ export default function BarangDiProyekPage() {
                   aria-label={`Lihat foto ${item.name}`}
                   title="View Gambar"
                   onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
                 >
                   <ImageIcon className="h-4 w-4" />
                 </button>
+                <DetailChevronLink id={item.code} label={item.name} />
               </div>
             </article>
           ))}

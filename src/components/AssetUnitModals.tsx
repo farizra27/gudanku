@@ -12,9 +12,20 @@ import {
 } from '@/lib/inventoryEngine';
 import type { AssetRecord, AssetRepairRecord, AssetUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { DetailChevronLink, SuperDeleteDialog, SUPER_DELETE_OUTLINE_CLASS, type SuperDeleteTarget } from '@/components/Notulen9Shared';
+import { canSuperDeleteUnit } from '@/lib/notulen9Engine';
+import { ShieldAlert } from 'lucide-react';
 
 /** Kartu unit satuan — desain sama seperti di halaman Barang di Gudang. */
-export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | null }) {
+export function UnitCard({
+  unit,
+  sku,
+  onSuperDelete,
+}: {
+  unit: AssetUnit;
+  sku?: AssetRecord | null;
+  onSuperDelete?: (t: SuperDeleteTarget) => void;
+}) {
   const { snapshot } = useAppData();
   const status =
     unit.condition_status === 'Rusak'
@@ -69,8 +80,25 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
           <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {unit.damage_detail}</div>
         )}
       </div>
-      <div className="inline-flex w-fit items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800">
-        <MapPin className="h-3.5 w-3.5" /> {unit.current_location}
+      {/* Notulen 9: lokasi (kiri) · Super Delete unit Hilang/Dibuang · panah kanan ke /detail-barang/[id] */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex min-w-0 items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800">
+          <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{unit.current_location}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onSuperDelete && canSuperDeleteUnit(unit) && (
+            <button
+              type="button"
+              onClick={() =>
+                onSuperDelete({ kind: 'UNIT', id: unit.unit_id, name: sku?.asset_name || unit.asset_id, status: unit.condition_status })
+              }
+              className={SUPER_DELETE_OUTLINE_CLASS}
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Super Delete
+            </button>
+          )}
+          <DetailChevronLink id={unit.unit_id} label={sku?.asset_name} />
+        </div>
       </div>
     </article>
   );
@@ -81,9 +109,13 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
   const { snapshot } = useAppData();
   const [filter, setFilter] = useState<'Semua' | 'Sehat' | 'Rusak' | 'Dibuang/Hilang'>('Semua');
   const [lightbox, setLightbox] = useState<{ src: string; title: string; media?: MediaRef } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
+  const { activeUser } = useAppData();
   if (!sku || !snapshot) return null;
+  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser?.role || '');
+  // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak tampil di daftar aktif
   const units = snapshot.asset_units
-    .filter((u) => u.asset_id === sku.asset_id)
+    .filter((u) => u.asset_id === sku.asset_id && !u.is_archived)
     .filter((u) => {
       if (filter === 'Sehat') return u.condition_status === 'Sehat';
       if (filter === 'Rusak') return u.condition_status === 'Rusak';
@@ -110,6 +142,11 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
               {sku.size} · {sku.category}
               {sku.is_project_standby ? ' · Alat Stand-by Proyek' : ''}
             </p>
+            {sku.is_set && (
+              <p className="mt-1 text-xs text-slate-600">
+                <strong className="text-slate-800">Isi Kelengkapan Set:</strong> {sku.set_contents || '-'}
+              </p>
+            )}
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border bg-white p-2">
             <X className="h-4 w-4" />
@@ -137,7 +174,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {units.map((u) => (
-                <UnitCard key={u.unit_id} unit={u} sku={sku} />
+                <UnitCard key={u.unit_id} unit={u} sku={sku} onSuperDelete={canEdit ? setDeleteTarget : undefined} />
               ))}
             </div>
           )}
@@ -154,6 +191,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
         </div>
       </div>
       <PhotoLightbox src={lightbox?.src || null} title={lightbox?.title} media={lightbox?.media} onClose={() => setLightbox(null)} />
+      <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
     </div>
   );
 }
