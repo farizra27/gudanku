@@ -20,13 +20,13 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
   if (!request) return null;
   const danger = request.tone === 'danger';
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-3" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => !busy && onClose()}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-label={request.title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto flex w-full max-w-sm flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
       >
         <div className="flex items-start gap-2.5">
           <div

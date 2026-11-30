@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -20,9 +20,10 @@ import {
   Wifi,
   WifiOff,
   RefreshCw,
-  Boxes,
   LogOut,
   ShoppingCart,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -30,6 +31,8 @@ import { useAppData } from '@/context/AppDataContext';
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
+import { useTheme } from '@/context/ThemeContext';
+import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
 
 interface NavItem {
   href: string;
@@ -44,7 +47,8 @@ interface NavItem {
 // Divider
 // Kelompok Menu Inventaris Lokasi: Barang di Proyek, Barang di Gudang
 // Divider
-// Kelompok Menu Master: Aset, Material, Progres Kerja, Riwayat Harga (Notulen 4), Gudang (Notulen 5)
+// Kelompok Menu Master: Aset, Material, Progres Kerja, Riwayat Harga (Notulen 4).
+// Notulen 8.1: Gudang pindah ke Settings › Master Data.
 // Bottom (mt-auto): Settings
 const MAIN_MENU: NavItem[] = [
   { href: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
@@ -64,7 +68,6 @@ const MASTER_MENU: NavItem[] = [
   { href: '/material', label: 'Material', shortLabel: 'Material', icon: Package },
   { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
   { href: '/riwayat-harga', label: 'Riwayat Harga', shortLabel: 'Harga', icon: LineChart },
-  { href: '/gudang', label: 'Gudang', shortLabel: 'Gudang', icon: Boxes },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -82,8 +85,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     outboxCount,
     lastSyncError,
     logout,
+    reload,
   } = useAppData();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { resolved: resolvedTheme, themeMode, toggleQuick } = useTheme();
+  const isDark = resolvedTheme === 'DARK';
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  // Notulen 8.1: tinggi top-bar → CSS var untuk posisi sticky breadcrumbs
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty('--gk-topbar-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  const ownerDevice = activeUser?.role === 'OWNER';
+  // Notulen 8.1: pembersihan media non-produk yang sudah lewat 24 jam (saat aplikasi dibuka + tiap 30 menit)
+  useEffect(() => {
+    if (!snapshot || !ownerDevice) return;
+    const run = () =>
+      void runMediaRetentionCleanup(true)
+        .then((n) => {
+          if (n > 0) void reload();
+        })
+        .catch((e) => console.warn('[GudanKu] cleanup media:', e));
+    const first = window.setTimeout(run, 4000);
+    const id = window.setInterval(run, 30 * 60_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(snapshot), ownerDevice]);
 
   const isActivePath = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -142,10 +179,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-primary text-sm font-bold text-primary-fg">
           GK
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="truncate text-base font-bold text-white">GudanKu</div>
           <div className="truncate text-xs text-white/60">Pergudangan & Konstruksi</div>
         </div>
+        {/* Notulen 8.1: toggle cepat Mode Malam / Siang tepat di sebelah judul aplikasi */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDark}
+          aria-label={isDark ? 'Mode Malam aktif. Ketuk untuk Mode Siang' : 'Mode Siang aktif. Ketuk untuk Mode Malam'}
+          title={themeMode === 'AUTO_SUNRISE_SUNSET' ? 'Otomatis (Sunrise/Sunset). Ketuk untuk memilih manual.' : isDark ? 'Mode Malam' : 'Mode Siang'}
+          onClick={() => void toggleQuick()}
+          className="relative inline-flex h-8 w-[3.75rem] shrink-0 items-center rounded-full border border-white/15 bg-white/10 p-0.5 transition-colors"
+        >
+          <Sun aria-hidden="true" className="absolute left-1.5 h-3.5 w-3.5 text-white/60" />
+          <Moon aria-hidden="true" className="absolute right-1.5 h-3.5 w-3.5 text-white/60" />
+          <span
+            className={`relative z-10 grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-fg shadow-sm transition-transform duration-300 ${
+              isDark ? 'translate-x-[1.75rem]' : 'translate-x-0'
+            }`}
+          >
+            {isDark ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </span>
+        </button>
       </div>
 
       {/* Tombol Aksi Utama Paling Atas (shade lebih cerah dari latar sidebar) */}
@@ -210,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-app md:flex">
       {/* Desktop / Tablet Fixed Sidebar */}
-      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:bg-brand md:p-4">
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4">
         {renderNavContent()}
       </aside>
 
@@ -243,7 +300,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-64 md:pb-8">
         {/* Top Header */}
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
+        <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -10,6 +10,8 @@ import {
   getBatchRoute,
 } from '@/lib/inventoryEngine';
 import type { SuratJalanBatch } from '@/types/database';
+import { PhotoLightbox } from '@/components/PhotoLightbox';
+import type { MediaRef } from '@/lib/mediaRetention';
 
 /**
  * Modal Detail Riwayat / Surat Jalan (Notulen 4 B.2):
@@ -20,7 +22,21 @@ import type { SuratJalanBatch } from '@/types/database';
  */
 export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | null; onClose: () => void }) {
   const { snapshot } = useAppData();
+  const [viewer, setViewer] = useState<{ src: string; title: string; media: MediaRef } | null>(null);
   if (!batch || !snapshot) return null;
+  // Notulen 8.1: foto bukti batch = media non-produk (Masuk Suplier = Nota Pembelian, lainnya = Bukti Mutasi)
+  const evidenceRef: MediaRef = {
+    category: batch.batch_type === 'MASUK_SUPPLIER' ? 'NOTA_PEMBELIAN' : 'BUKTI_MUTASI',
+    table: 'surat_jalan_batches',
+    recordId: batch.batch_id,
+    column: 'evidence_photo_url',
+  };
+  const crosscheckRef: MediaRef = {
+    category: 'BUKTI_CROSSCHECK',
+    table: 'surat_jalan_batches',
+    recordId: batch.batch_id,
+    column: 'crosscheck_photo_url',
+  };
 
   const dir = getBatchDirection(batch);
   const lines = getBatchItemLines(snapshot, batch);
@@ -37,12 +53,12 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
       : `${batch.total_units_moved} Unit`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Detail ${batch.batch_id}`}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-card bg-white shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -132,22 +148,48 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
             </div>
           </div>
 
-          {(batch.evidence_photo_url || batch.signature_url) && (
+          {(batch.evidence_photo_url || batch.signature_url || batch.crosscheck_photo_url) && (
             <div className="flex flex-wrap gap-3">
               {batch.evidence_photo_url && (
-                <img src={batch.evidence_photo_url} alt="Bukti foto" className="h-28 rounded-control border object-cover" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setViewer({
+                      src: batch.evidence_photo_url!,
+                      title: batch.batch_type === 'MASUK_SUPPLIER' ? `Nota ${batch.batch_id}` : `Bukti ${batch.batch_id}`,
+                      media: evidenceRef,
+                    })
+                  }
+                  aria-label="Buka foto bukti layar penuh"
+                  className="overflow-hidden rounded-control border"
+                >
+                  <img src={batch.evidence_photo_url} alt="Bukti foto" className="h-28 object-cover" />
+                </button>
+              )}
+              {batch.crosscheck_photo_url && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setViewer({ src: batch.crosscheck_photo_url!, title: `Cross-Check ${batch.batch_id}`, media: crosscheckRef })
+                  }
+                  aria-label="Buka foto cross-check layar penuh"
+                  className="overflow-hidden rounded-control border"
+                >
+                  <img src={batch.crosscheck_photo_url} alt="Foto cross-check bongkar muat" className="h-28 object-cover" />
+                </button>
               )}
               {batch.signature_url && (
                 <img
                   src={batch.signature_url}
                   alt="Tanda tangan digital"
-                  className="h-28 rounded-control border bg-white object-contain"
+                  className="h-28 rounded-control border bg-[#fff] object-contain"
                 />
               )}
             </div>
           )}
         </div>
       </div>
+      <PhotoLightbox src={viewer?.src || null} title={viewer?.title} media={viewer?.media} onClose={() => setViewer(null)} />
     </div>
   );
 }

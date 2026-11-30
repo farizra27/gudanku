@@ -132,7 +132,7 @@ export default function ProyekPage() {
         </div>
       </div>
 
-      {/* Notulen 8: Search, Filter status & Sort */}
+      {/* Notulen 8: Search, Filter status & Sort. Notulen 8.1: Sort di bawah Filter, lebar penuh di HP */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative md:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -145,8 +145,8 @@ export default function ProyekPage() {
             className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3"
           />
         </div>
-        <div className="flex flex-col-reverse gap-2 md:flex-row md:items-center">
-          <div className="no-scrollbar flex min-w-0 gap-1.5 md:flex-1 overflow-x-auto whitespace-nowrap">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+          <div className="no-scrollbar -mx-3 flex min-w-0 gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-1 md:px-0">
             {(
               [
                 ['SEMUA', 'Semua'],
@@ -167,21 +167,19 @@ export default function ProyekPage() {
               </button>
             ))}
           </div>
-          <div className="flex justify-end">
-          <div className="inline-flex shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+          <div className="flex w-full shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5 md:w-auto">
+            <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
             <select
               aria-label="Urutkan proyek"
               value={projSort}
               onChange={(e) => setProjSort(e.target.value as typeof projSort)}
-              className="border-0 bg-transparent"
+              className="w-full flex-1 border-0 bg-transparent md:w-auto"
             >
-              <option value="newest">Terbaru</option>
-              <option value="oldest">Terlama</option>
-              <option value="name">Nama A–Z</option>
-              <option value="est_end">Estimasi Selesai</option>
+              <option value="newest">Urutkan: Terbaru</option>
+              <option value="oldest">Urutkan: Terlama</option>
+              <option value="name">Urutkan: Nama A–Z</option>
+              <option value="est_end">Urutkan: Estimasi Selesai</option>
             </select>
-          </div>
           </div>
         </div>
       </div>
@@ -496,12 +494,12 @@ export default function ProyekPage() {
 
       {/* Modal + Tambah Proyek */}
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={() => setAddOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setAddOpen(false)}>
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Tambah Proyek Baru"
-            className="w-full max-w-lg rounded-card bg-white shadow-2xl"
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto w-full max-w-lg rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">

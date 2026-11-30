@@ -37,7 +37,7 @@ import {
 } from '@/lib/procurementEngine';
 import { useAppData } from '@/context/AppDataContext';
 import { QrScannerModal } from '@/components/QrScannerModal';
-import { SignaturePadBox } from '@/components/SignaturePadBox';
+import { SignatureModalField } from '@/components/SignatureModalField';
 import { BatchDetailModal } from '@/components/BatchDetailModal';
 import { SourcePickerDialog } from '@/components/SourcePickerDialog';
 import {
@@ -84,6 +84,7 @@ import type { MutationDirection, ProjectRecord, SuratJalanBatch } from '@/types/
 import { NumberInput } from '@/components/ui/number-input';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
+import type { MediaRef } from '@/lib/mediaRetention';
 
 type MainTab = 'transfer' | 'supplier' | 'urgent' | 'crosscheck' | 'approvals' | 'riwayat';
 
@@ -92,7 +93,7 @@ function MutasiBarangContent() {
   const { snapshot, activeUser, reload, notify } = useAppData();
 
   const [activeTab, setActiveTab] = useState<MainTab>('transfer');
-  const [repairLightbox, setRepairLightbox] = useState<string | null>(null);
+  const [repairLightbox, setRepairLightbox] = useState<{ src: string; title: string; media: MediaRef } | null>(null);
   const [transferMode, setTransferMode] = useState<TransferMode>('outbound');
   const [scannerOpen, setScannerOpen] = useState(false);
 
@@ -1074,7 +1075,7 @@ function MutasiBarangContent() {
                 <span className="font-bold text-emerald-800">Siap ({formatBytes(supPhoto.compressedBytes)})</span>
               </div>
             )}
-            <SignaturePadBox onChange={setSupSig} resetSignal={supSigReset} />
+            <SignatureModalField onChange={setSupSig} resetSignal={supSigReset} />
             <button
               type="submit"
               disabled={!canTransact || supMatLines.length + supAssetLines.length === 0}
@@ -1361,12 +1362,12 @@ function MutasiBarangContent() {
                   <div className="text-sm font-bold text-slate-900">
                     {snapshot.assets.find((a) => a.asset_id === r.asset_id)?.asset_name || r.asset_id}
                   </div>
-                  <RepairHistoryRow repair={r} onOpenPhoto={(src) => setRepairLightbox(src)} />
+                  <RepairHistoryRow repair={r} onOpenPhoto={(src, media, title) => setRepairLightbox({ src, media, title })} />
                 </div>
               ))
             )}
           </div>
-          <PhotoLightbox src={repairLightbox} title="Nota perbaikan" onClose={() => setRepairLightbox(null)} />
+          <PhotoLightbox src={repairLightbox?.src || null} title={repairLightbox?.title} media={repairLightbox?.media} onClose={() => setRepairLightbox(null)} />
         </div>
         <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-3 text-base font-bold text-slate-900">

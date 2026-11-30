@@ -21,9 +21,13 @@ export interface UserRecord {
   can_view_prices?: boolean;
   // Notulen 7: preferensi ukuran font per user (SMALL 83,3%, NORMAL 91,7% = teks isi 11px, LARGE 115%, XLARGE 130%)
   font_scale?: FontScale;
+  // Notulen 8.1: preferensi tema per user (Users.theme_mode)
+  theme_mode?: ThemeMode;
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
+/** Notulen 8.1: Mode Siang / Mode Malam / Otomatis mengikuti matahari terbit & terbenam. */
+export type ThemeMode = 'LIGHT' | 'DARK' | 'AUTO_SUNRISE_SUNSET';
 
 // Notulen 5: Multi-Gudang
 export interface WarehouseRecord {
@@ -211,6 +215,8 @@ export interface AssetUnit {
   purchase_date: string;
   purchase_price: number;
   photo_url: string | null;
+  // Notulen 8.1: foto kerusakan dari "Catat Rusak" (media NON-produk, retensi 24 jam setelah dilihat Owner)
+  damage_photo_url?: string | null;
   updated_at: string;
   // Notulen 3 & 4: S/N opsional per unit + Nama Toko / Supplier (riwayat harga per unit)
   serial_number?: string | null;
@@ -492,7 +498,36 @@ export interface AppDatabaseSnapshot {
   proc_po_items: ProcPoItem[];
   proc_po_receipt_links: ProcPoReceiptLink[];
   unloading_discrepancies: UnloadingDiscrepancy[];
+  // Notulen 8.1
+  media_retention_logs: MediaRetentionLog[];
   meta: Record<string, string | boolean>;
+}
+
+/** Notulen 8.1: kategori media NON-produk yang terhapus otomatis 24 jam setelah dilihat/diunduh OWNER. */
+export type MediaCategory =
+  | 'NOTA_PEMBELIAN'
+  | 'BUKTI_SERVIS'
+  | 'VIDEO_SERVIS'
+  | 'BUKTI_MUTASI'
+  | 'BUKTI_CROSSCHECK'
+  | 'FOTO_RUSAK';
+
+/** Notulen 8.1: Media_Retention_Logs (Foto Produk SKU/Material TIDAK pernah dicatat di sini). */
+export interface MediaRetentionLog {
+  media_id: string; // UUID
+  bucket_name: string; // 'inline' = data URL di dalam record; selain itu nama bucket Supabase Storage
+  file_path: string; // unik: '<source_table>/<source_record_id>/<source_column>' atau path di bucket
+  public_url: string | null; // URL storage (null untuk media inline)
+  media_category: MediaCategory;
+  source_table: string;
+  source_record_id: string;
+  source_column: string;
+  owner_first_viewed_at: string | null;
+  scheduled_delete_at: string | null;
+  is_deleted: boolean;
+  deleted_at?: string | null;
+  last_viewed_by?: string | null;
+  created_at: string;
 }
 
 export interface DeduplicatedRequirement {

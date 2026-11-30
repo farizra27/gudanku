@@ -17,6 +17,7 @@ import type {
   ProcPurchaseRequest,
   ProcSupplier,
   UnloadingDiscrepancy,
+  MediaRetentionLog,
   WarehouseRecord,
   AssetDisposalRequest,
   AssetMovement,
@@ -77,6 +78,8 @@ export class GudanKuDexieDB extends Dexie {
   proc_po_items!: Table<ProcPoItem, string>;
   proc_po_receipt_links!: Table<ProcPoReceiptLink, string>;
   unloading_discrepancies!: Table<UnloadingDiscrepancy, string>;
+  // Notulen 8.1
+  media_retention_logs!: Table<MediaRetentionLog, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -247,6 +250,11 @@ export class GudanKuDexieDB extends Dexie {
       proc_po_items: 'po_item_id, po_id, material_id, sku_id',
       proc_po_receipt_links: 'link_id, po_id, po_item_id, surat_jalan_code',
       unloading_discrepancies: 'discrepancy_id, mutation_id, po_id, is_resolved_by_owner, created_at',
+    });
+
+    // Notulen 8.1: log retensi 24 jam media non-produk. Hanya MENAMBAH tabel (data QA lama aman).
+    this.version(7).stores({
+      media_retention_logs: 'media_id, &file_path, source_table, source_record_id, scheduled_delete_at, is_deleted',
     });
   }
 }

@@ -5,6 +5,8 @@ import { AppDataProvider } from '@/context/AppDataContext';
 import { AppShell } from '@/components/AppShell';
 import { FontScaleProvider } from '@/context/FontScaleContext';
 import { FONT_SCALE_INLINE_SCRIPT } from '@/lib/fontScale';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { THEME_INLINE_SCRIPT } from '@/lib/themeMode';
 
 // Design system: Plus Jakarta Sans disimpan di dalam aplikasi (tetap tampil saat offline).
 const jakarta = localFont({
@@ -31,7 +33,7 @@ export const viewport: Viewport = {
   // Notulen 8: cegah iOS Safari/Chrome zoom otomatis saat kolom isian disentuh (teks input = teks tombol).
   // iOS tetap mengizinkan pinch-zoom manual.
   maximumScale: 1,
-  themeColor: '#0f172a',
+  themeColor: '#141414',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -40,6 +42,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Notulen 7: terapkan ukuran font tersimpan sebelum render pertama (tanpa flicker) */}
         <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INLINE_SCRIPT }} />
+        {/* Notulen 8.1: pasang Mode Malam sebelum render pertama (tanpa kedip putih) */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INLINE_SCRIPT }} />
         {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):
             hapus SW & cache lalu muat ulang sekali. */}
         <script
@@ -51,7 +55,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AppDataProvider>
           <FontScaleProvider>
-            <AppShell>{children}</AppShell>
+            <ThemeProvider>
+              <AppShell>{children}</AppShell>
+            </ThemeProvider>
           </FontScaleProvider>
         </AppDataProvider>
       </body>

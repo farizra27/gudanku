@@ -30,9 +30,10 @@
   7. **`Material`** (`/material`)
   8. **`Progres Kerja`** (`/progres-kerja`)
   9. **`Riwayat Harga`** (`/riwayat-harga`) — *Notulen 4*.
-  10. **`Gudang`** (`/gudang`) — *Notulen 5*: CRUD gudang (Nama, Alamat, PIC) + total aset/material per gudang. Hapus gudang hanya OWNER, gudang default tidak bisa dihapus, gudang harus kosong.
+  * ~~`Gudang`~~ — *Notulen 8.1*: dihapus dari Sidebar, pindah ke **Settings › Master Data › Gudang** (CRUD gudang Nama/Alamat/PIC + total aset/material per gudang, `src/components/WarehousePanel.tsx`). Hapus gudang hanya OWNER, gudang default tidak bisa dihapus, gudang harus kosong. Rute lama `/gudang` tetap bisa dibuka.
+* **Judul aplikasi di Sidebar** + *Notulen 8.1* toggle switch **Mode Siang / Malam** tepat di sebelah kanannya.
 * **Bottom Menu (`mt-auto`):**
-  11. **`Settings`** (`/settings`) — Tab `Pengaturan akun` (semua role), Tab `Daftar Pengguna` (khusus `OWNER`), Tab `Master Data` (`OWNER` & `ADMIN_GUDANG`: sub-menu `Master Kategori`, `Master Posisi Akurat`, dan `Arsip SKU` khusus OWNER), Tab `Data Dummy QA` (khusus `OWNER`).
+  10. **`Settings`** (`/settings`) — urutan tab (*Notulen 8.1*): `Pengaturan Akun` (semua role) → `Pengaturan Aplikasi` (semua role: tema + ukuran font) → `Master Data` (`OWNER` & `ADMIN_GUDANG`: `Master Kategori`, `Master Posisi Akurat`, `Gudang`) → `Arsip SKU` (OWNER) → `Daftar Pengguna` (OWNER) → `Data Dummy QA` (OWNER).
 
 ---
 
@@ -167,10 +168,12 @@
 
 - Font: Plus Jakarta Sans, disimpan lokal lewat `next/font/local` (`src/app/fonts`) agar tetap tampil saat offline.
 - Warna tema berupa CSS variable di `src/app/globals.css` (`--gk-*`), dipetakan di `tailwind.config.ts`:
-  - `brand` #152037 (navy) untuk menu samping dan tombol gelap.
+  - `brand` (secondary) #141414 untuk menu samping dan tombol gelap (*Notulen 8.1*: disinkronkan ulang dari save slot; sebelumnya #152037). Mode Malam: #2C2C2C agar menu terpisah dari latar.
   - `primary` #FAD000 (kuning) untuk aksi utama, dengan teks `primary-fg` #111827. Teks putih tidak dipakai di atas kuning.
-  - `primary-hover` #D7B300, `primary-soft` #FEF9E0, `primary-ink` #917900.
-  - Latar halaman `app` #F4F6F9.
+  - `primary-hover` #D7B300, `primary-soft` #FFFBEB, `primary-ink` #8A7200 (Mode Malam: #FBD61F / #463A00 / #FDF0AD).
+  - Latar halaman `app` #F4F6F9 (Mode Malam #141414), kartu `surface` #FFFFFF (Malam #202020), `surface-2` #F0F0F2 (Malam #292929).
+  - *Notulen 8.1* semantic **action** = Ambient **"Gradasi 2"** `linear-gradient(45deg, #F7B900 → #FBFF00)`: semua `bg-primary` (tombol aksi utama) memakai gradasi ini (`--gk-action-gradient`, utilitas `bg-action`); hover = warna rata `primary-hover`. Ambient "Senja Proyek" tersedia sebagai `bg-amb-senja`.
+  - Bayangan `shadow-sm/md/lg` dari token `--gk-shadow-*` (lebih pekat di Mode Malam).
 - Sudut: `rounded-control` 6px (tombol/input), `rounded-card` 9px (kartu), `rounded-sheet` 16px (dialog/bottom sheet), badge pill.
 - Ketebalan font hanya 500/600/700 (extrabold/black dipetakan ke 700).
 - Badge status memakai shade -50 untuk latar dan -700 untuk teks, weight 500, text-xs. Amber, merah, dan hijau tetap dipakai sebagai warna status, bukan warna merek.
@@ -190,7 +193,7 @@
 * **Input nominal bertitik:** komponen `NumberInput` (`src/components/ui/number-input.tsx`) menggantikan semua `<input type="number">`: mengetik `1500000` tampil `1.500.000`, desimal memakai koma (luas tanah, qty desimal), `onChange` tetap menerima angka murni (`e.target.value = "1500000"`). Batas `min`/`max` diterapkan saat kolom ditinggalkan.
 * **Ukuran teks kolom isian:** `input`, `select`, `textarea` & search bar (termasuk placeholder) = `0.875rem` (`text-sm`) weight 500, ikut skala font. Tombol aksi utama (kuning) memakai `text-sm font-semibold`. Zoom otomatis iOS Safari/Chrome saat kolom disentuh dicegah dengan viewport `maximumScale: 1` (pinch-zoom manual di iOS tetap bisa). Input tanggal memakai `appearance: none` agar `w-full` berlaku di iOS.
 * **Pop-up feedback CRUD global:** setiap `notify(…, 'success')` tampil sebagai pop-up di tengah layar (ikon centang, judul otomatis `Data berhasil ditambahkan` / `Data berhasil diperbarui` / `Data berhasil dihapus` sesuai pesan, hilang sendiri ±2,6 dtk atau diketuk). Info & error tetap toast di atas. Aksi hapus/tolak yang dulu `info` kini `success`; centang task proyek juga memberi pop-up.
-* **Ukuran Font Aplikasi (4 level):** `Kecil` 87,5% (14px), `Normal` 100% (16px, bawaan), `Besar` 115% (18,4px), `Sangat Besar` 130% (20,8px). Keputusan user 30 Nov 2026: teks isi (`text-xs`) pada Normal tetap **11px** → `tailwind.config.ts` `fontSize.xs = 0.6875rem` (Kecil ±9,6px, Besar ±12,7px, Sangat Besar ±14,3px).
+* **Ukuran Font Aplikasi (4 level):** (*diubah Notulen 8.1: Kecil = teks isi 10px, lihat 3i*) `Kecil` 87,5% (14px), `Normal` 100% (16px, bawaan), `Besar` 115% (18,4px), `Sangat Besar` 130% (20,8px). Keputusan user 30 Nov 2026: teks isi (`text-xs`) pada Normal tetap **11px** → `tailwind.config.ts` `fontSize.xs = 0.6875rem` (Kecil ±9,6px, Besar ±12,7px, Sangat Besar ±14,3px).
 * **Halaman:**
   * *Dashboard:* ikon gedung di kiri nama proyek (Barang yang dibutuhkan). Card `Barang Rusak`: outline tipis 4 sisi (`border-slate-200/60`, tanpa `border-l-4`), judul = nama barang (tanpa ID), keterangan kerusakan di bawah judul, ikon gambar kanan atas → pop-up foto.
   * *Mutasi Barang › Cross-Check:* judul kiri = nama barang (1 jenis) atau `Pengiriman Batch (X Jenis Barang)`, kanan = total unit (mis. `15 Unit` / `50 Sak`); baris bawah `Asal - Tujuan` tanpa badge; tombol `Semua Sesuai` & `Verifikasi Rincian` `grid-cols-2 w-full` (desktop `md:flex`).
@@ -204,6 +207,33 @@
   * *Riwayat Harga:* `Tambah Harga` `w-full md:w-auto`; tab `Material` / `Aset (SKU)` `grid-cols-2 w-full` di HP.
   * *Settings:* tab `Pengaturan Aplikasi` tepat di kanan `Pengaturan Akun`. `Ukuran Font Aplikasi`: kotak `Pratinjau Teks` di bawah deskripsi, di atas 4 pilihan radio (`Kecil`, `Normal`, `Besar`, `Sangat Besar` dengan % / px).
 * `public/sw.js` cache `gudanku-next-pwa-v8`.
+
+## 3i. Mode Siang/Malam, Login Gradasi, Breadcrumbs Pintar & Retensi Media 24 Jam (Notulen 8.1)
+
+* **Migrasi `supabase/migration_notulen8_1.sql`** (aman diulang, tanpa `DROP TABLE`; jalankan setelah `migration_notulen8.sql`):
+  * `users.theme_mode` & `app_accounts.theme_mode` `VARCHAR(20) DEFAULT 'LIGHT'` CHECK `LIGHT | DARK | AUTO_SUNRISE_SUNSET` + fungsi `gk_set_my_theme_mode(TEXT)` (SECURITY DEFINER, hanya baris sendiri, GRANT `authenticated`/`service_role`).
+  * Tabel **`media_retention_logs`** (= *Media_Retention_Logs*): `media_id` UUID PK, `bucket_name` (`inline` = data URL di dalam record), `file_path` TEXT UNIQUE (`<tabel>/<id>/<kolom>`), `public_url`, `media_category` (`NOTA_PEMBELIAN | BUKTI_SERVIS | VIDEO_SERVIS | BUKTI_MUTASI | BUKTI_CROSSCHECK | FOTO_RUSAK`), `source_table`, `source_record_id`, `source_column`, `owner_first_viewed_at`, `scheduled_delete_at`, `is_deleted` DEFAULT FALSE, `created_at`, (+ `deleted_at`, `last_viewed_by`). Index jatuh tempo, RLS baca untuk user login.
+  * `gk_can_write` diperbarui: non-OWNER boleh mencatat log "dilihat", tetapi tidak boleh mengisi/mengubah `owner_first_viewed_at`, `scheduled_delete_at`, `is_deleted`.
+  * Dexie **v7**: tabel `media_retention_logs` (ikut `SYNC_TABLES`), `asset_units.damage_photo_url` (field JSONB, tanpa kolom baru di mode online).
+* **Design system `Dsg.Sys-30.11.26` + Mode Malam:** token light & dark di `globals.css` (lihat 3g). Tailwind `darkMode: 'class'`; skala `slate-50…900` dibaca dari CSS variable sehingga semua teks/latar/garis abu-abu otomatis berbalik di Mode Malam; `bg-white` → `surface`; badge status (-50/-100 latar, -700/-800 teks, -200/-300 garis) memakai versi transparan + teks terang. Area tanda tangan & stiker QR tetap putih (`bg-[#fff]`).
+* **Tema (`src/lib/themeMode.ts`, `src/context/ThemeContext.tsx`):** 3 pilihan di Settings › Pengaturan Aplikasi › *Tema Tampilan*: `Mode Siang (Light)`, `Mode Malam (Dark)`, `Otomatis (Sunrise / Sunset)` — siang mulai 06:00, malam mulai 18:00, atau jam terbit/terbenam yang dihitung dari lokasi HP (tombol `Pakai lokasi saya`, rumus NOAA, disimpan `gk_geo`/`gk_sun_times`). Dicek ulang tiap menit & saat aplikasi dibuka lagi. Toggle cepat di Sidebar (Siang ⇄ Malam, keluar dari Otomatis). Disimpan ke `document.documentElement.classList` (`dark`), `localStorage` (`gk_theme_mode`, per user `gk_theme_mode_by_user`), `users.theme_mode` (tersinkron) dan `app_accounts.theme_mode` (dibaca saat login di HP baru). Skrip inline di `<head>` memasang tema sebelum render (tanpa kedip putih).
+* **Halaman Login (mode online):** latar `.gk-login-bg` — Light: gradasi multi-stop pearl → warm ivory → soft slate + glow emas-champagne & biru-safir; Dark: obsidian → midnight navy → charcoal + glow lembut. Kartu form semi-transparan dengan blur.
+* **Smart Auto-Hide Sticky Breadcrumbs:** breadcrumbs `sticky top-[var(--gk-topbar-h)] z-30` (tinggi top-bar diukur AppShell). Terlihat saat layar digulir; setelah ±1,5 detik tanpa scroll dan posisi > 48px dari atas → tersembunyi ke atas (`transition-all duration-300`), muncul lagi seketika saat digulir.
+* **Pop-up / modal CRUD:** overlay `p-4` di keempat sisi; isi modal `max-h-[calc(100dvh-2rem)]` + scroll (aturan global `:where(.fixed.inset-0.items-center.justify-center) > *`), sehingga margin atas/bawah = kiri/kanan dan modal tidak menempel tepi layar HP. Bottom sheet Cross-Check kini juga modal tengah.
+* **Media NON-produk: Download + retensi 24 jam (`src/lib/mediaRetention.ts`, `MediaRetentionBar`, `PhotoLightbox`/`PhotoPopup` prop `media`):**
+  * Berlaku untuk: nota Masuk Suplier (`surat_jalan_batches.evidence_photo_url` batch `MASUK_SUPPLIER`) & nota `Perbaiki [ID]` (`asset_repairs.receipt_photo_url`) = `NOTA_PEMBELIAN`; video servis (`asset_repairs.proof_video_url`) = `VIDEO_SERVIS`; bukti mutasi/surat jalan/retur (`surat_jalan_batches.evidence_photo_url`) = `BUKTI_MUTASI`; foto cross-check (`surat_jalan_batches.crosscheck_photo_url`, `unloading_discrepancies.photo_url`) = `BUKTI_CROSSCHECK`; foto barang rusak (`asset_units.damage_photo_url`, diambil di `Catat Rusak`, tampil di Dashboard) = `FOTO_RUSAK`.
+  * **Foto Produk** (`assets.photo_url` / Asset_SKUs.image_url, `materials.motif_photo_url` / Materials.image_url) tidak pernah dicatat → permanen, tanpa tombol Download retensi.
+  * Pratinjau menampilkan tombol `Download` (unduh langsung ke HP) + keterangan *"Media non-produk akan terhapus otomatis dari server 24 jam setelah dilihat/diunduh Owner"* + sisa waktu bila hitung mundur berjalan. Membuka pratinjau / Download oleh **OWNER** pertama kali → `owner_first_viewed_at = now`, `scheduled_delete_at = now + 24 jam`. ADMIN_GUDANG/MANDOR hanya tercatat melihat.
+  * Pembersihan: `runMediaRetentionCleanup()` berjalan di HP OWNER saat aplikasi dibuka (+4 dtk) dan tiap 30 menit → kosongkan kolom media di record sumber (beserta salinan identik di `asset_movements.evidence_photo_url` / `material_transactions.document_photo_url`), hapus file Supabase Storage bila media berupa URL storage (`POST /api/media/cleanup`, khusus OWNER), lalu `is_deleted = TRUE`. Cron server opsional: `GET /api/media/cleanup` dengan header `Authorization: Bearer <CRON_SECRET>` (env `CRON_SECRET` di Vercel).
+* **Halaman:**
+  * *Master Aset & Master Material:* Baris 1 Search `w-full` → Baris 2 Filter (scroll horizontal `no-scrollbar` di HP) → Baris 3 Sort `w-full` di HP (label `Urutkan: …`).
+  * *Daftar Proyek:* Sort di bawah Filter, `w-full` di HP.
+  * *Dashboard › Card 2 `Barang terakhir keluar`:* ID batch diganti **nama barang** (batch: `Nama +N barang lain`) di bawah jumlah unit.
+  * *Barang di Proyek › Card 2:* judul `Barang ke Proyek`.
+  * *Mutasi Barang:* TTD Digital di form Transfer Barang (dan Masuk Suplier) memakai tombol `Tanda Tangan Digital` yang membuka window/modal TTD (`Simpan TTD`, `Hapus / Ulangi`) + pratinjau mini di form (`src/components/SignatureModalField.tsx`) agar tidak tersentuh saat scroll.
+  * *Master Aset › Catat Rusak:* input opsional `Foto Kerusakan`.
+  * *Settings › Pengaturan Aplikasi:* ukuran font **Kecil = teks isi 10px** (`html` 90,909% ≈ 14,55px; keputusan user 30 Nov 2026: yang 10px adalah teks isi, bukan dasar 62,5%). Empat level: Kecil (teks isi 10px), Normal 16px / 100% (teks isi 11px), Besar 18,4px / 115%, Sangat Besar 20,8px / 130%.
+* `public/sw.js` cache `gudanku-next-pwa-v9`.
 
 ---
 

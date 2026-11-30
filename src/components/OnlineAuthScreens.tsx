@@ -21,8 +21,10 @@ const btnGhost =
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <div className="flex w-full max-w-sm flex-col gap-4 rounded-card border border-slate-200 bg-white p-6 shadow-lg">
+    // Notulen 8.1: latar halaman login bergradasi mewah berlapis (Light: pearl/ivory/slate + glow champagne & safir,
+    // Dark: obsidian/midnight navy/charcoal + glow lembut). Lihat .gk-login-bg di globals.css.
+    <div className="gk-login-bg flex min-h-[100dvh] items-center justify-center p-4">
+      <div className="relative z-10 flex w-full max-w-sm flex-col gap-4 rounded-card border border-white/60 bg-white/90 p-6 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-surface/90">
         <div className="flex items-center gap-2">
           <div className="grid h-10 w-10 place-items-center rounded-control bg-brand text-primary">
             <Warehouse className="h-5 w-5" />

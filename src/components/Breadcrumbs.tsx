@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronRight, Home } from 'lucide-react';
@@ -24,7 +24,7 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/material': [{ label: 'Master Material' }],
   '/progres-kerja': [{ label: 'Progres Kerja' }],
   '/riwayat-harga': [{ label: 'Riwayat Harga' }],
-  '/gudang': [{ label: 'Gudang' }],
+  '/gudang': [{ label: 'Settings', href: '/settings' }, { label: 'Master Data' }, { label: 'Gudang' }],
   '/settings': [{ label: 'Settings' }],
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
 };
@@ -54,12 +54,53 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
   ];
 }
 
-/** Notulen 7: navigasi hirarki halaman tepat di bawah top-bar (HP & desktop). */
+/** Lama diam (ms) sebelum breadcrumbs disembunyikan otomatis. */
+const IDLE_HIDE_MS = 1500;
+/** Di dekat atas halaman breadcrumbs selalu terlihat. */
+const TOP_ZONE_PX = 48;
+
+/**
+ * Notulen 7: navigasi hirarki halaman tepat di bawah top-bar (HP & desktop).
+ * Notulen 8.1: Smart Auto-Hide Sticky — menempel di bawah top-bar (tinggi top-bar dibaca dari
+ * --gk-topbar-h yang diukur AppShell) dan terlihat selama layar digulir. Setelah ~1,5 detik tanpa
+ * scroll (dan posisi sudah lewat area atas) breadcrumbs bersembunyi ke atas, lalu muncul lagi
+ * seketika saat layar digulir kembali.
+ */
 export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null }) {
   const pathname = usePathname() || '/';
   const crumbs = buildBreadcrumbs(pathname, snapshot);
+  const [hidden, setHidden] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const schedule = () => {
+      if (timer.current) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        if (window.scrollY > TOP_ZONE_PX) setHidden(true);
+      }, IDLE_HIDE_MS);
+    };
+    const onScroll = () => {
+      setHidden(false);
+      schedule();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  // Pindah halaman: selalu tampil dulu
+  useEffect(() => setHidden(false), [pathname]);
+
   return (
-    <nav aria-label="Breadcrumb" className="mb-3 md:mb-4">
+    <nav
+      aria-label="Breadcrumb"
+      onFocusCapture={() => setHidden(false)}
+      className={`sticky top-[var(--gk-topbar-h,64px)] z-30 -mx-3 mb-3 bg-app/95 px-3 py-1.5 backdrop-blur transition-all duration-300 ease-out md:-mx-6 md:mb-4 md:px-6 ${
+        hidden ? 'pointer-events-none -translate-y-full opacity-0' : 'translate-y-0 opacity-100'
+      }`}
+    >
       <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;

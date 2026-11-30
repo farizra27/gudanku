@@ -2,16 +2,69 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Token design system GudanKu, opsi A "Navy & Amber" (nilai RGB tanpa koma untuk Tailwind). */
+/* Token design system GudanKu — tema "Dsg.Sys-30.11.26" (nilai RGB tanpa koma untuk Tailwind).
+   Notulen 8.1: disinkronkan ulang dari save slot Dsg.Sys-30.11.26 (secondary #141414, latar gelap #141414,
+   semantic "action" = Ambient "Gradasi 2") + token Mode Malam (class .dark di <html>). */
 :root {
-  --gk-brand: 21 32 55; /* #152037 navy: kerangka & menu (tema Dsg.Sys-30.11.26) */
+  --gk-brand: 20 20 20; /* #141414 secondary: kerangka & menu */
   --gk-brand-fg: 255 255 255;
   --gk-primary: 250 208 0; /* #FAD000 kuning: tombol aksi utama saja */
   --gk-primary-hover: 215 179 0; /* #D7B300 */
   --gk-primary-fg: 17 24 39; /* #111827: teks gelap di atas kuning (putih tidak terbaca) */
-  --gk-primary-soft: 254 249 224; /* #FEF9E0: kotak petunjuk */
-  --gk-primary-ink: 145 121 0; /* #917900: teks di atas primary-soft */
+  --gk-primary-soft: 255 251 235; /* #FFFBEB: kotak petunjuk */
+  --gk-primary-ink: 138 114 0; /* #8A7200: teks di atas primary-soft */
   --gk-bg: 244 246 249; /* #F4F6F9: latar halaman */
+  --gk-surface: 255 255 255; /* kartu */
+  --gk-surface-2: 240 240 242; /* #F0F0F2 */
+  --gk-text: 15 23 42;
+  /* Ambient (Foundations › Ambient color) */
+  --gk-action-gradient: linear-gradient(45deg, #f7b900 0%, #fbff00 100%); /* "Gradasi 2" */
+  --gk-amb-senja: linear-gradient(90deg, #f7b900 0%, #f0e886 72%, #ffdd00 100%); /* "Senja Proyek" */
+  /* Bayangan */
+  --gk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --gk-shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+  --gk-shadow-lg: 0 16px 32px -8px rgba(0, 0, 0, 0.18), 0 6px 12px -6px rgba(0, 0, 0, 0.1);
+  /* Skala abu-abu (Tailwind slate). Di Mode Malam dibalik agar teks gelap → terang, latar terang → gelap. */
+  --gk-slate-50: 248 250 252;
+  --gk-slate-100: 241 245 249;
+  --gk-slate-200: 226 232 240;
+  --gk-slate-300: 203 213 225;
+  --gk-slate-400: 148 163 184;
+  --gk-slate-500: 100 116 139;
+  --gk-slate-600: 71 85 105;
+  --gk-slate-700: 51 65 85;
+  --gk-slate-800: 30 41 59;
+  --gk-slate-900: 15 23 42;
+  --gk-select-bg: #fff;
+  color-scheme: light;
+}
+
+/* Notulen 8.1: Mode Malam (Dsg.Sys-30.11.26 dark): bg #141414, surface #202020, surface-2 #292929,
+   border #353535 / #484848, teks #F4F3F3, muted #ACA5A5, primary-soft #463A00, primary-ink #FDF0AD. */
+.dark {
+  --gk-brand: 44 44 44; /* #2C2C2C (secondary-hover) agar menu tetap terpisah dari latar #141414 */
+  --gk-primary-hover: 251 214 31; /* #FBD61F */
+  --gk-primary-soft: 70 58 0; /* #463A00 */
+  --gk-primary-ink: 253 240 173; /* #FDF0AD */
+  --gk-bg: 20 20 20; /* #141414 */
+  --gk-surface: 32 32 32; /* #202020 */
+  --gk-surface-2: 41 41 41; /* #292929 */
+  --gk-text: 244 243 243;
+  --gk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --gk-shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --gk-shadow-lg: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 6px 12px -6px rgba(0, 0, 0, 0.45);
+  --gk-slate-50: 41 41 41; /* latar panel dalam kartu = surface-2 */
+  --gk-slate-100: 47 47 47;
+  --gk-slate-200: 53 53 53; /* border */
+  --gk-slate-300: 72 72 72; /* border-strong */
+  --gk-slate-400: 122 116 116;
+  --gk-slate-500: 172 165 165; /* muted */
+  --gk-slate-600: 196 190 190;
+  --gk-slate-700: 217 212 212;
+  --gk-slate-800: 232 229 229;
+  --gk-slate-900: 244 243 243; /* teks */
+  --gk-select-bg: #202020;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -40,7 +93,7 @@
     height: 2.75rem;
     padding: 0.5rem 0.75rem;
     line-height: normal;
-    background-color: #fff;
+    background-color: var(--gk-select-bg);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.75rem center;
@@ -85,6 +138,15 @@ input {
 }
 
 @layer utilities {
+  /* Notulen 8.1: tombol aksi utama = gradasi "Gradasi 2" (semantic action Dsg.Sys-30.11.26) */
+  .bg-primary {
+    background-image: var(--gk-action-gradient);
+  }
+  .hover\:bg-primary-hover:hover,
+  .disabled\:bg-slate-300:disabled,
+  .disabled\:bg-slate-200:disabled {
+    background-image: none;
+  }
   /* Notulen 7: baris tab horizontal-scroll tanpa scrollbar terlihat */
   .no-scrollbar {
     -ms-overflow-style: none;
@@ -137,4 +199,196 @@ input[type='time'] {
 }
 input[type='date']::-webkit-date-and-time-value {
   text-align: left;
+}
+
+/* ============================================================================
+   Notulen 8.1: Mode Malam — kartu & kolom putih memakai surface gelap.
+   (text-white tetap putih; hanya LATAR putih yang berganti.)
+   ============================================================================ */
+.dark .bg-white,
+.dark .hover\:bg-white:hover {
+  background-color: rgb(var(--gk-surface));
+}
+.dark .bg-white\/95 {
+  background-color: rgb(var(--gk-surface) / 0.95);
+}
+.dark .bg-white\/60 {
+  background-color: rgb(var(--gk-surface) / 0.6);
+}
+.dark .text-brand {
+  color: rgb(var(--gk-text));
+}
+.dark .border-brand {
+  border-color: rgb(72 72 72);
+}
+.dark input,
+.dark textarea {
+  color-scheme: dark;
+}
+.dark ::placeholder {
+  color: rgb(122 116 116);
+}
+.dark .bg-black\/95,
+.dark .bg-slate-950\/60,
+.dark .bg-slate-950\/70 {
+  /* overlay modal tetap gelap pekat */
+  background-color: rgb(0 0 0 / 0.7);
+}
+/* Dibuat otomatis: warna status/badge di Mode Malam (latar transparan + teks terang) */
+.dark .bg-emerald-50{background-color:rgb(16 185 129 / .14)}
+.dark .bg-emerald-100,.dark .hover\:bg-emerald-100:hover,.dark .hover\:bg-emerald-50:hover{background-color:rgb(16 185 129 / .22)}
+.dark .bg-emerald-200{background-color:rgb(16 185 129 / .3)}
+.dark .text-emerald-700,.dark .text-emerald-800,.dark .text-emerald-900,.dark .text-emerald-950{color:rgb(110 231 183)}
+.dark .text-emerald-600{color:rgb(52 211 153)}
+.dark .border-emerald-100,.dark .border-emerald-200,.dark .border-emerald-300{border-color:rgb(16 185 129 / .4)}
+.dark .bg-amber-50{background-color:rgb(245 158 11 / .14)}
+.dark .bg-amber-100,.dark .hover\:bg-amber-100:hover,.dark .hover\:bg-amber-50:hover{background-color:rgb(245 158 11 / .22)}
+.dark .bg-amber-200{background-color:rgb(245 158 11 / .3)}
+.dark .text-amber-700,.dark .text-amber-800,.dark .text-amber-900,.dark .text-amber-950{color:rgb(252 211 77)}
+.dark .text-amber-600{color:rgb(251 191 36)}
+.dark .border-amber-100,.dark .border-amber-200,.dark .border-amber-300{border-color:rgb(245 158 11 / .4)}
+.dark .bg-red-50{background-color:rgb(239 68 68 / .14)}
+.dark .bg-red-100,.dark .hover\:bg-red-100:hover,.dark .hover\:bg-red-50:hover{background-color:rgb(239 68 68 / .22)}
+.dark .bg-red-200{background-color:rgb(239 68 68 / .3)}
+.dark .text-red-700,.dark .text-red-800,.dark .text-red-900,.dark .text-red-950{color:rgb(252 165 165)}
+.dark .text-red-600{color:rgb(248 113 113)}
+.dark .border-red-100,.dark .border-red-200,.dark .border-red-300{border-color:rgb(239 68 68 / .4)}
+.dark .bg-blue-50{background-color:rgb(59 130 246 / .14)}
+.dark .bg-blue-100,.dark .hover\:bg-blue-100:hover,.dark .hover\:bg-blue-50:hover{background-color:rgb(59 130 246 / .22)}
+.dark .bg-blue-200{background-color:rgb(59 130 246 / .3)}
+.dark .text-blue-700,.dark .text-blue-800,.dark .text-blue-900,.dark .text-blue-950{color:rgb(147 197 253)}
+.dark .text-blue-600{color:rgb(96 165 250)}
+.dark .border-blue-100,.dark .border-blue-200,.dark .border-blue-300{border-color:rgb(59 130 246 / .4)}
+.dark .bg-sky-50{background-color:rgb(14 165 233 / .14)}
+.dark .bg-sky-100,.dark .hover\:bg-sky-100:hover,.dark .hover\:bg-sky-50:hover{background-color:rgb(14 165 233 / .22)}
+.dark .bg-sky-200{background-color:rgb(14 165 233 / .3)}
+.dark .text-sky-700,.dark .text-sky-800,.dark .text-sky-900,.dark .text-sky-950{color:rgb(125 211 252)}
+.dark .text-sky-600{color:rgb(56 189 248)}
+.dark .border-sky-100,.dark .border-sky-200,.dark .border-sky-300{border-color:rgb(14 165 233 / .4)}
+.dark .bg-orange-50{background-color:rgb(249 115 22 / .14)}
+.dark .bg-orange-100,.dark .hover\:bg-orange-100:hover,.dark .hover\:bg-orange-50:hover{background-color:rgb(249 115 22 / .22)}
+.dark .bg-orange-200{background-color:rgb(249 115 22 / .3)}
+.dark .text-orange-700,.dark .text-orange-800,.dark .text-orange-900,.dark .text-orange-950{color:rgb(253 186 116)}
+.dark .text-orange-600{color:rgb(251 146 60)}
+.dark .border-orange-100,.dark .border-orange-200,.dark .border-orange-300{border-color:rgb(249 115 22 / .4)}
+.dark .bg-green-50{background-color:rgb(34 197 94 / .14)}
+.dark .bg-green-100,.dark .hover\:bg-green-100:hover,.dark .hover\:bg-green-50:hover{background-color:rgb(34 197 94 / .22)}
+.dark .bg-green-200{background-color:rgb(34 197 94 / .3)}
+.dark .text-green-700,.dark .text-green-800,.dark .text-green-900,.dark .text-green-950{color:rgb(134 239 172)}
+.dark .text-green-600{color:rgb(74 222 128)}
+.dark .border-green-100,.dark .border-green-200,.dark .border-green-300{border-color:rgb(34 197 94 / .4)}
+.dark .bg-yellow-50{background-color:rgb(234 179 8 / .14)}
+.dark .bg-yellow-100,.dark .hover\:bg-yellow-100:hover,.dark .hover\:bg-yellow-50:hover{background-color:rgb(234 179 8 / .22)}
+.dark .bg-yellow-200{background-color:rgb(234 179 8 / .3)}
+.dark .text-yellow-700,.dark .text-yellow-800,.dark .text-yellow-900,.dark .text-yellow-950{color:rgb(253 224 71)}
+.dark .text-yellow-600{color:rgb(250 204 21)}
+.dark .border-yellow-100,.dark .border-yellow-200,.dark .border-yellow-300{border-color:rgb(234 179 8 / .4)}
+.dark .bg-rose-50{background-color:rgb(244 63 94 / .14)}
+.dark .bg-rose-100,.dark .hover\:bg-rose-100:hover,.dark .hover\:bg-rose-50:hover{background-color:rgb(244 63 94 / .22)}
+.dark .bg-rose-200{background-color:rgb(244 63 94 / .3)}
+.dark .text-rose-700,.dark .text-rose-800,.dark .text-rose-900,.dark .text-rose-950{color:rgb(253 164 175)}
+.dark .text-rose-600{color:rgb(251 113 133)}
+.dark .border-rose-100,.dark .border-rose-200,.dark .border-rose-300{border-color:rgb(244 63 94 / .4)}
+.dark .bg-indigo-50{background-color:rgb(99 102 241 / .14)}
+.dark .bg-indigo-100,.dark .hover\:bg-indigo-100:hover,.dark .hover\:bg-indigo-50:hover{background-color:rgb(99 102 241 / .22)}
+.dark .bg-indigo-200{background-color:rgb(99 102 241 / .3)}
+.dark .text-indigo-700,.dark .text-indigo-800,.dark .text-indigo-900,.dark .text-indigo-950{color:rgb(165 180 252)}
+.dark .text-indigo-600{color:rgb(129 140 248)}
+.dark .border-indigo-100,.dark .border-indigo-200,.dark .border-indigo-300{border-color:rgb(99 102 241 / .4)}
+.dark .bg-violet-50{background-color:rgb(139 92 246 / .14)}
+.dark .bg-violet-100,.dark .hover\:bg-violet-100:hover,.dark .hover\:bg-violet-50:hover{background-color:rgb(139 92 246 / .22)}
+.dark .bg-violet-200{background-color:rgb(139 92 246 / .3)}
+.dark .text-violet-700,.dark .text-violet-800,.dark .text-violet-900,.dark .text-violet-950{color:rgb(196 181 253)}
+.dark .text-violet-600{color:rgb(167 139 250)}
+.dark .border-violet-100,.dark .border-violet-200,.dark .border-violet-300{border-color:rgb(139 92 246 / .4)}
+.dark .bg-purple-50{background-color:rgb(168 85 247 / .14)}
+.dark .bg-purple-100,.dark .hover\:bg-purple-100:hover,.dark .hover\:bg-purple-50:hover{background-color:rgb(168 85 247 / .22)}
+.dark .bg-purple-200{background-color:rgb(168 85 247 / .3)}
+.dark .text-purple-700,.dark .text-purple-800,.dark .text-purple-900,.dark .text-purple-950{color:rgb(216 180 254)}
+.dark .text-purple-600{color:rgb(192 132 252)}
+.dark .border-purple-100,.dark .border-purple-200,.dark .border-purple-300{border-color:rgb(168 85 247 / .4)}
+.dark .bg-teal-50{background-color:rgb(20 184 166 / .14)}
+.dark .bg-teal-100,.dark .hover\:bg-teal-100:hover,.dark .hover\:bg-teal-50:hover{background-color:rgb(20 184 166 / .22)}
+.dark .bg-teal-200{background-color:rgb(20 184 166 / .3)}
+.dark .text-teal-700,.dark .text-teal-800,.dark .text-teal-900,.dark .text-teal-950{color:rgb(94 234 212)}
+.dark .text-teal-600{color:rgb(45 212 191)}
+.dark .border-teal-100,.dark .border-teal-200,.dark .border-teal-300{border-color:rgb(20 184 166 / .4)}
+.dark .bg-cyan-50{background-color:rgb(6 182 212 / .14)}
+.dark .bg-cyan-100,.dark .hover\:bg-cyan-100:hover,.dark .hover\:bg-cyan-50:hover{background-color:rgb(6 182 212 / .22)}
+.dark .bg-cyan-200{background-color:rgb(6 182 212 / .3)}
+.dark .text-cyan-700,.dark .text-cyan-800,.dark .text-cyan-900,.dark .text-cyan-950{color:rgb(103 232 249)}
+.dark .text-cyan-600{color:rgb(34 211 238)}
+.dark .border-cyan-100,.dark .border-cyan-200,.dark .border-cyan-300{border-color:rgb(6 182 212 / .4)}
+.dark .bg-lime-50{background-color:rgb(132 204 22 / .14)}
+.dark .bg-lime-100,.dark .hover\:bg-lime-100:hover,.dark .hover\:bg-lime-50:hover{background-color:rgb(132 204 22 / .22)}
+.dark .bg-lime-200{background-color:rgb(132 204 22 / .3)}
+.dark .text-lime-700,.dark .text-lime-800,.dark .text-lime-900,.dark .text-lime-950{color:rgb(190 242 100)}
+.dark .text-lime-600{color:rgb(163 230 53)}
+.dark .border-lime-100,.dark .border-lime-200,.dark .border-lime-300{border-color:rgb(132 204 22 / .4)}
+.dark .bg-fuchsia-50{background-color:rgb(217 70 239 / .14)}
+.dark .bg-fuchsia-100,.dark .hover\:bg-fuchsia-100:hover,.dark .hover\:bg-fuchsia-50:hover{background-color:rgb(217 70 239 / .22)}
+.dark .bg-fuchsia-200{background-color:rgb(217 70 239 / .3)}
+.dark .text-fuchsia-700,.dark .text-fuchsia-800,.dark .text-fuchsia-900,.dark .text-fuchsia-950{color:rgb(240 171 252)}
+.dark .text-fuchsia-600{color:rgb(232 121 249)}
+.dark .border-fuchsia-100,.dark .border-fuchsia-200,.dark .border-fuchsia-300{border-color:rgb(217 70 239 / .4)}
+.dark .bg-pink-50{background-color:rgb(236 72 153 / .14)}
+.dark .bg-pink-100,.dark .hover\:bg-pink-100:hover,.dark .hover\:bg-pink-50:hover{background-color:rgb(236 72 153 / .22)}
+.dark .bg-pink-200{background-color:rgb(236 72 153 / .3)}
+.dark .text-pink-700,.dark .text-pink-800,.dark .text-pink-900,.dark .text-pink-950{color:rgb(249 168 212)}
+.dark .text-pink-600{color:rgb(244 114 182)}
+.dark .border-pink-100,.dark .border-pink-200,.dark .border-pink-300{border-color:rgb(236 72 153 / .4)}
+
+/* Notulen 8.1: teks abu-abu muda di atas panel gelap (menu, estimator, overlay) tetap terang di Mode Malam */
+.dark :is(.bg-brand, .bg-slate-950, [class*='bg-slate-950\/'], .bg-black) :is(.text-slate-100, .text-slate-200, .text-slate-300),
+.dark :is(.bg-brand, .bg-slate-950, .bg-black):is(.text-slate-100, .text-slate-200, .text-slate-300) {
+  color: rgb(226 232 240);
+}
+.dark :is(.bg-brand, .bg-slate-950, [class*='bg-slate-950\/'], .bg-black) .text-slate-400 {
+  color: rgb(148 163 184);
+}
+
+/* Notulen 8.1: semua pop-up / modal CRUD — overlay p-4 (16px) di keempat sisi, isi modal tidak pernah
+   lebih tinggi dari layar dikurangi margin atas+bawah (simetris dengan kiri/kanan) dan bisa di-scroll.
+   :where() → specificity 0 sehingga class per modal (overflow-hidden + scroll di dalam) tetap menang. */
+:where(.fixed.inset-0.items-center.justify-center) > * {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ============================================================================
+   Notulen 8.1: latar halaman login — gradasi mewah multi-stop + ambient glow.
+   ============================================================================ */
+.gk-login-bg {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: #f6f3ec;
+  background-image:
+    radial-gradient(60rem 40rem at 12% -10%, rgba(232, 200, 120, 0.42), transparent 60%),
+    /* glow emas-champagne */ radial-gradient(48rem 36rem at 105% 110%, rgba(96, 135, 214, 0.28), transparent 62%),
+    /* glow biru-safir lembut */ radial-gradient(30rem 24rem at 85% 8%, rgba(250, 208, 0, 0.14), transparent 70%),
+    linear-gradient(155deg, #fbfaf7 0%, #f6f1e6 28%, #eef0f3 62%, #e3e8ee 100%); /* pearl → warm ivory → soft slate */
+}
+.gk-login-bg::before {
+  /* kilau tipis diagonal agar terasa berlapis */
+  content: '';
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  background: conic-gradient(from 210deg at 50% 50%, transparent 0deg, rgba(255, 255, 255, 0.45) 40deg, transparent 90deg, transparent 360deg);
+  filter: blur(40px);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.dark .gk-login-bg {
+  background-color: #0b0d12;
+  background-image:
+    radial-gradient(56rem 38rem at 10% -12%, rgba(250, 208, 0, 0.13), transparent 60%),
+    radial-gradient(50rem 38rem at 108% 112%, rgba(70, 110, 200, 0.22), transparent 62%),
+    radial-gradient(28rem 22rem at 88% 6%, rgba(160, 120, 255, 0.08), transparent 70%),
+    linear-gradient(160deg, #07080b 0%, #0d1324 34%, #141821 66%, #1b1b1d 100%); /* obsidian → midnight navy → charcoal */
+}
+.dark .gk-login-bg::before {
+  background: conic-gradient(from 210deg at 50% 50%, transparent 0deg, rgba(255, 255, 255, 0.05) 40deg, transparent 90deg, transparent 360deg);
 }

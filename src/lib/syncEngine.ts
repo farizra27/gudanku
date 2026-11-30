@@ -52,6 +52,8 @@ export const SYNC_TABLES = [
   'proc_po_items',
   'proc_po_receipt_links',
   'unloading_discrepancies',
+  // Notulen 8.1
+  'media_retention_logs',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

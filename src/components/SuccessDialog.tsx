@@ -12,13 +12,13 @@ export interface SuccessInfo {
 export function SuccessDialog({ info, onClose }: { info: SuccessInfo | null; onClose: () => void }) {
   if (!info) return null;
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-label={info.title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-sm flex-col items-center gap-3 rounded-card bg-white p-6 text-center shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-card bg-white p-6 text-center shadow-2xl"
       >
         <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-600">
           <CheckCircle2 className="h-8 w-8" />

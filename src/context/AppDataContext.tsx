@@ -115,7 +115,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
       // Notulen 7: HP baru langsung memakai ukuran font akun dari app_accounts bila record lokal belum punya
       const localUser = await (await import('@/lib/dexieDb')).db.users.get(acc.app_user_id);
-      await ensureOwnUserRecord(acc, !localUser?.font_scale && acc.font_scale ? { font_scale: acc.font_scale } : {});
+      // Notulen 8.1: begitu juga tema (theme_mode)
+      await ensureOwnUserRecord(acc, {
+        ...(!localUser?.font_scale && acc.font_scale ? { font_scale: acc.font_scale } : {}),
+        ...(!localUser?.theme_mode && acc.theme_mode ? { theme_mode: acc.theme_mode } : {}),
+      });
       setSyncSession(acc.auth_user_id);
       startSyncLoop();
       setAuthStatus('ready');
@@ -267,7 +271,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             className={`flex items-center gap-2 rounded-card px-4 py-3 text-sm font-semibold text-white shadow-lg ${
-              t.kind === 'error' ? 'bg-red-700' : 'bg-slate-900'
+              t.kind === 'error' ? 'bg-red-700' : 'bg-slate-950'
             }`}
           >
             {t.kind === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" /> : <Info className="h-4 w-4 shrink-0" />}

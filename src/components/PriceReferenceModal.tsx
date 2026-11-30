@@ -74,7 +74,7 @@ export function PriceReferenceModal({
   const source = draft.source || 'TRANSAKSI_MANUAL';
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {

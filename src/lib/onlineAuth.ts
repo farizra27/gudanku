@@ -5,7 +5,7 @@
  */
 import { db } from './dexieDb';
 import { getAuthClient } from './supabaseClient';
-import type { FontScale, UserRecord, UserRole } from '@/types/database';
+import type { FontScale, ThemeMode, UserRecord, UserRole } from '@/types/database';
 
 export interface OnlineAccount {
   auth_user_id: string;
@@ -15,6 +15,7 @@ export interface OnlineAccount {
   role: UserRole;
   is_active: boolean;
   font_scale?: FontScale | null; // Notulen 7 (kolom app_accounts.font_scale)
+  theme_mode?: ThemeMode | null; // Notulen 8.1 (kolom app_accounts.theme_mode)
 }
 
 const ACCOUNT_CACHE_KEY = 'online_account';
@@ -178,6 +179,30 @@ export async function saveMyFontScaleOnline(scale: FontScale): Promise<void> {
       } catch {
         /* abaikan */
       }
+    }
+  }
+}
+
+/**
+ * Notulen 8.1: simpan tema akun yang login ke app_accounts.theme_mode (fungsi SECURITY DEFINER
+ * gk_set_my_theme_mode, hanya baris milik sendiri). Best-effort seperti ukuran font.
+ */
+export async function saveMyThemeModeOnline(mode: ThemeMode): Promise<void> {
+  const c = getAuthClient();
+  if (!c) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const { error } = await c.rpc('gk_set_my_theme_mode', { p_mode: mode });
+  if (error) {
+    console.warn('[GudanKu] Simpan theme_mode ke app_accounts gagal:', error.message);
+    return;
+  }
+  const cached = (await db.app_meta.get(ACCOUNT_CACHE_KEY))?.value;
+  if (typeof cached === 'string') {
+    try {
+      const acc = JSON.parse(cached) as OnlineAccount;
+      await db.app_meta.put({ key: ACCOUNT_CACHE_KEY, value: JSON.stringify({ ...acc, theme_mode: mode }) });
+    } catch {
+      /* abaikan */
     }
   }
 }

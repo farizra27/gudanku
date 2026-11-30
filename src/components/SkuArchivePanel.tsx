@@ -144,13 +144,13 @@ export function SkuArchivePanel() {
       </section>
 
       {target && stats && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-3" onClick={close}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={close}>
           <div
             role="alertdialog"
             aria-modal="true"
             aria-label={step === 1 ? 'Super Delete Tahap 1: Peringatan dampak unit' : 'Super Delete Tahap 2: Verifikasi frasa'}
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto flex w-full max-w-md flex-col gap-3 rounded-card bg-white p-5 text-sm shadow-2xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">

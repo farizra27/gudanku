@@ -1,5 +1,5 @@
 import { isOnlineMode } from './supabaseClient';
-import { changeMyPassword, saveMyFontScaleOnline, verifyOwnerPasswordOnline } from './onlineAuth';
+import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
 import { db, DEFAULT_WAREHOUSE_NAME, migrateToNotulen34, migrateToNotulen5 } from './dexieDb';
 import {
   buildAssetSkuId,
@@ -15,6 +15,7 @@ import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
   FontScale,
+  ThemeMode,
   AccuratePosition,
   AppDatabaseSnapshot,
   DiscountStatus,
@@ -755,6 +756,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     proc_po_items,
     proc_po_receipt_links,
     unloading_discrepancies,
+    media_retention_logs,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -787,6 +789,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.proc_po_items.toArray(),
     db.proc_po_receipt_links.toArray(),
     db.unloading_discrepancies.toArray(),
+    db.media_retention_logs.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -868,6 +871,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     proc_po_items,
     proc_po_receipt_links,
     unloading_discrepancies: unloading_discrepancies.sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    media_retention_logs,
     meta,
   };
   applyPriceVisibility(snap);
@@ -2357,6 +2361,7 @@ export async function recordUnitDamage(
     unit_id: string;
     damage_detail: string;
     handling: 'HOLD_AT_PROJECT' | 'TRANSFER_TO_WAREHOUSE';
+    damage_photo_url?: string | null; // Notulen 8.1
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -2375,6 +2380,7 @@ export async function recordUnitDamage(
     service_date: now.slice(0, 10),
     previous_location: isTransfer ? unit.current_location : unit.previous_location,
     current_location: nextLocation,
+    damage_photo_url: payload.damage_photo_url || null,
     updated_at: now,
   };
 
@@ -2403,7 +2409,7 @@ export async function recordUnitDamage(
       received_by: isTransfer ? getDefaultWarehouseName() : unit.current_location,
       confirmation_status: 'TERKONFIRMASI',
       qty_moved: 1,
-      evidence_photo_url: null,
+      evidence_photo_url: payload.damage_photo_url || null,
       signature_url: null,
       notes: `${unit.unit_id}: ${updatedUnit.damage_detail} (${isTransfer ? 'Ditransfer ke Gudang' : 'Ditahan di Proyek'})`,
       created_at: now,
@@ -4138,6 +4144,14 @@ export async function saveOwnFontScale(snapshot: AppDatabaseSnapshot, scale: Fon
   if (isOnlineMode()) await saveMyFontScaleOnline(scale);
 }
 
+/** Notulen 8.1: simpan preferensi tema (Siang/Malam/Otomatis) milik user aktif sendiri. */
+export async function saveOwnThemeMode(snapshot: AppDatabaseSnapshot, mode: ThemeMode) {
+  const user = getActiveUser(snapshot);
+  if (!user) throw new Error('Tidak ada pengguna aktif.');
+  await db.users.update(user.user_id, { theme_mode: mode });
+  if (isOnlineMode()) await saveMyThemeModeOnline(mode);
+}
+
 export async function saveUserByOwner(
   snapshot: AppDatabaseSnapshot,
   payload: {
@@ -4440,7 +4454,9 @@ export function getDashboardMetrics(snapshot: AppDatabaseSnapshot) {
         qtyDamaged: 1,
         unit: 'Biji',
         location: u.current_location,
-        photo: u.photo_url || sku?.photo_url || null,
+        photo: u.damage_photo_url || u.photo_url || sku?.photo_url || null,
+        // Notulen 8.1: foto kerusakan = media non-produk (Download + retensi 24 jam); foto SKU = produk (permanen)
+        damagePhoto: Boolean(u.damage_photo_url),
         pendingRepair: Boolean(u.repair_pending_id),
       };
     }),
@@ -4453,6 +4469,7 @@ export function getDashboardMetrics(snapshot: AppDatabaseSnapshot) {
       unit: 'Biji',
       location: m.project_location,
       photo: m.motif_photo_url || null,
+      damagePhoto: false,
       pendingRepair: false,
     })),
   ];

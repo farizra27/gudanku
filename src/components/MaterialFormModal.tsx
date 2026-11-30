@@ -141,12 +141,12 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
   const locked = Boolean(baseMat);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={isEdit ? 'Edit Material' : 'Tambah Material'}
-        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b px-5 py-4">

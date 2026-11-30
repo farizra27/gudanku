@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { compressEvidenceFile, formatBytes, type CompressedPhotoResult } from '@/lib/imageCompression';
 import {
   Plus,
   QrCode,
@@ -80,6 +81,7 @@ function AsetCatalogContent() {
   const [damageLocation, setDamageLocation] = useState(getDefaultWarehouseName());
   const [damageUnitId, setDamageUnitId] = useState('');
   const [damageDetail, setDamageDetail] = useState('');
+  const [damagePhoto, setDamagePhoto] = useState<CompressedPhotoResult | null>(null);
   const [damageHandling, setDamageHandling] = useState<'HOLD_AT_PROJECT' | 'TRANSFER_TO_WAREHOUSE'>('TRANSFER_TO_WAREHOUSE');
 
   // Disposal Modal: Location -> Specific Unit ID -> Dibuang / Hilang
@@ -185,41 +187,23 @@ function AsetCatalogContent() {
         )}
       </div>
 
-      {/* Filter & Sort Toolbar */}
+      {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}
       <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
-            className="min-h-[42px] min-w-[220px] flex-1 rounded-control border border-slate-300 bg-white px-3.5 text-sm"
-          />
-          <div className="inline-flex items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
-            <select
-              aria-label="Urutkan SKU"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="min-h-[40px] bg-transparent text-xs font-bold"
-            >
-              <option value="newest">Terbaru</option>
-              <option value="oldest">Terlama</option>
-              <option value="asc">Nama A-Z</option>
-              <option value="desc">Nama Z-A</option>
-              <option value="price_high">Valuasi Tertinggi</option>
-              <option value="price_low">Valuasi Terendah</option>
-            </select>
-          </div>
-        </div>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
+          className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
+        />
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-wrap md:px-0">
           {FILTER_OPTIONS.map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`min-h-[38px] rounded-full border px-3.5 text-xs font-bold ${
+              className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-bold ${
                 statusFilter === st
                   ? 'border-slate-900 bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700'
@@ -228,6 +212,23 @@ function AsetCatalogContent() {
               {st}
             </button>
           ))}
+        </div>
+
+        <div className="flex w-full items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5 md:w-auto md:self-start">
+          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <select
+            aria-label="Urutkan SKU"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortOption)}
+            className="min-h-[40px] w-full flex-1 border-0 bg-transparent text-xs font-bold md:w-auto"
+          >
+            <option value="newest">Urutkan: Terbaru</option>
+            <option value="oldest">Urutkan: Terlama</option>
+            <option value="asc">Urutkan: Nama A-Z</option>
+            <option value="desc">Urutkan: Nama Z-A</option>
+            <option value="price_high">Urutkan: Valuasi Tertinggi</option>
+            <option value="price_low">Urutkan: Valuasi Terendah</option>
+          </select>
         </div>
       </div>
 
@@ -373,6 +374,7 @@ function AsetCatalogContent() {
                         setDamageLocation(firstLoc);
                         setDamageUnitId(firstUnit?.unit_id || '');
                         setDamageDetail('');
+                        setDamagePhoto(null);
                         setDamageHandling(
                           isWarehouseLocation(firstLoc) ? 'TRANSFER_TO_WAREHOUSE' : 'HOLD_AT_PROJECT'
                         );
@@ -455,7 +457,7 @@ function AsetCatalogContent() {
 
       {/* Super Delete (arsip, bukan hapus permanen) */}
       {superDeleteTarget && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -517,13 +519,13 @@ function AsetCatalogContent() {
       {/* Photo Preview Modal */}
       {photoPreviewAsset && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setPhotoPreviewAsset(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md overflow-hidden rounded-card bg-white shadow-2xl"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-3.5">
@@ -548,7 +550,7 @@ function AsetCatalogContent() {
       {/* Edit SKU Modal (Tanpa input Total Unit & tanpa input Rusak!) */}
       {editSku && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setEditSku(null)}
         >
           <form
@@ -647,7 +649,7 @@ function AsetCatalogContent() {
       {/* Catat Rusak Modal (Lokasi -> Pilih ID Unit spesifik -> Ditahan di Proyek vs Transfer ke Gudang) */}
       {damageModalSku && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setDamageModalSku(null)}
         >
           <form
@@ -662,6 +664,7 @@ function AsetCatalogContent() {
                 unit_id: damageUnitId,
                 damage_detail: damageDetail,
                 handling: damageHandling,
+                damage_photo_url: damagePhoto?.dataUrl || null,
               });
               setDamageModalSku(null);
               notify(`Unit ${damageUnitId} dicatat Rusak.`, 'success');
@@ -725,6 +728,38 @@ function AsetCatalogContent() {
               />
             </label>
 
+            {/* Notulen 8.1: Foto Barang Rusak (opsional) — media non-produk, terhapus 24 jam setelah dilihat Owner */}
+            <div className="flex flex-col gap-1.5">
+              <span className="font-bold text-slate-700">Foto Kerusakan (opsional)</span>
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                <ImageIcon className="h-4 w-4" /> {damagePhoto ? 'Ganti foto' : 'Ambil / pilih foto'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      setDamagePhoto(await compressEvidenceFile(f));
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Foto gagal diproses', 'error');
+                    }
+                  }}
+                />
+              </label>
+              {damagePhoto && (
+                <div className="flex items-center gap-3 rounded-control border border-emerald-200 bg-emerald-50 p-2 text-xs">
+                  <img src={damagePhoto.dataUrl} alt="Foto kerusakan" className="h-10 w-14 rounded object-cover" />
+                  <span className="flex-1 font-bold text-emerald-800">Siap ({formatBytes(damagePhoto.compressedBytes)})</span>
+                  <button type="button" onClick={() => setDamagePhoto(null)} className="rounded-control px-2 py-1 font-semibold text-red-700">
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </div>
+
             {!isWarehouseLocation(damageLocation) && (
               <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
                 <span className="font-bold text-slate-700">4. Penanganan Lokasi Unit Rusak:</span>
@@ -762,7 +797,7 @@ function AsetCatalogContent() {
       {/* Disposal Modal (Lokasi -> ID Unit spesifik -> Dibuang/Hilang) */}
       {disposeSku && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setDisposeSku(null)}
         >
           <form
@@ -870,13 +905,13 @@ function AsetCatalogContent() {
       {/* Movement History Modal */}
       {historyAsset && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           onClick={() => setHistoryAsset(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4">

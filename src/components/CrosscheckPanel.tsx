@@ -237,13 +237,13 @@ function CrosscheckModal({
   const inputCls = 'min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm';
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-3" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => !busy && onClose()}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Cross-Check Bongkar Muat"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-card"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-card"
       >
         <div className="flex items-start justify-between gap-2 border-b border-slate-200 p-4">
           <div>

@@ -30,13 +30,13 @@ export function SourcePickerDialog({
   const chosen = options.find((o) => o.location === picked) || null;
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-3" onClick={onClose}>
+    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Pilih asal barang"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-hidden rounded-card bg-white p-5 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col gap-3 overflow-hidden rounded-card bg-white p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
           <div>

@@ -35,14 +35,14 @@ export function QrStickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Stiker QR ${code}`}
-        className="w-full max-w-sm overflow-hidden rounded-card bg-white shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-card bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
