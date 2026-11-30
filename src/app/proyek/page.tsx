@@ -179,7 +179,7 @@ export default function ProyekPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Buka di Google Maps"
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
                   >
                     <MapPin className="h-3.5 w-3.5" /> Maps
                   </a>
@@ -211,7 +211,7 @@ export default function ProyekPage() {
                 >
                   {/* Carousel Header Pill Switcher + Dots */}
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[11px] font-bold">
+                    <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[0.6875rem] font-bold">
                       <button
                         type="button"
                         onClick={() => setSlide(proj.project_id, 0)}
@@ -256,7 +256,7 @@ export default function ProyekPage() {
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <span className="text-[10px] font-bold uppercase text-slate-500">
+                          <span className="text-[0.625rem] font-bold uppercase text-slate-500">
                             Fase {activeInstance.sequence_order}
                           </span>
                           <div className="text-sm font-extrabold text-slate-900">
@@ -316,7 +316,7 @@ export default function ProyekPage() {
                             <span className={`flex-1 truncate font-semibold ${task.is_done ? 'line-through opacity-75' : ''}`}>
                               {task.task_name}
                             </span>
-                            <span className="text-[11px] text-slate-500">{task.estimated_duration_days} hr</span>
+                            <span className="text-[0.6875rem] text-slate-500">{task.estimated_duration_days} hr</span>
                           </button>
                         ))}
                       </div>

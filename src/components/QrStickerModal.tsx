@@ -62,7 +62,7 @@ export function QrStickerModal({
             id="printable-qr-sticker"
             className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-800 bg-white p-5 text-center"
           >
-            <div className="text-[11px] font-extrabold tracking-widest text-amber-700">
+            <div className="text-[0.6875rem] font-extrabold tracking-widest text-amber-700">
               GUDANKU KONSTRUKSI
             </div>
             {qrUrl && (

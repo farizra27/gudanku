@@ -31,7 +31,7 @@ export function OnlineSyncPanel() {
         <div>Sinkron terakhir: {lastAt ? new Date(lastAt).toLocaleString('id-ID') : 'belum pernah'}</div>
         {lastSyncError && <div className="font-semibold text-red-700">Error terakhir: {lastSyncError}</div>}
       </div>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[0.6875rem] text-slate-500">
         Data dikirim & diambil otomatis setiap ±20 detik saat aplikasi terbuka dan online. Bila dua orang mengubah data yang
         sama hampir bersamaan, perubahan yang terkirim terakhir yang dipakai.
       </p>
@@ -119,16 +119,16 @@ export function OnlineUserManagement() {
             <div key={u.user_id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <strong className="text-sm text-slate-900">{u.full_name}</strong>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{u.role}</span>
-                {!u.is_active && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">Nonaktif</span>}
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-900">{u.role}</span>
+                {!u.is_active && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[0.6875rem] font-bold text-red-800">Nonaktif</span>}
                 {accounts && !acc && (
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700">Belum punya login</span>
+                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-700">Belum punya login</span>
                 )}
               </div>
               <div className="text-slate-500">
                 {acc?.email || u.email} {u.phone ? `· ${u.phone}` : ''}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[0.6875rem] text-slate-500">
                 Pertanyaan keamanan: {u.has_set_security_questions ? 'sudah diatur' : 'belum diatur'}
                 {u.has_set_security_questions && !self && (
                   <button
@@ -343,7 +343,7 @@ export function OnlineUserManagement() {
         >
           <Plus className="h-4 w-4" /> Tambah Pengguna
         </button>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.6875rem] text-slate-500">
           Pengguna langsung bisa login dengan email & password ini di HP mana pun. Sampaikan password awalnya secara langsung.
         </p>
       </form>

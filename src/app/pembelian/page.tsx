@@ -116,7 +116,7 @@ function PembelianContent() {
             >
               <Icon className="h-4 w-4" /> {t.label}
               {Boolean(t.badge) && (
-                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-extrabold text-slate-950">{t.badge}</span>
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-extrabold text-slate-950">{t.badge}</span>
               )}
             </button>
           );
@@ -144,7 +144,7 @@ function PembelianContent() {
       )}
       {tab === 'supplier' && <SupplierTab />}
       {!isOwner && tab === 'po' && (
-        <p className="text-[11px] text-slate-500">Pembuatan PO, persetujuan harga & metode bayar khusus OWNER.</p>
+        <p className="text-[0.6875rem] text-slate-500">Pembuatan PO, persetujuan harga & metode bayar khusus OWNER.</p>
       )}
     </div>
   );
@@ -343,20 +343,20 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                     <div className="text-sm font-extrabold text-slate-900">
                       {pr.project_id ? getProjectName(snapshot, pr.project_id) : 'Stok Gudang'}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[0.6875rem] text-slate-500">
                       {pr.source_type === 'URGENT_GUDANG' ? 'Dari Urgent Gudang' : 'Manual'} · oleh {getUserName(snapshot, pr.requested_by)} ·{' '}
                       {formatShortDate(pr.created_at)}
                       {pr.needed_date ? ` · butuh ${formatShortDate(pr.needed_date)}` : ''}
                     </div>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusCls(pr.status)}`}>{PR_STATUS_LABEL[pr.status]}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${statusCls(pr.status)}`}>{PR_STATUS_LABEL[pr.status]}</span>
                 </div>
                 <ul className="flex flex-col gap-1">
                   {items.map((it) => (
                     <li key={it.pr_item_id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
                       <span className="font-semibold text-slate-800">
                         {it.custom_item_name || it.sku_id || it.material_id}
-                        {!it.sku_id && !it.material_id && <span className="ml-1 text-[10px] text-amber-700">(belum ada di master)</span>}
+                        {!it.sku_id && !it.material_id && <span className="ml-1 text-[0.625rem] text-amber-700">(belum ada di master)</span>}
                       </span>
                       <span className="font-bold">
                         {it.qty_requested} {it.unit}
@@ -486,24 +486,24 @@ function PoTab({
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-bold text-slate-500">{po.po_number}</span>
-                      {pr && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold">{pr.pr_number}</span>}
+                      {pr && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.625rem] font-bold">{pr.pr_number}</span>}
                     </div>
                     <div className="text-sm font-extrabold text-slate-900">{getSupplierName(snapshot, po.supplier_id)}</div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[0.6875rem] text-slate-500">
                       Kirim ke {getPoDestinationName(snapshot, po)} · {PAYMENT_LABEL[po.payment_method]}
                       {po.payment_method === 'TEMPO' ? ` ${po.tempo_days} hari (jatuh tempo ${po.due_date ? formatShortDate(po.due_date) : '-'})` : ''} ·{' '}
                       {formatShortDate(po.created_at)}
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusCls(po.status)}`}>{PO_STATUS_LABEL[po.status]}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${statusCls(po.status)}`}>{PO_STATUS_LABEL[po.status]}</span>
                     <div className="mt-1 text-base font-black text-slate-900">{formatRupiah(po.grand_total)}</div>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[480px] text-xs">
                     <thead>
-                      <tr className="text-left text-[11px] uppercase text-slate-400">
+                      <tr className="text-left text-[0.6875rem] uppercase text-slate-400">
                         <th className="py-1">Barang</th>
                         <th className="py-1 text-right">Dipesan</th>
                         <th className="py-1 text-right">Diterima</th>
@@ -527,7 +527,7 @@ function PoTab({
                   </table>
                 </div>
                 {links.length > 0 && (
-                  <div className="rounded-xl bg-slate-50 p-2.5 text-[11px]">
+                  <div className="rounded-xl bg-slate-50 p-2.5 text-[0.6875rem]">
                     <div className="mb-1 font-extrabold text-slate-700">Penerimaan (3-Way Matching: PO ↔ Surat Jalan ↔ Fisik)</div>
                     {links.map((l) => (
                       <div key={l.link_id} className="flex flex-wrap justify-between gap-2">
@@ -685,7 +685,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
             ))}
           </select>
           {snapshot.proc_suppliers.length === 0 && (
-            <span className="text-[11px] font-medium text-amber-700">Tambahkan supplier dulu di tab Direktori Supplier.</span>
+            <span className="text-[0.6875rem] font-medium text-amber-700">Tambahkan supplier dulu di tab Direktori Supplier.</span>
           )}
         </label>
         <div className={labelCls}>
@@ -753,7 +753,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
                   </option>
                 ))}
               </select>
-              {l.hint && <span className="text-[10px] text-slate-500">{l.hint}</span>}
+              {l.hint && <span className="text-[0.625rem] text-slate-500">{l.hint}</span>}
             </div>
             <input
               type="number"
@@ -788,7 +788,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
           <span>{lines.length} barang</span>
           <span>Total {formatRupiah(total)}</span>
         </div>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.6875rem] text-slate-500">
           Jumlah material dalam Satuan Beli (Box/Sak/Pickup) sesuai Master Material; aset dalam Unit.
         </p>
       </div>

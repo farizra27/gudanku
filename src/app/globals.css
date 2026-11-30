@@ -7,6 +7,66 @@
   body {
     @apply bg-slate-100 text-slate-900 antialiased;
   }
+
+  /* Notulen 7: ukuran font global diatur FontScaleProvider lewat html { font-size } (100/115/130%).
+     Cegah iOS memperbesar teks otomatis saat rotasi agar skala tetap konsisten. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Notulen 7: dropdown seragam di iOS Safari & iOS Chrome (sebelumnya tampak gepeng).
+     Tinggi standar = tombol (44px / h-11), appearance none + chevron kanan sejajar vertikal.
+     :where() membuat specificity 0 sehingga class per halaman (lebar, warna, radius) tetap menang. */
+  select:where(:not([multiple]):not([size])) {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    min-height: 44px;
+    height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    line-height: normal;
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem 1rem;
+    text-overflow: ellipsis;
+    /* Opsi yang panjang tidak boleh melebarkan halaman di HP */
+    max-width: 100%;
+    min-width: 0;
+  }
+  /* Notulen 7: isi grid (mis. dropdown beropsi panjang) tidak boleh melebarkan kolom melebihi layar HP */
+  :where(.grid) > * {
+    min-width: 0;
+  }
+  select:disabled {
+    opacity: 0.6;
+  }
+}
+
+/* iOS memperbesar halaman bila font input < 16px saat difokus: di HP dropdown memakai 16px
+   (text-base), di layar ≥ sm kembali ke ukuran halaman (sm:text-sm). */
+/* Ruang kanan untuk chevron selalu dijaga walau halaman memakai px-*. */
+select:not([multiple]):not([size]) {
+  padding-right: 2.25rem;
+}
+@media (max-width: 639.98px) {
+  select:not([multiple]):not([size]) {
+    font-size: 1rem !important;
+  }
+}
+
+@layer utilities {
+  /* Notulen 7: baris tab horizontal-scroll tanpa scrollbar terlihat */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @media print {

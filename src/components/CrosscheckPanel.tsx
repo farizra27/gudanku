@@ -60,7 +60,7 @@ export function CrosscheckPanel({
         <h2 className="inline-flex items-center gap-2 text-base font-extrabold text-slate-900">
           <Truck className="h-5 w-5 text-sky-600" /> {title}
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+            className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-extrabold ${
               pending.length > 0 ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-600'
             }`}
           >
@@ -68,7 +68,7 @@ export function CrosscheckPanel({
           </span>
         </h2>
         {!allowed && pending.length > 0 && (
-          <span className="text-[11px] text-slate-500">Konfirmasi dilakukan ADMIN_GUDANG / MANDOR di lokasi tujuan.</span>
+          <span className="text-[0.6875rem] text-slate-500">Konfirmasi dilakukan ADMIN_GUDANG / MANDOR di lokasi tujuan.</span>
         )}
       </div>
       {pending.length === 0 ? (
@@ -85,11 +85,11 @@ export function CrosscheckPanel({
               <div key={b.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.625rem] font-extrabold text-amber-900">
                       Dalam Perjalanan
                     </span>
-                    <span className="text-[11px] font-bold text-slate-500">{BATCH_TYPE_LABEL[b.batch_type]}</span>
-                    <span className="font-mono text-[11px] text-slate-400">{b.batch_id}</span>
+                    <span className="text-[0.6875rem] font-bold text-slate-500">{BATCH_TYPE_LABEL[b.batch_type]}</span>
+                    <span className="font-mono text-[0.6875rem] text-slate-400">{b.batch_id}</span>
                   </div>
                   <div className="mt-0.5 text-sm font-extrabold text-slate-900">
                     {route.from} → {getBatchDestination(snapshot, b)}
@@ -265,7 +265,7 @@ function CrosscheckModal({
                 <div key={l.unit.unit_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-1.5 first:border-0 first:pt-0">
                   <div className="min-w-0 text-xs">
                     <div className="font-bold text-slate-900">
-                      {l.sku?.asset_name || l.unit.asset_id} <span className="font-mono text-[11px] text-slate-500">{l.unit.unit_id}</span>
+                      {l.sku?.asset_name || l.unit.asset_id} <span className="font-mono text-[0.6875rem] text-slate-500">{l.unit.unit_id}</span>
                     </div>
                     <div className="text-slate-500">Dikirim: {l.sentCondition}</div>
                   </div>
@@ -310,7 +310,7 @@ function CrosscheckModal({
                   </div>
                   {mode === 'detail' && (
                     <div className="grid grid-cols-3 gap-2">
-                      <label className="flex flex-col gap-0.5 text-[11px] font-bold text-slate-600">
+                      <label className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Sehat diterima ({unit})
                         <input
                           type="number"
@@ -327,7 +327,7 @@ function CrosscheckModal({
                           className={inputCls}
                         />
                       </label>
-                      <label className="flex flex-col gap-0.5 text-[11px] font-bold text-slate-600">
+                      <label className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Rusak saat bongkar
                         <input
                           type="number"
@@ -343,7 +343,7 @@ function CrosscheckModal({
                           className={inputCls}
                         />
                       </label>
-                      <div className="flex flex-col gap-0.5 text-[11px] font-bold text-slate-600">
+                      <div className="flex flex-col gap-0.5 text-[0.6875rem] font-bold text-slate-600">
                         Kurang (otomatis)
                         <div className={`grid min-h-[40px] place-items-center rounded-xl ${missing > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-500'}`}>
                           {missing}
@@ -370,12 +370,12 @@ function CrosscheckModal({
                 type="button"
                 onClick={() => setPic(activeUser.full_name)}
                 title="Isi dengan nama saya"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-2.5 text-[11px] font-bold text-slate-700"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 px-2.5 text-[0.6875rem] font-bold text-slate-700"
               >
                 <UserCheck className="h-4 w-4" /> Saya
               </button>
             </div>
-            <span className="text-[11px] font-medium text-slate-500">
+            <span className="text-[0.6875rem] font-medium text-slate-500">
               Boleh diketik manual bila yang menghitung fisik adalah tukang / kuli (mis. pasir, barang sedikit).
             </span>
           </label>

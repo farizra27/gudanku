@@ -248,7 +248,7 @@ export function AddAssetModal({
             </div>
             {nameFocus && nameSuggestions.length > 0 && (
               <div className="absolute top-[66px] z-20 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
+                <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Data Master yang sudah ada</div>
                 {nameSuggestions.map(({ sku, healthyCount, totalUnits, colors }) => (
                   <button
                     key={sku.asset_id}
@@ -259,7 +259,7 @@ export function AddAssetModal({
                     <div className="text-xs font-bold text-slate-900">
                       {sku.asset_name} <span className="font-medium text-slate-500">· {sku.size}</span>
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[0.6875rem] text-slate-500">
                       <span className="font-mono">{sku.asset_id}</span> · {sku.category} · Sehat {healthyCount}/{totalUnits}
                       {healthyCount === 0 ? ' (stok 0 / Hilang / Dibuang)' : ''}
                       {colors.length ? ` · ${colors.join(', ')}` : ''}
@@ -269,7 +269,7 @@ export function AddAssetModal({
               </div>
             )}
             {lockedSku && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[0.6875rem] text-blue-900">
                 <span className="inline-flex items-center gap-1 font-bold">
                   <Lock className="h-3.5 w-3.5" /> Menambah unit ke SKU lama {lockedSku.asset_id} — Kategori, SKU & Ukuran dikunci.
                 </span>
@@ -324,7 +324,7 @@ export function AddAssetModal({
               />
               {sizeFocus && !lockedSku && sizeSuggestions.length > 0 && (
                 <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
-                  <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Ukuran yang sudah ada</div>
+                  <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Ukuran yang sudah ada</div>
                   {sizeSuggestions.map((s) => (
                     <button
                       key={s}
@@ -356,7 +356,7 @@ export function AddAssetModal({
               />
               {colorFocus && colorSuggestions.length > 0 && (
                 <div className="absolute top-[62px] z-20 w-full rounded-xl border border-slate-200 bg-white shadow-lg">
-                  <div className="px-3 pt-2 text-[10px] font-extrabold uppercase text-slate-400">Warna yang sudah ada</div>
+                  <div className="px-3 pt-2 text-[0.625rem] font-extrabold uppercase text-slate-400">Warna yang sudah ada</div>
                   {colorSuggestions.map((c) => (
                     <button
                       key={c}
@@ -373,7 +373,7 @@ export function AddAssetModal({
           </div>
 
           {identicalSku && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
               SKU identik sudah ada ({identicalSku.asset_id}). Unit baru otomatis digabung ke SKU tersebut — tidak dibuat SKU ganda.
             </div>
           )}
@@ -416,7 +416,7 @@ export function AddAssetModal({
             <div className="grid max-h-56 gap-1.5 overflow-y-auto sm:grid-cols-2">
               {serialList.map((sn, i) => (
                 <div key={i} className="flex items-center gap-1.5">
-                  <span className="w-7 shrink-0 text-right font-mono text-[11px] text-slate-500">#{i + 1}</span>
+                  <span className="w-7 shrink-0 text-right font-mono text-[0.6875rem] text-slate-500">#{i + 1}</span>
                   <input
                     type="text"
                     value={sn}
@@ -430,7 +430,7 @@ export function AddAssetModal({
                     placeholder="S/N (kosongkan bila tidak ada)"
                     className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs"
                   />
-                  <span className="hidden w-28 shrink-0 truncate font-mono text-[10px] font-bold text-slate-600 sm:inline">
+                  <span className="hidden w-28 shrink-0 truncate font-mono text-[0.625rem] font-bold text-slate-600 sm:inline">
                     {preview.unitIds[i] || ''}
                   </span>
                 </div>
@@ -543,7 +543,7 @@ export function AddAssetModal({
           </div>
 
           {preview.skuId && (
-            <div className="rounded-xl border border-slate-200 bg-slate-900 px-3 py-2.5 text-[11px] text-slate-200">
+            <div className="rounded-xl border border-slate-200 bg-slate-900 px-3 py-2.5 text-[0.6875rem] text-slate-200">
               <div>
                 ID SKU: <strong className="font-mono text-amber-300">{preview.skuId}</strong>
                 {preview.existingSku ? ' (SKU lama)' : ' (baru)'}

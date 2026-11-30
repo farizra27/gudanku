@@ -137,19 +137,20 @@ export default function BarangDiGudangPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* Notulen 7: 2 tombol berdampingan 50/50 di HP; 1 tombol saja = lebar penuh */}
+        <div className={`grid w-full gap-2 md:flex md:w-auto md:items-center md:justify-end ${canEdit ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {canEdit && (
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-extrabold text-slate-800 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-center text-xs font-extrabold text-slate-800 hover:bg-slate-50"
             >
               <Plus className="h-4 w-4" /> Tambah Aset
             </button>
           )}
           <Link
             href="/mutasi-barang?tab=transfer&mode=outbound"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-amber-700"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 text-center text-xs font-extrabold text-white shadow-sm hover:bg-amber-700"
           >
             <Truck className="h-4 w-4" /> Kirim Barang ke Proyek
           </Link>
@@ -187,20 +188,21 @@ export default function BarangDiGudangPage() {
       </div>
 
       {/* Filters & Sort (NO Active Project Filter) */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+      {/* Notulen 7: di HP maksimal 2 dropdown sejajar per baris (grid-cols-2), pencarian selebar penuh */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm md:flex md:flex-wrap md:items-center">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cari nama barang, ID unit satuan (TGRORG500-01), atau SKU..."
-          className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3 text-xs"
+          className="col-span-2 min-h-[44px] min-w-0 rounded-xl border border-slate-300 px-3 text-base sm:text-xs md:min-w-[200px] md:flex-1"
         />
 
         <select
           aria-label="Filter Kategori"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold"
+          className="w-full min-w-0 rounded-xl border border-slate-300 bg-white text-xs font-bold md:w-auto"
         >
           <option value="ALL">Semua Kategori</option>
           {categories.map((c) => (
@@ -214,7 +216,7 @@ export default function BarangDiGudangPage() {
           aria-label="Filter Status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold"
+          className="w-full min-w-0 rounded-xl border border-slate-300 bg-white text-xs font-bold md:w-auto"
         >
           <option value="ALL">Semua Status</option>
           <option value="Baru Tiba">Baru Tiba</option>
@@ -222,13 +224,13 @@ export default function BarangDiGudangPage() {
           <option value="Rusak">Rusak</option>
         </select>
 
-        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5">
-          <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+        <div className="relative flex min-w-0 items-center md:inline-flex">
+          <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" />
           <select
             aria-label="Urutkan barang"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="min-h-[38px] bg-transparent text-xs font-bold"
+            className="w-full min-w-0 rounded-xl border border-slate-300 bg-white !pl-8 text-xs font-bold md:w-auto"
           >
             <option value="newest">Terbaru</option>
             <option value="oldest">Terlama</option>
@@ -264,7 +266,7 @@ export default function BarangDiGudangPage() {
                       {item.id}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] ${
+                      className={`rounded-full px-2 py-0.5 text-[0.6875rem] ${
                         item.status === 'Rusak'
                           ? 'bg-red-50 font-medium text-red-700'
                           : item.status === 'Baru Tiba'
@@ -275,20 +277,12 @@ export default function BarangDiGudangPage() {
                       {item.status}
                     </span>
                     {item.isDummy && (
-                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">DUMMY</span>
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Lihat foto ${item.name}`}
-                    onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.id} · ${item.lastLocation}` })}
-                    className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
-                  >
-                    <ImageIcon className="h-4 w-4" />
-                  </button>
                 </div>
 
-                <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{item.name}</h2>
+                <h2 className="mt-1 text-base font-extrabold leading-snug text-slate-900">{item.name}</h2>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
@@ -300,9 +294,21 @@ export default function BarangDiGudangPage() {
                 )}
               </div>
 
-              <div className="inline-flex w-fit items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-800">
-                <MapPin className="h-3.5 w-3.5" /> {item.lastLocation}
-                {item.position && <span className="font-medium text-slate-600">· {item.position}</span>}
+              {/* Notulen 7: tombol View Gambar di pojok kanan bawah card */}
+              <div className="flex items-end justify-between gap-2">
+                <div className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-800">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" /> {item.lastLocation}
+                  {item.position && <span className="font-medium text-slate-600">· {item.position}</span>}
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Lihat foto ${item.name}`}
+                  title="View Gambar"
+                  onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.id} · ${item.lastLocation}` })}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
               </div>
             </article>
           ))}

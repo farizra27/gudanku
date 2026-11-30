@@ -1,5 +1,5 @@
 import { isOnlineMode } from './supabaseClient';
-import { changeMyPassword, verifyOwnerPasswordOnline } from './onlineAuth';
+import { changeMyPassword, saveMyFontScaleOnline, verifyOwnerPasswordOnline } from './onlineAuth';
 import { db, DEFAULT_WAREHOUSE_NAME, migrateToNotulen34, migrateToNotulen5 } from './dexieDb';
 import {
   buildAssetSkuId,
@@ -14,6 +14,7 @@ import {
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
+  FontScale,
   AccuratePosition,
   AppDatabaseSnapshot,
   DiscountStatus,
@@ -224,10 +225,39 @@ export function formatProjectStatusLabel(status: ProjectRecord['status']): strin
   return 'Selesai';
 }
 
+/** Notulen 7: ambil koordinat "lat,lng" dari link Google Maps (format @lat,lng / q= / ll= / destination=). */
+export function extractMapsCoordinates(link: string | null | undefined): string | null {
+  let text = (link || '').trim();
+  if (!text) return null;
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    /* link tidak valid untuk di-decode: pakai apa adanya */
+  }
+  const patterns = [
+    /@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|query|ll|destination|daddr)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
+    /^(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)$/,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) return `${m[1]},${m[2]}`;
+  }
+  return null;
+}
+
+/**
+ * Notulen 7: selalu berupa URL RUTE navigasi Google Maps (dari lokasi user saat ini ke proyek).
+ * Prioritas tujuan: koordinat dari link Maps proyek → alamat proyek → link Maps asli → nama proyek.
+ */
 export function getProjectMapsUrl(project: ProjectRecord): string {
+  const dir = (dest: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+  const coords = extractMapsCoordinates(project.google_maps_link);
+  if (coords) return dir(coords);
+  if (project.address?.trim()) return dir(project.address.trim());
   if (project.google_maps_link?.trim()) return project.google_maps_link.trim();
-  const query = project.address?.trim() || project.project_name;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+  return dir(project.project_name);
 }
 
 export function getActiveUser(snapshot: AppDatabaseSnapshot): UserRecord | null {
@@ -3989,6 +4019,14 @@ export async function updateOwnProfile(
   });
 }
 
+/** Notulen 7: simpan preferensi ukuran font milik user aktif sendiri (tidak memengaruhi user lain). */
+export async function saveOwnFontScale(snapshot: AppDatabaseSnapshot, scale: FontScale) {
+  const user = getActiveUser(snapshot);
+  if (!user) throw new Error('Tidak ada pengguna aktif.');
+  await db.users.update(user.user_id, { font_scale: scale });
+  if (isOnlineMode()) await saveMyFontScaleOnline(scale);
+}
+
 export async function saveUserByOwner(
   snapshot: AppDatabaseSnapshot,
   payload: {
@@ -4033,9 +4071,17 @@ export async function deleteUserByOwner(snapshot: AppDatabaseSnapshot, targetUse
  * Barang yang SAAT INI berada di proyek — sumber tunggal untuk halaman Barang di Proyek
  * dan Card 1 Dashboard (Notulen 4 B.1) agar angkanya selalu sama.
  */
+/** Notulen 7: unit milik SKU yang diarsipkan (Super Delete) ikut disembunyikan dari operasional aktif. */
+export function isUnitOfArchivedSku(snapshot: AppDatabaseSnapshot, unit: { asset_id: string }): boolean {
+  return Boolean(snapshot.assets.find((a) => a.asset_id === unit.asset_id)?.is_archived);
+}
+
 export function getItemsAtProjectsSummary(snapshot: AppDatabaseSnapshot) {
   const units = snapshot.asset_units.filter(
-    (u) => isProjectLocation(u.current_location) && !['Dibuang', 'Hilang'].includes(u.condition_status)
+    (u) =>
+      isProjectLocation(u.current_location) &&
+      !['Dibuang', 'Hilang'].includes(u.condition_status) &&
+      !isUnitOfArchivedSku(snapshot, u)
   );
   const materialEntries = snapshot.projects.flatMap((proj) =>
     snapshot.materials
@@ -4258,7 +4304,7 @@ export function getDashboardMetrics(snapshot: AppDatabaseSnapshot) {
   const totalInboundUnits = inboundBatchList.reduce((s, b) => s + Number(b.total_units_moved || 0), 0);
 
   // Damaged units from Asset_Units + Materials
-  const damagedUnits = snapshot.asset_units.filter((u) => u.condition_status === 'Rusak');
+  const damagedUnits = snapshot.asset_units.filter((u) => u.condition_status === 'Rusak' && !isUnitOfArchivedSku(snapshot, u));
   const damagedMaterials = snapshot.materials.filter((m) => m.qty_damaged > 0);
   const totalDamagedPcs =
     damagedUnits.length + damagedMaterials.reduce((s, m) => s + Number(m.qty_damaged || 0), 0);
@@ -4537,6 +4583,38 @@ export async function superDeleteSku(snapshot: AppDatabaseSnapshot, assetId: str
   if (!sku) throw new Error('SKU tidak ditemukan.');
   const check = canSuperDeleteSku(snapshot, sku);
   if (!check.allowed) throw new Error(`Super Delete tidak diizinkan: ${check.reason}`);
+  await db.assets.update(assetId, { is_archived: true, archived_at: new Date().toISOString() });
+}
+
+/** Notulen 7: jumlah unit yang masih terhubung dengan SKU (selain Dibuang/Hilang) — untuk peringatan Tahap 1. */
+export function getSkuLinkedUnitStats(snapshot: AppDatabaseSnapshot, assetId: string) {
+  const units = snapshot.asset_units.filter((u) => u.asset_id === assetId);
+  const active = units.filter((u) => !['Dibuang', 'Hilang'].includes(u.condition_status));
+  return {
+    totalUnits: units.length,
+    activeUnits: active.length,
+    healthy: active.filter((u) => u.condition_status === 'Sehat').length,
+    damaged: active.filter((u) => u.condition_status === 'Rusak').length,
+    locations: Array.from(new Set(active.map((u) => normalizeLocation(u.current_location)))),
+  };
+}
+
+export const FORCE_ARCHIVE_PHRASE = 'HAPUS SKU';
+
+/**
+ * Notulen 7: Super Delete dari tab Arsip SKU (khusus OWNER). Berbeda dari Super Delete di Master Aset,
+ * SKU tetap diarsipkan paksa ke Recycle Bin (is_archived = TRUE) walau masih punya unit. Unit tidak
+ * dihapus; ikut tersembunyi dari menu utama, autocomplete, transfer & QR sampai SKU dipulihkan.
+ */
+export async function forceArchiveSku(snapshot: AppDatabaseSnapshot, assetId: string, confirmPhrase: string) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Super Delete SKU (Arsip Paksa)');
+  if (confirmPhrase.trim() !== FORCE_ARCHIVE_PHRASE) {
+    throw new Error(`Ketik frasa "${FORCE_ARCHIVE_PHRASE}" untuk melanjutkan.`);
+  }
+  const sku = snapshot.assets.find((a) => a.asset_id === assetId);
+  if (!sku) throw new Error('SKU tidak ditemukan.');
+  if (sku.is_archived) throw new Error('SKU sudah ada di Recycle Bin.');
   await db.assets.update(assetId, { is_archived: true, archived_at: new Date().toISOString() });
 }
 

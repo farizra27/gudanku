@@ -163,7 +163,7 @@ function AsetCatalogContent() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
             Master Aset (Katalog SKU)
@@ -176,7 +176,7 @@ function AsetCatalogContent() {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700"
+            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-700 md:w-auto"
           >
             <Plus className="h-4 w-4" /> Tambah Aset
           </button>
@@ -257,7 +257,7 @@ function AsetCatalogContent() {
                       {stats.derivedStatus}
                     </span>
                     {sku.is_dummy && (
-                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">DUMMY</span>
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[0.625rem] font-bold text-violet-800">DUMMY</span>
                     )}
                   </div>
                   <h2 className="mt-1.5 text-base font-extrabold text-slate-900">{sku.asset_name}</h2>
@@ -319,8 +319,10 @@ function AsetCatalogContent() {
                 </div>
               </div>
 
-              {/* Angka unit Sehat diperbesar; QR di kanan-tengah tanpa frame */}
-              <div className="flex items-center justify-between gap-2">
+              {/* Angka unit Sehat diperbesar; QR di kanan-tengah tanpa frame.
+                  Notulen 7: QR sejajar vertikal (tengah) dengan blok jumlah unit + deskripsi di semua card;
+                  badge Tujuan Proyek dipindah ke bawah baris ini agar tidak menggeser posisi QR. */}
+              <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2">
               <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-500">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-1.5">
@@ -337,17 +339,8 @@ function AsetCatalogContent() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span>Beli terakhir: {formatShortDate(sku.purchase_date)}</span>
                   {sku.is_project_standby && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-100 px-2 py-0.5 text-[0.6875rem] font-bold text-teal-800">
                       <Anchor className="h-3 w-3" /> Stand-by Proyek
-                    </span>
-                  )}
-                </div>
-
-                {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
-                <div className="mt-1 min-h-[26px]">
-                  {recentBadge && (
-                    <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
-                      <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
                     </span>
                   )}
                 </div>
@@ -357,10 +350,19 @@ function AsetCatalogContent() {
                 title="Stiker QR"
                 aria-label={`Stiker QR ${sku.asset_id}`}
                 onClick={() => setQrTarget(sku)}
-                className="grid h-14 w-14 shrink-0 place-items-center text-slate-700 hover:text-slate-950"
+                className="grid h-14 w-14 shrink-0 place-items-center self-center justify-self-end text-slate-700 hover:text-slate-950"
               >
                 <QrCode className="h-10 w-10" />
               </button>
+              </div>
+
+              {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
+              <div className="min-h-[26px] text-xs">
+                {recentBadge && (
+                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                    <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -591,7 +593,7 @@ function AsetCatalogContent() {
               value={editSku.category}
               onChange={(name) => setEditSku({ ...editSku, category: name })}
             />
-            <p className="-mt-1 text-[11px] text-slate-500">
+            <p className="-mt-1 text-[0.6875rem] text-slate-500">
               Mengganti kategori tidak mengubah ID SKU {editSku.asset_id} (stiker QR tetap berlaku).
             </p>
             <div className="grid grid-cols-2 gap-3">

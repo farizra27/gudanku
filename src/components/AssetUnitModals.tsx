@@ -31,7 +31,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
             {unit.unit_id}
           </span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${
               status === 'Rusak'
                 ? 'bg-red-100 text-red-800'
                 : status === 'Baru Tiba'
@@ -54,7 +54,7 @@ export function UnitCard({ unit, sku }: { unit: AssetUnit; sku?: AssetRecord | n
           {unit.supplier_name ? ` · ${unit.supplier_name}` : ''}
         </div>
         {/* Pembawa Terakhir dipindah ke detail riwayat unit (Notulen 4) */}
-        <div className="mt-1 text-[11px] text-slate-400">
+        <div className="mt-1 text-[0.6875rem] text-slate-400">
           Pembawa terakhir: {unit.last_carrier || '-'}
           {lastMove ? ` · ${lastMove.movement_type} ${formatShortDate(lastMove.created_at)}` : ''}
         </div>
@@ -252,7 +252,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
           </select>
         </label>
         {proofOptional && (
-          <div className="rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-[11px] font-semibold text-violet-900">
+          <div className="rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-[0.6875rem] font-semibold text-violet-900">
             Unit DUMMY QA: bukti nota, video & tempat perbaikan boleh dikosongkan.
           </div>
         )}

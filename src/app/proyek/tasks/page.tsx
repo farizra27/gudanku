@@ -147,10 +147,10 @@ function GlobalTasksContent() {
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.6875rem] font-bold text-slate-700">
                     {proj?.project_name || '-'}
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-800">
+                  <span className="text-[0.6875rem] font-semibold text-amber-800">
                     Fase {inst?.sequence_order}: {inst?.progress_name}
                   </span>
                   <span className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-slate-500">

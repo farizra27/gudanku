@@ -24,7 +24,6 @@ import {
   getCurrentProjectInstance,
   formatShortDate,
   getDashboardMetrics,
-  getRequirementsNominal,
 } from '@/lib/inventoryEngine';
 
 export default function DashboardPage() {
@@ -61,7 +60,8 @@ export default function DashboardPage() {
     currentProject && activeInstance
       ? computeProjectRequirementStatuses(snapshot, currentProject, activeInstance.progress_master_id)
       : [];
-  const reqNominal = getRequirementsNominal(snapshot, projectReqs);
+  // Notulen 7: "Total dibutuhkan" = total kuantitas item (bukan nominal harga)
+  const reqTotalQty = projectReqs.reduce((sum, r) => sum + (Number(r.qty_required) || 0), 0);
   const canSend = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   return (
@@ -87,7 +87,7 @@ export default function DashboardPage() {
             <h5 className="text-xs font-medium text-slate-500">
               {kpi.outUnitCount} unit aset · {kpi.outMaterialCount} material
             </h5>
-            <h5 className="text-[11px] font-medium text-slate-400">
+            <h5 className="text-[0.6875rem] font-medium text-slate-400">
               last update {formatShortDate(kpi.lastOutDate)}
             </h5>
             <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
@@ -215,7 +215,7 @@ export default function DashboardPage() {
               >
                 <span>{proj.project_name}</span>
                 {urgentCount > 0 && (
-                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-extrabold text-white">
                     {urgentCount}
                   </span>
                 )}
@@ -232,7 +232,7 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
@@ -244,17 +244,21 @@ export default function DashboardPage() {
                     Target: {formatShortDate(activeInstance.due_date)}
                   </span>
                 </div>
-                {/* Notulen 5: total nominal + tombol Kirim Barang di pojok kanan atas card */}
-                <div className="ml-auto flex items-center gap-2.5">
-                  <div className="text-right leading-tight">
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total dibutuhkan</div>
-                    <div className="text-sm font-black text-slate-900">{formatRupiah(reqNominal)}</div>
+                {/* Notulen 7: total KUANTITAS barang dibutuhkan (bukan nominal rupiah) + tombol Kirim Barang
+                    melebar penuh di HP (w-full sm:w-auto) */}
+                <div className="flex w-full flex-col gap-2.5 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
+                  <div className="flex items-baseline justify-between gap-2 leading-tight sm:block sm:text-right">
+                    <div className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">Total dibutuhkan</div>
+                    <div className="text-sm font-black text-slate-900">
+                      {reqTotalQty.toLocaleString('id-ID')} item
+                      <span className="ml-1 text-xs font-semibold text-slate-500">({projectReqs.length} jenis)</span>
+                    </div>
                   </div>
                   <button
                     type="button"
                     disabled={!canSend}
                     onClick={() => setPickSource(true)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-50"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-amber-700 disabled:opacity-50 sm:w-auto"
                   >
                     <Truck className="h-4 w-4" /> Kirim Barang
                   </button>
@@ -286,7 +290,7 @@ export default function DashboardPage() {
                           <td className="px-4 py-3 font-bold text-slate-900">
                             {req.item_name}
                             {req.sources.length > 1 && (
-                              <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+                              <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-[0.625rem] font-bold text-blue-700">
                                 Digabung ({req.sources.length} sumber)
                               </span>
                             )}

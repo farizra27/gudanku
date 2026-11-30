@@ -1,0 +1,89 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { ChevronRight, Home } from 'lucide-react';
+import type { AppDatabaseSnapshot } from '@/types/database';
+
+interface Crumb {
+  label: string;
+  href?: string;
+}
+
+const ROOT: Crumb = { label: 'Dashboard', href: '/' };
+
+const STATIC_TRAILS: Record<string, Crumb[]> = {
+  '/mutasi-barang': [{ label: 'Mutasi Barang' }],
+  '/proyek': [{ label: 'Proyek' }],
+  '/proyek/tasks': [{ label: 'Proyek', href: '/proyek' }, { label: 'Semua Task' }],
+  '/pembelian': [{ label: 'Pembelian' }],
+  '/barang-di-proyek': [{ label: 'Barang di Proyek' }],
+  '/barang-di-gudang': [{ label: 'Barang di Gudang' }],
+  '/aset': [{ label: 'Master Aset' }],
+  '/material': [{ label: 'Master Material' }],
+  '/progres-kerja': [{ label: 'Progres Kerja' }],
+  '/riwayat-harga': [{ label: 'Riwayat Harga' }],
+  '/gudang': [{ label: 'Gudang' }],
+  '/settings': [{ label: 'Settings' }],
+  '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
+};
+
+export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null): Crumb[] {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/') return [{ label: 'Dashboard' }];
+  const trail = STATIC_TRAILS[path];
+  if (trail) return [ROOT, ...trail];
+  const projectMatch = path.match(/^\/proyek\/([^/]+)$/);
+  if (projectMatch) {
+    const id = decodeURIComponent(projectMatch[1]);
+    const name = snapshot?.projects.find((p) => p.project_id === id)?.project_name;
+    return [ROOT, { label: 'Proyek', href: '/proyek' }, { label: name ? `Detail Proyek · ${name}` : 'Detail Proyek' }];
+  }
+  // Fallback: ubah segmen URL jadi label (mis. /abc-def → "Abc Def")
+  const segs = path.split('/').filter(Boolean);
+  return [
+    ROOT,
+    ...segs.map((seg, i) => ({
+      label: decodeURIComponent(seg)
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' '),
+      href: i < segs.length - 1 ? `/${segs.slice(0, i + 1).join('/')}` : undefined,
+    })),
+  ];
+}
+
+/** Notulen 7: navigasi hirarki halaman tepat di bawah top-bar (HP & desktop). */
+export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null }) {
+  const pathname = usePathname() || '/';
+  const crumbs = buildBreadcrumbs(pathname, snapshot);
+  return (
+    <nav aria-label="Breadcrumb" className="mb-3 md:mb-4">
+      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={`${c.label}-${i}`} className="flex min-w-0 shrink-0 items-center gap-1 last:shrink">
+              {i > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+              {c.href && !last ? (
+                <Link
+                  href={c.href}
+                  className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                >
+                  {i === 0 && <Home aria-hidden="true" className="h-3.5 w-3.5" />}
+                  {c.label}
+                </Link>
+              ) : (
+                <span aria-current={last ? 'page' : undefined} className="inline-flex min-h-[28px] min-w-0 items-center gap-1 truncate px-1 font-bold text-slate-900">
+                  {i === 0 && <Home aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{c.label}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}

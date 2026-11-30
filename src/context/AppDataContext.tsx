@@ -113,7 +113,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setAuthStatus('needs_init');
         return;
       }
-      await ensureOwnUserRecord(acc);
+      // Notulen 7: HP baru langsung memakai ukuran font akun dari app_accounts bila record lokal belum punya
+      const localUser = await (await import('@/lib/dexieDb')).db.users.get(acc.app_user_id);
+      await ensureOwnUserRecord(acc, !localUser?.font_scale && acc.font_scale ? { font_scale: acc.font_scale } : {});
       setSyncSession(acc.auth_user_id);
       startSyncLoop();
       setAuthStatus('ready');
