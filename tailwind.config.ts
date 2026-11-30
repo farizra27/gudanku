@@ -27,6 +27,7 @@ const config: Config = {
           amber: 'rgb(var(--gk-primary) / <alpha-value>)',
           amberBright: '#f59e0b',
         },
+        app: 'rgb(var(--gk-bg) / <alpha-value>)',
         primary: {
           DEFAULT: 'rgb(var(--gk-primary) / <alpha-value>)',
           hover: 'rgb(var(--gk-primary-hover) / <alpha-value>)',

@@ -113,21 +113,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         key={item.href}
         href={item.href}
         onClick={onNavigate}
-        className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+        className={`flex min-h-[44px] items-center gap-3 rounded-control px-3.5 py-2 text-sm font-medium transition-colors ${
           active
-            ? 'bg-slate-800 font-bold text-amber-400'
-            : 'text-slate-200 hover:bg-slate-900 hover:text-white'
+            ? 'bg-white/10 font-semibold text-primary'
+            : 'text-white/80 hover:bg-white/5 hover:text-white'
         }`}
       >
         <Icon className="h-4.5 w-4.5 shrink-0" />
         <span className="flex-1">{item.label}</span>
         {item.href === '/mutasi-barang' && mutasiBadge > 0 && (
-          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[0.6875rem] font-bold text-white">
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
             {mutasiBadge}
           </span>
         )}
         {item.href === '/pembelian' && waitingPrCount > 0 && (
-          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[0.6875rem] font-bold text-slate-950">{waitingPrCount}</span>
+          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-fg">{waitingPrCount}</span>
         )}
       </Link>
     );
@@ -136,13 +136,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderNavContent = (onNavigate?: () => void) => (
     <div className="flex h-full flex-col overflow-y-auto">
       {/* Brand */}
-      <div className="mb-3 flex items-center gap-3 border-b border-slate-800 pb-3.5">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-sm font-black text-slate-950">
+      <div className="mb-3 flex items-center gap-3 border-b border-white/10 pb-3.5">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-primary text-sm font-bold text-primary-fg">
           GK
         </div>
         <div className="min-w-0">
-          <div className="truncate text-base font-extrabold text-white">GudanKu</div>
-          <div className="truncate text-[0.6875rem] text-slate-400">Pergudangan & Konstruksi</div>
+          <div className="truncate text-base font-bold text-white">GudanKu</div>
+          <div className="truncate text-xs text-white/60">Pergudangan & Konstruksi</div>
         </div>
       </div>
 
@@ -150,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Link
         href="/mutasi-barang?tab=transfer&mode=outbound"
         onClick={onNavigate}
-        className="mb-3 flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2.5 text-center text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400"
+        className="mb-3 flex min-h-touch-lg items-center justify-center gap-2 rounded-control bg-primary px-3 py-2.5 text-center text-sm font-bold text-primary-fg shadow-sm transition hover:bg-primary-hover"
       >
         <Plus className="h-4 w-4 shrink-0" />
         <span>Kirim Barang ke Proyek</span>
@@ -161,14 +161,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {MAIN_MENU.map((item) => renderMenuItem(item, onNavigate))}
       </nav>
 
-      <hr className="my-2 border-slate-700/70" />
+      <hr className="my-2 border-white/10" />
 
       {/* Kelompok Menu Inventaris Lokasi */}
       <nav aria-label="Kelompok Menu Inventaris Lokasi" className="flex flex-col gap-1">
         {LOCATION_MENU.map((item) => renderMenuItem(item, onNavigate))}
       </nav>
 
-      <hr className="my-2 border-slate-700/70" />
+      <hr className="my-2 border-white/10" />
 
       {/* Kelompok Menu Master */}
       <nav aria-label="Kelompok Menu Master" className="flex flex-col gap-1">
@@ -176,14 +176,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* Bottom Menu — Tersemat di Bagian Paling Bawah Sidebar */}
-      <div className="mt-auto border-t border-slate-800 pt-2.5">
+      <div className="mt-auto border-t border-white/10 pt-2.5">
         <Link
           href="/settings"
           onClick={onNavigate}
-          className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+          className={`flex min-h-[44px] items-center gap-3 rounded-control px-3.5 py-2 text-sm font-medium transition-colors ${
             isActivePath('/settings')
-              ? 'bg-slate-800 font-bold text-amber-400'
-              : 'text-slate-200 hover:bg-slate-900 hover:text-white'
+              ? 'bg-white/10 font-semibold text-primary'
+              : 'text-white/80 hover:bg-white/5 hover:text-white'
           }`}
         >
           <Settings className="h-4.5 w-4.5 shrink-0" />
@@ -197,7 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Mode Online: wajib login sebelum aplikasi tampil.
   if (onlineMode && authStatus === 'checking') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100 text-sm font-medium text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-app text-sm font-medium text-slate-500">
         Memeriksa sesi login...
       </div>
     );
@@ -206,20 +206,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (onlineMode && authStatus === 'needs_init') return <DeviceInitScreen />;
 
   return (
-    <div className="min-h-screen bg-slate-100 md:flex">
+    <div className="min-h-screen bg-app md:flex">
       {/* Desktop / Tablet Fixed Sidebar */}
-      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:bg-slate-950 md:p-4">
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:bg-brand md:p-4">
         {renderNavContent()}
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-slate-950/60 md:hidden"
+          className="fixed inset-0 z-50 flex bg-brand/60 md:hidden"
           onClick={() => setDrawerOpen(false)}
         >
           <aside
-            className="flex h-full w-72 max-w-[84vw] flex-col bg-slate-950 p-4 shadow-2xl"
+            className="flex h-full w-72 max-w-[84vw] flex-col bg-brand p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
             aria-label="Menu Navigasi Mobile"
           >
@@ -228,7 +228,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Tutup menu"
                 onClick={() => setDrawerOpen(false)}
-                className="grid h-11 w-11 place-items-center rounded-xl text-slate-300 hover:bg-slate-800"
+                className="grid h-11 w-11 place-items-center rounded-control text-white/80 hover:bg-white/10"
               >
                 <X className="h-6 w-6" />
               </button>
@@ -248,18 +248,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Buka menu navigasi"
                 onClick={() => setDrawerOpen(true)}
-                className="grid h-12 w-12 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 md:hidden"
+                className="grid h-11 w-11 place-items-center rounded-control border border-slate-200 bg-white text-brand md:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div className="md:hidden">
-                <div className="text-sm font-extrabold text-slate-900">GudanKu</div>
+                <div className="text-sm font-bold text-brand">GudanKu</div>
                 <div className="text-xs text-slate-500">
                   {activeUser ? `${activeUser.full_name} (${activeUser.role})` : 'Memuat...'}
                 </div>
               </div>
               <div className="hidden md:block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Role Aktif:
                 </span>
                 <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
@@ -288,7 +288,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
                 <span>{online ? 'Online' : 'Offline'}</span>
                 {pendingSyncCount > 0 && (
-                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[0.6875rem] font-black text-slate-950">
+                  <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-fg">
                     {pendingSyncCount} {onlineMode ? 'Belum terkirim' : 'Antrean'}
                   </span>
                 )}
@@ -299,7 +299,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => void triggerSyncNow()}
                   aria-label="Sinkronkan antrean sekarang"
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Sync</span>
@@ -311,7 +311,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => void logout()}
                   aria-label="Keluar"
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Keluar</span>
@@ -327,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     id="active-user-switcher"
                     value={activeUser?.user_id || ''}
                     onChange={(e) => void changeActiveUser(e.target.value)}
-                    className="min-h-[40px] max-w-[120px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 sm:max-w-[230px]"
+                    className="min-h-[40px] max-w-[120px] rounded-control border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 sm:max-w-[230px]"
                   >
                     {snapshot.users
                       .filter((u) => u.is_active)
@@ -348,7 +348,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
           <Breadcrumbs snapshot={snapshot} />
           {loading || !snapshot ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
+            <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
               Menyiapkan database offline Dexie & data proyek...
             </div>
           ) : (
@@ -378,8 +378,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-bold ${
-                active ? 'bg-amber-100 text-amber-800' : 'text-slate-600'
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium ${
+                active ? 'bg-primary-soft font-semibold text-brand' : 'text-slate-600'
               }`}
             >
               <Icon className="h-5 w-5" />

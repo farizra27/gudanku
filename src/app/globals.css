@@ -11,12 +11,13 @@
   --gk-primary-fg: 17 24 39; /* #111827: teks gelap di atas kuning (putih tidak terbaca) */
   --gk-primary-soft: 254 249 224; /* #FEF9E0: kotak petunjuk */
   --gk-primary-ink: 145 121 0; /* #917900: teks di atas primary-soft */
+  --gk-bg: 244 246 249; /* #F4F6F9: latar halaman */
 }
 
 @layer base {
   html,
   body {
-    @apply bg-slate-100 font-sans text-slate-900 antialiased;
+    @apply bg-app font-sans text-slate-900 antialiased;
   }
 
   /* Notulen 7: ukuran font global diatur FontScaleProvider lewat html { font-size } (100/115/130%).
