@@ -163,6 +163,20 @@
 
 ---
 
+## 3g. Design System UI (tema "Dsg.Sys-30.11.26")
+
+- Font: Plus Jakarta Sans, disimpan lokal lewat `next/font/local` (`src/app/fonts`) agar tetap tampil saat offline.
+- Warna tema berupa CSS variable di `src/app/globals.css` (`--gk-*`), dipetakan di `tailwind.config.ts`:
+  - `brand` #152037 (navy) untuk menu samping dan tombol gelap.
+  - `primary` #FAD000 (kuning) untuk aksi utama, dengan teks `primary-fg` #111827. Teks putih tidak dipakai di atas kuning.
+  - `primary-hover` #D7B300, `primary-soft` #FEF9E0, `primary-ink` #917900.
+  - Latar halaman `app` #F4F6F9.
+- Sudut: `rounded-control` 6px (tombol/input), `rounded-card` 9px (kartu), `rounded-sheet` 16px (dialog/bottom sheet), badge pill.
+- Ketebalan font hanya 500/600/700 (extrabold/black dipetakan ke 700).
+- Badge status memakai shade -50 untuk latar dan -700 untuk teks, weight 500, text-xs. Amber, merah, dan hijau tetap dipakai sebagai warna status, bukan warna merek.
+- Ukuran teks memakai rem, sehingga ikut pilihan ukuran font per pengguna (3f). Area sentuh minimal 44px (aksi utama 52px). Input di HP minimal 16px.
+- Komponen dasar ada di `src/components/ui` (Button, Badge, Card, Field) dan helper `cn` ada di `src/lib/cn.ts`. Komponen baru wajib memakai token di atas, bukan kelas amber atau slate-900 langsung.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
