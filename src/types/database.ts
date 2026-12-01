@@ -382,7 +382,8 @@ export type MaterialTrxType =
   | 'KELUAR_PROYEK'
   | 'RETUR_SISA_PROYEK'
   | 'PENYESUAIAN_OPNAME'
-  | 'TRANSFER_GUDANG';
+  | 'TRANSFER_GUDANG'
+  | 'OPNAME_PROYEK'; // opname saldo material di proyek (wajib terkait task berjalan)
 
 export interface MaterialTransaction {
   trx_id: string;
@@ -407,6 +408,9 @@ export interface MaterialTransaction {
   qty_missing?: number;
   qty_damaged?: number;
   po_item_id?: string | null;
+  // Opname material di proyek: task berjalan yang memakai material ini
+  task_checklist_id?: string | null;
+  task_name?: string | null;
 }
 
 export interface SuratJalanBatch {
