@@ -22,6 +22,73 @@ import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
+/**
+ * Notulen 10: card Material di Barang di Proyek — tata letak sama dengan card Master Material,
+ * tetapi rincian stoknya berisi nama-nama proyek aktif beserta jumlah material di tiap proyek.
+ */
+function MaterialProjectCard({
+  code,
+  name,
+  spec,
+  category,
+  rows,
+  materialId,
+  onPhoto,
+}: {
+  code: string;
+  name: string;
+  spec: string;
+  category: string;
+  rows: Array<{ project: string; qty: { value: string; unit: string; breakdown: string } | null; label: string }>;
+  materialId: string;
+  onPhoto: () => void;
+}) {
+  return (
+    <article className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{code}</span>
+              <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Material</span>
+            </div>
+            <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{name}</h2>
+            <div className="text-xs text-slate-500">
+              {spec} · {category}
+            </div>
+          </div>
+          <button
+            type="button"
+            title="View Gambar"
+            aria-label={`Lihat foto ${name}`}
+            onClick={onPhoto}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
+          >
+            <ImageIcon className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex flex-col rounded-control border border-slate-200">
+          {rows.map((r, i) => (
+            <div key={r.project} className={`flex items-start justify-between gap-2 px-3 py-2.5 text-xs ${i > 0 ? 'border-t border-slate-200' : ''}`}>
+              <span className="inline-flex min-w-0 items-center gap-1 font-bold text-slate-800">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary-ink" />
+                <span className="truncate">{r.project}</span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end text-right">
+                <strong className="text-sm text-slate-900">{r.qty ? `${r.qty.value} ${r.qty.unit}` : r.label}</strong>
+                {r.qty?.breakdown && <span className="text-[0.6875rem] font-normal text-slate-500">{r.qty.breakdown}</span>}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-end">
+        <DetailChevronLink id={materialId} label={name} />
+      </div>
+    </article>
+  );
+}
+
 export default function BarangDiProyekPage() {
   const { snapshot, activeUser } = useAppData();
   const [addOpen, setAddOpen] = useState(false);
@@ -106,6 +173,12 @@ export default function BarangDiProyekPage() {
 
   const categories = Array.from(new Set(unifiedItems.map((i) => i.category)));
 
+  // Notulen 10: total barang (unit aset + item material) di proyek terpilih; "Semua Proyek" = akumulasi semua proyek aktif
+  const activeProjectNames = new Set(activeProjects.map((p) => p.project_name));
+  const projectItemTotal = unifiedItems.filter((i) =>
+    projectFilter === 'ALL' ? activeProjectNames.has(i.lastLocation) : i.lastLocation === projectFilter
+  ).length;
+
   const filtered = unifiedItems
     .filter((i) => {
       if (projectFilter !== 'ALL' && i.lastLocation !== projectFilter) return false;
@@ -126,6 +199,96 @@ export default function BarangDiProyekPage() {
       return b.updatedAt.localeCompare(a.updatedAt);
     });
 
+  // Notulen 10: card Material = desain Master Material, 1 card per material berisi daftar proyek aktif + stok tiap proyek
+  type Row = (typeof filtered)[number];
+  type Card = { key: string; kind: 'Aset'; item: Row } | { key: string; kind: 'Material'; item: Row; rows: Row[] };
+  const cards: Card[] = [];
+  const matIndex = new Map<string, number>();
+  for (const item of filtered) {
+    if (item.kind === 'Aset') {
+      cards.push({ key: item.id, kind: 'Aset', item });
+      continue;
+    }
+    const at = matIndex.get(item.code);
+    if (at === undefined) {
+      matIndex.set(item.code, cards.length);
+      cards.push({ key: `mat-${item.code}`, kind: 'Material', item, rows: [item] });
+    } else {
+      const c = cards[at];
+      if (c.kind === 'Material') c.rows.push(item);
+    }
+  }
+
+  const renderAssetCard = (item: Row, cardKey: string) => (
+            <article
+              key={cardKey}
+              className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <div>
+                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.code}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      item.kind === 'Aset' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'
+                    }`}
+                  >
+                    {item.kind}
+                  </span>
+                  {item.kind === 'Aset' && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        item.status === 'Rusak'
+                          ? 'bg-red-50 text-red-700'
+                          : item.status === 'Menunggu ACC Servis'
+                          ? 'bg-amber-50 text-amber-700'
+                          : item.status === 'Baru Tiba'
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  )}
+                </div>
+
+                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
+                <div className="mt-1.5 flex items-start justify-between gap-3">
+                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {item.spec} · {item.category}
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  {item.qty
+                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
+                    : `Jumlah: ${item.qtyLabel} · ${formatRupiah(item.price)}`}
+                </div>
+                {item.damageDetail && (
+                  <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
+                )}
+              </div>
+
+              {/* Gray Highlight ONLY on last_location + Notulen 7: tombol View Gambar di pojok kanan bawah */}
+              <div className="flex items-end justify-between gap-2">
+                {/* Notulen 8: badge outline Lokasi Proyek di pojok bawah card */}
+                <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.lastLocation}</span>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Lihat foto ${item.name}`}
+                  title="View Gambar"
+                  onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
+                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
+                <DetailChevronLink id={item.code} label={item.name} />
+              </div>
+            </article>
+  );
   return (
     <div className="flex flex-col gap-5">
       {/* Header + Right-aligned Action Buttons */}
@@ -231,21 +394,25 @@ export default function BarangDiProyekPage() {
           placeholder="Cari nama barang, ID unit, atau proyek..."
           className="h-11 min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 px-3"
         />
+        {/* Notulen 10: dropdown Semua Proyek dipisah dari baris filter — di bawah Search Bar, selebar penuh,
+            jumlah total barang di proyek terpilih rata kanan */}
+        <div className="flex flex-col gap-1">
+          <select
+            aria-label="Filter Proyek Aktif"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            className="min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 bg-white"
+          >
+            <option value="ALL">Semua Proyek</option>
+            {activeProjects.map((p) => (
+              <option key={p.project_id} value={p.project_name}>
+                {p.project_name}
+              </option>
+            ))}
+          </select>
+          <span className="self-end whitespace-nowrap text-right text-xs font-bold text-slate-700">{projectItemTotal} barang</span>
+        </div>
         <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 [&>*]:shrink-0">
-        <select
-          aria-label="Filter Proyek Aktif"
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          className="w-auto max-w-[14rem] rounded-control border border-slate-300 bg-white"
-        >
-          <option value="ALL">Semua Proyek Aktif</option>
-          {activeProjects.map((p) => (
-            <option key={p.project_id} value={p.project_name}>
-              {p.project_name}
-            </option>
-          ))}
-        </select>
-
         <select
           aria-label="Filter Kategori"
           value={categoryFilter}
@@ -298,76 +465,22 @@ export default function BarangDiProyekPage() {
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => (
-            <article
-              key={item.id}
-              className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
-            >
-              <div>
-                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.code}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      item.kind === 'Aset' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'
-                    }`}
-                  >
-                    {item.kind}
-                  </span>
-                  {item.kind === 'Aset' && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        item.status === 'Rusak'
-                          ? 'bg-red-50 text-red-700'
-                          : item.status === 'Menunggu ACC Servis'
-                          ? 'bg-amber-50 text-amber-700'
-                          : item.status === 'Baru Tiba'
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  )}
-                </div>
-
-                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
-                <div className="mt-1.5 flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
-                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {item.spec} · {item.category}
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  {item.qty
-                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
-                    : `Jumlah: ${item.qtyLabel} · ${formatRupiah(item.price)}`}
-                </div>
-                {item.damageDetail && (
-                  <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
-                )}
-              </div>
-
-              {/* Gray Highlight ONLY on last_location + Notulen 7: tombol View Gambar di pojok kanan bawah */}
-              <div className="flex items-end justify-between gap-2">
-                {/* Notulen 8: badge outline Lokasi Proyek di pojok bawah card */}
-                <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
-                  <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.lastLocation}</span>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Lihat foto ${item.name}`}
-                  title="View Gambar"
-                  onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
-                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </button>
-                <DetailChevronLink id={item.code} label={item.name} />
-              </div>
-            </article>
-          ))}
+          {cards.map((card) =>
+            card.kind === 'Material' ? (
+              <MaterialProjectCard
+                key={card.key}
+                code={card.item.code}
+                name={card.item.name}
+                spec={card.item.spec}
+                category={card.item.category}
+                rows={card.rows.map((r) => ({ project: r.lastLocation, qty: r.qty, label: r.qtyLabel }))}
+                materialId={card.item.code}
+                onPhoto={() => setPhotoItem({ photo: card.item.photo, title: card.item.name, subtitle: card.rows.map((r) => r.lastLocation).join(', ') })}
+              />
+            ) : (
+            renderAssetCard(card.item, card.key)
+            )
+          )}
         </div>
       )}
 

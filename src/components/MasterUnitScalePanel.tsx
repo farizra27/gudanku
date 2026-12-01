@@ -6,7 +6,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { NumberInput } from '@/components/ui/number-input';
 import { deleteUnitScale, saveUnitScale } from '@/lib/notulen9Engine';
-import { describeScale } from '@/lib/unitScales';
+import { cleanUnitList, describeScale, isManualScale } from '@/lib/unitScales';
 import type { MasterUnitScale, UnitScaleScope } from '@/types/database';
 
 type Draft = {
@@ -19,6 +19,9 @@ type Draft = {
   level_3_unit: string;
   default_l2_to_l3: number | null;
   notes: string;
+  // Notulen 10: skala "Manual" = daftar satuan bebas
+  is_manual?: boolean;
+  custom_units?: string[];
 };
 
 const EMPTY: Draft = {
@@ -42,11 +45,22 @@ export function MasterUnitScalePanel() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [scope, setScope] = useState<UnitScaleScope>('MATERIAL');
+  const [newUnit, setNewUnit] = useState('');
   if (!snapshot) return null;
-  const scales = (snapshot.master_unit_scales || []).filter((s) => s.item_scope === scope);
+  // Notulen 10: skala Manual selalu di urutan pertama
+  const scales = (snapshot.master_unit_scales || [])
+    .filter((s) => s.item_scope === scope)
+    .sort((a, b) => Number(isManualScale(b)) - Number(isManualScale(a)));
+  const addUnit = () => {
+    if (!draft || !newUnit.trim()) return;
+    setDraft({ ...draft, custom_units: cleanUnitList([...(draft.custom_units || []), newUnit]) });
+    setNewUnit('');
+  };
 
   const usage = (s: MasterUnitScale) =>
-    s.item_scope === 'MATERIAL'
+    isManualScale(s)
+      ? snapshot.materials.filter((m) => !m.unit_scale_id && !m.is_archived).length
+      : s.item_scope === 'MATERIAL'
       ? snapshot.materials.filter((m) => m.unit_scale_id === s.scale_id).length
       : snapshot.assets.filter((a) => a.unit_scale_id === s.scale_id).length;
 
@@ -61,6 +75,8 @@ export function MasterUnitScalePanel() {
       level_3_unit: s.level_3_unit || '',
       default_l2_to_l3: s.default_l2_to_l3,
       notes: s.notes || '',
+      is_manual: isManualScale(s),
+      custom_units: cleanUnitList(s.custom_units || []),
     });
 
   return (
@@ -94,7 +110,7 @@ export function MasterUnitScalePanel() {
                 scope === sc ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
-              {sc === 'MATERIAL' ? 'Material' : 'Aset (Set)'} • {(snapshot.master_unit_scales || []).filter((s) => s.item_scope === sc).length}
+              {sc === 'MATERIAL' ? 'Material' : 'Aset (Set)'} · {(snapshot.master_unit_scales || []).filter((s) => s.item_scope === sc).length}
             </button>
           ))}
         </div>
@@ -105,7 +121,10 @@ export function MasterUnitScalePanel() {
           {scales.map((s) => (
             <article key={s.scale_id} className="flex items-start justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900">{s.scale_name}</div>
+                <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  {s.scale_name}
+                  {isManualScale(s) && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700">Satuan bebas</span>}
+                </div>
                 <div className="font-semibold text-slate-700">{describeScale(s)}</div>
                 {s.notes && <div className="text-slate-500">{s.notes}</div>}
                 <div className="mt-0.5 text-slate-400">Dipakai {usage(s)} barang</div>
@@ -119,6 +138,7 @@ export function MasterUnitScalePanel() {
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
+                {!isManualScale(s) && (
                 <button
                   type="button"
                   aria-label={`Hapus ${s.scale_name}`}
@@ -143,6 +163,7 @@ export function MasterUnitScalePanel() {
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
+                )}
               </div>
             </article>
           ))}
@@ -166,6 +187,7 @@ export function MasterUnitScalePanel() {
                   level_3_unit: draft.item_scope === 'ASET' ? null : draft.level_3_unit || null,
                   default_l2_to_l3: draft.default_l2_to_l3,
                   notes: draft.notes || null,
+                  custom_units: draft.is_manual ? cleanUnitList(draft.custom_units || []) : null,
                 });
                 notify(`Skala ${draft.scale_name} ${draft.scale_id ? 'diperbarui' : 'ditambahkan'}.`, 'success');
                 setDraft(null);
@@ -177,11 +199,60 @@ export function MasterUnitScalePanel() {
             className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-lg"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">{draft.scale_id ? 'Edit' : 'Tambah'} Skala Satuan</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {draft.is_manual ? 'Edit Skala Manual' : `${draft.scale_id ? 'Edit' : 'Tambah'} Skala Satuan`}
+              </h2>
               <button type="button" aria-label="Tutup" onClick={() => setDraft(null)} className="rounded-lg border p-1.5">
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {draft.is_manual ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-slate-500">
+                  Satuan di bawah muncul di pilihan <strong>Manual</strong> pada form Material (Satuan Beli). Tambahkan misalnya{' '}
+                  <strong>Batang</strong> untuk pipa atau <strong>Lembar</strong> untuk triplek.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(draft.custom_units || []).map((u) => (
+                    <span key={u} className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-slate-300 pl-3 pr-1 text-xs font-semibold text-slate-800">
+                      {u}
+                      <button
+                        type="button"
+                        aria-label={`Hapus satuan ${u}`}
+                        onClick={() => setDraft({ ...draft, custom_units: (draft.custom_units || []).filter((x) => x !== u) })}
+                        className="grid h-7 w-7 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newUnit}
+                    onChange={(e) => setNewUnit(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addUnit();
+                      }
+                    }}
+                    placeholder="Satuan baru, misal Batang"
+                    aria-label="Satuan baru"
+                    className="min-h-[44px] w-full min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-base sm:text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={addUnit}
+                    disabled={!newUnit.trim()}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-3 font-bold text-slate-800 disabled:opacity-50"
+                  >
+                    <Plus className="h-4 w-4" /> Tambah
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Nama Skala *
               <input
@@ -266,6 +337,8 @@ export function MasterUnitScalePanel() {
                   dihitung per satuan tingkat 1.
                 </p>
               </>
+            )}
+            </>
             )}
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Catatan

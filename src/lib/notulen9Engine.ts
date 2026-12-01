@@ -6,6 +6,7 @@
 import { db } from './dexieDb';
 import { buildAssetSkuId, normalizeText } from './categoryEngine';
 import { isOnlineMode } from './supabaseClient';
+import { cleanUnitList, isManualScale } from './unitScales';
 import { verifyOwnerPasswordOnline } from './onlineAuth';
 import {
   assertRole,
@@ -322,6 +323,27 @@ export async function saveUnitScale(
   snapshot: AppDatabaseSnapshot,
   payload: Omit<MasterUnitScale, 'scale_id' | 'created_at'> & { scale_id?: string }
 ): Promise<MasterUnitScale> {
+  // Notulen 10: skala "Manual" = daftar satuan bebas (custom_units), tanpa konversi berjenjang
+  const manualTarget = payload.scale_id ? snapshot.master_unit_scales.find((s) => s.scale_id === payload.scale_id) : undefined;
+  if (manualTarget && isManualScale(manualTarget)) {
+    assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Kelola Master Skala Satuan');
+    const units = cleanUnitList(payload.custom_units || []);
+    if (units.length === 0) throw new Error('Isi minimal 1 satuan untuk skala Manual.');
+    const rec: MasterUnitScale = {
+      ...manualTarget,
+      scale_name: manualTarget.scale_name,
+      item_scope: 'MATERIAL',
+      level_1_unit: 'Manual',
+      level_2_unit: null,
+      default_l1_to_l2: null,
+      level_3_unit: null,
+      default_l2_to_l3: null,
+      notes: payload.notes?.trim() || null,
+      custom_units: units,
+    };
+    await db.master_unit_scales.put(rec);
+    return rec;
+  }
   assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Kelola Master Skala Satuan');
   const name = payload.scale_name.trim();
   if (!name) throw new Error('Nama skala wajib diisi.');
@@ -345,6 +367,7 @@ export async function saveUnitScale(
     default_l2_to_l3: l3 ? num(payload.default_l2_to_l3) : null,
     notes: payload.notes?.trim() || null,
     created_at: existing?.created_at || new Date().toISOString(),
+    custom_units: existing?.custom_units ?? null,
   };
   if (rec.level_2_unit && !rec.default_l1_to_l2) throw new Error(`Isi konversi 1 ${rec.level_1_unit} = ? ${rec.level_2_unit}.`);
   if (rec.level_3_unit && !rec.default_l2_to_l3) throw new Error(`Isi konversi 1 ${rec.level_2_unit} = ? ${rec.level_3_unit}.`);
@@ -354,12 +377,15 @@ export async function saveUnitScale(
 
 export async function deleteUnitScale(snapshot: AppDatabaseSnapshot, scaleId: string) {
   assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Hapus Master Skala Satuan');
+  const target = snapshot.master_unit_scales.find((s) => s.scale_id === scaleId);
+  if (isManualScale(target)) throw new Error('Skala Manual dipakai form Material dan tidak bisa dihapus. Edit daftar satuannya saja.');
   // Barang yang sudah memakai skala ini menyimpan salinan satuannya sendiri, jadi aman dihapus.
   await db.master_unit_scales.delete(scaleId);
 }
 
+/** Skala berjenjang untuk dropdown form (skala "Manual" tidak ikut: ia adalah pilihan "Manual" itu sendiri). */
 export function getScalesForScope(snapshot: AppDatabaseSnapshot, scope: UnitScaleScope): MasterUnitScale[] {
-  return (snapshot.master_unit_scales || []).filter((s) => s.item_scope === scope);
+  return (snapshot.master_unit_scales || []).filter((s) => s.item_scope === scope && !isManualScale(s));
 }
 
 // ============================================================================
@@ -547,7 +573,7 @@ export async function bulkCreateAssetSkus(snapshot: AppDatabaseSnapshot, rows: B
     });
   }
   if (recs.length > 0) await db.assets.bulkPut(recs);
-  return { created: recs.length, skipped };
+  return { created: recs.length, skipped, ids: recs.map((r) => r.asset_id) };
 }
 
 /** Buat banyak Master Material (stok 0) sekaligus memakai saveMaterialRecord agar ID & kategori konsisten. */
@@ -556,6 +582,7 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
   const existing = new Set(snapshot.materials.filter((m) => !m.is_archived).map((m) => dupKey(m.material_name, m.size)));
   let created = 0;
   let skipped = 0;
+  const ids: string[] = [];
   let snap = snapshot;
   for (const r of rows) {
     const name = r.name.trim();
@@ -598,9 +625,10 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
     // ID material berikutnya harus melihat ID yang baru dibuat
     const fresh = await db.materials.get(res.material_id);
     if (fresh) snap = { ...snap, materials: [...snap.materials, fresh] };
+    ids.push(res.material_id);
     created++;
   }
-  return { created, skipped };
+  return { created, skipped, ids };
 }
 
 // ============================================================================

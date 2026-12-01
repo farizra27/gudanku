@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Plus, QrCode, History, Edit3, ArrowUpDown, X, Eye, Layers, MapPin, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, SlidersHorizontal, ArrowRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Plus, QrCode, History, Edit3, ArrowUpDown, X, Eye, Layers, MapPin, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, SlidersHorizontal, ArrowRight, Image as ImageIcon } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { MaterialFormModal } from '@/components/MaterialFormModal';
@@ -29,7 +30,9 @@ import {
 } from '@/lib/inventoryEngine';
 import type { MaterialRecord, MaterialStock, ProjectRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
-import { DetailChevronLink } from '@/components/Notulen9Shared';
+import { ActionMenu } from '@/components/ActionMenu';
+import { MaterialPhotoModal } from '@/components/Notulen10Shared';
+import { detailHref } from '@/lib/notulen9Engine';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -67,40 +70,43 @@ export default function MaterialPage() {
   const [opnameBusy, setOpnameBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editMat, setEditMat] = useState<MaterialRecord | null>(null);
+  const [photoMat, setPhotoMat] = useState<MaterialRecord | null>(null);
+  const router = useRouter();
 
   if (!snapshot || !activeUser) return null;
 
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
   const nowMs = Date.now();
 
-  const filtered = snapshot.materials
-    .filter((m) => !m.is_archived)
-    .filter((m) => {
-      const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
+  // Notulen 10: filter dipakai juga untuk hitungan chip "Nama Filter · Jumlah"
+  type MatFilter = typeof filter;
+  const MAT_FILTERS: MatFilter[] = ['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'];
+  const matchesFilter = (m: MaterialRecord, f: MatFilter) => {
+    if (f === 'Semua') return true;
+    const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
+    if (f === 'Stok Menipis') {
       const totalAvail = getMaterialAvailableTotal(m.material_id, snapshot.material_stocks);
-      const sisaTotal = stocks
-        .filter((s) => s.stock_source === 'SISA_PROYEK')
-        .reduce((sum, s) => sum + s.qty_available, 0);
-      const isLow = m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
-      const hasNew = stocks.some((s) => isBatchNew(s, nowMs));
+      return m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
+    }
+    if (f === 'Stok Baru') return stocks.some((s) => isBatchNew(s, nowMs));
+    if (f === 'FIFO') return Boolean(m.is_fifo);
+    return stocks.filter((s) => s.stock_source === 'SISA_PROYEK').reduce((sum, s) => sum + s.qty_available, 0) > 0;
+  };
+  const q = search.toLowerCase();
+  const matchesSearch = (m: MaterialRecord) =>
+    !q ||
+    m.material_id.toLowerCase().includes(q) ||
+    m.material_name.toLowerCase().includes(q) ||
+    m.category.toLowerCase().includes(q) ||
+    (m.factory_code || '').toLowerCase().includes(q) ||
+    (m.color_motif || '').toLowerCase().includes(q);
+  const activeMaterials = snapshot.materials.filter((m) => !m.is_archived);
+  const filterCounts = Object.fromEntries(
+    MAT_FILTERS.map((f) => [f, activeMaterials.filter((m) => matchesFilter(m, f)).length])
+  ) as Record<MatFilter, number>;
 
-      const q = search.toLowerCase();
-      const matchSearch =
-        !q ||
-        m.material_id.toLowerCase().includes(q) ||
-        m.material_name.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q) ||
-        (m.factory_code || '').toLowerCase().includes(q) ||
-        (m.color_motif || '').toLowerCase().includes(q);
-      const matchFilter =
-        filter === 'Semua' ||
-        (filter === 'Stok Menipis' && isLow) ||
-        (filter === 'Stok Baru' && hasNew) ||
-        (filter === 'FIFO' && Boolean(m.is_fifo)) ||
-        (filter === 'Ada Sisa Proyek' && sisaTotal > 0);
-
-      return matchSearch && matchFilter;
-    })
+  const filtered = activeMaterials
+    .filter((m) => matchesSearch(m) && matchesFilter(m, filter))
     .sort((a, b) => {
       if (sortBy === 'asc') return a.material_name.localeCompare(b.material_name);
       if (sortBy === 'desc') return b.material_name.localeCompare(a.material_name);
@@ -157,7 +163,7 @@ export default function MaterialPage() {
           className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
         <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-wrap md:px-0">
-          {(['Semua', 'Stok Baru', 'FIFO', 'Ada Sisa Proyek', 'Stok Menipis'] as const).map((f) => (
+          {MAT_FILTERS.map((f) => (
             <button
               key={f}
               type="button"
@@ -166,7 +172,7 @@ export default function MaterialPage() {
                 filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
-              {f}
+              {f} · {filterCounts[f]}
             </button>
           ))}
         </div>
@@ -203,9 +209,11 @@ export default function MaterialPage() {
           const isLow = m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
           const hasNew = stocks.some((s) => isBatchNew(s, nowMs));
           const baseUnit = getBaseUnitLabel(m);
-          const projectCount = snapshot.projects.filter(
-            (p) => getProjectMaterialBalance(snapshot, p.project_id, m.material_id) > 0
-          ).length;
+          const projectBalances = snapshot.projects
+            .map((p) => getProjectMaterialBalance(snapshot, p.project_id, m.material_id))
+            .filter((bal) => bal > 0);
+          const projectCount = projectBalances.length;
+          const projectTotal = projectBalances.reduce((sum, bal) => sum + bal, 0);
           // Notulen 9: nama satuan tingkat 2/3 dari Master Skala Satuan (data lama: Pack/Biji)
           const convText =
             m.packs_per_box > 1 && m.pcs_per_pack > 1
@@ -217,77 +225,107 @@ export default function MaterialPage() {
           return (
             <article
               key={m.material_id}
-              className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
+              role="link"
+              tabIndex={0}
+              aria-label={`Buka Detail Material ${m.material_name}`}
+              onClick={() => router.push(detailHref(m.material_id))}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  router.push(detailHref(m.material_id));
+                }
+              }}
+              className="flex cursor-pointer flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md"
             >
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-3">
-                    {m.motif_photo_url && (
-                      <img
-                        src={m.motif_photo_url}
-                        alt={`Motif ${m.material_name}`}
-                        className="h-12 w-12 shrink-0 rounded-control border object-cover"
-                      />
-                    )}
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
-                          {m.material_id}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800">
+                        {m.material_id}
+                      </span>
+                      {hasNew && (
+                        <span className="rounded-full border border-sky-500/20 bg-sky-500/10 px-2.5 py-0.5 text-[0.6875rem] font-medium text-sky-700 dark:text-sky-300">
+                          Stok Baru
                         </span>
-                        {hasNew && (
-                          <span className="rounded-full border border-sky-500/20 bg-sky-500/10 px-2.5 py-0.5 text-[0.6875rem] font-medium text-sky-700 dark:text-sky-300">
-                            Stok Baru
-                          </span>
-                        )}
-                        {m.is_fifo && (
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                            FIFO
-                          </span>
-                        )}
-                        {isLow && (
-                          <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
-                            Stok Menipis
-                          </span>
-                        )}
-                      </div>
-                      <h2 className="mt-1.5 text-base font-bold text-slate-900">{m.material_name}</h2>
-                      <div className="text-xs text-slate-500">
-                        {m.size} · {m.category}
-                        {m.factory_code ? ` · Kode ${m.factory_code}` : ''}
-                        {m.color_motif ? ` · ${m.color_motif}` : ''}
-                      </div>
+                      )}
+                      {m.is_fifo && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                          FIFO
+                        </span>
+                      )}
+                      {isLow && (
+                        <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                          Stok Menipis
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="mt-1.5 text-base font-bold text-slate-900">{m.material_name}</h2>
+                    <div className="text-xs text-slate-500">
+                      {m.size} · {m.category}
+                      {m.factory_code ? ` · Kode ${m.factory_code}` : ''}
+                      {m.color_motif ? ` · ${m.color_motif}` : ''}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  {/* Notulen 10: kanan atas = ikon Gambar (seragam card SKU Master Aset) + menu hamburger */}
+                  <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
-                      aria-label={`Stiker QR ${m.material_id}`}
-                      onClick={() => setQrTarget(m)}
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700"
+                      title="Foto Material"
+                      aria-label={`Foto ${m.material_name}`}
+                      onClick={() => setPhotoMat(m)}
+                      className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
                     >
-                      <QrCode className="h-5 w-5" />
+                      <ImageIcon className="h-4 w-4" />
                     </button>
-                    {/* Notulen 9: panah kanan → /detail-barang/[id] */}
-                    <DetailChevronLink id={m.material_id} label={m.material_name} className="h-10 w-10" />
+                    <ActionMenu
+                      label={`Menu ${m.material_name}`}
+                      items={[
+                        { label: 'Foto Material', icon: <ImageIcon />, onSelect: () => setPhotoMat(m) },
+                        {
+                          label: 'Edit Material',
+                          icon: <Edit3 />,
+                          hidden: !canEdit,
+                          onSelect: () => {
+                            setEditMat(m);
+                            setFormOpen(true);
+                          },
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
 
+                {/* Notulen 10: Total Stok (semua gudang + semua proyek) tepat di bawah nama, latar abu-abu */}
                 <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-[0.6875rem] font-bold uppercase text-slate-500">Stok Gudang</span>
+                    <span className="text-[0.6875rem] font-bold uppercase text-slate-500">Total Stok</span>
                     <strong className={`text-sm font-bold ${isLow ? 'text-red-700' : 'text-slate-900'}`}>
-                      {formatPcsBreakdown(m, totalAvail)}
+                      {formatPcsBreakdown(m, totalAvail + projectTotal)}
                     </strong>
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
                     {convText} · Harga terakhir: {formatRupiah(m.harga_beli_terakhir)} / {m.purchase_unit}
-                    {projectCount > 0 ? ` · Tersebar di ${projectCount} proyek` : ''}
                   </div>
                   {transitTotal > 0 && (
                     <div className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
                       +{formatPcsBreakdown(m, transitTotal)} dalam perjalanan (menunggu Cross-Check)
                     </div>
                   )}
+                </div>
+
+                {/* Notulen 10: Stok Gudang (atas) & Stok Proyek (bawah) dalam 1 container tanpa background */}
+                <div className="flex flex-col rounded-control border border-slate-200 text-xs">
+                  <div className="flex items-baseline justify-between gap-2 px-3 py-2.5">
+                    <span className="font-bold text-slate-600">Stok Gudang</span>
+                    <strong className="text-slate-900">{formatPcsBreakdown(m, totalAvail)}</strong>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 px-3 py-2.5">
+                    <span className="font-bold text-slate-600">
+                      Stok Proyek{projectCount > 0 ? <span className="font-medium text-slate-500"> · {projectCount} proyek</span> : null}
+                    </span>
+                    <strong className="text-slate-900">{formatPcsBreakdown(m, projectTotal)}</strong>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -327,7 +365,7 @@ export default function MaterialPage() {
                       <div className="shrink-0 text-right">
                         <strong className="block text-slate-900">{formatPcsBreakdown(m, s.qty_available)}</strong>
                         {canEdit && (
-                          <button type="button" onClick={() => openOpname(s, m)} className="font-bold text-blue-700 underline">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); openOpname(s, m); }} className="font-bold text-blue-700 underline">
                             Opname
                           </button>
                         )}
@@ -358,7 +396,7 @@ export default function MaterialPage() {
                       <div className="shrink-0 text-right">
                         <strong className="block text-slate-900">{formatPcsBreakdown(m, Number(s.qty_in_transit || 0))}</strong>
                         {canEdit && (
-                          <Link href="/mutasi-barang?tab=crosscheck" className="font-bold text-blue-700 underline">
+                          <Link href="/mutasi-barang?tab=crosscheck" onClick={(e) => e.stopPropagation()} className="font-bold text-blue-700 underline">
                             Cross-Check
                           </Link>
                         )}
@@ -368,33 +406,33 @@ export default function MaterialPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDetailMat(m)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  <Eye className="h-3.5 w-3.5" /> Detail
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLedgerMat(m)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
-                >
-                  <History className="h-3.5 w-3.5" /> Buku Besar
-                </button>
-                {canEdit && (
+              {/* Notulen 10: Detail Stok & Buku Besar di kiri, QR Code pojok kanan bawah tanpa outline */}
+              <div className="flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditMat(m);
-                      setFormOpen(true);
-                    }}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                    onClick={() => setDetailMat(m)}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
                   >
-                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                    <Eye className="h-3.5 w-3.5" /> Detail Stok
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setLedgerMat(m)}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    <History className="h-3.5 w-3.5" /> Buku Besar
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  title="QR Code"
+                  aria-label={`Stiker QR ${m.material_id}`}
+                  onClick={() => setQrTarget(m)}
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-control border-0 bg-transparent text-slate-700 hover:text-slate-950"
+                >
+                  <QrCode className="h-8 w-8" />
+                </button>
               </div>
             </article>
           );
@@ -418,7 +456,7 @@ export default function MaterialPage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`Detail ${detailMat.material_name}`}
+            aria-label={`Detail Stok ${detailMat.material_name}`}
             className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-card bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -473,7 +511,9 @@ export default function MaterialPage() {
                       ) : (
                         <ol className="divide-y">
                           {wh.map((s, idx) => (
-                            <li key={s.stock_id} className="flex items-start justify-between gap-2 p-3">
+                            <li key={s.stock_id} className="flex flex-col gap-2 p-3">
+                              {/* Notulen 10: judul + jumlah di atas, tombol Opname di bawahnya (w-full di HP) */}
+                              <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1 font-bold text-slate-800">
                                   <Layers className="h-3.5 w-3.5 text-slate-400" />
@@ -489,18 +529,17 @@ export default function MaterialPage() {
                                   {s.purchase_price ? ` · ${formatRupiah(s.purchase_price)}/${m.purchase_unit}` : ''}
                                 </div>
                               </div>
-                              <div className="flex shrink-0 flex-col items-end gap-1">
                                 <QtyStack mat={m} qty={s.qty_available} />
-                                {canEdit && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openOpname(s, m)}
-                                    className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <SlidersHorizontal className="h-3.5 w-3.5" /> Opname
-                                  </button>
-                                )}
                               </div>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => openOpname(s, m)}
+                                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-control border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:w-auto sm:self-end"
+                                >
+                                  <SlidersHorizontal className="h-3.5 w-3.5" /> Opname
+                                </button>
+                              )}
                             </li>
                           ))}
                         </ol>
@@ -523,22 +562,23 @@ export default function MaterialPage() {
                           .sort((a, b) => b.created_at.localeCompare(a.created_at));
                         return (
                           <section key={p.project_id} className="rounded-control border border-slate-200">
-                            <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2.5">
-                              <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-900">
-                                <MapPin className="h-4 w-4 text-blue-600" /> {p.project_name}
-                              </span>
-                              <div className="flex shrink-0 flex-col items-end gap-1">
+                            <div className="flex flex-col gap-2 border-b bg-slate-50 px-3 py-2.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-900">
+                                  <MapPin className="h-4 w-4 text-blue-600" /> {p.project_name}
+                                </span>
                                 <QtyStack mat={m} qty={bal} className="text-sm" />
-                                {canEdit && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openProjectOpname(p, m, bal)}
-                                    className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <SlidersHorizontal className="h-3.5 w-3.5" /> Opname
-                                  </button>
-                                )}
                               </div>
+                              {/* Notulen 10: tombol Opname di bawah judul & jumlah (w-full di HP) */}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => openProjectOpname(p, m, bal)}
+                                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-control border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:w-auto sm:self-end"
+                                >
+                                  <SlidersHorizontal className="h-3.5 w-3.5" /> Opname
+                                </button>
+                              )}
                             </div>
                             <ul className="divide-y">
                               {outs.slice(0, 6).map((t) => {
@@ -828,6 +868,14 @@ export default function MaterialPage() {
             </div>
           );
         })()}
+
+      {photoMat && (
+        <MaterialPhotoModal
+          material={snapshot.materials.find((x) => x.material_id === photoMat.material_id) || photoMat}
+          canEdit={canEdit}
+          onClose={() => setPhotoMat(null)}
+        />
+      )}
 
       <MaterialFormModal
         open={formOpen}

@@ -29,6 +29,61 @@ export const SEED_UNIT_SCALES: Array<Omit<MasterUnitScale, 'created_at'>> = [
   { scale_id: '9a9e0001-0000-4000-8000-00000000000a', scale_name: 'Aset Satu Kesatuan (Set)', item_scope: 'ASET', level_1_unit: 'Set', level_2_unit: null, default_l1_to_l2: null, level_3_unit: null, default_l2_to_l3: null, notes: 'Isi kelengkapan set ditulis per SKU (misal 1x Bor, 2x Baterai, 1x Charger).' },
 ];
 
+/**
+ * Notulen 10: skala "Manual" — daftar satuan bebas (Box, Sak, Pickup, Biji, Pack, Meter, + Batang, Lembar, ...)
+ * yang dipakai pilihan "Manual" di form Material. Tampil & bisa diedit di Master Skala Satuan.
+ */
+export const MANUAL_SCALE_ID = '9a9e0001-0000-4000-8000-00000000000b';
+export const MANUAL_SCALE_NAME = 'Manual';
+export const DEFAULT_MANUAL_UNITS = ['Box', 'Sak', 'Pickup', 'Biji', 'Pack', 'Meter'];
+
+export function isManualScale(s: Pick<MasterUnitScale, 'scale_id' | 'scale_name'> | null | undefined): boolean {
+  return Boolean(s) && (s!.scale_id === MANUAL_SCALE_ID || s!.scale_name.trim().toLowerCase() === 'manual');
+}
+
+/** Bersihkan daftar satuan: trim, buang kosong & duplikat (tidak peka huruf besar/kecil). */
+export function cleanUnitList(units: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const u of units) {
+    const t = String(u ?? '').trim();
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+  }
+  return out;
+}
+
+/** Satuan pilihan "Manual" di form Material (dari skala Manual; fallback daftar bawaan). */
+export function getManualUnits(scales: MasterUnitScale[] | null | undefined): string[] {
+  const manual = (scales || []).find((s) => isManualScale(s));
+  const list = cleanUnitList(manual?.custom_units || []);
+  return list.length > 0 ? list : DEFAULT_MANUAL_UNITS;
+}
+
+/** Seed skala Manual sekali per perangkat (tidak menimpa daftar yang sudah diedit user). */
+export async function ensureNotulen10ManualScale(): Promise<void> {
+  const flag = await db.app_meta.get('notulen10_manual_scale_seeded');
+  if (flag?.value) return;
+  const all = await db.master_unit_scales.toArray();
+  if (!all.some((s) => isManualScale(s))) {
+    await db.master_unit_scales.put({
+      scale_id: MANUAL_SCALE_ID,
+      scale_name: MANUAL_SCALE_NAME,
+      item_scope: 'MATERIAL',
+      level_1_unit: 'Manual',
+      level_2_unit: null,
+      default_l1_to_l2: null,
+      level_3_unit: null,
+      default_l2_to_l3: null,
+      notes: 'Daftar satuan bebas untuk pilihan "Manual" di form Material (misal Batang untuk pipa, Lembar untuk triplek).',
+      custom_units: [...DEFAULT_MANUAL_UNITS],
+      created_at: new Date().toISOString(),
+    });
+  }
+  await db.app_meta.put({ key: 'notulen10_manual_scale_seeded', value: true });
+}
+
 /** Seed sekali per perangkat bila tabel masih kosong (tidak menimpa data yang sudah diedit). */
 export async function ensureNotulen9Scales(): Promise<void> {
   const flag = await db.app_meta.get(SEED_FLAG);
@@ -51,7 +106,14 @@ export function formatConv(n: number | null | undefined): string {
 }
 
 /** Ringkasan rantai satuan: "1 Box = 10 Pack · 1 Pack = 10 Biji". */
-export function describeScale(s: Pick<MasterUnitScale, 'level_1_unit' | 'level_2_unit' | 'default_l1_to_l2' | 'level_3_unit' | 'default_l2_to_l3'>): string {
+export function describeScale(
+  s: Pick<MasterUnitScale, 'level_1_unit' | 'level_2_unit' | 'default_l1_to_l2' | 'level_3_unit' | 'default_l2_to_l3'> &
+    Partial<Pick<MasterUnitScale, 'scale_id' | 'scale_name' | 'custom_units'>>
+): string {
+  if (s.scale_id && s.scale_name !== undefined && isManualScale({ scale_id: s.scale_id, scale_name: s.scale_name })) {
+    const list = cleanUnitList(s.custom_units || []);
+    return `Satuan bebas: ${(list.length > 0 ? list : DEFAULT_MANUAL_UNITS).join(', ')}`;
+  }
   const parts: string[] = [];
   if (s.level_2_unit) parts.push(`1 ${s.level_1_unit} = ${formatConv(s.default_l1_to_l2)} ${s.level_2_unit}`);
   if (s.level_2_unit && s.level_3_unit) parts.push(`1 ${s.level_2_unit} = ${formatConv(s.default_l2_to_l3)} ${s.level_3_unit}`);

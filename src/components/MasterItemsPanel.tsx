@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Edit3, GitMerge, Package, Wrench, X } from 'lucide-react';
+import { AlertTriangle, Banknote, Check, Edit3, GitMerge, Package, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
 import { DetailChevronLink } from '@/components/Notulen9Shared';
-import { formatPcsBreakdown, getSkuAggregateStats, updateSkuMasterInfo } from '@/lib/inventoryEngine';
+import { InitialPriceModal } from '@/components/Notulen10Shared';
+import { formatPcsBreakdown, formatRupiah, formatShortDate, getSkuAggregateStats, isPriceVisible, updateSkuMasterInfo } from '@/lib/inventoryEngine';
 import {
   bulkCreateAssetSkus,
   bulkCreateMaterials,
@@ -28,6 +29,9 @@ interface Row {
   category: string;
   photo: string | null;
   info: string;
+  // Notulen 10: Harga Awal
+  initialPrice: number;
+  initialDate: string | null;
 }
 
 /**
@@ -74,6 +78,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
   const [editCategory, setEditCategory] = useState('');
   const [mergeGroup, setMergeGroup] = useState<DuplicateGroup<AssetRecord> | DuplicateGroup<MaterialRecord> | null>(null);
   const [onlyDup, setOnlyDup] = useState(false);
+  const [priceTarget, setPriceTarget] = useState<{ id: string; name: string } | null>(null);
 
   const groups = useMemo(
     () => (!snapshot ? [] : kind === 'ASET' ? findAssetDuplicateGroups(snapshot) : findMaterialDuplicateGroups(snapshot)),
@@ -81,6 +86,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
   );
   if (!snapshot || !activeUser) return null;
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const showPrices = isPriceVisible();
   const dupIds = new Set(groups.flatMap((g) => g.items.map((x) => ('asset_id' in x ? x.asset_id : x.material_id))));
   const categories = (snapshot.master_categories || []).filter((c) => c.category_type === kind);
 
@@ -97,6 +103,8 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
               category: a.category,
               photo: a.photo_url,
               info: `${st.units.length} unit (${st.healthyCount} Sehat)${a.is_set ? ' · Set' : ''}`,
+              initialPrice: Number(a.initial_price || 0),
+              initialDate: a.initial_price_date || null,
             };
           })
       : snapshot.materials
@@ -108,6 +116,8 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             category: m.category,
             photo: m.motif_photo_url,
             info: `Stok ${formatPcsBreakdown(m, getMaterialTotalStock(snapshot, m.material_id))}`,
+            initialPrice: Number(m.initial_price || 0),
+            initialDate: m.initial_price_date || null,
           }));
   const q = query.trim().toLowerCase();
   const shown = rows
@@ -218,7 +228,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
       <section className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900">
-            {kind === 'ASET' ? 'Database Nama Aset (SKU)' : 'Database Nama Material'} • {rows.length}
+            {kind === 'ASET' ? 'Database Nama Aset (SKU)' : 'Database Nama Material'} · {rows.length}
           </h3>
         </div>
         <input
@@ -299,6 +309,22 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
                     {r.id} · {r.size || '-'} · {r.category}
                   </div>
                   <div className="truncate text-slate-400">{r.info}</div>
+                  {showPrices && r.initialPrice > 0 && (
+                    <div className="truncate text-slate-500">
+                      Harga Awal: {formatRupiah(r.initialPrice)}
+                      {r.initialDate ? ` · ${formatShortDate(r.initialDate)}` : ''}
+                    </div>
+                  )}
+                  {/* Notulen 10: Edit Harga Awal per barang → ikut tercatat di Riwayat Harga */}
+                  {canEdit && showPrices && (
+                    <button
+                      type="button"
+                      onClick={() => setPriceTarget({ id: r.id, name: r.name })}
+                      className="mt-1 inline-flex min-h-[32px] items-center gap-1 rounded-control border border-slate-300 px-2.5 text-[0.6875rem] font-bold text-slate-700"
+                    >
+                      <Banknote className="h-3.5 w-3.5" /> Edit Harga Awal
+                    </button>
+                  )}
                 </div>
                 {canEdit && (
                   <button
@@ -323,6 +349,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
       </section>
 
       <MergeDialog kind={kind} group={mergeGroup} onClose={() => setMergeGroup(null)} />
+      {priceTarget && <InitialPriceModal kind={kind} id={priceTarget.id} name={priceTarget.name} onClose={() => setPriceTarget(null)} />}
     </div>
   );
 }
