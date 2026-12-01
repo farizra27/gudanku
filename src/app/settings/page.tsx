@@ -2,8 +2,9 @@
 
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon } from 'lucide-react';
 import { MasterItemsPanel } from '@/components/MasterItemsPanel';
+import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
 import { SkuArchivePanel } from '@/components/SkuArchivePanel';
 import { AppSettingsPanel } from '@/components/AppSettingsPanel';
@@ -31,7 +32,7 @@ export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
   const [tab, setTab] = useState<SettingsSection | null>(null);
-  const [masterSub, setMasterSub] = useState<'items' | 'scales' | 'categories' | 'positions' | 'warehouses'>('items');
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'warehouses'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -506,6 +507,13 @@ export default function SettingsPage() {
             {(
               [
                 { id: 'items', label: 'Master Barang', icon: Package, count: snapshot.assets.filter((a) => !a.is_archived).length + snapshot.materials.filter((m) => !m.is_archived).length },
+                // Notulen 11: Master Foto — 1 baris = 1 Unit ID aset / 1 Material
+                {
+                  id: 'photos',
+                  label: 'Master Foto',
+                  icon: ImageIcon,
+                  count: snapshot.asset_units.filter((u) => !u.is_archived).length + snapshot.materials.filter((m) => !m.is_archived).length,
+                },
                 { id: 'scales', label: 'Master Skala Satuan', icon: Ruler, count: (snapshot.master_unit_scales || []).length },
                 { id: 'categories', label: 'Master Kategori', icon: Tags, count: (snapshot.master_categories || []).length },
                 { id: 'positions', label: 'Master Posisi Akurat', icon: MapPin, count: (snapshot.accurate_positions || []).length },
@@ -525,6 +533,7 @@ export default function SettingsPage() {
             ))}
           </div>
           {masterSub === 'items' && <MasterItemsPanel />}
+          {masterSub === 'photos' && <MasterPhotoPanel />}
           {masterSub === 'scales' && <MasterUnitScalePanel />}
           {masterSub === 'categories' && <MasterCategoryPanel />}
           {masterSub === 'positions' && <MasterPositionPanel />}

@@ -52,6 +52,8 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
   const [factoryCode, setFactoryCode] = useState('');
   const [colorMotif, setColorMotif] = useState('');
   const [motifPhoto, setMotifPhoto] = useState('');
+  const [photoSource, setPhotoSource] = useState<'UPLOAD' | 'SAMPLE' | null>(null);
+  const [motifPhotoSize, setMotifPhotoSize] = useState('');
   const [purchaseUnit, setPurchaseUnit] = useState<PurchaseUnit>('Sak');
   const [packsPerBox, setPacksPerBox] = useState(1);
   const [pcsPerPack, setPcsPerPack] = useState(1);
@@ -81,6 +83,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     setFactoryCode(m?.factory_code || '');
     setColorMotif(m?.color_motif || '');
     setMotifPhoto(m?.motif_photo_url || '');
+    setPhotoSource(m?.photo_source ?? null);
     setPurchaseUnit(m ? ((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit) : 'Sak');
     setPacksPerBox(m?.packs_per_box || 1);
     setPcsPerPack(m?.pcs_per_pack || 1);
@@ -165,6 +168,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     setFactoryCode(m.factory_code || '');
     setColorMotif(m.color_motif || '');
     setMotifPhoto(m.motif_photo_url || '');
+    setPhotoSource(m.photo_source ?? null);
     setPurchaseUnit((m.purchase_unit as string) === 'Dus' ? 'Box' : m.purchase_unit);
     setPacksPerBox(m.packs_per_box);
     setPcsPerPack(m.pcs_per_pack);
@@ -219,6 +223,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                   factory_code: factoryCode || null,
                   color_motif: colorMotif || null,
                   motif_photo_url: motifPhoto || null,
+                  photo_source: motifPhoto ? photoSource : null,
                   purchase_unit: purchaseUnit,
                   packs_per_box: isBox || (scaled && level2Unit) ? packsPerBox : 1,
                   pcs_per_pack: isBox || (scaled && level3Unit) ? pcsPerPack : 1,
@@ -373,45 +378,76 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Warna / Motif
-              <input
-                type="text"
-                value={colorMotif}
-                onChange={(e) => setColorMotif(e.target.value)}
-                placeholder="Putih Marmer / Abu Matte"
-                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
-              />
-            </label>
-            <div className="flex flex-col gap-1">
-              <span className="font-bold text-slate-700">Foto Warna / Motif</span>
-              <div className="flex gap-1.5">
-                <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1 rounded-control border border-slate-300 px-2.5 font-bold text-slate-700">
-                  <Camera className="h-3.5 w-3.5" /> Upload
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
+          {/* Notulen 11: Warna / Motif selebar penuh → di bawahnya Foto (Upload/Ganti Foto + Sample, responsif)
+              → card pratinjau foto (seperti form Tambah Aset). Ganti foto = foto lama langsung dibuang. */}
+          <label className="flex flex-col gap-1 font-bold text-slate-700">
+            Warna / Motif
+            <input
+              type="text"
+              value={colorMotif}
+              onChange={(e) => setColorMotif(e.target.value)}
+              placeholder="Putih Marmer / Abu Matte"
+              className="min-h-[42px] w-full rounded-control border border-slate-300 px-3 text-sm"
+            />
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="font-bold text-slate-700">Foto Warna / Motif (Foto Produk)</span>
+            <div className="grid w-full grid-cols-2 gap-2">
+              <label className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-control border border-slate-300 px-3 font-bold text-slate-700">
+                <Camera className="h-4 w-4" /> {motifPhoto ? 'Ganti Foto' : 'Upload'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    try {
                       const c = await compressEvidenceFile(f);
                       setMotifPhoto(c.dataUrl);
-                      notify(`Foto motif terkompresi (${formatBytes(c.compressedBytes)})`, 'success');
-                    }}
-                  />
-                </label>
+                      setPhotoSource('UPLOAD');
+                      setMotifPhotoSize(formatBytes(c.compressedBytes));
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Gagal memproses foto', 'error');
+                    }
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await generateSamplePhoto(colorMotif || name || 'Motif');
+                  setMotifPhoto(r.dataUrl);
+                  setPhotoSource('SAMPLE');
+                  setMotifPhotoSize(formatBytes(r.compressedBytes));
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-control border border-slate-300 px-3 font-bold text-slate-700"
+              >
+                Sample
+              </button>
+            </div>
+            {motifPhoto && (
+              <div className="flex items-center gap-2 rounded-control border border-emerald-200 bg-emerald-50 p-2">
+                <img src={motifPhoto} alt="Pratinjau foto material" className="h-10 w-14 rounded object-cover" />
+                <span className="min-w-0 flex-1 font-bold text-emerald-800">
+                  {photoSource === 'SAMPLE' ? 'Foto sampel siap' : 'Foto siap'}
+                  {motifPhotoSize ? ` (${motifPhotoSize})` : ''}
+                </span>
                 <button
                   type="button"
-                  onClick={async () => setMotifPhoto((await generateSamplePhoto(colorMotif || 'Motif')).dataUrl)}
-                  className="min-h-[42px] rounded-control border border-slate-300 px-2.5 font-bold text-slate-700"
+                  aria-label="Hapus foto"
+                  onClick={() => {
+                    setMotifPhoto('');
+                    setPhotoSource(null);
+                    setMotifPhotoSize('');
+                  }}
+                  className="grid h-9 w-9 place-items-center rounded-control text-slate-500 hover:bg-white"
                 >
-                  Sampel
+                  <X className="h-4 w-4" />
                 </button>
-                {motifPhoto && <img src={motifPhoto} alt="Motif" className="h-[42px] w-[42px] rounded-lg border object-cover" />}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Notulen 9: Skala Satuan dari Master Skala Satuan — konversi otomatis, tetap bisa diedit */}

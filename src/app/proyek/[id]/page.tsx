@@ -47,6 +47,7 @@ import {
   toggleProjectTaskChecklist,
   updateProjectEstimatedEnd,
 } from '@/lib/inventoryEngine';
+import { SearchInput } from '@/components/ui/search-input';
 
 export default function DetailProyekPage() {
   const params = useParams<{ id: string }>();
@@ -668,11 +669,10 @@ export default function DetailProyekPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 flex-1 sm:min-w-[240px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
+            <Search className="pointer-events-none absolute z-[1] left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <SearchInput
               value={invSearch}
-              onChange={(e) => setInvSearch(e.target.value)}
+              onValueChange={setInvSearch}
               placeholder="Cari nama barang, kode, Progres Kerja, atau Task..."
               className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3 text-xs font-medium"
             />

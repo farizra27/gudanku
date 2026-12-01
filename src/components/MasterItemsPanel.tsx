@@ -19,6 +19,7 @@ import {
   type DuplicateGroup,
 } from '@/lib/notulen9Engine';
 import type { AssetRecord, MaterialRecord } from '@/types/database';
+import { SearchInput } from '@/components/ui/search-input';
 
 type Kind = 'ASET' | 'MATERIAL';
 
@@ -231,10 +232,9 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             {kind === 'ASET' ? 'Database Nama Aset (SKU)' : 'Database Nama Material'} · {rows.length}
           </h3>
         </div>
-        <input
-          type="search"
+        <SearchInput
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
           placeholder="Cari nama, kode, atau ukuran..."
           className="min-h-[44px] w-full rounded-control border border-slate-300 px-3"
         />

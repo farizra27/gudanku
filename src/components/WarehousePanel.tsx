@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Boxes, MapPin, Pencil, Plus, Star, Trash2, User, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
-import { deleteWarehouse, getWarehouseStockSummary, getWarehouses, saveWarehouse } from '@/lib/inventoryEngine';
+import { deleteWarehouse, getWarehouseMapsUrl, getWarehouseStockSummary, getWarehouses, saveWarehouse } from '@/lib/inventoryEngine';
 import type { WarehouseRecord } from '@/types/database';
 
 /** Notulen 5 — Gudang: CRUD gudang (Nama, Alamat, PIC) + ringkasan total aset/material.
@@ -16,6 +16,7 @@ export function WarehousePanel() {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [pic, setPic] = useState('');
+  const [mapsUrl, setMapsUrl] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   if (!snapshot || !activeUser) return null;
@@ -28,6 +29,7 @@ export function WarehousePanel() {
     setName(w?.warehouse_name || '');
     setAddress(w?.address || '');
     setPic(w?.pic_name || '');
+    setMapsUrl(w?.google_maps_url || '');
     setFormOpen(true);
   };
 
@@ -115,6 +117,16 @@ export function WarehousePanel() {
                 <span className="inline-flex items-start gap-1.5">
                   <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" /> {w.address || 'Alamat belum diisi'}
                 </span>
+                {w.google_maps_url && (
+                  <a
+                    href={getWarehouseMapsUrl(w) || w.google_maps_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-primary-ink underline-offset-2 hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0" /> Rute Google Maps
+                  </a>
+                )}
                 <span className="inline-flex items-center gap-1.5">
                   <User className="h-3.5 w-3.5 text-slate-400" /> PIC: {w.pic_name || '-'}
                 </span>
@@ -157,6 +169,7 @@ export function WarehousePanel() {
                   warehouse_name: name,
                   address,
                   pic_name: pic,
+                  google_maps_url: mapsUrl,
                 });
                 notify(editing ? 'Gudang diperbarui.' : 'Gudang baru ditambahkan.', 'success');
                 setFormOpen(false);
@@ -197,6 +210,20 @@ export function WarehousePanel() {
                 rows={2}
                 className="rounded-control border border-slate-300 px-3 py-2 text-sm font-medium"
               />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+              Link Google Maps (opsional)
+              <input
+                type="url"
+                inputMode="url"
+                value={mapsUrl}
+                onChange={(e) => setMapsUrl(e.target.value)}
+                placeholder="https://maps.app.goo.gl/..."
+                className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
+              />
+              <span className="text-[0.625rem] font-medium text-slate-400">
+                Dipakai tombol Pin Lokasi di Detail Riwayat Mutasi untuk membuka rute dari lokasi Anda.
+              </span>
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
               PIC (Penanggung Jawab)

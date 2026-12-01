@@ -4,6 +4,9 @@ import React, { useMemo, useState } from 'react';
 import { Banknote, Camera, ImageOff, Package, Plus, Search, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
+import { PhotoEditField } from '@/components/Notulen11Shared';
+import { hasUploadedPhoto, setAssetUnitPhoto } from '@/lib/notulen11Engine';
 import { formatRupiah, formatShortDate, isPriceVisible } from '@/lib/inventoryEngine';
 import { bulkCreateAssetSkus, bulkCreateMaterials } from '@/lib/notulen9Engine';
 import { getInitialPrice, saveInitialPrice, updateAssetUnitInfo, updateMaterialPhoto } from '@/lib/notulen10Engine';
@@ -120,6 +123,8 @@ export interface PickerOption {
   id: string;
   name: string;
   detail: string;
+  /** Notulen 11: wajib diisi bila picker memakai kind 'ALL' (Aset + Material sekaligus) */
+  kind?: Kind;
 }
 
 /** Minimal huruf sebelum saran "+ Buat database ... baru" muncul. */
@@ -134,10 +139,10 @@ export function ItemSearchPicker({
   onCreateNew,
   canCreate,
 }: {
-  kind: Kind;
+  kind: Kind | 'ALL';
   options: PickerOption[];
   selectedId: string;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, kind: Kind) => void;
   onClear: () => void;
   onCreateNew: (keyword: string) => void;
   canCreate: boolean;
@@ -158,17 +163,20 @@ export function ItemSearchPicker({
   }, [options, needle]);
   const exactName = options.some((o) => normalizeText(o.name) === normalizeText(q));
   const showCreate = canCreate && q.trim().length >= QUICK_CREATE_MIN_CHARS && !exactName;
-  const label = kind === 'ASET' ? 'Aset' : 'Material';
+  const label = kind === 'ASET' ? 'Aset' : kind === 'MATERIAL' ? 'Material' : 'Barang (Aset / Material)';
+  const kindOf = (o: PickerOption): Kind => o.kind || (kind === 'ALL' ? 'MATERIAL' : kind);
   return (
     <div className="relative">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-        <input
-          type="search"
+        <Search className="pointer-events-none absolute left-3 top-3 z-[1] h-4 w-4 text-slate-400" />
+        <SearchInput
           value={open ? q : selected ? `${selected.name} · ${selected.detail}` : q}
-          onChange={(e) => {
-            setQ(e.target.value);
+          onValueChange={(v) => {
+            setQ(v);
             setOpen(true);
+          }}
+          onClear={() => {
+            if (selected && !open) onClear();
           }}
           onFocus={() => {
             setOpen(true);
@@ -180,26 +188,18 @@ export function ItemSearchPicker({
             if (e.key === 'Enter') {
               e.preventDefault();
               if (filtered.length === 1) {
-                onSelect(filtered[0].id);
+                onSelect(filtered[0].id, kindOf(filtered[0]));
                 setOpen(false);
                 setQ('');
               }
             }
           }}
-          placeholder={kind === 'ASET' ? 'Cari nama / kode SKU aset...' : 'Cari nama / kode material...'}
+          placeholder={
+            kind === 'ASET' ? 'Cari nama / kode SKU aset...' : kind === 'MATERIAL' ? 'Cari nama / kode material...' : 'Cari Aset atau Material (nama / kode)...'
+          }
           aria-label={`Cari ${label}`}
-          className={`min-h-[42px] w-full rounded-control border border-slate-300 bg-white pl-9 text-xs font-medium ${selected && !open ? 'pr-10' : 'pr-3'}`}
+          className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white pl-9 text-xs font-medium"
         />
-        {selected && !open && (
-          <button
-            type="button"
-            aria-label={`Batalkan pilihan ${label}`}
-            onClick={onClear}
-            className="absolute right-1 top-1 grid h-[34px] w-[34px] place-items-center rounded-control border-0 bg-transparent text-slate-500"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
       </div>
       {open && (
         <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-control border border-slate-200 bg-white p-1 shadow-xl">
@@ -211,20 +211,25 @@ export function ItemSearchPicker({
           )}
           {filtered.map((o) => (
             <button
-              key={o.id}
+              key={`${kindOf(o)}|${o.id}`}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                onSelect(o.id);
+                onSelect(o.id, kindOf(o));
                 setOpen(false);
                 setQ('');
               }}
               className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-primary-soft"
             >
-              {kind === 'ASET' ? <Wrench className="h-3.5 w-3.5 shrink-0 text-slate-400" /> : <Package className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
-              <span className="min-w-0 truncate font-semibold text-slate-900">
+              {kindOf(o) === 'ASET' ? <Wrench className="h-3.5 w-3.5 shrink-0 text-slate-400" /> : <Package className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+              <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">
                 {o.name} <span className="font-medium text-slate-500">· {o.detail}</span>
               </span>
+              {kind === 'ALL' && (
+                <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[0.625rem] font-medium text-slate-700">
+                  {kindOf(o) === 'ASET' ? 'Aset' : 'Material'}
+                </span>
+              )}
             </button>
           ))}
           {showCreate && (
@@ -240,7 +245,7 @@ export function ItemSearchPicker({
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="min-w-0 break-words">
-                Buat database {label} baru: &lsquo;{q.trim()}&rsquo;
+                Buat database {kind === 'ALL' ? 'barang' : label} baru: &lsquo;{q.trim()}&rsquo;
               </span>
             </button>
           )}
@@ -264,22 +269,32 @@ export interface QuickCreatedLine {
 }
 
 export function QuickCreateItemModal({
-  kind,
+  kind: initialKind,
   initialName,
   onClose,
   onCreated,
+  allowKindSwitch = false,
 }: {
   kind: Kind;
   initialName: string;
   onClose: () => void;
   onCreated: (line: QuickCreatedLine) => void;
+  /** Notulen 11: tampilkan pilihan tipe barang Aset / Material di dalam pop-up */
+  allowKindSwitch?: boolean;
 }) {
   const { snapshot, reload, notify } = useAppData();
+  const [kind, setKind] = useState<Kind>(initialKind);
   const categories = (snapshot?.master_categories || []).filter((c) => c.category_type === kind);
   const units = snapshot ? getManualUnits(snapshot.master_unit_scales) : [];
   const [name, setName] = useState(initialName);
   const [size, setSize] = useState('');
   const [category, setCategory] = useState(categories[0]?.category_name || '');
+  const switchKind = (k: Kind) => {
+    setKind(k);
+    const cats = (snapshot?.master_categories || []).filter((c) => c.category_type === k);
+    setCategory(cats[0]?.category_name || '');
+    if (k === 'ASET') setQty((v) => Math.max(1, Math.round(v)));
+  };
   const [unit, setUnit] = useState(units.includes('Sak') ? 'Sak' : units[0] || 'Sak');
   const [color, setColor] = useState('');
   const [qty, setQty] = useState(1);
@@ -331,6 +346,28 @@ export function QuickCreateItemModal({
         }}
         className="flex flex-col gap-3"
       >
+        {allowKindSwitch && (
+          <div className="flex flex-col gap-1">
+            <span className="font-bold text-slate-700">Tipe Barang *</span>
+            <div className="grid grid-cols-2 gap-1 rounded-control bg-slate-100 p-1" role="radiogroup" aria-label="Tipe barang">
+              {(['ASET', 'MATERIAL'] as Kind[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  onClick={() => switchKind(k)}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-sm font-semibold ${
+                    kind === k ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  {k === 'ASET' ? <Wrench className="h-4 w-4" /> : <Package className="h-4 w-4" />}
+                  {k === 'ASET' ? 'Aset' : 'Material'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Nama {label} *
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
@@ -420,6 +457,8 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
   const [position, setPosition] = useState(unit.position_detail || '');
   const [condition, setCondition] = useState<'Sehat' | 'Rusak'>(unit.condition_status === 'Rusak' ? 'Rusak' : 'Sehat');
   const [damage, setDamage] = useState(unit.damage_detail || '');
+  // Notulen 11: Edit Foto langsung dari form Edit Unit (foto lama diganti saat Simpan)
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!snapshot || !activeUser) return null;
   const isOwner = activeUser.role === 'OWNER';
@@ -438,7 +477,9 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
               condition_status: condition,
               damage_detail: damage,
             });
-            notify(`Unit ${unit.unit_id} diperbarui.`, 'success');
+            let skuSynced = false;
+            if (newPhoto) skuSynced = (await setAssetUnitPhoto(snapshot, unit.unit_id, newPhoto)).skuSynced;
+            notify(`Unit ${unit.unit_id} diperbarui${newPhoto ? ` · foto baru disimpan${skuSynced ? ' (foto Master SKU ikut berganti)' : ''}` : ''}.`, 'success');
             await reload();
             onClose();
           } catch (err) {
@@ -449,6 +490,13 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
         }}
         className="flex flex-col gap-3"
       >
+        <PhotoEditField
+          label="Foto Unit"
+          value={newPhoto || unit.photo_url}
+          hasUpload={Boolean(newPhoto) || hasUploadedPhoto(unit.photo_url, unit.photo_source)}
+          onChange={(url) => setNewPhoto(url)}
+          disabled={busy}
+        />
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Warna

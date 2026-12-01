@@ -41,6 +41,7 @@ import {
 } from '@/lib/inventoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
 
 
 type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Baru Tiba' | 'Rusak' | 'Dibuang' | 'Hilang';
@@ -228,10 +229,9 @@ function AsetCatalogContent() {
 
       {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}
       <div className="flex flex-col gap-2.5">
-        <input
-          type="search"
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onValueChange={setSearch}
           placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
           className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />

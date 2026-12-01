@@ -416,9 +416,10 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
+            {/* Notulen 11: outline tanpa background, garis & teks warna Gradasi 2; selebar penuh di HP */}
             <Link
               href="/proyek"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
+              className="gk-outline-grad inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-transparent px-4 py-2 text-sm font-semibold md:w-auto"
             >
               Kelola Proyek <ArrowRight className="h-4 w-4" />
             </Link>

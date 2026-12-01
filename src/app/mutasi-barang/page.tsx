@@ -26,7 +26,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import { MutationTraceModal } from '@/components/MutationTraceModal';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { DiscrepancyReport } from '@/components/DiscrepancyReport';
-import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
+import { applyCrosscheckRule, getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
 import {
   createPurchaseRequest,
   findOpenPrForItem,
@@ -47,6 +47,7 @@ import { BatchDetailModal } from '@/components/BatchDetailModal';
 import { SourcePickerDialog } from '@/components/SourcePickerDialog';
 import {
   EMPTY_CARTS,
+  EMPTY_MODE_TEXT,
   TRANSFER_MODE_LABEL,
   TransferCart,
   lineKey,
@@ -126,8 +127,8 @@ function MutasiBarangContent() {
 
   // Notulen 5: 3 keranjang transfer (Kirim Barang ke Proyek, Transfer Antar Proyek, Retur Sisa & Alat)
   const [carts, setCarts] = useState<Carts>(EMPTY_CARTS);
-  const [dest, setDest] = useState<Record<TransferMode, string>>({ outbound: '', inter: '', return: '' });
-  const [destPosition, setDestPosition] = useState<Record<TransferMode, string>>({ outbound: '', inter: '', return: '' });
+  const [dest, setDest] = useState<Record<TransferMode, string>>({ ...EMPTY_MODE_TEXT });
+  const [destPosition, setDestPosition] = useState<Record<TransferMode, string>>({ ...EMPTY_MODE_TEXT });
 
   // Supplier state: 1 nota/batch kedatangan = banyak item Material and/or Aset
   const [supMatId, setSupMatId] = useState('');
@@ -289,7 +290,7 @@ function MutasiBarangContent() {
     else if (tabParam === 'crosscheck') setActiveTab('crosscheck');
     else if (tabParam === 'riwayat') setActiveTab('riwayat');
 
-    if (modeParam === 'outbound' || modeParam === 'return' || modeParam === 'inter') {
+    if (modeParam === 'outbound' || modeParam === 'return' || modeParam === 'inter' || modeParam === 'warehouse') {
       setTransferMode(modeParam);
     }
     if (dirParam === 'MASUK' || dirParam === 'KELUAR' || dirParam === 'REFUND') {
@@ -419,6 +420,10 @@ function MutasiBarangContent() {
   const supAssetOptions = snapshot.assets
     .filter((a) => !a.is_archived)
     .map((a) => ({ id: a.asset_id, name: a.asset_name, detail: `${a.asset_id}${a.size && a.size !== '-' ? ` · ${a.size}` : ''}` }));
+  const supAllOptions = [
+    ...supMatOptions.map((o) => ({ ...o, kind: 'MATERIAL' as const })),
+    ...supAssetOptions.map((o) => ({ ...o, kind: 'ASET' as const })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
   const pickSupMaterial = (id: string) => {
     setSupMatId(id);
     const m = snapshot.materials.find((x) => x.material_id === id);
@@ -756,8 +761,10 @@ function MutasiBarangContent() {
               setSupPoQty({});
               setSupInvoice('');
               setSupSigReset((v) => v + 1);
+              // Notulen 11: Masuk Suplier TIDAK masuk antrean Cross-Check — stok langsung bertambah
+              await applyCrosscheckRule(res.batchId);
               notify(
-                `Nota ${res.batchId}: ${res.itemCount} jenis barang (${res.totalUnits} unit/satuan dasar) dalam perjalanan ke ${supTargetLocation}. Stok bertambah setelah Cross-Check Bongkar Muat.`,
+                `Nota ${res.batchId}: ${res.itemCount} jenis barang (${res.totalUnits} unit/satuan dasar) langsung masuk stok ${supTargetLocation}.`,
                 'success'
               );
               await reload();
@@ -878,18 +885,42 @@ function MutasiBarangContent() {
               )}
             </div>
 
-            {/* Tambah Material */}
+            {/* Notulen 11: 1 Search Bar terpadu — cari Aset & Material sekaligus (seperti Transfer Barang) */}
             <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
-              <div className="text-xs font-bold text-slate-700">+ Material</div>
+              <div className="text-xs font-bold text-slate-700">+ Tambah Barang (Aset / Material)</div>
               <ItemSearchPicker
-                kind="MATERIAL"
-                options={supMatOptions}
-                selectedId={supMatId}
-                onSelect={pickSupMaterial}
-                onClear={() => setSupMatId('')}
+                kind="ALL"
+                options={supAllOptions}
+                selectedId={supMatId || supAssetId}
+                onSelect={(id, k) => {
+                  if (k === 'ASET') {
+                    setSupMatId('');
+                    pickSupAsset(id);
+                  } else {
+                    setSupAssetId('');
+                    pickSupMaterial(id);
+                  }
+                }}
+                onClear={() => {
+                  setSupMatId('');
+                  setSupAssetId('');
+                }}
                 canCreate={canTransact}
                 onCreateNew={(name) => setQuickCreate({ kind: 'MATERIAL', name })}
               />
+              {!supMatId && !supAssetId && (
+                <p className="text-[0.6875rem] text-slate-500">
+                  Ketik nama / kode barang. Belum ada di database? Ketik minimal 3 huruf lalu pilih &ldquo;Buat database barang baru&rdquo;.
+                </p>
+              )}
+            </div>
+
+            {/* Tambah Material (muncul setelah Material dipilih) */}
+            {supMatId && (
+            <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+              <div className="text-xs font-bold text-slate-700">
+                Material: <span className="text-slate-900">{selectedSupMat?.material_name || supMatId}</span>
+              </div>
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
@@ -934,19 +965,15 @@ function MutasiBarangContent() {
                 </button>
               </div>
             </div>
+            )}
 
-            {/* Tambah Aset */}
+            {/* Tambah Aset (muncul setelah Aset dipilih) */}
+            {supAssetId && (
             <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
-              <div className="text-xs font-bold text-slate-700">+ Aset (unit satuan baru)</div>
-              <ItemSearchPicker
-                kind="ASET"
-                options={supAssetOptions}
-                selectedId={supAssetId}
-                onSelect={pickSupAsset}
-                onClear={() => setSupAssetId('')}
-                canCreate={canTransact}
-                onCreateNew={(name) => setQuickCreate({ kind: 'ASET', name })}
-              />
+              <div className="text-xs font-bold text-slate-700">
+                Aset (unit satuan baru):{' '}
+                <span className="text-slate-900">{snapshot.assets.find((a) => a.asset_id === supAssetId)?.asset_name || supAssetId}</span>
+              </div>
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Warna
@@ -1002,6 +1029,7 @@ function MutasiBarangContent() {
                 </button>
               </div>
             </div>
+            )}
 
             {/* Notulen 10: indikator draf keranjang tersimpan otomatis (24 jam) + Hapus Keranjang */}
             {supMatLines.length + supAssetLines.length > 0 && (
@@ -1224,6 +1252,7 @@ function MutasiBarangContent() {
       {quickCreate && (
         <QuickCreateItemModal
           kind={quickCreate.kind}
+          allowKindSwitch
           initialName={quickCreate.name}
           onClose={() => setQuickCreate(null)}
           onCreated={addQuickCreatedLine}
