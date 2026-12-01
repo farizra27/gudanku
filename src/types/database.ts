@@ -37,6 +37,8 @@ export interface WarehouseRecord {
   pic_name: string | null;
   is_default: boolean;
   created_at: string;
+  // Notulen 11: link Google Maps (tombol Pin Lokasi di Detail Riwayat Mutasi → navigasi rute)
+  google_maps_url?: string | null;
 }
 
 // Notulen 5: Master Posisi Akurat (GUDANG = per gudang, PROYEK = shared lintas proyek)
@@ -81,6 +83,10 @@ export interface TaskMaster {
   estimated_duration_days: number; // selalu dalam hari (dipakai semua perhitungan jadwal)
   scale_by_land_area: boolean;
   created_at: string;
+  // Notulen 11: task hasil input manual dari Opname (filter "Input Manual" di Master Task)
+  is_manual_opname_input?: boolean;
+  manual_input_at?: string | null;
+  merged_into_task_id?: string | null;
   // Notulen 8: satuan input Durasi Standar (data lama tanpa field = HARI)
   duration_unit?: DurationUnit;
   duration_value?: number;
@@ -225,6 +231,8 @@ export interface AssetUnit {
   photo_url: string | null;
   // Notulen 8.1: foto kerusakan dari "Catat Rusak" (media NON-produk, retensi 24 jam setelah dilihat Owner)
   damage_photo_url?: string | null;
+  // Notulen 11: asal foto unit — UPLOAD (foto asli diunggah) / SAMPLE (foto sampel saat input). Kosong = data lama.
+  photo_source?: 'UPLOAD' | 'SAMPLE' | null;
   updated_at: string;
   // Notulen 3 & 4: S/N opsional per unit + Nama Toko / Supplier (riwayat harga per unit)
   serial_number?: string | null;
@@ -283,6 +291,9 @@ export interface AssetMovement {
   qty_missing?: number;
   qty_damaged?: number;
   po_item_id?: string | null;
+  // Notulen 11: Posisi Akurat di lokasi tujuan, diedit dari Detail Riwayat Mutasi
+  accurate_position_id?: string | null;
+  accurate_position_name?: string | null;
 }
 
 export interface AssetDisposalRequest {
@@ -324,6 +335,8 @@ export interface MaterialRecord {
   category: string;
   color_motif: string | null;
   motif_photo_url: string | null;
+  // Notulen 11: asal foto material — UPLOAD / SAMPLE. Kosong = data lama.
+  photo_source?: 'UPLOAD' | 'SAMPLE' | null;
   min_stock_alert: number;
   harga_beli_terakhir: number;
   updated_at: string;
@@ -420,6 +433,11 @@ export interface MaterialTransaction {
   // Opname material di proyek: task berjalan yang memakai material ini
   task_checklist_id?: string | null;
   task_name?: string | null;
+  // Notulen 11: Posisi Akurat di lokasi tujuan, diedit dari Detail Riwayat Mutasi
+  accurate_position_id?: string | null;
+  accurate_position_name?: string | null;
+  // Notulen 11: opname proyek dengan task input manual (aturan task berjalan OFF)
+  task_master_id?: string | null;
 }
 
 export interface SuratJalanBatch {

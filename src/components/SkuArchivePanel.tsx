@@ -13,6 +13,7 @@ import type { AssetRecord } from '@/types/database';
 import { Boxes, Package, Wrench } from 'lucide-react';
 import { SuperDeleteDialog, SUPER_DELETE_OUTLINE_CLASS, type SuperDeleteTarget } from '@/components/Notulen9Shared';
 import { getMaterialTotalStock, restoreArchivedMaterial, restoreArchivedUnit } from '@/lib/notulen9Engine';
+import { SearchInput } from '@/components/ui/search-input';
 
 /**
  * Notulen 9: Arsip SKU & Material (Recycle Bin) dibagi 2 tab:
@@ -72,10 +73,9 @@ function MaterialArchiveTab() {
           Hanya Master Material yang stoknya <strong>0</strong> di semua gudang & proyek yang bisa di-Super Delete. Riwayat
           transaksinya tetap tersimpan dan bisa dipulihkan.
         </p>
-        <input
-          type="search"
+        <SearchInput
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
           placeholder="Cari nama atau kode material..."
           className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
         />
@@ -187,10 +187,9 @@ function AssetSkuArchiveTab() {
           Super Delete di sini mengarsipkan paksa SKU ke Recycle Bin <strong>walau masih ada unit</strong>. SKU & unitnya
           disembunyikan dari menu utama, saran autocomplete, transfer dan scan QR. Riwayat tetap utuh dan bisa dipulihkan.
         </p>
-        <input
-          type="search"
+        <SearchInput
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
           placeholder="Cari nama atau kode SKU..."
           className="min-h-[44px] rounded-control border border-slate-300 px-3 text-base sm:text-sm"
         />

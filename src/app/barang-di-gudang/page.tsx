@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Plus, Truck, ArrowUpDown, ImageIcon, Warehouse } from 'lucide-react';
+import { Plus, Truck, ArrowUpDown, Warehouse } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { PhotoPopup } from '@/components/PhotoPopup';
@@ -19,8 +19,9 @@ import {
   getUnitConditionLabel,
   getBaseUnitLabel,
 } from '@/lib/inventoryEngine';
-import { DetailChevronLink, QtyNominalStack } from '@/components/Notulen9Shared';
 import { splitQtyBreakdown } from '@/lib/notulen9Engine';
+import { SearchInput } from '@/components/ui/search-input';
+import { CardTopActions, MaterialStockBlock } from '@/components/Notulen11Shared';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -72,6 +73,7 @@ export default function BarangDiGudangPage() {
         spec: `${sku?.size || '-'} · Warna ${u.color}`,
         qtyLabel: '1 Unit',
         qty: null as null | { value: string; unit: string; breakdown: string },
+        baseQty: null as number | null,
         status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
         lastLocation: normalizeLocation(u.current_location),
         position: u.position_detail || null,
@@ -92,6 +94,7 @@ export default function BarangDiGudangPage() {
       spec: `${m.size}${m.color_motif ? ` · ${m.color_motif}` : ''}`,
       qtyLabel: formatPcsBreakdown(m, avail),
       qty: splitQtyBreakdown(formatPcsBreakdown(m, avail), avail, getBaseUnitLabel(m)),
+      baseQty: avail as number | null,
       status: m.status === 'Sebagian Rusak' ? 'Rusak' : 'Sehat',
       lastLocation: wh,
       position:
@@ -202,10 +205,9 @@ export default function BarangDiGudangPage() {
       {/* Filters & Sort (NO Active Project Filter).
           Notulen 8: pencarian selebar penuh, baris filter scroll horizontal di HP / layar sempit */}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm">
-        <input
-          type="search"
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onValueChange={setSearch}
           placeholder="Cari nama barang, ID unit satuan (TGRORG500-01), atau SKU..."
           className="h-11 min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 px-3"
         />
@@ -268,8 +270,10 @@ export default function BarangDiGudangPage() {
               className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
-                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material.
+                    Notulen 11: tombol gambar + Detail Unit di pojok kanan atas card */}
+                <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.id}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -295,43 +299,41 @@ export default function BarangDiGudangPage() {
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                   )}
                 </div>
-
-                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
-                <div className="mt-1.5 flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
-                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
+                <CardTopActions
+                  id={item.id}
+                  name={item.name}
+                  onPhoto={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.id} · ${item.lastLocation}` })}
+                />
                 </div>
+
+                <h2 className="mt-1.5 min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {item.qty
-                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
-                    : `${item.qtyLabel} · ${formatRupiah(item.price)}`}
+                  {item.kind === 'Material' ? `Harga terakhir ${formatRupiah(item.price)}` : `${item.qtyLabel} · ${formatRupiah(item.price)}`}
                 </div>
                 {item.damageDetail && (
                   <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
                 )}
               </div>
 
-              {/* Notulen 7: tombol View Gambar di pojok kanan bawah card */}
-              <div className="flex items-end justify-between gap-2">
-                {/* Notulen 8: badge outline Lokasi Gudang di pojok bawah card */}
-                <div className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
-                  <Warehouse className="h-3.5 w-3.5 shrink-0" /> {item.lastLocation}
-                  {item.position && <span className="font-medium text-slate-600">· {item.position}</span>}
+              {item.kind === 'Material' && item.baseQty !== null ? (
+                /* Notulen 11: Total Stok + baris [Lokasi] [Jumlah] = UI Stok Gudang di card Master Material */
+                <MaterialStockBlock
+                  snapshot={snapshot}
+                  mat={snapshot.materials.find((m) => m.material_id === item.id)!}
+                  rows={[{ key: item.lastLocation, location: item.lastLocation, position: item.position, qty: item.baseQty, kind: 'GUDANG' }]}
+                />
+              ) : (
+                /* Notulen 8: badge outline Lokasi Gudang di pojok bawah card */
+                <div className="flex items-end gap-2">
+                  <div className="inline-flex min-w-0 flex-wrap items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    <Warehouse className="h-3.5 w-3.5 shrink-0" /> {item.lastLocation}
+                    {item.position && <span className="font-medium text-slate-600">· {item.position}</span>}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Lihat foto ${item.name}`}
-                  title="View Gambar"
-                  onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.id} · ${item.lastLocation}` })}
-                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </button>
-                <DetailChevronLink id={item.id} label={item.name} />
-              </div>
+              )}
             </article>
           ))}
         </div>

@@ -16,6 +16,7 @@ import {
 } from '@/lib/spreadsheetParser';
 import type { PriceSourceCategory } from '@/types/database';
 import type { PriceDraft } from '@/components/PriceReferenceModal';
+import { SearchInput } from '@/components/ui/search-input';
 
 type Source = 'SHEET' | 'EXCEL' | 'INTERNET';
 
@@ -288,10 +289,10 @@ export function ExternalPriceImport({
           <div className="flex flex-col gap-1.5">
             <span className="text-[0.6875rem] font-bold text-slate-700">b. Cari harga pasar berdasarkan nama barang</span>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="search"
+              <SearchInput
+                wrapperClassName="flex-1"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onValueChange={setQuery}
                 placeholder={itemName || 'Nama barang'}
                 className="min-h-[42px] flex-1 rounded-control border border-slate-300 px-3 text-xs"
               />

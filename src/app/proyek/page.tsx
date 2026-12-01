@@ -37,6 +37,7 @@ import {
   toggleProjectTaskChecklist,
 } from '@/lib/inventoryEngine';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
 
 export default function ProyekPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
@@ -135,11 +136,10 @@ export default function ProyekPage() {
       {/* Notulen 8: Search, Filter status & Sort. Notulen 8.1: Sort di bawah Filter, lebar penuh di HP */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative md:flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
+          <Search className="pointer-events-none absolute z-[1] left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <SearchInput
             value={projSearch}
-            onChange={(e) => setProjSearch(e.target.value)}
+            onValueChange={setProjSearch}
             placeholder="Cari nama proyek, owner, alamat..."
             aria-label="Cari proyek"
             className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3"

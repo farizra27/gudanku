@@ -202,15 +202,12 @@ export default function DetailBarangPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        {backBar}
-        {hasMenu && <ActionMenu label={target.kind === 'ASET' ? `Menu unit ${idLabel}` : `Menu material ${idLabel}`} items={menuItems} />}
-      </div>
+      <div className="flex items-center justify-between gap-2">{backBar}</div>
 
       {/* Section 1 — Banner foto barang (center top) */}
       <PhotoBanner src={photo} alt={name} kind={kindLabel} onOpen={() => setPhotoOpen(true)} />
 
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <section aria-label="Informasi Unit" className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         {/* Section 2 — ID + status (kiri) · tombol rincian (kanan) */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -220,6 +217,8 @@ export default function DetailBarangPage() {
               {kindLabel === 'ASET' ? (target.kind === 'ASET' && target.sku?.is_set ? 'Aset · Set' : 'Aset') : 'Material'}
             </span>
           </div>
+          {/* Notulen 11: menu hamburger pindah ke pojok kanan atas card Informasi Unit */}
+          <div className="flex shrink-0 items-center gap-1.5">
           {/* Notulen 10: panah kanan dihapus untuk Aset (rincian SKU induk ada di menu hamburger) */}
           {target.kind === 'MATERIAL' && (
             <button
@@ -232,6 +231,8 @@ export default function DetailBarangPage() {
               <ChevronRight className={`h-5 w-5 transition ${inspectOpen ? 'rotate-90' : ''}`} />
             </button>
           )}
+          {hasMenu && <ActionMenu label={target.kind === 'ASET' ? `Menu unit ${idLabel}` : `Menu material ${idLabel}`} items={menuItems} />}
+          </div>
         </div>
 
         {/* Section 3 — Info utama (stacking vertikal, rata kiri) */}

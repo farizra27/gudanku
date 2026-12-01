@@ -2,7 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Edit3, MapPin, Package, RotateCcw, Wrench, X } from 'lucide-react';
+import { EditPositionModal, RouteInputCard } from '@/components/Notulen11Shared';
+import { getBatchLinePosition, type BatchLineRef } from '@/lib/notulen11Engine';
 import { detailHref } from '@/lib/notulen9Engine';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -23,9 +25,11 @@ import type { MediaRef } from '@/lib/mediaRetention';
  * Dipakai di /mutasi-barang (Riwayat) dan Dashboard (Card "Barang Terakhir Keluar"). Notulen 5: menampilkan Asal → Tujuan.
  */
 export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | null; onClose: () => void }) {
-  const { snapshot } = useAppData();
+  const { snapshot, activeUser } = useAppData();
   const [viewer, setViewer] = useState<{ src: string; title: string; media: MediaRef } | null>(null);
+  const [posLine, setPosLine] = useState<{ ref: BatchLineRef; name: string } | null>(null);
   if (!batch || !snapshot) return null;
+  const canEditPosition = Boolean(activeUser && ['OWNER', 'ADMIN_GUDANG', 'MANDOR'].includes(activeUser.role));
   // Notulen 8.1: foto bukti batch = media non-produk (Masuk Suplier = Nota Pembelian, lainnya = Bukti Mutasi)
   const evidenceRef: MediaRef = {
     category: batch.batch_type === 'MASUK_SUPPLIER' ? 'NOTA_PEMBELIAN' : 'BUKTI_MUTASI',
@@ -94,13 +98,12 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
         </div>
 
         <div className="flex flex-col gap-3 overflow-y-auto p-5 text-xs">
-          {/* Header nominal besar sejajar highlight Tujuan Proyek */}
+          {/* Header nominal besar */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-slate-50 p-3">
             <span className="text-2xl font-bold tracking-tight text-slate-900">{nominal}</span>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold text-primary-fg">
-              <MapPin className="h-3.5 w-3.5" /> {destLabel} → {destination}
-            </span>
           </div>
+          {/* Notulen 11: Route Input Card (Origin → Destination) + Pin Lokasi rute Google Maps */}
+          <RouteInputCard snapshot={snapshot} from={destLabel} to={destination} />
 
           {/* Rincian barang (list terstruktur) */}
           <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200">
@@ -120,6 +123,28 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
                     </div>
                     <span className="shrink-0 text-right text-sm font-bold text-slate-900">{l.qtyLabel}</span>
                   </div>
+                  {/* Notulen 11: Posisi Akurat di lokasi tujuan per item */}
+                  {(() => {
+                    const ref = { kind: l.kind, code: l.code, unitIds: l.unitIds };
+                    const pos = getBatchLinePosition(snapshot, batch, ref);
+                    return (
+                      <div className="mt-1 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1">
+                        <span className="inline-flex min-w-0 items-center gap-1 text-[0.6875rem] text-slate-600">
+                          <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="truncate">Posisi Akurat: {pos || <em className="not-italic text-slate-400">belum diisi</em>}</span>
+                        </span>
+                        {canEditPosition && (
+                          <button
+                            type="button"
+                            onClick={() => setPosLine({ ref, name: l.name })}
+                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-control border border-slate-300 bg-transparent px-2 text-[0.6875rem] font-bold text-slate-700"
+                          >
+                            <Edit3 className="h-3 w-3" /> Edit Posisi Akurat
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {l.unitIds.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {l.unitIds.map((u) => (
@@ -196,6 +221,11 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
         </div>
       </div>
       <PhotoLightbox src={viewer?.src || null} title={viewer?.title} media={viewer?.media} onClose={() => setViewer(null)} />
+      {posLine && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <EditPositionModal batch={batch} line={posLine.ref} lineName={posLine.name} onClose={() => setPosLine(null)} />
+        </div>
+      )}
     </div>
   );
 }

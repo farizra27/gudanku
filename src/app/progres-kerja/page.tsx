@@ -28,6 +28,7 @@ import {
 import type { DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
+import { ManualTaskMergeBox } from '@/components/Notulen11Shared';
 import { bulkCreateProgressMasters, bulkCreateTaskMasters } from '@/lib/notulen9Engine';
 
 interface ReqDraft {
@@ -43,6 +44,9 @@ interface ReqDraft {
 export default function ProgresKerjaPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [activeTab, setActiveTab] = useState<'progress' | 'tasks'>('progress');
+  // Notulen 11: filter Master Task (Semua / Input Manual dari Opname) & tombol Lihat Semua Task di form Progres
+  const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL'>('ALL');
+  const [showAllTasks, setShowAllTasks] = useState(false);
 
   const [taskModal, setTaskModal] = useState<{
     task_master_id?: string;
@@ -535,8 +539,37 @@ export default function ProgresKerjaPage() {
         </div>
       )}
       {activeTab === 'tasks' && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {(
+            [
+              ['ALL', `Semua (${snapshot.task_masters.length})`],
+              ['MANUAL', `Input Manual (${snapshot.task_masters.filter((t) => t.is_manual_opname_input).length})`],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTaskFilter(k)}
+              className={`min-h-[40px] rounded-control border px-3 text-xs font-bold ${
+                taskFilter === k ? 'border-primary bg-primary-soft text-brand' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {l}
+            </button>
+          ))}
+          {taskFilter === 'MANUAL' && (
+            <span className="text-[0.6875rem] text-slate-500">Task yang diketik manual saat Opname — referensi progres kerja ke depan.</span>
+          )}
+        </div>
+      )}
+      {activeTab === 'tasks' && (
         <div className="grid gap-4 md:grid-cols-2">
-          {snapshot.task_masters.map((t) => {
+          {taskFilter === 'MANUAL' && !snapshot.task_masters.some((t) => t.is_manual_opname_input) && (
+            <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada task Input Manual dari Opname.</div>
+          )}
+          {snapshot.task_masters
+            .filter((t) => taskFilter === 'ALL' || t.is_manual_opname_input)
+            .map((t) => {
             const reqs = snapshot.task_master_requirements.filter(
               (r) => r.task_master_id === t.task_master_id
             );
@@ -564,6 +597,11 @@ export default function ProgresKerjaPage() {
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
                       {t.task_detail && <p className="mt-1 break-words text-sm text-slate-600">{t.task_detail}</p>}
+                      {t.is_manual_opname_input && (
+                        <div className="mt-2">
+                          <ManualTaskMergeBox task={t} canMerge={isOwner} />
+                        </div>
+                      )}
                     </div>
                     {isOwner && (
                       <div className="flex shrink-0 gap-1">
@@ -885,7 +923,7 @@ export default function ProgresKerjaPage() {
                     Hari
                   </span>
                 </div>
-                <div className="grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                <div className={`grid gap-1.5 overflow-y-auto sm:grid-cols-2 ${showAllTasks ? 'max-h-none' : 'max-h-80'}`}>
                   {snapshot.task_masters.map((t) => {
                     const selected = progressModal.task_master_ids.includes(t.task_master_id);
                     return (
@@ -915,6 +953,16 @@ export default function ProgresKerjaPage() {
                     );
                   })}
                 </div>
+                {snapshot.task_masters.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTasks((v) => !v)}
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-transparent px-3 text-xs font-bold text-slate-700 md:w-auto"
+                  >
+                    <ListChecks className="h-4 w-4" />
+                    {showAllTasks ? 'Ringkas Daftar Task' : `Lihat Semua Task (${snapshot.task_masters.length})`}
+                  </button>
+                )}
               </div>
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">

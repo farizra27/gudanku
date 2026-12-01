@@ -68,7 +68,7 @@ export const SYNC_TABLES = [
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */
-export const SHARED_META_KEYS = ['enable_security_questions'];
+export const SHARED_META_KEYS = ['enable_security_questions', 'opname_require_active_task'];
 export const SETTINGS_TABLE = 'app_settings';
 
 /** Field yang tidak pernah dikirim ke cloud. */
