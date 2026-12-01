@@ -130,6 +130,7 @@
 * **Status Dalam Perjalanan:** Masuk Suplier, Kirim ke Proyek, Transfer Antar Proyek/Gudang, dan Retur tidak langsung menambah stok tujuan.
   * Unit aset memakai `current_location = 'Dalam Perjalanan'` dengan `transit_batch_id`, `transit_destination`, `transit_position`.
   * Stok material tujuan dibuat dengan `qty_available 0` dan `qty_in_transit`. KELUAR_PROYEK yang menunggu cross-check tidak dihitung di saldo proyek.
+  * Master Material menampilkan batch gudang yang masih `qty_in_transit > 0` sebagai baris `DALAM PERJALANAN` (qty, lokasi, supplier, nota) dengan tombol `Cross-Check` (ke `/mutasi-barang?tab=crosscheck`), plus teks `+X dalam perjalanan` di Stok Gudang. Tombol `Opname` hanya untuk batch yang sudah diterima (`qty_available > 0`), jadi muncul setelah cross-check.
   * Batch lama tanpa status dianggap sudah selesai. Nama gudang `Dalam Perjalanan` ditolak.
 * **Cross-Check Bongkar Muat:** daftar menunggu tampil di Dashboard, tab `Cross-Check` Mutasi Barang, dan Detail Proyek.
   * Konfirmasi oleh `ADMIN_GUDANG`/`MANDOR` (OWNER juga bisa). Ada 2 mode: `Semua Sesuai` dan `Verifikasi Rincian Per Item` (aset: Diterima/Rusak/Hilang; material: qty sehat & rusak).

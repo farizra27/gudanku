@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Plus, QrCode, History, Edit3, ArrowUpDown, X, Eye, Layers, MapPin, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, SlidersHorizontal, ArrowRight } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { QrStickerModal } from '@/components/QrStickerModal';
@@ -21,6 +22,7 @@ import {
   getUserName,
   getWarehouseBatchesInOrder,
   isBatchNew,
+  isWarehouseLocation,
   performStockOpname,
 } from '@/lib/inventoryEngine';
 import type { MaterialRecord, MaterialStock } from '@/types/database';
@@ -176,6 +178,12 @@ export default function MaterialPage() {
           const stocks = snapshot.material_stocks.filter((s) => s.material_id === m.material_id);
           const totalAvail = getMaterialAvailableTotal(m.material_id, snapshot.material_stocks);
           const batches = getWarehouseBatchesInOrder(m.material_id, snapshot.material_stocks, Boolean(m.is_fifo));
+          // Batch Masuk Suplier / retur yang masih "Dalam Perjalanan": stok baru masuk (dan bisa di-Opname)
+          // setelah Cross-Check Bongkar Muat. Ditampilkan supaya tidak terlihat seperti barang hilang.
+          const transitBatches = stocks.filter(
+            (s) => Number(s.qty_in_transit || 0) > 0 && isWarehouseLocation(s.location_name)
+          );
+          const transitTotal = transitBatches.reduce((sum, s) => sum + Number(s.qty_in_transit || 0), 0);
           const isLow = m.min_stock_alert > 0 && totalAvail <= m.min_stock_alert;
           const hasNew = stocks.some((s) => isBatchNew(s, nowMs));
           const baseUnit = getBaseUnitLabel(m);
@@ -259,6 +267,11 @@ export default function MaterialPage() {
                     {convText} · Harga terakhir: {formatRupiah(m.harga_beli_terakhir)} / {m.purchase_unit}
                     {projectCount > 0 ? ` · Tersebar di ${projectCount} proyek` : ''}
                   </div>
+                  {transitTotal > 0 && (
+                    <div className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                      +{formatPcsBreakdown(m, transitTotal)} dalam perjalanan (menunggu Cross-Check)
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -308,6 +321,34 @@ export default function MaterialPage() {
                   {batches.length > 3 && (
                     <div className="text-[0.6875rem] font-semibold text-slate-500">+{batches.length - 3} batch lain — lihat Detail</div>
                   )}
+                  {transitBatches.map((s) => (
+                    <div
+                      key={s.stock_id}
+                      className="flex items-center justify-between gap-2 rounded-control border border-dashed border-amber-300 bg-amber-50 px-3 py-2 text-xs dark:border-amber-500/40 dark:bg-amber-500/10"
+                    >
+                      <div className="min-w-0">
+                        <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[0.625rem] font-bold text-amber-950">
+                          DALAM PERJALANAN · Masuk {formatShortDate(getStockEntryDate(s))}
+                        </span>
+                        <div className="mt-0.5 truncate text-slate-600">
+                          {describeStockLocation(s)}
+                          {s.supplier_name ? ` · ${s.supplier_name}` : ''}
+                          {s.transit_batch_id ? ` · Nota ${s.transit_batch_id}` : ''}
+                        </div>
+                        <div className="mt-0.5 text-[0.6875rem] text-amber-800 dark:text-amber-300">
+                          Opname tersedia setelah Cross-Check Bongkar Muat.
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <strong className="block text-slate-900">{formatPcsBreakdown(m, Number(s.qty_in_transit || 0))}</strong>
+                        {canEdit && (
+                          <Link href="/mutasi-barang?tab=crosscheck" className="font-bold text-blue-700 underline">
+                            Cross-Check
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
