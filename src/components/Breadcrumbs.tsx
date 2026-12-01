@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRight, Home } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Home } from 'lucide-react';
 import type { AppDatabaseSnapshot } from '@/types/database';
 
 interface Crumb {
@@ -84,6 +84,12 @@ function rabCrumbLabel(rabId: string, snapshot: AppDatabaseSnapshot): string | n
   }
 }
 
+/** Notulen 10: tombol shortcut di pojok kanan atas, sejajar breadcrumb (Barang di Proyek ↔ Barang di Gudang). */
+const SHORTCUTS: Record<string, { label: string; href: string }> = {
+  '/barang-di-proyek': { label: 'Barang di Gudang', href: '/barang-di-gudang' },
+  '/barang-di-gudang': { label: 'Barang di Proyek', href: '/barang-di-proyek' },
+};
+
 /** Lama diam (ms) sebelum breadcrumbs disembunyikan otomatis. */
 const IDLE_HIDE_MS = 1500;
 /** Di dekat atas halaman breadcrumbs selalu terlihat. */
@@ -99,6 +105,7 @@ const TOP_ZONE_PX = 48;
 export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null }) {
   const pathname = usePathname() || '/';
   const crumbs = buildBreadcrumbs(pathname, snapshot);
+  const shortcut = SHORTCUTS[pathname.replace(/\/+$/, '') || '/'];
   const [hidden, setHidden] = useState(false);
   const timer = useRef<number | null>(null);
 
@@ -131,7 +138,8 @@ export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null
         hidden ? 'pointer-events-none -translate-y-full opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
-      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
+      <div className="flex items-center justify-between gap-2">
+      <ol className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-500">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
@@ -155,6 +163,15 @@ export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null
           );
         })}
       </ol>
+      {shortcut && (
+        <Link
+          href={shortcut.href}
+          className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+        >
+          <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5" /> {shortcut.label}
+        </Link>
+      )}
+      </div>
     </nav>
   );
 }

@@ -50,7 +50,8 @@ export interface AccuratePosition {
 }
 
 // Notulen 5: Riwayat Harga manual / eksternal (External_Price_References)
-export type PriceSourceCategory = 'TRANSAKSI_MANUAL' | 'GOOGLE_SHEET' | 'EXCEL' | 'INTERNET';
+// Notulen 10: 'HARGA_AWAL' = entri dari menu Edit Harga Awal (Master Data › Master Barang)
+export type PriceSourceCategory = 'TRANSAKSI_MANUAL' | 'GOOGLE_SHEET' | 'EXCEL' | 'INTERNET' | 'HARGA_AWAL';
 export type DiscountStatus = 'MEMBER_DISCOUNT' | 'NO_DISCOUNT' | 'UNKNOWN';
 export interface PriceReference {
   ref_id: string;
@@ -203,6 +204,9 @@ export interface AssetRecord {
   is_set?: boolean;
   set_contents?: string | null; // rincian isi kelengkapan, misal "1x Mesin Bor, 2x Baterai, 1x Charger"
   unit_scale_id?: string | null;
+  // Notulen 10: Harga Awal (Master Data › Master Barang › Edit Harga Awal) — ikut tercatat di Riwayat Harga
+  initial_price?: number;
+  initial_price_date?: string | null;
 }
 
 export interface AssetUnit {
@@ -338,6 +342,9 @@ export interface MaterialRecord {
   // Notulen 9: Super Delete Master Material berstok 0 → Recycle Bin
   is_archived?: boolean;
   archived_at?: string | null;
+  // Notulen 10: Harga Awal (Master Data › Master Barang › Edit Harga Awal) — ikut tercatat di Riwayat Harga
+  initial_price?: number;
+  initial_price_date?: string | null;
 }
 
 /** Notulen 9: Master_Unit_Scales — templat satuan beli & konversi berjenjang (1–3 tingkat). */
@@ -353,6 +360,8 @@ export interface MasterUnitScale {
   default_l2_to_l3: number | null;
   notes: string | null;
   created_at: string;
+  // Notulen 10: daftar satuan bebas untuk skala "Manual" (Box, Sak, Pickup, Batang, Lembar, ...)
+  custom_units?: string[] | null;
 }
 
 export interface MaterialStock {
@@ -382,7 +391,8 @@ export type MaterialTrxType =
   | 'KELUAR_PROYEK'
   | 'RETUR_SISA_PROYEK'
   | 'PENYESUAIAN_OPNAME'
-  | 'TRANSFER_GUDANG';
+  | 'TRANSFER_GUDANG'
+  | 'OPNAME_PROYEK'; // opname saldo material di proyek (wajib terkait task berjalan)
 
 export interface MaterialTransaction {
   trx_id: string;
@@ -407,6 +417,9 @@ export interface MaterialTransaction {
   qty_missing?: number;
   qty_damaged?: number;
   po_item_id?: string | null;
+  // Opname material di proyek: task berjalan yang memakai material ini
+  task_checklist_id?: string | null;
+  task_name?: string | null;
 }
 
 export interface SuratJalanBatch {

@@ -12,6 +12,7 @@ import {
   Camera,
   Plus,
   Trash2,
+  Save,
   ArrowDownLeft,
   ArrowUpRight,
   RotateCcw,
@@ -40,6 +41,8 @@ import {
 import { useAppData } from '@/context/AppDataContext';
 import { QrScannerModal } from '@/components/QrScannerModal';
 import { SignatureModalField } from '@/components/SignatureModalField';
+import { ItemSearchPicker, QuickCreateItemModal, type QuickCreatedLine } from '@/components/Notulen10Shared';
+import { clearSupplierDraft, loadSupplierDraft, saveSupplierDraft } from '@/lib/notulen10Engine';
 import { BatchDetailModal } from '@/components/BatchDetailModal';
 import { SourcePickerDialog } from '@/components/SourcePickerDialog';
 import {
@@ -87,6 +90,18 @@ import { NumberInput } from '@/components/ui/number-input';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import type { MediaRef } from '@/lib/mediaRetention';
+
+/** Notulen 10: isi draf keranjang Masuk Suplier yang disimpan otomatis (localStorage, 24 jam). */
+interface SupplierDraftData {
+  matLines: Array<{ material_id: string; qty: number; price_per_unit: number; is_fifo: boolean; po_item_id?: string | null }>;
+  assetLines: Array<{ asset_id: string; color: string; qty: number; price_per_unit: number; po_item_id?: string | null }>;
+  supName: string;
+  supDate: string;
+  target: string;
+  invoice: string;
+  poId: string;
+  poQty: Record<string, number>;
+}
 
 type MainTab = 'transfer' | 'supplier' | 'urgent' | 'crosscheck' | 'approvals' | 'riwayat';
 
@@ -142,6 +157,73 @@ function MutasiBarangContent() {
   const [supPhoto, setSupPhoto] = useState<CompressedPhotoResult | null>(null);
   const [supSig, setSupSig] = useState('');
   const [supSigReset, setSupSigReset] = useState(0);
+  // Notulen 10: pop-up Buat Barang Cepat + draf keranjang Masuk Suplier (localStorage, retensi 24 jam)
+  const [quickCreate, setQuickCreate] = useState<{ kind: 'ASET' | 'MATERIAL'; name: string } | null>(null);
+  const [supDraftInfo, setSupDraftInfo] = useState<{ createdAt: number; expiresAt: number; updatedAt: number } | null>(null);
+  const supDraftLoaded = useRef(false);
+  const [supDraftReady, setSupDraftReady] = useState(false);
+  const draftUserId = activeUser?.user_id || null;
+
+  // Pulihkan draf saat halaman dibuka (sebelum 24 jam). Draf kosong / kedaluwarsa otomatis dihapus.
+  useEffect(() => {
+    if (!draftUserId || supDraftLoaded.current) return;
+    supDraftLoaded.current = true;
+    // simpan otomatis baru aktif di render berikutnya (setelah isi draf dipulihkan)
+    setSupDraftReady(true);
+    const d = loadSupplierDraft<SupplierDraftData>(draftUserId);
+    if (!d) return;
+    const x = d.data;
+    if (Array.isArray(x.matLines)) setSupMatLines(x.matLines);
+    if (Array.isArray(x.assetLines)) setSupAssetLines(x.assetLines);
+    if (typeof x.supName === 'string') setSupName(x.supName);
+    if (typeof x.supDate === 'string' && x.supDate) setSupDate(x.supDate);
+    if (typeof x.target === 'string' && x.target) setSupTargetLocation(x.target);
+    if (typeof x.invoice === 'string') setSupInvoice(x.invoice);
+    if (typeof x.poId === 'string') setSupPoId(x.poId);
+    if (x.poQty && typeof x.poQty === 'object') setSupPoQty(x.poQty);
+    setSupDraftInfo({ createdAt: d.createdAt, expiresAt: d.expiresAt, updatedAt: d.updatedAt });
+  }, [draftUserId]);
+
+  // Simpan otomatis setiap isi keranjang berubah
+  useEffect(() => {
+    if (!draftUserId || !supDraftReady) return;
+    if (supMatLines.length + supAssetLines.length === 0) {
+      clearSupplierDraft(draftUserId);
+      setSupDraftInfo(null);
+      return;
+    }
+    const saved = saveSupplierDraft<SupplierDraftData>(
+      draftUserId,
+      {
+        matLines: supMatLines,
+        assetLines: supAssetLines,
+        supName,
+        supDate,
+        target: supTargetLocation,
+        invoice: supInvoice,
+        poId: supPoId,
+        poQty: supPoQty,
+      },
+      supDraftInfo?.createdAt
+    );
+    if (saved && (!supDraftInfo || saved.createdAt !== supDraftInfo.createdAt || saved.updatedAt - supDraftInfo.updatedAt > 30_000)) {
+      setSupDraftInfo({ createdAt: saved.createdAt, expiresAt: saved.expiresAt, updatedAt: saved.updatedAt });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftUserId, supDraftReady, supMatLines, supAssetLines, supName, supDate, supTargetLocation, supInvoice, supPoId, supPoQty]);
+
+  // Draf otomatis terhapus setelah 24 jam meski halaman tetap terbuka
+  useEffect(() => {
+    if (!supDraftInfo || !draftUserId) return;
+    const ms = supDraftInfo.expiresAt - Date.now();
+    const t = window.setTimeout(() => {
+      clearSupplierDraft(draftUserId);
+      setSupMatLines([]);
+      setSupAssetLines([]);
+      setSupDraftInfo(null);
+    }, Math.max(0, Math.min(ms, 2_147_000_000)));
+    return () => window.clearTimeout(t);
+  }, [supDraftInfo, draftUserId]);
 
   /**
    * Isi keranjang otomatis dengan kebutuhan Urgent sebuah proyek dari sumber terpilih
@@ -330,6 +412,39 @@ function MutasiBarangContent() {
   const warehouseList = getWarehouses(snapshot);
 
   const selectedSupMat = snapshot.materials.find((m) => m.material_id === supMatId);
+  // Notulen 10: opsi Search Bar Nota Kedatangan
+  const supMatOptions = snapshot.materials
+    .filter((m) => !m.is_archived)
+    .map((m) => ({ id: m.material_id, name: m.material_name, detail: `${m.material_id}${m.size && m.size !== '-' ? ` · ${m.size}` : ''} · ${m.purchase_unit}` }));
+  const supAssetOptions = snapshot.assets
+    .filter((a) => !a.is_archived)
+    .map((a) => ({ id: a.asset_id, name: a.asset_name, detail: `${a.asset_id}${a.size && a.size !== '-' ? ` · ${a.size}` : ''}` }));
+  const pickSupMaterial = (id: string) => {
+    setSupMatId(id);
+    const m = snapshot.materials.find((x) => x.material_id === id);
+    if (m) {
+      setSupPrice(m.harga_beli_terakhir);
+      setSupFifo(Boolean(m.is_fifo));
+    }
+  };
+  const pickSupAsset = (id: string) => {
+    setSupAssetId(id);
+    const a = snapshot.assets.find((x) => x.asset_id === id);
+    if (a) {
+      setSupAssetPrice(a.purchase_price);
+      const lastColor = snapshot.asset_units.find((u) => u.asset_id === a.asset_id)?.color || '';
+      setSupAssetColor(lastColor);
+    }
+  };
+  const addQuickCreatedLine = (l: QuickCreatedLine) => {
+    if (l.kind === 'MATERIAL') {
+      setSupMatLines((prev) => [...prev, { material_id: l.id, qty: l.qty, price_per_unit: l.price, is_fifo: l.isFifo }]);
+    } else {
+      setSupAssetLines((prev) => [...prev, { asset_id: l.id, color: l.color || 'Standar', qty: l.qty, price_per_unit: l.price }]);
+    }
+  };
+  const formatDraftTime = (ms: number) =>
+    new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const handlePhotoUpload = async (
     file: File | undefined,
@@ -634,6 +749,8 @@ function MutasiBarangContent() {
               });
               setSupMatLines([]);
               setSupAssetLines([]);
+              clearSupplierDraft(draftUserId);
+              setSupDraftInfo(null);
               setSupPhoto(null);
               setSupPoId('');
               setSupPoQty({});
@@ -764,25 +881,15 @@ function MutasiBarangContent() {
             {/* Tambah Material */}
             <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
               <div className="text-xs font-bold text-slate-700">+ Material</div>
-              <select
-                value={supMatId}
-                onChange={(e) => {
-                  setSupMatId(e.target.value);
-                  const m = snapshot.materials.find((x) => x.material_id === e.target.value);
-                  if (m) {
-                    setSupPrice(m.harga_beli_terakhir);
-                    setSupFifo(Boolean(m.is_fifo));
-                  }
-                }}
-                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
-              >
-                <option value="">Pilih material...</option>
-                {snapshot.materials.filter((m) => !m.is_archived).map((m) => (
-                  <option key={m.material_id} value={m.material_id}>
-                    {m.material_id} — {m.material_name} ({m.purchase_unit})
-                  </option>
-                ))}
-              </select>
+              <ItemSearchPicker
+                kind="MATERIAL"
+                options={supMatOptions}
+                selectedId={supMatId}
+                onSelect={pickSupMaterial}
+                onClear={() => setSupMatId('')}
+                canCreate={canTransact}
+                onCreateNew={(name) => setQuickCreate({ kind: 'MATERIAL', name })}
+              />
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
@@ -831,26 +938,15 @@ function MutasiBarangContent() {
             {/* Tambah Aset */}
             <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
               <div className="text-xs font-bold text-slate-700">+ Aset (unit satuan baru)</div>
-              <select
-                value={supAssetId}
-                onChange={(e) => {
-                  setSupAssetId(e.target.value);
-                  const a = snapshot.assets.find((x) => x.asset_id === e.target.value);
-                  if (a) {
-                    setSupAssetPrice(a.purchase_price);
-                    const lastColor = snapshot.asset_units.find((u) => u.asset_id === a.asset_id)?.color || '';
-                    setSupAssetColor(lastColor);
-                  }
-                }}
-                className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2.5 text-xs"
-              >
-                <option value="">Pilih SKU aset...</option>
-                {snapshot.assets.map((a) => (
-                  <option key={a.asset_id} value={a.asset_id}>
-                    {a.asset_id} — {a.asset_name} ({a.size})
-                  </option>
-                ))}
-              </select>
+              <ItemSearchPicker
+                kind="ASET"
+                options={supAssetOptions}
+                selectedId={supAssetId}
+                onSelect={pickSupAsset}
+                onClear={() => setSupAssetId('')}
+                canCreate={canTransact}
+                onCreateNew={(name) => setQuickCreate({ kind: 'ASET', name })}
+              />
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
                   Warna
@@ -906,6 +1002,35 @@ function MutasiBarangContent() {
                 </button>
               </div>
             </div>
+
+            {/* Notulen 10: indikator draf keranjang tersimpan otomatis (24 jam) + Hapus Keranjang */}
+            {supMatLines.length + supAssetLines.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 px-3 py-2 text-[0.6875rem] text-slate-600">
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <Save className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    Draf keranjang tersimpan otomatis
+                    {supDraftInfo ? ` · terhapus ${formatDraftTime(supDraftInfo.expiresAt)}` : ''}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupMatLines([]);
+                    setSupAssetLines([]);
+                    setSupPoId('');
+                    setSupPoQty({});
+                    setSupInvoice('');
+                    clearSupplierDraft(draftUserId);
+                    setSupDraftInfo(null);
+                    notify('Keranjang Masuk Suplier dikosongkan.', 'info');
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-slate-400 bg-transparent px-2.5 font-bold text-red-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Hapus Keranjang
+                </button>
+              </div>
+            )}
 
             {/* Isi nota */}
             <div className="flex flex-col gap-2">
@@ -1094,6 +1219,16 @@ function MutasiBarangContent() {
         </form>
       )}
 
+
+      {/* Notulen 10: pop-up Buat Barang Cepat (di luar <form> Masuk Suplier agar tidak bersarang) */}
+      {quickCreate && (
+        <QuickCreateItemModal
+          kind={quickCreate.kind}
+          initialName={quickCreate.name}
+          onClose={() => setQuickCreate(null)}
+          onCreated={addQuickCreatedLine}
+        />
+      )}
 
       {/* TAB 3: URGENT & SARAN RETUR */}
       {activeTab === 'urgent' && (
@@ -1567,9 +1702,9 @@ function MutasiBarangContent() {
                       </button>
                     </div>
 
-                    {/* Baris 3: Sumber • Penerima */}
+                    {/* Baris 3: Sumber · Penerima */}
                     <div className="text-xs text-slate-500">
-                      Sumber: {dir === 'MASUK' ? b.handed_by : route.from} • Penerima: {b.received_by || '-'}
+                      Sumber: {dir === 'MASUK' ? b.handed_by : route.from} · Penerima: {b.received_by || '-'}
                     </div>
 
                     {/* Baris 4-5: garis pemisah · Asal → Tujuan (kiri) · Status Cross-Check (kanan) */}

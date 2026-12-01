@@ -172,7 +172,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => setTab(null)}
                 aria-label="Kembali ke daftar Settings"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 lg:hidden"
+                className="inline-flex min-h-[40px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
               >
                 <ChevronLeft className="h-4 w-4" /> Settings
               </button>

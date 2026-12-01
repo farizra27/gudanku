@@ -12,7 +12,7 @@ import {
   sanitizeSerial,
 } from './categoryEngine';
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
-import { ensureNotulen9Scales, getLevel2Label } from './unitScales';
+import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
   FontScale,
@@ -727,6 +727,11 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
   } catch (err) {
     console.warn('[GudanKu] Seed Master Skala Satuan gagal:', err);
   }
+  try {
+    await ensureNotulen10ManualScale();
+  } catch (err) {
+    console.warn('[GudanKu] Seed skala Manual gagal:', err);
+  }
   const metaRows = await db.app_meta.toArray();
   const meta: Record<string, string | boolean> = Object.fromEntries(metaRows.map((m) => [m.key, m.value]));
   const simulatedDate =
@@ -1025,8 +1030,47 @@ export function getProjectMaterialBalance(
   const returned = trxs
     .filter((t) => t.trx_type === 'RETUR_SISA_PROYEK')
     .reduce((s, t) => s + Number(t.quantity || 0), 0);
+  // Opname Proyek: selisih fisik vs sistem (negatif = terpakai/hilang, positif = lebih)
+  const opnameAdj = trxs
+    .filter((t) => t.trx_type === 'OPNAME_PROYEK')
+    .reduce((s, t) => s + Number(t.quantity || 0), 0);
 
-  return Math.max(0, issued - returned) + directStock;
+  return Math.max(0, Math.max(0, issued - returned) + directStock + opnameAdj);
+}
+
+/**
+ * Task berjalan di proyek yang memakai material ini (syarat Opname Proyek).
+ * Berjalan = task di fase progres berstatus AKTIF. Cocok bila kebutuhan Master Task memuat
+ * material_id yang sama, atau nama kebutuhan material ada di nama material (mis. "Semen" ↔ "Semen Gresik 40kg").
+ */
+export function getRunningTasksForMaterial(
+  snapshot: AppDatabaseSnapshot,
+  projectId: string,
+  materialId: string
+): Array<{ checklist: ProjectTaskChecklist; instance: ProjectProgressInstance }> {
+  const mat = snapshot.materials.find((m) => m.material_id === materialId);
+  if (!mat) return [];
+  const matName = mat.material_name.trim().toLowerCase();
+  const usesMaterial = new Set(
+    snapshot.task_master_requirements
+      .filter((r) => {
+        if (r.item_type !== 'MATERIAL') return false;
+        if (r.material_id) return r.material_id === materialId;
+        const reqName = (r.item_name || '').trim().toLowerCase();
+        return reqName.length >= 3 && (matName.includes(reqName) || reqName.includes(matName));
+      })
+      .map((r) => r.task_master_id)
+  );
+  const active = snapshot.project_progress_instances.filter((i) => i.project_id === projectId && i.status === 'AKTIF');
+  const out: Array<{ checklist: ProjectTaskChecklist; instance: ProjectProgressInstance }> = [];
+  for (const instance of active) {
+    for (const checklist of snapshot.project_task_checklists) {
+      if (checklist.instance_id === instance.instance_id && usesMaterial.has(checklist.task_master_id)) {
+        out.push({ checklist, instance });
+      }
+    }
+  }
+  return out;
 }
 
 export function getAssetQtyAtProject(
@@ -3600,6 +3644,7 @@ export const MATERIAL_TRX_LABEL: Record<MaterialTrxType, string> = {
   RETUR_SISA_PROYEK: 'Retur Sisa Proyek',
   PENYESUAIAN_OPNAME: 'Penyesuaian Opname',
   TRANSFER_GUDANG: 'Transfer Antar Gudang',
+  OPNAME_PROYEK: 'Opname Proyek',
 };
 
 /** Notulen 5 — Buku Besar: rute "Asal → Tujuan" untuk satu transaksi material. */
@@ -3609,6 +3654,7 @@ export function getMaterialTrxRoute(snapshot: AppDatabaseSnapshot, t: MaterialTr
   const batch = t.batch_id ? snapshot.surat_jalan_batches.find((b) => b.batch_id === t.batch_id) : undefined;
   const proj = t.project_id ? getProjectName(snapshot, t.project_id) : '';
   if (t.trx_type === 'PENYESUAIAN_OPNAME') return { from: stockLoc, to: stockLoc };
+  if (t.trx_type === 'OPNAME_PROYEK') return { from: proj || 'Proyek', to: proj || 'Proyek' };
   if (batch && batch.origin_location && batch.destination_location) {
     return { from: batch.origin_location, to: batch.destination_location };
   }
@@ -4175,6 +4221,68 @@ export async function performStockOpname(
       notes: payload.notes || `Stok opname ${stock.rack_location}: ${stock.qty_available} -> ${nextQty}`,
       created_at: now,
     });
+  });
+}
+
+/**
+ * Opname material di proyek: saldo sistem disamakan dengan jumlah fisik. Wajib memilih task berjalan
+ * yang memakai material ini (getRunningTasksForMaterial). Selisih dicatat sebagai transaksi OPNAME_PROYEK.
+ */
+export async function performProjectOpname(
+  snapshot: AppDatabaseSnapshot,
+  payload: { project_id: string; material_id: string; physical_qty: number; task_checklist_id: string; notes: string }
+) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Opname Material Proyek');
+  const mat = snapshot.materials.find((m) => m.material_id === payload.material_id);
+  if (!mat) throw new Error('Material tidak ditemukan.');
+  const project = snapshot.projects.find((p) => p.project_id === payload.project_id);
+  if (!project) throw new Error('Proyek tidak ditemukan.');
+  const task = getRunningTasksForMaterial(snapshot, project.project_id, mat.material_id).find(
+    (t) => t.checklist.checklist_id === payload.task_checklist_id
+  );
+  if (!task) throw new Error(`Pilih task berjalan di ${project.project_name} yang memakai ${mat.material_name}.`);
+
+  const physical = Number(payload.physical_qty);
+  if (!Number.isFinite(physical) || physical < 0) throw new Error('Jumlah fisik tidak valid.');
+  const current = getProjectMaterialBalance(snapshot, project.project_id, mat.material_id);
+  const diff = physical - current;
+  if (diff === 0) throw new Error('Jumlah fisik sama dengan stok sistem, tidak ada yang perlu disesuaikan.');
+
+  // Batch referensi (FK stock_id): stok yang ditaruh langsung di proyek, atau batch kiriman terakhir.
+  const refStockId =
+    snapshot.material_stocks.find((s) => s.material_id === mat.material_id && s.location_name === project.project_name)?.stock_id ||
+    snapshot.material_transactions
+      .filter((t) => t.material_id === mat.material_id && t.project_id === project.project_id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.stock_id ||
+    snapshot.material_stocks.find((s) => s.material_id === mat.material_id)?.stock_id;
+  if (!refStockId) throw new Error(`Batch referensi ${mat.material_name} tidak ditemukan.`);
+
+  const now = new Date().toISOString();
+  const taskLabel = `${task.checklist.task_name} (${task.instance.progress_name})`;
+  await db.transaction('rw', [db.materials, db.material_transactions], async () => {
+    await db.material_transactions.add({
+      trx_id: uuid(),
+      batch_id: makeBatchId('OPP'),
+      stock_id: refStockId,
+      material_id: mat.material_id,
+      direction: diff >= 0 ? 'MASUK' : 'KELUAR',
+      trx_type: 'OPNAME_PROYEK',
+      project_id: project.project_id,
+      quantity: diff,
+      unit_price: getUnitPricePerBase(mat),
+      pic_user_id: user!.user_id,
+      confirmation_status: 'TERKONFIRMASI',
+      document_photo_url: null,
+      signature_url: null,
+      notes: `Opname ${project.project_name} · Task ${taskLabel}: ${current} -> ${physical}${
+        payload.notes.trim() ? ` · ${payload.notes.trim()}` : ''
+      }`,
+      created_at: now,
+      task_checklist_id: task.checklist.checklist_id,
+      task_name: taskLabel,
+    });
+    await db.materials.put({ ...mat, updated_at: now });
   });
 }
 
@@ -4955,6 +5063,7 @@ export const PRICE_SOURCE_LABEL: Record<PriceSourceCategory, string> = {
   GOOGLE_SHEET: 'Google Sheet',
   EXCEL: 'Excel / CSV',
   INTERNET: 'Internet',
+  HARGA_AWAL: 'Harga Awal',
 };
 
 export function formatDiscountBadge(ref: Pick<PriceReference, 'discount_status' | 'discount_percent'>): string {
@@ -4974,7 +5083,11 @@ export function getPriceReferences(
   return (snapshot.price_references || [])
     .filter((r) => (kind === 'ASET' ? r.asset_id === id : r.material_id === id))
     .filter((r) =>
-      group === 'ALL' ? true : group === 'MANUAL' ? r.source_category === 'TRANSAKSI_MANUAL' : r.source_category !== 'TRANSAKSI_MANUAL'
+      group === 'ALL'
+        ? true
+        : group === 'MANUAL'
+        ? r.source_category === 'TRANSAKSI_MANUAL' || r.source_category === 'HARGA_AWAL'
+        : r.source_category !== 'TRANSAKSI_MANUAL' && r.source_category !== 'HARGA_AWAL'
     )
     .sort((a, b) => a.price_date.localeCompare(b.price_date));
 }

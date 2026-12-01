@@ -412,3 +412,14 @@ input[type='date']::-webkit-date-and-time-value {
 .dark .gk-login-bg::before {
   background: conic-gradient(from 210deg at 50% 50%, transparent 0deg, rgba(255, 255, 255, 0.05) 40deg, transparent 90deg, transparent 360deg);
 }
+
+/* ============================================================================
+   Notulen 10: tombol Outline TANPA background putih di seluruh aplikasi —
+   murni garis tepi dengan latar transparan (Mode Siang & Malam). Hover tetap memakai
+   warna hover masing-masing tombol. Kartu yang berupa tombol (rounded-card / ber-bayangan)
+   dan tombol yang menumpuk di atas foto (absolute) tidak terkena aturan ini.
+   ============================================================================ */
+:where(button, a, label):where([class~='border'], [class~='border-[1.5px]'])[class~='bg-white']:where(:not(.rounded-card):not(.absolute):not(.shadow):not(.shadow-sm):not(.shadow-md):not(.shadow-lg)):not(:hover),
+:where(button, a, label):where([class~='border'], [class~='border-[1.5px]'])[class~='bg-white']:where(:not(.rounded-card):not(.absolute):not(.shadow):not(.shadow-sm):not(.shadow-md):not(.shadow-lg)):not([class*='hover:bg-']):hover {
+  background-color: transparent;
+}

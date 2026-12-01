@@ -3,11 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, ChevronRight, Clock, Layers, MapPin, Package, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
-import { SuperDeleteDialog, SUPER_DELETE_OUTLINE_CLASS, type SuperDeleteTarget } from '@/components/Notulen9Shared';
+import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
+import { ActionMenu } from '@/components/ActionMenu';
+import { QrStickerModal } from '@/components/QrStickerModal';
+import { UnitEditModal } from '@/components/Notulen10Shared';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
   canSuperDeleteMaterial,
@@ -93,6 +96,8 @@ export default function DetailBarangPage() {
   const [inspectOpen, setInspectOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [editUnitOpen, setEditUnitOpen] = useState(false);
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
@@ -102,7 +107,7 @@ export default function DetailBarangPage() {
     <button
       type="button"
       onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
-      className="inline-flex min-h-[40px] w-fit items-center gap-1.5 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+      className="inline-flex min-h-[40px] w-fit items-center gap-1.5 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900"
     >
       <ArrowLeft className="h-4 w-4" /> Kembali
     </button>
@@ -181,9 +186,26 @@ export default function DetailBarangPage() {
 
   const carrier = getLastCarrierInfo(snapshot, timeline, fallbackCarrier);
 
+  // Notulen 10: menu hamburger pojok kanan atas (Edit Unit · SKU Induk · Super Delete khusus Hilang/Dibuang)
+  const menuItems =
+    target.kind === 'ASET'
+      ? [
+          { label: 'Edit Unit', icon: <Edit3 />, hidden: !canEdit, onSelect: () => setEditUnitOpen(true) },
+          { label: 'Rincian SKU Induk', icon: <BookOpen />, hidden: !target.sku, onSelect: () => setSkuModal(target.sku) },
+          { label: 'Super Delete', icon: <ShieldAlert className="text-red-600" />, hidden: !superDelete, onSelect: () => setDeleteTarget(superDelete) },
+        ]
+      : [
+          { label: inspectOpen ? 'Tutup Rincian Stok' : 'Rincian Stok & Satuan', icon: <Layers />, onSelect: () => setInspectOpen((v) => !v) },
+          { label: 'Super Delete', icon: <ShieldAlert className="text-red-600" />, hidden: !superDelete, onSelect: () => setDeleteTarget(superDelete) },
+        ];
+  const hasMenu = menuItems.some((i) => !i.hidden);
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      {backBar}
+      <div className="flex items-center justify-between gap-2">
+        {backBar}
+        {hasMenu && <ActionMenu label={target.kind === 'ASET' ? `Menu unit ${idLabel}` : `Menu material ${idLabel}`} items={menuItems} />}
+      </div>
 
       {/* Section 1 — Banner foto barang (center top) */}
       <PhotoBanner src={photo} alt={name} kind={kindLabel} onOpen={() => setPhotoOpen(true)} />
@@ -198,20 +220,35 @@ export default function DetailBarangPage() {
               {kindLabel === 'ASET' ? (target.kind === 'ASET' && target.sku?.is_set ? 'Aset · Set' : 'Aset') : 'Material'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => (target.kind === 'ASET' ? setSkuModal(target.sku) : setInspectOpen((v) => !v))}
-            aria-label={target.kind === 'ASET' ? 'Lihat rincian SKU induk' : 'Lihat rincian stok material'}
-            title={target.kind === 'ASET' ? 'Rincian SKU induk' : 'Rincian stok & satuan'}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700 hover:border-primary hover:bg-primary-soft"
-          >
-            <ChevronRight className={`h-5 w-5 transition ${inspectOpen ? 'rotate-90' : ''}`} />
-          </button>
+          {/* Notulen 10: panah kanan dihapus untuk Aset (rincian SKU induk ada di menu hamburger) */}
+          {target.kind === 'MATERIAL' && (
+            <button
+              type="button"
+              onClick={() => setInspectOpen((v) => !v)}
+              aria-label="Lihat rincian stok material"
+              title="Rincian stok & satuan"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700 hover:border-primary hover:bg-primary-soft"
+            >
+              <ChevronRight className={`h-5 w-5 transition ${inspectOpen ? 'rotate-90' : ''}`} />
+            </button>
+          )}
         </div>
 
         {/* Section 3 — Info utama (stacking vertikal, rata kiri) */}
         <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-bold leading-snug text-slate-900 sm:text-2xl">{name}</h1>
+          {/* Notulen 10: tombol QR (1 ID = 1 QR) sejajar Nama Unit, tanpa outline & tanpa background */}
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="min-w-0 text-xl font-bold leading-snug text-slate-900 sm:text-2xl">{name}</h1>
+            <button
+              type="button"
+              onClick={() => setQrOpen(true)}
+              title={`QR Code ${idLabel}`}
+              aria-label={`QR Code ${idLabel}`}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-control border-0 bg-transparent text-slate-700 hover:text-slate-950"
+            >
+              <QrCode className="h-7 w-7" />
+            </button>
+          </div>
           <div className="text-sm text-slate-600">{spec}</div>
           {setContents && (
             <div className="mt-1 rounded-control border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
@@ -226,7 +263,7 @@ export default function DetailBarangPage() {
 
         {/* Section 4 — Info pembelian */}
         <div className="text-sm text-slate-700">
-          Beli: <strong>{formatShortDate(purchaseDate)}</strong> • {source}
+          Beli: <strong>{formatShortDate(purchaseDate)}</strong> · {source}
         </div>
 
         {/* Section 5 — Lokasi saat ini (kiri) · Harga beli (kanan) */}
@@ -241,11 +278,6 @@ export default function DetailBarangPage() {
           </div>
         </div>
 
-        {superDelete && (
-          <button type="button" onClick={() => setDeleteTarget(superDelete)} className={`${SUPER_DELETE_OUTLINE_CLASS} w-fit`}>
-            <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Super Delete
-          </button>
-        )}
 
         {/* Mode inspect material: stok per lokasi + skala satuan */}
         {target.kind === 'MATERIAL' && inspectOpen && (
@@ -301,6 +333,15 @@ export default function DetailBarangPage() {
       <SkuUnitsModal sku={skuModal} onClose={() => setSkuModal(null)} />
       {photoOpen && <PhotoPopup photo={photo} title={name} subtitle={`${idLabel} · ${location}`} onClose={() => setPhotoOpen(false)} />}
       <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
+      <QrStickerModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        code={idLabel}
+        title={name}
+        subtitle={target.kind === 'ASET' ? `${spec !== '-' ? `${spec} · ` : ''}Warna ${color}` : spec !== '-' ? spec : undefined}
+        location={location}
+      />
+      {editUnitOpen && target.kind === 'ASET' && <UnitEditModal unit={target.unit} onClose={() => setEditUnitOpen(false)} />}
     </div>
   );
 }
