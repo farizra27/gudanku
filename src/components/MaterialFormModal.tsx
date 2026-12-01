@@ -20,7 +20,7 @@ import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEng
 import type { MaterialRecord, PurchaseUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 import { getScalesForScope } from '@/lib/notulen9Engine';
-import { materialFieldsFromScale } from '@/lib/unitScales';
+import { getManualUnits, materialFieldsFromScale } from '@/lib/unitScales';
 
 interface MaterialFormModalProps {
   open: boolean;
@@ -110,6 +110,11 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
   const scaled = Boolean(scaleId);
   const isBox = purchaseUnit === 'Box' && !scaled;
   const materialScales = getScalesForScope(snapshot, 'MATERIAL');
+  // Notulen 10: satuan pilihan "Manual" diambil dari skala Manual di Master Skala Satuan (bisa ditambah Batang, Lembar, ...)
+  const manualUnits = (() => {
+    const list = getManualUnits(snapshot.master_unit_scales);
+    return purchaseUnit && !scaled && !list.includes(purchaseUnit) ? [...list, purchaseUnit] : list;
+  })();
   const applyScale = (id: string) => {
     setScaleId(id);
     const sc = materialScales.find((x) => x.scale_id === id);
@@ -117,7 +122,8 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
       setLevel2Unit('');
       setLevel3Unit('');
       setConvNote('');
-      if (!['Box', 'Sak', 'Pickup'].includes(purchaseUnit)) setPurchaseUnit('Sak');
+      const manualList = getManualUnits(snapshot.master_unit_scales);
+      if (!manualList.includes(purchaseUnit)) setPurchaseUnit(manualList.includes('Sak') ? 'Sak' : manualList[0]);
       return;
     }
     const f = materialFieldsFromScale(sc);
@@ -417,7 +423,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
               onChange={(e) => applyScale(e.target.value)}
               className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
             >
-              <option value="">Manual (Box / Sak / Pickup)</option>
+              <option value="">Manual ({getManualUnits(snapshot.master_unit_scales).slice(0, 4).join(' / ')}{getManualUnits(snapshot.master_unit_scales).length > 4 ? ' / ...' : ''})</option>
               {materialScales.map((sc) => (
                 <option key={sc.scale_id} value={sc.scale_id}>
                   {sc.scale_name}
@@ -489,9 +495,11 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                 onChange={(e) => setPurchaseUnit(e.target.value as PurchaseUnit)}
                 className="min-h-[42px] rounded-control border border-slate-300 bg-white px-2 text-sm disabled:bg-slate-100"
               >
-                <option value="Box">Box</option>
-                <option value="Sak">Sak</option>
-                <option value="Pickup">Pickup</option>
+                {manualUnits.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
               </select>
             </label>
             {isBox && (

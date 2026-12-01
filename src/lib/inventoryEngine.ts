@@ -12,7 +12,7 @@ import {
   sanitizeSerial,
 } from './categoryEngine';
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
-import { ensureNotulen9Scales, getLevel2Label } from './unitScales';
+import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
   FontScale,
@@ -726,6 +726,11 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     await ensureNotulen9Scales();
   } catch (err) {
     console.warn('[GudanKu] Seed Master Skala Satuan gagal:', err);
+  }
+  try {
+    await ensureNotulen10ManualScale();
+  } catch (err) {
+    console.warn('[GudanKu] Seed skala Manual gagal:', err);
   }
   const metaRows = await db.app_meta.toArray();
   const meta: Record<string, string | boolean> = Object.fromEntries(metaRows.map((m) => [m.key, m.value]));
@@ -5058,6 +5063,7 @@ export const PRICE_SOURCE_LABEL: Record<PriceSourceCategory, string> = {
   GOOGLE_SHEET: 'Google Sheet',
   EXCEL: 'Excel / CSV',
   INTERNET: 'Internet',
+  HARGA_AWAL: 'Harga Awal',
 };
 
 export function formatDiscountBadge(ref: Pick<PriceReference, 'discount_status' | 'discount_percent'>): string {
@@ -5077,7 +5083,11 @@ export function getPriceReferences(
   return (snapshot.price_references || [])
     .filter((r) => (kind === 'ASET' ? r.asset_id === id : r.material_id === id))
     .filter((r) =>
-      group === 'ALL' ? true : group === 'MANUAL' ? r.source_category === 'TRANSAKSI_MANUAL' : r.source_category !== 'TRANSAKSI_MANUAL'
+      group === 'ALL'
+        ? true
+        : group === 'MANUAL'
+        ? r.source_category === 'TRANSAKSI_MANUAL' || r.source_category === 'HARGA_AWAL'
+        : r.source_category !== 'TRANSAKSI_MANUAL' && r.source_category !== 'HARGA_AWAL'
     )
     .sort((a, b) => a.price_date.localeCompare(b.price_date));
 }

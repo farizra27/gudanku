@@ -248,7 +248,7 @@ function AsetCatalogContent() {
                   : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
-              {st} • {filterCounts[st]}
+              {st} · {filterCounts[st]}
             </button>
           ))}
         </div>
@@ -326,6 +326,8 @@ function AsetCatalogContent() {
                       // Notulen 9: urutan menu Riwayat → Detail → Edit SKU
                       { label: 'Riwayat', icon: <History />, onSelect: () => setHistoryAsset(sku) },
                       { label: 'Detail', icon: <BookOpen />, onSelect: () => setDetailSku(sku) },
+                      // Notulen 10: QR Code SKU dipindah ke menu hamburger
+                      { label: 'QR Code', icon: <QrCode />, onSelect: () => setQrTarget(sku) },
                       {
                         label: 'Edit SKU',
                         icon: <Edit3 />,
@@ -348,10 +350,8 @@ function AsetCatalogContent() {
                 </div>
               </div>
 
-              {/* Angka unit Sehat diperbesar; QR di kanan-tengah tanpa frame.
-                  Notulen 7: QR sejajar vertikal (tengah) dengan blok jumlah unit + deskripsi di semua card;
-                  badge Tujuan Proyek dipindah ke bawah baris ini agar tidak menggeser posisi QR. */}
-              <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-2">
+              {/* Angka unit Sehat diperbesar. Notulen 10: QR Code SKU dipindah ke menu hamburger. */}
+              <div>
               <div className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-500">
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   {(() => {
@@ -381,15 +381,6 @@ function AsetCatalogContent() {
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                title="Stiker QR"
-                aria-label={`Stiker QR ${sku.asset_id}`}
-                onClick={() => setQrTarget(sku)}
-                className="grid h-14 w-14 shrink-0 place-items-center self-center justify-self-end text-slate-700 hover:text-slate-950"
-              >
-                <QrCode className="h-10 w-10" />
-              </button>
               </div>
 
               {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}

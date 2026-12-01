@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { PenLine, RotateCcw, Save, X } from 'lucide-react';
+import { PenLine, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { SignaturePadBox } from '@/components/SignaturePadBox';
 
 /**
@@ -38,36 +38,50 @@ export function SignatureModalField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-3 rounded-control border border-slate-300 bg-white p-2">
-        {value ? (
-          <img src={value} alt="Pratinjau tanda tangan" className="h-12 w-28 shrink-0 rounded border border-slate-200 bg-[#fff] object-contain" />
-        ) : (
-          <span className="grid h-12 w-28 shrink-0 place-items-center rounded border border-dashed border-slate-300 text-[0.6875rem] text-slate-400">
-            Belum TTD
-          </span>
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={openModal}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
-          >
-            <PenLine className="h-4 w-4" /> {value ? 'Ulangi TTD' : label}
-          </button>
-          {value && (
+      {value ? (
+        /* Notulen 10: TTD terisi — pratinjau selebar penuh & lebih tinggi, tombol Ulangi TTD + Hapus berdampingan di bawahnya */
+        <div className="flex flex-col gap-2">
+          <img
+            src={value}
+            alt="Pratinjau tanda tangan"
+            className="h-44 min-h-[160px] w-full rounded-control border border-slate-300 bg-[#fff] object-contain"
+          />
+          <div className="grid w-full grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={openModal}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-transparent px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <PenLine className="h-4 w-4" /> Ulangi TTD
+            </button>
             <button
               type="button"
               onClick={() => {
                 setValue('');
                 onChange('');
               }}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-control px-2 text-xs font-semibold text-red-700"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-400 bg-transparent px-3 text-xs font-bold text-red-700"
             >
-              Hapus
+              <Trash2 className="h-4 w-4" /> Hapus
             </button>
-          )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center gap-3 rounded-control border border-slate-300 p-2">
+          <span className="grid h-12 w-28 shrink-0 place-items-center rounded border border-dashed border-slate-300 text-[0.6875rem] text-slate-400">
+            Belum TTD
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={openModal}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-transparent px-3 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <PenLine className="h-4 w-4" /> {label}
+            </button>
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setOpen(false)}>

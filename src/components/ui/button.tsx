@@ -10,7 +10,7 @@ export const buttonVariants = cva(
         /** Aksi utama di layar (satu per layar). */
         primary: 'bg-primary text-primary-fg shadow-sm hover:bg-primary-hover',
         /** Aksi pendamping. */
-        secondary: 'border-[1.5px] border-slate-200 bg-white text-slate-800 hover:bg-slate-50',
+        secondary: 'border-[1.5px] border-slate-200 bg-transparent text-slate-800 hover:bg-slate-50',
         /** Aksi ringan tanpa bingkai. */
         ghost: 'text-slate-700 hover:bg-slate-100',
         /** Hapus / tindakan berbahaya. */
