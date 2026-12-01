@@ -269,6 +269,18 @@ export function getProjectMapsUrl(project: ProjectRecord): string {
   return dir(project.project_name);
 }
 
+/**
+ * Notulen 11: URL rute Google Maps sebuah gudang (dari lokasi user saat ini). null bila gudang
+ * belum punya link Google Maps — tombol Pin Lokasi tampil statis tanpa link.
+ */
+export function getWarehouseMapsUrl(w: Pick<WarehouseRecord, 'google_maps_url'> | null | undefined): string | null {
+  const link = w?.google_maps_url?.trim();
+  if (!link) return null;
+  const coords = extractMapsCoordinates(link);
+  if (coords) return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(coords)}`;
+  return link;
+}
+
 export function getActiveUser(snapshot: AppDatabaseSnapshot): UserRecord | null {
   const activeId = snapshot.meta?.active_user_id;
   return (
@@ -851,7 +863,8 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
 
   const snap: AppDatabaseSnapshot = {
     users,
-    task_masters,
+    // Notulen 11: task yang sudah di-Merge ke task lain disembunyikan (riwayatnya tetap di database)
+    task_masters: task_masters.filter((t) => !t.merged_into_task_id),
     task_master_requirements,
     work_progress_masters: work_progress_masters.sort((a, b) => a.sequence_order - b.sequence_order),
     progress_task_mappings,
@@ -1594,7 +1607,12 @@ export async function saveTaskMaster(
   assertRole(user, ['OWNER'], 'CRUD Master Task');
 
   const taskId = payload.task_master_id || uuid();
+  const prevTask = snapshot.task_masters.find((t) => t.task_master_id === taskId);
   const task: TaskMaster = {
+    // Notulen 11: penanda Input Manual (Opname) tetap terjaga saat task diedit
+    ...(prevTask?.is_manual_opname_input
+      ? { is_manual_opname_input: true, manual_input_at: prevTask.manual_input_at || null, merged_into_task_id: prevTask.merged_into_task_id || null }
+      : {}),
     task_master_id: taskId,
     task_name: payload.task_name.trim(),
     task_detail: payload.task_detail.trim() || null,
@@ -2247,6 +2265,7 @@ export async function createAssetWithUnits(
     purchase_price: number;
     target_location: string; // 'Gudang Utama' or project_name
     photo_url?: string | null;
+    photo_source?: 'UPLOAD' | 'SAMPLE' | null; // Notulen 11: foto hasil unggah vs foto sampel
     serials?: string[]; // S/N opsional per unit
     supplier_name?: string | null;
     is_project_standby?: boolean;
@@ -2301,6 +2320,7 @@ export async function createAssetWithUnits(
     purchase_date: payload.purchase_date || now.slice(0, 10),
     purchase_price: Number(payload.purchase_price || 0),
     photo_url: payload.photo_url || existingSku?.photo_url || DEFAULT_ASSET_PHOTO,
+    photo_source: payload.photo_url ? payload.photo_source || 'UPLOAD' : null,
     updated_at: now,
     serial_number: serials[i] || null,
     supplier_name: supplier,
@@ -2311,7 +2331,11 @@ export async function createAssetWithUnits(
         ...existingSku,
         qty_total: existingSku.qty_total + qty,
         last_location: location,
-        photo_url: payload.photo_url || existingSku.photo_url,
+        // Notulen 11: foto Master SKU mengikuti Unit ID pertama — unit baru tidak menimpa foto SKU yang sudah ada
+        photo_url:
+          existingSku.photo_url && existingSku.photo_url !== DEFAULT_ASSET_PHOTO
+            ? existingSku.photo_url
+            : payload.photo_url || existingSku.photo_url,
         purchase_price: Number(payload.purchase_price || existingSku.purchase_price),
         purchase_date: payload.purchase_date || existingSku.purchase_date,
         ...(payload.is_set !== undefined
@@ -4024,6 +4048,7 @@ export async function saveMaterialRecord(
     factory_code: string | null;
     color_motif: string | null;
     motif_photo_url: string | null;
+    photo_source?: 'UPLOAD' | 'SAMPLE' | null; // Notulen 11
     purchase_unit: PurchaseUnit;
     packs_per_box: number;
     pcs_per_pack: number;
@@ -4076,6 +4101,11 @@ export async function saveMaterialRecord(
       factory_code: sanitizeFactoryCode(payload.factory_code) || null,
       color_motif: payload.color_motif?.trim() || null,
       motif_photo_url: payload.motif_photo_url || null,
+      photo_source: payload.motif_photo_url
+        ? payload.photo_source !== undefined
+          ? payload.photo_source
+          : existing.photo_source ?? null
+        : null,
       purchase_unit: payload.purchase_unit,
       packs_per_box: packs,
       pcs_per_pack: pcs,
@@ -4127,6 +4157,7 @@ export async function saveMaterialRecord(
         category_id: cat?.category_id || null,
         color_motif: payload.color_motif?.trim() || null,
         motif_photo_url: payload.motif_photo_url || null,
+        photo_source: payload.motif_photo_url ? payload.photo_source || 'UPLOAD' : null,
         min_stock_alert: 0,
         harga_beli_terakhir: Number(payload.price_per_unit || 0),
         updated_at: now,
@@ -4701,7 +4732,13 @@ export function getWarehouseStockSummary(snapshot: AppDatabaseSnapshot, warehous
 
 export async function saveWarehouse(
   snapshot: AppDatabaseSnapshot,
-  payload: { warehouse_id?: string; warehouse_name: string; address?: string | null; pic_name?: string | null }
+  payload: {
+    warehouse_id?: string;
+    warehouse_name: string;
+    address?: string | null;
+    pic_name?: string | null;
+    google_maps_url?: string | null;
+  }
 ): Promise<WarehouseRecord> {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Kelola Gudang');
@@ -4721,6 +4758,9 @@ export async function saveWarehouse(
     warehouse_name: name,
     address: payload.address?.trim() || null,
     pic_name: payload.pic_name?.trim() || null,
+    // Notulen 11: link Google Maps gudang (rute dari Detail Riwayat Mutasi). undefined = pertahankan nilai lama.
+    google_maps_url:
+      payload.google_maps_url === undefined ? existing?.google_maps_url ?? null : payload.google_maps_url?.trim() || null,
     is_default: existing ? existing.is_default : list.length === 0,
     created_at: existing?.created_at || new Date().toISOString(),
   };

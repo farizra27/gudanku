@@ -22,6 +22,7 @@ import {
   getWarehouseIdByName,
   isBatchPendingCrosscheck,
   isWarehouseLocation,
+  loadFullSnapshot,
 } from './inventoryEngine';
 import type {
   AppDatabaseSnapshot,
@@ -151,7 +152,8 @@ export interface CrosscheckOutcome {
 export async function confirmCrosscheck(
   snapshot: AppDatabaseSnapshot,
   batchId: string,
-  input: CrosscheckInput
+  input: CrosscheckInput,
+  opts: { auto?: boolean } = {}
 ): Promise<CrosscheckOutcome> {
   const user = getActiveUser(snapshot);
   assertRole(user, [...CROSSCHECK_ROLES], 'Cross-Check Bongkar Muat');
@@ -160,7 +162,8 @@ export async function confirmCrosscheck(
   if (!isBatchPendingCrosscheck(batch)) throw new Error(`Surat jalan ${batchId} sudah di-cross-check.`);
   const pic = input.pic_name.trim();
   if (!pic) throw new Error('PIC Cross-Check (Pemeriksa Fisik) wajib diisi.');
-  if (!input.photo_url) throw new Error('Foto tumpukan barang setelah diturunkan wajib diunggah.');
+  // Notulen 11: penyelesaian otomatis (Masuk Suplier / batch ≤ 5 unit) tidak butuh foto bongkar muat
+  if (!input.photo_url && !opts.auto) throw new Error('Foto tumpukan barang setelah diturunkan wajib diunggah.');
 
   const now = new Date().toISOString();
   const today = getTodayIsoDate();
@@ -429,7 +432,7 @@ export async function confirmCrosscheck(
         crosscheck_status: discrepancies.length > 0 ? 'SELISIH' : 'SESUAI',
         crosscheck_pic_name: pic,
         crosscheck_verified_by: user!.user_id,
-        crosscheck_photo_url: input.photo_url,
+        crosscheck_photo_url: input.photo_url || null,
         crosscheck_notes: input.notes?.trim() || null,
         crosscheck_at: now,
       });
@@ -442,6 +445,60 @@ export async function confirmCrosscheck(
     goodUnits,
     goodMaterialLines,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Notulen 11: aturan baru antrean Cross-Check
+//  - Masuk Suplier TIDAK masuk Cross-Check (form + foto nota sudah jadi verifikasi kedatangan).
+//  - Perpindahan antar-lokasi (Proyek/Gudang ↔ Proyek/Gudang) hanya masuk Cross-Check bila total
+//    kuantitas batch > 5 unit/item. Batch 1–5 unit/item langsung pindah ke lokasi tujuan.
+// Penyelesaian otomatis memakai jalur yang sama dengan tombol "Semua Sesuai" sehingga stok, PO
+// (3-way matching) dan riwayat tetap konsisten.
+// ---------------------------------------------------------------------------
+export const CROSSCHECK_MIN_QTY = 5;
+
+/** Total kuantitas batch (unit aset + jumlah material sesuai satuan input) bila tidak diberikan UI. */
+export function getBatchTotalQty(snapshot: AppDatabaseSnapshot, batch: SuratJalanBatch): number {
+  const units = snapshot.asset_movements.filter((m) => m.batch_id === batch.batch_id).reduce((s, m) => s + Number(m.qty_moved || 1), 0);
+  const lines = getCrosscheckLines(snapshot, batch);
+  const mats = lines.materials.reduce((s, l) => s + l.expected, 0);
+  return units + mats || Number(batch.total_units_moved || 0);
+}
+
+export function batchNeedsCrosscheck(batch: Pick<SuratJalanBatch, 'batch_type'>, totalQty: number): boolean {
+  if (batch.batch_type === 'MASUK_SUPPLIER') return false;
+  return totalQty > CROSSCHECK_MIN_QTY;
+}
+
+/**
+ * Dipanggil tepat setelah batch disimpan. Bila batch tidak perlu Cross-Check, batch langsung
+ * diselesaikan (semua barang diterima sesuai kiriman) dan stok pindah ke lokasi tujuan.
+ * `totalQty` = jumlah unit/item sesuai input keranjang (material dihitung per satuan yang dipilih).
+ */
+export async function applyCrosscheckRule(
+  batchId: string,
+  totalQty?: number
+): Promise<{ autoCompleted: boolean; totalQty: number }> {
+  const snap = await loadFullSnapshot();
+  const batch = snap.surat_jalan_batches.find((b) => b.batch_id === batchId);
+  if (!batch || !isBatchPendingCrosscheck(batch)) return { autoCompleted: false, totalQty: totalQty ?? 0 };
+  const qty = typeof totalQty === 'number' && totalQty > 0 ? totalQty : getBatchTotalQty(snap, batch);
+  if (batchNeedsCrosscheck(batch, qty)) return { autoCompleted: false, totalQty: qty };
+  const user = getActiveUser(snap);
+  await confirmCrosscheck(
+    snap,
+    batchId,
+    {
+      pic_name: `${user?.full_name || 'Sistem'} (otomatis)`,
+      photo_url: batch.evidence_photo_url || '',
+      notes:
+        batch.batch_type === 'MASUK_SUPPLIER'
+          ? 'Masuk Suplier langsung masuk stok (tanpa Cross-Check).'
+          : `Total ${qty} unit/item (≤ ${CROSSCHECK_MIN_QTY}) — langsung pindah tanpa Cross-Check.`,
+    },
+    { auto: true }
+  );
+  return { autoCompleted: true, totalQty: qty };
 }
 
 /** Satuan dasar → satuan PO (Satuan Beli material). */

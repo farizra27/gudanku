@@ -423,3 +423,42 @@ input[type='date']::-webkit-date-and-time-value {
 :where(button, a, label):where([class~='border'], [class~='border-[1.5px]'])[class~='bg-white']:where(:not(.rounded-card):not(.absolute):not(.shadow):not(.shadow-sm):not(.shadow-md):not(.shadow-lg)):not([class*='hover:bg-']):hover {
   background-color: transparent;
 }
+
+/* Notulen 11: Search Bar memakai tombol X sendiri (SearchInput) — sembunyikan tombol bawaan browser */
+input.gk-search::-webkit-search-cancel-button,
+input.gk-search::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+/* Notulen 11: tombol outline Gradasi 2 — tanpa background, garis tepi & teks memakai gradasi aksi
+   (--gk-action-gradient). Ikon memakai warna awal gradasi agar tetap terlihat. */
+.gk-outline-grad {
+  position: relative;
+  isolation: isolate;
+  background-color: transparent;
+  background-image: var(--gk-action-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.gk-outline-grad::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: var(--gk-action-gradient);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.gk-outline-grad svg {
+  color: #f7b900;
+}
+.gk-outline-grad:hover {
+  filter: brightness(1.1);
+}

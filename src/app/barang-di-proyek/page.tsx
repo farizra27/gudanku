@@ -11,14 +11,16 @@ import {
   AlertTriangle,
   Truck,
   ArrowUpDown,
-  ImageIcon,
 } from 'lucide-react';
 import { PhotoPopup } from '@/components/PhotoPopup';
 import { useAppData } from '@/context/AppDataContext';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getItemPhoto, getItemsAtProjectsSummary, getUnitConditionLabel } from '@/lib/inventoryEngine';
-import { DetailChevronLink, QtyNominalStack } from '@/components/Notulen9Shared';
+import { QtyNominalStack } from '@/components/Notulen9Shared';
 import { splitQtyBreakdown } from '@/lib/notulen9Engine';
+import { SearchInput } from '@/components/ui/search-input';
+import { CardTopActions, MaterialStockBlock } from '@/components/Notulen11Shared';
+import type { AppDatabaseSnapshot, MaterialRecord } from '@/types/database';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
 
@@ -27,64 +29,42 @@ type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_l
  * tetapi rincian stoknya berisi nama-nama proyek aktif beserta jumlah material di tiap proyek.
  */
 function MaterialProjectCard({
-  code,
-  name,
+  snapshot,
+  mat,
   spec,
   category,
   rows,
-  materialId,
   onPhoto,
 }: {
-  code: string;
-  name: string;
+  snapshot: AppDatabaseSnapshot;
+  mat: MaterialRecord;
   spec: string;
   category: string;
-  rows: Array<{ project: string; qty: { value: string; unit: string; breakdown: string } | null; label: string }>;
-  materialId: string;
+  rows: Array<{ project: string; qty: number }>;
   onPhoto: () => void;
 }) {
   return (
-    <article className="flex flex-col justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{code}</span>
-              <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Material</span>
-            </div>
-            <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{name}</h2>
-            <div className="text-xs text-slate-500">
-              {spec} · {category}
-            </div>
+    <article className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Notulen 11: tombol gambar + Detail Unit di pojok kanan atas card */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{mat.material_id}</span>
+            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Material</span>
           </div>
-          <button
-            type="button"
-            title="View Gambar"
-            aria-label={`Lihat foto ${name}`}
-            onClick={onPhoto}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-600 hover:bg-slate-50"
-          >
-            <ImageIcon className="h-4 w-4" />
-          </button>
+          <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{mat.material_name}</h2>
+          <div className="text-xs text-slate-500">
+            {spec} · {category}
+          </div>
         </div>
-        <div className="flex flex-col rounded-control border border-slate-200">
-          {rows.map((r, i) => (
-            <div key={r.project} className={`flex items-start justify-between gap-2 px-3 py-2.5 text-xs ${i > 0 ? 'border-t border-slate-200' : ''}`}>
-              <span className="inline-flex min-w-0 items-center gap-1 font-bold text-slate-800">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary-ink" />
-                <span className="truncate">{r.project}</span>
-              </span>
-              <span className="flex shrink-0 flex-col items-end text-right">
-                <strong className="text-sm text-slate-900">{r.qty ? `${r.qty.value} ${r.qty.unit}` : r.label}</strong>
-                {r.qty?.breakdown && <span className="text-[0.6875rem] font-normal text-slate-500">{r.qty.breakdown}</span>}
-              </span>
-            </div>
-          ))}
-        </div>
+        <CardTopActions id={mat.material_id} name={mat.material_name} onPhoto={onPhoto} />
       </div>
-      <div className="flex justify-end">
-        <DetailChevronLink id={materialId} label={name} />
-      </div>
+      {/* Notulen 11: Total Stok + baris [Lokasi] [Jumlah] = UI Stok Gudang di card Master Material */}
+      <MaterialStockBlock
+        snapshot={snapshot}
+        mat={mat}
+        rows={rows.map((r) => ({ key: r.project, location: r.project, qty: r.qty, kind: 'PROYEK' as const }))}
+      />
     </article>
   );
 }
@@ -130,6 +110,7 @@ export default function BarangDiProyekPage() {
         qty: null as null | { value: string; unit: string; breakdown: string },
         status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
         rawCondition: u.condition_status,
+        baseQty: 1,
         lastLocation: u.current_location,
         price: u.purchase_price || sku?.purchase_price || 0,
         updatedAt: u.updated_at,
@@ -148,6 +129,7 @@ export default function BarangDiProyekPage() {
       qty: splitQtyBreakdown(formatPcsBreakdown(m, bal), bal, getBaseUnitLabel(m)),
       status: m.status === 'Sebagian Rusak' ? 'Rusak' : 'Sehat',
       rawCondition: m.status,
+      baseQty: bal,
       lastLocation: proj.project_name,
       price: m.harga_beli_terakhir,
       updatedAt: m.updated_at,
@@ -175,9 +157,16 @@ export default function BarangDiProyekPage() {
 
   // Notulen 10: total barang (unit aset + item material) di proyek terpilih; "Semua Proyek" = akumulasi semua proyek aktif
   const activeProjectNames = new Set(activeProjects.map((p) => p.project_name));
-  const projectItemTotal = unifiedItems.filter((i) =>
-    projectFilter === 'ALL' ? activeProjectNames.has(i.lastLocation) : i.lastLocation === projectFilter
-  ).length;
+  // Notulen 11: jumlah per pilihan proyek mengikuti filter lain (kategori, status, pencarian)
+  const matchesOtherFilters = (i: (typeof unifiedItems)[number]) => {
+    if (categoryFilter !== 'ALL' && i.category !== categoryFilter) return false;
+    if (statusFilter !== 'ALL' && i.status !== statusFilter) return false;
+    const q = search.toLowerCase();
+    if (q && !i.name.toLowerCase().includes(q) && !i.id.toLowerCase().includes(q) && !i.lastLocation.toLowerCase().includes(q)) return false;
+    return true;
+  };
+  const countForProject = (proj: string) =>
+    unifiedItems.filter((i) => (proj === 'ALL' ? activeProjectNames.has(i.lastLocation) : i.lastLocation === proj) && matchesOtherFilters(i)).length;
 
   const filtered = unifiedItems
     .filter((i) => {
@@ -225,8 +214,10 @@ export default function BarangDiProyekPage() {
               className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
-                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material.
+                    Notulen 11: tombol gambar + Detail Unit di pojok kanan atas card */}
+                <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.code}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -250,6 +241,12 @@ export default function BarangDiProyekPage() {
                       {item.status}
                     </span>
                   )}
+                </div>
+                <CardTopActions
+                  id={item.code}
+                  name={item.name}
+                  onPhoto={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
+                />
                 </div>
 
                 {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
@@ -276,16 +273,6 @@ export default function BarangDiProyekPage() {
                 <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
                   <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.lastLocation}</span>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Lihat foto ${item.name}`}
-                  title="View Gambar"
-                  onClick={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
-                  className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </button>
-                <DetailChevronLink id={item.code} label={item.name} />
               </div>
             </article>
   );
@@ -387,10 +374,9 @@ export default function BarangDiProyekPage() {
 
       {/* Filters & Sort — Notulen 8: pencarian selebar penuh, baris filter scroll horizontal di HP */}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3.5 shadow-sm">
-        <input
-          type="search"
+        <SearchInput
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onValueChange={setSearch}
           placeholder="Cari nama barang, ID unit, atau proyek..."
           className="h-11 min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 px-3"
         />
@@ -403,14 +389,14 @@ export default function BarangDiProyekPage() {
             onChange={(e) => setProjectFilter(e.target.value)}
             className="min-h-[44px] w-full min-w-0 rounded-control border border-slate-300 bg-white"
           >
-            <option value="ALL">Semua Proyek</option>
+            {/* Notulen 11: jumlah unit/barang yang sesuai filter tampil di dalam dropdown */}
+            <option value="ALL">Semua Proyek ({countForProject('ALL')} barang)</option>
             {activeProjects.map((p) => (
               <option key={p.project_id} value={p.project_name}>
-                {p.project_name}
+                {p.project_name} ({countForProject(p.project_name)} barang)
               </option>
             ))}
           </select>
-          <span className="self-end whitespace-nowrap text-right text-xs font-bold text-slate-700">{projectItemTotal} barang</span>
         </div>
         <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 [&>*]:shrink-0">
         <select
@@ -469,12 +455,11 @@ export default function BarangDiProyekPage() {
             card.kind === 'Material' ? (
               <MaterialProjectCard
                 key={card.key}
-                code={card.item.code}
-                name={card.item.name}
+                snapshot={snapshot}
+                mat={snapshot.materials.find((m) => m.material_id === card.item.code)!}
                 spec={card.item.spec}
                 category={card.item.category}
-                rows={card.rows.map((r) => ({ project: r.lastLocation, qty: r.qty, label: r.qtyLabel }))}
-                materialId={card.item.code}
+                rows={card.rows.map((r) => ({ project: r.lastLocation, qty: r.baseQty }))}
                 onPhoto={() => setPhotoItem({ photo: card.item.photo, title: card.item.name, subtitle: card.rows.map((r) => r.lastLocation).join(', ') })}
               />
             ) : (

@@ -58,6 +58,7 @@ export function AddAssetModal({
   }, [open, defaultLocation]);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoSizeLabel, setPhotoSizeLabel] = useState('');
+  const [photoSource, setPhotoSource] = useState<'UPLOAD' | 'SAMPLE' | null>(null);
   const [saving, setSaving] = useState(false);
   // Notulen 9: Aset bertipe Set (null = ikut SKU yang dipilih)
   const [isSetChoice, setIsSetChoice] = useState<boolean | null>(null);
@@ -121,6 +122,7 @@ export function AddAssetModal({
     setSupplierName('');
     setPhotoUrl(null);
     setPhotoSizeLabel('');
+    setPhotoSource(null);
     setIsSetChoice(null);
     setSetContents(null);
   };
@@ -157,8 +159,10 @@ export function AddAssetModal({
     if (!file) return;
     try {
       const res = await compressEvidenceFile(file);
+      // foto lama di form langsung diganti (tidak ikut tersimpan)
       setPhotoUrl(res.dataUrl);
       setPhotoSizeLabel(formatBytes(res.compressedBytes));
+      setPhotoSource('UPLOAD');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal proses foto aset', 'error');
     }
@@ -202,6 +206,7 @@ export function AddAssetModal({
                 purchase_price: purchasePrice,
                 target_location: targetLocation,
                 photo_url: photoUrl,
+                photo_source: photoSource,
                 serials: serialList,
                 supplier_name: supplierName,
                 is_project_standby: effectiveStandby,
@@ -542,11 +547,14 @@ export function AddAssetModal({
             {/* Notulen 8: tombol foto memenuhi lebar form (2 kolom) */}
             <div className="grid w-full grid-cols-2 gap-2">
               <label className="inline-flex h-11 min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-control border border-slate-300 px-3 font-bold text-slate-700">
-                <Camera className="h-4 w-4" /> Pilih Foto
+                <Camera className="h-4 w-4" /> {photoUrl ? 'Ganti Foto' : 'Pilih Foto'}
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => void handlePhotoChange(e.target.files?.[0])}
+                  onChange={(e) => {
+                    void handlePhotoChange(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                   className="hidden"
                 />
               </label>
@@ -556,6 +564,7 @@ export function AddAssetModal({
                   void generateSamplePhoto(assetName || 'Foto Aset').then((r) => {
                     setPhotoUrl(r.dataUrl);
                     setPhotoSizeLabel(formatBytes(r.compressedBytes));
+                    setPhotoSource('SAMPLE');
                   })
                 }
                 className="inline-flex h-11 min-h-[44px] w-full items-center justify-center rounded-control border border-slate-300 px-3 font-bold text-slate-700"

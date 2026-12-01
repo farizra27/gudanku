@@ -7,6 +7,7 @@ import { CategoryFormModal } from '@/components/CategoryFormModal';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { deleteMasterCategory, getCategoryUsage } from '@/lib/inventoryEngine';
 import type { MasterCategory } from '@/types/database';
+import { SearchInput } from '@/components/ui/search-input';
 
 type TypeFilter = 'ALL' | 'ASET' | 'MATERIAL';
 
@@ -86,11 +87,10 @@ export function MasterCategoryPanel() {
           ))}
         </div>
         <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
+          <Search className="pointer-events-none absolute z-[1] left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <SearchInput
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onValueChange={setSearch}
             placeholder="Cari nama, prefix, atau kata kunci..."
             className="min-h-[38px] w-full rounded-control border border-slate-300 pl-9 pr-3 text-xs"
           />

@@ -44,15 +44,19 @@ import {
   submitReturnCart,
   submitWarehouseTransfer,
 } from '@/lib/inventoryEngine';
+import { applyCrosscheckRule, CROSSCHECK_MIN_QTY } from '@/lib/crosscheckEngine';
 import type { AppDatabaseSnapshot, UserRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
 
-export type TransferMode = 'outbound' | 'inter' | 'return';
+export type TransferMode = 'outbound' | 'inter' | 'return' | 'warehouse';
 
 export const TRANSFER_MODE_LABEL: Record<TransferMode, string> = {
   outbound: 'Kirim Barang ke Proyek',
   inter: 'Transfer Antar Proyek',
   return: 'Retur Sisa & Alat',
+  // Notulen 11: mode khusus Gudang → Gudang
+  warehouse: 'Transfer antar Gudang',
 };
 
 export interface CartLine {
@@ -69,15 +73,16 @@ export interface CartLine {
 }
 
 export type Carts = Record<TransferMode, CartLine[]>;
-export const EMPTY_CARTS: Carts = { outbound: [], inter: [], return: [] };
+export const EMPTY_CARTS: Carts = { outbound: [], inter: [], return: [], warehouse: [] };
+export const EMPTY_MODE_TEXT: Record<TransferMode, string> = { outbound: '', inter: '', return: '', warehouse: '' };
 
 export function lineKey(kind: 'ASET' | 'MATERIAL', id: string, origin: string) {
   return `${kind}|${id}|${origin}`;
 }
 
-/** Lokasi asal yang valid per mode: Kirim = gudang; Antar Proyek & Retur = proyek. */
+/** Lokasi asal yang valid per mode: Kirim & Antar Gudang = gudang; Antar Proyek & Retur = proyek. */
 export function originKindForMode(mode: TransferMode): 'GUDANG' | 'PROYEK' {
-  return mode === 'outbound' ? 'GUDANG' : 'PROYEK';
+  return mode === 'outbound' || mode === 'warehouse' ? 'GUDANG' : 'PROYEK';
 }
 
 interface ItemOption {
@@ -196,12 +201,11 @@ function ItemSearchSelect({
   return (
     <div className="relative">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-        <input
-          type="search"
+        <Search className="pointer-events-none absolute left-3 top-3 z-[1] h-4 w-4 text-slate-400" />
+        <SearchInput
           value={open ? q : selected ? `${selected.name} (${selected.location})` : q}
-          onChange={(e) => {
-            setQ(e.target.value);
+          onValueChange={(v) => {
+            setQ(v);
             setOpen(true);
           }}
           onFocus={() => {
@@ -308,10 +312,17 @@ export function TransferCart({
   const [busy, setBusy] = useState(false);
   const [photoView, setPhotoView] = useState<{ title: string; subtitle: string; photo: string | null } | null>(null);
 
-  const lines = carts[mode];
+  const lines = carts[mode] || [];
   const cartOrigin = lines[0]?.origin || null;
-  const destination = dest[mode];
-  const options = useMemo(() => buildItemOptions(snapshot, mode), [snapshot, mode]);
+  const destination = dest[mode] || '';
+  // Notulen 11: Transfer antar Gudang — pilihan Gudang Asal (keranjang terisi = terkunci ke asal keranjang)
+  const [whOrigin, setWhOrigin] = useState('');
+  const effectiveWhOrigin = mode === 'warehouse' ? cartOrigin || whOrigin : '';
+  const allOptions = useMemo(() => buildItemOptions(snapshot, mode), [snapshot, mode]);
+  const options = useMemo(
+    () => (effectiveWhOrigin ? allOptions.filter((o) => o.location === effectiveWhOrigin) : allOptions),
+    [allOptions, effectiveWhOrigin]
+  );
   const projectByName = new Map(snapshot.projects.map((p) => [p.project_name, p]));
   const warehouses = getWarehouses(snapshot);
 
@@ -343,12 +354,13 @@ export function TransferCart({
       const same = w.warehouse_name === cartOrigin;
       return {
         value: w.warehouse_name,
-        group: mode === 'outbound' ? 'Gudang Lainnya' : 'Gudang Tujuan',
+        group: 'Gudang Tujuan',
         disabled: same,
         label: `${w.warehouse_name}${same ? ' — lokasi sama dengan asal' : ''}`,
       };
     });
-    if (mode === 'outbound') return [...proj, ...wh];
+    // Notulen 11: Gudang → Gudang kini punya mode sendiri (Transfer antar Gudang)
+    if (mode === 'outbound') return proj;
     if (mode === 'inter') return proj;
     return wh;
   })();
@@ -452,7 +464,7 @@ export function TransferCart({
     setBusy(true);
     try {
       let res: { batchId: string; totalUnitsMoved: number };
-      if (mode === 'outbound') {
+      if (mode === 'outbound' || mode === 'warehouse') {
         const destProj = projectByName.get(destination);
         res = destProj
           ? await submitOutboundCart(snapshot, {
@@ -491,12 +503,19 @@ export function TransferCart({
           materialReturns: lines.filter((l) => l.kind === 'MATERIAL').map((l) => ({ material_id: l.id, qty: l.qty, unit: l.unit })),
         });
       }
+      // Notulen 11: batch antar-lokasi ≤ 5 unit/item langsung pindah (tanpa antrean Cross-Check)
+      const auto = await applyCrosscheckRule(
+        res.batchId,
+        lines.reduce((s, l) => s + Number(l.qty || 0), 0)
+      );
       setCarts((prev) => ({ ...prev, [mode]: [] }));
       setPhoto(null);
       setNotes('');
       setSigReset((v) => v + 1);
       notify(
-        `${TRANSFER_MODE_LABEL[mode]} ${res.batchId} tersimpan (${cartOrigin} → ${destination}). Barang Dalam Perjalanan sampai Cross-Check Bongkar Muat di ${destination}.`,
+        auto.autoCompleted
+          ? `${TRANSFER_MODE_LABEL[mode]} ${res.batchId} tersimpan (${cartOrigin} → ${destination}). Total ${auto.totalQty} unit/item (≤ ${CROSSCHECK_MIN_QTY}) — stok langsung pindah ke ${destination}.`
+          : `${TRANSFER_MODE_LABEL[mode]} ${res.batchId} tersimpan (${cartOrigin} → ${destination}). Total ${auto.totalQty} unit/item — Dalam Perjalanan sampai Cross-Check Bongkar Muat di ${destination}.`,
         'success'
       );
       await onDone();
@@ -543,9 +562,9 @@ export function TransferCart({
               }`}
             >
               {TRANSFER_MODE_LABEL[m]}
-              {carts[m].length > 0 && (
+              {(carts[m] || []).length > 0 && (
                 <span className={`ml-1.5 rounded-full px-1.5 text-[0.625rem] ${mode === m ? 'bg-white/25' : 'bg-slate-300 text-slate-800'}`}>
-                  {carts[m].length}
+                  {(carts[m] || []).length}
                 </span>
               )}
             </button>
@@ -564,7 +583,7 @@ export function TransferCart({
             {(Object.keys(TRANSFER_MODE_LABEL) as TransferMode[]).map((m) => (
               <option key={m} value={m}>
                 {TRANSFER_MODE_LABEL[m]}
-                {carts[m].length > 0 ? ` (${carts[m].length} di keranjang)` : ''}
+                {(carts[m] || []).length > 0 ? ` (${(carts[m] || []).length} di keranjang)` : ''}
               </option>
             ))}
           </select>
@@ -578,7 +597,9 @@ export function TransferCart({
             <h2 className="text-base font-bold text-slate-900">1. Keranjang {TRANSFER_MODE_LABEL[mode]}</h2>
             <p className="text-xs text-slate-500">
               {mode === 'outbound'
-                ? 'Barang diambil dari gudang. Tujuan: proyek aktif atau gudang lain.'
+                ? 'Barang diambil dari gudang. Tujuan: proyek aktif.'
+                : mode === 'warehouse'
+                ? 'Pilih Gudang Asal, lalu pindahkan Aset / Material ke Gudang Tujuan.'
                 : mode === 'inter'
                 ? 'Barang di proyek asal dipindah langsung ke proyek tujuan.'
                 : 'Barang sisa / alat dari proyek dikembalikan ke gudang.'}{' '}
@@ -588,6 +609,32 @@ export function TransferCart({
 
           <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
             <div className="text-xs font-bold text-slate-700">Tambah Barang</div>
+            {mode === 'warehouse' && (
+              <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
+                Gudang Asal *
+                <select
+                  value={effectiveWhOrigin}
+                  disabled={!canTransact || Boolean(cartOrigin)}
+                  onChange={(e) => {
+                    setWhOrigin(e.target.value);
+                    setSelected(null);
+                  }}
+                  className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-3 text-xs font-semibold disabled:bg-slate-100"
+                >
+                  <option value="">Semua gudang</option>
+                  {warehouses.map((w) => (
+                    <option key={w.warehouse_id} value={w.warehouse_name}>
+                      {w.warehouse_name}
+                    </option>
+                  ))}
+                </select>
+                {cartOrigin && (
+                  <span className="text-[0.625rem] font-medium text-slate-400">
+                    Terkunci ke {cartOrigin} (1 keranjang = 1 gudang asal).
+                  </span>
+                )}
+              </label>
+            )}
             <ItemSearchSelect
               options={options}
               selected={selected}
@@ -669,7 +716,7 @@ export function TransferCart({
               const m = !isAsset ? snapshot.materials.find((x) => x.material_id === line.id) : undefined;
               const name = sku ? `${sku.asset_name} ${sku.size}` : m ? `${m.material_name} ${m.size}` : line.id;
               const baseQty = m ? convertToBasePcs(m, line.qty, line.unit) : line.qty;
-              const showAlloc = mode === 'outbound' && m;
+              const showAlloc = (mode === 'outbound' || mode === 'warehouse') && m;
               const plan = showAlloc
                 ? previewMaterialAllocation(m.material_id, baseQty, snapshot.material_stocks, {
                     fifo: Boolean(m.is_fifo),
@@ -789,13 +836,13 @@ export function TransferCart({
           <h2 className="text-base font-bold text-slate-900">2. Serah Terima, Foto & Tanda Tangan</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-              Lokasi Asal
+              {mode === 'warehouse' ? 'Gudang Asal' : 'Lokasi Asal'}
               <div className="flex min-h-[44px] items-center rounded-control border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
                 {cartOrigin || <span className="font-medium text-slate-400">Otomatis dari barang di keranjang</span>}
               </div>
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-              Lokasi Tujuan *
+              {mode === 'warehouse' ? 'Gudang Tujuan *' : 'Lokasi Tujuan *'}
               <select
                 value={destination}
                 onChange={(e) => {
@@ -829,7 +876,7 @@ export function TransferCart({
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Posisi Akurat Tujuan (opsional)
             <select
-              value={position[mode]}
+              value={position[mode] || ''}
               onChange={(e) => {
                 const v = e.target.value;
                 setPosition((prev) => ({ ...prev, [mode]: v }));
@@ -919,10 +966,10 @@ export function TransferCart({
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             <CheckCircle2 className="h-5 w-5" />
-            {mode === 'outbound'
-              ? destIsWarehouse
-                ? 'Simpan Transfer Antar Gudang'
-                : 'Kirim Barang & Potong Stok'
+            {mode === 'warehouse'
+              ? 'Simpan Transfer antar Gudang'
+              : mode === 'outbound'
+              ? 'Kirim Barang & Potong Stok'
               : mode === 'inter'
               ? 'Simpan Transfer Antar Proyek'
               : 'Simpan Retur ke Gudang'}
