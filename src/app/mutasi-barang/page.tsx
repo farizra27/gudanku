@@ -38,6 +38,7 @@ import {
   getSupplierName,
   getWarehouseStockInfo,
 } from '@/lib/procurementEngine';
+import { SearchInput } from '@/components/ui/search-input';
 import { useAppData } from '@/context/AppDataContext';
 import { QrScannerModal } from '@/components/QrScannerModal';
 import { SignatureModalField } from '@/components/SignatureModalField';
@@ -123,6 +124,8 @@ function MutasiBarangContent() {
 
   // Riwayat filter & modal detail
   const [historyFilter, setHistoryFilter] = useState<'ALL' | MutationDirection>('ALL');
+  // Update 3 Des 2026: search bar di tab Riwayat
+  const [historySearch, setHistorySearch] = useState('');
   const [selectedBatch, setSelectedBatch] = useState<SuratJalanBatch | null>(null);
   // Notulen 9: trace barang per ID dari tombol Search di card Riwayat
   const [traceBatch, setTraceBatch] = useState<SuratJalanBatch | null>(null);
@@ -607,9 +610,32 @@ function MutasiBarangContent() {
     }
   };
 
-  const filteredBatches = [...snapshot.surat_jalan_batches]
+  // Update 3 Des 2026: search (ID, nama barang, sumber/penerima, asal/tujuan) + jumlah riwayat per filter
+  const historyQ = historySearch.trim().toLowerCase();
+  const searchedBatches = [...snapshot.surat_jalan_batches]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .filter((b) => historyFilter === 'ALL' || getBatchDirection(b) === historyFilter);
+    .filter((b) => {
+      if (!historyQ) return true;
+      const route = getBatchRoute(snapshot, b);
+      const hay = [
+        b.batch_id,
+        b.items_summary,
+        b.handed_by,
+        b.received_by,
+        b.notes,
+        b.invoice_number,
+        route.from,
+        route.to,
+        ...getBatchItemLines(snapshot, b).flatMap((l) => [l.name, l.code, ...l.unitIds]),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(historyQ);
+    });
+  const historyCounts: Record<'ALL' | MutationDirection, number> = { ALL: searchedBatches.length, MASUK: 0, KELUAR: 0, REFUND: 0 };
+  for (const b of searchedBatches) historyCounts[getBatchDirection(b)] += 1;
+  const filteredBatches = searchedBatches.filter((b) => historyFilter === 'ALL' || getBatchDirection(b) === historyFilter);
 
   const urgentByProject = Array.from(
     urgentRows.reduce((map, r) => {
@@ -1655,9 +1681,16 @@ function MutasiBarangContent() {
       {/* TAB 5: RIWAYAT (Direction Symbols Masuk/Keluar/Refund + Highlighted Item Names + Clickable Detail) */}
       {activeTab === 'riwayat' && (
         <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
-            <div className="flex flex-wrap gap-1.5">
+          <h2 className="text-base font-bold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
+          {/* Update 3 Des 2026: search bar + filter geser horizontal dengan jumlah riwayat */}
+          <SearchInput
+            value={historySearch}
+            onValueChange={setHistorySearch}
+            placeholder="Cari ID, nama barang, sopir, proyek..."
+            aria-label="Cari riwayat mutasi"
+          />
+          <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex w-max gap-1.5">
               {[
                 { id: 'ALL' as const, label: 'Semua' },
                 { id: 'MASUK' as const, label: 'Barang Masuk / Datang' },
@@ -1668,13 +1701,13 @@ function MutasiBarangContent() {
                   key={f.id}
                   type="button"
                   onClick={() => setHistoryFilter(f.id)}
-                  className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-bold ${
                     historyFilter === f.id
                       ? 'border-slate-900 bg-brand text-white'
                       : 'border-slate-300 bg-white text-slate-700'
                   }`}
                 >
-                  {f.label}
+                  {f.label} · {historyCounts[f.id]}
                 </button>
               ))}
             </div>

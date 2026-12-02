@@ -174,6 +174,8 @@ export async function performProjectOpnameManualTask(
       usage_note: payload.usage_note?.trim() || null,
       ...workAreaFields(payload.work),
       task_master_id: taskId,
+      qty_before: current,
+      qty_after: physical,
       ...areaFields(payload.area),
     });
     await db.materials.put({ ...mat, updated_at: now });

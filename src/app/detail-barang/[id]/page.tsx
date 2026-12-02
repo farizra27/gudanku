@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, Link2, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Clock, Edit3, Layers, LineChart, Link2, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
+import { TimelineHighlightCard } from '@/components/TimelineHighlightCard';
+import { MaterialFormModal } from '@/components/MaterialFormModal';
+import { getLastMaterialPurchase, MaterialPriceHistoryModal, MaterialStockSection } from '@/components/MaterialDetailTools';
 import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
 import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
 import { QrStickerModal } from '@/components/QrStickerModal';
@@ -15,7 +17,7 @@ import { PriceChangeHistory } from '@/components/UnitPriceTools';
 import { ParentSetNotice, UnitSetSection } from '@/components/UnitSetSection';
 import { DependencyModal, DependencySection, EditUnitSetModal, ParentSuggestionCard, UnitSetBadge } from '@/components/UnitSetTools';
 import { getAttachedUnits, isParentEligibleCategory, unitHasSet } from '@/lib/unitSetEngine';
-import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
+import { canViewPrices, formatRupiah, formatShortDate, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
   canSuperDeleteUnit,
   describeUnitLocation,
@@ -29,7 +31,6 @@ import {
   statusBadgeClass,
   type ItemTimelineEntry,
 } from '@/lib/notulen9Engine';
-import { describeScale } from '@/lib/unitScales';
 import { TransferUnitModal } from '@/components/UnitTransferBrand';
 import { cleanBrand, getUnitTransferBlock } from '@/lib/unitTransferBrand';
 import type { AssetRecord } from '@/types/database';
@@ -76,6 +77,13 @@ function TimelineList({ entries }: { entries: ItemTimelineEntry[] }) {
               <span className="text-sm font-bold text-slate-900">{e.title}</span>
               <span className="shrink-0 text-xs text-slate-500">{formatShortDate(e.at)}</span>
             </div>
+            {/* Update 3 Des 2026: card sorotan (opname / suplier / sopir / status) di atas data lainnya */}
+            {e.highlight && (
+              <div className="my-1">
+                <TimelineHighlightCard highlight={e.highlight} />
+              </div>
+            )}
+            {e.usageNote && <p className="text-xs italic text-slate-600">{e.usageNote}</p>}
             {(e.from || e.to) && (
               <div className="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-700">
                 {e.from && <span>{e.from}</span>}
@@ -98,7 +106,8 @@ export default function DetailBarangPage() {
   const router = useRouter();
   const { snapshot, activeUser } = useAppData();
   const [skuModal, setSkuModal] = useState<AssetRecord | null>(null);
-  const [inspectOpen, setInspectOpen] = useState(false);
+  const [priceHistOpen, setPriceHistOpen] = useState(false);
+  const [editMatOpen, setEditMatOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [editUnitOpen, setEditUnitOpen] = useState(false);
@@ -144,6 +153,7 @@ export default function DetailBarangPage() {
   let location: string;
   let price: number;
   let priceSuffix = '';
+  let priceCaption = '';
   let timeline: ItemTimelineEntry[];
   let fallbackCarrier: string | null = null;
   let kindLabel: 'ASET' | 'MATERIAL';
@@ -182,8 +192,11 @@ export default function DetailBarangPage() {
     source = latest?.supplier_name || '-';
     const locs = getMaterialLocationSummary(snapshot, mat);
     location = locs.length > 0 ? locs.map((l) => `${l.location}${l.position ? ` · ${l.position}` : ''}`).join(', ') : 'Stok habis';
-    price = mat.harga_beli_terakhir;
+    // Update 3 Des 2026: harga = harga pembelian terakhir (Barang Masuk Suplier); belum pernah beli → Harga Awal
+    const lastBuy = getLastMaterialPurchase(snapshot, mat);
+    price = lastBuy.price;
     priceSuffix = ` / ${mat.purchase_unit}`;
+    priceCaption = lastBuy.point ? `Pembelian terakhir · ${formatShortDate(lastBuy.point.date)}` : 'Harga Awal (belum ada pembelian)';
     timeline = getMaterialTimeline(snapshot, mat);
   }
 
@@ -226,7 +239,9 @@ export default function DetailBarangPage() {
           },
         ]
       : [
-          { label: inspectOpen ? 'Tutup Rincian Stok' : 'Rincian Stok & Satuan', icon: <Layers />, onSelect: () => setInspectOpen((v) => !v) },
+          // Update 3 Des 2026: Edit Material & Riwayat Harga (pop-up) di menu hamburger
+          { label: 'Edit Material', icon: <Edit3 />, hidden: !canEdit, onSelect: () => setEditMatOpen(true) },
+          { label: 'Riwayat Harga', icon: <LineChart />, hidden: !canViewPrices(snapshot), onSelect: () => setPriceHistOpen(true) },
         ];
   const hasMenu = menuItems.some((i) => !i.hidden);
 
@@ -250,18 +265,7 @@ export default function DetailBarangPage() {
           </div>
           {/* Notulen 11: menu hamburger pindah ke pojok kanan atas card Informasi Unit */}
           <div className="flex shrink-0 items-center gap-1.5">
-          {/* Notulen 10: panah kanan dihapus untuk Aset (rincian SKU induk ada di menu hamburger) */}
-          {target.kind === 'MATERIAL' && (
-            <button
-              type="button"
-              onClick={() => setInspectOpen((v) => !v)}
-              aria-label="Lihat rincian stok material"
-              title="Rincian stok & satuan"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-slate-200 text-slate-700 hover:border-primary hover:bg-primary-soft"
-            >
-              <ChevronRight className={`h-5 w-5 transition ${inspectOpen ? 'rotate-90' : ''}`} />
-            </button>
-          )}
+          {/* Update 3 Des 2026: panah kanan Material juga dihapus — Total Stok selalu tampil di card Stok */}
           {hasMenu && <ActionMenu label={target.kind === 'ASET' ? `Menu unit ${idLabel}` : `Menu material ${idLabel}`} items={menuItems} />}
           </div>
         </div>
@@ -304,44 +308,15 @@ export default function DetailBarangPage() {
           <div className="shrink-0 text-right">
             <div className="text-base font-bold text-slate-900">{formatRupiah(price)}</div>
             <div className="text-xs text-slate-500">Harga beli{priceSuffix}</div>
+            {priceCaption && <div className="text-[0.6875rem] text-slate-400">{priceCaption}</div>}
           </div>
         </div>
 
 
-        {/* Mode inspect material: stok per lokasi + skala satuan */}
-        {target.kind === 'MATERIAL' && inspectOpen && (
-          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 text-xs">
-            <div className="font-bold text-slate-900">
-              Total stok: {formatPcsBreakdown(target.material, getMaterialTotalStock(snapshot, target.material.material_id))}
-            </div>
-            {getMaterialLocationSummary(snapshot, target.material).map((l) => (
-              <div key={l.location} className="flex items-center justify-between gap-2">
-                <span className="text-slate-700">
-                  {l.location}
-                  {l.position ? ` · ${l.position}` : ''}
-                </span>
-                <span className="font-semibold text-slate-900">
-                  {l.qty} {getBaseUnitLabel(target.material)}
-                  {l.transit > 0 ? ` (+${l.transit} dalam perjalanan)` : ''}
-                </span>
-              </div>
-            ))}
-            <div className="text-slate-500">
-              Satuan: {target.material.purchase_unit}
-              {target.material.unit_scale_id
-                ? ` · Skala: ${(() => {
-                    const sc = snapshot.master_unit_scales.find((x) => x.scale_id === target.material.unit_scale_id);
-                    return sc ? `${sc.scale_name} (${describeScale(sc)})` : '-';
-                  })()}`
-                : ''}
-              {target.material.custom_conversion_note ? ` · ${target.material.custom_conversion_note}` : ''}
-            </div>
-            <Link href="/material" className="inline-flex w-fit items-center gap-1 font-bold text-slate-900 underline">
-              Buka Master Material <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        )}
       </section>
+
+      {/* Update 3 Des 2026: Total Stok + Stok Gudang/Proyek + tombol Opname (pilih proyek) */}
+      {target.kind === 'MATERIAL' && <MaterialStockSection material={target.material} canEdit={canEdit} />}
 
       {/* Update 2 Des 2026: daftar Unit Set (isi kelengkapan) + status per barang, di bawah Informasi Unit */}
       {target.kind === 'ASET' && <UnitSetSection unit={target.unit} sku={target.sku} />}
@@ -380,6 +355,12 @@ export default function DetailBarangPage() {
       {setModalOpen && target.kind === 'ASET' && <EditUnitSetModal parent={target.unit} onClose={() => setSetModalOpen(false)} />}
       {depOpen && target.kind === 'ASET' && <DependencyModal unit={target.unit} onClose={() => setDepOpen(false)} />}
       <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
+      {priceHistOpen && target.kind === 'MATERIAL' && (
+        <MaterialPriceHistoryModal material={target.material} onClose={() => setPriceHistOpen(false)} />
+      )}
+      {target.kind === 'MATERIAL' && (
+        <MaterialFormModal open={editMatOpen} onClose={() => setEditMatOpen(false)} editMaterial={editMatOpen ? target.material : null} />
+      )}
       {transferOpen && target.kind === 'ASET' && <TransferUnitModal unit={target.unit} onClose={() => setTransferOpen(false)} />}
     </div>
   );

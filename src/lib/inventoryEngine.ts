@@ -4262,6 +4262,8 @@ export async function performStockOpname(
       signature_url: null,
       notes: payload.notes || `Stok opname ${stock.rack_location}: ${stock.qty_available} -> ${nextQty}`,
       created_at: now,
+      qty_before: stock.qty_available,
+      qty_after: nextQty,
     });
   });
 }
@@ -4359,6 +4361,8 @@ export async function performProjectOpname(
       task_checklist_id: task.checklist.checklist_id,
       task_name: taskLabel,
       task_master_id: task.checklist.task_master_id || null,
+      qty_before: current,
+      qty_after: physical,
       usage_note: payload.usage_note?.trim() || null,
       ...areaFields(payload.area),
       ...workAreaFields(payload.work),

@@ -548,6 +548,9 @@ export interface MaterialTransaction {
   area_basis?: AreaBasis | null;
   opname_rooms?: OpnameRoomEntry[] | null;
   work_area_total?: number | null;
+  // Update 3 Des 2026: stok sebelum & sesudah opname (satuan dasar) — sorotan Riwayat Mutasi & Riwayat Opname
+  qty_before?: number | null;
+  qty_after?: number | null;
 }
 
 export interface SuratJalanBatch {
