@@ -4981,9 +4981,11 @@ export async function forceArchiveSku(snapshot: AppDatabaseSnapshot, assetId: st
   const sku = snapshot.assets.find((a) => a.asset_id === assetId);
   if (!sku) throw new Error('SKU tidak ditemukan.');
   if (sku.is_archived) throw new Error('SKU sudah ada di Recycle Bin.');
-  // Update 2 Des 2026 20:58: hanya bila SKU tanpa unit atau semua unitnya Dibuang
-  const notDisposed = snapshot.asset_units.filter((u) => u.asset_id === assetId && !u.is_archived && u.condition_status !== 'Dibuang');
-  if (notDisposed.length > 0) throw new Error(`Super Delete ditolak: masih ada ${notDisposed.length} unit yang belum Dibuang.`);
+  // Update 2 Des 2026 21:11: hanya bila SKU tanpa unit aktif atau semua unitnya Hilang / Dibuang
+  const notDisposed = snapshot.asset_units.filter(
+    (u) => u.asset_id === assetId && !u.is_archived && u.condition_status !== 'Dibuang' && u.condition_status !== 'Hilang'
+  );
+  if (notDisposed.length > 0) throw new Error(`Super Delete ditolak: masih ada ${notDisposed.length} unit yang belum Hilang/Dibuang.`);
   await db.assets.update(assetId, { is_archived: true, archived_at: new Date().toISOString() });
 }
 

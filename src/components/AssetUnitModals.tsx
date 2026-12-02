@@ -13,8 +13,9 @@ import {
 } from '@/lib/inventoryEngine';
 import type { AssetRecord, AssetRepairRecord, AssetUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
-import { DetailChevronLink } from '@/components/Notulen9Shared';
-import { Truck } from 'lucide-react';
+import { DetailChevronLink, SuperDeleteDialog, SUPER_DELETE_OUTLINE_CLASS, type SuperDeleteTarget } from '@/components/Notulen9Shared';
+import { canSuperDeleteUnit } from '@/lib/notulen9Engine';
+import { ShieldAlert, Truck } from 'lucide-react';
 import { TransferUnitModal } from '@/components/UnitTransferBrand';
 import { getUnitTransferBlock } from '@/lib/unitTransferBrand';
 
@@ -23,11 +24,14 @@ export function UnitCard({
   unit,
   sku,
   onTransfer,
+  onSuperDelete,
 }: {
   unit: AssetUnit;
   sku?: AssetRecord | null;
   // Update 2 Des 2026 20:58: tombol Transfer per unit (pop-up Detail SKU). Super Delete dipindah ke Settings.
   onTransfer?: (u: AssetUnit) => void;
+  // Update 2 Des 2026 21:11: Super Delete per unit tetap ada, hanya untuk unit Hilang / Dibuang
+  onSuperDelete?: (t: SuperDeleteTarget) => void;
 }) {
   const { snapshot } = useAppData();
   const status =
@@ -92,6 +96,17 @@ export function UnitCard({
           <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{unit.current_location}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {onSuperDelete && canSuperDeleteUnit(unit) && (
+            <button
+              type="button"
+              onClick={() =>
+                onSuperDelete({ kind: 'UNIT', id: unit.unit_id, name: sku?.asset_name || unit.asset_id, status: unit.condition_status })
+              }
+              className={SUPER_DELETE_OUTLINE_CLASS}
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Super Delete
+            </button>
+          )}
           {onTransfer &&
             snapshot &&
             !unit.is_archived &&
@@ -124,6 +139,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
   const [filter, setFilter] = useState<'Semua' | 'Sehat' | 'Rusak' | 'Dibuang/Hilang'>('Semua');
   const [lightbox, setLightbox] = useState<{ src: string; title: string; media?: MediaRef } | null>(null);
   const [transferUnit, setTransferUnit] = useState<AssetUnit | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
   const { activeUser } = useAppData();
   if (!sku || !snapshot) return null;
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser?.role || '');
@@ -188,7 +204,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {units.map((u) => (
-                <UnitCard key={u.unit_id} unit={u} sku={sku} onTransfer={canEdit ? setTransferUnit : undefined} />
+                <UnitCard key={u.unit_id} unit={u} sku={sku} onTransfer={canEdit ? setTransferUnit : undefined} onSuperDelete={canEdit ? setDeleteTarget : undefined} />
               ))}
             </div>
           )}
@@ -205,6 +221,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
         </div>
       </div>
       <PhotoLightbox src={lightbox?.src || null} title={lightbox?.title} media={lightbox?.media} onClose={() => setLightbox(null)} />
+      <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
       {transferUnit && <TransferUnitModal unit={transferUnit} onClose={() => setTransferUnit(null)} />}
     </div>
   );

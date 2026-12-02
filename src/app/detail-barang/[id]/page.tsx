@@ -3,11 +3,12 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, Link2, MapPin, Package, QrCode, Truck, User, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, Link2, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
 import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
+import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
 import { ParentSetNotice, UnitSetSection } from '@/components/UnitSetSection';
@@ -15,6 +16,7 @@ import { DependencyModal, DependencySection, EditUnitSetModal, ParentSuggestionC
 import { getAttachedUnits, isParentEligibleCategory, unitHasSet } from '@/lib/unitSetEngine';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
+  canSuperDeleteUnit,
   describeUnitLocation,
   getLastCarrierInfo,
   getMaterialLocationSummary,
@@ -102,6 +104,7 @@ export default function DetailBarangPage() {
   const [setModalOpen, setSetModalOpen] = useState(false);
   const [depOpen, setDepOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
@@ -212,7 +215,14 @@ export default function DetailBarangPage() {
             onSelect: () => setSetModalOpen(true),
           },
           { label: 'Rincian SKU Induk', icon: <BookOpen />, hidden: !target.sku, onSelect: () => setSkuModal(target.sku) },
-          // Update 2 Des 2026 20:58: Super Delete tidak ada di menu utama — hanya di Settings › Arsip SKU
+          // Update 2 Des 2026 21:11: Super Delete per unit hanya untuk unit Hilang / Dibuang (Material tidak ada di sini)
+          {
+            label: 'Super Delete',
+            icon: <ShieldAlert className="text-red-600" />,
+            hidden: !canEdit || !canSuperDeleteUnit(target.unit),
+            onSelect: () =>
+              setDeleteTarget({ kind: 'UNIT', id: target.unit.unit_id, name: target.sku?.asset_name || target.unit.asset_id, status: target.unit.condition_status }),
+          },
         ]
       : [
           { label: inspectOpen ? 'Tutup Rincian Stok' : 'Rincian Stok & Satuan', icon: <Layers />, onSelect: () => setInspectOpen((v) => !v) },
@@ -367,6 +377,7 @@ export default function DetailBarangPage() {
       {editUnitOpen && target.kind === 'ASET' && <UnitEditModal unit={target.unit} onClose={() => setEditUnitOpen(false)} />}
       {setModalOpen && target.kind === 'ASET' && <EditUnitSetModal parent={target.unit} onClose={() => setSetModalOpen(false)} />}
       {depOpen && target.kind === 'ASET' && <DependencyModal unit={target.unit} onClose={() => setDepOpen(false)} />}
+      <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
       {transferOpen && target.kind === 'ASET' && <TransferUnitModal unit={target.unit} onClose={() => setTransferOpen(false)} />}
     </div>
   );
