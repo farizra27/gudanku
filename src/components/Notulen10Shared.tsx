@@ -14,6 +14,8 @@ import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
 import { normalizeText } from '@/lib/categoryEngine';
 import { getManualUnits } from '@/lib/unitScales';
 import type { AssetUnit, MaterialRecord } from '@/types/database';
+import { BrandInput } from '@/components/BrandInput';
+import { isConsumableCategory } from '@/lib/unitSetEngine';
 
 type Kind = 'ASET' | 'MATERIAL';
 
@@ -457,12 +459,16 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
   const [position, setPosition] = useState(unit.position_detail || '');
   const [condition, setCondition] = useState<'Sehat' | 'Rusak'>(unit.condition_status === 'Rusak' ? 'Rusak' : 'Sehat');
   const [damage, setDamage] = useState(unit.damage_detail || '');
+  const [brand, setBrand] = useState(unit.brand || '');
   // Notulen 11: Edit Foto langsung dari form Edit Unit (foto lama diganti saat Simpan)
   const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!snapshot || !activeUser) return null;
   const isOwner = activeUser.role === 'OWNER';
   const lockHealthy = unit.condition_status === 'Rusak' && !isOwner;
+  // Update 2 Des 2026 20:52: Merk hanya untuk kategori Consumables (atau unit yang sudah punya merk)
+  const unitSku = snapshot.assets.find((a) => a.asset_id === unit.asset_id);
+  const showBrand = isConsumableCategory(unitSku?.category) || Boolean(unit.brand);
   return (
     <ModalShell title={`Edit Unit ${unit.unit_id}`} icon={<Wrench className="h-5 w-5 text-primary-ink" />} onClose={() => !busy && onClose()}>
       <form
@@ -476,6 +482,7 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
               position_detail: position,
               condition_status: condition,
               damage_detail: damage,
+              brand: showBrand ? brand : undefined,
             });
             let skuSynced = false;
             if (newPhoto) skuSynced = (await setAssetUnitPhoto(snapshot, unit.unit_id, newPhoto)).skuSynced;
@@ -507,6 +514,15 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
             <input value={serial} onChange={(e) => setSerial(e.target.value)} placeholder="Opsional" className={inputCls} />
           </label>
         </div>
+        {showBrand && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor="edit-unit-brand" className="font-bold text-slate-700">
+              Merk
+            </label>
+            <BrandInput id="edit-unit-brand" value={brand} onChange={setBrand} disabled={busy} />
+            <span className="text-[0.6875rem] text-slate-500">Merk tidak memisah SKU; bisa dicari di search bar Aset.</span>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <span className="font-bold text-slate-700">Lokasi saat ini</span>
           <div className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800">{unit.current_location}</div>

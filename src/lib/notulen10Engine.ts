@@ -7,6 +7,7 @@
  */
 import { db } from './dexieDb';
 import { assertRole, getActiveUser } from './inventoryEngine';
+import { canonicalBrand } from './unitTransferBrand';
 import type { AppDatabaseSnapshot, AssetUnit, PriceReference } from '@/types/database';
 
 // ============================================================================
@@ -106,6 +107,8 @@ export interface UnitEditPatch {
   position_detail: string;
   condition_status: 'Sehat' | 'Rusak';
   damage_detail: string;
+  // Update 2 Des 2026 20:52: Merk (khusus Consumables). undefined = tidak diubah.
+  brand?: string;
 }
 
 /**
@@ -130,6 +133,7 @@ export async function updateAssetUnitInfo(snapshot: AppDatabaseSnapshot, unitId:
     position_detail: patch.position_detail.trim() || null,
     updated_at: now,
   };
+  if (patch.brand !== undefined) next.brand = canonicalBrand(snapshot, patch.brand);
   const wasRusak = unit.condition_status === 'Rusak';
   if (!['Dibuang', 'Hilang'].includes(unit.condition_status)) {
     if (patch.condition_status === 'Rusak') {

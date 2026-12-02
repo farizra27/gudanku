@@ -333,6 +333,16 @@
 - **Edit Unit Set**: kandidat `Masukkan` hanya unit kategori Consumables (`getAttachCandidates`). Modal menampilkan seluruh daftar Unit Set (barang Isi Kelengkapan Set + unit yang dimasukkan) beserta status dan tombol Pindah/Lepas Induk.
 - Field baru opsional (`set_removed_keys`, `set_origin_name`) — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v16`.
 
+## 3p. Transfer Unit dari Detail Unit & Merk Consumables (Update 2 Des 2026 20:52)
+
+- **Menu hamburger Detail Unit (Aset)**, urutan baru: Transfer Unit · Tambah/Edit Dependensi · Edit Unit · Tambah/Edit Unit Set · Rincian SKU Induk · Super Delete. Material tidak berubah (tanpa Transfer).
+- **Transfer Unit** (Owner / Admin Gudang): pop-up pilih jenis transfer sesuai lokasi unit — di Gudang: Kirim ke Proyek / Transfer antar Gudang; di Proyek: Transfer antar Proyek / Retur ke Gudang. Unit selain Sehat hanya bisa Retur ke Gudang dari proyek. Lalu dibuka `/mutasi-barang?tab=transfer&mode=<mode>&unit=<id>` dan unit itu langsung masuk keranjang (qty 1, `unit_ids` = unit tsb). Bila unit punya Unit Set, muncul pop-up konfirmasi Unit Set yang sudah ada (pilih yang ditinggal + alasan). Aturan 1 keranjang = 1 lokasi asal tetap berlaku.
+- Menu Transfer Unit tampil abu-abu + alasan bila: Recycle Bin, Hilang, Dibuang, Dalam Perjalanan, unit ada di Unit Set unit lain (ikut induk), atau tidak ada jenis transfer yang bisa dipakai (`getUnitTransferBlock`, `src/lib/unitTransferBrand.ts`). `ActionMenuItem.disabledReason` baru.
+- Keranjang Transfer Barang disimpan di `sessionStorage` (`gk_transfer_carts_v1`) per tab browser, sehingga unit dari beberapa Detail Unit bisa dikumpulkan. Saat dipulihkan, baris aset yang unitnya sudah pindah lokasi / dihapus dibuang.
+- **Merk** (`asset_units.brand`, opsional): diinput di Tambah Aset (hanya kategori Consumables), Edit Unit (Consumables atau unit yang sudah punya merk) dan Edit Unit Set (per unit Consumables yang dimasukkan ke set). Ada saran merk yang pernah diinput; ejaan disamakan dengan merk yang sudah ada (`canonicalBrand`, "bosch" → "Bosch"). Merk **tidak memecah SKU**.
+- Pencarian Aset: kata kunci yang cocok dengan merk unit menampilkan SKU-nya + label "Cocok merk: …"; unit di dalam Unit Set juga dicari per merk (card induk). Dropdown barang di keranjang Transfer juga mencari merk. Merk tampil di Informasi Unit (Detail Unit) dan kartu unit.
+- Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v17`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

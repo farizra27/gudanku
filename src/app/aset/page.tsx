@@ -42,6 +42,7 @@ import {
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 import { SearchInput } from '@/components/ui/search-input';
+import { findSkuBrandMatches } from '@/lib/unitTransferBrand';
 
 
 type FilterKind = 'Semua' | 'Di Proyek' | 'Di Gudang' | 'Sehat' | 'Baru Tiba' | 'Rusak' | 'Dibuang' | 'Hilang';
@@ -162,6 +163,8 @@ function AsetCatalogContent() {
     FILTER_OPTIONS.map((f) => [f, enrichedSkus.reduce((sum, { stats }) => sum + unitsForFilter(stats, f).length, 0)])
   ) as Record<FilterKind, number>;
 
+  // Update 2 Des 2026 20:52: cari merk unit (misal "Bosch") → tampil SKU-nya (merk tidak memecah SKU)
+  const brandMatches = findSkuBrandMatches(snapshot, search);
   const filtered = enrichedSkus
     .filter(({ sku, stats }) => {
       // Notulen 9: hanya SKU yang punya unit dengan status filter aktif
@@ -173,7 +176,8 @@ function AsetCatalogContent() {
         !sku.asset_id.toLowerCase().includes(q) &&
         !sku.asset_name.toLowerCase().includes(q) &&
         !sku.category.toLowerCase().includes(q) &&
-        !stats.locationSummary.toLowerCase().includes(q)
+        !stats.locationSummary.toLowerCase().includes(q) &&
+        !brandMatches.has(sku.asset_id)
       ) {
         return false;
       }
@@ -291,7 +295,7 @@ function AsetCatalogContent() {
               .filter((u) => u.parent_set_unit_id && !u.is_archived)
               .filter((u) => {
                 const sk = snapshot.assets.find((a) => a.asset_id === u.asset_id);
-                return `${sk?.asset_name || ''} ${sk?.size || ''} ${u.unit_id} ${u.serial_number || ''}`.toLowerCase().includes(q);
+                return `${sk?.asset_name || ''} ${sk?.size || ''} ${u.unit_id} ${u.serial_number || ''} ${u.brand || ''}`.toLowerCase().includes(q);
               })
               .map((u) => u.parent_set_unit_id as string)
           )
@@ -346,6 +350,11 @@ function AsetCatalogContent() {
                   <div className="text-xs text-slate-500">
                     {sku.size} · {sku.category}
                   </div>
+                  {brandMatches.has(sku.asset_id) && (
+                    <div className="mt-1 inline-flex w-fit rounded-full bg-primary-soft px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-800">
+                      Cocok merk: {brandMatches.get(sku.asset_id)!.join(', ')}
+                    </div>
+                  )}
                 </div>
 
                 {/* Notulen 8: kanan atas = ikon Gambar SKU + ikon menu (Riwayat / Edit SKU / Detail) */}
@@ -504,19 +513,7 @@ function AsetCatalogContent() {
                     </button>
                   )}
 
-                  {canSuperDeleteSku(snapshot, sku).allowed && (
-                    <button
-                      type="button"
-                      title="Arsipkan SKU ganda yang semua unitnya sudah Dibuang/Hilang"
-                      onClick={() => {
-                        setOwnerPassword('');
-                        setSuperDeleteTarget(sku);
-                      }}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700"
-                    >
-                      <ShieldAlert className="h-3.5 w-3.5" /> Super Delete
-                    </button>
-                  )}
+                  {/* Update 2 Des 2026 20:58: Super Delete SKU hanya di Settings › Arsip SKU */}
                 </>
               )}
             </div>

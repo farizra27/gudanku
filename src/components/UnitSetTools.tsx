@@ -36,6 +36,7 @@ import {
   suggestParentsFor,
 } from '@/lib/unitSetEngine';
 import type { AssetUnit } from '@/types/database';
+import { BrandInlineEdit } from '@/components/UnitTransferBrand';
 import type { UnitSetItem } from '@/lib/unitSetEngine';
 
 const inputCls = 'min-h-[44px] w-full rounded-control border border-slate-300 px-3 text-sm';
@@ -428,7 +429,7 @@ export function EditUnitSetModal({ parent, onClose }: { parent: AssetUnit; onClo
   const loc = normalizeLocation(parent.current_location);
   const query = q.trim().toLowerCase();
   const candidates = getAttachCandidates(snapshot, parent).filter(
-    ({ unit, sku }) => !query || `${sku?.asset_name || ''} ${sku?.size || ''} ${unit.unit_id}`.toLowerCase().includes(query)
+    ({ unit, sku }) => !query || `${sku?.asset_name || ''} ${sku?.size || ''} ${unit.unit_id} ${unit.brand || ''}`.toLowerCase().includes(query)
   );
   return (
     <ModalShell
@@ -451,6 +452,12 @@ export function EditUnitSetModal({ parent, onClose }: { parent: AssetUnit; onClo
                   {it.unit_id && <span className="font-mono text-[0.6875rem] text-slate-500">{it.unit_id}</span>}
                   <span className="break-words text-sm font-semibold text-slate-900">{it.label}</span>
                   <span className="text-[0.6875rem] text-slate-500">{it.unit_id ? 'Unit dimasukkan' : 'Isi Kelengkapan Set'}</span>
+                  {/* Update 2 Des 2026 20:52: Merk unit Consumables yang dimasukkan ke set */}
+                  {it.unit_id &&
+                    (() => {
+                      const child = snapshot.asset_units.find((u) => u.unit_id === it.unit_id);
+                      return child ? <BrandInlineEdit unit={child} canEdit /> : null;
+                    })()}
                   <SetItemActions parent={parent} item={it} compact />
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(it.status)}`}>{it.status}</span>
@@ -474,6 +481,7 @@ export function EditUnitSetModal({ parent, onClose }: { parent: AssetUnit; onClo
                   </span>
                   <span className="text-xs text-slate-500">
                     <span className="font-mono">{unit.unit_id}</span>
+                    {unit.brand ? ` · ${unit.brand}` : ''}
                     {hint ? ` · ${hint}` : ''}
                   </span>
                 </div>

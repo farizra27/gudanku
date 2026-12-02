@@ -7,6 +7,7 @@ import {
   FORCE_ARCHIVE_PHRASE,
   forceArchiveSku,
   getSkuLinkedUnitStats,
+  getUnitConditionLabel,
   restoreArchivedSku,
 } from '@/lib/inventoryEngine';
 import type { AssetRecord } from '@/types/database';
@@ -184,8 +185,9 @@ function AssetSkuArchiveTab() {
           <ShieldAlert className="h-4 w-4 text-red-600" /> SKU Aktif ({snapshot.assets.filter((a) => !a.is_archived).length})
         </h2>
         <p className="text-xs text-slate-500">
-          Super Delete di sini mengarsipkan paksa SKU ke Recycle Bin <strong>walau masih ada unit</strong>. SKU & unitnya
-          disembunyikan dari menu utama, saran autocomplete, transfer dan scan QR. Riwayat tetap utuh dan bisa dipulihkan.
+          Super Delete hanya untuk SKU yang <strong>tidak punya unit</strong> atau <strong>semua unitnya Dibuang</strong> (unit Servis /
+          Rusak / Sehat / Hilang menahan Super Delete). SKU & unitnya disembunyikan dari menu utama, saran autocomplete, transfer dan
+          scan QR. Riwayat tetap utuh dan bisa dipulihkan. Super Delete tidak ada lagi di tampilan utama — hanya di sini.
         </p>
         <SearchInput
           value={query}
@@ -199,6 +201,13 @@ function AssetSkuArchiveTab() {
           )}
           {activeSkus.map((a) => {
             const st = getSkuLinkedUnitStats(snapshot, a.asset_id);
+            // Update 2 Des 2026 20:58: hanya bila unit = 0 atau semua unit Dibuang
+            const liveUnits = snapshot.asset_units.filter((u) => u.asset_id === a.asset_id && !u.is_archived);
+            const blocked = liveUnits.filter((u) => u.condition_status !== 'Dibuang');
+            const blockReason =
+              blocked.length > 0
+                ? `Masih ada ${blocked.length} unit belum Dibuang (${Array.from(new Set(blocked.map((u) => getUnitConditionLabel(u)))).join(', ')})`
+                : null;
             return (
               <div
                 key={a.asset_id}
@@ -209,15 +218,18 @@ function AssetSkuArchiveTab() {
                   <div className="truncate text-slate-500">
                     {a.asset_id} · {a.size || '-'} · {st.activeUnits} unit aktif
                   </div>
+                  {blockReason && <div className="text-[0.6875rem] text-slate-500">{blockReason}</div>}
                 </div>
                 <button
                   type="button"
+                  disabled={Boolean(blockReason)}
+                  title={blockReason || undefined}
                   onClick={() => {
                     setTarget(a);
                     setStep(1);
                     setPhrase('');
                   }}
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control bg-red-600 px-3 font-bold text-white hover:bg-red-700"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control bg-red-600 px-3 font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
                 >
                   <ShieldAlert className="h-3.5 w-3.5" /> Super Delete
                 </button>
