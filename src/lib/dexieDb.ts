@@ -41,6 +41,8 @@ import type {
   TaskMaster,
   TaskMasterRequirement,
   UserRecord,
+  RoomMaster,
+  ProjectRoom,
   WorkProgressMaster,
 } from '@/types/database';
 
@@ -83,6 +85,8 @@ export class GudanKuDexieDB extends Dexie {
   media_retention_logs!: Table<MediaRetentionLog, string>;
   // Notulen 9
   master_unit_scales!: Table<MasterUnitScale, string>;
+  room_masters!: Table<RoomMaster, string>;
+  project_rooms!: Table<ProjectRoom, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -264,6 +268,12 @@ export class GudanKuDexieDB extends Dexie {
     // Field baru (is_set, set_contents, unit_scale_id, level_3_unit, is_archived unit/material) opsional & tidak diindeks.
     this.version(8).stores({
       master_unit_scales: 'scale_id, &scale_name, item_scope',
+    });
+
+    // Update 2 Des 2026: Master Ruangan (nama global) + ruangan per proyek. Hanya MENAMBAH tabel (data QA lama aman).
+    this.version(9).stores({
+      room_masters: 'room_master_id, room_name',
+      project_rooms: 'project_room_id, project_id, room_master_id',
     });
   }
 }

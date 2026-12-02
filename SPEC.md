@@ -363,12 +363,18 @@
 - **Nama task (aturan OFF): ketik atau cari Master Task** (`searchTaskMasters`, maks 6 saran, task yang sudah di-merge disembunyikan). Memilih task dari Master Task → transaksi memakai task itu (`task_name` "… (Master Task)"), material otomatis ditambah ke kebutuhan task bila belum ada. Nama yang tidak cocok → task baru Input Manual seperti Notulen 11. Task yang sudah di-merge diarahkan ke task tujuan.
 - **Kalimat pemakaian** (`buildOpnameUsageSentence`): "[jumlah + satuan] telah digunakan untuk melakukan [task] untuk luas bangunan [P×L] m²." (bagian luas tidak tampil bila kosong). Tampil langsung di modal, disimpan di `usage_note`, dan muncul di riwayat proyek pada modal Detail Stok. Berlaku untuk task berjalan (aturan ON) maupun ketik/cari (aturan OFF). Transaksi dari task berjalan kini juga menyimpan `task_master_id`.
 
-**Rencana PR berikutnya (disetujui user 2 Des 2026 23:21, belum dibangun):**
-- **Master Ruangan**: nama ruangan **global** (mis. "Kamar Selatan", bisa dipakai ulang di proyek lain); ukuran **per proyek** di Detail Proyek (P × L lantai, tinggi dinding, sisi dinding A/B/C/D, pengurang pintu/jendela opsional). Otomatis: luas lantai = P×L, luas dinding = keliling × tinggi − bukaan (bisa per sisi), luas plafon = P×L.
-- **Master Task › Dasar Hitung Luas**: Lantai / Dinding / Plafon / Meter lari / Luas tanah / Manual (mis. wiremesh & pengecoran → Lantai; plester, acian, cat → Dinding).
-- **Opname**: pilih ruangan **opsional & bisa lebih dari satu** (cari seperti di Mutasi Barang), per ruangan "semua" atau sisi tertentu; ruangan baru yang diketik masuk Master Ruangan (Input Manual); area di luar ruangan tetap bisa m² manual. Luas dijumlah sesuai dasar hitung task dan masuk kalimat pemakaian.
-- **Rata-rata pemakaian per m²** per material per task dari total semua opname (mis. cat liter/m²) untuk RaB.Ku.
-- **Saran retur sisa material & alat** dari riwayat opname saat task/proyek selesai.
+Lanjutan Master Ruangan → bagian 3s.
+
+## 3s. Master Ruangan, Dasar Hitung Luas & Saran Retur (Update 2 Des 2026 23:33)
+
+**Tanpa migrasi SQL**: tabel baru hanya di Dexie + `sync_records` (bisa ditulis OWNER & ADMIN_GUDANG). Dexie **versi 9** hanya MENAMBAH tabel `room_masters` (`room_master_id, room_name`) dan `project_rooms` (`project_room_id, project_id, room_master_id`); data QA lama tidak disentuh. `room_masters` ikut dipertahankan saat "Mulai bersih".
+
+- **Master Ruangan global** (`room_masters`: nama, `is_manual_input`): Pengaturan › Master Data › **Master Ruangan** (tambah, ganti nama → nama di semua proyek ikut berubah, hapus hanya bila tidak dipakai proyek). Nama yang diketik saat menambah ruangan proyek otomatis masuk Master Ruangan (badge Input Manual) dan bisa dipakai ulang di proyek lain.
+- **Ruangan per proyek** (`project_rooms`): Detail Proyek › tab **Ruangan** (sejajar Kebutuhan Alat & Daftar Task Detail). Isi: nama (cari Master Ruangan / ketik baru), Panjang, Lebar, Tinggi dinding, pengurang pintu/jendela per sisi (opsional). Sisi **A & C = sisi panjang**, **B & D = sisi lebar**. Otomatis: Lantai = P×L, Plafon = P×L, Keliling = 2(P+L), Dinding = Σ(panjang sisi × tinggi − bukaan sisi).
+- **Master Task › Dasar Hitung Luas** (`task_masters.area_basis`, OWNER): `LANTAI` / `DINDING` / `PLAFON` / `METER_LARI` / `LUAS_TANAH` / `MANUAL`. Badge "Luas: …" di kartu Master Task.
+- **Opname Proyek**: blok Dasar Hitung Luas (default dari Master Task, bisa diganti khusus opname ini; OWNER: task tanpa dasar hitung otomatis menyimpan pilihan pertama). Untuk Lantai/Dinding/Plafon/Meter lari: cari & pilih **lebih dari satu ruangan** (opsional), ruangan baru bisa ditambah langsung dari kolom cari; Dinding & Meter lari bisa pilih **Semua sisi** atau sisi A/B/C/D. Ditambah **Area tambahan di luar ruangan** (P×L; Meter lari: panjang saja). Luas tanah memakai `projects.land_area_m2`. Total tampil di bar hitam dan masuk kalimat: "2 Pail telah digunakan untuk melakukan Cat Dinding di Kamar Utama (sisi A, B) + Dapur untuk luas 38,4 m² dinding." Disimpan di transaksi: `area_basis`, `opname_rooms` (nama, sisi, luas per ruangan — tetap ada walau ruangan dihapus dari proyek), `work_area_total`. Mode Manual tetap mengisi `area_length_m/area_width_m/area_m2` seperti sebelumnya.
+- **Rata-rata pemakaian per m² / m** (`getMaterialUsageRates`): total pemakaian ÷ total luas dari semua opname proyek yang mencatat luas, per task & dasar hitung (mis. 0,12 Liter/m² dinding). Tampil di modal opname untuk task yang dipilih; data untuk RaB.Ku.
+- **Saran retur** (`getMaterialReturnSuggestion`) di Detail Stok per proyek: muncul bila sisa material > 0 dan (proyek `SELESAI` — sekalian jumlah unit alat yang masih di proyek — atau semua task proyek yang memakai material itu sudah dicentang selesai). Tombol **Buat Retur ke Gudang** → `/mutasi-barang?tab=transfer&mode=return&project=…`.
 
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
