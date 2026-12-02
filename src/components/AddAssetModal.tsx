@@ -19,8 +19,8 @@ import {
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
-import { attachUnitsToSet, describeParentOption, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
-import { DependencyPicker } from '@/components/UnitSetTools';
+import { attachUnitsToSet, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
+import { DependencyPicker, ParentSearchPicker } from '@/components/UnitSetTools';
 
 interface AddAssetModalProps {
   open: boolean;
@@ -443,24 +443,12 @@ export function AddAssetModal({
                     Belum ada unit kategori Alat Berat / Mesin & Power Tools yang bisa jadi induk.
                   </span>
                 ) : (
-                  <label className="flex flex-col gap-1 font-bold text-slate-700">
-                    Unit Set tujuan *
-                    <select
-                      value={parentSetId}
-                      onChange={(e) => setParentSetId(e.target.value)}
-                      className="h-11 min-h-[44px] min-w-0 rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
-                    >
-                      <option value="">Pilih unit induk…</option>
-                      {parentCandidates.map(({ unit: u, sku: sk }) => (
-                        <option key={u.unit_id} value={u.unit_id}>
-                          {describeParentOption(u, sk)}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-col gap-1">
+                    <ParentSearchPicker value={parentSetId} onChange={setParentSetId} location={targetLocation} />
                     {parentLocation && (
                       <span className="text-[0.6875rem] font-medium text-slate-500">Lokasi ikut unit induk: {parentLocation}.</span>
                     )}
-                  </label>
+                  </div>
                 ))}
             </div>
           )}
