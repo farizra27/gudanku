@@ -2,7 +2,7 @@
 
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen } from 'lucide-react';
 import { MasterItemsPanel } from '@/components/MasterItemsPanel';
 import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
@@ -24,6 +24,7 @@ import {
   saveUserByOwner,
   updateOwnProfile,
 } from '@/lib/inventoryEngine';
+import { RoomMasterPanel } from '@/components/RoomTools';
 import type { UserRole } from '@/types/database';
 
 type SettingsSection = 'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app';
@@ -32,7 +33,7 @@ export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
   const [tab, setTab] = useState<SettingsSection | null>(null);
-  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'warehouses'>('items');
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -517,6 +518,7 @@ export default function SettingsPage() {
                 { id: 'scales', label: 'Master Skala Satuan', icon: Ruler, count: (snapshot.master_unit_scales || []).length },
                 { id: 'categories', label: 'Master Kategori', icon: Tags, count: (snapshot.master_categories || []).length },
                 { id: 'positions', label: 'Master Posisi Akurat', icon: MapPin, count: (snapshot.accurate_positions || []).length },
+                { id: 'rooms', label: 'Master Ruangan', icon: DoorOpen, count: (snapshot.room_masters || []).length },
                 { id: 'warehouses', label: 'Gudang', icon: Boxes, count: getWarehouses(snapshot).length },
               ] as const
             ).map((m) => (
@@ -537,6 +539,7 @@ export default function SettingsPage() {
           {masterSub === 'scales' && <MasterUnitScalePanel />}
           {masterSub === 'categories' && <MasterCategoryPanel />}
           {masterSub === 'positions' && <MasterPositionPanel />}
+          {masterSub === 'rooms' && <RoomMasterPanel />}
           {masterSub === 'warehouses' && <WarehousePanel />}
         </div>
       )}

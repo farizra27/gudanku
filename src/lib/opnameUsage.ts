@@ -7,7 +7,7 @@
  */
 import { normalizeText } from './categoryEngine';
 import { formatPcsBreakdown } from './inventoryEngine';
-import type { AppDatabaseSnapshot, MaterialRecord, MaterialTransaction, TaskMaster } from '@/types/database';
+import type { AppDatabaseSnapshot, AreaBasis, MaterialRecord, MaterialTransaction, TaskMaster } from '@/types/database';
 
 function fmtNum(n: number): string {
   const r = Math.round(n * 100) / 100;
@@ -24,20 +24,34 @@ export function getProjectOpnameBlockReason(current: number, after: number): str
   return null;
 }
 
-/** "4 Lembar telah digunakan untuk melakukan Pasang Wiremesh untuk luas bangunan 24 m²." */
+/**
+ * "4 Lembar telah digunakan untuk melakukan Pasang Wiremesh untuk luas bangunan 24 m²."
+ * Dengan ruangan: "2 Pail telah digunakan untuk melakukan Cat Dinding di Kamar Utama (sisi A, B) + Dapur untuk luas 38,4 m² dinding."
+ */
 export function buildOpnameUsageSentence(
   mat: MaterialRecord,
   used: number,
   taskName: string,
-  areaM2?: number | null
+  areaM2?: number | null,
+  opts?: { basis?: AreaBasis | null; roomsText?: string }
 ): string {
   const full = formatPcsBreakdown(mat, Math.abs(used));
   // "5 Biji (5 Biji)" → "5 Biji"; "60 Biji (1 Box · 2 Pack)" tetap lengkap
   const m = full.match(/^(.*) \((.*)\)$/);
   const qty = m && m[1] === m[2] ? m[1] : full;
   const task = taskName.trim() || '(task belum diisi)';
-  const area = Number(areaM2 || 0) > 0 ? ` untuk luas bangunan ${fmtNum(Number(areaM2))} m²` : '';
-  return `${qty} telah digunakan untuk melakukan ${task}${area}.`;
+  const rooms = opts?.roomsText ? ` di ${opts.roomsText}` : '';
+  const total = Number(areaM2 || 0);
+  const basis = opts?.basis || null;
+  let area = '';
+  if (total > 0) {
+    if (basis === 'METER_LARI') area = ` untuk panjang ${fmtNum(total)} m`;
+    else if (basis === 'LANTAI' || basis === 'DINDING' || basis === 'PLAFON')
+      area = ` untuk luas ${fmtNum(total)} m² ${basis.toLowerCase()}`;
+    else if (basis === 'LUAS_TANAH') area = ` untuk luas tanah ${fmtNum(total)} m²`;
+    else area = ` untuk luas bangunan ${fmtNum(total)} m²`;
+  }
+  return `${qty} telah digunakan untuk melakukan ${task}${rooms}${area}.`;
 }
 
 /** Transaksi terakhir material ini di proyek (untuk card Jumlah Stok Material Terakhir). */

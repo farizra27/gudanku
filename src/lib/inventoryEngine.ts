@@ -16,6 +16,8 @@ import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
   FontScale,
+  AreaBasis,
+  OpnameRoomEntry,
   ThemeMode,
   AccuratePosition,
   AppDatabaseSnapshot,
@@ -784,6 +786,8 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     unloading_discrepancies,
     media_retention_logs,
     master_unit_scales,
+    room_masters,
+    project_rooms,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -818,6 +822,8 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.unloading_discrepancies.toArray(),
     db.media_retention_logs.toArray(),
     db.master_unit_scales.toArray(),
+    db.room_masters.toArray(),
+    db.project_rooms.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -904,6 +910,8 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     master_unit_scales: master_unit_scales.sort(
       (a, b) => a.item_scope.localeCompare(b.item_scope) || a.scale_name.localeCompare(b.scale_name)
     ),
+    room_masters: room_masters.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
+    project_rooms: project_rooms.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
     meta,
   };
   applyPriceVisibility(snap);
@@ -1592,6 +1600,7 @@ export async function saveTaskMaster(
     scale_by_land_area: boolean;
     duration_unit?: DurationUnit;
     duration_value?: number;
+    area_basis?: AreaBasis | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1622,6 +1631,8 @@ export async function saveTaskMaster(
     scale_by_land_area: Boolean(payload.scale_by_land_area),
     duration_unit: payload.duration_unit || 'HARI',
     duration_value: Math.max(1, Number(payload.duration_value ?? payload.estimated_duration_days ?? 1)),
+    // PR Master Ruangan: Dasar Hitung Luas (undefined dari form lama = pertahankan nilai sebelumnya)
+    area_basis: payload.area_basis !== undefined ? payload.area_basis || null : prevTask?.area_basis || null,
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -4260,6 +4271,22 @@ export async function performStockOpname(
  * yang memakai material ini (getRunningTasksForMaterial). Selisih dicatat sebagai transaksi OPNAME_PROYEK.
  */
 /** Update 2 Des 2026: luas area opname proyek (P x L meter). Kosong / 0 = tidak dicatat. */
+/** PR Master Ruangan: dasar hitung luas + ruangan yang dikerjakan + total luas pekerjaan. */
+export interface WorkAreaPayload {
+  basis: AreaBasis | null;
+  rooms: OpnameRoomEntry[];
+  total: number;
+}
+export function workAreaFields(work?: WorkAreaPayload | null) {
+  if (!work) return {};
+  const total = Math.round(Number(work.total || 0) * 100) / 100;
+  return {
+    area_basis: work.basis || null,
+    opname_rooms: work.rooms && work.rooms.length ? work.rooms : null,
+    work_area_total: total > 0 ? total : null,
+  };
+}
+
 export function areaFields(area?: { length: number; width: number } | null) {
   const l = Number(area?.length || 0);
   const w = Number(area?.width || 0);
@@ -4277,6 +4304,7 @@ export async function performProjectOpname(
     notes: string;
     area?: { length: number; width: number } | null;
     usage_note?: string | null;
+    work?: WorkAreaPayload | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -4333,6 +4361,7 @@ export async function performProjectOpname(
       task_master_id: task.checklist.task_master_id || null,
       usage_note: payload.usage_note?.trim() || null,
       ...areaFields(payload.area),
+      ...workAreaFields(payload.work),
     });
     await db.materials.put({ ...mat, updated_at: now });
   });

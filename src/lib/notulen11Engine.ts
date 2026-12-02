@@ -16,7 +16,7 @@ import {
   getUnitPricePerBase,
   getWarehouseIdByName,
   isWarehouseLocation,
-  normalizeLocation, areaFields } from './inventoryEngine';
+  normalizeLocation, areaFields, workAreaFields, type WorkAreaPayload } from './inventoryEngine';
 import { normalizeText } from './categoryEngine';
 import { DEFAULT_ASSET_PHOTO } from './seedData';
 import type {
@@ -77,6 +77,7 @@ export async function performProjectOpnameManualTask(
     notes: string;
     area?: { length: number; width: number } | null;
     usage_note?: string | null;
+    work?: WorkAreaPayload | null;
   }
 ): Promise<{ taskMasterId: string; createdTask: boolean }> {
   const user = getActiveUser(snapshot);
@@ -171,6 +172,7 @@ export async function performProjectOpnameManualTask(
       task_checklist_id: null,
       task_name: existing && !existing.is_manual_opname_input ? `${existing.task_name} (Master Task)` : `${existing?.task_name || taskName} (Input Manual)`,
       usage_note: payload.usage_note?.trim() || null,
+      ...workAreaFields(payload.work),
       task_master_id: taskId,
       ...areaFields(payload.area),
     });
