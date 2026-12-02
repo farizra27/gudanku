@@ -251,6 +251,30 @@ export interface AssetUnit {
   // Notulen 9: Super Delete per unit (hanya unit Hilang / Dibuang) → Recycle Bin. Riwayat tetap tersimpan.
   is_archived?: boolean;
   archived_at?: string | null;
+  // Update 2 Des 2026: status per barang di dalam Unit Set (isi kelengkapan SKU Set), key = UnitSetItem.key.
+  // Barang yang belum pernah diubah dianggap 'Sehat'. Riwayat perubahan di set_item_log (maks 50 terbaru).
+  set_item_status?: Record<string, UnitSetItemState> | null;
+  set_item_log?: UnitSetItemLog[] | null;
+  // Update 2 Des 2026 (b): unit Consumable yang dimasukkan ke Unit Set unit lain (misal Mata Bor → Mesin Drill).
+  // Unit ini tidak tampil sendiri di SKU Aset; statusnya di set disimpan di set_item_status unit induk (key "unit:<id>").
+  parent_set_unit_id?: string | null;
+}
+
+export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';
+
+export interface UnitSetItemState {
+  status: UnitSetItemStatus;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+export interface UnitSetItemLog {
+  key: string;
+  label: string;
+  from: UnitSetItemStatus;
+  to: UnitSetItemStatus;
+  at: string;
+  by: string | null;
 }
 
 export type AssetMovementType =

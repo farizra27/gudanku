@@ -143,10 +143,20 @@ function AsetCatalogContent() {
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const isOwner = activeUser.role === 'OWNER';
-  const enrichedSkus = snapshot.assets.filter((sku) => !sku.is_archived).map((sku) => ({
-    sku,
-    stats: getSkuAggregateStats(sku, snapshot.asset_units),
-  }));
+  // Update 2 Des 2026: unit yang sudah masuk Unit Set unit lain tidak tampil sendiri di SKU Aset
+  // (tampil di card Unit Set pada Detail Unit induknya). SKU yang semua unitnya di dalam set ikut disembunyikan.
+  const standaloneUnits = snapshot.asset_units.filter((u) => !u.parent_set_unit_id);
+  const enrichedSkus = snapshot.assets
+    .filter((sku) => !sku.is_archived)
+    .filter(
+      (sku) =>
+        !snapshot.asset_units.some((u) => u.asset_id === sku.asset_id && u.parent_set_unit_id) ||
+        standaloneUnits.some((u) => u.asset_id === sku.asset_id)
+    )
+    .map((sku) => ({
+      sku,
+      stats: getSkuAggregateStats(sku, standaloneUnits),
+    }));
 
   const filterCounts = Object.fromEntries(
     FILTER_OPTIONS.map((f) => [f, enrichedSkus.reduce((sum, { stats }) => sum + unitsForFilter(stats, f).length, 0)])
