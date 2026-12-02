@@ -19,6 +19,8 @@ import {
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { BrandInput } from '@/components/BrandInput';
+import { setUnitsBrand } from '@/lib/unitTransferBrand';
 import { attachUnitsToSet, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
 import { DependencyPicker, ParentSearchPicker } from '@/components/UnitSetTools';
 
@@ -72,6 +74,8 @@ export function AddAssetModal({
   // Update 2 Des 2026 12:51: dependensi unit baru → unit / Unit Set lain (toggle + saran)
   const [depOn, setDepOn] = useState(false);
   const [depIds, setDepIds] = useState<string[]>([]);
+  // Update 2 Des 2026 20:52: Merk (khusus Consumables) — disimpan per unit, tidak memecah SKU
+  const [brand, setBrand] = useState('');
 
   const nameSuggestions = useMemo(
     () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
@@ -142,6 +146,7 @@ export function AddAssetModal({
     setSetContents(null);
     setJoinSet(false);
     setParentSetId('');
+    setBrand('');
     setDepOn(false);
     setDepIds([]);
   };
@@ -238,6 +243,7 @@ export function AddAssetModal({
                 set_contents: isSet ? effectiveSetContents : null,
                 unit_scale_id: isSet ? setScaleId : null,
               });
+              const savedBrand = consumable && brand.trim() ? await setUnitsBrand(snapshot, res.units.map((u) => u.unit_id), brand) : null;
               if (parentPick) await attachUnitsToSet(snapshot, res.units.map((u) => u.unit_id), parentPick.unit.unit_id);
               if (depOn && depIds.length > 0) await setUnitDependencies(snapshot, res.units.map((u) => u.unit_id), depIds);
               // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
@@ -247,6 +253,7 @@ export function AddAssetModal({
                   `${res.sku.asset_name} (${res.sku.asset_id})`,
                   `ID unit: ${res.units.map((u) => u.unit_id).join(', ')}`,
                   `Harga beli: ${formatRupiah(purchasePrice)} / unit`,
+                  ...(savedBrand ? [`Merk: ${savedBrand}`] : []),
                   ...(parentPick ? [`Masuk Unit Set: ${parentPick.sku.asset_name} (${parentPick.unit.unit_id})`] : []),
                 ],
               });
@@ -413,6 +420,19 @@ export function AddAssetModal({
           {identicalSku && (
             <div className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-[0.6875rem] font-semibold text-amber-900">
               SKU identik sudah ada ({identicalSku.asset_id}). Unit baru otomatis digabung ke SKU tersebut — tidak dibuat SKU ganda.
+            </div>
+          )}
+
+          {/* Update 2 Des 2026 20:52: Merk khusus kategori Consumables (tidak memecah SKU) */}
+          {consumable && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="add-asset-brand" className="font-bold text-slate-700">
+                Merk
+              </label>
+              <BrandInput id="add-asset-brand" value={brand} onChange={setBrand} disabled={saving} />
+              <span className="text-[0.6875rem] font-medium text-slate-500">
+                Merk tidak memisah SKU. Misal Mata Bor S8 merk Bosch & Makita tetap 1 SKU, dan bisa dicari dengan kata &quot;Bosch&quot;.
+              </span>
             </div>
           )}
 

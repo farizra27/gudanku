@@ -80,6 +80,12 @@ export function SuperDeleteDialog({ target, onClose, onDone }: { target: SuperDe
           <strong>Recycle Bin</strong>: hilang dari daftar aktif, tetapi riwayat mutasi & datanya tetap tersimpan
           {target.kind === 'UNIT' ? ' selama SKU induknya aktif' : ''}.
         </p>
+        {/* Update 2 Des 2026 21:11: unit Hilang — pastikan bukan salah pencet */}
+        {target.status === 'Hilang' && (
+          <p className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            Unit ini berstatus Hilang. Yakin sudah tidak akan ditemukan lagi? Tekan Batal bila salah pencet.
+          </p>
+        )}
         {!isOwner && (
           <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
             Password OWNER (konfirmasi) *

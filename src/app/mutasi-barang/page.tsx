@@ -104,6 +104,8 @@ interface SupplierDraftData {
   poQty: Record<string, number>;
 }
 
+const TRANSFER_CART_STORAGE_KEY = 'gk_transfer_carts_v1';
+
 type MainTab = 'transfer' | 'supplier' | 'urgent' | 'crosscheck' | 'approvals' | 'riwayat';
 
 function MutasiBarangContent() {
@@ -129,6 +131,42 @@ function MutasiBarangContent() {
   const [carts, setCarts] = useState<Carts>(EMPTY_CARTS);
   const [dest, setDest] = useState<Record<TransferMode, string>>({ ...EMPTY_MODE_TEXT });
   const [destPosition, setDestPosition] = useState<Record<TransferMode, string>>({ ...EMPTY_MODE_TEXT });
+  // Update 2 Des 2026 20:52: keranjang Transfer disimpan di sessionStorage (tab browser ini) agar unit yang
+  // dimasukkan dari Detail Unit (menu Transfer Unit) tidak hilang saat pindah halaman untuk menambah unit lain.
+  const [cartsRestored, setCartsRestored] = useState(false);
+  const [pendingUnit, setPendingUnit] = useState<{ unitId: string; mode: TransferMode } | null>(null);
+  useEffect(() => {
+    if (!snapshot || cartsRestored) return;
+    try {
+      const raw = window.sessionStorage.getItem(TRANSFER_CART_STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<Carts>;
+        const unitById = new Map(snapshot.asset_units.map((u) => [u.unit_id, u]));
+        const valid = (l: Carts[TransferMode][number]) =>
+          l.kind !== 'ASET' ||
+          (l.unit_ids || []).every((id) => {
+            const u = unitById.get(id);
+            return Boolean(u && !u.is_archived && normalizeLocation(u.current_location) === l.origin);
+          });
+        const next: Carts = { ...EMPTY_CARTS };
+        (Object.keys(EMPTY_CARTS) as TransferMode[]).forEach((m) => {
+          next[m] = Array.isArray(saved[m]) ? (saved[m] as Carts[TransferMode]).filter(valid) : [];
+        });
+        setCarts(next);
+      }
+    } catch {
+      /* sessionStorage tidak tersedia — keranjang mulai kosong */
+    }
+    setCartsRestored(true);
+  }, [snapshot, cartsRestored]);
+  useEffect(() => {
+    if (!cartsRestored) return;
+    try {
+      window.sessionStorage.setItem(TRANSFER_CART_STORAGE_KEY, JSON.stringify(carts));
+    } catch {
+      /* abaikan */
+    }
+  }, [carts, cartsRestored]);
 
   // Supplier state: 1 nota/batch kedatangan = banyak item Material and/or Aset
   const [supMatId, setSupMatId] = useState('');
@@ -292,6 +330,8 @@ function MutasiBarangContent() {
 
     if (modeParam === 'outbound' || modeParam === 'return' || modeParam === 'inter' || modeParam === 'warehouse') {
       setTransferMode(modeParam);
+      const unitParam = searchParams.get('unit');
+      if (unitParam) setPendingUnit({ unitId: unitParam, mode: modeParam });
     }
     if (dirParam === 'MASUK' || dirParam === 'KELUAR' || dirParam === 'REFUND') {
       setHistoryFilter(dirParam);
@@ -731,6 +771,8 @@ function MutasiBarangContent() {
           setPosition={setDestPosition}
           notify={notify}
           onDone={reload}
+          pendingUnit={cartsRestored ? pendingUnit : null}
+          onPendingHandled={() => setPendingUnit(null)}
         />
       )}
 

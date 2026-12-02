@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -179,6 +179,7 @@ export function buildItemOptions(snapshot: AppDatabaseSnapshot, mode: TransferMo
         g.loc,
         ...g.units.map((u) => u.unit_id),
         ...g.units.map((u) => u.serial_number || ''),
+        ...g.units.map((u) => u.brand || ''),
         ...g.units.map((u) => getSetSearchText(snapshot, u)),
       ]
         .join(' ')
@@ -323,6 +324,8 @@ export function TransferCart({
   setPosition,
   notify,
   onDone,
+  pendingUnit,
+  onPendingHandled,
 }: {
   snapshot: AppDatabaseSnapshot;
   activeUser: UserRecord;
@@ -337,6 +340,9 @@ export function TransferCart({
   setPosition: React.Dispatch<React.SetStateAction<Record<TransferMode, string>>>;
   notify: (m: string, k?: 'success' | 'error' | 'info') => void;
   onDone: () => Promise<void>;
+  // Update 2 Des 2026 20:52: unit dari menu Transfer Unit (Detail Unit) → langsung masuk keranjang mode ini
+  pendingUnit?: { unitId: string; mode: TransferMode } | null;
+  onPendingHandled?: () => void;
 }) {
   const [selected, setSelected] = useState<ItemOption | null>(null);
   const {
@@ -538,6 +544,60 @@ export function TransferCart({
     setSetPrompt(null);
     setDmg('');
   };
+
+  // Update 2 Des 2026 20:52: Transfer Unit dari Detail Unit — unit tertentu langsung masuk keranjang
+  // (pop-up Unit Set muncul bila unit punya Unit Set, sama seperti tambah barang biasa).
+  const pendingDone = useRef<string>('');
+  useEffect(() => {
+    if (!pendingUnit || pendingUnit.mode !== mode) return;
+    const tag = `${pendingUnit.mode}|${pendingUnit.unitId}`;
+    if (pendingDone.current === tag) return;
+    pendingDone.current = tag;
+    onPendingHandled?.();
+    const u = snapshot.asset_units.find((x) => x.unit_id === pendingUnit.unitId);
+    if (!u) {
+      notify(`Unit ${pendingUnit.unitId} tidak ditemukan.`, 'error');
+      return;
+    }
+    const origin = normalizeLocation(u.current_location);
+    const sku = snapshot.assets.find((a) => a.asset_id === u.asset_id);
+    const name = sku?.asset_name || u.asset_id;
+    if (lines.some((l) => (l.unit_ids || []).includes(u.unit_id))) {
+      notify(`${name} (${u.unit_id}) sudah ada di keranjang.`, 'info');
+      return;
+    }
+    const allowed = transferUnitPool(snapshot, mode, u.asset_id, origin, new Set()).some((x) => x.unit_id === u.unit_id);
+    const kindOk = originKindForMode(mode) === 'GUDANG' ? isWarehouseLocation(origin) : !isWarehouseLocation(origin);
+    if (!allowed || !kindOk || isTransitLocation(origin)) {
+      notify(`${name} (${u.unit_id}) tidak bisa masuk keranjang ${TRANSFER_MODE_LABEL[mode]} (status ${u.condition_status} di ${origin}).`, 'error');
+      return;
+    }
+    if (cartOrigin && cartOrigin !== origin) {
+      notify(`1 keranjang wajib dari 1 lokasi asal (${cartOrigin}). Kirim ${u.unit_id} dari ${origin} secara terpisah setelah keranjang ini dikirim.`, 'error');
+      return;
+    }
+    if (destination && destination === origin) setDest((prev) => ({ ...prev, [mode]: '' }));
+    const cond: 'Sehat' | 'Rusak' = u.condition_status === 'Sehat' ? 'Sehat' : 'Rusak';
+    const draft: CartLine = {
+      key: lineKey('ASET', u.asset_id, origin),
+      kind: 'ASET',
+      id: u.asset_id,
+      origin,
+      qty: 1,
+      unit: 'Unit',
+      condition: mode === 'return' ? cond : undefined,
+      damage_detail: mode === 'return' && cond === 'Rusak' ? u.damage_detail || undefined : undefined,
+      unit_ids: [u.unit_id],
+    };
+    if (getAttachedUnits(snapshot, u.unit_id).length > 0) {
+      setLeaveSel({});
+      setSetPrompt({ line: draft, picked: [u.unit_id], mergeInto: null });
+    } else {
+      commitAssetLine(draft, []);
+      notify(`${name} (${u.unit_id}) masuk keranjang ${TRANSFER_MODE_LABEL[mode]}.`, 'success');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingUnit, mode]);
 
   const removeLine = (idx: number) => setCarts((prev) => ({ ...prev, [mode]: prev[mode].filter((_, i) => i !== idx) }));
 
