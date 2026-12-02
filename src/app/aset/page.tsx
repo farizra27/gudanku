@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { compressEvidenceFile, formatBytes, type CompressedPhotoResult } from '@/lib/imageCompression';
 import {
   Plus,
@@ -230,15 +231,24 @@ function AsetCatalogContent() {
             Menggabungkan unit berdasarkan Kategori + Nama + Ukuran (warna diabaikan). Valuasi & stok agregat hanya menghitung unit <strong>Sehat</strong>.
           </p>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
+        {/* Update 3 Des 2026: Riwayat Mutasi & Status semua aset, di kiri tombol Tambah Aset */}
+        <div className="flex w-full shrink-0 gap-2 md:w-auto">
+          <Link
+            href="/aset/riwayat-mutasi"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 md:flex-none"
           >
-            <Plus className="h-4 w-4" /> Tambah Aset
-          </button>
-        )}
+            <History className="h-4 w-4" /> Riwayat Mutasi
+          </Link>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:flex-none"
+            >
+              <Plus className="h-4 w-4" /> Tambah Aset
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}

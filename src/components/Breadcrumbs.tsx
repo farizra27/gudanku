@@ -24,6 +24,8 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/material': [{ label: 'Master Material' }],
   '/progres-kerja': [{ label: 'Progres Kerja' }],
   '/riwayat-harga': [{ label: 'Riwayat Harga' }],
+  '/riwayat-opname': [{ label: 'Master Material', href: '/material' }, { label: 'Riwayat Opname' }],
+  '/aset/riwayat-mutasi': [{ label: 'Master Aset', href: '/aset' }, { label: 'Riwayat Mutasi' }],
   '/gudang': [{ label: 'Settings', href: '/settings' }, { label: 'Master Data' }, { label: 'Gudang' }],
   '/settings': [{ label: 'Settings' }],
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],

@@ -8,7 +8,7 @@ import { SourcePickerDialog, buildAutofillUrl } from '@/components/SourcePickerD
 import {
   Truck,
   PackageCheck,
-  PackagePlus,
+  SlidersHorizontal,
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
@@ -19,6 +19,7 @@ import {
 import { PhotoPopup } from '@/components/PhotoPopup';
 import type { MediaRef } from '@/lib/mediaRetention';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
+import { getTodayOpnameSummary } from '@/lib/opnameHistory';
 import { getOpenDiscrepancies } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -56,6 +57,7 @@ export default function DashboardPage() {
 
   const metrics = getDashboardMetrics(snapshot);
   const { kpi, damagedCards, totalAssetValuation } = metrics;
+  const opnameToday = getTodayOpnameSummary(snapshot);
   const latestOutBatch = snapshot.surat_jalan_batches.find((b) => b.batch_id === kpi.latestBatchId) || null;
   // Notulen 8.1: Card 2 menampilkan nama barang yang keluar (ringkasan bila batch berisi banyak barang)
   const latestOutNames = (() => {
@@ -136,9 +138,9 @@ export default function DashboardPage() {
             </p>
           </button>
 
-          {/* Card 3 (Kiri Bawah): Klik -> /mutasi-barang Tab Riwayat filter Barang Masuk / Datang */}
+          {/* Card 3 (Kiri Bawah) — Update 3 Des 2026: jumlah jenis material yang diopname hari ini → Riwayat Opname (filter Hari Ini) */}
           <Link
-            href="/mutasi-barang?tab=riwayat&dir=MASUK"
+            href="/riwayat-opname?range=today"
             className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 hover:shadow-md sm:p-5"
           >
             <ArrowUpRight
@@ -146,16 +148,19 @@ export default function DashboardPage() {
               className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-emerald-600 sm:right-4 sm:top-4"
             />
             <div className="grid h-10 w-10 place-items-center rounded-control bg-emerald-100 text-emerald-700">
-              <PackagePlus className="h-5 w-5" />
+              <SlidersHorizontal className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {kpi.totalInboundUnits} Unit ({kpi.inboundBatchCount} Batch)
+              {opnameToday.materialCount} Material
             </h2>
             <h5 className="text-xs font-medium text-slate-500">
-              last update {formatShortDate(kpi.latestInboundDate)}
+              {opnameToday.opnameCount} opname hari ini
+            </h5>
+            <h5 className="text-[0.6875rem] font-medium text-slate-400">
+              last update {opnameToday.lastAt ? formatShortDate(opnameToday.lastAt) : '-'}
             </h5>
             <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
-              Jumlah barang datang
+              Material Opname Terakhir
             </p>
           </Link>
 

@@ -31,11 +31,13 @@ import {
 import type {
   DurationUnit,
   AppDatabaseSnapshot,
+  AssetMovement,
   AssetMovementType,
   AssetRecord,
   AssetUnit,
   MasterUnitScale,
   MaterialRecord,
+  MaterialTransaction,
   UnitScaleScope,
 } from '@/types/database';
 
@@ -122,6 +124,16 @@ export function describeUnitLocation(unit: AssetUnit): string {
 // DETAIL BARANG PER ID (/detail-barang/[id])
 // ============================================================================
 
+/**
+ * Update 3 Des 2026: card sorotan di atas tiap riwayat.
+ * OPNAME → task + stok sebelum → sesudah + sisa · SUPPLIER → nama suplier + total harga
+ * CARRIER → sopir / pembawa · STATUS → status sebelum → sesudah.
+ */
+export interface TimelineHighlight {
+  kind: 'OPNAME' | 'SUPPLIER' | 'CARRIER' | 'STATUS';
+  rows: { label: string; value: string; tone?: 'up' | 'down' }[];
+}
+
 export interface ItemTimelineEntry {
   key: string;
   at: string;
@@ -131,7 +143,70 @@ export interface ItemTimelineEntry {
   note: string | null;
   batchId: string | null;
   carrier: string | null;
+  highlight?: TimelineHighlight | null;
+  /** Kalimat pemakaian opname proyek ("4 Batang telah digunakan untuk ..."). */
+  usageNote?: string | null;
 }
+
+/** Stok sebelum & sesudah opname: dari field baru, atau dibaca dari catatan lama "10 -> 6". */
+export function getOpnameBeforeAfter(t: MaterialTransaction): { before: number; after: number } | null {
+  if (t.qty_before != null && t.qty_after != null) return { before: Number(t.qty_before), after: Number(t.qty_after) };
+  const m = /(-?\d+(?:[.,]\d+)?)\s*->\s*(-?\d+(?:[.,]\d+)?)/.exec(t.notes || '');
+  if (!m) return null;
+  const before = Number(m[1].replace(',', '.'));
+  const after = Number(m[2].replace(',', '.'));
+  return Number.isFinite(before) && Number.isFinite(after) ? { before, after } : null;
+}
+
+/** Jumlah bertanda: transaksi yang menambah / mengurangi stok total (Masuk Suplier, Opname). Perpindahan = tanpa tanda. */
+export function getMaterialTrxSignedQty(t: MaterialTransaction): { qty: number; sign: '+' | '-' | '' } {
+  const raw = Number(t.qty_sent ?? t.quantity ?? 0);
+  const qty = Math.abs(raw);
+  if (t.trx_type === 'MASUK_SUPPLIER') return { qty, sign: '+' };
+  if (t.trx_type === 'OPNAME_PROYEK' || t.trx_type === 'PENYESUAIAN_OPNAME') {
+    const q = Number(t.quantity || 0);
+    return { qty: Math.abs(q), sign: q < 0 ? '-' : q > 0 ? '+' : '' };
+  }
+  return { qty, sign: '' };
+}
+
+/** Teks opname bersih tanpa awalan "Opname X · Task Y: a -> b" (sudah tampil di card sorotan). */
+function cleanOpnameNote(notes: string | null): string | null {
+  if (!notes) return null;
+  const rest = notes.replace(/^.*?-?\d+(?:[.,]\d+)?\s*->\s*-?\d+(?:[.,]\d+)?\s*(·\s*)?/, '').trim();
+  return rest || null;
+}
+
+/** Card sorotan untuk satu transaksi material. */
+export function getMaterialTrxHighlight(snapshot: AppDatabaseSnapshot, mat: MaterialRecord, t: MaterialTransaction): TimelineHighlight | null {
+  const batch = t.batch_id ? snapshot.surat_jalan_batches.find((b) => b.batch_id === t.batch_id) : undefined;
+  if (t.trx_type === 'OPNAME_PROYEK' || t.trx_type === 'PENYESUAIAN_OPNAME') {
+    const rows: TimelineHighlight['rows'] = [];
+    if (t.task_name) rows.push({ label: 'Task', value: t.task_name });
+    const ba = getOpnameBeforeAfter(t);
+    if (ba) {
+      rows.push({
+        label: 'Stok sebelum → sesudah',
+        value: `${formatPcsBreakdown(mat, ba.before)} → ${formatPcsBreakdown(mat, ba.after)}`,
+        tone: ba.after < ba.before ? 'down' : ba.after > ba.before ? 'up' : undefined,
+      });
+      rows.push({ label: 'Sisa stok', value: formatPcsBreakdown(mat, ba.after) });
+    }
+    return rows.length ? { kind: 'OPNAME', rows } : null;
+  }
+  if (t.trx_type === 'MASUK_SUPPLIER') {
+    const st = snapshot.material_stocks.find((x) => x.stock_id === t.stock_id);
+    const supplier = st?.supplier_name || batch?.handed_by || '-';
+    const qty = Math.abs(Number(t.qty_sent ?? t.quantity ?? 0));
+    const total = Math.round(Number(t.unit_price || 0) * qty);
+    const rows: TimelineHighlight['rows'] = [{ label: 'Suplier', value: supplier }];
+    rows.push({ label: 'Total harga', value: total > 0 ? formatRupiah(total) : '-' });
+    return { kind: 'SUPPLIER', rows };
+  }
+  if (batch?.received_by) return { kind: 'CARRIER', rows: [{ label: 'Sopir / Pembawa', value: batch.received_by }] };
+  return null;
+}
+
 
 export type DetailTarget =
   | { kind: 'ASET'; unit: AssetUnit; sku: AssetRecord | null }
@@ -173,6 +248,7 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       note: [cc, m.notes].filter(Boolean).join(' · ') || null,
       batchId: m.batch_id,
       carrier: m.received_by || null,
+      highlight: getAssetMovementHighlight(unit, m),
     });
   }
   for (const r of snapshot.asset_disposal_requests) {
@@ -186,6 +262,10 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       note: r.reason || null,
       batchId: null,
       carrier: getUserName(snapshot, r.requested_by),
+      highlight:
+        r.approval_status === 'APPROVED'
+          ? { kind: 'STATUS', rows: [{ label: 'Status', value: `Aktif → ${r.requested_status}`, tone: 'down' }] }
+          : null,
     });
   }
   for (const r of snapshot.asset_repairs || []) {
@@ -204,6 +284,10 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       note: r.notes || null,
       batchId: null,
       carrier: getUserName(snapshot, r.submitted_by || r.repaired_by),
+      highlight:
+        r.approval_status === 'MENUNGGU_ACC_OWNER' || r.approval_status === 'REJECTED'
+          ? null
+          : { kind: 'STATUS', rows: [{ label: 'Status', value: 'Rusak → Sehat', tone: 'up' }] },
     });
   }
   // Update 2 Des 2026: perubahan status barang di Unit Set
@@ -214,9 +298,13 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       title: l.from === l.to ? `Unit Set: ${l.label}` : `Unit Set: ${l.label} → ${l.to}`,
       from: null,
       to: null,
-      note: l.from === l.to ? null : `Sebelumnya ${l.from}`,
+      note: null,
       batchId: null,
       carrier: getUserName(snapshot, l.by),
+      highlight:
+        l.from === l.to
+          ? null
+          : { kind: 'STATUS', rows: [{ label: `Status ${l.label}`, value: `${l.from} → ${l.to}`, tone: l.to === 'Sehat' ? 'up' : 'down' }] },
     });
   });
   // Update 2 Des 2026 21:19: Edit Harga & Edit Spesifikasi (key 'set:' agar tidak dipakai sebagai info Pembawa)
@@ -259,6 +347,27 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** Card sorotan untuk satu perpindahan unit aset. */
+function getAssetMovementHighlight(unit: AssetUnit, m: AssetMovement): TimelineHighlight | null {
+  if (m.movement_type === 'MASUK_SUPPLIER') {
+    return {
+      kind: 'SUPPLIER',
+      rows: [
+        { label: 'Suplier', value: unit.supplier_name || m.handed_by || '-' },
+        { label: 'Total harga', value: unit.purchase_price > 0 ? formatRupiah(unit.purchase_price) : '-' },
+      ],
+    };
+  }
+  if (m.movement_type === 'MASUK_SERVIS') return { kind: 'STATUS', rows: [{ label: 'Status', value: 'Rusak → Servis', tone: 'down' }] };
+  if (m.movement_type === 'SELESAI_SERVIS') return { kind: 'STATUS', rows: [{ label: 'Status', value: 'Servis → Sehat', tone: 'up' }] };
+  if (m.movement_type === 'HAPUS_ASET') {
+    const to = /hilang/i.test(m.notes || '') ? 'Hilang' : 'Dibuang';
+    return { kind: 'STATUS', rows: [{ label: 'Status', value: `Aktif → ${to}`, tone: 'down' }] };
+  }
+  if (m.received_by) return { kind: 'CARRIER', rows: [{ label: 'Sopir / Pembawa', value: m.received_by }] };
+  return null;
+}
+
 /** Riwayat transaksi satu material (semua batch, terbaru di atas). */
 export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: MaterialRecord): ItemTimelineEntry[] {
   const out: ItemTimelineEntry[] = snapshot.material_transactions
@@ -266,16 +375,20 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
     .map((t) => {
       const route = getMaterialTrxRoute(snapshot, t);
       const batch = t.batch_id ? snapshot.surat_jalan_batches.find((b) => b.batch_id === t.batch_id) : undefined;
-      const qty = Math.abs(Number(t.qty_sent ?? t.quantity ?? 0));
+      const { qty, sign } = getMaterialTrxSignedQty(t);
+      const isOpname = t.trx_type === 'OPNAME_PROYEK' || t.trx_type === 'PENYESUAIAN_OPNAME';
       return {
         key: `trx:${t.trx_id}`,
         at: t.created_at,
-        title: `${MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type} · ${formatPcsBreakdown(mat, qty)}`,
+        // Update 3 Des 2026: tanda +/− untuk penambahan / pengurangan jumlah ("Opname Proyek · -1 Batang")
+        title: `${MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type} · ${sign === '-' ? '-' : sign}${formatPcsBreakdown(mat, qty)}`,
         from: route.from,
         to: route.to,
-        note: t.notes || null,
+        note: isOpname ? cleanOpnameNote(t.notes) : t.notes || null,
         batchId: t.batch_id,
         carrier: batch?.received_by || getUserName(snapshot, t.pic_user_id) || null,
+        highlight: getMaterialTrxHighlight(snapshot, mat, t),
+        usageNote: t.usage_note || null,
       };
     });
   if (mat.is_archived && mat.archived_at) {
