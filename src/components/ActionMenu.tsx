@@ -8,6 +8,8 @@ export interface ActionMenuItem {
   icon?: React.ReactNode;
   onSelect: () => void;
   hidden?: boolean;
+  // Update 2 Des 2026 20:52: menu tetap tampil tapi abu-abu + alasan (misal Transfer Unit saat Dalam Perjalanan)
+  disabledReason?: string | null;
 }
 
 /** Notulen 8: tombol ikon hamburger yang membuka 1 menu pop-up (mis. Riwayat, Edit SKU, Detail). */
@@ -53,14 +55,27 @@ export function ActionMenu({ items, label = 'Menu' }: { items: ActionMenuItem[];
               key={item.label}
               type="button"
               role="menuitem"
+              aria-disabled={item.disabledReason ? true : undefined}
               onClick={() => {
+                if (item.disabledReason) return;
                 setOpen(false);
                 item.onSelect();
               }}
-              className="flex min-h-[44px] items-center gap-2.5 px-3.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className={`flex min-h-[44px] items-center gap-2.5 px-3.5 text-left text-sm font-medium ${
+                item.disabledReason ? 'cursor-not-allowed py-1.5 text-slate-400' : 'text-slate-800 hover:bg-slate-50'
+              }`}
             >
-              {item.icon && <span className="text-slate-500 [&_svg]:h-4 [&_svg]:w-4">{item.icon}</span>}
-              {item.label}
+              {item.icon && (
+                <span className={`shrink-0 [&_svg]:h-4 [&_svg]:w-4 ${item.disabledReason ? 'opacity-50' : 'text-slate-500'}`}>{item.icon}</span>
+              )}
+              {item.disabledReason ? (
+                <span className="flex min-w-0 flex-col">
+                  <span>{item.label}</span>
+                  <span className="max-w-[14rem] text-[0.6875rem] font-normal leading-snug">{item.disabledReason}</span>
+                </span>
+              ) : (
+                item.label
+              )}
             </button>
           ))}
         </div>

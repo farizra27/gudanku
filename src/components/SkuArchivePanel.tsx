@@ -7,6 +7,7 @@ import {
   FORCE_ARCHIVE_PHRASE,
   forceArchiveSku,
   getSkuLinkedUnitStats,
+  getUnitConditionLabel,
   restoreArchivedSku,
 } from '@/lib/inventoryEngine';
 import type { AssetRecord } from '@/types/database';
@@ -184,8 +185,9 @@ function AssetSkuArchiveTab() {
           <ShieldAlert className="h-4 w-4 text-red-600" /> SKU Aktif ({snapshot.assets.filter((a) => !a.is_archived).length})
         </h2>
         <p className="text-xs text-slate-500">
-          Super Delete di sini mengarsipkan paksa SKU ke Recycle Bin <strong>walau masih ada unit</strong>. SKU & unitnya
-          disembunyikan dari menu utama, saran autocomplete, transfer dan scan QR. Riwayat tetap utuh dan bisa dipulihkan.
+          Super Delete SKU hanya untuk SKU yang <strong>tidak punya unit</strong> atau <strong>semua unitnya Hilang / Dibuang</strong>
+          (unit Sehat / Rusak / Servis menahan Super Delete). SKU & unitnya disembunyikan dari menu utama, saran autocomplete, transfer dan
+          scan QR. Riwayat tetap utuh dan bisa dipulihkan. Super Delete tidak ada lagi di tampilan utama — hanya di sini.
         </p>
         <SearchInput
           value={query}
@@ -199,6 +201,13 @@ function AssetSkuArchiveTab() {
           )}
           {activeSkus.map((a) => {
             const st = getSkuLinkedUnitStats(snapshot, a.asset_id);
+            // Update 2 Des 2026 21:11: hanya bila unit = 0 atau semua unit Hilang / Dibuang
+            const liveUnits = snapshot.asset_units.filter((u) => u.asset_id === a.asset_id && !u.is_archived);
+            const blocked = liveUnits.filter((u) => u.condition_status !== 'Dibuang' && u.condition_status !== 'Hilang');
+            const blockReason =
+              blocked.length > 0
+                ? `Masih ada ${blocked.length} unit belum Hilang/Dibuang (${Array.from(new Set(blocked.map((u) => getUnitConditionLabel(u)))).join(', ')})`
+                : null;
             return (
               <div
                 key={a.asset_id}
@@ -209,15 +218,18 @@ function AssetSkuArchiveTab() {
                   <div className="truncate text-slate-500">
                     {a.asset_id} · {a.size || '-'} · {st.activeUnits} unit aktif
                   </div>
+                  {blockReason && <div className="text-[0.6875rem] text-slate-500">{blockReason}</div>}
                 </div>
                 <button
                   type="button"
+                  disabled={Boolean(blockReason)}
+                  title={blockReason || undefined}
                   onClick={() => {
                     setTarget(a);
                     setStep(1);
                     setPhrase('');
                   }}
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control bg-red-600 px-3 font-bold text-white hover:bg-red-700"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-control bg-red-600 px-3 font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
                 >
                   <ShieldAlert className="h-3.5 w-3.5" /> Super Delete
                 </button>
@@ -226,6 +238,8 @@ function AssetSkuArchiveTab() {
           })}
         </div>
       </section>
+
+      <UnitSuperDeleteSection />
 
       <section className="flex h-fit flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -425,5 +439,54 @@ function AssetSkuArchiveTab() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Update 2 Des 2026 21:11: Super Delete per unit (hanya unit Hilang / Dibuang) dari Settings › Arsip SKU. */
+function UnitSuperDeleteSection() {
+  const { snapshot } = useAppData();
+  const [query, setQuery] = useState('');
+  const [target, setTarget] = useState<SuperDeleteTarget | null>(null);
+  if (!snapshot) return null;
+  const q = query.trim().toLowerCase();
+  const units = snapshot.asset_units
+    .filter((u) => !u.is_archived && (u.condition_status === 'Hilang' || u.condition_status === 'Dibuang'))
+    .map((u) => ({ u, sku: snapshot.assets.find((a) => a.asset_id === u.asset_id) || null }))
+    .filter(({ u, sku }) => !q || `${u.unit_id} ${sku?.asset_name || ''} ${u.asset_id}`.toLowerCase().includes(q))
+    .sort((a, b) => (a.sku?.asset_name || '').localeCompare(b.sku?.asset_name || '') || a.u.unit_id.localeCompare(b.u.unit_id));
+  return (
+    <section className="flex h-fit flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+        <ShieldAlert className="h-4 w-4 text-red-600" /> Unit Hilang / Dibuang ({units.length})
+      </h2>
+      <p className="text-xs text-slate-500">Super Delete per unit. Unit Sehat / Rusak / Servis tidak bisa di-Super Delete. Unit Hilang minta konfirmasi dulu.</p>
+      <SearchInput
+        value={query}
+        onValueChange={setQuery}
+        placeholder="Cari ID unit atau nama barang..."
+        className="min-h-[44px] rounded-control border border-slate-300 px-3 text-base sm:text-sm"
+      />
+      <div className="flex max-h-[24rem] flex-col gap-2 overflow-y-auto">
+        {units.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Tidak ada unit Hilang / Dibuang.</div>}
+        {units.map(({ u, sku }) => (
+          <div key={u.unit_id} className="flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <div className="min-w-0">
+              <strong className="block truncate text-slate-900">
+                {sku?.asset_name || u.asset_id} · {u.condition_status}
+              </strong>
+              <div className="truncate font-mono text-slate-500">{u.unit_id}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTarget({ kind: 'UNIT', id: u.unit_id, name: sku?.asset_name || u.asset_id, status: u.condition_status })}
+              className={SUPER_DELETE_OUTLINE_CLASS}
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-red-600" /> Super Delete
+            </button>
+          </div>
+        ))}
+      </div>
+      <SuperDeleteDialog target={target} onClose={() => setTarget(null)} />
+    </section>
   );
 }

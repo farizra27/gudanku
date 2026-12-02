@@ -19,8 +19,10 @@ import {
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
-import { attachUnitsToSet, describeParentOption, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
-import { DependencyPicker } from '@/components/UnitSetTools';
+import { BrandInput } from '@/components/BrandInput';
+import { setUnitsBrand } from '@/lib/unitTransferBrand';
+import { attachUnitsToSet, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
+import { DependencyPicker, ParentSearchPicker } from '@/components/UnitSetTools';
 
 interface AddAssetModalProps {
   open: boolean;
@@ -72,6 +74,8 @@ export function AddAssetModal({
   // Update 2 Des 2026 12:51: dependensi unit baru → unit / Unit Set lain (toggle + saran)
   const [depOn, setDepOn] = useState(false);
   const [depIds, setDepIds] = useState<string[]>([]);
+  // Update 2 Des 2026 20:52: Merk (khusus Consumables) — disimpan per unit, tidak memecah SKU
+  const [brand, setBrand] = useState('');
 
   const nameSuggestions = useMemo(
     () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
@@ -142,6 +146,7 @@ export function AddAssetModal({
     setSetContents(null);
     setJoinSet(false);
     setParentSetId('');
+    setBrand('');
     setDepOn(false);
     setDepIds([]);
   };
@@ -238,6 +243,7 @@ export function AddAssetModal({
                 set_contents: isSet ? effectiveSetContents : null,
                 unit_scale_id: isSet ? setScaleId : null,
               });
+              const savedBrand = consumable && brand.trim() ? await setUnitsBrand(snapshot, res.units.map((u) => u.unit_id), brand) : null;
               if (parentPick) await attachUnitsToSet(snapshot, res.units.map((u) => u.unit_id), parentPick.unit.unit_id);
               if (depOn && depIds.length > 0) await setUnitDependencies(snapshot, res.units.map((u) => u.unit_id), depIds);
               // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
@@ -247,6 +253,7 @@ export function AddAssetModal({
                   `${res.sku.asset_name} (${res.sku.asset_id})`,
                   `ID unit: ${res.units.map((u) => u.unit_id).join(', ')}`,
                   `Harga beli: ${formatRupiah(purchasePrice)} / unit`,
+                  ...(savedBrand ? [`Merk: ${savedBrand}`] : []),
                   ...(parentPick ? [`Masuk Unit Set: ${parentPick.sku.asset_name} (${parentPick.unit.unit_id})`] : []),
                 ],
               });
@@ -416,6 +423,19 @@ export function AddAssetModal({
             </div>
           )}
 
+          {/* Update 2 Des 2026 20:52: Merk khusus kategori Consumables (tidak memecah SKU) */}
+          {consumable && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="add-asset-brand" className="font-bold text-slate-700">
+                Merk
+              </label>
+              <BrandInput id="add-asset-brand" value={brand} onChange={setBrand} disabled={saving} />
+              <span className="text-[0.6875rem] font-medium text-slate-500">
+                Merk tidak memisah SKU. Misal Mata Bor S8 merk Bosch & Makita tetap 1 SKU, dan bisa dicari dengan kata &quot;Bosch&quot;.
+              </span>
+            </div>
+          )}
+
           {/* Update 2 Des 2026: toggle Masukkan ke Unit Set (khusus kategori Consumable) */}
           {consumable && (
             <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
@@ -443,24 +463,12 @@ export function AddAssetModal({
                     Belum ada unit kategori Alat Berat / Mesin & Power Tools yang bisa jadi induk.
                   </span>
                 ) : (
-                  <label className="flex flex-col gap-1 font-bold text-slate-700">
-                    Unit Set tujuan *
-                    <select
-                      value={parentSetId}
-                      onChange={(e) => setParentSetId(e.target.value)}
-                      className="h-11 min-h-[44px] min-w-0 rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
-                    >
-                      <option value="">Pilih unit induk…</option>
-                      {parentCandidates.map(({ unit: u, sku: sk }) => (
-                        <option key={u.unit_id} value={u.unit_id}>
-                          {describeParentOption(u, sk)}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-col gap-1">
+                    <ParentSearchPicker value={parentSetId} onChange={setParentSetId} location={targetLocation} />
                     {parentLocation && (
                       <span className="text-[0.6875rem] font-medium text-slate-500">Lokasi ikut unit induk: {parentLocation}.</span>
                     )}
-                  </label>
+                  </div>
                 ))}
             </div>
           )}
