@@ -398,7 +398,7 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **OWNER**. Pengguna utama
 
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
-* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER. Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
+* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER. Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-none` (lebar penuh untuk monitor ultrawide 34"), dengan jarak samping header & konten `2xl:px-10` di layar ≥1536 px. Layout ultrawide ini **hanya untuk RaB.Ku**; halaman GudanKu tetap `max-w-6xl`.
 * **Breadcrumbs pintar** mengenali `/rab` dan `/rab/[id]` (label `Lembar Kerja RAB · <proyek>`, dibaca dari `sessionStorage` `rab_project_of_<id>` yang ditulis lembar kerja).
 * Warna RAB (harga klien) = **sky**, warna RAP (modal) = **violet**, dipakai konsisten di kolom tabel, subtotal tab, dan rekap. Stabilo baris: `FIX` hijau, `PERKIRAAN` kuning, `CEK_HARGA` merah.
 
