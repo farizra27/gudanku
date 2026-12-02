@@ -8,6 +8,7 @@ import {
   switchActiveUser,
 } from '@/lib/inventoryEngine';
 import { isNetworkOnline, isOnlineMode, syncPendingQueue } from '@/lib/supabaseClient';
+import { syncSetChildrenLocations } from '@/lib/unitSetEngine';
 import {
   getOutboxCount,
   installSyncHooks,
@@ -96,6 +97,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const reload = useCallback(async () => {
+    // Update 2 Des 2026: unit di dalam Unit Set ikut lokasi induknya (misal setelah transfer / Cross-Check)
+    try {
+      await syncSetChildrenLocations();
+    } catch {
+      /* jangan blokir pemuatan data */
+    }
     const data = await loadFullSnapshot();
     setSnapshot(data);
     setLoading(false);

@@ -23,7 +23,7 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
 // Modal sederhana (Design System: rounded-card, bg-white → surface di Mode Malam)
 // ============================================================================
 
-function ModalShell({ title, icon, onClose, children }: { title: string; icon?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+export function ModalShell({ title, icon, onClose, children }: { title: string; icon?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>
       <div

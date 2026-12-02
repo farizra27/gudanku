@@ -258,6 +258,12 @@ export interface AssetUnit {
   // Update 2 Des 2026 (b): unit Consumable yang dimasukkan ke Unit Set unit lain (misal Mata Bor → Mesin Drill).
   // Unit ini tidak tampil sendiri di SKU Aset; statusnya di set disimpan di set_item_status unit induk (key "unit:<id>").
   parent_set_unit_id?: string | null;
+  // Update 2 Des 2026 12:51: Lepas Induk — induk terakhir, alasan (Tidak butuh / Rusak / Hilang / lainnya) & waktu.
+  set_detached_from?: string | null;
+  set_detached_reason?: string | null;
+  set_detached_at?: string | null;
+  // Dependensi: unit ini bergantung pada unit / Unit Set lain (misal Mata Bor → Mesin Drill)
+  dependency_unit_ids?: string[] | null;
 }
 
 export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';
@@ -462,6 +468,10 @@ export interface MaterialTransaction {
   accurate_position_name?: string | null;
   // Notulen 11: opname proyek dengan task input manual (aturan task berjalan OFF)
   task_master_id?: string | null;
+  // Update 2 Des 2026: luas area yang dikerjakan saat opname proyek (Panjang x Lebar, meter) — database untuk RaB.Ku
+  area_length_m?: number | null;
+  area_width_m?: number | null;
+  area_m2?: number | null;
 }
 
 export interface SuratJalanBatch {

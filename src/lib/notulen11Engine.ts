@@ -16,8 +16,7 @@ import {
   getUnitPricePerBase,
   getWarehouseIdByName,
   isWarehouseLocation,
-  normalizeLocation,
-} from './inventoryEngine';
+  normalizeLocation, areaFields } from './inventoryEngine';
 import { normalizeText } from './categoryEngine';
 import { DEFAULT_ASSET_PHOTO } from './seedData';
 import type {
@@ -70,7 +69,14 @@ function makeBatchId(prefix: string): string {
  */
 export async function performProjectOpnameManualTask(
   snapshot: AppDatabaseSnapshot,
-  payload: { project_id: string; material_id: string; physical_qty: number; manual_task_name: string; notes: string }
+  payload: {
+    project_id: string;
+    material_id: string;
+    physical_qty: number;
+    manual_task_name: string;
+    notes: string;
+    area?: { length: number; width: number } | null;
+  }
 ): Promise<{ taskMasterId: string; createdTask: boolean }> {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Opname Material Proyek');
@@ -159,6 +165,7 @@ export async function performProjectOpnameManualTask(
       task_checklist_id: null,
       task_name: `${taskName} (Input Manual)`,
       task_master_id: taskId,
+      ...areaFields(payload.area),
     });
     await db.materials.put({ ...mat, updated_at: now });
   });
