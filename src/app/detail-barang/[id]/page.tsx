@@ -11,7 +11,7 @@ import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9
 import { ActionMenu } from '@/components/ActionMenu';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
-import { UnitSetSection } from '@/components/UnitSetSection';
+import { ParentSetNotice, UnitSetSection } from '@/components/UnitSetSection';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
   canSuperDeleteMaterial,
@@ -307,7 +307,8 @@ export default function DetailBarangPage() {
       </section>
 
       {/* Update 2 Des 2026: daftar Unit Set (isi kelengkapan) + status per barang, di bawah Informasi Unit */}
-      {target.kind === 'ASET' && target.sku?.is_set && <UnitSetSection unit={target.unit} sku={target.sku} />}
+      {target.kind === 'ASET' && <UnitSetSection unit={target.unit} sku={target.sku} />}
+      {target.kind === 'ASET' && target.unit.parent_set_unit_id && <ParentSetNotice unit={target.unit} />}
 
       {/* Section 6 — Card Pembawa & Riwayat Mutasi */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

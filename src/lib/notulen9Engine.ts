@@ -210,10 +210,10 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
     out.push({
       key: `set:${i}:${l.at}`,
       at: l.at,
-      title: `Unit Set: ${l.label} → ${l.to}`,
+      title: l.from === l.to ? `Unit Set: ${l.label}` : `Unit Set: ${l.label} → ${l.to}`,
       from: null,
       to: null,
-      note: `Sebelumnya ${l.from}`,
+      note: l.from === l.to ? null : `Sebelumnya ${l.from}`,
       batchId: null,
       carrier: getUserName(snapshot, l.by),
     });
