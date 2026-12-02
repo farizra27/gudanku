@@ -274,6 +274,8 @@ export interface AssetUnit {
   price_log?: UnitPriceLog[] | null;
   // Update 2 Des 2026 21:21: riwayat Edit Spesifikasi / Ukuran (unit pindah ke SKU dengan ukuran baru)
   spec_log?: UnitSpecLog[] | null;
+  // Update 2 Des 2026 20:52: Merk unit (khusus kategori Consumables). Tidak memecah SKU; bisa dicari di search bar Aset.
+  brand?: string | null;
 }
 
 export interface UnitSpecLog {

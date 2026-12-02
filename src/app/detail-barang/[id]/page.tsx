@@ -7,8 +7,8 @@ import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, Li
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
+import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
 import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
-import { ActionMenu } from '@/components/ActionMenu';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
 import { PriceChangeHistory } from '@/components/UnitPriceTools';
@@ -17,7 +17,6 @@ import { DependencyModal, DependencySection, EditUnitSetModal, ParentSuggestionC
 import { getAttachedUnits, isParentEligibleCategory, unitHasSet } from '@/lib/unitSetEngine';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
-  canSuperDeleteMaterial,
   canSuperDeleteUnit,
   describeUnitLocation,
   getLastCarrierInfo,
@@ -31,6 +30,8 @@ import {
   type ItemTimelineEntry,
 } from '@/lib/notulen9Engine';
 import { describeScale } from '@/lib/unitScales';
+import { TransferUnitModal } from '@/components/UnitTransferBrand';
+import { cleanBrand, getUnitTransferBlock } from '@/lib/unitTransferBrand';
 import type { AssetRecord } from '@/types/database';
 
 /** Ikon / ilustrasi kategori bila foto barang belum diunggah. */
@@ -99,11 +100,12 @@ export default function DetailBarangPage() {
   const [skuModal, setSkuModal] = useState<AssetRecord | null>(null);
   const [inspectOpen, setInspectOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [editUnitOpen, setEditUnitOpen] = useState(false);
   const [setModalOpen, setSetModalOpen] = useState(false);
   const [depOpen, setDepOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
@@ -144,7 +146,6 @@ export default function DetailBarangPage() {
   let priceSuffix = '';
   let timeline: ItemTimelineEntry[];
   let fallbackCarrier: string | null = null;
-  let superDelete: SuperDeleteTarget | null = null;
   let kindLabel: 'ASET' | 'MATERIAL';
 
   if (target.kind === 'ASET') {
@@ -163,7 +164,6 @@ export default function DetailBarangPage() {
     priceSuffix = sku?.is_set ? ' / set' : ' / unit';
     timeline = getUnitTimeline(snapshot, unit);
     fallbackCarrier = unit.last_carrier;
-    if (canEdit && canSuperDeleteUnit(unit)) superDelete = { kind: 'UNIT', id: unit.unit_id, name, status: unit.condition_status };
   } else {
     const mat = target.material;
     kindLabel = 'MATERIAL';
@@ -185,15 +185,28 @@ export default function DetailBarangPage() {
     price = mat.harga_beli_terakhir;
     priceSuffix = ` / ${mat.purchase_unit}`;
     timeline = getMaterialTimeline(snapshot, mat);
-    if (canEdit && canSuperDeleteMaterial(snapshot, mat)) superDelete = { kind: 'MATERIAL', id: mat.material_id, name };
   }
 
   const carrier = getLastCarrierInfo(snapshot, timeline, fallbackCarrier);
 
   // Notulen 10: menu hamburger pojok kanan atas (Edit Unit · SKU Induk · Super Delete khusus Hilang/Dibuang)
-  const menuItems =
+  const menuItems: ActionMenuItem[] =
     target.kind === 'ASET'
       ? [
+          // Update 2 Des 2026 20:52: urutan baru — Transfer Unit, Dependensi, Edit Unit, Unit Set, Rincian SKU Induk, Super Delete
+          {
+            label: 'Transfer Unit',
+            icon: <Truck />,
+            hidden: !canEdit,
+            disabledReason: getUnitTransferBlock(snapshot, target.unit),
+            onSelect: () => setTransferOpen(true),
+          },
+          {
+            label: target.unit.dependency_unit_ids?.length ? 'Edit Dependensi' : 'Tambah Dependensi',
+            icon: <Link2 />,
+            hidden: !canEdit,
+            onSelect: () => setDepOpen(true),
+          },
           { label: 'Edit Unit', icon: <Edit3 />, hidden: !canEdit, onSelect: () => setEditUnitOpen(true) },
           // Update 2 Des 2026 12:51: Edit Unit Set (sudah punya set) / Tambah Unit Set (induk Alat Berat / Mesin & Power Tools)
           {
@@ -202,18 +215,18 @@ export default function DetailBarangPage() {
             hidden: !canEdit || Boolean(target.unit.parent_set_unit_id) || !isParentEligibleCategory(target.sku?.category),
             onSelect: () => setSetModalOpen(true),
           },
-          {
-            label: target.unit.dependency_unit_ids?.length ? 'Edit Dependensi' : 'Tambah Dependensi',
-            icon: <Link2 />,
-            hidden: !canEdit,
-            onSelect: () => setDepOpen(true),
-          },
           { label: 'Rincian SKU Induk', icon: <BookOpen />, hidden: !target.sku, onSelect: () => setSkuModal(target.sku) },
-          { label: 'Super Delete', icon: <ShieldAlert className="text-red-600" />, hidden: !superDelete, onSelect: () => setDeleteTarget(superDelete) },
+          // Update 2 Des 2026 21:11: Super Delete per unit hanya untuk unit Hilang / Dibuang (Material tidak ada di sini)
+          {
+            label: 'Super Delete',
+            icon: <ShieldAlert className="text-red-600" />,
+            hidden: !canEdit || !canSuperDeleteUnit(target.unit),
+            onSelect: () =>
+              setDeleteTarget({ kind: 'UNIT', id: target.unit.unit_id, name: target.sku?.asset_name || target.unit.asset_id, status: target.unit.condition_status }),
+          },
         ]
       : [
           { label: inspectOpen ? 'Tutup Rincian Stok' : 'Rincian Stok & Satuan', icon: <Layers />, onSelect: () => setInspectOpen((v) => !v) },
-          { label: 'Super Delete', icon: <ShieldAlert className="text-red-600" />, hidden: !superDelete, onSelect: () => setDeleteTarget(superDelete) },
         ];
   const hasMenu = menuItems.some((i) => !i.hidden);
 
@@ -270,6 +283,11 @@ export default function DetailBarangPage() {
           </div>
           <div className="text-sm text-slate-600">{spec}</div>
           <div className="text-sm text-slate-600">Warna / Motif: {color}</div>
+          {target.kind === 'ASET' && cleanBrand(target.unit.brand) && (
+            <div className="text-sm text-slate-600">
+              Merk: <strong className="font-semibold text-slate-800">{cleanBrand(target.unit.brand)}</strong>
+            </div>
+          )}
         </div>
 
         {/* Section 4 — Info pembelian */}
@@ -350,7 +368,6 @@ export default function DetailBarangPage() {
 
       <SkuUnitsModal sku={skuModal} onClose={() => setSkuModal(null)} />
       {photoOpen && <PhotoPopup photo={photo} title={name} subtitle={`${idLabel} · ${location}`} onClose={() => setPhotoOpen(false)} />}
-      <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
       <QrStickerModal
         open={qrOpen}
         onClose={() => setQrOpen(false)}
@@ -362,6 +379,8 @@ export default function DetailBarangPage() {
       {editUnitOpen && target.kind === 'ASET' && <UnitEditModal unit={target.unit} onClose={() => setEditUnitOpen(false)} />}
       {setModalOpen && target.kind === 'ASET' && <EditUnitSetModal parent={target.unit} onClose={() => setSetModalOpen(false)} />}
       {depOpen && target.kind === 'ASET' && <DependencyModal unit={target.unit} onClose={() => setDepOpen(false)} />}
+      <SuperDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
+      {transferOpen && target.kind === 'ASET' && <TransferUnitModal unit={target.unit} onClose={() => setTransferOpen(false)} />}
     </div>
   );
 }
