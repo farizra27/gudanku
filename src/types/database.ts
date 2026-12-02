@@ -90,6 +90,46 @@ export interface TaskMaster {
   // Notulen 8: satuan input Durasi Standar (data lama tanpa field = HARI)
   duration_unit?: DurationUnit;
   duration_value?: number;
+  // Update 2 Des 2026 (PR Master Ruangan): dasar hitung luas pekerjaan untuk opname
+  area_basis?: AreaBasis | null;
+}
+
+/** Dasar hitung luas pekerjaan sebuah task (opname proyek). */
+export type AreaBasis = 'LANTAI' | 'DINDING' | 'PLAFON' | 'METER_LARI' | 'LUAS_TANAH' | 'MANUAL';
+export type WallSide = 'A' | 'B' | 'C' | 'D';
+
+/** Master Ruangan GLOBAL: hanya nama, bisa dipakai ulang di proyek lain. */
+export interface RoomMaster {
+  room_master_id: string;
+  room_name: string;
+  is_manual_input?: boolean;
+  created_at: string;
+}
+
+/**
+ * Ruangan di sebuah proyek (ukuran per proyek). Sisi dinding: A & C = sisi panjang, B & D = sisi lebar.
+ * openings_m2 = luas pintu/jendela per sisi (opsional) sebagai pengurang luas dinding.
+ */
+export interface ProjectRoom {
+  project_room_id: string;
+  project_id: string;
+  room_master_id: string;
+  room_name: string;
+  length_m: number;
+  width_m: number;
+  height_m: number;
+  openings_m2?: Partial<Record<WallSide, number>> | null;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Ruangan yang dikerjakan pada satu opname (disimpan di transaksi). */
+export interface OpnameRoomEntry {
+  project_room_id: string;
+  room_name: string;
+  sides: WallSide[]; // kosong = semua sisi / seluruh ruangan
+  area: number; // m² (atau m untuk METER_LARI)
 }
 
 export type DurationUnit = 'HARI' | 'MINGGU' | 'BULAN';
@@ -270,8 +310,30 @@ export interface AssetUnit {
   // Update 2 Des 2026 15:15: barang Isi Kelengkapan Set (key teks, misal "kabel massa#1") yang sudah dilepas
   // dari unit induk ini dan menjadi unit aset sendiri. Hanya berlaku untuk unit induk ini.
   set_removed_keys?: string[] | null;
+  // Update 2 Des 2026 21:19: riwayat Edit Harga / Input Harga Awal Beli unit (seperti data inflasi), terbaru di depan.
+  price_log?: UnitPriceLog[] | null;
+  // Update 2 Des 2026 21:21: riwayat Edit Spesifikasi / Ukuran (unit pindah ke SKU dengan ukuran baru)
+  spec_log?: UnitSpecLog[] | null;
   // Update 2 Des 2026 20:52: Merk unit (khusus kategori Consumables). Tidak memecah SKU; bisa dicari di search bar Aset.
   brand?: string | null;
+}
+
+export interface UnitSpecLog {
+  from_sku: string;
+  to_sku: string;
+  from_size: string;
+  to_size: string;
+  at: string;
+  by: string;
+}
+
+export interface UnitPriceLog {
+  from_price: number;
+  to_price: number;
+  from_date: string | null;
+  to_date: string | null;
+  at: string;
+  by: string; // user_id
 }
 
 export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';
@@ -480,6 +542,12 @@ export interface MaterialTransaction {
   area_length_m?: number | null;
   area_width_m?: number | null;
   area_m2?: number | null;
+  // Update 2 Des 2026: kalimat pemakaian opname proyek ("4 Lembar telah digunakan untuk melakukan ...")
+  usage_note?: string | null;
+  // PR Master Ruangan: ruangan yang dikerjakan + dasar hitung luas + total luas/panjang
+  area_basis?: AreaBasis | null;
+  opname_rooms?: OpnameRoomEntry[] | null;
+  work_area_total?: number | null;
 }
 
 export interface SuratJalanBatch {
@@ -610,6 +678,9 @@ export interface AppDatabaseSnapshot {
   media_retention_logs: MediaRetentionLog[];
   // Notulen 9
   master_unit_scales: MasterUnitScale[];
+  // PR Master Ruangan
+  room_masters: RoomMaster[];
+  project_rooms: ProjectRoom[];
   meta: Record<string, string | boolean>;
 }
 

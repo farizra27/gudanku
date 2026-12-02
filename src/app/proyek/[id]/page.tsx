@@ -48,6 +48,7 @@ import {
   updateProjectEstimatedEnd,
 } from '@/lib/inventoryEngine';
 import { SearchInput } from '@/components/ui/search-input';
+import { ProjectRoomsPanel } from '@/components/RoomTools';
 
 export default function DetailProyekPage() {
   const params = useParams<{ id: string }>();
@@ -62,7 +63,7 @@ export default function DetailProyekPage() {
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
-  const [midTab, setMidTab] = useState<'kebutuhan' | 'task' | null>(null);
+  const [midTab, setMidTab] = useState<'kebutuhan' | 'task' | 'ruangan' | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const router = useRouter();
 
@@ -626,6 +627,12 @@ export default function DetailProyekPage() {
                 {[
                   { id: 'kebutuhan' as const, label: 'Kebutuhan Alat', badge: urgentCount > 0 ? `${urgentCount} Urgent` : null },
                   { id: 'task' as const, label: 'Daftar Task Detail', badge: `${doneCount}/${checklists.length}` },
+                  // PR Master Ruangan: ukuran ruangan per proyek (luas lantai/dinding/plafon untuk opname)
+                  {
+                    id: 'ruangan' as const,
+                    label: 'Ruangan',
+                    badge: String((snapshot.project_rooms || []).filter((r) => r.project_id === project.project_id).length),
+                  },
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -650,7 +657,13 @@ export default function DetailProyekPage() {
                   </button>
                 ))}
               </div>
-              {currentTab === 'kebutuhan' ? ToolsNeedsBlock : TaskChecklistBlock}
+              {currentTab === 'kebutuhan' ? (
+                ToolsNeedsBlock
+              ) : currentTab === 'ruangan' ? (
+                <ProjectRoomsPanel project={project} canEdit={canEditInfo} />
+              ) : (
+                TaskChecklistBlock
+              )}
             </>
           );
         })()}

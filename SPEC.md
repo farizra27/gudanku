@@ -345,6 +345,37 @@
 - **Super Delete (Update 2 Des 2026 20:58 & 21:11)**: Super Delete **SKU** dan **Material** tidak ada lagi di tampilan utama (kartu SKU Aset, menu Detail Material) — hanya di **Settings › Arsip SKU**. SKU hanya bisa di-Super Delete bila tidak punya unit aktif atau **semua unitnya Hilang / Dibuang** (unit Sehat / Rusak / Servis menahan; dicek juga di `forceArchiveSku`). Material tetap hanya bila stok 0. Super Delete **per unit** tetap ada di menu Detail Unit dan kartu unit pop-up Detail SKU, tapi **hanya untuk unit Hilang / Dibuang**; tersedia juga di Settings › Arsip SKU › Unit Hilang / Dibuang. Dialog konfirmasi (Batal / Ya, Super Delete) menampilkan peringatan tambahan untuk unit Hilang.
 - Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v17`.
 
+## 3q. Edit Harga & Edit Spesifikasi di Edit Unit (Update 2 Des 2026 21:19)
+
+- **Edit Harga** di modal Edit Unit (Detail Unit), atau **Input Harga Awal Beli** bila harga beli unit masih Rp0 (`UnitPriceEditor`, `updateUnitPurchasePrice`). Mengganti `asset_units.purchase_price` + tanggal beli (opsional) khusus unit ini; chart Riwayat Harga dan total nilai barang ikut memakai harga baru. Harga lama tetap tersimpan di `asset_units.price_log` (maks 50).
+- **Riwayat Perubahan Harga** (`PriceChangeHistory`): daftar harga lama → baru dengan persen naik/turun (seperti data inflasi), tanggal & pengubah. Tampil di Detail Unit (unit itu) dan halaman Riwayat Harga (semua unit SKU terpilih, dengan ID unit). Juga masuk Riwayat Mutasi & Status unit.
+- **Edit Spesifikasi / Ukuran** (`UnitSpecEditor`, `changeUnitSpec`) khusus unit ini. Ukuran tersimpan di SKU, jadi unit pindah ke SKU dengan nama, kategori & ukuran baru: SKU yang sudah ada (misal unit kedua yang diubah ke ukuran sama), atau SKU baru salinan SKU lama (ID SKU baru dari prefix kategori). ID unit tetap; qty_total / qty_damaged kedua SKU disesuaikan; dicatat di `asset_units.spec_log` dan Riwayat Mutasi & Status.
+- Hanya Owner / Admin Gudang. Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v18`.
+
+## 3r. Opname Proyek: Stok Setelah Task, Cari Master Task & Kalimat Pemakaian (Update 2 Des 2026 23:21)
+
+**Tanpa migrasi SQL** (field baru `material_transactions.usage_note` opsional, ikut `sync_records`; Dexie tidak naik versi).
+
+- **Bug "tidak bisa simpan opname" (Wiremesh M8)**: tombol `Simpan Opname` dulu abu-abu tanpa pesan saat jumlah masih sama dengan stok sistem. Kini alasan selalu tampil di kotak kuning di atas tombol (task belum diisi / belum ada pemakaian / stok bertambah).
+- **Card `Jumlah Stok Material Terakhir`**: stok material di proyek (rincian kemasan) + tanggal perubahan terakhir (`getLastProjectMaterialChange`).
+- Input `Jumlah Fisik di Proyek` diganti **`Stok Setelah Task Dilakukan`** (boleh desimal 2 digit).
+- **Opname proyek hanya mencatat pemakaian**: stok setelah task > stok terakhir ditolak ("Stok tidak bisa bertambah lewat opname. Penambahan stok di proyek harus lewat Transfer / Barang Masuk."); sama dengan stok terakhir → "Belum ada pemakaian". Berlaku di `performProjectOpname` dan `performProjectOpnameManualTask`.
+- **Nama task (aturan OFF): ketik atau cari Master Task** (`searchTaskMasters`, maks 6 saran, task yang sudah di-merge disembunyikan). Memilih task dari Master Task → transaksi memakai task itu (`task_name` "… (Master Task)"), material otomatis ditambah ke kebutuhan task bila belum ada. Nama yang tidak cocok → task baru Input Manual seperti Notulen 11. Task yang sudah di-merge diarahkan ke task tujuan.
+- **Kalimat pemakaian** (`buildOpnameUsageSentence`): "[jumlah + satuan] telah digunakan untuk melakukan [task] untuk luas bangunan [P×L] m²." (bagian luas tidak tampil bila kosong). Tampil langsung di modal, disimpan di `usage_note`, dan muncul di riwayat proyek pada modal Detail Stok. Berlaku untuk task berjalan (aturan ON) maupun ketik/cari (aturan OFF). Transaksi dari task berjalan kini juga menyimpan `task_master_id`.
+
+Lanjutan Master Ruangan → bagian 3s.
+
+## 3s. Master Ruangan, Dasar Hitung Luas & Saran Retur (Update 2 Des 2026 23:33)
+
+**Tanpa migrasi SQL**: tabel baru hanya di Dexie + `sync_records` (bisa ditulis OWNER & ADMIN_GUDANG). Dexie **versi 9** hanya MENAMBAH tabel `room_masters` (`room_master_id, room_name`) dan `project_rooms` (`project_room_id, project_id, room_master_id`); data QA lama tidak disentuh. `room_masters` ikut dipertahankan saat "Mulai bersih".
+
+- **Master Ruangan global** (`room_masters`: nama, `is_manual_input`): Pengaturan › Master Data › **Master Ruangan** (tambah, ganti nama → nama di semua proyek ikut berubah, hapus hanya bila tidak dipakai proyek). Nama yang diketik saat menambah ruangan proyek otomatis masuk Master Ruangan (badge Input Manual) dan bisa dipakai ulang di proyek lain.
+- **Ruangan per proyek** (`project_rooms`): Detail Proyek › tab **Ruangan** (sejajar Kebutuhan Alat & Daftar Task Detail). Isi: nama (cari Master Ruangan / ketik baru), Panjang, Lebar, Tinggi dinding, pengurang pintu/jendela per sisi (opsional). Sisi **A & C = sisi panjang**, **B & D = sisi lebar**. Otomatis: Lantai = P×L, Plafon = P×L, Keliling = 2(P+L), Dinding = Σ(panjang sisi × tinggi − bukaan sisi).
+- **Master Task › Dasar Hitung Luas** (`task_masters.area_basis`, OWNER): `LANTAI` / `DINDING` / `PLAFON` / `METER_LARI` / `LUAS_TANAH` / `MANUAL`. Badge "Luas: …" di kartu Master Task.
+- **Opname Proyek**: blok Dasar Hitung Luas (default dari Master Task, bisa diganti khusus opname ini; OWNER: task tanpa dasar hitung otomatis menyimpan pilihan pertama). Untuk Lantai/Dinding/Plafon/Meter lari: cari & pilih **lebih dari satu ruangan** (opsional), ruangan baru bisa ditambah langsung dari kolom cari; Dinding & Meter lari bisa pilih **Semua sisi** atau sisi A/B/C/D. Ditambah **Area tambahan di luar ruangan** (P×L; Meter lari: panjang saja). Luas tanah memakai `projects.land_area_m2`. Total tampil di bar hitam dan masuk kalimat: "2 Pail telah digunakan untuk melakukan Cat Dinding di Kamar Utama (sisi A, B) + Dapur untuk luas 38,4 m² dinding." Disimpan di transaksi: `area_basis`, `opname_rooms` (nama, sisi, luas per ruangan — tetap ada walau ruangan dihapus dari proyek), `work_area_total`. Mode Manual tetap mengisi `area_length_m/area_width_m/area_m2` seperti sebelumnya.
+- **Rata-rata pemakaian per m² / m** (`getMaterialUsageRates`): total pemakaian ÷ total luas dari semua opname proyek yang mencatat luas, per task & dasar hitung (mis. 0,12 Liter/m² dinding). Tampil di modal opname untuk task yang dipilih; data untuk RaB.Ku.
+- **Saran retur** (`getMaterialReturnSuggestion`) di Detail Stok per proyek: muncul bila sisa material > 0 dan (proyek `SELESAI` — sekalian jumlah unit alat yang masih di proyek — atau semua task proyek yang memakai material itu sudah dicentang selesai). Tombol **Buat Retur ke Gudang** → `/mutasi-barang?tab=transfer&mode=return&project=…`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
@@ -386,7 +417,7 @@
 ## 5. Catatan Operasional (Build & PWA)
 
 * `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
-* `public/sw.js` memakai cache `gudanku-next-pwa-v18` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
+* `public/sw.js` memakai cache `gudanku-next-pwa-v19` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
 * `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
 * Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.
 
@@ -408,7 +439,7 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **OWNER**. Pengguna utama
 * Satu revisi aktif per proyek (partial unique index). `rab_rap_breakdowns.subtotal` adalah kolom generated. Baris Sisa Proyek/milik sendiri dipaksa harga 0. Trigger `rab_sync_rinci_unit_price` menjaga harga RAP baris RINCI = Σ rincian / volume.
 * FK ke tabel Gudangku (`projects`, `users`, `work_progress_masters`, `materials`, `assets`) dibuat kondisional (`NOT VALID`) hanya bila tabel/kolomnya ada.
 * **RLS OWNER-only:** fungsi `gk_rab_is_owner()`, policy `<tabel>_owner_only` di semua tabel `rab_*`, ditambah policy **RESTRICTIVE** di `sync_records` untuk `table_name LIKE 'rab\_%'` (select/insert/update). Akibatnya Mandor/Admin tidak bisa membaca atau menulis baris RAB walau tersinkron, sementara baris non-RAB tetap berjalan seperti biasa. Sudah diuji di PostgreSQL 16 lokal.
-* Di aplikasi: Dexie **versi 9** menambah tabel `rab_*` (versi 8 dipakai Notulen 9 untuk `master_unit_scales`), dan `SYNC_TABLES` ikut mencerminkannya ke `sync_records`. Kolom lokal `skipped_phase_ids` (fase yang dikonfirmasi "memang tidak dikerjakan") hanya ada di JSON sinkron, tidak di tabel SQL.
+* Di aplikasi: Dexie **versi 10** menambah tabel `rab_*` (versi 8 dipakai Notulen 9 untuk `master_unit_scales`, versi 9 untuk Master Ruangan), dan `SYNC_TABLES` ikut mencerminkannya ke `sync_records`. Kolom lokal `skipped_phase_ids` (fase yang dikonfirmasi "memang tidak dikerjakan") hanya ada di JSON sinkron, tidak di tabel SQL.
 
 ### 6.3 Batas Read-Only Gudangku
 * Modul RAB **hanya membaca** `projects`, `work_progress_masters`, `project_task_checklists`, `materials`, `asset_skus`, `price_history`, `material_stocks`, `material_transactions` dari snapshot (`src/lib/rab/gudangkuRead.ts`).

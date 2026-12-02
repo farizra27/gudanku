@@ -56,6 +56,9 @@ export const SYNC_TABLES = [
   'media_retention_logs',
   // Notulen 9
   'master_unit_scales',
+  // Master Ruangan (2 Des 2026)
+  'room_masters',
+  'project_rooms',
   // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER (migration_rab_notulen1.sql)
   'rab_headers',
   'rab_work_items',
@@ -522,6 +525,7 @@ export async function exportLocalBackup(): Promise<Blob> {
  * (kategori, gudang, posisi, progres kerja & task) dan akun OWNER yang sedang login.
  */
 const CLEAN_START_KEEP = [
+  'room_masters',
   'master_categories',
   'warehouses',
   'accurate_positions',

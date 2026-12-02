@@ -26,7 +26,8 @@ import {
   saveWorkProgressMaster,
   getSelectableUnits,
 } from '@/lib/inventoryEngine';
-import type { DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
+import type { AreaBasis, DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
+import { AREA_BASIS_OPTIONS, areaBasisLabel } from '@/lib/roomEngine';
 import { NumberInput } from '@/components/ui/number-input';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
 import { ManualTaskMergeBox } from '@/components/Notulen11Shared';
@@ -62,6 +63,7 @@ export default function ProgresKerjaPage() {
     scale_by_land_area: boolean;
     duration_unit: DurationUnit;
     duration_value: number;
+    area_basis: AreaBasis | null;
     requirements: ReqDraft[];
   } | null>(null);
 
@@ -135,6 +137,7 @@ export default function ProgresKerjaPage() {
         scale_by_land_area: Boolean(existing.scale_by_land_area),
         duration_unit: existing.duration_unit || 'HARI',
         duration_value: existing.duration_value || existing.estimated_duration_days,
+        area_basis: existing.area_basis || null,
         requirements: reqs,
       });
     } else {
@@ -145,6 +148,7 @@ export default function ProgresKerjaPage() {
         scale_by_land_area: false,
         duration_unit: 'HARI',
         duration_value: 2,
+        area_basis: null,
         requirements: [],
       });
     }
@@ -701,6 +705,11 @@ export default function ProgresKerjaPage() {
                         >
                           <Maximize2 className="h-3 w-3" /> Skala Luas Tanah: {t.scale_by_land_area ? 'Ya' : 'Tidak'}
                         </span>
+                        {t.area_basis && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                            Luas: {areaBasisLabel(t.area_basis)}
+                          </span>
+                        )}
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
                       {t.task_detail && <p className="mt-1 break-words text-sm text-slate-600">{t.task_detail}</p>}
@@ -857,6 +866,31 @@ export default function ProgresKerjaPage() {
                     <option value="YA">Ya</option>
                   </select>
                 </div>
+              </div>
+
+              {/* PR Master Ruangan: Dasar Hitung Luas untuk opname material */}
+              <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50 p-3">
+                <span className="font-bold text-slate-900">Dasar Hitung Luas (opname material)</span>
+                <div className="flex flex-wrap gap-1">
+                  {AREA_BASIS_OPTIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      title={o.hint}
+                      onClick={() => setTaskModal({ ...taskModal, area_basis: taskModal.area_basis === o.value ? null : o.value })}
+                      className={`min-h-[34px] rounded-full border px-2.5 text-[0.6875rem] font-bold ${
+                        taskModal.area_basis === o.value ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-300 bg-white text-slate-600'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[0.6875rem] text-slate-500">
+                  {taskModal.area_basis
+                    ? AREA_BASIS_OPTIONS.find((o) => o.value === taskModal.area_basis)?.hint
+                    : 'Belum dipilih (opname memakai Manual). Contoh: plester, acian & cat → Dinding; wiremesh & pengecoran → Lantai.'}
+                </p>
               </div>
 
               <label className="flex flex-col gap-1 font-bold text-slate-700">
