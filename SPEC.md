@@ -352,6 +352,24 @@
 - **Edit Spesifikasi / Ukuran** (`UnitSpecEditor`, `changeUnitSpec`) khusus unit ini. Ukuran tersimpan di SKU, jadi unit pindah ke SKU dengan nama, kategori & ukuran baru: SKU yang sudah ada (misal unit kedua yang diubah ke ukuran sama), atau SKU baru salinan SKU lama (ID SKU baru dari prefix kategori). ID unit tetap; qty_total / qty_damaged kedua SKU disesuaikan; dicatat di `asset_units.spec_log` dan Riwayat Mutasi & Status.
 - Hanya Owner / Admin Gudang. Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v18`.
 
+## 3r. Opname Proyek: Stok Setelah Task, Cari Master Task & Kalimat Pemakaian (Update 2 Des 2026 23:21)
+
+**Tanpa migrasi SQL** (field baru `material_transactions.usage_note` opsional, ikut `sync_records`; Dexie tidak naik versi).
+
+- **Bug "tidak bisa simpan opname" (Wiremesh M8)**: tombol `Simpan Opname` dulu abu-abu tanpa pesan saat jumlah masih sama dengan stok sistem. Kini alasan selalu tampil di kotak kuning di atas tombol (task belum diisi / belum ada pemakaian / stok bertambah).
+- **Card `Jumlah Stok Material Terakhir`**: stok material di proyek (rincian kemasan) + tanggal perubahan terakhir (`getLastProjectMaterialChange`).
+- Input `Jumlah Fisik di Proyek` diganti **`Stok Setelah Task Dilakukan`** (boleh desimal 2 digit).
+- **Opname proyek hanya mencatat pemakaian**: stok setelah task > stok terakhir ditolak ("Stok tidak bisa bertambah lewat opname. Penambahan stok di proyek harus lewat Transfer / Barang Masuk."); sama dengan stok terakhir → "Belum ada pemakaian". Berlaku di `performProjectOpname` dan `performProjectOpnameManualTask`.
+- **Nama task (aturan OFF): ketik atau cari Master Task** (`searchTaskMasters`, maks 6 saran, task yang sudah di-merge disembunyikan). Memilih task dari Master Task → transaksi memakai task itu (`task_name` "… (Master Task)"), material otomatis ditambah ke kebutuhan task bila belum ada. Nama yang tidak cocok → task baru Input Manual seperti Notulen 11. Task yang sudah di-merge diarahkan ke task tujuan.
+- **Kalimat pemakaian** (`buildOpnameUsageSentence`): "[jumlah + satuan] telah digunakan untuk melakukan [task] untuk luas bangunan [P×L] m²." (bagian luas tidak tampil bila kosong). Tampil langsung di modal, disimpan di `usage_note`, dan muncul di riwayat proyek pada modal Detail Stok. Berlaku untuk task berjalan (aturan ON) maupun ketik/cari (aturan OFF). Transaksi dari task berjalan kini juga menyimpan `task_master_id`.
+
+**Rencana PR berikutnya (disetujui user 2 Des 2026 23:21, belum dibangun):**
+- **Master Ruangan**: nama ruangan **global** (mis. "Kamar Selatan", bisa dipakai ulang di proyek lain); ukuran **per proyek** di Detail Proyek (P × L lantai, tinggi dinding, sisi dinding A/B/C/D, pengurang pintu/jendela opsional). Otomatis: luas lantai = P×L, luas dinding = keliling × tinggi − bukaan (bisa per sisi), luas plafon = P×L.
+- **Master Task › Dasar Hitung Luas**: Lantai / Dinding / Plafon / Meter lari / Luas tanah / Manual (mis. wiremesh & pengecoran → Lantai; plester, acian, cat → Dinding).
+- **Opname**: pilih ruangan **opsional & bisa lebih dari satu** (cari seperti di Mutasi Barang), per ruangan "semua" atau sisi tertentu; ruangan baru yang diketik masuk Master Ruangan (Input Manual); area di luar ruangan tetap bisa m² manual. Luas dijumlah sesuai dasar hitung task dan masuk kalimat pemakaian.
+- **Rata-rata pemakaian per m²** per material per task dari total semua opname (mis. cat liter/m²) untuk RaB.Ku.
+- **Saran retur sisa material & alat** dari riwayat opname saat task/proyek selesai.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

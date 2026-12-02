@@ -76,6 +76,7 @@ export async function performProjectOpnameManualTask(
     manual_task_name: string;
     notes: string;
     area?: { length: number; width: number } | null;
+    usage_note?: string | null;
   }
 ): Promise<{ taskMasterId: string; createdTask: boolean }> {
   const user = getActiveUser(snapshot);
@@ -91,7 +92,9 @@ export async function performProjectOpnameManualTask(
   if (!Number.isFinite(physical) || physical < 0) throw new Error('Jumlah fisik tidak valid.');
   const current = getProjectMaterialBalance(snapshot, project.project_id, mat.material_id);
   const diff = physical - current;
-  if (diff === 0) throw new Error('Jumlah fisik sama dengan stok sistem, tidak ada yang perlu disesuaikan.');
+  if (Math.abs(diff) < 1e-9) throw new Error('Belum ada pemakaian: Stok Setelah Task Dilakukan masih sama dengan stok terakhir.');
+  // Update 2 Des 2026: opname proyek hanya mencatat pemakaian — stok bertambah wajib lewat Transfer / Barang Masuk
+  if (diff > 0) throw new Error('Stok tidak bisa bertambah lewat opname. Penambahan stok di proyek harus lewat Transfer / Barang Masuk.');
 
   const refStockId =
     snapshot.material_stocks.find((s) => s.material_id === mat.material_id && s.location_name === project.project_name)?.stock_id ||
@@ -102,7 +105,10 @@ export async function performProjectOpnameManualTask(
   if (!refStockId) throw new Error(`Batch referensi ${mat.material_name} tidak ditemukan.`);
 
   const now = new Date().toISOString();
-  const existing = snapshot.task_masters.find((t) => normalizeText(t.task_name) === normalizeText(taskName));
+  // Update 2 Des 2026: nama bisa dipilih dari pencarian Master Task. Task yang sudah di-merge diarahkan ke task tujuan.
+  const byName = snapshot.task_masters.find((t) => normalizeText(t.task_name) === normalizeText(taskName));
+  const existing =
+    (byName?.merged_into_task_id && snapshot.task_masters.find((t) => t.task_master_id === byName.merged_into_task_id)) || byName;
   const taskId = existing?.task_master_id || uuid();
   const used = Math.abs(diff);
   const baseUnit = getBaseUnitLabel(mat);
@@ -158,12 +164,13 @@ export async function performProjectOpnameManualTask(
       confirmation_status: 'TERKONFIRMASI',
       document_photo_url: null,
       signature_url: null,
-      notes: `Opname ${project.project_name} · Task ${taskName} (Input Manual): ${current} -> ${physical}${
+      notes: `Opname ${project.project_name} · Task ${existing?.task_name || taskName}${existing && !existing.is_manual_opname_input ? '' : ' (Input Manual)'}: ${current} -> ${physical}${
         payload.notes.trim() ? ` · ${payload.notes.trim()}` : ''
       }`,
       created_at: now,
       task_checklist_id: null,
-      task_name: `${taskName} (Input Manual)`,
+      task_name: existing && !existing.is_manual_opname_input ? `${existing.task_name} (Master Task)` : `${existing?.task_name || taskName} (Input Manual)`,
+      usage_note: payload.usage_note?.trim() || null,
       task_master_id: taskId,
       ...areaFields(payload.area),
     });

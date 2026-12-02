@@ -4276,6 +4276,7 @@ export async function performProjectOpname(
     task_checklist_id: string;
     notes: string;
     area?: { length: number; width: number } | null;
+    usage_note?: string | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -4293,7 +4294,9 @@ export async function performProjectOpname(
   if (!Number.isFinite(physical) || physical < 0) throw new Error('Jumlah fisik tidak valid.');
   const current = getProjectMaterialBalance(snapshot, project.project_id, mat.material_id);
   const diff = physical - current;
-  if (diff === 0) throw new Error('Jumlah fisik sama dengan stok sistem, tidak ada yang perlu disesuaikan.');
+  if (Math.abs(diff) < 1e-9) throw new Error('Belum ada pemakaian: Stok Setelah Task Dilakukan masih sama dengan stok terakhir.');
+  // Update 2 Des 2026: opname proyek hanya mencatat pemakaian — stok bertambah wajib lewat Transfer / Barang Masuk
+  if (diff > 0) throw new Error('Stok tidak bisa bertambah lewat opname. Penambahan stok di proyek harus lewat Transfer / Barang Masuk.');
 
   // Batch referensi (FK stock_id): stok yang ditaruh langsung di proyek, atau batch kiriman terakhir.
   const refStockId =
@@ -4327,6 +4330,8 @@ export async function performProjectOpname(
       created_at: now,
       task_checklist_id: task.checklist.checklist_id,
       task_name: taskLabel,
+      task_master_id: task.checklist.task_master_id || null,
+      usage_note: payload.usage_note?.trim() || null,
       ...areaFields(payload.area),
     });
     await db.materials.put({ ...mat, updated_at: now });
