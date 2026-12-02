@@ -11,7 +11,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { statusBadgeClass } from '@/lib/notulen9Engine';
 import { formatShortDate, getUserName } from '@/lib/inventoryEngine';
 import Link from 'next/link';
-import { SetChildActions } from '@/components/UnitSetTools';
+import { SetChildActions, SetItemActions } from '@/components/UnitSetTools';
 import { UNIT_SET_STATUSES, getParentSetUnit, getUnitSetItems, summarizeUnitSet, updateUnitSetItemStatus } from '@/lib/unitSetEngine';
 import { detailHref } from '@/lib/notulen9Engine';
 import type { AssetRecord, AssetUnit, UnitSetItemStatus } from '@/types/database';
@@ -70,10 +70,7 @@ export function UnitSetSection({ unit, sku }: { unit: AssetUnit; sku: AssetRecor
                   ) : (
                     <span className="break-words text-sm font-semibold text-slate-900">{it.label}</span>
                   )}
-                  {it.unit_id && canEdit && (() => {
-                    const child = snapshot.asset_units.find((u) => u.unit_id === it.unit_id);
-                    return child ? <SetChildActions unit={child} compact /> : null;
-                  })()}
+                  {canEdit && !unitLocked && <SetItemActions parent={unit} item={it} compact />}
                   {it.updated_at && (
                     <span className="text-xs text-slate-500">
                       Diubah {formatShortDate(it.updated_at)}

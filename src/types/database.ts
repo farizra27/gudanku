@@ -213,6 +213,9 @@ export interface AssetRecord {
   // Notulen 10: Harga Awal (Master Data › Master Barang › Edit Harga Awal) — ikut tercatat di Riwayat Harga
   initial_price?: number;
   initial_price_date?: string | null;
+  // Update 2 Des 2026 15:15: SKU hasil Lepas Induk barang Isi Kelengkapan Set (nama dinormalkan, misal "kabel massa").
+  // Barang dengan nama sama yang lepas berikutnya masuk ke SKU ini juga.
+  set_origin_name?: string | null;
 }
 
 export interface AssetUnit {
@@ -264,6 +267,9 @@ export interface AssetUnit {
   set_detached_at?: string | null;
   // Dependensi: unit ini bergantung pada unit / Unit Set lain (misal Mata Bor → Mesin Drill)
   dependency_unit_ids?: string[] | null;
+  // Update 2 Des 2026 15:15: barang Isi Kelengkapan Set (key teks, misal "kabel massa#1") yang sudah dilepas
+  // dari unit induk ini dan menjadi unit aset sendiri. Hanya berlaku untuk unit induk ini.
+  set_removed_keys?: string[] | null;
 }
 
 export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';

@@ -7,7 +7,7 @@
  * Disimpan lewat Dexie (offline-first) sehingga ikut sinkron lewat sync_records — tidak perlu SQL.
  */
 import { db } from './dexieDb';
-import { assertRole, getActiveUser, isTransitLocation, normalizeLocation } from './inventoryEngine';
+import { assertRole, createAssetWithUnits, getActiveUser, isTransitLocation, normalizeLocation } from './inventoryEngine';
 import type { AppDatabaseSnapshot, AssetRecord, AssetUnit, UnitSetItemLog, UnitSetItemStatus } from '@/types/database';
 
 export const UNIT_SET_STATUSES: UnitSetItemStatus[] = ['Sehat', 'Rusak', 'Servis', 'Dibuang'];
@@ -72,6 +72,7 @@ export function getUnitSetItems(
   if (!sku?.is_set && attached.length === 0) return [];
   const parts = sku?.is_set ? parseSetContents(sku.set_contents) : [];
   const states = unit.set_item_status || {};
+  const removed = new Set(unit.set_removed_keys || []);
   const seen = new Map<string, number>();
   const out: UnitSetItem[] = [];
   for (const p of parts) {
@@ -82,6 +83,7 @@ export function getUnitSetItems(
       const n = (seen.get(base) || 0) + 1;
       seen.set(base, n);
       const key = `${base}#${n}`;
+      if (removed.has(key)) continue; // sudah dilepas dari induk ini → jadi unit aset sendiri
       const st = states[key];
       out.push({
         key,
@@ -154,6 +156,31 @@ export async function updateUnitSetItemStatus(
 /** Kategori Consumable (default "Consumable & Aksesoris Kerja") — boleh dimasukkan ke Unit Set unit lain. */
 export function isConsumableCategory(category: string | null | undefined): boolean {
   return /consum|habis pakai/i.test(category || '');
+}
+
+/**
+ * Update 2 Des 2026 15:15: cari unit induk untuk toggle "Masukkan ke Unit Set" di Tambah Aset.
+ * Urutan: nama cocok dengan kata kunci → lokasi sama dengan lokasi barang baru → nama A-Z. Tanpa kata kunci: 5 teratas.
+ */
+export function searchSetParents(
+  snapshot: AppDatabaseSnapshot,
+  q: string,
+  opts: { location?: string | null; limit?: number } = {}
+): Array<{ unit: AssetUnit; sku: AssetRecord; sameLocation: boolean }> {
+  const query = q.trim().toLowerCase();
+  const loc = opts.location ? normalizeLocation(opts.location) : null;
+  return getSetParentCandidates(snapshot)
+    .map((c) => {
+      const name = c.sku.asset_name.toLowerCase();
+      const hay = `${name} ${c.sku.size || ''} ${c.unit.unit_id} ${c.unit.serial_number || ''} ${normalizeLocation(c.unit.current_location)}`.toLowerCase();
+      const nameHit = query ? (name.startsWith(query) ? 3 : name.includes(query) ? 2 : hay.includes(query) ? 1 : 0) : 0;
+      const sameLocation = Boolean(loc && normalizeLocation(c.unit.current_location) === loc);
+      return { ...c, sameLocation, nameHit };
+    })
+    .filter((c) => !query || c.nameHit > 0)
+    .sort((a, b) => b.nameHit - a.nameHit || Number(b.sameLocation) - Number(a.sameLocation) || a.sku.asset_name.localeCompare(b.sku.asset_name))
+    .slice(0, opts.limit ?? 5)
+    .map(({ unit, sku, sameLocation }) => ({ unit, sku, sameLocation }));
 }
 
 /** Unit Consumable yang sudah dimasukkan ke Unit Set milik unit induk. */
@@ -232,13 +259,15 @@ export function getAttachCandidates(snapshot: AppDatabaseSnapshot, parent: Asset
   return snapshot.asset_units
     .filter((u) => u.unit_id !== parent.unit_id && u.asset_id !== parent.asset_id && isActiveUnit(u) && !u.parent_set_unit_id && !parentIds.has(u.unit_id))
     .filter((u) => normalizeLocation(u.current_location) === loc)
+    // Update 2 Des 2026 15:15: hanya Aset kategori Consumables yang bisa dimasukkan lewat Edit Unit Set
+    .filter((u) => isConsumableCategory(skuOf(snapshot, u)?.category))
     .map((u) => {
       const sku = skuOf(snapshot, u);
       const fromHere = u.set_detached_from === parent.unit_id;
       const cons = isConsumableCategory(sku?.category);
       const sim = similarity(parentSku?.asset_name || '', sku?.asset_name || '');
       const score = (fromHere ? 100 : 0) + (cons ? 10 : 0) + sim;
-      const hint = fromHere ? 'Pernah di set ini' : cons ? 'Consumable' : sim > 0 ? 'Nama mirip' : null;
+      const hint = fromHere ? 'Pernah di set ini' : sim > 0 ? 'Nama mirip' : null;
       return { unit: u, sku, hint, score };
     })
     .sort((a, b) => b.score - a.score || (a.sku?.asset_name || '').localeCompare(b.sku?.asset_name || ''))
@@ -336,6 +365,93 @@ export async function detachUnitFromSet(snapshot: AppDatabaseSnapshot, unitId: s
       });
     }
   });
+}
+
+/**
+ * Update 2 Des 2026 15:15: Lepas Induk untuk barang dari teks Isi Kelengkapan Set (misal Kabel Massa di Mesin Las).
+ * Barang itu menjadi unit aset sendiri (1 ID) dengan SKU sendiri kategori Consumables di lokasi induk.
+ * Bila barang bernama sama pernah dilepas lebih dulu, unit barunya masuk ke SKU yang sama.
+ * Hanya berlaku untuk unit induk ini (teks Isi Kelengkapan Set di SKU tidak berubah).
+ * Bila `moveToParentId` diisi, unit baru langsung dimasukkan ke Unit Set induk lain (Pindah Induk).
+ */
+export async function detachTextSetItem(
+  snapshot: AppDatabaseSnapshot,
+  parentUnitId: string,
+  itemKey: string,
+  reason = 'Tidak butuh',
+  moveToParentId?: string | null
+): Promise<AssetUnit[]> {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Lepas Induk Unit Set');
+  const parent = (await db.asset_units.get(parentUnitId)) || snapshot.asset_units.find((u) => u.unit_id === parentUnitId);
+  if (!parent) throw new Error('Unit induk tidak ditemukan.');
+  const item = getUnitSetItems(skuOf(snapshot, parent), parent, snapshot).find((i) => i.key === itemKey);
+  if (!item || item.unit_id) throw new Error('Barang Isi Kelengkapan Set tidak ditemukan.');
+  if (moveToParentId && moveToParentId === parentUnitId) throw new Error('Pilih induk lain untuk Pindah Induk.');
+  const why = reason.trim() || 'Tidak butuh';
+  const originName = normKey(item.name);
+
+  // SKU tujuan: SKU hasil lepas dengan nama sama → SKU Consumables bernama sama → SKU baru
+  const existing =
+    snapshot.assets.find((a) => !a.is_archived && a.set_origin_name === originName) ||
+    snapshot.assets.find((a) => !a.is_archived && isConsumableCategory(a.category) && normKey(a.asset_name) === originName) ||
+    null;
+  const cats = snapshot.master_categories || [];
+  const consCat =
+    cats.find((c) => c.category_type === 'ASET' && isConsumableCategory(c.category_name)) ||
+    cats.find((c) => isConsumableCategory(c.category_name));
+  if (!existing && !consCat) throw new Error('Kategori Consumables belum ada di Master Kategori.');
+  const res = await createAssetWithUnits(snapshot, {
+    asset_name: existing ? existing.asset_name : item.name.trim(),
+    size: existing ? existing.size : '',
+    category: existing ? existing.category : consCat!.category_name,
+    color: 'Standar',
+    qty_total: Math.max(1, item.qty),
+    purchase_date: (parent.purchase_date || new Date().toISOString()).slice(0, 10),
+    purchase_price: 0,
+    target_location: parent.current_location,
+    existing_sku_id: existing?.asset_id || null,
+    supplier_name: null,
+    record_inbound_batch: false,
+  });
+
+  const now = new Date().toISOString();
+  const fresh = (await db.asset_units.get(parentUnitId)) || parent;
+  const statusMap = { ...(fresh.set_item_status || {}) };
+  const prev = statusMap[itemKey]?.status || item.status;
+  delete statusMap[itemKey];
+  await db.transaction('rw', [db.asset_units, db.assets], async () => {
+    if (!existing) await db.assets.update(res.sku.asset_id, { set_origin_name: originName });
+    for (const u of res.units) {
+      await db.asset_units.update(u.unit_id, {
+        warehouse_id: parent.warehouse_id ?? null,
+        condition_status: why === 'Hilang' ? 'Hilang' : prev === 'Dibuang' ? 'Dibuang' : prev === 'Rusak' || prev === 'Servis' || why === 'Rusak' ? 'Rusak' : 'Sehat',
+        set_detached_from: parentUnitId,
+        set_detached_reason: why,
+        set_detached_at: now,
+        updated_at: now,
+      });
+    }
+    await db.asset_units.update(parentUnitId, {
+      set_removed_keys: Array.from(new Set([...(fresh.set_removed_keys || []), itemKey])),
+      set_item_status: statusMap,
+      set_item_log: setLog(fresh, {
+        key: itemKey,
+        label: `${item.label} lepas induk → ${res.units.map((u) => u.unit_id).join(', ')} (${why})`,
+        from: prev,
+        to: prev,
+        at: now,
+        by: user!.user_id,
+      }),
+      updated_at: now,
+    });
+  });
+
+  if (moveToParentId) {
+    const snap2 = { ...snapshot, asset_units: await db.asset_units.toArray(), assets: await db.assets.toArray() };
+    await attachUnitsToSet(snap2, res.units.map((u) => u.unit_id), moveToParentId);
+  }
+  return res.units;
 }
 
 /** Pindah Induk: lepas dari induk lama lalu masuk ke Unit Set induk baru (lokasi sama). */

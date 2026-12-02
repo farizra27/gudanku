@@ -326,6 +326,13 @@
 - **Opname Material Proyek**: input `Luas area dikerjakan` Panjang × Lebar (meter, koma/titik) dengan hasil m² langsung di sebelahnya; disimpan di transaksi opname (`area_length_m`, `area_width_m`, `area_m2`) sebagai database luas pekerjaan untuk RaB.Ku.
 - Semua field baru opsional di record (sync_records) — tidak perlu SQL, tidak ada perubahan skema Dexie. Service worker cache `gudanku-next-pwa-v15`.
 
+## 3o. Unit Set: cari induk, lepas barang Isi Kelengkapan, Consumables saja (Update 2 Des 2026 15:15)
+
+- **Tambah Aset › Masukkan ke Unit Set**: dropdown induk diganti kolom cari (`ParentSearchPicker`, `searchSetParents`). Urutan: nama cocok → lokasi sama dengan lokasi tujuan barang baru → nama A-Z; tanpa kata kunci tampil 5 teratas. Tiap baris: ID unit kecil di atas, Nama Barang, Lokasi Saat Ini; tombol ikon gambar di kanan membuka foto unit (cadangan foto SKU; tombol disembunyikan bila keduanya foto default).
+- **Barang dari teks Isi Kelengkapan Set** (misal Kabel Massa di Mesin Las) kini punya tombol **Pindah Induk / Lepas Induk** di card Unit Set dan modal Edit Unit Set (`SetItemActions`, `detachTextSetItem`). Saat dilepas, barang menjadi unit aset sendiri (1 ID, tanpa catatan Barang Masuk) dengan SKU kategori Consumables di lokasi induk; SKU baru menyimpan `set_origin_name`. Barang bernama sama yang dilepas berikutnya masuk ke SKU yang sama. Hanya berlaku untuk unit induk itu: key barang dicatat di `asset_units.set_removed_keys` induk, teks Isi Kelengkapan Set di SKU tidak berubah. Status unit baru: Hilang bila alasan Hilang, Dibuang bila statusnya Dibuang, Rusak bila Rusak/Servis atau alasan Rusak, selain itu Sehat. Pindah Induk = dilepas lalu langsung dimasukkan ke induk lain di lokasi yang sama. Hanya Owner / Admin Gudang.
+- **Edit Unit Set**: kandidat `Masukkan` hanya unit kategori Consumables (`getAttachCandidates`). Modal menampilkan seluruh daftar Unit Set (barang Isi Kelengkapan Set + unit yang dimasukkan) beserta status dan tombol Pindah/Lepas Induk.
+- Field baru opsional (`set_removed_keys`, `set_origin_name`) — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v16`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
