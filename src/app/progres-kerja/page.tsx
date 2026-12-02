@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { getSkuDependencySuggestions } from '@/lib/unitSetEngine';
 import {
   Plus,
   Trash2,
@@ -41,6 +42,11 @@ interface ReqDraft {
   unit: string;
 }
 
+/** Aset yang sama tidak ditambahkan dua kali ke Kebutuhan Barang (misal dari saran Dependensi). */
+function isDepDuplicate(list: Array<{ item_type: string; asset_id: string | null }>, item: { item_type: string; asset_id: string | null }) {
+  return item.item_type === 'ASET' && list.some((r) => r.item_type === 'ASET' && r.asset_id === item.asset_id);
+}
+
 export default function ProgresKerjaPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [activeTab, setActiveTab] = useState<'progress' | 'tasks'>('progress');
@@ -73,6 +79,9 @@ export default function ProgresKerjaPage() {
   const [reqTargetId, setReqTargetId] = useState('');
   const [reqQty, setReqQty] = useState(1);
   const [reqUnit, setReqUnit] = useState('Unit');
+  // Update 2 Des 2026 12:51: dependensi aset saat ditambahkan ke Kebutuhan Barang (switch + saran)
+  const [reqDepOn, setReqDepOn] = useState(false);
+  const [reqDepIds, setReqDepIds] = useState<string[]>([]);
 
   if (!snapshot || !activeUser) return null;
 
@@ -273,11 +282,109 @@ export default function ProgresKerjaPage() {
             ))}
           </select>
         </div>
+        {reqKind === 'ASET' &&
+          (() => {
+            const fromData = getSkuDependencySuggestions(snapshot, reqTargetId);
+            const target = snapshot.assets.find((a) => a.asset_id === reqTargetId);
+            const words = new Set((target?.asset_name || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+            const similar = snapshot.assets.filter(
+              (a) =>
+                !a.is_archived &&
+                a.asset_id !== reqTargetId &&
+                !fromData.some((f) => f.asset_id === a.asset_id) &&
+                a.asset_name.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length >= 3 && words.has(w))
+            );
+            const suggestions = [...fromData, ...similar].filter((a) => !reqDepIds.includes(a.asset_id)).slice(0, 8);
+            const others = snapshot.assets.filter((a) => !a.is_archived && a.asset_id !== reqTargetId && !reqDepIds.includes(a.asset_id));
+            return (
+              <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 text-xs font-bold text-slate-700">
+                    Dependensi <span className="font-medium text-slate-500">— ikut tambahkan alat yang dibutuhkan</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={reqDepOn}
+                    aria-label="Dependensi kebutuhan aset"
+                    onClick={() => setReqDepOn((v) => !v)}
+                    className={`relative h-7 w-12 shrink-0 rounded-full border-0 p-0 shadow-none transition ${reqDepOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${reqDepOn ? 'left-[22px]' : 'left-0.5'}`} />
+                  </button>
+                </div>
+                {reqDepOn && (
+                  <>
+                    {reqDepIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {reqDepIds.map((id) => {
+                          const a = snapshot.assets.find((x) => x.asset_id === id);
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setReqDepIds((v) => v.filter((x) => x !== id))}
+                              className="inline-flex min-h-[36px] max-w-full items-center gap-1 rounded-full bg-primary-soft px-3 text-xs font-semibold text-slate-900"
+                            >
+                              <span className="truncate">{a?.asset_name || id}</span> ✕
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <span className="text-[0.6875rem] font-medium text-slate-500">Saran (ketuk untuk memilih):</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.length === 0 && <span className="text-xs text-slate-500">Belum ada saran untuk aset ini.</span>}
+                      {suggestions.map((a) => (
+                        <button
+                          key={a.asset_id}
+                          type="button"
+                          onClick={() => setReqDepIds((v) => [...v, a.asset_id])}
+                          className="inline-flex min-h-[36px] max-w-full items-center rounded-full border border-slate-300 px-3 text-xs font-semibold text-slate-700"
+                        >
+                          <span className="truncate">+ {a.asset_name}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <select
+                      aria-label="Pilih dependensi lain"
+                      value=""
+                      onChange={(e) => e.target.value && setReqDepIds((v) => [...v, e.target.value])}
+                      className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
+                    >
+                      <option value="">Pilih aset lain…</option>
+                      {others.map((a) => (
+                        <option key={a.asset_id} value={a.asset_id}>
+                          {a.asset_name} ({a.size})
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         <button
           type="button"
           onClick={() => {
             const item = buildReqFromPicker();
             if (item) onAdd(item);
+            if (item && item.item_type === 'ASET' && reqDepOn) {
+              for (const id of reqDepIds) {
+                const a = snapshot.assets.find((x) => x.asset_id === id);
+                if (!a) continue;
+                onAdd({
+                  item_type: 'ASET',
+                  asset_id: a.asset_id,
+                  material_id: null,
+                  item_name: a.asset_name,
+                  item_size: a.size,
+                  qty_required: 1,
+                  unit: a.is_set ? 'Set' : 'Unit',
+                });
+              }
+              setReqDepIds([]);
+            }
           }}
           className="min-h-[44px] w-full rounded-control bg-brand px-3 text-sm font-bold text-white"
         >
@@ -764,7 +871,13 @@ export default function ProgresKerjaPage() {
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
-                {renderReqPicker((item) => setTaskModal({ ...taskModal, requirements: [...taskModal.requirements, item] }))}
+                {renderReqPicker((item) =>
+                  setTaskModal((prev) =>
+                    prev && !isDepDuplicate(prev.requirements, item)
+                      ? { ...prev, requirements: [...prev.requirements, item] }
+                      : prev
+                  )
+                )}
 
                 <div className="mt-2.5 flex flex-col gap-1">
                   {taskModal.requirements.map((r, idx) => (
@@ -970,7 +1083,11 @@ export default function ProgresKerjaPage() {
                   Alat / Material Tambahan Langsung (Otomatis Terdeduplikasi)
                 </div>
                 {renderReqPicker((item) =>
-                  setProgressModal({ ...progressModal, direct_requirements: [...progressModal.direct_requirements, item] })
+                  setProgressModal((prev) =>
+                    prev && !isDepDuplicate(prev.direct_requirements, item)
+                      ? { ...prev, direct_requirements: [...prev.direct_requirements, item] }
+                      : prev
+                  )
                 )}
 
                 {progressModal.direct_requirements.length > 0 && (

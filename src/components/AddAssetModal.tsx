@@ -19,7 +19,8 @@ import {
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
-import { attachUnitsToSet, describeParentOption, getSetParentCandidates, isConsumableCategory } from '@/lib/unitSetEngine';
+import { attachUnitsToSet, describeParentOption, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
+import { DependencyPicker } from '@/components/UnitSetTools';
 
 interface AddAssetModalProps {
   open: boolean;
@@ -68,6 +69,9 @@ export function AddAssetModal({
   // Update 2 Des 2026: unit Consumable bisa langsung dimasukkan ke Unit Set unit lain (misal Mata Bor → Mesin Drill)
   const [joinSet, setJoinSet] = useState(false);
   const [parentSetId, setParentSetId] = useState('');
+  // Update 2 Des 2026 12:51: dependensi unit baru → unit / Unit Set lain (toggle + saran)
+  const [depOn, setDepOn] = useState(false);
+  const [depIds, setDepIds] = useState<string[]>([]);
 
   const nameSuggestions = useMemo(
     () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
@@ -138,6 +142,8 @@ export function AddAssetModal({
     setSetContents(null);
     setJoinSet(false);
     setParentSetId('');
+    setDepOn(false);
+    setDepIds([]);
   };
 
   const handleNameChange = (v: string) => {
@@ -233,6 +239,7 @@ export function AddAssetModal({
                 unit_scale_id: isSet ? setScaleId : null,
               });
               if (parentPick) await attachUnitsToSet(snapshot, res.units.map((u) => u.unit_id), parentPick.unit.unit_id);
+              if (depOn && depIds.length > 0) await setUnitDependencies(snapshot, res.units.map((u) => u.unit_id), depIds);
               // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
               notify(`SKU ${res.sku.asset_id}: ${res.units.length} unit masuk ke ${effectiveTarget}.`, 'success', {
                 title: 'Aset berhasil ditambahkan',
@@ -433,7 +440,7 @@ export function AddAssetModal({
               {joinSet &&
                 (parentCandidates.length === 0 ? (
                   <span className="text-xs font-medium text-slate-500">
-                    Belum ada unit bertipe Set (centang Satuan Set di SKU-nya, misal Mesin Drill Set).
+                    Belum ada unit kategori Alat Berat / Mesin & Power Tools yang bisa jadi induk.
                   </span>
                 ) : (
                   <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -457,6 +464,34 @@ export function AddAssetModal({
                 ))}
             </div>
           )}
+
+          {/* Update 2 Des 2026 12:51: Dependensi ke unit / Unit Set lain (switch + saran) */}
+          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-col">
+                <span className="font-bold text-slate-700">Dependensi</span>
+                <span className="text-[0.6875rem] font-medium text-slate-500">Unit / Unit Set lain yang dibutuhkan barang ini, misal Mata Bor → Mesin Drill.</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={depOn}
+                aria-label="Dependensi"
+                onClick={() => setDepOn((v) => !v)}
+                className={`relative h-7 w-12 shrink-0 rounded-full border-0 p-0 shadow-none transition ${depOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              >
+                <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${depOn ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </div>
+            {depOn && (
+              <DependencyPicker
+                value={depIds}
+                onChange={setDepIds}
+                itemName={lockedSku ? lockedSku.asset_name : assetName}
+                location={effectiveTarget}
+              />
+            )}
+          </div>
 
           {/* Notulen 9: Satuan Set (Master Skala Satuan › Aset Satu Kesatuan) + Isi Kelengkapan Set */}
           <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">

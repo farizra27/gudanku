@@ -11,7 +11,8 @@ import { useAppData } from '@/context/AppDataContext';
 import { statusBadgeClass } from '@/lib/notulen9Engine';
 import { formatShortDate, getUserName } from '@/lib/inventoryEngine';
 import Link from 'next/link';
-import { UNIT_SET_STATUSES, detachUnitFromSet, getParentSetUnit, getUnitSetItems, summarizeUnitSet, updateUnitSetItemStatus } from '@/lib/unitSetEngine';
+import { SetChildActions } from '@/components/UnitSetTools';
+import { UNIT_SET_STATUSES, getParentSetUnit, getUnitSetItems, summarizeUnitSet, updateUnitSetItemStatus } from '@/lib/unitSetEngine';
 import { detailHref } from '@/lib/notulen9Engine';
 import type { AssetRecord, AssetUnit, UnitSetItemStatus } from '@/types/database';
 
@@ -69,27 +70,10 @@ export function UnitSetSection({ unit, sku }: { unit: AssetUnit; sku: AssetRecor
                   ) : (
                     <span className="break-words text-sm font-semibold text-slate-900">{it.label}</span>
                   )}
-                  {it.unit_id && canEdit && (
-                    <button
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={async () => {
-                        setBusyKey(it.key);
-                        try {
-                          await detachUnitFromSet(snapshot, it.unit_id!);
-                          notify(`${it.unit_id} dikeluarkan dari Unit Set ${unit.unit_id}.`, 'success');
-                          await reload();
-                        } catch (err) {
-                          notify(err instanceof Error ? err.message : 'Gagal mengeluarkan unit', 'error');
-                        } finally {
-                          setBusyKey(null);
-                        }
-                      }}
-                      className="w-fit border-0 bg-transparent p-0 text-xs font-semibold text-slate-500 underline shadow-none hover:text-slate-900"
-                    >
-                      Keluarkan dari set
-                    </button>
-                  )}
+                  {it.unit_id && canEdit && (() => {
+                    const child = snapshot.asset_units.find((u) => u.unit_id === it.unit_id);
+                    return child ? <SetChildActions unit={child} compact /> : null;
+                  })()}
                   {it.updated_at && (
                     <span className="text-xs text-slate-500">
                       Diubah {formatShortDate(it.updated_at)}
@@ -140,7 +124,8 @@ export function ParentSetNotice({ unit }: { unit: AssetUnit }) {
   const parentSku = snapshot.assets.find((a) => a.asset_id === parent.asset_id);
   const st = parent.set_item_status?.[`unit:${unit.unit_id}`]?.status || 'Sehat';
   return (
-    <section aria-label="Bagian dari Unit Set" className="flex items-center justify-between gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+    <section aria-label="Bagian dari Unit Set" className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
       <div className="flex min-w-0 items-start gap-2 text-sm text-slate-700">
         <Layers className="mt-0.5 h-4 w-4 shrink-0 text-primary-ink" />
         <span className="min-w-0">
@@ -151,6 +136,8 @@ export function ParentSetNotice({ unit }: { unit: AssetUnit }) {
         </span>
       </div>
       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(st)}`}>{st}</span>
+      </div>
+      <SetChildActions unit={unit} />
     </section>
   );
 }

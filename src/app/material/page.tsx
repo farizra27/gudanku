@@ -52,6 +52,16 @@ function QtyStack({ mat, qty, className = '' }: { mat: MaterialRecord; qty: numb
   );
 }
 
+/** "12,5" / "12.5" → 12.5 (kosong / tidak valid → 0). */
+function parseDec(v: string): number {
+  const n = Number(String(v || '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function formatArea(n: number): string {
+  return (Math.round(n * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
 export default function MaterialPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [search, setSearch] = useState('');
@@ -71,6 +81,9 @@ export default function MaterialPage() {
   const [projOpnameNotes, setProjOpnameNotes] = useState('');
   // Notulen 11: Nama Task manual saat aturan "wajib task berjalan" di-OFF-kan
   const [projOpnameManualTask, setProjOpnameManualTask] = useState('');
+  // Update 2 Des 2026: luas area yang dikerjakan (P x L) — database untuk RaB.Ku
+  const [projAreaL, setProjAreaL] = useState('');
+  const [projAreaW, setProjAreaW] = useState('');
   const [ruleBusy, setRuleBusy] = useState(false);
   const [opnameBusy, setOpnameBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -134,6 +147,8 @@ export default function MaterialPage() {
     setProjOpnameTask(tasks.length === 1 ? tasks[0].checklist.checklist_id : '');
     setProjOpnameNotes('');
     setProjOpnameManualTask('');
+    setProjAreaL('');
+    setProjAreaW('');
   };
 
   return (
@@ -786,6 +801,7 @@ export default function MaterialPage() {
                         physical_qty: projOpnameQty,
                         manual_task_name: projOpnameManualTask,
                         notes: projOpnameNotes,
+                        area: { length: parseDec(projAreaL), width: parseDec(projAreaW) },
                       });
                       setProjOpname(null);
                       notify(
@@ -801,6 +817,7 @@ export default function MaterialPage() {
                         physical_qty: projOpnameQty,
                         task_checklist_id: projOpnameTask,
                         notes: projOpnameNotes,
+                        area: { length: parseDec(projAreaL), width: parseDec(projAreaW) },
                       });
                       setProjOpname(null);
                       notify(`Opname ${mat.material_name} di ${project.project_name} tersimpan.`, 'success');
@@ -873,6 +890,35 @@ export default function MaterialPage() {
                     </span>
                   </label>
                 )}
+                {/* Update 2 Des 2026: luas area dikerjakan (Panjang x Lebar), hasil langsung tampil */}
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-slate-700">Luas area dikerjakan (opsional)</span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Panjang (m)"
+                      placeholder="P (m)"
+                      value={projAreaL}
+                      onChange={(e) => setProjAreaL(e.target.value.replace(/[^0-9.,]/g, ''))}
+                      className="min-h-[44px] w-0 min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-sm font-medium"
+                    />
+                    <span className="font-bold text-slate-500">×</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Lebar (m)"
+                      placeholder="L (m)"
+                      value={projAreaW}
+                      onChange={(e) => setProjAreaW(e.target.value.replace(/[^0-9.,]/g, ''))}
+                      className="min-h-[44px] w-0 min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-sm font-medium"
+                    />
+                    <span className="shrink-0 rounded-control bg-slate-100 px-2.5 py-2 text-sm font-bold text-slate-900">
+                      = {formatArea(parseDec(projAreaL) * parseDec(projAreaW))} m²
+                    </span>
+                  </div>
+                  <span className="text-[0.625rem] font-medium text-slate-500">Disimpan bersama opname sebagai data luas pekerjaan (RaB.Ku).</span>
+                </div>
                 {!ruleOn && tasks.length === 0 ? null : tasks.length === 0 ? (
                   <div className="rounded-control border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                     Belum ada task berjalan di {project.project_name} yang memakai {mat.material_name}. Opname material di

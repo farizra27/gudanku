@@ -6,6 +6,7 @@ import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import type { MediaRef } from '@/lib/mediaRetention';
 import { useAppData } from '@/context/AppDataContext';
+import { UnitSetBadge } from '@/components/UnitSetTools';
 import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
 import {
   isPriceVisible, formatRupiah, formatShortDate, isDummyUnit, repairAssetUnit, decideRepairApproval, getUnitConditionLabel,
@@ -63,6 +64,8 @@ export function UnitCard({
           </span>
         </div>
         <h3 className="mt-1.5 text-sm font-bold text-slate-900">{sku?.asset_name || unit.asset_id}</h3>
+        {/* Update 2 Des 2026 12:51: badge status Unit Set */}
+        <UnitSetBadge unit={unit} className="mt-1 w-fit" />
         <div className="text-xs text-slate-500">
           {sku?.size || '-'} · Warna {unit.color}
           {unit.serial_number ? ` · S/N ${unit.serial_number}` : ''}

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Clock, Edit3, Layers, Link2, MapPin, Package, QrCode, ShieldAlert, Truck, User, Wrench } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
@@ -12,6 +12,8 @@ import { ActionMenu } from '@/components/ActionMenu';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
 import { ParentSetNotice, UnitSetSection } from '@/components/UnitSetSection';
+import { DependencyModal, DependencySection, EditUnitSetModal, ParentSuggestionCard, UnitSetBadge } from '@/components/UnitSetTools';
+import { getAttachedUnits, isParentEligibleCategory, unitHasSet } from '@/lib/unitSetEngine';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
   canSuperDeleteMaterial,
@@ -99,6 +101,8 @@ export default function DetailBarangPage() {
   const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [editUnitOpen, setEditUnitOpen] = useState(false);
+  const [setModalOpen, setSetModalOpen] = useState(false);
+  const [depOpen, setDepOpen] = useState(false);
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
@@ -190,6 +194,19 @@ export default function DetailBarangPage() {
     target.kind === 'ASET'
       ? [
           { label: 'Edit Unit', icon: <Edit3 />, hidden: !canEdit, onSelect: () => setEditUnitOpen(true) },
+          // Update 2 Des 2026 12:51: Edit Unit Set (sudah punya set) / Tambah Unit Set (induk Alat Berat / Mesin & Power Tools)
+          {
+            label: getAttachedUnits(snapshot, target.unit.unit_id).length > 0 || unitHasSet(snapshot, target.unit) ? 'Edit Unit Set' : 'Tambah Unit Set',
+            icon: <Layers />,
+            hidden: !canEdit || Boolean(target.unit.parent_set_unit_id) || !isParentEligibleCategory(target.sku?.category),
+            onSelect: () => setSetModalOpen(true),
+          },
+          {
+            label: target.unit.dependency_unit_ids?.length ? 'Edit Dependensi' : 'Tambah Dependensi',
+            icon: <Link2 />,
+            hidden: !canEdit,
+            onSelect: () => setDepOpen(true),
+          },
           { label: 'Rincian SKU Induk', icon: <BookOpen />, hidden: !target.sku, onSelect: () => setSkuModal(target.sku) },
           { label: 'Super Delete', icon: <ShieldAlert className="text-red-600" />, hidden: !superDelete, onSelect: () => setDeleteTarget(superDelete) },
         ]
@@ -215,6 +232,7 @@ export default function DetailBarangPage() {
             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${kindLabel === 'ASET' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'}`}>
               {kindLabel === 'ASET' ? (target.kind === 'ASET' && target.sku?.is_set ? 'Aset · Set' : 'Aset') : 'Material'}
             </span>
+            {target.kind === 'ASET' && <UnitSetBadge unit={target.unit} />}
           </div>
           {/* Notulen 11: menu hamburger pindah ke pojok kanan atas card Informasi Unit */}
           <div className="flex shrink-0 items-center gap-1.5">
@@ -309,6 +327,8 @@ export default function DetailBarangPage() {
       {/* Update 2 Des 2026: daftar Unit Set (isi kelengkapan) + status per barang, di bawah Informasi Unit */}
       {target.kind === 'ASET' && <UnitSetSection unit={target.unit} sku={target.sku} />}
       {target.kind === 'ASET' && target.unit.parent_set_unit_id && <ParentSetNotice unit={target.unit} />}
+      {target.kind === 'ASET' && <ParentSuggestionCard unit={target.unit} />}
+      {target.kind === 'ASET' && <DependencySection unit={target.unit} />}
 
       {/* Section 6 — Card Pembawa & Riwayat Mutasi */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
@@ -338,6 +358,8 @@ export default function DetailBarangPage() {
         location={location}
       />
       {editUnitOpen && target.kind === 'ASET' && <UnitEditModal unit={target.unit} onClose={() => setEditUnitOpen(false)} />}
+      {setModalOpen && target.kind === 'ASET' && <EditUnitSetModal parent={target.unit} onClose={() => setSetModalOpen(false)} />}
+      {depOpen && target.kind === 'ASET' && <DependencyModal unit={target.unit} onClose={() => setDepOpen(false)} />}
     </div>
   );
 }
