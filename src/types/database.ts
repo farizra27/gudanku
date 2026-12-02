@@ -502,6 +502,8 @@ export interface MaterialTransaction {
   area_length_m?: number | null;
   area_width_m?: number | null;
   area_m2?: number | null;
+  // Update 2 Des 2026: kalimat pemakaian opname proyek ("4 Lembar telah digunakan untuk melakukan ...")
+  usage_note?: string | null;
 }
 
 export interface SuratJalanBatch {
