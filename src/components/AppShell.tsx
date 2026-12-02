@@ -134,8 +134,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [Boolean(snapshot), ownerDevice]);
 
   const isRab = pathname === '/rab' || pathname.startsWith('/rab/');
-  // Monitor ultrawide (34"): RaB.Ku memakai lebar penuh (tabel banyak kolom), GudanKu dibatasi 1920px agar tetap terbaca.
-  const contentWidth = isRab ? 'max-w-none' : 'max-w-[1920px]';
+  // Monitor ultrawide (34"): hanya RaB.Ku memakai lebar penuh (tabel banyak kolom) + jarak samping 2xl:px-10.
+  // GudanKu tetap max-w-6xl seperti sebelumnya.
+  const contentWidth = isRab ? 'max-w-none' : 'max-w-6xl';
+  const widePad = isRab ? '2xl:px-10' : '';
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
     if (href === '/') return pathname === '/';
@@ -345,7 +347,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-64 md:pb-8">
         {/* Top Header */}
-        <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6 2xl:px-10">
+        <header ref={headerRef} className={`sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6 ${widePad}`}>
           <div className={`mx-auto flex items-center justify-between gap-2 ${contentWidth}`}>
             <div className="flex items-center gap-2">
               <button
@@ -448,7 +450,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Container */}
-        <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 2xl:px-10 ${contentWidth}`}>
+        <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 ${widePad} ${contentWidth}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
           <Breadcrumbs snapshot={snapshot} />
           {loading || !snapshot ? (
