@@ -341,6 +341,8 @@
 - Keranjang Transfer Barang disimpan di `sessionStorage` (`gk_transfer_carts_v1`) per tab browser, sehingga unit dari beberapa Detail Unit bisa dikumpulkan. Saat dipulihkan, baris aset yang unitnya sudah pindah lokasi / dihapus dibuang.
 - **Merk** (`asset_units.brand`, opsional): diinput di Tambah Aset (hanya kategori Consumables), Edit Unit (Consumables atau unit yang sudah punya merk) dan Edit Unit Set (per unit Consumables yang dimasukkan ke set). Ada saran merk yang pernah diinput; ejaan disamakan dengan merk yang sudah ada (`canonicalBrand`, "bosch" → "Bosch"). Merk **tidak memecah SKU**.
 - Pencarian Aset: kata kunci yang cocok dengan merk unit menampilkan SKU-nya + label "Cocok merk: …"; unit di dalam Unit Set juga dicari per merk (card induk). Dropdown barang di keranjang Transfer juga mencari merk. Merk tampil di Informasi Unit (Detail Unit) dan kartu unit.
+- **Pop-up Detail SKU** (menu SKU › Detail di halaman Aset): tiap kartu unit punya tombol **Transfer** (Owner / Admin Gudang) yang membuka pop-up jenis transfer yang sama. Tombol abu-abu + alasan bila unit tidak bisa ditransfer; disembunyikan untuk unit Hilang/Dibuang.
+- **Super Delete (Update 2 Des 2026 20:58)**: tidak ada lagi di tampilan utama (menu hamburger Detail Unit Aset/Material, kartu SKU Aset, kartu unit pop-up Detail SKU). Super Delete hanya di **Settings › Arsip SKU**: SKU hanya bisa di-Super Delete bila tidak punya unit aktif atau **semua unitnya Dibuang** (unit Sehat / Rusak / Servis / Hilang menahan; dicek juga di `forceArchiveSku`). Material tetap hanya bila stok 0 (panel Material di Settings).
 - Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v17`.
 
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
