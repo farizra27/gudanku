@@ -11,6 +11,7 @@ import { verifyOwnerPasswordOnline } from './onlineAuth';
 import {
   assertRole,
   formatPcsBreakdown,
+  formatRupiah,
   getActiveUser,
   getBatchRoute,
   getMaterialTrxRoute,
@@ -214,6 +215,31 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       from: null,
       to: null,
       note: l.from === l.to ? null : `Sebelumnya ${l.from}`,
+      batchId: null,
+      carrier: getUserName(snapshot, l.by),
+    });
+  });
+  // Update 2 Des 2026 21:19: Edit Harga & Edit Spesifikasi (key 'set:' agar tidak dipakai sebagai info Pembawa)
+  (unit.price_log || []).forEach((l, i) => {
+    out.push({
+      key: `set:price:${i}:${l.at}`,
+      at: l.at,
+      title: l.from_price > 0 ? 'Edit Harga' : 'Input Harga Awal Beli',
+      from: null,
+      to: null,
+      note: `${l.from_price > 0 ? `${formatRupiah(l.from_price)} → ` : ''}${formatRupiah(l.to_price)}`,
+      batchId: null,
+      carrier: getUserName(snapshot, l.by),
+    });
+  });
+  (unit.spec_log || []).forEach((l, i) => {
+    out.push({
+      key: `set:spec:${i}:${l.at}`,
+      at: l.at,
+      title: 'Edit Spesifikasi / Ukuran',
+      from: null,
+      to: null,
+      note: `${l.from_size || '-'} → ${l.to_size} · SKU ${l.from_sku} → ${l.to_sku}`,
       batchId: null,
       carrier: getUserName(snapshot, l.by),
     });

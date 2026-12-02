@@ -6,6 +6,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { NumberInput } from '@/components/ui/number-input';
 import { SearchInput } from '@/components/ui/search-input';
 import { PhotoEditField } from '@/components/Notulen11Shared';
+import { UnitPriceEditor, UnitSpecEditor } from '@/components/UnitPriceTools';
 import { hasUploadedPhoto, setAssetUnitPhoto } from '@/lib/notulen11Engine';
 import { formatRupiah, formatShortDate, isPriceVisible } from '@/lib/inventoryEngine';
 import { bulkCreateAssetSkus, bulkCreateMaterials } from '@/lib/notulen9Engine';
@@ -497,6 +498,9 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
           onChange={(url) => setNewPhoto(url)}
           disabled={busy}
         />
+        {/* Update 2 Des 2026 21:19: Edit Harga / Input Harga Awal Beli (simpan terpisah, tercatat di riwayat harga) */}
+        <UnitPriceEditor unit={unit} />
+        <UnitSpecEditor unit={unit} />
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Warna
