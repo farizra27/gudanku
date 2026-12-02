@@ -11,6 +11,7 @@ import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
 import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
+import { PriceChangeHistory } from '@/components/UnitPriceTools';
 import { ParentSetNotice, UnitSetSection } from '@/components/UnitSetSection';
 import { DependencyModal, DependencySection, EditUnitSetModal, ParentSuggestionCard, UnitSetBadge } from '@/components/UnitSetTools';
 import { getAttachedUnits, isParentEligibleCategory, unitHasSet } from '@/lib/unitSetEngine';
@@ -347,6 +348,7 @@ export default function DetailBarangPage() {
       {target.kind === 'ASET' && target.unit.parent_set_unit_id && <ParentSetNotice unit={target.unit} />}
       {target.kind === 'ASET' && <ParentSuggestionCard unit={target.unit} />}
       {target.kind === 'ASET' && <DependencySection unit={target.unit} />}
+      {target.kind === 'ASET' && <PriceChangeHistory unitId={target.unit.unit_id} />}
 
       {/* Section 6 — Card Pembawa & Riwayat Mutasi */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

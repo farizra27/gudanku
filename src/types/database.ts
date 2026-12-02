@@ -270,8 +270,30 @@ export interface AssetUnit {
   // Update 2 Des 2026 15:15: barang Isi Kelengkapan Set (key teks, misal "kabel massa#1") yang sudah dilepas
   // dari unit induk ini dan menjadi unit aset sendiri. Hanya berlaku untuk unit induk ini.
   set_removed_keys?: string[] | null;
+  // Update 2 Des 2026 21:19: riwayat Edit Harga / Input Harga Awal Beli unit (seperti data inflasi), terbaru di depan.
+  price_log?: UnitPriceLog[] | null;
+  // Update 2 Des 2026 21:21: riwayat Edit Spesifikasi / Ukuran (unit pindah ke SKU dengan ukuran baru)
+  spec_log?: UnitSpecLog[] | null;
   // Update 2 Des 2026 20:52: Merk unit (khusus kategori Consumables). Tidak memecah SKU; bisa dicari di search bar Aset.
   brand?: string | null;
+}
+
+export interface UnitSpecLog {
+  from_sku: string;
+  to_sku: string;
+  from_size: string;
+  to_size: string;
+  at: string;
+  by: string;
+}
+
+export interface UnitPriceLog {
+  from_price: number;
+  to_price: number;
+  from_date: string | null;
+  to_date: string | null;
+  at: string;
+  by: string; // user_id
 }
 
 export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';

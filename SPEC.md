@@ -345,6 +345,13 @@
 - **Super Delete (Update 2 Des 2026 20:58 & 21:11)**: Super Delete **SKU** dan **Material** tidak ada lagi di tampilan utama (kartu SKU Aset, menu Detail Material) — hanya di **Settings › Arsip SKU**. SKU hanya bisa di-Super Delete bila tidak punya unit aktif atau **semua unitnya Hilang / Dibuang** (unit Sehat / Rusak / Servis menahan; dicek juga di `forceArchiveSku`). Material tetap hanya bila stok 0. Super Delete **per unit** tetap ada di menu Detail Unit dan kartu unit pop-up Detail SKU, tapi **hanya untuk unit Hilang / Dibuang**; tersedia juga di Settings › Arsip SKU › Unit Hilang / Dibuang. Dialog konfirmasi (Batal / Ya, Super Delete) menampilkan peringatan tambahan untuk unit Hilang.
 - Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v17`.
 
+## 3q. Edit Harga & Edit Spesifikasi di Edit Unit (Update 2 Des 2026 21:19)
+
+- **Edit Harga** di modal Edit Unit (Detail Unit), atau **Input Harga Awal Beli** bila harga beli unit masih Rp0 (`UnitPriceEditor`, `updateUnitPurchasePrice`). Mengganti `asset_units.purchase_price` + tanggal beli (opsional) khusus unit ini; chart Riwayat Harga dan total nilai barang ikut memakai harga baru. Harga lama tetap tersimpan di `asset_units.price_log` (maks 50).
+- **Riwayat Perubahan Harga** (`PriceChangeHistory`): daftar harga lama → baru dengan persen naik/turun (seperti data inflasi), tanggal & pengubah. Tampil di Detail Unit (unit itu) dan halaman Riwayat Harga (semua unit SKU terpilih, dengan ID unit). Juga masuk Riwayat Mutasi & Status unit.
+- **Edit Spesifikasi / Ukuran** (`UnitSpecEditor`, `changeUnitSpec`) khusus unit ini. Ukuran tersimpan di SKU, jadi unit pindah ke SKU dengan nama, kategori & ukuran baru: SKU yang sudah ada (misal unit kedua yang diubah ke ukuran sama), atau SKU baru salinan SKU lama (ID SKU baru dari prefix kategori). ID unit tetap; qty_total / qty_damaged kedua SKU disesuaikan; dicatat di `asset_units.spec_log` dan Riwayat Mutasi & Status.
+- Hanya Owner / Admin Gudang. Field baru opsional — tidak perlu SQL. Service worker cache `gudanku-next-pwa-v18`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
