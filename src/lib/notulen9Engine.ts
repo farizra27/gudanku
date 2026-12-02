@@ -94,6 +94,7 @@ export function statusBadgeClass(status: string): string {
     case 'Recycle Bin':
       return 'bg-slate-100 text-slate-700';
     case 'Menunggu ACC Servis':
+    case 'Servis':
     case 'Dalam Perjalanan':
     case 'Menunggu Cross-Check':
     case 'Stok Menipis':
@@ -204,6 +205,19 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       carrier: getUserName(snapshot, r.submitted_by || r.repaired_by),
     });
   }
+  // Update 2 Des 2026: perubahan status barang di Unit Set
+  (unit.set_item_log || []).forEach((l, i) => {
+    out.push({
+      key: `set:${i}:${l.at}`,
+      at: l.at,
+      title: `Unit Set: ${l.label} → ${l.to}`,
+      from: null,
+      to: null,
+      note: `Sebelumnya ${l.from}`,
+      batchId: null,
+      carrier: getUserName(snapshot, l.by),
+    });
+  });
   if (unit.is_archived && unit.archived_at) {
     out.push({
       key: 'archived',
@@ -246,7 +260,8 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
 
 /** Pembawa terakhir + status mutasi terakhir untuk header card riwayat. */
 export function getLastCarrierInfo(snapshot: AppDatabaseSnapshot, timeline: ItemTimelineEntry[], fallbackCarrier: string | null) {
-  const last = timeline.find((t) => t.carrier || t.title);
+  // Perubahan status isi Unit Set bukan perpindahan barang: tidak dipakai untuk info Pembawa.
+  const last = timeline.find((t) => !t.key.startsWith('set:') && (t.carrier || t.title));
   return {
     carrier: last?.carrier || fallbackCarrier || '-',
     status: last?.title || 'Belum ada mutasi',

@@ -11,6 +11,7 @@ import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9
 import { ActionMenu } from '@/components/ActionMenu';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { UnitEditModal } from '@/components/Notulen10Shared';
+import { UnitSetSection } from '@/components/UnitSetSection';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getStockEntryDate } from '@/lib/inventoryEngine';
 import {
   canSuperDeleteMaterial,
@@ -131,7 +132,6 @@ export default function DetailBarangPage() {
   let name: string;
   let spec: string;
   let color: string;
-  let setContents: string | null = null;
   let purchaseDate: string;
   let source: string;
   let location: string;
@@ -151,7 +151,6 @@ export default function DetailBarangPage() {
     name = sku?.asset_name || unit.asset_id;
     spec = [sku?.size, unit.serial_number ? `S/N ${unit.serial_number}` : null].filter(Boolean).join(' · ') || '-';
     color = unit.color || 'Standar';
-    setContents = sku?.is_set ? sku.set_contents || 'Isi kelengkapan set belum ditulis.' : null;
     purchaseDate = unit.purchase_date;
     source = unit.supplier_name || '-';
     location = describeUnitLocation(unit);
@@ -251,14 +250,6 @@ export default function DetailBarangPage() {
             </button>
           </div>
           <div className="text-sm text-slate-600">{spec}</div>
-          {setContents && (
-            <div className="mt-1 rounded-control border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
-              <span className="mb-0.5 flex items-center gap-1 font-bold text-slate-900">
-                <Layers className="h-3.5 w-3.5" /> Isi Kelengkapan Set
-              </span>
-              {setContents}
-            </div>
-          )}
           <div className="text-sm text-slate-600">Warna / Motif: {color}</div>
         </div>
 
@@ -314,6 +305,9 @@ export default function DetailBarangPage() {
           </div>
         )}
       </section>
+
+      {/* Update 2 Des 2026: daftar Unit Set (isi kelengkapan) + status per barang, di bawah Informasi Unit */}
+      {target.kind === 'ASET' && target.sku?.is_set && <UnitSetSection unit={target.unit} sku={target.sku} />}
 
       {/* Section 6 — Card Pembawa & Riwayat Mutasi */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
