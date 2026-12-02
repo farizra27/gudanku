@@ -21,7 +21,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { CategorySelect } from '@/components/CategorySelect';
-import { RepairUnitModal, SkuUnitsModal } from '@/components/AssetUnitModals';
+import { RepairUnitModal, SkuUnitsModal, UnitCard } from '@/components/AssetUnitModals';
 import { ActionMenu } from '@/components/ActionMenu';
 import { DEFAULT_ASSET_PHOTO } from '@/lib/seedData';
 import {
@@ -143,10 +143,20 @@ function AsetCatalogContent() {
   const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const isOwner = activeUser.role === 'OWNER';
-  const enrichedSkus = snapshot.assets.filter((sku) => !sku.is_archived).map((sku) => ({
-    sku,
-    stats: getSkuAggregateStats(sku, snapshot.asset_units),
-  }));
+  // Update 2 Des 2026: unit yang sudah masuk Unit Set unit lain tidak tampil sendiri di SKU Aset
+  // (tampil di card Unit Set pada Detail Unit induknya). SKU yang semua unitnya di dalam set ikut disembunyikan.
+  const standaloneUnits = snapshot.asset_units.filter((u) => !u.parent_set_unit_id);
+  const enrichedSkus = snapshot.assets
+    .filter((sku) => !sku.is_archived)
+    .filter(
+      (sku) =>
+        !snapshot.asset_units.some((u) => u.asset_id === sku.asset_id && u.parent_set_unit_id) ||
+        standaloneUnits.some((u) => u.asset_id === sku.asset_id)
+    )
+    .map((sku) => ({
+      sku,
+      stats: getSkuAggregateStats(sku, standaloneUnits),
+    }));
 
   const filterCounts = Object.fromEntries(
     FILTER_OPTIONS.map((f) => [f, enrichedSkus.reduce((sum, { stats }) => sum + unitsForFilter(stats, f).length, 0)])
@@ -270,6 +280,36 @@ function AsetCatalogContent() {
           </select>
         </div>
       </div>
+
+      {/* Update 2 Des 2026 12:51: unit di dalam Unit Set ikut dicari — yang ditampilkan card unit induknya */}
+      {(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return null;
+        const parents = Array.from(
+          new Set(
+            snapshot.asset_units
+              .filter((u) => u.parent_set_unit_id && !u.is_archived)
+              .filter((u) => {
+                const sk = snapshot.assets.find((a) => a.asset_id === u.asset_id);
+                return `${sk?.asset_name || ''} ${sk?.size || ''} ${u.unit_id} ${u.serial_number || ''}`.toLowerCase().includes(q);
+              })
+              .map((u) => u.parent_set_unit_id as string)
+          )
+        )
+          .map((id) => snapshot.asset_units.find((u) => u.unit_id === id))
+          .filter((u): u is NonNullable<typeof u> => Boolean(u));
+        if (parents.length === 0) return null;
+        return (
+          <section aria-label="Ditemukan di Unit Set" className="flex flex-col gap-2">
+            <h2 className="text-sm font-bold text-slate-900">Ditemukan di dalam Unit Set ({parents.length} unit induk)</h2>
+            <div className="grid gap-4 md:grid-cols-2">
+              {parents.map((p) => (
+                <UnitCard key={p.unit_id} unit={p} sku={snapshot.assets.find((a) => a.asset_id === p.asset_id) || null} />
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* SKU Cards */}
       <div className="grid gap-4 md:grid-cols-2">

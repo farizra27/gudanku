@@ -151,7 +151,8 @@ export function detectCategoryByKeywords(
   if (!hay.trim()) return null;
   let best: { cat: MasterCategory; score: number } | null = null;
   for (const cat of categories) {
-    if (type && cat.category_type !== type) continue;
+    // Update 2 Des 2026: Tambah Aset juga mengenali kategori Consumable (misal "mata bor") agar bisa masuk Unit Set.
+    if (type && cat.category_type !== type && !(type === 'ASET' && /consum|habis pakai/i.test(cat.category_name))) continue;
     for (const kw of parseKeywords(cat.auto_keywords)) {
       const needle = ` ${kw.replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()} `;
       if (needle.trim() && hay.includes(needle)) {

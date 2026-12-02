@@ -5,6 +5,7 @@ import { Lock, Plus, Sparkles } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { CategoryFormModal } from '@/components/CategoryFormModal';
 import type { CategoryType } from '@/types/database';
+import { isConsumableCategory } from '@/lib/unitSetEngine';
 
 interface CategorySelectProps {
   id: string;
@@ -29,7 +30,11 @@ export function CategorySelect({
   const { snapshot } = useAppData();
   const [quickOpen, setQuickOpen] = useState(false);
   if (!snapshot) return null;
-  const cats = (snapshot.master_categories || []).filter((c) => c.category_type === type);
+  // Update 2 Des 2026: kategori Consumable (tipe Material) juga bisa dipilih di Tambah Aset, agar unit Consumable
+  // seperti Mata Bor bisa diinput sebagai unit dan dimasukkan ke Unit Set (toggle "Masukkan ke Unit Set").
+  const cats = (snapshot.master_categories || []).filter(
+    (c) => c.category_type === type || (type === 'ASET' && isConsumableCategory(c.category_name))
+  );
   const hasValue = !value || cats.some((c) => c.category_name === value);
 
   return (

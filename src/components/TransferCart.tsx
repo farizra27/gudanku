@@ -48,6 +48,7 @@ import { applyCrosscheckRule, CROSSCHECK_MIN_QTY } from '@/lib/crosscheckEngine'
 import type { AppDatabaseSnapshot, UserRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 import { SearchInput } from '@/components/ui/search-input';
+import { DETACH_REASONS, detachUnitFromSet, getAttachedUnits, getSetSearchText } from '@/lib/unitSetEngine';
 
 export type TransferMode = 'outbound' | 'inter' | 'return' | 'warehouse';
 
@@ -70,6 +71,49 @@ export interface CartLine {
   damage_detail?: string;
   preferred_stock_id?: string | null;
   suggestion_key?: string; // asal dari Saran Retur (anti duplikasi)
+  // Update 2 Des 2026 12:51: unit induk yang dipilih + Unit Set yang ditinggal di lokasi asal (beserta alasannya)
+  unit_ids?: string[];
+  set_leave?: Array<{ unit_id: string; parent_id: string; reason: string }>;
+}
+
+/** Unit SKU di lokasi asal yang bisa diambil (unit di dalam Unit Set ikut induknya, tidak dipilih sendiri). */
+export function transferUnitPool(
+  snapshot: AppDatabaseSnapshot,
+  mode: TransferMode,
+  assetId: string,
+  origin: string,
+  exclude: Set<string>,
+  cond?: 'Sehat' | 'Rusak'
+) {
+  const pool = snapshot.asset_units.filter(
+    (u) =>
+      u.asset_id === assetId &&
+      normalizeLocation(u.current_location) === origin &&
+      !u.parent_set_unit_id &&
+      !u.is_archived &&
+      !exclude.has(u.unit_id) &&
+      (mode === 'return' ? !['Dibuang', 'Hilang'].includes(u.condition_status) : u.condition_status === 'Sehat')
+  );
+  if (mode === 'return' && cond) pool.sort((x, y) => Number(x.condition_status !== cond) - Number(y.condition_status !== cond));
+  return pool;
+}
+
+/** unit_ids final per baris aset: unit yang sudah dipilih + tambahan dari pool bila qty baris bertambah. */
+function resolveLineUnits(snapshot: AppDatabaseSnapshot, mode: TransferMode, lines: CartLine[]) {
+  const used = new Set<string>();
+  lines.forEach((l) => (l.unit_ids || []).forEach((id) => used.add(id)));
+  return lines.map((l) => {
+    if (l.kind !== 'ASET') return l;
+    const ids = (l.unit_ids || []).slice(0, l.qty);
+    if (ids.length < l.qty) {
+      const extra = transferUnitPool(snapshot, mode, l.id, l.origin, used, l.condition).slice(0, l.qty - ids.length);
+      extra.forEach((u) => {
+        used.add(u.unit_id);
+        ids.push(u.unit_id);
+      });
+    }
+    return { ...l, unit_ids: ids };
+  });
 }
 
 export type Carts = Record<TransferMode, CartLine[]>;
@@ -106,6 +150,7 @@ export function buildItemOptions(snapshot: AppDatabaseSnapshot, mode: TransferMo
   for (const u of snapshot.asset_units) {
     if (['Dibuang', 'Hilang'].includes(u.condition_status)) continue;
     if (mode !== 'return' && u.condition_status !== 'Sehat') continue;
+    if (u.parent_set_unit_id) continue; // Update 2 Des 2026 12:51: ikut induknya
 
     const loc = normalizeLocation(u.current_location);
     if (isTransitLocation(loc)) continue; // Notulen 6: unit Dalam Perjalanan belum bisa dikirim lagi
@@ -134,6 +179,7 @@ export function buildItemOptions(snapshot: AppDatabaseSnapshot, mode: TransferMo
         g.loc,
         ...g.units.map((u) => u.unit_id),
         ...g.units.map((u) => u.serial_number || ''),
+        ...g.units.map((u) => getSetSearchText(snapshot, u)),
       ]
         .join(' ')
         .toLowerCase(),
@@ -311,6 +357,9 @@ export function TransferCart({
   const [sigReset, setSigReset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [photoView, setPhotoView] = useState<{ title: string; subtitle: string; photo: string | null } | null>(null);
+  // Update 2 Des 2026 12:51: pop-up "Unit Set mana yang ditinggal di lokasi asal"
+  const [setPrompt, setSetPrompt] = useState<{ line: CartLine; picked: string[]; mergeInto: string | null } | null>(null);
+  const [leaveSel, setLeaveSel] = useState<Record<string, { on: boolean; reason: string; other: string }>>({});
 
   const lines = carts[mode] || [];
   const cartOrigin = lines[0]?.origin || null;
@@ -399,6 +448,34 @@ export function TransferCart({
     }
     const n = Math.max(1, Number(qty || 1));
     const key = lineKey(selected.kind, selected.id, selected.location);
+    if (selected.kind === 'ASET') {
+      const used = new Set<string>();
+      lines.forEach((l) => (l.unit_ids || []).forEach((id) => used.add(id)));
+      const picked = transferUnitPool(snapshot, mode, selected.id, selected.location, used, mode === 'return' ? cond : undefined)
+        .slice(0, n)
+        .map((u) => u.unit_id);
+      const ex = lines.find((l) => l.key === key && l.condition === (mode === 'return' ? cond : undefined));
+      const draft: CartLine = {
+        key,
+        kind: 'ASET',
+        id: selected.id,
+        origin: selected.location,
+        qty: n,
+        unit: 'Unit',
+        condition: mode === 'return' ? cond : undefined,
+        damage_detail: mode === 'return' && cond === 'Rusak' ? dmg : undefined,
+        unit_ids: picked,
+      };
+      const withSet = picked.filter((id) => getAttachedUnits(snapshot, id).length > 0);
+      if (withSet.length > 0) {
+        setLeaveSel({});
+        setSetPrompt({ line: draft, picked, mergeInto: ex?.key || null });
+        return;
+      }
+      commitAssetLine(draft, []);
+      setDmg('');
+      return;
+    }
     setCarts((prev) => {
       const cur = prev[mode];
       const ex = cur.find((l) => l.key === key && (selected.kind === 'MATERIAL' ? l.unit === unit : l.condition === cond));
@@ -419,6 +496,46 @@ export function TransferCart({
           ];
       return { ...prev, [mode]: next };
     });
+    setDmg('');
+  };
+
+  const commitAssetLine = (draft: CartLine, leave: NonNullable<CartLine['set_leave']>) => {
+    setCarts((prev) => {
+      const cur = prev[mode];
+      const ex = cur.find((l) => l.key === draft.key && l.condition === draft.condition);
+      const next = ex
+        ? cur.map((l) =>
+            l === ex
+              ? {
+                  ...l,
+                  qty: l.qty + draft.qty,
+                  unit_ids: [...(l.unit_ids || []), ...(draft.unit_ids || [])],
+                  set_leave: [...(l.set_leave || []), ...leave],
+                }
+              : l
+          )
+        : [...cur, { ...draft, set_leave: leave }];
+      return { ...prev, [mode]: next };
+    });
+  };
+
+  const confirmSetPrompt = () => {
+    if (!setPrompt) return;
+    const leave: NonNullable<CartLine['set_leave']> = [];
+    for (const pid of setPrompt.picked) {
+      for (const c of getAttachedUnits(snapshot, pid)) {
+        const sel = leaveSel[c.unit_id];
+        if (!sel?.on) continue;
+        const reason = sel.reason === 'Lainnya' ? sel.other.trim() : sel.reason;
+        if (!reason) {
+          notify(`Isi alasan Unit Set ${c.unit_id} ditinggal.`, 'error');
+          return;
+        }
+        leave.push({ unit_id: c.unit_id, parent_id: pid, reason });
+      }
+    }
+    commitAssetLine(setPrompt.line, leave);
+    setSetPrompt(null);
     setDmg('');
   };
 
@@ -457,7 +574,10 @@ export function TransferCart({
       signature_url: sig,
       destination_position: position[mode] || null,
     };
-    const assetItems = lines.filter((l) => l.kind === 'ASET').map((l) => ({ asset_id: l.id, qty_moved: l.qty }));
+    const resolved = resolveLineUnits(snapshot, mode, lines);
+    const assetItems = resolved
+      .filter((l) => l.kind === 'ASET')
+      .map((l) => ({ asset_id: l.id, qty_moved: l.qty, unit_ids: l.unit_ids?.length ? l.unit_ids : undefined }));
     const materialItems = lines
       .filter((l) => l.kind === 'MATERIAL')
       .map((l) => ({ material_id: l.id, qty: l.qty, unit: l.unit, preferred_stock_id: l.preferred_stock_id || null }));
@@ -497,11 +617,22 @@ export function TransferCart({
           ...header,
           project_id: from?.project_id || '',
           destination_warehouse: destination,
-          assetReturns: lines
+          assetReturns: resolved
             .filter((l) => l.kind === 'ASET')
-            .map((l) => ({ asset_id: l.id, qty_moved: l.qty, condition: l.condition || 'Sehat', damage_detail: l.damage_detail })),
+            .map((l) => ({
+              asset_id: l.id,
+              qty_moved: l.qty,
+              condition: l.condition || 'Sehat',
+              damage_detail: l.damage_detail,
+              unit_ids: l.unit_ids?.length ? l.unit_ids : undefined,
+            })),
           materialReturns: lines.filter((l) => l.kind === 'MATERIAL').map((l) => ({ material_id: l.id, qty: l.qty, unit: l.unit })),
         });
+      }
+      // Update 2 Des 2026 12:51: Unit Set yang ditinggal di lokasi asal lepas dari induknya (berdiri sendiri di SKU)
+      const leftBehind = resolved.flatMap((l) => (l.kind === 'ASET' ? (l.set_leave || []).filter((x) => l.unit_ids?.includes(x.parent_id)) : []));
+      for (const x of leftBehind) {
+        await detachUnitFromSet(snapshot, x.unit_id, `${x.reason} · ditinggal di ${cartOrigin} (${res.batchId})`);
       }
       // Notulen 11: batch antar-lokasi ≤ 5 unit/item langsung pindah (tanpa antrean Cross-Check)
       const auto = await applyCrosscheckRule(
@@ -747,6 +878,12 @@ export function TransferCart({
                         {line.condition ? ` · ${line.condition}` : ''}
                         {m && line.unit !== baseLbl ? ` · ${baseQty} ${baseLbl}` : ''}
                       </div>
+                      {(line.set_leave || []).length > 0 && (
+                        <div className="text-[0.6875rem] text-amber-700">
+                          <strong>Unit Set ditinggal:</strong>{' '}
+                          {(line.set_leave || []).map((x) => `${x.unit_id} (${x.reason})`).join(', ')}
+                        </div>
+                      )}
                       {/* Notulen 9: isi kelengkapan Aset Set (cek saat Kirim / Retur Sisa & Alat) */}
                       {sku?.is_set && (
                         <div className="text-[0.6875rem] text-slate-600">
@@ -978,6 +1115,86 @@ export function TransferCart({
       </div>
       {photoView && (
         <PhotoPopup photo={photoView.photo} title={photoView.title} subtitle={photoView.subtitle} onClose={() => setPhotoView(null)} />
+      )}
+      {/* Update 2 Des 2026 12:51: pilih Unit Set yang ditinggal di lokasi asal (+ alasan) */}
+      {setPrompt && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setSetPrompt(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Unit Set yang ditinggal"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-lg"
+          >
+            <h2 className="text-base font-bold text-slate-900">Unit Set yang ditinggal di {setPrompt.line.origin}?</h2>
+            <p className="text-slate-600">
+              Centang Unit Set yang <strong>tidak ikut</strong> dibawa. Yang tidak dicentang ikut pindah bersama induknya. Unit Set yang
+              ditinggal lepas dari induk dan berdiri sendiri di SKU-nya.
+            </p>
+            {setPrompt.picked
+              .filter((pid) => getAttachedUnits(snapshot, pid).length > 0)
+              .map((pid) => {
+                const parent = snapshot.asset_units.find((u) => u.unit_id === pid);
+                const psku = parent ? snapshot.assets.find((a) => a.asset_id === parent.asset_id) : null;
+                return (
+                  <div key={pid} className="flex flex-col gap-1.5 rounded-control border border-slate-200 p-2.5">
+                    <span className="font-bold text-slate-800">
+                      {psku?.asset_name || pid} <span className="font-mono font-medium text-slate-500">{pid}</span>
+                    </span>
+                    {getAttachedUnits(snapshot, pid).map((c) => {
+                      const csku = snapshot.assets.find((a) => a.asset_id === c.asset_id);
+                      const sel = leaveSel[c.unit_id] || { on: false, reason: DETACH_REASONS[0], other: '' };
+                      const upd = (patch: Partial<typeof sel>) => setLeaveSel((prev) => ({ ...prev, [c.unit_id]: { ...sel, ...patch } }));
+                      return (
+                        <div key={c.unit_id} className="flex flex-col gap-1.5 border-t border-slate-100 pt-1.5">
+                          <label className="flex min-h-[40px] items-center gap-2 font-semibold text-slate-800">
+                            <input type="checkbox" checked={sel.on} onChange={(e) => upd({ on: e.target.checked })} className="h-4 w-4" />
+                            <span className="min-w-0 break-words">
+                              Tinggal: {csku?.asset_name || c.asset_id} <span className="font-mono font-medium text-slate-500">{c.unit_id}</span>
+                            </span>
+                          </label>
+                          {sel.on && (
+                            <div className="flex flex-col gap-1.5 pl-6">
+                              <div className="flex flex-wrap gap-1.5">
+                                {[...DETACH_REASONS, 'Lainnya'].map((r) => (
+                                  <button
+                                    key={r}
+                                    type="button"
+                                    onClick={() => upd({ reason: r })}
+                                    className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold ${
+                                      sel.reason === r ? 'border-primary bg-primary-soft text-slate-900' : 'border-slate-300 text-slate-600'
+                                    }`}
+                                  >
+                                    {r}
+                                  </button>
+                                ))}
+                              </div>
+                              {sel.reason === 'Lainnya' && (
+                                <input
+                                  value={sel.other}
+                                  onChange={(e) => upd({ other: e.target.value })}
+                                  placeholder="Tulis alasan…"
+                                  className="min-h-[44px] w-full rounded-control border border-slate-300 px-3 text-sm"
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setSetPrompt(null)} className="min-h-[44px] rounded-control border border-slate-300 px-4 text-sm font-bold text-slate-700">
+                Batal
+              </button>
+              <button type="button" onClick={confirmSetPrompt} className="min-h-[44px] rounded-control bg-primary px-4 text-sm font-bold text-primary-fg">
+                {Object.values(leaveSel).some((x) => x.on) ? 'Tinggal & Lanjutkan' : 'Bawa Semua & Lanjutkan'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

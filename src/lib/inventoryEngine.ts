@@ -4259,9 +4259,24 @@ export async function performStockOpname(
  * Opname material di proyek: saldo sistem disamakan dengan jumlah fisik. Wajib memilih task berjalan
  * yang memakai material ini (getRunningTasksForMaterial). Selisih dicatat sebagai transaksi OPNAME_PROYEK.
  */
+/** Update 2 Des 2026: luas area opname proyek (P x L meter). Kosong / 0 = tidak dicatat. */
+export function areaFields(area?: { length: number; width: number } | null) {
+  const l = Number(area?.length || 0);
+  const w = Number(area?.width || 0);
+  if (!(l > 0) || !(w > 0)) return {};
+  return { area_length_m: l, area_width_m: w, area_m2: Math.round(l * w * 100) / 100 };
+}
+
 export async function performProjectOpname(
   snapshot: AppDatabaseSnapshot,
-  payload: { project_id: string; material_id: string; physical_qty: number; task_checklist_id: string; notes: string }
+  payload: {
+    project_id: string;
+    material_id: string;
+    physical_qty: number;
+    task_checklist_id: string;
+    notes: string;
+    area?: { length: number; width: number } | null;
+  }
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Opname Material Proyek');
@@ -4312,6 +4327,7 @@ export async function performProjectOpname(
       created_at: now,
       task_checklist_id: task.checklist.checklist_id,
       task_name: taskLabel,
+      ...areaFields(payload.area),
     });
     await db.materials.put({ ...mat, updated_at: now });
   });

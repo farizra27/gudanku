@@ -21,6 +21,8 @@ import {
 } from '@/lib/inventoryEngine';
 import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 import { SearchInput } from '@/components/ui/search-input';
+import { UnitSetBadgeById } from '@/components/UnitSetTools';
+import { getSetSearchText } from '@/lib/unitSetEngine';
 import { CardTopActions, MaterialStockBlock } from '@/components/Notulen11Shared';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
@@ -50,7 +52,9 @@ export default function BarangDiGudangPage() {
       isWarehouseLocation(u.current_location) &&
       selectedWarehouses.includes(normalizeLocation(u.current_location)) &&
       !['Dibuang', 'Hilang'].includes(u.condition_status) &&
-      !snapshot.assets.find((a) => a.asset_id === u.asset_id)?.is_archived
+      !snapshot.assets.find((a) => a.asset_id === u.asset_id)?.is_archived &&
+      // Update 2 Des 2026 12:51: unit di dalam Unit Set tampil lewat card induknya (bisa dicari dari search bar)
+      !u.parent_set_unit_id
   );
 
   // Material tersedia per gudang (1 kartu per material per gudang)
@@ -82,6 +86,7 @@ export default function BarangDiGudangPage() {
         price: u.purchase_price || sku?.purchase_price || 0,
         updatedAt: u.updated_at,
         damageDetail: u.damage_detail,
+        setText: getSetSearchText(snapshot, u),
       };
     }),
     ...materialsInWarehouse.map(({ m, wh, avail }) => ({
@@ -106,6 +111,7 @@ export default function BarangDiGudangPage() {
       price: m.harga_beli_terakhir,
       updatedAt: m.updated_at,
       damageDetail: null as string | null,
+      setText: '',
     })),
   ];
 
@@ -120,7 +126,8 @@ export default function BarangDiGudangPage() {
         q &&
         !i.name.toLowerCase().includes(q) &&
         !i.id.toLowerCase().includes(q) &&
-        !i.skuId.toLowerCase().includes(q)
+        !i.skuId.toLowerCase().includes(q) &&
+        !i.setText.includes(q)
       ) {
         return false;
       }
@@ -295,6 +302,7 @@ export default function BarangDiGudangPage() {
                   >
                     {item.status}
                   </span>
+                  {item.kind === 'Aset' && <UnitSetBadgeById unitId={item.id} />}
                   {item.isDummy && (
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">DUMMY</span>
                   )}

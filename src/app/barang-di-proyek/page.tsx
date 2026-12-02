@@ -19,6 +19,8 @@ import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, ge
 import { QtyNominalStack } from '@/components/Notulen9Shared';
 import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 import { SearchInput } from '@/components/ui/search-input';
+import { UnitSetBadgeById } from '@/components/UnitSetTools';
+import { getSetSearchText } from '@/lib/unitSetEngine';
 import { CardTopActions, MaterialStockBlock } from '@/components/Notulen11Shared';
 import type { AppDatabaseSnapshot, MaterialRecord } from '@/types/database';
 
@@ -97,7 +99,8 @@ export default function BarangDiProyekPage() {
 
   // Build unified item cards
   const unifiedItems = [
-    ...unitsInProjects.map((u) => {
+    // Update 2 Des 2026 12:51: unit di dalam Unit Set tampil lewat card induknya (bisa dicari dari search bar)
+    ...unitsInProjects.filter((u) => !u.parent_set_unit_id).map((u) => {
       const sku = snapshot.assets.find((a) => a.asset_id === u.asset_id);
       return {
         id: u.unit_id,
@@ -116,6 +119,7 @@ export default function BarangDiProyekPage() {
         updatedAt: u.updated_at,
         damageDetail: u.damage_detail,
         photo: u.photo_url || getItemPhoto(snapshot, 'ASET', u.asset_id),
+        setText: getSetSearchText(snapshot, u),
       };
     }),
     ...materialsInProjects.map(({ m, bal, proj }) => ({
@@ -135,6 +139,7 @@ export default function BarangDiProyekPage() {
       updatedAt: m.updated_at,
       damageDetail: null as string | null,
       photo: getItemPhoto(snapshot, 'MATERIAL', m.material_id),
+      setText: '',
     })),
   ];
 
@@ -162,7 +167,7 @@ export default function BarangDiProyekPage() {
     if (categoryFilter !== 'ALL' && i.category !== categoryFilter) return false;
     if (statusFilter !== 'ALL' && i.status !== statusFilter) return false;
     const q = search.toLowerCase();
-    if (q && !i.name.toLowerCase().includes(q) && !i.id.toLowerCase().includes(q) && !i.lastLocation.toLowerCase().includes(q)) return false;
+    if (q && !i.name.toLowerCase().includes(q) && !i.id.toLowerCase().includes(q) && !i.lastLocation.toLowerCase().includes(q) && !i.setText.includes(q)) return false;
     return true;
   };
   const countForProject = (proj: string) =>
@@ -174,7 +179,7 @@ export default function BarangDiProyekPage() {
       if (categoryFilter !== 'ALL' && i.category !== categoryFilter) return false;
       if (statusFilter !== 'ALL' && i.status !== statusFilter) return false;
       const q = search.toLowerCase();
-      if (q && !i.name.toLowerCase().includes(q) && !i.id.toLowerCase().includes(q) && !i.lastLocation.toLowerCase().includes(q)) {
+      if (q && !i.name.toLowerCase().includes(q) && !i.id.toLowerCase().includes(q) && !i.lastLocation.toLowerCase().includes(q) && !i.setText.includes(q)) {
         return false;
       }
       return true;
@@ -241,6 +246,7 @@ export default function BarangDiProyekPage() {
                       {item.status}
                     </span>
                   )}
+                  {item.kind === 'Aset' && <UnitSetBadgeById unitId={item.id} />}
                 </div>
                 <CardTopActions
                   id={item.code}

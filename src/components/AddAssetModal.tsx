@@ -13,11 +13,14 @@ import {
   getDefaultWarehouseName,
   getWarehouses,
   previewAssetIds,
+  normalizeLocation,
   resolveCategory,
 } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { attachUnitsToSet, describeParentOption, getSetParentCandidates, isConsumableCategory, setUnitDependencies } from '@/lib/unitSetEngine';
+import { DependencyPicker } from '@/components/UnitSetTools';
 
 interface AddAssetModalProps {
   open: boolean;
@@ -63,6 +66,12 @@ export function AddAssetModal({
   // Notulen 9: Aset bertipe Set (null = ikut SKU yang dipilih)
   const [isSetChoice, setIsSetChoice] = useState<boolean | null>(null);
   const [setContents, setSetContents] = useState<string | null>(null);
+  // Update 2 Des 2026: unit Consumable bisa langsung dimasukkan ke Unit Set unit lain (misal Mata Bor → Mesin Drill)
+  const [joinSet, setJoinSet] = useState(false);
+  const [parentSetId, setParentSetId] = useState('');
+  // Update 2 Des 2026 12:51: dependensi unit baru → unit / Unit Set lain (toggle + saran)
+  const [depOn, setDepOn] = useState(false);
+  const [depIds, setDepIds] = useState<string[]>([]);
 
   const nameSuggestions = useMemo(
     () => (snapshot && !lockedSku ? findAssetSkuSuggestions(snapshot, assetName) : []),
@@ -94,6 +103,12 @@ export function AddAssetModal({
   const effectiveSetContents = setContents !== null ? setContents : lockedSku?.set_contents || '';
   const setScaleId =
     (snapshot.master_unit_scales || []).find((x) => x.item_scope === 'ASET' && /set/i.test(x.level_1_unit))?.scale_id || null;
+  const consumable = isConsumableCategory(effectiveCategory);
+  const parentCandidates = consumable ? getSetParentCandidates(snapshot) : [];
+  const joining = consumable && joinSet;
+  const parentPick = joining ? parentCandidates.find((c) => c.unit.unit_id === parentSetId) || null : null;
+  const parentLocation = parentPick ? normalizeLocation(parentPick.unit.current_location) : null;
+  const effectiveTarget = parentLocation || targetLocation;
   const catRec = resolveCategory(snapshot, effectiveCategory);
   const effectiveStandby =
     standby !== null ? standby : lockedSku ? Boolean(lockedSku.is_project_standby) : Boolean(catRec?.is_default_standby);
@@ -125,6 +140,10 @@ export function AddAssetModal({
     setPhotoSource(null);
     setIsSetChoice(null);
     setSetContents(null);
+    setJoinSet(false);
+    setParentSetId('');
+    setDepOn(false);
+    setDepIds([]);
   };
 
   const handleNameChange = (v: string) => {
@@ -194,6 +213,10 @@ export function AddAssetModal({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (joining && !parentPick) {
+              notify('Pilih unit induk untuk Unit Set, atau matikan toggle Masukkan ke Unit Set.', 'error');
+              return;
+            }
             setSaving(true);
             try {
               const res = await createAssetWithUnits(snapshot, {
@@ -204,7 +227,7 @@ export function AddAssetModal({
                 qty_total: qtyTotal,
                 purchase_date: purchaseDate,
                 purchase_price: purchasePrice,
-                target_location: targetLocation,
+                target_location: effectiveTarget,
                 photo_url: photoUrl,
                 photo_source: photoSource,
                 serials: serialList,
@@ -215,13 +238,16 @@ export function AddAssetModal({
                 set_contents: isSet ? effectiveSetContents : null,
                 unit_scale_id: isSet ? setScaleId : null,
               });
+              if (parentPick) await attachUnitsToSet(snapshot, res.units.map((u) => u.unit_id), parentPick.unit.unit_id);
+              if (depOn && depIds.length > 0) await setUnitDependencies(snapshot, res.units.map((u) => u.unit_id), depIds);
               // Notulen 9: 1 pop-up feedback global saja (tanpa tombol OK)
-              notify(`SKU ${res.sku.asset_id}: ${res.units.length} unit masuk ke ${targetLocation}.`, 'success', {
+              notify(`SKU ${res.sku.asset_id}: ${res.units.length} unit masuk ke ${effectiveTarget}.`, 'success', {
                 title: 'Aset berhasil ditambahkan',
                 lines: [
                   `${res.sku.asset_name} (${res.sku.asset_id})`,
                   `ID unit: ${res.units.map((u) => u.unit_id).join(', ')}`,
                   `Harga beli: ${formatRupiah(purchasePrice)} / unit`,
+                  ...(parentPick ? [`Masuk Unit Set: ${parentPick.sku.asset_name} (${parentPick.unit.unit_id})`] : []),
                 ],
               });
               resetForm();
@@ -390,6 +416,83 @@ export function AddAssetModal({
             </div>
           )}
 
+          {/* Update 2 Des 2026: toggle Masukkan ke Unit Set (khusus kategori Consumable) */}
+          {consumable && (
+            <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col">
+                  <span className="font-bold text-slate-700">Masukkan ke Unit Set</span>
+                  <span className="text-[0.6875rem] font-medium text-slate-500">
+                    Misal Mata Bor baru masuk ke Unit Set Mesin Drill. Unit tidak tampil sendiri di SKU Aset.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={joinSet}
+                  aria-label="Masukkan ke Unit Set"
+                  onClick={() => setJoinSet((v) => !v)}
+                  className={`relative h-7 w-12 shrink-0 rounded-full border-0 p-0 shadow-none transition ${joinSet ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                >
+                  <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${joinSet ? 'left-[22px]' : 'left-0.5'}`} />
+                </button>
+              </div>
+              {joinSet &&
+                (parentCandidates.length === 0 ? (
+                  <span className="text-xs font-medium text-slate-500">
+                    Belum ada unit kategori Alat Berat / Mesin & Power Tools yang bisa jadi induk.
+                  </span>
+                ) : (
+                  <label className="flex flex-col gap-1 font-bold text-slate-700">
+                    Unit Set tujuan *
+                    <select
+                      value={parentSetId}
+                      onChange={(e) => setParentSetId(e.target.value)}
+                      className="h-11 min-h-[44px] min-w-0 rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
+                    >
+                      <option value="">Pilih unit induk…</option>
+                      {parentCandidates.map(({ unit: u, sku: sk }) => (
+                        <option key={u.unit_id} value={u.unit_id}>
+                          {describeParentOption(u, sk)}
+                        </option>
+                      ))}
+                    </select>
+                    {parentLocation && (
+                      <span className="text-[0.6875rem] font-medium text-slate-500">Lokasi ikut unit induk: {parentLocation}.</span>
+                    )}
+                  </label>
+                ))}
+            </div>
+          )}
+
+          {/* Update 2 Des 2026 12:51: Dependensi ke unit / Unit Set lain (switch + saran) */}
+          <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-col">
+                <span className="font-bold text-slate-700">Dependensi</span>
+                <span className="text-[0.6875rem] font-medium text-slate-500">Unit / Unit Set lain yang dibutuhkan barang ini, misal Mata Bor → Mesin Drill.</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={depOn}
+                aria-label="Dependensi"
+                onClick={() => setDepOn((v) => !v)}
+                className={`relative h-7 w-12 shrink-0 rounded-full border-0 p-0 shadow-none transition ${depOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              >
+                <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${depOn ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </div>
+            {depOn && (
+              <DependencyPicker
+                value={depIds}
+                onChange={setDepIds}
+                itemName={lockedSku ? lockedSku.asset_name : assetName}
+                location={effectiveTarget}
+              />
+            )}
+          </div>
+
           {/* Notulen 9: Satuan Set (Master Skala Satuan › Aset Satu Kesatuan) + Isi Kelengkapan Set */}
           <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3">
             <label className="flex items-center gap-2 font-bold text-slate-700">
@@ -476,7 +579,8 @@ export function AddAssetModal({
             <label className="flex flex-col gap-1 font-bold text-slate-700">
               Lokasi Tujuan *
               <select
-                value={targetLocation}
+                value={effectiveTarget}
+                disabled={Boolean(parentLocation)}
                 onChange={(e) => setTargetLocation(e.target.value)}
                 className="h-11 min-h-[44px] rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold"
               >
