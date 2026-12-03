@@ -143,6 +143,17 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
+        {/* Update 3 Des 2026 16:05: tombol Kembali ke daftar Settings di atas judul (tepat di bawah breadcrumbs) */}
+        {tab && (
+          <button
+            type="button"
+            onClick={() => setTab(null)}
+            aria-label="Kembali ke daftar Settings"
+            className="mb-1 inline-flex min-h-[36px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
+          >
+            <ChevronLeft className="h-4 w-4" /> Settings
+          </button>
+        )}
         {/* Update 3 Des 2026 12:03: judul halaman = judul menu Settings yang sedang dibuka */}
         <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{tab ? SETTINGS_SECTION_TITLE[tab] : 'Settings'}</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
@@ -195,18 +206,6 @@ export default function SettingsPage() {
         </nav>
 
         <div className={`${tab ? 'flex' : 'hidden lg:flex'} min-w-0 flex-col gap-4`}>
-          {tab && (
-            <div className="flex items-center gap-2 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setTab(null)}
-                aria-label="Kembali ke daftar Settings"
-                className="inline-flex min-h-[40px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
-              >
-                <ChevronLeft className="h-4 w-4" /> Settings
-              </button>
-            </div>
-          )}
           {!tab && (
             <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
               Pilih menu di sebelah kiri.
@@ -548,7 +547,7 @@ export default function SettingsPage() {
                 { id: 'scales', label: 'Master Skala Satuan', icon: Ruler, count: (snapshot.master_unit_scales || []).length },
                 { id: 'categories', label: 'Master Kategori', icon: Tags, count: (snapshot.master_categories || []).length },
                 { id: 'positions', label: 'Master Posisi Akurat', icon: MapPin, count: (snapshot.accurate_positions || []).length },
-                { id: 'rooms', label: 'Master Ruangan', icon: DoorOpen, count: (snapshot.room_masters || []).length },
+                { id: 'rooms', label: 'Master Ruangan & Area', icon: DoorOpen, count: (snapshot.room_masters || []).length },
                 { id: 'warehouses', label: 'Gudang', icon: Boxes, count: getWarehouses(snapshot).length },
               ] as const
             ).map((m) => (
