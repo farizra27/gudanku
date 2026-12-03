@@ -7,6 +7,7 @@ import { Plus, QrCode, History, Edit3, ArrowUpDown, X, BookOpen, Layers, MapPin,
 import { useAppData } from '@/context/AppDataContext';
 import { QrStickerModal } from '@/components/QrStickerModal';
 import { MaterialFormModal } from '@/components/MaterialFormModal';
+import { ProjectOpnameModal } from '@/components/ProjectOpnameModal';
 import {
   describeStockLocation,
   formatPcsBreakdown,
@@ -24,14 +25,12 @@ import {
   getWarehouseBatchesInOrder,
   isBatchNew,
   isWarehouseLocation,
-  getRunningTasksForMaterial,
-  performProjectOpname,
   performStockOpname,
 } from '@/lib/inventoryEngine';
 import type { MaterialRecord, MaterialStock, ProjectRecord } from '@/types/database';
+import { getMaterialReturnSuggestion, returnHref } from '@/lib/roomEngine';
 import { NumberInput } from '@/components/ui/number-input';
 import { ActionMenu } from '@/components/ActionMenu';
-import { isOpnameTaskRuleOn, performProjectOpnameManualTask, setOpnameTaskRule } from '@/lib/notulen11Engine';
 import { MaterialPhotoModal } from '@/components/Notulen10Shared';
 import { detailHref } from '@/lib/notulen9Engine';
 import { SearchInput } from '@/components/ui/search-input';
@@ -52,16 +51,6 @@ function QtyStack({ mat, qty, className = '' }: { mat: MaterialRecord; qty: numb
   );
 }
 
-/** "12,5" / "12.5" → 12.5 (kosong / tidak valid → 0). */
-function parseDec(v: string): number {
-  const n = Number(String(v || '').replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-function formatArea(n: number): string {
-  return (Math.round(n * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
-}
-
 export default function MaterialPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [search, setSearch] = useState('');
@@ -76,15 +65,6 @@ export default function MaterialPage() {
   const [opnameNotes, setOpnameNotes] = useState('');
   // Opname material di proyek (dari menu Detail) — wajib pilih task berjalan
   const [projOpname, setProjOpname] = useState<{ project: ProjectRecord; mat: MaterialRecord; current: number } | null>(null);
-  const [projOpnameQty, setProjOpnameQty] = useState(0);
-  const [projOpnameTask, setProjOpnameTask] = useState('');
-  const [projOpnameNotes, setProjOpnameNotes] = useState('');
-  // Notulen 11: Nama Task manual saat aturan "wajib task berjalan" di-OFF-kan
-  const [projOpnameManualTask, setProjOpnameManualTask] = useState('');
-  // Update 2 Des 2026: luas area yang dikerjakan (P x L) — database untuk RaB.Ku
-  const [projAreaL, setProjAreaL] = useState('');
-  const [projAreaW, setProjAreaW] = useState('');
-  const [ruleBusy, setRuleBusy] = useState(false);
   const [opnameBusy, setOpnameBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editMat, setEditMat] = useState<MaterialRecord | null>(null);
@@ -93,7 +73,7 @@ export default function MaterialPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const nowMs = Date.now();
 
   // Notulen 10: filter dipakai juga untuk hitungan chip "Nama Filter · Jumlah"
@@ -141,14 +121,7 @@ export default function MaterialPage() {
   };
 
   const openProjectOpname = (project: ProjectRecord, m: MaterialRecord, current: number) => {
-    const tasks = getRunningTasksForMaterial(snapshot, project.project_id, m.material_id);
     setProjOpname({ project, mat: m, current });
-    setProjOpnameQty(current);
-    setProjOpnameTask(tasks.length === 1 ? tasks[0].checklist.checklist_id : '');
-    setProjOpnameNotes('');
-    setProjOpnameManualTask('');
-    setProjAreaL('');
-    setProjAreaW('');
   };
 
   return (
@@ -160,18 +133,29 @@ export default function MaterialPage() {
             Setiap penambahan tercatat sebagai batch (Tanggal Masuk, Harga, Toko/Supplier). Material FIFO dipotong dari batch terlama.
           </p>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditMat(null);
-              setFormOpen(true);
-            }}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
+        {/* Update 3 Des 2026 12:03: tombol Riwayat Opname = ikon kotak di kanan tombol Tambah Material */}
+        <div className="flex w-full items-center justify-end gap-2 md:w-auto">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditMat(null);
+                setFormOpen(true);
+              }}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:flex-none"
+            >
+              <Plus className="h-4 w-4" /> Tambah Material
+            </button>
+          )}
+          <Link
+            href="/riwayat-opname"
+            aria-label="Riwayat Opname"
+            title="Riwayat Opname"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           >
-            <Plus className="h-4 w-4" /> Tambah Material
-          </button>
-        )}
+            <History className="h-5 w-5" />
+          </Link>
+        </div>
       </div>
 
       {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}
@@ -596,6 +580,21 @@ export default function MaterialPage() {
                                 </button>
                               )}
                             </div>
+                            {(() => {
+                              const sug = getMaterialReturnSuggestion(snapshot, p, m.material_id);
+                              return sug ? (
+                                <div className="flex flex-col gap-1.5 border-b border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                                  <span className="font-semibold">
+                                    Saran retur: {sug.message} Sisa {formatPcsBreakdown(m, sug.qty)}.
+                                  </span>
+                                  {canEdit && (
+                                    <Link href={returnHref(p)} className="self-start font-bold underline">
+                                      Buat Retur ke Gudang
+                                    </Link>
+                                  )}
+                                </div>
+                              ) : null;
+                            })()}
                             <ul className="divide-y">
                               {outs.slice(0, 6).map((t) => {
                                 const st = snapshot.material_stocks.find((x) => x.stock_id === t.stock_id);
@@ -609,6 +608,7 @@ export default function MaterialPage() {
                                         ? 'Kirim Barang ke Proyek'
                                         : 'Masuk langsung'}
                                       {st && t.trx_type !== 'OPNAME_PROYEK' ? ` · dari batch masuk ${formatShortDate(getStockEntryDate(st))}` : ''}
+                                      {t.usage_note && <span className="mt-0.5 block text-[0.6875rem] italic text-slate-500">{t.usage_note}</span>}
                                     </span>
                                     {t.trx_type === 'OPNAME_PROYEK' ? (
                                       <strong className={Number(t.quantity) < 0 ? 'text-red-700' : 'text-emerald-700'}>
@@ -777,222 +777,15 @@ export default function MaterialPage() {
       )}
 
       {/* Opname Material di Proyek — wajib terkait task berjalan yang memakai material ini */}
-      {projOpname &&
-        (() => {
-          const { project, mat, current } = projOpname;
-          const tasks = getRunningTasksForMaterial(snapshot, project.project_id, mat.material_id);
-          const diff = projOpnameQty - current;
-          const ruleOn = isOpnameTaskRuleOn(snapshot);
-          const useManual = !ruleOn && !projOpnameTask;
-          const canSubmit = ruleOn ? tasks.length > 0 && Boolean(projOpnameTask) : Boolean(projOpnameTask) || projOpnameManualTask.trim().length >= 3;
-          return (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setProjOpname(null)}>
-              <form
-                onClick={(e) => e.stopPropagation()}
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (opnameBusy) return;
-                  setOpnameBusy(true);
-                  try {
-                    if (useManual) {
-                      const res = await performProjectOpnameManualTask(snapshot, {
-                        project_id: project.project_id,
-                        material_id: mat.material_id,
-                        physical_qty: projOpnameQty,
-                        manual_task_name: projOpnameManualTask,
-                        notes: projOpnameNotes,
-                        area: { length: parseDec(projAreaL), width: parseDec(projAreaW) },
-                      });
-                      setProjOpname(null);
-                      notify(
-                        `Opname ${mat.material_name} di ${project.project_name} tersimpan · task "${projOpnameManualTask.trim()}" ${
-                          res.createdTask ? 'disimpan ke Master Task (Input Manual)' : 'sudah ada di Master Task'
-                        }.`,
-                        'success'
-                      );
-                    } else {
-                      await performProjectOpname(snapshot, {
-                        project_id: project.project_id,
-                        material_id: mat.material_id,
-                        physical_qty: projOpnameQty,
-                        task_checklist_id: projOpnameTask,
-                        notes: projOpnameNotes,
-                        area: { length: parseDec(projAreaL), width: parseDec(projAreaW) },
-                      });
-                      setProjOpname(null);
-                      notify(`Opname ${mat.material_name} di ${project.project_name} tersimpan.`, 'success');
-                    }
-                    await reload();
-                  } catch (err) {
-                    notify(err instanceof Error ? err.message : 'Opname gagal disimpan.', 'error');
-                  } finally {
-                    setOpnameBusy(false);
-                  }
-                }}
-                className="flex max-h-[calc(100dvh-2rem)] w-full max-w-sm flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
-              >
-                <h2 className="text-base font-bold text-slate-900">Opname Proyek: {mat.material_name}</h2>
-                <p className="text-slate-500">
-                  {project.project_name} · Stok sistem {formatPcsBreakdown(mat, current)}
-                </p>
-                {/* Notulen 11: Toggle ON/OFF aturan "Opname hanya bila material punya task & task sedang berjalan" */}
-                <div className="flex items-center justify-between gap-3 rounded-control border border-slate-200 bg-slate-50 p-2.5">
-                  <span className="min-w-0 text-[0.6875rem] font-semibold text-slate-700">
-                    Aturan: opname hanya bila material punya task yang sedang berjalan
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={ruleOn}
-                    aria-label="Aturan opname wajib task berjalan"
-                    disabled={!canEdit || ruleBusy}
-                    onClick={async () => {
-                      setRuleBusy(true);
-                      try {
-                        await setOpnameTaskRule(snapshot, !ruleOn);
-                        notify(`Aturan opname task berjalan ${ruleOn ? 'OFF — boleh isi Nama Task manual' : 'ON'}.`, 'info');
-                        await reload();
-                      } catch (err) {
-                        notify(err instanceof Error ? err.message : 'Gagal mengubah aturan', 'error');
-                      } finally {
-                        setRuleBusy(false);
-                      }
-                    }}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-0 transition disabled:opacity-50 ${
-                      ruleOn ? 'bg-primary' : 'bg-slate-300'
-                    }`}
-                  >
-                    <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${ruleOn ? 'translate-x-6' : 'translate-x-1'}`} />
-                    <span className="sr-only">{ruleOn ? 'ON' : 'OFF'}</span>
-                  </button>
-                </div>
-                {!ruleOn && (
-                  <label className="flex flex-col gap-1 font-bold text-slate-700">
-                    Nama Task yang sedang dikerjakan (manual)
-                    <input
-                      type="text"
-                      value={projOpnameManualTask}
-                      onChange={(e) => {
-                        setProjOpnameManualTask(e.target.value);
-                        if (e.target.value) setProjOpnameTask('');
-                      }}
-                      list="opname-task-names"
-                      placeholder={`Misal: Pasang ${mat.material_name}`}
-                      className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
-                    />
-                    <datalist id="opname-task-names">
-                      {snapshot.task_masters.map((t) => (
-                        <option key={t.task_master_id} value={t.task_name} />
-                      ))}
-                    </datalist>
-                    <span className="text-[0.625rem] font-medium text-slate-500">
-                      Pemakaian dicatat ke task ini. Nama task baru otomatis masuk Master Task (filter Input Manual) beserta waktu inputnya.
-                    </span>
-                  </label>
-                )}
-                {/* Update 2 Des 2026: luas area dikerjakan (Panjang x Lebar), hasil langsung tampil */}
-                <div className="flex flex-col gap-1">
-                  <span className="font-bold text-slate-700">Luas area dikerjakan (opsional)</span>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="Panjang (m)"
-                      placeholder="P (m)"
-                      value={projAreaL}
-                      onChange={(e) => setProjAreaL(e.target.value.replace(/[^0-9.,]/g, ''))}
-                      className="min-h-[44px] w-0 min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-sm font-medium"
-                    />
-                    <span className="font-bold text-slate-500">×</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="Lebar (m)"
-                      placeholder="L (m)"
-                      value={projAreaW}
-                      onChange={(e) => setProjAreaW(e.target.value.replace(/[^0-9.,]/g, ''))}
-                      className="min-h-[44px] w-0 min-w-0 flex-1 rounded-control border border-slate-300 px-3 text-sm font-medium"
-                    />
-                    <span className="shrink-0 rounded-control bg-slate-100 px-2.5 py-2 text-sm font-bold text-slate-900">
-                      = {formatArea(parseDec(projAreaL) * parseDec(projAreaW))} m²
-                    </span>
-                  </div>
-                  <span className="text-[0.625rem] font-medium text-slate-500">Disimpan bersama opname sebagai data luas pekerjaan (RaB.Ku).</span>
-                </div>
-                {!ruleOn && tasks.length === 0 ? null : tasks.length === 0 ? (
-                  <div className="rounded-control border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-                    Belum ada task berjalan di {project.project_name} yang memakai {mat.material_name}. Opname material di
-                    proyek harus terkait task yang sedang berjalan (fase progres aktif). Tambahkan {mat.material_name} ke
-                    kebutuhan material di Master Task, lalu pastikan fase task tersebut sedang berjalan di proyek ini.
-                  </div>
-                ) : (
-                  <fieldset className="flex flex-col gap-1.5">
-                    <legend className="mb-1 font-bold text-slate-700">Task berjalan yang memakai material ini</legend>
-                    {tasks.map(({ checklist, instance }) => (
-                      <label
-                        key={checklist.checklist_id}
-                        className={`flex min-h-[42px] cursor-pointer items-center gap-2 rounded-control border px-3 py-2 ${
-                          projOpnameTask === checklist.checklist_id ? 'border-primary bg-primary/10' : 'border-slate-300'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="proj-opname-task"
-                          checked={projOpnameTask === checklist.checklist_id}
-                          onChange={() => {
-                            setProjOpnameTask(checklist.checklist_id);
-                            setProjOpnameManualTask('');
-                          }}
-                        />
-                        <span className="min-w-0">
-                          <span className="block font-bold text-slate-900">{checklist.task_name}</span>
-                          <span className="block text-slate-500">
-                            {instance.progress_name}
-                            {checklist.is_done ? ' · sudah dicentang selesai' : ''}
-                          </span>
-                        </span>
-                      </label>
-                    ))}
-                  </fieldset>
-                )}
-                <label className="flex flex-col gap-1 font-bold text-slate-700">
-                  Jumlah Fisik di Proyek ({getBaseUnitLabel(mat)})
-                  <NumberInput
-                    min={0}
-                    value={projOpnameQty}
-                    onChange={(e) => setProjOpnameQty(Number(e.target.value))}
-                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
-                  />
-                </label>
-                {diff !== 0 && (
-                  <p className={diff < 0 ? 'font-semibold text-red-700' : 'font-semibold text-emerald-700'}>
-                    Selisih {diff < 0 ? '−' : '+'}
-                    {Math.abs(diff)} {getBaseUnitLabel(mat)} {diff < 0 ? '(terpakai / berkurang)' : '(lebih dari catatan)'}
-                  </p>
-                )}
-                <input
-                  type="text"
-                  value={projOpnameNotes}
-                  onChange={(e) => setProjOpnameNotes(e.target.value)}
-                  placeholder="Catatan opname..."
-                  className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
-                />
-                <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setProjOpname(null)} className="rounded-control border px-4 py-2 font-bold">
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!canSubmit || diff === 0 || opnameBusy}
-                    className="rounded-control bg-primary px-4 py-2 font-bold text-primary-fg disabled:opacity-50"
-                  >
-                    Simpan Opname
-                  </button>
-                </div>
-              </form>
-            </div>
-          );
-        })()}
+      {projOpname && (
+        <ProjectOpnameModal
+          key={`${projOpname.project.project_id}:${projOpname.mat.material_id}`}
+          project={projOpname.project}
+          mat={projOpname.mat}
+          current={projOpname.current}
+          onClose={() => setProjOpname(null)}
+        />
+      )}
 
       {photoMat && (
         <MaterialPhotoModal

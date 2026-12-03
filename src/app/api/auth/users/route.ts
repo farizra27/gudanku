@@ -1,3 +1,4 @@
+import { isAdminRole } from '@/lib/roles';
 import {
   APP_ROLES,
   HttpError,
@@ -11,11 +12,11 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-/** GET /api/auth/users -> daftar akun login (OWNER). */
+/** GET /api/auth/users -> daftar akun login (khusus ADMIN, Update 3 Des 2026). */
 export async function GET(req: Request) {
   try {
     const caller = await getCaller(req);
-    if (caller.role !== 'OWNER') throw new HttpError(403, 'Khusus OWNER.');
+    if (!isAdminRole(caller.role)) throw new HttpError(403, 'Khusus ADMIN.');
     const { data, error } = await getAdminClient().from('app_accounts').select('*').order('created_at');
     if (error) throw new HttpError(500, error.message);
     return Response.json({ accounts: data });
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * POST /api/auth/users { action, ... } — khusus OWNER.
+ * POST /api/auth/users { action, ... } — khusus ADMIN (hanya ADMIN yang bisa membuat akun, termasuk ADMIN lain).
  *  create       : { app_user_id, email, password, full_name, role }
  *  update       : { app_user_id, role?, is_active?, full_name?, email? }
  *  set_password : { app_user_id, password }
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const caller = await getCaller(req);
-    if (caller.role !== 'OWNER') throw new HttpError(403, 'Khusus OWNER.');
+    if (!isAdminRole(caller.role)) throw new HttpError(403, 'Khusus ADMIN.');
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const action = String(body.action || '');
     const appUserId = String(body.app_user_id || '').trim();
@@ -45,11 +46,11 @@ export async function POST(req: Request) {
       const { data } = await admin.from('app_accounts').select('*').eq('app_user_id', appUserId).maybeSingle();
       return data as { auth_user_id: string; role: AppRole; is_active: boolean } | null;
     };
-    const activeOwnerCount = async () => {
+    const activeAdminCount = async () => {
       const { count } = await admin
         .from('app_accounts')
         .select('auth_user_id', { count: 'exact', head: true })
-        .eq('role', 'OWNER')
+        .eq('role', 'ADMIN')
         .eq('is_active', true);
       return count || 0;
     };
@@ -94,15 +95,15 @@ export async function POST(req: Request) {
       if (body.role !== undefined) {
         const role = String(body.role) as AppRole;
         if (!APP_ROLES.includes(role)) throw new HttpError(400, 'Role tidak valid.');
-        if (acc.role === 'OWNER' && role !== 'OWNER' && acc.is_active && (await activeOwnerCount()) <= 1) {
-          throw new HttpError(400, 'Minimal harus ada 1 OWNER aktif.');
+        if (isAdminRole(acc.role) && role !== 'ADMIN' && acc.is_active && (await activeAdminCount()) <= 1) {
+          throw new HttpError(400, 'Minimal harus ada 1 ADMIN aktif.');
         }
         patch.role = role;
       }
       if (body.is_active !== undefined) {
         const active = Boolean(body.is_active);
         if (!active && isSelf) throw new HttpError(400, 'Tidak dapat menonaktifkan akun sendiri.');
-        if (!active && acc.role === 'OWNER' && (await activeOwnerCount()) <= 1) throw new HttpError(400, 'Minimal harus ada 1 OWNER aktif.');
+        if (!active && isAdminRole(acc.role) && (await activeAdminCount()) <= 1) throw new HttpError(400, 'Minimal harus ada 1 ADMIN aktif.');
         patch.is_active = active;
         await admin.auth.admin.updateUserById(acc.auth_user_id, { ban_duration: active ? 'none' : '876000h' });
       }
@@ -129,7 +130,7 @@ export async function POST(req: Request) {
 
     if (action === 'delete') {
       if (isSelf) throw new HttpError(400, 'Tidak dapat menghapus akun sendiri.');
-      if (acc.role === 'OWNER' && acc.is_active && (await activeOwnerCount()) <= 1) throw new HttpError(400, 'Minimal harus ada 1 OWNER aktif.');
+      if (isAdminRole(acc.role) && acc.is_active && (await activeAdminCount()) <= 1) throw new HttpError(400, 'Minimal harus ada 1 ADMIN aktif.');
       const { error } = await admin.auth.admin.deleteUser(acc.auth_user_id);
       if (error) throw new HttpError(500, error.message);
       return Response.json({ ok: true });

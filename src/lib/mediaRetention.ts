@@ -13,6 +13,7 @@
  *   berupa URL storage, lewat /api/media/cleanup), lalu menandai is_deleted = TRUE.
  *   Server juga punya mode cron: GET /api/media/cleanup (Authorization: Bearer CRON_SECRET).
  */
+import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import { isOnlineMode } from './supabaseClient';
 import type { MediaCategory, MediaRetentionLog, UserRecord } from '@/types/database';
@@ -102,7 +103,7 @@ export async function registerMediaView(
       };
   if (log.is_deleted) return log;
   let changed = !existing;
-  if (viewer?.role === 'OWNER' && !log.owner_first_viewed_at) {
+  if (isOwnerLike(viewer?.role) && !log.owner_first_viewed_at) {
     log.owner_first_viewed_at = nowIso;
     log.scheduled_delete_at = new Date(Date.now() + RETENTION_HOURS * 3600_000).toISOString();
     changed = true;

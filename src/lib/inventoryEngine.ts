@@ -1,4 +1,6 @@
+import { ensureSubtaskCatalog } from './subtaskCatalog';
 import { isOnlineMode } from './supabaseClient';
+import { isOwnerLike, roleLabel } from '@/lib/roles';
 import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
 import { db, DEFAULT_WAREHOUSE_NAME, migrateToNotulen34, migrateToNotulen5 } from './dexieDb';
 import {
@@ -12,10 +14,14 @@ import {
   sanitizeSerial,
 } from './categoryEngine';
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
+import { entrySourceNeedsStore, entrySourceOrigin } from './entrySource';
 import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
+  EntrySource,
   FontScale,
+  AreaBasis,
+  OpnameRoomEntry,
   ThemeMode,
   AccuratePosition,
   AppDatabaseSnapshot,
@@ -57,6 +63,7 @@ import type {
   RemainingUnit,
   SuratJalanBatch,
   TaskMaster,
+  MasterSubTask,
   TaskMasterRequirement,
   UserRecord,
   UserRole,
@@ -295,9 +302,11 @@ export function assertRole(user: UserRecord | null, allowed: UserRole[], actionL
   if (!user || !user.is_active) {
     throw new Error('Akun pengguna tidak aktif atau tidak ditemukan.');
   }
+  // Update 3 Des 2026: ADMIN dapat mengakses semua data & aksi
+  if (user.role === 'ADMIN') return;
   if (!allowed.includes(user.role)) {
     throw new Error(
-      `Akses ditolak (${user.role}): Aksi "${actionLabel}" khusus untuk role ${allowed.join(' / ')}.`
+      `Akses ditolak (${roleLabel(user.role)}): Aksi "${actionLabel}" khusus untuk role ${allowed.map(roleLabel).join(' / ')}.`
     );
   }
 }
@@ -432,7 +441,12 @@ export function generateUnitCodes(
   return results;
 }
 
-export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) {
+export function getSkuAggregateStats(
+  sku: AssetRecord,
+  assetUnits: AssetUnit[],
+  // Update 3 Des 2026: cek "Baru Tiba" 12 jam (isFreshArrival) dari pemanggil yang punya snapshot
+  isNewArrival: (u: AssetUnit) => boolean = (u) => u.arrival_status === 'Baru Tiba',
+) {
   // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak dihitung di daftar aktif
   const units = assetUnits.filter((u) => u.asset_id === sku.asset_id && !u.is_archived);
   const healthyUnits = units.filter((u) => u.condition_status === 'Sehat');
@@ -442,7 +456,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
   );
   const inProjectHealthy = healthyUnits.filter((u) => isProjectLocation(u.current_location));
   const inWarehouseHealthy = healthyUnits.filter((u) => isWarehouseLocation(u.current_location));
-  const newArrivalUnits = healthyUnits.filter((u) => u.arrival_status === 'Baru Tiba');
+  const newArrivalUnits = healthyUnits.filter(isNewArrival);
 
   // Aggregate quantity and valuation ONLY count healthy/active units
   const healthyCount = healthyUnits.length;
@@ -541,6 +555,26 @@ export async function seedIfEmpty(): Promise<void> {
       await db.app_meta.put({ key: 'last_seen_history_at', value: '2026-11-25T16:00:00+08:00' });
     }
   );
+}
+
+/**
+ * Update 3 Des 2026: Daftar Pengguna kini khusus role ADMIN. Mode lokal (QA di PC) yang belum punya akun ADMIN
+ * mendapat 1 akun "Admin (Lokal)" agar Daftar Pengguna tetap bisa dibuka (pilih lewat ganti user).
+ * Idempoten & non-destruktif. Mode online tidak disentuh (akun ADMIN diatur lewat migrasi Supabase).
+ */
+export async function ensureLocalAdminUser(): Promise<void> {
+  if (isOnlineMode()) return;
+  const users = await db.users.toArray();
+  if (users.length === 0 || users.some((u) => u.role === 'ADMIN')) return;
+  await db.users.put({
+    user_id: '00000000-0000-4000-8000-0000000000ad',
+    full_name: 'Admin (Lokal)',
+    email: 'admin@gudanku.id',
+    role: 'ADMIN',
+    phone: '-',
+    is_active: true,
+    created_at: new Date().toISOString(),
+  });
 }
 
 /** Pastikan data Notulen 3 & 4 (Master Kategori dst.) tersedia — idempoten, non-destruktif. */
@@ -653,6 +687,19 @@ async function instantiateProgressPhaseInDb(
       is_done: false,
       completed_at: null,
       completed_by: null,
+      // Update 3 Des 2026: sub-task & dependensi ikut tersalin ke proyek
+      subtasks: (task.subtasks || []).map((st) => ({
+        subtask_id: st.subtask_id,
+        name: st.name,
+        is_parallel: Boolean(st.is_parallel),
+        subtask_master_id: st.subtask_master_id || null,
+        room_master_ids: st.room_master_ids?.length ? [...st.room_master_ids] : null,
+        is_done: false,
+        completed_at: null,
+        completed_by: null,
+      })),
+      depends_on_task_ids: task.depends_on_task_ids?.length ? [...task.depends_on_task_ids] : null,
+      room_master_ids: task.room_master_ids?.length ? [...task.room_master_ids] : null,
     });
   }
 
@@ -744,6 +791,11 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
   } catch (err) {
     console.warn('[GudanKu] Seed skala Manual gagal:', err);
   }
+  try {
+    await ensureLocalAdminUser();
+  } catch (err) {
+    console.warn('[GudanKu] Tambah akun ADMIN lokal gagal:', err);
+  }
   const metaRows = await db.app_meta.toArray();
   const meta: Record<string, string | boolean> = Object.fromEntries(metaRows.map((m) => [m.key, m.value]));
   const simulatedDate =
@@ -784,6 +836,9 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     unloading_discrepancies,
     media_retention_logs,
     master_unit_scales,
+    room_masters,
+    project_rooms,
+    subtask_masters,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -818,6 +873,9 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.unloading_discrepancies.toArray(),
     db.media_retention_logs.toArray(),
     db.master_unit_scales.toArray(),
+    db.room_masters.toArray(),
+    db.project_rooms.toArray(),
+    db.subtask_masters.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -904,6 +962,9 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     master_unit_scales: master_unit_scales.sort(
       (a, b) => a.item_scope.localeCompare(b.item_scope) || a.scale_name.localeCompare(b.scale_name)
     ),
+    room_masters: room_masters.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
+    project_rooms: project_rooms.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
+    subtask_masters: subtask_masters.sort((a, b) => (a.subtask_name || '').localeCompare(b.subtask_name || '')),
     meta,
   };
   applyPriceVisibility(snap);
@@ -1552,7 +1613,7 @@ function computeMaterialStatus(mat: MaterialRecord, totalAvail: number): Materia
 // MASTER TASK & MASTER PROGRES KERJA CRUD (ONLY ON /progres-kerja, OWNER ONLY)
 // ============================================================================
 
-async function recalculateAllProgressDurationsInDb() {
+export async function recalculateAllProgressDurationsInDb() {
   const masters = await db.work_progress_masters.toArray();
   const mappings = await db.progress_task_mappings.toArray();
   const tasks = await db.task_masters.toArray();
@@ -1576,6 +1637,11 @@ export function durationToDays(value: number, unit: DurationUnit): number {
 }
 
 /** Label durasi Master Task sesuai satuan input ("2 Minggu"), data lama = "X Hari". */
+/** Update 3 Des 2026: label lokasi proyek = "Nama Proyek · Nama Owner" (pilihan lokasi tujuan, breadcrumb). */
+export function formatProjectWithOwner(p: Pick<ProjectRecord, 'project_name' | 'owner_name'>): string {
+  return p.owner_name ? `${p.project_name} · ${p.owner_name}` : p.project_name;
+}
+
 export function formatTaskDuration(t: Pick<TaskMaster, 'estimated_duration_days' | 'duration_unit' | 'duration_value'>): string {
   const unit = t.duration_unit || 'HARI';
   if (unit === 'HARI' || !t.duration_value) return `${t.estimated_duration_days} Hari`;
@@ -1592,6 +1658,10 @@ export async function saveTaskMaster(
     scale_by_land_area: boolean;
     duration_unit?: DurationUnit;
     duration_value?: number;
+    area_basis?: AreaBasis | null;
+    subtasks?: Array<Omit<MasterSubTask, 'subtask_id'> & { subtask_id?: string }> | null;
+    depends_on_task_ids?: string[] | null;
+    room_master_ids?: string[] | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1622,6 +1692,31 @@ export async function saveTaskMaster(
     scale_by_land_area: Boolean(payload.scale_by_land_area),
     duration_unit: payload.duration_unit || 'HARI',
     duration_value: Math.max(1, Number(payload.duration_value ?? payload.estimated_duration_days ?? 1)),
+    // PR Master Ruangan: Dasar Hitung Luas (undefined dari form lama = pertahankan nilai sebelumnya)
+    area_basis: payload.area_basis !== undefined ? payload.area_basis || null : prevTask?.area_basis || null,
+    // Update 3 Des 2026: sub-task & dependensi (undefined = pertahankan nilai sebelumnya)
+    subtasks:
+      payload.subtasks !== undefined
+        ? (payload.subtasks || [])
+            .map((st) => ({
+              subtask_id: st.subtask_id || uuid(),
+              name: st.name.trim(),
+              is_parallel: Boolean(st.is_parallel),
+              subtask_master_id: st.subtask_master_id || null,
+              room_master_ids: st.room_master_ids?.length ? [...st.room_master_ids] : null,
+            }))
+            .filter((st) => st.name)
+        : prevTask?.subtasks || null,
+    depends_on_task_ids:
+      payload.depends_on_task_ids !== undefined
+        ? (payload.depends_on_task_ids || []).filter((id) => id !== taskId)
+        : prevTask?.depends_on_task_ids || null,
+    room_master_ids:
+      payload.room_master_ids !== undefined
+        ? payload.room_master_ids?.length
+          ? [...payload.room_master_ids]
+          : null
+        : prevTask?.room_master_ids || null,
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -1649,6 +1744,8 @@ export async function saveTaskMaster(
       await recalculateAllProgressDurationsInDb();
     }
   );
+  // Update 3 Des 2026 21:00: sub-task baru otomatis masuk katalog Master Sub-task (nama unik)
+  await ensureSubtaskCatalog();
   return task;
 }
 
@@ -1828,11 +1925,30 @@ export async function toggleProjectTaskChecklist(
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER'], 'Checklist Task Progres Proyek');
 
+  // Update 3 Des 2026: task ber-sub-task dicentang lewat sub-task-nya; task dengan dependensi menunggu task lain
+  const task = snapshot.project_task_checklists.find((c) => c.checklist_id === checklistId);
+  if (task && isDone) {
+    if ((task.subtasks || []).length > 0) {
+      throw new Error(`Task "${task.task_name}" punya sub-task. Centang sub-task-nya di Semua Task › detail task.`);
+    }
+    const waiting = getTaskBlockers(snapshot, task);
+    if (waiting.length > 0) throw new Error(`Task "${task.task_name}" menunggu: ${waiting.map((w) => w.task_name).join(', ')}.`);
+  }
+
   await db.project_task_checklists.update(checklistId, {
     is_done: isDone,
     completed_at: isDone ? new Date().toISOString() : null,
     completed_by: isDone ? user!.user_id : null,
   });
+}
+
+/** Update 3 Des 2026: task lain di fase yang sama yang harus selesai dulu sebelum task ini bisa dicentang. */
+export function getTaskBlockers(snapshot: AppDatabaseSnapshot, task: ProjectTaskChecklist): ProjectTaskChecklist[] {
+  const deps = task.depends_on_task_ids || [];
+  if (deps.length === 0) return [];
+  return snapshot.project_task_checklists.filter(
+    (c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id && deps.includes(c.task_master_id) && !c.is_done
+  );
 }
 
 export function canConfirmProgressPhase(
@@ -2268,6 +2384,7 @@ export async function createAssetWithUnits(
     photo_source?: 'UPLOAD' | 'SAMPLE' | null; // Notulen 11: foto hasil unggah vs foto sampel
     serials?: string[]; // S/N opsional per unit
     supplier_name?: string | null;
+    entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
     is_project_standby?: boolean;
     existing_sku_id?: string | null; // dari saran data Master lama (Lapis 1)
     record_inbound_batch?: boolean; // default true: dicatat sebagai Barang Masuk di Riwayat
@@ -2303,7 +2420,9 @@ export async function createAssetWithUnits(
   const categoryName = existingSku?.category || cat?.category_name || payload.category.trim();
   if (!categoryName) throw new Error('Kategori wajib dipilih.');
   const skuId = preview.skuId;
-  const supplier = payload.supplier_name?.trim() || null;
+  const entrySource: EntrySource = payload.entry_source || 'PEMBELIAN_BARU';
+  const supplier = entrySourceNeedsStore(entrySource) ? payload.supplier_name?.trim() || null : null;
+  const origin = entrySourceOrigin(entrySource, supplier);
   const location = payload.target_location || getDefaultWarehouseName();
 
   const newUnits: AssetUnit[] = preview.unitIds.map((uid, i) => ({
@@ -2324,6 +2443,7 @@ export async function createAssetWithUnits(
     updated_at: now,
     serial_number: serials[i] || null,
     supplier_name: supplier,
+    entry_source: entrySource,
   }));
 
   const updatedSku: AssetRecord = existingSku
@@ -2390,9 +2510,9 @@ export async function createAssetWithUnits(
           unit_id: u.unit_id,
           direction: 'MASUK',
           movement_type: 'MASUK_SUPPLIER',
-          from_location: supplier || 'Pembelian Baru',
+          from_location: origin,
           to_location: location,
-          handed_by: supplier || 'Pembelian Baru',
+          handed_by: origin,
           received_by: user!.full_name,
           confirmation_status: 'TERKONFIRMASI',
           qty_moved: 1,
@@ -2407,8 +2527,11 @@ export async function createAssetWithUnits(
         batch_type: 'MASUK_SUPPLIER',
         direction: 'MASUK',
         items_summary: `${updatedSku.asset_name} (${newUnits.length} Unit)`,
+        origin_location: origin,
+        destination_location: location,
+        entry_source: entrySource,
         project_id: targetProj ? targetProj.project_id : null,
-        handed_by: supplier || 'Pembelian Baru',
+        handed_by: origin,
         received_by: user!.full_name,
         asset_count: 1,
         material_count: 0,
@@ -2568,7 +2691,7 @@ export async function repairAssetUnit(
     if (!proof?.repair_place?.trim()) throw new Error('Nama Tempat Perbaikan / Pembelian Part wajib diisi.');
   }
   const now = new Date().toISOString();
-  const isOwner = user!.role === 'OWNER';
+  const isOwner = isOwnerLike(user!.role);
 
   const repair: AssetRepairRecord = {
     repair_id: uuid(),
@@ -2715,7 +2838,7 @@ export async function requestUnitDisposal(
   if (!unit) throw new Error('Unit tidak ditemukan.');
 
   const now = new Date().toISOString();
-  const isOwner = user!.role === 'OWNER';
+  const isOwner = isOwnerLike(user!.role);
 
   const req: AssetDisposalRequest = {
     request_id: uuid(),
@@ -4059,6 +4182,7 @@ export async function saveMaterialRecord(
     placement_location: string; // 'Gudang Utama' atau nama proyek aktif
     position_detail: string | null;
     supplier_name: string | null;
+    entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
     // Notulen 9: Master Skala Satuan (opsional)
     unit_scale_id?: string | null;
     level_2_unit?: string | null;
@@ -4167,6 +4291,7 @@ export async function saveMaterialRecord(
       };
 
   const qty = Math.max(0, Number(payload.qty_purchased || 0));
+  const entrySource: EntrySource = payload.entry_source || 'PEMBELIAN_BARU';
   const rows =
     qty > 0
       ? makeMaterialBatchRows(
@@ -4175,7 +4300,7 @@ export async function saveMaterialRecord(
             qty_purchase_unit: qty,
             price_per_purchase_unit: payload.price_per_unit,
             entry_date: payload.entry_date,
-            supplier_name: payload.supplier_name,
+            supplier_name: entrySourceNeedsStore(entrySource) ? payload.supplier_name : null,
             location,
             position_detail: payload.position_detail,
             project_id: proj ? proj.project_id : null,
@@ -4190,15 +4315,18 @@ export async function saveMaterialRecord(
     async () => {
       await db.materials.put(mat);
       if (rows) {
-        await db.material_stocks.put(rows.stock);
+        await db.material_stocks.put({ ...rows.stock, entry_source: entrySource });
         await db.material_transactions.add(rows.trx);
         await db.surat_jalan_batches.add({
           batch_id: batchId,
           batch_type: 'MASUK_SUPPLIER',
           direction: 'MASUK',
           items_summary: `${mat.material_name} (${rows.qtyPurchased} ${mat.purchase_unit})`,
+          origin_location: entrySourceOrigin(entrySource, payload.supplier_name),
+          destination_location: location,
+          entry_source: entrySource,
           project_id: proj ? proj.project_id : null,
-          handed_by: payload.supplier_name?.trim() || 'Pembelian Baru',
+          handed_by: entrySourceOrigin(entrySource, payload.supplier_name),
           received_by: user!.full_name,
           asset_count: 0,
           material_count: 1,
@@ -4251,6 +4379,8 @@ export async function performStockOpname(
       signature_url: null,
       notes: payload.notes || `Stok opname ${stock.rack_location}: ${stock.qty_available} -> ${nextQty}`,
       created_at: now,
+      qty_before: stock.qty_available,
+      qty_after: nextQty,
     });
   });
 }
@@ -4260,6 +4390,22 @@ export async function performStockOpname(
  * yang memakai material ini (getRunningTasksForMaterial). Selisih dicatat sebagai transaksi OPNAME_PROYEK.
  */
 /** Update 2 Des 2026: luas area opname proyek (P x L meter). Kosong / 0 = tidak dicatat. */
+/** PR Master Ruangan: dasar hitung luas + ruangan yang dikerjakan + total luas pekerjaan. */
+export interface WorkAreaPayload {
+  basis: AreaBasis | null;
+  rooms: OpnameRoomEntry[];
+  total: number;
+}
+export function workAreaFields(work?: WorkAreaPayload | null) {
+  if (!work) return {};
+  const total = Math.round(Number(work.total || 0) * 100) / 100;
+  return {
+    area_basis: work.basis || null,
+    opname_rooms: work.rooms && work.rooms.length ? work.rooms : null,
+    work_area_total: total > 0 ? total : null,
+  };
+}
+
 export function areaFields(area?: { length: number; width: number } | null) {
   const l = Number(area?.length || 0);
   const w = Number(area?.width || 0);
@@ -4276,6 +4422,8 @@ export async function performProjectOpname(
     task_checklist_id: string;
     notes: string;
     area?: { length: number; width: number } | null;
+    usage_note?: string | null;
+    work?: WorkAreaPayload | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -4293,7 +4441,9 @@ export async function performProjectOpname(
   if (!Number.isFinite(physical) || physical < 0) throw new Error('Jumlah fisik tidak valid.');
   const current = getProjectMaterialBalance(snapshot, project.project_id, mat.material_id);
   const diff = physical - current;
-  if (diff === 0) throw new Error('Jumlah fisik sama dengan stok sistem, tidak ada yang perlu disesuaikan.');
+  if (Math.abs(diff) < 1e-9) throw new Error('Belum ada pemakaian: Stok Setelah Task Dilakukan masih sama dengan stok terakhir.');
+  // Update 2 Des 2026: opname proyek hanya mencatat pemakaian — stok bertambah wajib lewat Transfer / Barang Masuk
+  if (diff > 0) throw new Error('Stok tidak bisa bertambah lewat opname. Penambahan stok di proyek harus lewat Transfer / Barang Masuk.');
 
   // Batch referensi (FK stock_id): stok yang ditaruh langsung di proyek, atau batch kiriman terakhir.
   const refStockId =
@@ -4327,7 +4477,12 @@ export async function performProjectOpname(
       created_at: now,
       task_checklist_id: task.checklist.checklist_id,
       task_name: taskLabel,
+      task_master_id: task.checklist.task_master_id || null,
+      qty_before: current,
+      qty_after: physical,
+      usage_note: payload.usage_note?.trim() || null,
       ...areaFields(payload.area),
+      ...workAreaFields(payload.work),
     });
     await db.materials.put({ ...mat, updated_at: now });
   });
@@ -4388,7 +4543,7 @@ export async function saveUserByOwner(
   }
 ) {
   const actor = getActiveUser(snapshot);
-  assertRole(actor, ['OWNER'], 'Manajemen Daftar Pengguna');
+  assertRole(actor, ['ADMIN'], 'Manajemen Daftar Pengguna');
 
   const userId = payload.user_id || uuid();
   const prev = snapshot.users.find((u) => u.user_id === userId);
@@ -4407,7 +4562,7 @@ export async function saveUserByOwner(
 
 export async function deleteUserByOwner(snapshot: AppDatabaseSnapshot, targetUserId: string) {
   const actor = getActiveUser(snapshot);
-  assertRole(actor, ['OWNER'], 'Hapus Akun Pengguna');
+  assertRole(actor, ['ADMIN'], 'Hapus Akun Pengguna');
   if (actor!.user_id === targetUserId) throw new Error('Tidak dapat menghapus akun yang sedang aktif.');
   await db.users.delete(targetUserId);
 }
@@ -4932,7 +5087,7 @@ export function verifyOwnerPassword(snapshot: AppDatabaseSnapshot, password: str
   const pw = password.trim();
   if (!pw) return false;
   return snapshot.users.some(
-    (u) => u.role === 'OWNER' && u.is_active && (u.password === pw || u.password_display === pw)
+    (u) => isOwnerLike(u.role) && u.is_active && (u.password === pw || u.password_display === pw)
   );
 }
 
@@ -4942,7 +5097,7 @@ export async function superDeleteSku(snapshot: AppDatabaseSnapshot, assetId: str
   const ownerOk = isOnlineMode()
     ? await verifyOwnerPasswordOnline(ownerPassword || '')
     : verifyOwnerPassword(snapshot, ownerPassword || '');
-  if (user!.role !== 'OWNER' && !ownerOk) {
+  if (!isOwnerLike(user!.role) && !ownerOk) {
     throw new Error('Konfirmasi OWNER gagal: password OWNER salah atau belum dibuat.');
   }
   const sku = snapshot.assets.find((a) => a.asset_id === assetId);

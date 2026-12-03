@@ -1,5 +1,8 @@
 'use client';
 
+import { TaskStatusHint } from '@/components/TaskTools';
+
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -48,6 +51,7 @@ import {
   updateProjectEstimatedEnd,
 } from '@/lib/inventoryEngine';
 import { SearchInput } from '@/components/ui/search-input';
+import { ProjectRoomsPanel } from '@/components/RoomTools';
 
 export default function DetailProyekPage() {
   const params = useParams<{ id: string }>();
@@ -62,7 +66,7 @@ export default function DetailProyekPage() {
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [extraOpen, setExtraOpen] = useState(false);
-  const [midTab, setMidTab] = useState<'kebutuhan' | 'task' | null>(null);
+  const [midTab, setMidTab] = useState<'kebutuhan' | 'task' | 'ruangan' | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const router = useRouter();
 
@@ -84,8 +88,8 @@ export default function DetailProyekPage() {
   }
 
   const todayStr = getEffectiveToday(snapshot);
-  const isOwner = activeUser.role === 'OWNER';
-  const canEditInfo = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const isOwner = isOwnerLike(activeUser.role);
+  const canEditInfo = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const instances = snapshot.project_progress_instances
     .filter((i) => i.project_id === project.project_id)
@@ -385,6 +389,11 @@ export default function DetailProyekPage() {
                 disabled={!isOwner || activeInstance?.status === 'SELESAI' || projectDone}
                 aria-label={`Tandai task ${task.task_name}`}
                 onClick={async () => {
+                  // Update 3 Des 2026: task ber-sub-task dicentang di detail task (Semua Task)
+                  if ((task.subtasks || []).length > 0) {
+                    router.push(`/proyek/tasks?project=${encodeURIComponent(project.project_id)}&task=${encodeURIComponent(task.checklist_id)}`);
+                    return;
+                  }
                   if (task.is_done) {
                     setConfirmReq({
                       title: 'Batalkan centang task?',
@@ -399,9 +408,13 @@ export default function DetailProyekPage() {
                     });
                     return;
                   }
-                  await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
-                  notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
-                  await reload();
+                  try {
+                    await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
+                    notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
+                    await reload();
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Gagal update task', 'error');
+                  }
                 }}
                 className="mt-0.5 shrink-0 disabled:cursor-default"
               >
@@ -426,6 +439,7 @@ export default function DetailProyekPage() {
                   </span>
                 </div>
                 {task.task_detail && <p className="mt-1 text-xs text-slate-600">{task.task_detail}</p>}
+                <TaskStatusHint task={task} />
                 {task.tools_used && (
                   <div className="mt-1.5 text-xs font-semibold text-amber-800">
                     Alat/Material: {task.tools_used}
@@ -626,6 +640,12 @@ export default function DetailProyekPage() {
                 {[
                   { id: 'kebutuhan' as const, label: 'Kebutuhan Alat', badge: urgentCount > 0 ? `${urgentCount} Urgent` : null },
                   { id: 'task' as const, label: 'Daftar Task Detail', badge: `${doneCount}/${checklists.length}` },
+                  // PR Master Ruangan: ukuran ruangan per proyek (luas lantai/dinding/plafon untuk opname)
+                  {
+                    id: 'ruangan' as const,
+                    label: 'Ruangan',
+                    badge: String((snapshot.project_rooms || []).filter((r) => r.project_id === project.project_id).length),
+                  },
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -650,7 +670,13 @@ export default function DetailProyekPage() {
                   </button>
                 ))}
               </div>
-              {currentTab === 'kebutuhan' ? ToolsNeedsBlock : TaskChecklistBlock}
+              {currentTab === 'kebutuhan' ? (
+                ToolsNeedsBlock
+              ) : currentTab === 'ruangan' ? (
+                <ProjectRoomsPanel project={project} canEdit={canEditInfo} />
+              ) : (
+                TaskChecklistBlock
+              )}
             </>
           );
         })()}

@@ -1,5 +1,8 @@
 'use client';
 
+import { EntrySourceRadio } from '@/components/EntrySourceRadio';
+import { entrySourceNeedsStore } from '@/lib/entrySource';
+import type { EntrySource } from '@/types/database';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, Lock, Search, Unlock, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -14,8 +17,7 @@ import {
   isWarehouseLocation,
   getMaterialAvailableTotal,
   previewMaterialId,
-  saveMaterialRecord,
-} from '@/lib/inventoryEngine';
+  saveMaterialRecord, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEngine';
 import type { MaterialRecord, PurchaseUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
@@ -69,6 +71,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
   const [placement, setPlacement] = useState(getDefaultWarehouseName());
   const [position, setPosition] = useState('');
   const [supplier, setSupplier] = useState('');
+  const [entrySource, setEntrySource] = useState<EntrySource>('PEMBELIAN_BARU');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -98,6 +101,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
     setPlacement(getDefaultWarehouseName());
     setPosition('');
     setSupplier('');
+    setEntrySource('PEMBELIAN_BARU');
   }, [open, editMaterial]);
 
   const suggestions = useMemo(
@@ -237,7 +241,8 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                   entry_date: entryDate,
                   placement_location: placement,
                   position_detail: position || null,
-                  supplier_name: supplier || null,
+                  supplier_name: entrySourceNeedsStore(entrySource) ? supplier || null : null,
+                  entry_source: entrySource,
                 },
                 !isEdit
               );
@@ -602,6 +607,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                   </label>
                 )}
               </div>
+              <EntrySourceRadio name="mat-entry-source" value={entrySource} onChange={setEntrySource} />
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
                   Tanggal Masuk *
@@ -613,8 +619,9 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm"
                   />
                 </label>
+                {entrySourceNeedsStore(entrySource) && (
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
-                  Sumber (Toko / Supplier)
+                  {entrySource === 'SUPLIER' ? 'Nama Suplier' : 'Nama Toko'}
                   <input
                     type="text"
                     list="mat-supplier-list"
@@ -631,6 +638,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     )}
                   </datalist>
                 </label>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 font-bold text-slate-700">
@@ -655,7 +663,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     <optgroup label="Proyek Aktif">
                       {activeProjects.map((p) => (
                         <option key={p.project_id} value={p.project_name}>
-                          {p.project_name}
+                          {formatProjectWithOwner(p)}
                         </option>
                       ))}
                     </optgroup>

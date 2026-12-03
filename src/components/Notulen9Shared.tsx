@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ShieldAlert } from 'lucide-react';
@@ -42,7 +43,7 @@ export function SuperDeleteDialog({ target, onClose, onDone }: { target: SuperDe
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   if (!target || !snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => !busy && onClose()}>
       <form

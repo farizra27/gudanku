@@ -86,7 +86,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
     [snapshot, kind]
   );
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const showPrices = isPriceVisible();
   const dupIds = new Set(groups.flatMap((g) => g.items.map((x) => ('asset_id' in x ? x.asset_id : x.material_id))));
   const categories = (snapshot.master_categories || []).filter((c) => c.category_type === kind);

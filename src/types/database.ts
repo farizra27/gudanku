@@ -1,4 +1,4 @@
-export type UserRole = 'OWNER' | 'ADMIN_GUDANG' | 'MANDOR';
+export type UserRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR';
 
 export interface UserRecord {
   user_id: string;
@@ -90,6 +90,87 @@ export interface TaskMaster {
   // Notulen 8: satuan input Durasi Standar (data lama tanpa field = HARI)
   duration_unit?: DurationUnit;
   duration_value?: number;
+  // Update 2 Des 2026 (PR Master Ruangan): dasar hitung luas pekerjaan untuk opname
+  area_basis?: AreaBasis | null;
+  // Update 3 Des 2026: Master Sub-Task (berurutan; is_parallel = boleh jalan bersamaan dengan sub-task sebelumnya)
+  subtasks?: MasterSubTask[] | null;
+  // Update 3 Des 2026: dependensi — task ini baru bisa dicentang setelah task berikut (di fase yang sama) selesai.
+  // Kosong = bisa jalan paralel.
+  depends_on_task_ids?: string[] | null;
+  // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat task dikerjakan (bisa > 1)
+  room_master_ids?: string[] | null;
+}
+
+export interface MasterSubTask {
+  subtask_id: string;
+  name: string;
+  is_parallel?: boolean;
+  // Update 3 Des 2026 21:00: tautan ke Master Sub-task global (sub-task reusable, nama unik)
+  subtask_master_id?: string | null;
+  // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat sub-task ini dikerjakan (bisa > 1)
+  room_master_ids?: string[] | null;
+}
+
+/** Master Sub-task GLOBAL (nama unik, bisa dipakai di banyak Master Task). */
+export interface SubtaskMaster {
+  subtask_master_id: string;
+  subtask_name: string;
+  subtask_detail?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+/** Salinan sub-task di task proyek (punya status centang sendiri). */
+export interface ProjectSubTask extends MasterSubTask {
+  is_done: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
+}
+
+/** Dasar hitung luas pekerjaan sebuah task (opname proyek). */
+export type AreaBasis = 'LANTAI' | 'DINDING' | 'PLAFON' | 'METER_LARI' | 'LUAS_TANAH' | 'MANUAL';
+export type WallSide = 'A' | 'B' | 'C' | 'D';
+
+export type RoomKind = 'RUANGAN' | 'AREA';
+
+/** Master Ruangan GLOBAL: hanya nama, bisa dipakai ulang di proyek lain. */
+export interface RoomMaster {
+  room_master_id: string;
+  room_name: string;
+  is_manual_input?: boolean;
+  // Update 3 Des 2026: Master Area (pekerjaan luar ruangan: taman, kolam, ground tank, dek atap). Data lama = RUANGAN.
+  kind?: RoomKind;
+  created_at: string;
+}
+
+/**
+ * Ruangan di sebuah proyek (ukuran per proyek). Sisi dinding: A & C = sisi panjang, B & D = sisi lebar.
+ * openings_m2 = luas pintu/jendela per sisi (opsional) sebagai pengurang luas dinding.
+ */
+export interface ProjectRoom {
+  project_room_id: string;
+  project_id: string;
+  room_master_id: string;
+  room_name: string;
+  length_m: number;
+  width_m: number;
+  height_m: number;
+  openings_m2?: Partial<Record<WallSide, number>> | null;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  // Update 3 Des 2026: Area luar ruangan. height_m = kedalaman/tinggi (opsional);
+  // manual_area_m2 = luas manual untuk bentuk tak beraturan (menggantikan P × L bila diisi).
+  kind?: RoomKind;
+  manual_area_m2?: number | null;
+}
+
+/** Ruangan yang dikerjakan pada satu opname (disimpan di transaksi). */
+export interface OpnameRoomEntry {
+  project_room_id: string;
+  room_name: string;
+  sides: WallSide[]; // kosong = semua sisi / seluruh ruangan
+  area: number; // m² (atau m untuk METER_LARI)
 }
 
 export type DurationUnit = 'HARI' | 'MINGGU' | 'BULAN';
@@ -178,6 +259,12 @@ export interface ProjectTaskChecklist {
   is_done: boolean;
   completed_at: string | null;
   completed_by: string | null;
+  // Update 3 Des 2026: sub-task & dependensi (disalin dari Master Task saat fase dibuat, bisa diedit per proyek)
+  subtasks?: ProjectSubTask[] | null;
+  depends_on_task_ids?: string[] | null; // task_master_id task lain di fase yang sama
+  added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
+  // Update 3 Des 2026 21:00: Ruangan/Area task (disalin dari Master Task, bisa diubah per proyek)
+  room_master_ids?: string[] | null;
 }
 
 export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
@@ -240,6 +327,7 @@ export interface AssetUnit {
   // Notulen 3 & 4: S/N opsional per unit + Nama Toko / Supplier (riwayat harga per unit)
   serial_number?: string | null;
   supplier_name?: string | null;
+  entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
   // Notulen 5
   is_dummy?: boolean;
   warehouse_id?: string | null; // terisi bila unit berada di gudang
@@ -270,8 +358,30 @@ export interface AssetUnit {
   // Update 2 Des 2026 15:15: barang Isi Kelengkapan Set (key teks, misal "kabel massa#1") yang sudah dilepas
   // dari unit induk ini dan menjadi unit aset sendiri. Hanya berlaku untuk unit induk ini.
   set_removed_keys?: string[] | null;
+  // Update 2 Des 2026 21:19: riwayat Edit Harga / Input Harga Awal Beli unit (seperti data inflasi), terbaru di depan.
+  price_log?: UnitPriceLog[] | null;
+  // Update 2 Des 2026 21:21: riwayat Edit Spesifikasi / Ukuran (unit pindah ke SKU dengan ukuran baru)
+  spec_log?: UnitSpecLog[] | null;
   // Update 2 Des 2026 20:52: Merk unit (khusus kategori Consumables). Tidak memecah SKU; bisa dicari di search bar Aset.
   brand?: string | null;
+}
+
+export interface UnitSpecLog {
+  from_sku: string;
+  to_sku: string;
+  from_size: string;
+  to_size: string;
+  at: string;
+  by: string;
+}
+
+export interface UnitPriceLog {
+  from_price: number;
+  to_price: number;
+  from_date: string | null;
+  to_date: string | null;
+  at: string;
+  by: string; // user_id
 }
 
 export type UnitSetItemStatus = 'Sehat' | 'Rusak' | 'Servis' | 'Dibuang';
@@ -428,6 +538,7 @@ export interface MaterialStock {
   entry_date?: string; // Tanggal Masuk (YYYY-MM-DD) — dasar urutan FIFO
   purchase_price?: number; // Harga beli per Satuan Beli pada batch ini
   supplier_name?: string | null; // Nama Toko / Supplier
+  entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
   position_detail?: string | null; // Posisi Akurat (misal "di gudang bagian depan")
   qty_received?: number; // Jumlah awal batch (satuan dasar)
   received_at?: string; // Timestamp batch dicatat (badge "Stok Baru" 24 jam)
@@ -480,6 +591,15 @@ export interface MaterialTransaction {
   area_length_m?: number | null;
   area_width_m?: number | null;
   area_m2?: number | null;
+  // Update 2 Des 2026: kalimat pemakaian opname proyek ("4 Lembar telah digunakan untuk melakukan ...")
+  usage_note?: string | null;
+  // PR Master Ruangan: ruangan yang dikerjakan + dasar hitung luas + total luas/panjang
+  area_basis?: AreaBasis | null;
+  opname_rooms?: OpnameRoomEntry[] | null;
+  work_area_total?: number | null;
+  // Update 3 Des 2026: stok sebelum & sesudah opname (satuan dasar) — sorotan Riwayat Mutasi & Riwayat Opname
+  qty_before?: number | null;
+  qty_after?: number | null;
 }
 
 export interface SuratJalanBatch {
@@ -509,7 +629,12 @@ export interface SuratJalanBatch {
   crosscheck_at?: string | null;
   po_id?: string | null; // Masuk Suplier yang ditautkan ke PO
   invoice_number?: string | null; // No. nota / invoice supplier (3-way matching)
+  // Update 3 Des 2026: Sumber Barang saat Tambah Aset/Material (judul notifikasi). Kosong = data lama / Masuk Suplier.
+  entry_source?: EntrySource | null;
 }
+
+/** Update 3 Des 2026: Sumber Barang di Tambah Aset/Material. */
+export type EntrySource = 'PEMBELIAN_BARU' | 'STOK_AWAL' | 'SUPLIER';
 
 export type CategoryType = 'ASET' | 'MATERIAL';
 
@@ -610,6 +735,11 @@ export interface AppDatabaseSnapshot {
   media_retention_logs: MediaRetentionLog[];
   // Notulen 9
   master_unit_scales: MasterUnitScale[];
+  // PR Master Ruangan
+  room_masters: RoomMaster[];
+  project_rooms: ProjectRoom[];
+  // Update 3 Des 2026 21:00
+  subtask_masters: SubtaskMaster[];
   meta: Record<string, string | boolean>;
 }
 

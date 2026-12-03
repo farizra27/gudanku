@@ -271,17 +271,20 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       {children}
       {/* Notulen 9: SATU pop-up feedback CRUD global (tambah/ubah/hapus/merge/approval/super delete).
           Tanpa tombol OK: hilang sendiri setelah 5 detik (garis timer di bawah) atau ketuk area luar.
-          Padding atas-bawah = kiri-kanan (p-5). */}
+          Padding atas-bawah = kiri-kanan (p-5).
+          Lebar & margin kiri-kanan sejajar container konten aplikasi; web (md+) di kanan sidebar & di bawah top-bar. */}
       {successToast && (
         <div
-          className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/30 p-4"
+          className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center bg-slate-950/30 py-4"
           aria-live="assertive"
           onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
         >
+          {/* Lebar & margin kiri-kanan = container konten aplikasi (<main> di AppShell: max-w-6xl, px-3 / md:px-6) */}
+          <div className="mx-auto w-full max-w-6xl px-3 md:px-6">
           <div
             key={successToast.id}
             role="status"
-            className="gk-pop relative flex w-full max-w-xs flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
+            className="gk-pop relative flex w-full flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
           >
             <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-7 w-7" />
@@ -303,11 +306,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               style={{ animationDuration: `${FEEDBACK_DURATION_MS}ms` }}
             />
           </div>
+          </div>
         </div>
       )}
       {/* Notifikasi info/error: tepat di bawah top-bar, latar solid kontras + border & bayangan (Siang & Malam) */}
       <div
-        className="fixed left-3 right-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:max-w-sm"
+        className="gk-feedback-stack fixed left-3 right-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:max-w-sm"
         style={{ top: 'calc(var(--gk-topbar-h, 56px) + 8px)' }}
         aria-live="polite"
       >

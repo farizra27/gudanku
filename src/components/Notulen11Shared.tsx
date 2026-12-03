@@ -152,7 +152,7 @@ export function MasterPhotoPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const rows = useMemo(() => (snapshot ? getMasterPhotoRows(snapshot) : []), [snapshot]);
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const needle = query.trim().toLowerCase();
   const shown = rows
     .filter((r) => kind === 'ALL' || r.kind === kind)

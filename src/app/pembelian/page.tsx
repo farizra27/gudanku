@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -39,7 +40,7 @@ import {
   type PoItemInput,
   type PrItemInput,
 } from '@/lib/procurementEngine';
-import { formatRupiah, formatShortDate, getProjectName, getUserName, getWarehouses } from '@/lib/inventoryEngine';
+import { formatRupiah, formatShortDate, getProjectName, getUserName, getWarehouses, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, PaymentType, ProcPurchaseOrder, ProcPurchaseRequest, ProcSupplier } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 
@@ -81,7 +82,7 @@ function PembelianContent() {
   }, [params]);
 
   if (!snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   const waitingPr = snapshot.proc_purchase_requests.filter((p) => p.status === 'MENUNGGU_OWNER').length;
   const activePo = snapshot.proc_purchase_orders.filter((p) => ['DRAFT', 'DIKIRIM', 'DITERIMA_SEBAGIAN'].includes(p.status)).length;
 
@@ -169,7 +170,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
   const [filter, setFilter] = useState<'AKTIF' | 'SEMUA'>('AKTIF');
   const opts = useMemo(() => (snapshot ? itemOptions(snapshot) : []), [snapshot]);
   if (!snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
 
   const list = snapshot.proc_purchase_requests.filter((p) => filter === 'SEMUA' || ['MENUNGGU_OWNER', 'DISETUJUI'].includes(p.status));
 
@@ -249,7 +250,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                   .filter((p) => p.status !== 'SELESAI')
                   .map((p) => (
                     <option key={p.project_id} value={p.project_id}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
               </select>
@@ -430,7 +431,7 @@ function PoTab({
 }) {
   const { snapshot, activeUser, reload, notify } = useAppData();
   if (!snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
 
   const act = async (fn: () => Promise<void>, msg: string) => {
     try {
@@ -712,7 +713,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
                   .filter((p) => p.status === 'BERJALAN')
                   .map((p) => (
                     <option key={p.project_id} value={p.project_id}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
               </select>
@@ -824,8 +825,8 @@ function SupplierTab() {
     address: '',
   });
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
-  const isOwner = activeUser.role === 'OWNER';
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const isOwner = isOwnerLike(activeUser.role);
 
   const startEdit = (s: ProcSupplier | null) => {
     setEditing(s);

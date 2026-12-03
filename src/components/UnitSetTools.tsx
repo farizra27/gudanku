@@ -200,7 +200,7 @@ export function MoveParentDialog({ unit, onClose }: { unit: AssetUnit; onClose: 
 export function SetChildActions({ unit, compact = false }: { unit: AssetUnit; compact?: boolean }) {
   const { activeUser } = useAppData();
   const [mode, setMode] = useState<'move' | 'detach' | null>(null);
-  if (!activeUser || !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
+  if (!activeUser || !['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
   const cls = compact
     ? 'w-fit border-0 bg-transparent p-0 text-xs font-semibold text-slate-500 underline shadow-none hover:text-slate-900'
     : 'inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-300 px-3 text-xs font-bold text-slate-700';
@@ -394,7 +394,7 @@ function TextItemDialog({
 export function SetItemActions({ parent, item, compact = false }: { parent: AssetUnit; item: UnitSetItem; compact?: boolean }) {
   const { snapshot, activeUser } = useAppData();
   const [mode, setMode] = useState<'move' | 'detach' | null>(null);
-  if (!snapshot || !activeUser || !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
+  if (!snapshot || !activeUser || !['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
   if (item.unit_id) {
     const child = snapshot.asset_units.find((u) => u.unit_id === item.unit_id);
     return child ? <SetChildActions unit={child} compact={compact} /> : null;
@@ -511,7 +511,7 @@ export function ParentSuggestionCard({ unit }: { unit: AssetUnit }) {
   const { snapshot, activeUser } = useAppData();
   const { busy, run } = useRun();
   if (!snapshot || !activeUser || unit.parent_set_unit_id || !unit.set_detached_from) return null;
-  if (!['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
+  if (!['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
   const suggestions = suggestParentsFor(snapshot, unit);
   return (
     <section aria-label="Saran induk Unit Set" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

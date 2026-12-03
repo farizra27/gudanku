@@ -177,7 +177,7 @@ export function ExtraUnitRequestModal({
 
   if (!open || !snapshot) return null;
   const active = getActiveExtraUnitRequests(snapshot, project.project_id);
-  const canManage = activeUser ? ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role) : false;
+  const canManage = activeUser ? ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role) : false;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" onClick={onClose}>

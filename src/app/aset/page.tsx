@@ -1,7 +1,10 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
+import { isFreshArrival } from '@/lib/arrivalBadge';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { compressEvidenceFile, formatBytes, type CompressedPhotoResult } from '@/lib/imageCompression';
 import {
   Plus,
@@ -34,7 +37,6 @@ import {
   formatRupiah,
   formatShortDate,
   getSkuAggregateStats,
-  getSkuRecentTransferBadge,
   recordUnitDamage,
   requestUnitDisposal,
   updateSkuMasterInfo,
@@ -141,9 +143,9 @@ function AsetCatalogContent() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   // Update 2 Des 2026: unit yang sudah masuk Unit Set unit lain tidak tampil sendiri di SKU Aset
   // (tampil di card Unit Set pada Detail Unit induknya). SKU yang semua unitnya di dalam set ikut disembunyikan.
   const standaloneUnits = snapshot.asset_units.filter((u) => !u.parent_set_unit_id);
@@ -156,7 +158,7 @@ function AsetCatalogContent() {
     )
     .map((sku) => ({
       sku,
-      stats: getSkuAggregateStats(sku, standaloneUnits),
+      stats: getSkuAggregateStats(sku, standaloneUnits, (u) => isFreshArrival(snapshot, u)),
     }));
 
   const filterCounts = Object.fromEntries(
@@ -230,15 +232,26 @@ function AsetCatalogContent() {
             Menggabungkan unit berdasarkan Kategori + Nama + Ukuran (warna diabaikan). Valuasi & stok agregat hanya menghitung unit <strong>Sehat</strong>.
           </p>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:w-auto"
+        {/* Update 3 Des 2026 12:03: tombol Riwayat Mutasi = ikon kotak di kanan tombol Tambah Aset */}
+        <div className="flex w-full shrink-0 items-center justify-end gap-2 md:w-auto">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover md:flex-none"
+            >
+              <Plus className="h-4 w-4" /> Tambah Aset
+            </button>
+          )}
+          <Link
+            href="/aset/riwayat-mutasi"
+            aria-label="Riwayat Mutasi"
+            title="Riwayat Mutasi"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           >
-            <Plus className="h-4 w-4" /> Tambah Aset
-          </button>
-        )}
+            <History className="h-5 w-5" />
+          </Link>
+        </div>
       </div>
 
       {/* Notulen 8.1: Baris 1 Search (w-full) → Baris 2 Filter (scroll horizontal di HP) → Baris 3 Sort (w-full di HP) */}
@@ -318,7 +331,6 @@ function AsetCatalogContent() {
       {/* SKU Cards */}
       <div className="grid gap-4 md:grid-cols-2">
         {filtered.map(({ sku, stats }) => {
-          const recentBadge = getSkuRecentTransferBadge(snapshot, sku.asset_id);
           return (
           <article
             key={sku.asset_id}
@@ -421,10 +433,11 @@ function AsetCatalogContent() {
                     );
                   })()}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* Update 3 Des 2026 12:03: badge Stand-by Proyek ditumpuk vertikal (baris sendiri) di bawah Beli terakhir */}
+                <div className="flex flex-col items-start gap-1">
                   <span>Beli terakhir: {formatShortDate(sku.purchase_date)}</span>
                   {sku.is_project_standby && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                    <span className="inline-flex w-fit items-center gap-0.5 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
                       <Anchor className="h-3 w-3" /> Stand-by Proyek
                     </span>
                   )}
@@ -432,14 +445,6 @@ function AsetCatalogContent() {
               </div>
               </div>
 
-              {/* Badge Tujuan Proyek dari unit yang terakhir ditransfer — tampil 24 jam saja */}
-              <div className="min-h-[26px] text-xs">
-                {recentBadge && (
-                  <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold text-primary-fg">
-                    <MapPin className="h-3.5 w-3.5" /> Tujuan Proyek: {recentBadge.project}
-                  </span>
-                )}
-              </div>
             </div>
 
             {/* Notulen 8: Valuasi Sehat sejajar tengah dengan tombol Catat Rusak & Dibuang/Hilang */}
@@ -999,7 +1004,7 @@ function AsetCatalogContent() {
                 Batal
               </button>
               <button type="submit" className="rounded-control bg-red-600 px-4 py-2 font-bold text-white">
-                {activeUser.role === 'OWNER' ? 'Konfirmasi' : 'Kirim Approval Owner'}
+                {isOwnerLike(activeUser.role) ? 'Konfirmasi' : 'Kirim Approval Owner'}
               </button>
             </div>
           </form>

@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import { AlertOctagon, CheckCircle2 } from 'lucide-react';
 import { describeDiscrepancyItem, getOpenDiscrepancies, resolveDiscrepancy } from '@/lib/crosscheckEngine';
@@ -25,7 +26,7 @@ export function DiscrepancyReport({
   const [viewer, setViewer] = useState<{ src: string; id: string } | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   const open = getOpenDiscrepancies(snapshot);
   const list = showResolved ? snapshot.unloading_discrepancies : open;
 

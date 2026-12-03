@@ -1,8 +1,9 @@
 'use client';
 
+import { ALL_ROLES, isAdminRole, roleLabel } from '@/lib/roles';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen } from 'lucide-react';
 import { MasterItemsPanel } from '@/components/MasterItemsPanel';
 import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
@@ -24,15 +25,27 @@ import {
   saveUserByOwner,
   updateOwnProfile,
 } from '@/lib/inventoryEngine';
+import { RoomMasterPanel } from '@/components/RoomTools';
 import type { UserRole } from '@/types/database';
+import { SETTINGS_HOME_EVENT, setSettingsSectionCrumb } from '@/components/Breadcrumbs';
 
 type SettingsSection = 'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app';
+
+/** Judul halaman & breadcrumb tiap menu Settings. */
+const SETTINGS_SECTION_TITLE: Record<SettingsSection, string> = {
+  account: 'Pengaturan Akun',
+  app: 'Pengaturan Aplikasi',
+  masterdata: 'Master Data',
+  archive: 'Arsip SKU & Material',
+  users: 'Daftar Pengguna',
+  dummy: 'Data Dummy QA',
+};
 
 export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
   const [tab, setTab] = useState<SettingsSection | null>(null);
-  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'warehouses'>('items');
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -67,18 +80,30 @@ export default function SettingsPage() {
   }, [snapshot]);
 
   useEffect(() => {
-    if (activeUser && activeUser.role !== 'OWNER' && (tab === 'users' || tab === 'dummy' || tab === 'archive')) {
-      setTab(null);
-    }
-    if (activeUser && !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role) && tab === 'masterdata') {
+    // Update 3 Des 2026: Daftar Pengguna, Master Data, Arsip SKU & Data Dummy QA khusus ADMIN
+    if (activeUser && !isAdminRole(activeUser.role) && (tab === 'users' || tab === 'dummy' || tab === 'archive' || tab === 'masterdata')) {
       setTab(null);
     }
   }, [activeUser, tab]);
 
+  // Update 3 Des 2026 12:03: breadcrumb "Dashboard › Settings › <menu>" + klik "Settings" di breadcrumb = kembali ke daftar
+  useEffect(() => {
+    const home = () => setTab(null);
+    window.addEventListener(SETTINGS_HOME_EVENT, home);
+    return () => {
+      window.removeEventListener(SETTINGS_HOME_EVENT, home);
+      setSettingsSectionCrumb(null);
+    };
+  }, []);
+  useEffect(() => {
+    setSettingsSectionCrumb(tab ? SETTINGS_SECTION_TITLE[tab] : null);
+  }, [tab]);
+
   if (!snapshot || !activeUser) return null;
 
-  const isOwner = activeUser.role === 'OWNER';
-  const canManageCategories = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  // Update 3 Des 2026: OWNER & Staff Gudang hanya Pengaturan Akun + Pengaturan Aplikasi; menu lain khusus ADMIN
+  const isAdmin = isAdminRole(activeUser.role);
+  const canManageCategories = isAdminRole(activeUser.role);
   const menuItems: Array<{
     id: SettingsSection;
     label: string;
@@ -101,14 +126,14 @@ export default function SettingsPage() {
       label: 'Arsip SKU & Material (Recycle Bin)',
       description: 'Kelola Super Delete untuk SKU Aset, Unit Hilang/Dibuang, dan Material stok 0.',
       icon: Archive,
-      visible: isOwner,
+      visible: isAdmin,
       badge:
         snapshot.assets.filter((a) => a.is_archived).length +
         snapshot.asset_units.filter((u) => u.is_archived).length +
         snapshot.materials.filter((m) => m.is_archived).length,
     },
-    { id: 'users', label: 'Daftar Pengguna', description: 'Kelola akun tim, role, dan izin lihat harga Admin Gudang (Khusus Owner).', icon: Users, visible: isOwner, badge: snapshot.users.length },
-    { id: 'dummy', label: 'Data Dummy QA', description: 'Buat atau hapus data simulasi pengujian (Khusus Owner).', icon: FlaskConical, visible: isOwner },
+    { id: 'users', label: 'Daftar Pengguna', description: 'Kelola akun tim, role, dan izin lihat harga Staff Gudang (Khusus Admin).', icon: Users, visible: isAdmin, badge: snapshot.users.length },
+    { id: 'dummy', label: 'Data Dummy QA', description: 'Buat atau hapus data simulasi pengujian (Khusus Admin).', icon: FlaskConical, visible: isAdmin },
   ];
 
   const pendingCount = snapshot.offline_sync_queue.filter(
@@ -118,18 +143,38 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Settings</h1>
+        {/* Update 3 Des 2026 16:05: tombol Kembali ke daftar Settings di atas judul (tepat di bawah breadcrumbs) */}
+        {tab && (
+          <button
+            type="button"
+            onClick={() => setTab(null)}
+            aria-label="Kembali ke daftar Settings"
+            className="mb-1 inline-flex min-h-[36px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
+          >
+            <ChevronLeft className="h-4 w-4" /> Settings
+          </button>
+        )}
+        {/* Update 3 Des 2026 12:03: judul halaman = judul menu Settings yang sedang dibuka */}
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{tab ? SETTINGS_SECTION_TITLE[tab] : 'Settings'}</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
-          Pengaturan akun pribadi, sinkronisasi offline Dexie/Supabase, dan manajemen Daftar Pengguna.
+          {tab
+            ? menuItems.find((m) => m.id === tab)?.description
+            : 'Pengaturan akun pribadi, sinkronisasi offline Dexie/Supabase, dan manajemen Daftar Pengguna.'}
         </p>
       </div>
 
       {/* Notulen 9: navigasi Settings = daftar menu vertikal (ikon kiri, judul + deskripsi, chevron kanan).
           HP: daftar → buka 1 bagian (tombol Kembali). Desktop (lg): daftar di kiri, isi di kanan. */}
-      <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start">
+      {/* Update 3 Des 2026 21:00: belum ada menu dipilih → daftar menu tampil sebagai grid kartu horizontal responsif
+          (tanpa teks "Pilih menu di sebelah kiri"). Setelah memilih menu, daftar mengecil jadi kolom kiri (lg). */}
+      <div className={`grid gap-4 ${tab ? 'lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start' : ''}`}>
         <nav
           aria-label="Menu Settings"
-          className={`${tab ? 'hidden lg:flex' : 'flex'} flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[calc(var(--gk-topbar-h,56px)+12px)]`}
+          className={
+            tab
+              ? 'hidden flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[calc(var(--gk-topbar-h,56px)+12px)] lg:flex'
+              : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+          }
         >
           {menuItems
             .filter((m) => m.visible)
@@ -143,7 +188,7 @@ export default function SettingsPage() {
                   onClick={() => setTab(m.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition ${
-                    i > 0 ? 'border-t border-slate-200' : ''
+                    tab ? (i > 0 ? 'border-t border-slate-200' : '') : 'rounded-card border border-slate-200 bg-white shadow-sm'
                   } ${active ? 'bg-primary-soft' : 'hover:bg-slate-50'}`}
                 >
                   <span
@@ -166,25 +211,7 @@ export default function SettingsPage() {
             })}
         </nav>
 
-        <div className={`${tab ? 'flex' : 'hidden lg:flex'} min-w-0 flex-col gap-4`}>
-          {tab && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setTab(null)}
-                aria-label="Kembali ke daftar Settings"
-                className="inline-flex min-h-[40px] items-center gap-1 border-0 bg-transparent px-0 text-xs font-bold text-slate-600 shadow-none hover:text-slate-900 lg:hidden"
-              >
-                <ChevronLeft className="h-4 w-4" /> Settings
-              </button>
-              <h2 className="text-base font-bold text-slate-900">{menuItems.find((m) => m.id === tab)?.label}</h2>
-            </div>
-          )}
-          {!tab && (
-            <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              Pilih menu di sebelah kiri.
-            </div>
-          )}
+        <div className={`${tab ? 'flex' : 'hidden'} min-w-0 flex-col gap-4`}>
 
       {/* TAB 1: PENGATURAN AKUN */}
       {tab === 'account' && (
@@ -342,10 +369,10 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {tab === 'users' && isOwner && onlineMode && <OnlineUserManagement />}
+      {tab === 'users' && isAdmin && onlineMode && <OnlineUserManagement />}
 
-      {/* TAB 2: DAFTAR PENGGUNA (KHUSUS OWNER) — mode lokal */}
-      {tab === 'users' && isOwner && !onlineMode && (
+      {/* TAB 2: DAFTAR PENGGUNA (KHUSUS ADMIN) — mode lokal */}
+      {tab === 'users' && isAdmin && !onlineMode && (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Daftar Pengguna Aktif & Nonaktif</h2>
@@ -358,7 +385,7 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-1.5">
                     <strong className="text-sm text-slate-900">{u.full_name}</strong>
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                      {u.role}
+                      {roleLabel(u.role)}
                     </span>
                     {!u.is_active && (
                       <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
@@ -401,9 +428,11 @@ export default function SettingsPage() {
                     }}
                     className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold"
                   >
-                    <option value="OWNER">OWNER</option>
-                    <option value="ADMIN_GUDANG">ADMIN_GUDANG</option>
-                    <option value="MANDOR">MANDOR</option>
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {roleLabel(r)}
+                      </option>
+                    ))}
                   </select>
                   {u.user_id !== activeUser.user_id && (
                     <>
@@ -454,7 +483,7 @@ export default function SettingsPage() {
             }}
             className="flex h-fit flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru (Owner)</h2>
+            <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru (Admin)</h2>
             <input
               type="text"
               required
@@ -477,9 +506,11 @@ export default function SettingsPage() {
                 onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                 className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-bold"
               >
-                <option value="ADMIN_GUDANG">ADMIN_GUDANG</option>
-                <option value="MANDOR">MANDOR</option>
-                <option value="OWNER">OWNER</option>
+                {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {roleLabel(r)}
+                      </option>
+                    ))}
               </select>
               <input
                 type="text"
@@ -499,7 +530,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 3: MASTER DATA (OWNER & ADMIN_GUDANG) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
+      {/* TAB 3: MASTER DATA (khusus ADMIN, Update 3 Des 2026) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
           {/* Notulen 9: Master Data = Master Barang, Master Skala Satuan, Master Kategori, Posisi Akurat, Gudang */}
@@ -517,6 +548,7 @@ export default function SettingsPage() {
                 { id: 'scales', label: 'Master Skala Satuan', icon: Ruler, count: (snapshot.master_unit_scales || []).length },
                 { id: 'categories', label: 'Master Kategori', icon: Tags, count: (snapshot.master_categories || []).length },
                 { id: 'positions', label: 'Master Posisi Akurat', icon: MapPin, count: (snapshot.accurate_positions || []).length },
+                { id: 'rooms', label: 'Master Ruangan & Area', icon: DoorOpen, count: (snapshot.room_masters || []).length },
                 { id: 'warehouses', label: 'Gudang', icon: Boxes, count: getWarehouses(snapshot).length },
               ] as const
             ).map((m) => (
@@ -537,15 +569,16 @@ export default function SettingsPage() {
           {masterSub === 'scales' && <MasterUnitScalePanel />}
           {masterSub === 'categories' && <MasterCategoryPanel />}
           {masterSub === 'positions' && <MasterPositionPanel />}
+          {masterSub === 'rooms' && <RoomMasterPanel />}
           {masterSub === 'warehouses' && <WarehousePanel />}
         </div>
       )}
 
       {/* Notulen 7: TAB ARSIP SKU (OWNER) — Super Delete 2 tahap + Recycle Bin */}
-      {tab === 'archive' && isOwner && <SkuArchivePanel />}
+      {tab === 'archive' && isAdmin && <SkuArchivePanel />}
 
       {/* TAB 4: DATA DUMMY QA (OWNER) */}
-      {tab === 'dummy' && isOwner && <DummyQaPanel />}
+      {tab === 'dummy' && isAdmin && <DummyQaPanel />}
 
       {/* Notulen 7: TAB PENGATURAN APLIKASI (semua role) — ukuran font per user */}
       {tab === 'app' && <AppSettingsPanel />}
