@@ -17,6 +17,7 @@ import {
 } from '@/lib/inventoryEngine';
 import { PriceReferenceModal, type PriceDraft } from '@/components/PriceReferenceModal';
 import { ExternalPriceImport } from '@/components/ExternalPriceImport';
+import { ImportBadge } from '@/components/ImportBadge';
 import type { PriceReference } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 
@@ -503,7 +504,10 @@ export default function RiwayatHargaPage() {
                       <tr key={p.id}>
                         <td className="py-1.5 pr-3">{formatShortDate(p.date)}</td>
                         <td className="py-1.5 pr-3 font-bold">{formatRupiah(p.price)}</td>
-                        <td className="py-1.5 pr-3">{p.qtyLabel}</td>
+                        <td className="py-1.5 pr-3">
+                          {p.qtyLabel}
+                          {p.ref?.import_info && <ImportBadge info={p.ref.import_info} className="ml-1" />}
+                        </td>
                         <td className="py-1.5 pr-3">
                           {p.supplier}
                           {p.ref?.source_url && (

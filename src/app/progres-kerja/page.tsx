@@ -37,6 +37,9 @@ import { AREA_BASIS_OPTIONS, areaBasisLabel } from '@/lib/roomEngine';
 import { NumberInput } from '@/components/ui/number-input';
 import { SearchInput } from '@/components/ui/search-input';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
+import { QuickCreateItemModal } from '@/components/Notulen10Shared';
+import { ImportBadge, ImportFilterChips } from '@/components/ImportBadge';
+import { isImported, listImportBatches, matchesImportFilter, type ImportFilter } from '@/lib/importInfo';
 import { ManualTaskMergeBox } from '@/components/Notulen11Shared';
 import { bulkCreateProgressMasters, bulkCreateTaskMasters } from '@/lib/notulen9Engine';
 
@@ -77,7 +80,10 @@ export default function ProgresKerjaPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [activeTab, setActiveTab] = useState<'progress' | 'tasks' | 'subtasks'>('progress');
   // Notulen 11: filter Master Task (Semua / Input Manual dari Opname) & tombol Lihat Semua Task di form Progres
-  const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL'>('ALL');
+  const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL' | 'IMPORT' | 'TYPED'>('ALL');
+  const [progressImportFilter, setProgressImportFilter] = useState<ImportFilter>('ALL');
+  // Update 4 Des 2026: card Progres Kerja yang daftar Kebutuhan Barangnya dibuka semua
+  const [expandedReqCards, setExpandedReqCards] = useState<Set<string>>(new Set());
   const [showAllTasks, setShowAllTasks] = useState(false);
   // Update 3 Des 2026 21:00: search + sort tiap tab, search di Pilih Task
   const [progressQuery, setProgressQuery] = useState('');
@@ -119,6 +125,8 @@ export default function ProgresKerjaPage() {
   // Update 2 Des 2026 12:51: dependensi aset saat ditambahkan ke Kebutuhan Barang (switch + saran)
   const [reqDepOn, setReqDepOn] = useState(false);
   const [reqDepIds, setReqDepIds] = useState<string[]>([]);
+  // Update 4 Des 2026: buat Aset/Material baru langsung dari Kebutuhan Alat/Material (aturan sama dengan Masuk Suplier)
+  const [reqQuickCreate, setReqQuickCreate] = useState<{ kind: ItemType; name: string } | null>(null);
 
   if (!snapshot || !activeUser) return null;
 
@@ -331,6 +339,8 @@ export default function ProgresKerjaPage() {
                     }}
                     placeholder={reqKind === 'ASET' ? 'Cari nama aset...' : 'Cari nama material...'}
                     emptyText={reqKind === 'ASET' ? 'Aset tidak ditemukan.' : 'Material tidak ditemukan.'}
+                    createLabel={reqKind === 'ASET' ? 'Aset' : 'Material'}
+                    onCreateNew={isOwner ? (keyword) => setReqQuickCreate({ kind: reqKind, name: keyword }) : undefined}
                   />
                 )}
               </div>
@@ -470,6 +480,7 @@ export default function ProgresKerjaPage() {
 
   const taskNameOf = (id: string) => snapshot.task_masters.find((t) => t.task_master_id === id)?.task_name;
   const progressList = snapshot.work_progress_masters
+    .filter((pm) => matchesImportFilter(pm.import_info, progressImportFilter))
     .filter((pm) =>
       matchesQuery(
         progressQuery,
@@ -494,7 +505,13 @@ export default function ProgresKerjaPage() {
     });
   const roomNames = (ids?: string[] | null) => roomLabels(snapshot.room_masters || [], ids);
   const taskList = snapshot.task_masters
-    .filter((t) => taskFilter === 'ALL' || t.is_manual_opname_input)
+    .filter((t) =>
+      taskFilter === 'ALL'
+        ? true
+        : taskFilter === 'MANUAL'
+        ? t.is_manual_opname_input
+        : matchesImportFilter(t.import_info, taskFilter === 'IMPORT' ? 'IMPORT' : 'MANUAL')
+    )
     .filter((t) =>
       matchesQuery(taskQuery, t.task_name, t.task_detail, ...(t.subtasks || []).map((st) => st.name), ...roomNames(t.room_master_ids))
     )
@@ -614,7 +631,8 @@ export default function ProgresKerjaPage() {
                 { key: 'description', label: 'Deskripsi', aliases: ['deskripsi', 'keterangan', 'catatan'] },
                 { key: 'tasks', label: 'Task', aliases: ['task', 'tugas', 'pekerjaan'] },
               ]}
-              onImport={async (rows) => {
+              history={listImportBatches(snapshot.work_progress_masters.map((w) => w.import_info))}
+              onImport={async (rows, meta) => {
                 const res = await bulkCreateProgressMasters(
                   snapshot,
                   rows.map((r) => ({
@@ -622,7 +640,8 @@ export default function ProgresKerjaPage() {
                     name: r.name,
                     description: r.description,
                     taskNames: (r.tasks || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean),
-                  }))
+                  })),
+                  meta
                 );
                 notify(`${res.created} Master Progres Kerja diimpor${res.skipped ? `, ${res.skipped} nama sudah ada dilewati` : ''}.`, 'success', {
                   title: 'Impor berhasil',
@@ -640,6 +659,11 @@ export default function ProgresKerjaPage() {
             sortOptions={PROGRESS_SORTS}
             placeholder="Cari progres kerja atau task..."
           />
+          <ImportFilterChips
+            value={progressImportFilter}
+            onChange={setProgressImportFilter}
+            importedCount={snapshot.work_progress_masters.filter((w) => isImported(w.import_info)).length}
+          />
           {progressList.length === 0 && snapshot.work_progress_masters.length > 0 && (
             <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
               Tidak ada progres kerja yang cocok.
@@ -654,6 +678,10 @@ export default function ProgresKerjaPage() {
               .map((m) => snapshot.task_masters.find((t) => t.task_master_id === m.task_master_id))
               .filter((t): t is TaskMaster => Boolean(t));
             const dedupReqs = computeProgressDeduplicatedRequirements(snapshot, pm.progress_master_id);
+            // Update 4 Des 2026: tampilkan kebutuhan sebanyak jumlah task di card (min. 1), sisanya lewat "Lihat Semua"
+            const reqLimit = Math.max(1, linkedTasks.length);
+            const reqExpanded = expandedReqCards.has(pm.progress_master_id);
+            const shownReqs = reqExpanded ? dedupReqs : dedupReqs.slice(0, reqLimit);
 
             return (
               <article
@@ -671,7 +699,9 @@ export default function ProgresKerjaPage() {
                         <Clock className="h-3.5 w-3.5" /> Durasi Otomatis: {pm.duration_days} Hari
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-lg font-bold text-slate-900">{pm.progress_name}</h2>
+                    <h2 className="mt-1.5 text-lg font-bold text-slate-900">
+                      {pm.progress_name} <ImportBadge info={pm.import_info} className="ml-1" />
+                    </h2>
                     {pm.description && <p className="break-words text-sm text-slate-500">{pm.description}</p>}
                   </div>
 
@@ -729,7 +759,7 @@ export default function ProgresKerjaPage() {
                       Kebutuhan Alat & Material (Terdeduplikasi: {dedupReqs.length})
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      {dedupReqs.map((r) => (
+                      {shownReqs.map((r) => (
                         <div
                           key={r.key}
                           className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
@@ -748,6 +778,25 @@ export default function ProgresKerjaPage() {
                           </span>
                         </div>
                       ))}
+                      {dedupReqs.length > reqLimit && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedReqCards((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(pm.progress_master_id)) next.delete(pm.progress_master_id);
+                              else next.add(pm.progress_master_id);
+                              return next;
+                            })
+                          }
+                          aria-expanded={reqExpanded}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-primary-ink hover:bg-primary-soft"
+                        >
+                          {reqExpanded
+                            ? 'Tampilkan Lebih Sedikit'
+                            : `Lihat Semua Barang Kebutuhan (+${dedupReqs.length - reqLimit} lagi)`}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -770,7 +819,8 @@ export default function ProgresKerjaPage() {
               { key: 'detail', label: 'Detail', aliases: ['detail', 'standar', 'keterangan', 'deskripsi'] },
               { key: 'land', label: 'Skala Luas', aliases: ['skala luas', 'luas'] },
             ]}
-            onImport={async (rows) => {
+            history={listImportBatches(snapshot.task_masters.map((t) => t.import_info))}
+            onImport={async (rows, meta) => {
               const res = await bulkCreateTaskMasters(
                 snapshot,
                 rows.map((r) => {
@@ -782,7 +832,8 @@ export default function ProgresKerjaPage() {
                     detail: r.detail,
                     scaleByLand: /^(ya|y|yes|true|1)$/i.test((r.land || '').trim()),
                   };
-                })
+                }),
+                meta
               );
               notify(`${res.created} Master Task diimpor${res.skipped ? `, ${res.skipped} nama sudah ada dilewati` : ''}.`, 'success');
               await reload();
@@ -805,7 +856,9 @@ export default function ProgresKerjaPage() {
           {(
             [
               ['ALL', `Semua (${snapshot.task_masters.length})`],
-              ['MANUAL', `Input Manual (${snapshot.task_masters.filter((t) => t.is_manual_opname_input).length})`],
+              ['IMPORT', `Hasil Impor (${snapshot.task_masters.filter((t) => isImported(t.import_info)).length})`],
+              ['TYPED', `Ketik Manual (${snapshot.task_masters.filter((t) => !isImported(t.import_info)).length})`],
+              ['MANUAL', `Input Manual Opname (${snapshot.task_masters.filter((t) => t.is_manual_opname_input).length})`],
             ] as const
           ).map(([k, l]) => (
             <button
@@ -829,7 +882,7 @@ export default function ProgresKerjaPage() {
           {taskFilter === 'MANUAL' && !snapshot.task_masters.some((t) => t.is_manual_opname_input) && (
             <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada task Input Manual dari Opname.</div>
           )}
-          {taskList.length === 0 && (taskFilter === 'ALL' || snapshot.task_masters.some((t) => t.is_manual_opname_input)) && (
+          {taskList.length === 0 && (taskFilter !== 'MANUAL' || snapshot.task_masters.some((t) => t.is_manual_opname_input)) && (
             <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500 md:col-span-2">
               Tidak ada task yang cocok.
             </div>
@@ -865,7 +918,9 @@ export default function ProgresKerjaPage() {
                           </span>
                         )}
                       </div>
-                      <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
+                      <h2 className="mt-1.5 text-base font-bold text-slate-900">
+                        {t.task_name} <ImportBadge info={t.import_info} className="ml-1" />
+                      </h2>
                       {t.task_detail && <p className="mt-1 break-words text-sm text-slate-600">{t.task_detail}</p>}
                       {(t.subtasks || []).length > 0 && (
                         <ol className="mt-1.5 list-decimal pl-5 text-xs text-slate-700">
@@ -938,6 +993,28 @@ export default function ProgresKerjaPage() {
             );
           })}
         </div>
+      )}
+
+      {reqQuickCreate && (
+        <QuickCreateItemModal
+          kind={reqQuickCreate.kind}
+          initialName={reqQuickCreate.name}
+          purpose="REQUIREMENT"
+          originLabel={
+            taskModal
+              ? `Master Task: ${taskModal.task_name.trim() || '(task baru)'}`
+              : progressModal
+              ? `Master Progres Kerja: ${progressModal.progress_name.trim() || '(progres baru)'}`
+              : 'Master Progres Kerja'
+          }
+          onClose={() => setReqQuickCreate(null)}
+          onCreated={(line) => {
+            setReqKind(line.kind);
+            setReqTargetId(line.id);
+            setReqDepIds([]);
+            setReqUnit(line.kind === 'ASET' ? 'Unit' : line.unit || 'Sak');
+          }}
+        />
       )}
 
       {/* MODAL: CRUD MASTER TASK (dengan Skala Luas Tanah Ya / Tidak) */}
