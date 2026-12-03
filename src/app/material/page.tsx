@@ -133,14 +133,8 @@ export default function MaterialPage() {
             Setiap penambahan tercatat sebagai batch (Tanggal Masuk, Harga, Toko/Supplier). Material FIFO dipotong dari batch terlama.
           </p>
         </div>
-        {/* Update 3 Des 2026: tombol Riwayat Opname di kiri tombol Tambah Material */}
-        <div className="flex w-full gap-2 md:w-auto">
-          <Link
-            href="/riwayat-opname"
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 md:flex-none"
-          >
-            <SlidersHorizontal className="h-4 w-4" /> Riwayat Opname
-          </Link>
+        {/* Update 3 Des 2026 12:03: tombol Riwayat Opname = ikon kotak di kanan tombol Tambah Material */}
+        <div className="flex w-full items-center justify-end gap-2 md:w-auto">
           {canEdit && (
             <button
               type="button"
@@ -153,6 +147,14 @@ export default function MaterialPage() {
               <Plus className="h-4 w-4" /> Tambah Material
             </button>
           )}
+          <Link
+            href="/riwayat-opname"
+            aria-label="Riwayat Opname"
+            title="Riwayat Opname"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <History className="h-5 w-5" />
+          </Link>
         </div>
       </div>
 

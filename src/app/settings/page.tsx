@@ -26,8 +26,19 @@ import {
 } from '@/lib/inventoryEngine';
 import { RoomMasterPanel } from '@/components/RoomTools';
 import type { UserRole } from '@/types/database';
+import { SETTINGS_HOME_EVENT, setSettingsSectionCrumb } from '@/components/Breadcrumbs';
 
 type SettingsSection = 'account' | 'users' | 'masterdata' | 'archive' | 'dummy' | 'app';
+
+/** Judul halaman & breadcrumb tiap menu Settings. */
+const SETTINGS_SECTION_TITLE: Record<SettingsSection, string> = {
+  account: 'Pengaturan Akun',
+  app: 'Pengaturan Aplikasi',
+  masterdata: 'Master Data',
+  archive: 'Arsip SKU & Material',
+  users: 'Daftar Pengguna',
+  dummy: 'Data Dummy QA',
+};
 
 export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
@@ -76,6 +87,19 @@ export default function SettingsPage() {
     }
   }, [activeUser, tab]);
 
+  // Update 3 Des 2026 12:03: breadcrumb "Dashboard › Settings › <menu>" + klik "Settings" di breadcrumb = kembali ke daftar
+  useEffect(() => {
+    const home = () => setTab(null);
+    window.addEventListener(SETTINGS_HOME_EVENT, home);
+    return () => {
+      window.removeEventListener(SETTINGS_HOME_EVENT, home);
+      setSettingsSectionCrumb(null);
+    };
+  }, []);
+  useEffect(() => {
+    setSettingsSectionCrumb(tab ? SETTINGS_SECTION_TITLE[tab] : null);
+  }, [tab]);
+
   if (!snapshot || !activeUser) return null;
 
   const isOwner = activeUser.role === 'OWNER';
@@ -119,9 +143,12 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Settings</h1>
+        {/* Update 3 Des 2026 12:03: judul halaman = judul menu Settings yang sedang dibuka */}
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{tab ? SETTINGS_SECTION_TITLE[tab] : 'Settings'}</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
-          Pengaturan akun pribadi, sinkronisasi offline Dexie/Supabase, dan manajemen Daftar Pengguna.
+          {tab
+            ? menuItems.find((m) => m.id === tab)?.description
+            : 'Pengaturan akun pribadi, sinkronisasi offline Dexie/Supabase, dan manajemen Daftar Pengguna.'}
         </p>
       </div>
 
@@ -169,7 +196,7 @@ export default function SettingsPage() {
 
         <div className={`${tab ? 'flex' : 'hidden lg:flex'} min-w-0 flex-col gap-4`}>
           {tab && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 lg:hidden">
               <button
                 type="button"
                 onClick={() => setTab(null)}
@@ -178,7 +205,6 @@ export default function SettingsPage() {
               >
                 <ChevronLeft className="h-4 w-4" /> Settings
               </button>
-              <h2 className="text-base font-bold text-slate-900">{menuItems.find((m) => m.id === tab)?.label}</h2>
             </div>
           )}
           {!tab && (

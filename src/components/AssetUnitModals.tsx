@@ -1,5 +1,6 @@
 'use client';
 
+import { isFreshArrival } from '@/lib/arrivalBadge';
 import React, { useEffect, useState } from 'react';
 import { Camera, Check, Clock, MapPin, PlayCircle, Video, Wrench, X } from 'lucide-react';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
@@ -39,7 +40,7 @@ export function UnitCard({
       ? getUnitConditionLabel(unit)
       : unit.condition_status === 'Dibuang' || unit.condition_status === 'Hilang'
       ? unit.condition_status
-      : unit.arrival_status === 'Baru Tiba'
+      : isFreshArrival(snapshot, unit)
       ? 'Baru Tiba'
       : 'Sehat';
   const lastMove = snapshot?.asset_movements

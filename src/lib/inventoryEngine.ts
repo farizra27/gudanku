@@ -434,7 +434,12 @@ export function generateUnitCodes(
   return results;
 }
 
-export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) {
+export function getSkuAggregateStats(
+  sku: AssetRecord,
+  assetUnits: AssetUnit[],
+  // Update 3 Des 2026: cek "Baru Tiba" 12 jam (isFreshArrival) dari pemanggil yang punya snapshot
+  isNewArrival: (u: AssetUnit) => boolean = (u) => u.arrival_status === 'Baru Tiba',
+) {
   // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak dihitung di daftar aktif
   const units = assetUnits.filter((u) => u.asset_id === sku.asset_id && !u.is_archived);
   const healthyUnits = units.filter((u) => u.condition_status === 'Sehat');
@@ -444,7 +449,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
   );
   const inProjectHealthy = healthyUnits.filter((u) => isProjectLocation(u.current_location));
   const inWarehouseHealthy = healthyUnits.filter((u) => isWarehouseLocation(u.current_location));
-  const newArrivalUnits = healthyUnits.filter((u) => u.arrival_status === 'Baru Tiba');
+  const newArrivalUnits = healthyUnits.filter(isNewArrival);
 
   // Aggregate quantity and valuation ONLY count healthy/active units
   const healthyCount = healthyUnits.length;
