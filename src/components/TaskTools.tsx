@@ -7,15 +7,14 @@
  *  - ProjectTaskDetailModal: buka task proyek → centang sub-task (dengan kunci), Edit Task (tambah/hapus sub-task), Hapus.
  *  - AddProjectTaskModal: tambah task ke fase yang sedang berjalan (dari Master Task atau nama baru).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   CheckSquare,
-  ChevronDown,
-  ChevronUp,
   Clock,
   GitBranch,
+  Home,
   Lock,
   MapPin,
   Pencil,
@@ -36,11 +35,15 @@ import {
   getSubtaskNameSuggestions,
   subtaskProgress,
   toggleProjectSubTask,
-  saveTaskMasterSubtasks,
+  deleteSubtaskMaster,
+  saveSubtaskMaster,
+  tasksUsingSubtaskMaster,
   updateProjectTask,
   type SubTaskDraft,
 } from '@/lib/taskEngine';
 import { normalizeText } from '@/lib/categoryEngine';
+import { ensureSubtaskCatalog, findSubtaskMasterByName } from '@/lib/subtaskCatalog';
+import { ListToolbar, RoomAreaPicker, SearchPickList, SelectedChips, matchesQuery, roomLabels } from '@/components/ProgresKerjaTools';
 import type { ProjectProgressInstance, ProjectTaskChecklist } from '@/types/database';
 
 const inputCls = 'min-h-[42px] w-full min-w-0 rounded-control border border-slate-300 px-3 text-sm font-medium';
@@ -56,13 +59,19 @@ export function SubTaskEditor({ value, onChange }: { value: SubTaskDraft[]; onCh
   const { snapshot } = useAppData();
   const [name, setName] = useState('');
   const [focus, setFocus] = useState(false);
+  const [roomsOpen, setRoomsOpen] = useState<number | null>(null);
   if (!snapshot) return null;
   const suggestions = focus ? getSubtaskNameSuggestions(snapshot, name, value.map((v) => v.name)) : [];
   const add = (n: string) => {
     const clean = n.trim().replace(/\s+/g, ' ');
     if (!clean) return;
     if (value.some((v) => normalizeText(v.name) === normalizeText(clean))) return;
-    onChange([...value, { name: clean, is_parallel: false }]);
+    // Sub-task reusable: nama yang sudah ada di Master Sub-task ditautkan (ejaan mengikuti katalog)
+    const entry = findSubtaskMasterByName(snapshot.subtask_masters || [], clean);
+    onChange([
+      ...value,
+      { name: entry?.subtask_name || clean, is_parallel: false, subtask_master_id: entry?.subtask_master_id || null },
+    ]);
     setName('');
   };
   const move = (i: number, dir: -1 | 1) => {
@@ -133,6 +142,26 @@ export function SubTaskEditor({ value, onChange }: { value: SubTaskDraft[]; onCh
                   Bisa paralel dengan &quot;{value[i - 1].name || 'sub-task sebelumnya'}&quot;
                 </label>
               )}
+              {/* Update 3 Des 2026 21:00: Ruangan/Area per sub-task (bisa > 1) */}
+              <div className="pl-6">
+                <button
+                  type="button"
+                  onClick={() => setRoomsOpen(roomsOpen === i ? null : i)}
+                  aria-expanded={roomsOpen === i}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-bold text-slate-700"
+                >
+                  <MapPin className="h-3 w-3" /> Ruang/Area ({(st.room_master_ids || []).length})
+                </button>
+                {roomsOpen === i && (
+                  <div className="mt-1.5">
+                    <RoomAreaPicker
+                      compact
+                      value={st.room_master_ids || []}
+                      onChange={(ids) => onChange(value.map((x, k) => (k === i ? { ...x, room_master_ids: ids } : x)))}
+                    />
+                  </div>
+                )}
+              </div>
             </li>
           ))}
         </ol>
@@ -201,6 +230,9 @@ export function DependencyPicker({
   onChange: (v: string[]) => void;
   hint?: string;
 }) {
+  // Update 3 Des 2026 21:00: search bar + tetap 5 saran saat kolom cari kosong
+  const selected = value.map((id) => options.find((o) => o.id === id)).filter((o): o is { id: string; name: string } => Boolean(o));
+  const available = options.filter((o) => !value.includes(o.id)).map((o) => ({ id: o.id, label: o.name }));
   return (
     <div className="flex flex-col gap-1.5 text-xs">
       <div className="font-bold text-slate-700">Harus setelah (dependensi)</div>
@@ -210,24 +242,15 @@ export function DependencyPicker({
       {options.length === 0 ? (
         <span className="text-[0.6875rem] text-slate-400">Belum ada task lain.</span>
       ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {options.map((o) => {
-            const on = value.includes(o.id);
-            return (
-              <button
-                key={o.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange(on ? value.filter((x) => x !== o.id) : [...value, o.id])}
-                className={`min-h-[34px] rounded-full border px-3 text-[0.6875rem] font-bold ${
-                  on ? 'border-primary bg-primary-soft text-slate-900' : 'border-slate-300 bg-white text-slate-600'
-                }`}
-              >
-                {o.name}
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <SelectedChips items={selected.map((o) => ({ id: o.id, label: o.name }))} onRemove={(id) => onChange(value.filter((x) => x !== id))} />
+          <SearchPickList
+            options={available}
+            suggestions={available.slice(0, 5)}
+            onPick={(o) => onChange([...value, o.id])}
+            placeholder="Cari task yang harus selesai dulu..."
+          />
+        </>
       )}
     </div>
   );
@@ -243,6 +266,7 @@ interface TaskFormState {
   estimated_duration_days: number;
   subtasks: SubTaskDraft[];
   depends_on_task_ids: string[];
+  room_master_ids: string[];
   saveToMaster: boolean;
 }
 
@@ -283,6 +307,7 @@ function TaskFormFields({
           className={inputCls}
         />
       </label>
+      <RoomAreaPicker value={form.room_master_ids} onChange={(room_master_ids) => setForm({ ...form, room_master_ids })} />
       <SubTaskEditor value={form.subtasks} onChange={(subtasks) => setForm({ ...form, subtasks })} />
       <DependencyPicker
         options={depOptions}
@@ -390,6 +415,7 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                         estimated_duration_days: editing.estimated_duration_days,
                         subtasks: editing.subtasks,
                         depends_on_task_ids: editing.depends_on_task_ids,
+                        room_master_ids: editing.room_master_ids,
                       },
                       editing.saveToMaster && masterExists
                     ),
@@ -451,8 +477,15 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                   task_name: task.task_name,
                   task_detail: task.task_detail || '',
                   estimated_duration_days: task.estimated_duration_days,
-                  subtasks: subtasks.map((s) => ({ subtask_id: s.subtask_id, name: s.name, is_parallel: s.is_parallel })),
+                  subtasks: subtasks.map((s) => ({
+                    subtask_id: s.subtask_id,
+                    name: s.name,
+                    is_parallel: s.is_parallel,
+                    subtask_master_id: s.subtask_master_id,
+                    room_master_ids: s.room_master_ids,
+                  })),
                   depends_on_task_ids: task.depends_on_task_ids || [],
+                  room_master_ids: task.room_master_ids || [],
                   saveToMaster: masterExists,
                 })
               }
@@ -484,6 +517,12 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
           </p>
         )}
         {task.tools_used && <p className="font-semibold text-amber-800">Kebutuhan: {task.tools_used}</p>}
+        {roomLabels(snapshot.room_masters, task.room_master_ids).length > 0 && (
+          <p className="inline-flex items-start gap-1 font-semibold text-slate-700">
+            <Home className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Ruang/Area: {roomLabels(snapshot.room_masters, task.room_master_ids).join(', ')}</span>
+          </p>
+        )}
         {taskBlockers.length > 0 && (
           <p className="inline-flex items-center gap-1.5 rounded-control bg-amber-50 p-2 font-semibold text-amber-800">
             <Lock className="h-3.5 w-3.5 shrink-0" /> Menunggu: {taskBlockers.map((b) => b.task_name).join(', ')}
@@ -555,6 +594,11 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                             <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[0.625rem] font-semibold text-blue-700">paralel</span>
                           )}
                         </span>
+                        {roomLabels(snapshot.room_masters, st.room_master_ids).length > 0 && (
+                          <span className="block text-[0.6875rem] text-slate-500">
+                            Ruang/Area: {roomLabels(snapshot.room_masters, st.room_master_ids).join(', ')}
+                          </span>
+                        )}
                         {locked && blockers.length > 0 && (
                           <span className="block text-[0.6875rem] text-slate-500">Menunggu: {blockers.map((b) => b.name).join(', ')}</span>
                         )}
@@ -604,6 +648,7 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
     estimated_duration_days: 1,
     subtasks: [],
     depends_on_task_ids: [],
+    room_master_ids: [],
     saveToMaster: true,
   });
   const existingIds = useMemo(
@@ -645,6 +690,7 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
                     estimated_duration_days: form.estimated_duration_days,
                     subtasks: form.subtasks,
                     depends_on_task_ids: form.depends_on_task_ids,
+                    room_master_ids: form.room_master_ids,
                   },
                   form.saveToMaster
                 );
@@ -698,8 +744,14 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
                         task_name: t.task_name,
                         task_detail: t.task_detail || '',
                         estimated_duration_days: t.estimated_duration_days,
-                        subtasks: (t.subtasks || []).map((s) => ({ name: s.name, is_parallel: s.is_parallel })),
+                        subtasks: (t.subtasks || []).map((s) => ({
+                          name: s.name,
+                          is_parallel: s.is_parallel,
+                          subtask_master_id: s.subtask_master_id,
+                          room_master_ids: s.room_master_ids,
+                        })),
                         depends_on_task_ids: (t.depends_on_task_ids || []).filter((d) => existingIds.has(d)),
+                        room_master_ids: t.room_master_ids || [],
                         saveToMaster: true,
                       });
                       setQuery('');
@@ -760,147 +812,237 @@ export function TaskStatusHint({ task }: { task: ProjectTaskChecklist }) {
 }
 
 // ---------------------------------------------------------------------------
-// Update 3 Des 2026 18:30: tab Master Sub-task (Progres Kerja > Task > Sub-task)
+// Update 3 Des 2026 21:00: tab Master Sub-task = katalog global (reusable, nama unik)
+// Tampilan disamakan dengan tab Master Progres Kerja & Master Task (search + sort, kartu grid).
 // ---------------------------------------------------------------------------
-const NO_PROGRESS = '__none__';
+type SubSort = 'NAME_ASC' | 'NAME_DESC' | 'NEWEST' | 'OLDEST' | 'MOST_USED';
+const SUB_SORTS: ReadonlyArray<readonly [SubSort, string]> = [
+  ['NAME_ASC', 'Nama A-Z'],
+  ['NAME_DESC', 'Nama Z-A'],
+  ['NEWEST', 'Terbaru'],
+  ['OLDEST', 'Terlama'],
+  ['MOST_USED', 'Paling banyak dipakai'],
+];
 
-function MasterSubTaskRow({ taskId, canEdit }: { taskId: string; canEdit: boolean }) {
+interface SubtaskForm {
+  subtask_master_id?: string;
+  subtask_name: string;
+  subtask_detail: string;
+  task_master_ids: string[];
+}
+
+function SubtaskMasterModal({ form, setForm, onClose }: { form: SubtaskForm; setForm: (f: SubtaskForm) => void; onClose: () => void }) {
   const { snapshot, reload, notify } = useAppData();
-  const task = snapshot?.task_masters.find((t) => t.task_master_id === taskId);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<SubTaskDraft[] | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!snapshot || !task) return null;
-  const saved: SubTaskDraft[] = (task.subtasks || []).map((st) => ({ ...st }));
-  const value = draft ?? saved;
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
-
+  if (!snapshot) return null;
+  const tasks = snapshot.task_masters.filter((t) => !t.merged_into_task_id);
+  const selected = form.task_master_ids
+    .map((id) => tasks.find((t) => t.task_master_id === id))
+    .filter((t): t is (typeof tasks)[number] => Boolean(t));
+  const available = tasks.filter((t) => !form.task_master_ids.includes(t.task_master_id)).map((t) => ({ id: t.task_master_id, label: t.task_name }));
+  const dup = (snapshot.subtask_masters || []).find(
+    (m) => normalizeText(m.subtask_name) === normalizeText(form.subtask_name) && m.subtask_master_id !== form.subtask_master_id
+  );
   return (
-    <li className="rounded-card border border-slate-200 bg-white shadow-sm">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex min-h-[52px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left"
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-bold text-slate-900">{task.task_name}</span>
-          <span className="block text-xs text-slate-500">
-            {saved.length > 0 ? `${saved.length} sub-task: ${saved.map((x) => x.name).join(', ')}` : 'Belum ada sub-task'}
+    <ModalShell
+      title={form.subtask_master_id ? 'Edit Master Sub-task' : 'Tambah Master Sub-task'}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="min-h-[42px] rounded-control border border-slate-300 px-4 text-sm font-bold">
+            Batal
+          </button>
+          <button
+            type="button"
+            disabled={busy || form.subtask_name.trim().length < 2 || Boolean(dup)}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await saveSubtaskMaster(snapshot, form);
+                await reload();
+                notify(`Master Sub-task "${form.subtask_name.trim()}" disimpan (dipakai di ${form.task_master_ids.length} task).`, 'success');
+                onClose();
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Gagal simpan sub-task', 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="min-h-[42px] rounded-control bg-primary px-4 text-sm font-bold text-primary-fg disabled:opacity-50"
+          >
+            Simpan Sub-task
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-xs">
+        <label className="flex flex-col gap-1 font-bold text-slate-700">
+          Nama Sub-task *
+          <input
+            type="text"
+            value={form.subtask_name}
+            onChange={(e) => setForm({ ...form, subtask_name: e.target.value })}
+            placeholder="mis. Potong besi"
+            className={inputCls}
+          />
+          {dup && <span className="font-semibold text-red-700">Nama ini sudah ada: &quot;{dup.subtask_name}&quot;. Sub-task tidak boleh dobel.</span>}
+        </label>
+        <label className="flex flex-col gap-1 font-bold text-slate-700">
+          Detail (opsional)
+          <textarea
+            rows={2}
+            value={form.subtask_detail}
+            onChange={(e) => setForm({ ...form, subtask_detail: e.target.value })}
+            className="rounded-control border border-slate-300 p-2.5 text-sm"
+          />
+        </label>
+        <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-3">
+          <span className="font-bold text-slate-700">Dipakai di Master Task</span>
+          <span className="text-[0.6875rem] text-slate-500">
+            Satu sub-task bisa dipakai di banyak task. Sub-task baru ditaruh paling bawah; urutan & paralel diatur di Edit Master Task.
           </span>
-        </span>
-        {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
-      </button>
-      {open && (
-        <div className="flex flex-col gap-2 border-t border-slate-100 p-3">
-          {canEdit ? (
-            <>
-              <SubTaskEditor value={value} onChange={setDraft} />
-              <div className="flex justify-end gap-2">
-                {dirty && (
-                  <button
-                    type="button"
-                    onClick={() => setDraft(null)}
-                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
-                  >
-                    Batal
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={!dirty || busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      const n = await saveTaskMasterSubtasks(snapshot, task.task_master_id, value);
-                      await reload();
-                      setDraft(null);
-                      notify(`Sub-task "${task.task_name}" disimpan (${n} sub-task).`, 'success');
-                    } catch (err) {
-                      notify(err instanceof Error ? err.message : 'Gagal simpan sub-task', 'error');
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="min-h-[40px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg disabled:opacity-40"
-                >
-                  {busy ? 'Menyimpan...' : 'Simpan Sub-task'}
-                </button>
-              </div>
-            </>
-          ) : saved.length === 0 ? (
-            <p className="text-xs text-slate-500">Belum ada sub-task.</p>
-          ) : (
-            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-slate-800">
-              {saved.map((st, i) => (
-                <li key={st.subtask_id || i}>
-                  {st.name}
-                  {i > 0 && st.is_parallel && <span className="text-xs text-slate-500"> · paralel</span>}
-                </li>
-              ))}
-            </ol>
-          )}
+          <SelectedChips
+            items={selected.map((t) => ({ id: t.task_master_id, label: t.task_name }))}
+            onRemove={(id) => setForm({ ...form, task_master_ids: form.task_master_ids.filter((x) => x !== id) })}
+          />
+          <SearchPickList
+            options={available}
+            suggestions={available.slice(0, 5)}
+            onPick={(o) => setForm({ ...form, task_master_ids: [...form.task_master_ids, o.id] })}
+            placeholder="Cari Master Task..."
+          />
         </div>
-      )}
-    </li>
+      </div>
+    </ModalShell>
   );
 }
 
 export function MasterSubTaskPanel() {
-  const { snapshot, activeUser } = useAppData();
-  const phases = useMemo(
-    () => [...(snapshot?.work_progress_masters || [])].sort((a, b) => a.sequence_order - b.sequence_order),
-    [snapshot?.work_progress_masters]
-  );
-  const [progressId, setProgressId] = useState<string>('');
-  if (!snapshot) return null;
+  const { snapshot, activeUser, reload, notify } = useAppData();
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SubSort>('NAME_ASC');
+  const [form, setForm] = useState<SubtaskForm | null>(null);
+  const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const canEdit = isOwnerLike(activeUser?.role);
-  const selected = progressId || phases[0]?.progress_master_id || NO_PROGRESS;
-  const mapped = new Set(snapshot.progress_task_mappings.map((m) => m.task_master_id));
-  const taskIds =
-    selected === NO_PROGRESS
-      ? snapshot.task_masters.filter((t) => !mapped.has(t.task_master_id)).map((t) => t.task_master_id)
-      : snapshot.progress_task_mappings
-          .filter((m) => m.progress_master_id === selected)
-          .sort((a, b) => a.task_order - b.task_order)
-          .map((m) => m.task_master_id)
-          .filter((id, i, arr) => arr.indexOf(id) === i && snapshot.task_masters.some((t) => t.task_master_id === id));
-  const unmappedCount = snapshot.task_masters.filter((t) => !mapped.has(t.task_master_id)).length;
+  // Sub-task lama (tersimpan di Master Task) otomatis masuk katalog saat tab dibuka (idempoten, ID deterministik)
+  useEffect(() => {
+    if (!canEdit) return;
+    void ensureSubtaskCatalog().then((n) => (n > 0 ? reload() : undefined));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit]);
+  if (!snapshot) return null;
+  const catalog = snapshot.subtask_masters || [];
+  const rows = catalog
+    .map((m) => ({ m, users: tasksUsingSubtaskMaster(snapshot, m) }))
+    .filter(({ m, users }) => matchesQuery(query, m.subtask_name, m.subtask_detail, ...users.map((u) => u.task_name)))
+    .sort((a, b) => {
+      switch (sort) {
+        case 'NAME_DESC':
+          return b.m.subtask_name.localeCompare(a.m.subtask_name);
+        case 'NEWEST':
+          return (b.m.created_at || '').localeCompare(a.m.created_at || '');
+        case 'OLDEST':
+          return (a.m.created_at || '').localeCompare(b.m.created_at || '');
+        case 'MOST_USED':
+          return b.users.length - a.users.length || a.m.subtask_name.localeCompare(b.m.subtask_name);
+        default:
+          return a.m.subtask_name.localeCompare(b.m.subtask_name);
+      }
+    });
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1.5 rounded-card border border-slate-200 bg-white p-3 shadow-sm">
-        <label htmlFor="msub-progress" className="text-xs font-bold text-slate-700">
-          1. Pilih Progres Kerja
-        </label>
-        <select
-          id="msub-progress"
-          value={selected}
-          onChange={(e) => setProgressId(e.target.value)}
-          className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
-        >
-          {phases.map((p) => (
-            <option key={p.progress_master_id} value={p.progress_master_id}>
-              {p.sequence_order}. {p.progress_name}
-            </option>
-          ))}
-          {unmappedCount > 0 && <option value={NO_PROGRESS}>Task belum masuk Progres Kerja ({unmappedCount})</option>}
-        </select>
-        <p className="text-xs text-slate-500">
-          2. Buka Task, lalu 3. tambah / urutkan / hapus Sub-task. Perubahan berlaku untuk proyek yang fasenya dibuat setelah ini.
-        </p>
-      </div>
-      {taskIds.length === 0 ? (
+    <div className="flex flex-col gap-4">
+      <ListToolbar query={query} onQuery={setQuery} sort={sort} onSort={setSort} sortOptions={SUB_SORTS} placeholder="Cari sub-task atau task...">
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setForm({ subtask_name: '', subtask_detail: '', task_master_ids: [] })}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
+          >
+            <Plus className="h-4 w-4" /> Sub-task
+          </button>
+        )}
+      </ListToolbar>
+      {rows.length === 0 ? (
         <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-          Belum ada task di progres kerja ini.
+          {catalog.length === 0 ? 'Belum ada Master Sub-task.' : 'Tidak ada sub-task yang cocok.'}
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {taskIds.map((id) => (
-            <MasterSubTaskRow key={`${selected}-${id}`} taskId={id} canEdit={canEdit} />
+        <div className="grid gap-4 md:grid-cols-2">
+          {rows.map(({ m, users }) => (
+            <article key={m.subtask_master_id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+                    <GitBranch className="h-3.5 w-3.5" /> Dipakai di {users.length} task
+                  </span>
+                  <h2 className="mt-1.5 break-words text-base font-bold text-slate-900">{m.subtask_name}</h2>
+                  {m.subtask_detail && <p className="mt-1 break-words text-sm text-slate-600">{m.subtask_detail}</p>}
+                </div>
+                {canEdit && (
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${m.subtask_name}`}
+                      onClick={() =>
+                        setForm({
+                          subtask_master_id: m.subtask_master_id,
+                          subtask_name: m.subtask_name,
+                          subtask_detail: m.subtask_detail || '',
+                          task_master_ids: users.map((u) => u.task_master_id),
+                        })
+                      }
+                      className="rounded-lg border p-2 text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hapus ${m.subtask_name}`}
+                      onClick={() =>
+                        setConfirmReq({
+                          title: 'Hapus Master Sub-task?',
+                          message: `"${m.subtask_name}" dihapus dari katalog dan dilepas dari ${users.length} Master Task. Task proyek yang sudah berjalan tidak berubah.`,
+                          confirmLabel: 'Ya, Hapus',
+                          tone: 'danger',
+                          onConfirm: async () => {
+                            try {
+                              await deleteSubtaskMaster(snapshot, m.subtask_master_id);
+                              await reload();
+                              notify('Master Sub-task dihapus.', 'success');
+                            } catch (err) {
+                              notify(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+                            }
+                          },
+                        })
+                      }
+                      className="rounded-lg bg-red-50 p-2 text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[0.6875rem] font-bold uppercase text-slate-400">Dipakai di Task:</span>
+                {users.length === 0 ? (
+                  <span className="text-xs text-slate-400">- Belum dipakai -</span>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {users.map((u) => (
+                      <span key={u.task_master_id} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                        {u.task_name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </article>
           ))}
-        </ul>
+        </div>
       )}
+      {form && <SubtaskMasterModal form={form} setForm={setForm} onClose={() => setForm(null)} />}
+      <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 }

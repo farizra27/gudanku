@@ -7,7 +7,7 @@
  *    ditandai `is_parallel` (boleh jalan bersamaan dengan sub-task sebelumnya → satu "kelompok").
  *  - Task dengan sub-task otomatis selesai saat semua sub-task dicentang.
  *  - Dependensi task: `depends_on_task_ids` (task_master_id task lain di fase yang sama). Kosong = paralel.
- *  - "Master Sub-Task" = kumpulan nama sub-task dari semua Master Task (dipakai untuk saran nama).
+ *  - "Master Sub-Task" = katalog global `subtask_masters` (nama unik, reusable; lihat subtaskCatalog.ts).
  */
 import { db } from './dexieDb';
 import {
@@ -18,11 +18,13 @@ import {
   recalculateAllProgressDurationsInDb,
 } from './inventoryEngine';
 import { normalizeText } from './categoryEngine';
+import { cleanSubtaskName, ensureSubtaskCatalog, subtaskMasterIdForName } from './subtaskCatalog';
 import type {
   AppDatabaseSnapshot,
   MasterSubTask,
   ProjectSubTask,
   ProjectTaskChecklist,
+  SubtaskMaster,
   TaskMaster,
 } from '@/types/database';
 
@@ -35,6 +37,8 @@ export interface SubTaskDraft {
   subtask_id?: string;
   name: string;
   is_parallel?: boolean;
+  subtask_master_id?: string | null;
+  room_master_ids?: string[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -72,6 +76,7 @@ export function taskWaitingLabel(snapshot: AppDatabaseSnapshot, task: ProjectTas
 /** Master Sub-Task: nama sub-task unik dari semua Master Task (untuk saran nama). */
 export function getSubtaskNameSuggestions(snapshot: AppDatabaseSnapshot, query: string, exclude: string[] = [], limit = 6): string[] {
   const seen = new Map<string, string>();
+  for (const m of snapshot.subtask_masters || []) if (m.subtask_name) seen.set(normalizeText(m.subtask_name), m.subtask_name);
   for (const t of snapshot.task_masters) for (const st of t.subtasks || []) if (st.name) seen.set(normalizeText(st.name), st.name);
   for (const c of snapshot.project_task_checklists) for (const st of c.subtasks || []) if (st.name) seen.set(normalizeText(st.name), st.name);
   const q = normalizeText(query);
@@ -93,6 +98,8 @@ function cleanSubtasks(list: SubTaskDraft[], prev: ProjectSubTask[] = []): Proje
         subtask_id: d.subtask_id || uuid(),
         name: d.name,
         is_parallel: Boolean(d.is_parallel),
+        subtask_master_id: d.subtask_master_id || old?.subtask_master_id || null,
+        room_master_ids: d.room_master_ids?.length ? [...d.room_master_ids] : null,
         is_done: old?.is_done || false,
         completed_at: old?.completed_at || null,
         completed_by: old?.completed_by || null,
@@ -101,7 +108,13 @@ function cleanSubtasks(list: SubTaskDraft[], prev: ProjectSubTask[] = []): Proje
 }
 
 function toMasterSubtasks(list: ProjectSubTask[]): MasterSubTask[] {
-  return list.map((s) => ({ subtask_id: s.subtask_id, name: s.name, is_parallel: Boolean(s.is_parallel) }));
+  return list.map((s) => ({
+    subtask_id: s.subtask_id,
+    name: s.name,
+    is_parallel: Boolean(s.is_parallel),
+    subtask_master_id: s.subtask_master_id || null,
+    room_master_ids: s.room_master_ids?.length ? [...s.room_master_ids] : null,
+  }));
 }
 
 function getInstance(snapshot: AppDatabaseSnapshot, instanceId: string) {
@@ -153,6 +166,7 @@ export interface ProjectTaskPayload {
   estimated_duration_days: number;
   subtasks: SubTaskDraft[];
   depends_on_task_ids: string[];
+  room_master_ids?: string[];
 }
 
 /** Edit task proyek (salinan). saveToMaster = ikut perbarui Master Task untuk proyek berikutnya. */
@@ -183,6 +197,7 @@ export async function updateProjectTask(
       estimated_duration_days: days,
       subtasks,
       depends_on_task_ids: deps.length ? deps : null,
+      ...(payload.room_master_ids !== undefined ? { room_master_ids: payload.room_master_ids.length ? [...payload.room_master_ids] : null } : {}),
       is_done: allDone,
       completed_at: allDone ? task.completed_at || now : null,
       completed_by: allDone ? task.completed_by || user!.user_id : null,
@@ -197,6 +212,7 @@ export async function updateProjectTask(
         task_detail: payload.task_detail.trim() || null,
         subtasks: toMasterSubtasks(subtasks),
         depends_on_task_ids: deps.length ? deps : null,
+        ...(payload.room_master_ids !== undefined ? { room_master_ids: payload.room_master_ids.length ? [...payload.room_master_ids] : null } : {}),
       };
       // Durasi master hanya diubah bila task ini tidak diskalakan dengan luas tanah
       if (!master.scale_by_land_area) {
@@ -208,6 +224,7 @@ export async function updateProjectTask(
       await recalculateAllProgressDurationsInDb();
     }
   });
+  if (saveToMaster && master) await ensureSubtaskCatalog();
 }
 
 /** Tambah task ke fase yang sedang berjalan (dari Master Task atau nama baru). */
@@ -251,6 +268,7 @@ export async function addProjectTask(
     completed_by: null,
     subtasks,
     depends_on_task_ids: deps.length ? deps : null,
+    room_master_ids: payload.room_master_ids?.length ? [...payload.room_master_ids] : existing?.room_master_ids || null,
     added_mid_phase: true,
   };
 
@@ -270,6 +288,7 @@ export async function addProjectTask(
           duration_value: days,
           subtasks: toMasterSubtasks(subtasks),
           depends_on_task_ids: deps.length ? deps : null,
+          room_master_ids: row.room_master_ids || null,
         };
         await db.task_masters.put(master);
       }
@@ -289,6 +308,7 @@ export async function addProjectTask(
       await recalculateAllProgressDurationsInDb();
     }
   });
+  if (saveToMaster) await ensureSubtaskCatalog();
   return row;
 }
 
@@ -335,8 +355,95 @@ export async function saveTaskMasterSubtasks(snapshot: AppDatabaseSnapshot, task
     const name = d.name.trim().replace(/\s+/g, ' ');
     if (!name || seen.has(normalizeText(name))) continue;
     seen.add(normalizeText(name));
-    subtasks.push({ subtask_id: d.subtask_id || uuid(), name, is_parallel: subtasks.length > 0 && Boolean(d.is_parallel) });
+    subtasks.push({
+      subtask_id: d.subtask_id || uuid(),
+      name,
+      is_parallel: subtasks.length > 0 && Boolean(d.is_parallel),
+      subtask_master_id: d.subtask_master_id || null,
+      room_master_ids: d.room_master_ids?.length ? [...d.room_master_ids] : null,
+    });
   }
   await db.task_masters.put({ ...prev, subtasks });
+  await ensureSubtaskCatalog();
   return subtasks.length;
+}
+
+// ---------------------------------------------------------------------------
+// Update 3 Des 2026 21:00: CRUD Master Sub-task global (reusable, nama unik)
+// ---------------------------------------------------------------------------
+export interface SubtaskMasterPayload {
+  subtask_master_id?: string;
+  subtask_name: string;
+  subtask_detail: string;
+  /** Master Task yang memakai sub-task ini (urutan di task diatur di Edit Task). */
+  task_master_ids: string[];
+}
+
+/** Master Task yang memakai sebuah entri katalog (via tautan, atau nama sama untuk data lama). */
+export function tasksUsingSubtaskMaster(snapshot: AppDatabaseSnapshot, entry: SubtaskMaster): TaskMaster[] {
+  const k = normalizeText(entry.subtask_name);
+  return snapshot.task_masters.filter((t) =>
+    (t.subtasks || []).some((st) => st.subtask_master_id === entry.subtask_master_id || (!st.subtask_master_id && normalizeText(st.name) === k))
+  );
+}
+
+export async function saveSubtaskMaster(snapshot: AppDatabaseSnapshot, payload: SubtaskMasterPayload): Promise<SubtaskMaster> {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Master Sub-task');
+  const name = cleanSubtaskName(payload.subtask_name);
+  if (name.length < 2) throw new Error('Isi nama sub-task.');
+  const prev = payload.subtask_master_id
+    ? snapshot.subtask_masters.find((m) => m.subtask_master_id === payload.subtask_master_id)
+    : undefined;
+  const clash = snapshot.subtask_masters.find(
+    (m) => normalizeText(m.subtask_name) === normalizeText(name) && m.subtask_master_id !== prev?.subtask_master_id
+  );
+  if (clash) throw new Error(`Sub-task "${clash.subtask_name}" sudah ada di Master Sub-task.`);
+  const now = new Date().toISOString();
+  let id = prev?.subtask_master_id || subtaskMasterIdForName(name);
+  if (!prev && snapshot.subtask_masters.some((m) => m.subtask_master_id === id)) id = `${id}-${uuid().slice(0, 6)}`;
+  const entry: SubtaskMaster = {
+    subtask_master_id: id,
+    subtask_name: name,
+    subtask_detail: payload.subtask_detail.trim() || null,
+    created_at: prev?.created_at || now,
+    updated_at: now,
+  };
+  const oldKey = prev ? normalizeText(prev.subtask_name) : normalizeText(name);
+  const wanted = new Set(payload.task_master_ids);
+  await db.transaction('rw', [db.subtask_masters, db.task_masters], async () => {
+    await db.subtask_masters.put(entry);
+    for (const t of snapshot.task_masters) {
+      const list = t.subtasks || [];
+      const idx = list.findIndex((st) => st.subtask_master_id === id || (!st.subtask_master_id && normalizeText(st.name) === oldKey));
+      const has = idx >= 0;
+      if (wanted.has(t.task_master_id)) {
+        const next = has
+          ? list.map((st, i) => (i === idx ? { ...st, name, subtask_master_id: id } : st))
+          : [...list, { subtask_id: uuid(), name, is_parallel: false, subtask_master_id: id }];
+        await db.task_masters.update(t.task_master_id, { subtasks: next });
+      } else if (has) {
+        await db.task_masters.update(t.task_master_id, { subtasks: list.filter((_, i) => i !== idx) });
+      }
+    }
+  });
+  return entry;
+}
+
+/** Hapus dari katalog + lepas dari semua Master Task. Task proyek yang sudah berjalan tidak berubah. */
+export async function deleteSubtaskMaster(snapshot: AppDatabaseSnapshot, subtaskMasterId: string) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Master Sub-task');
+  const entry = snapshot.subtask_masters.find((m) => m.subtask_master_id === subtaskMasterId);
+  if (!entry) return;
+  const users = tasksUsingSubtaskMaster(snapshot, entry);
+  const k = normalizeText(entry.subtask_name);
+  await db.transaction('rw', [db.subtask_masters, db.task_masters], async () => {
+    for (const t of users) {
+      await db.task_masters.update(t.task_master_id, {
+        subtasks: (t.subtasks || []).filter((st) => !(st.subtask_master_id === subtaskMasterId || (!st.subtask_master_id && normalizeText(st.name) === k))),
+      });
+    }
+    await db.subtask_masters.delete(subtaskMasterId);
+  });
 }

@@ -49,7 +49,7 @@ interface NavItem {
 // Divider
 // Kelompok Menu Inventaris Lokasi: Barang di Proyek, Barang di Gudang
 // Divider
-// Kelompok Menu Master: Aset, Material, Progres Kerja, Riwayat Harga (Notulen 4).
+// Kelompok Menu Master: Aset, Material, Riwayat Harga, Progres Kerja (urutan ditukar 3 Des 2026).
 // Notulen 8.1: Gudang pindah ke Settings › Master Data.
 // Bottom (mt-auto): Settings
 const MAIN_MENU: NavItem[] = [
@@ -68,8 +68,8 @@ const LOCATION_MENU: NavItem[] = [
 const MASTER_MENU: NavItem[] = [
   { href: '/aset', label: 'Aset', shortLabel: 'Aset', icon: Wrench },
   { href: '/material', label: 'Material', shortLabel: 'Material', icon: Package },
-  { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
   { href: '/riwayat-harga', label: 'Riwayat Harga', shortLabel: 'Harga', icon: LineChart },
+  { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
