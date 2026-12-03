@@ -272,17 +272,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       {/* Notulen 9: SATU pop-up feedback CRUD global (tambah/ubah/hapus/merge/approval/super delete).
           Tanpa tombol OK: hilang sendiri setelah 5 detik (garis timer di bawah) atau ketuk area luar.
           Padding atas-bawah = kiri-kanan (p-5).
-          Web (md+): diposisikan di tengah AREA KONTEN aplikasi (di kanan sidebar, di bawah top-bar). */}
+          Lebar & margin kiri-kanan sejajar container konten aplikasi; web (md+) di kanan sidebar & di bawah top-bar. */}
       {successToast && (
         <div
-          className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/30 p-4"
+          className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center bg-slate-950/30 py-4"
           aria-live="assertive"
           onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
         >
+          {/* Lebar & margin kiri-kanan = container konten aplikasi (<main> di AppShell: max-w-6xl, px-3 / md:px-6) */}
+          <div className="mx-auto w-full max-w-6xl px-3 md:px-6">
           <div
             key={successToast.id}
             role="status"
-            className="gk-pop relative flex w-full max-w-xs flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
+            className="gk-pop relative flex w-full flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
           >
             <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-7 w-7" />
@@ -303,6 +305,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               className="gk-feedback-timer absolute bottom-0 left-0 h-1 w-full origin-left bg-emerald-500"
               style={{ animationDuration: `${FEEDBACK_DURATION_MS}ms` }}
             />
+          </div>
           </div>
         </div>
       )}

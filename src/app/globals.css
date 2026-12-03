@@ -210,11 +210,10 @@ input {
 }
 /* Pop-up feedback CRUD di web: margin mengikuti area konten aplikasi.
    md+ = sidebar 16rem tampil (AppShell), konten max-w-6xl (72rem) dengan padding 1.5rem.
-   Pop-up sukses di tengah area konten; notifikasi info/error rata kanan dengan tepi konten. */
+   Pop-up sukses selebar container konten (max-w-6xl, px-6) di area konten; notifikasi info/error rata kanan dengan tepi konten. */
 @media (min-width: 768px) {
   html[data-gk-shell] .gk-feedback-overlay {
-    padding-left: calc(16rem + 1.5rem);
-    padding-right: 1.5rem;
+    padding-left: 16rem;
     padding-top: calc(var(--gk-topbar-h, 56px) + 1rem);
     padding-bottom: 1.5rem;
   }
