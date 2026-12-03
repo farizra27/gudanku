@@ -21,11 +21,15 @@ export interface UserRecord {
   can_view_prices?: boolean;
   // Notulen 7: preferensi ukuran font per user (SMALL 83,3%, NORMAL 91,7% = teks isi 11px, LARGE 115%, XLARGE 130%)
   font_scale?: FontScale;
+  // Update 3 Des 2026 22:44: ukuran font per jenis perangkat (HP / Tablet / PC). Kosong = pakai font_scale.
+  font_scale_by_device?: Partial<Record<DeviceClass, FontScale>> | null;
   // Notulen 8.1: preferensi tema per user (Users.theme_mode)
   theme_mode?: ThemeMode;
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
+/** Update 3 Des 2026 22:44: jenis perangkat menurut lebar layar (HP < 768px, Tablet 768–1279px, PC ≥ 1280px). */
+export type DeviceClass = 'MOBILE' | 'TABLET' | 'DESKTOP';
 /** Notulen 8.1: Mode Siang / Mode Malam / Otomatis mengikuti matahari terbit & terbenam. */
 export type ThemeMode = 'LIGHT' | 'DARK' | 'AUTO_SUNRISE_SUNSET';
 
@@ -133,6 +137,14 @@ export type WallSide = 'A' | 'B' | 'C' | 'D';
 
 export type RoomKind = 'RUANGAN' | 'AREA';
 
+/** Update 3 Des 2026 22:44: Master Lantai GLOBAL (Lantai 1, Lantai 2, Basement, Rooftop, ...), induk Ruangan & Area di proyek. */
+export interface FloorMaster {
+  floor_master_id: string;
+  floor_name: string;
+  sort_order: number; // urutan tampil (Basement di bawah Lantai 1, dst.)
+  created_at: string;
+}
+
 /** Master Ruangan GLOBAL: hanya nama, bisa dipakai ulang di proyek lain. */
 export interface RoomMaster {
   room_master_id: string;
@@ -163,6 +175,8 @@ export interface ProjectRoom {
   // manual_area_m2 = luas manual untuk bentuk tak beraturan (menggantikan P × L bila diisi).
   kind?: RoomKind;
   manual_area_m2?: number | null;
+  // Update 3 Des 2026 22:44: lantai tempat ruangan/area ini (opsional; data lama = tanpa lantai)
+  floor_master_id?: string | null;
 }
 
 /** Ruangan yang dikerjakan pada satu opname (disimpan di transaksi). */
@@ -740,6 +754,7 @@ export interface AppDatabaseSnapshot {
   project_rooms: ProjectRoom[];
   // Update 3 Des 2026 21:00
   subtask_masters: SubtaskMaster[];
+  floor_masters: FloorMaster[];
   meta: Record<string, string | boolean>;
 }
 

@@ -4,17 +4,21 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Type } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useFontScale } from '@/context/FontScaleContext';
-import { FONT_SCALE_OPTIONS, type FontScale } from '@/lib/fontScale';
+import { DEVICE_CLASS_OPTIONS, FONT_SCALE_OPTIONS, type DeviceClass, type FontScale } from '@/lib/fontScale';
 import { ThemeSettingsSection } from '@/components/ThemeSettingsSection';
 
 /** Notulen 7/8/8.1: Tab Pengaturan Aplikasi — Tema + Ukuran Font Aplikasi per user + Pratinjau Teks langsung. */
 export function AppSettingsPanel() {
   const { activeUser, notify } = useAppData();
-  const { fontScale, saveFontScale } = useFontScale();
+  const { deviceClass, scaleFor, saveFontScale } = useFontScale();
+  // Update 3 Des 2026 22:44: ukuran font terpisah untuk HP / Tablet / PC (default tab = perangkat ini)
+  const [device, setDevice] = useState<DeviceClass>(deviceClass);
+  const fontScale = scaleFor(device);
   const [choice, setChoice] = useState<FontScale>(fontScale);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setChoice(fontScale), [fontScale]);
+  const deviceLabel = DEVICE_CLASS_OPTIONS.find((d) => d.value === device)?.label || 'HP';
 
   const chosen = FONT_SCALE_OPTIONS.find((o) => o.value === choice) || FONT_SCALE_OPTIONS[0];
   const base = chosen.px; // ukuran dasar pratinjau (px), tidak bergantung ukuran yang sedang aktif
@@ -67,8 +71,35 @@ export function AppSettingsPanel() {
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             Berlaku untuk seluruh halaman dan hanya untuk akun <strong>{activeUser?.full_name || '-'}</strong>. Akun lain tetap
-            memakai pilihannya sendiri. Tersimpan di profil Anda sehingga ikut terbawa ke HP lain.
+            memakai pilihannya sendiri. Tersimpan di profil Anda sehingga ikut terbawa ke HP lain. Ukuran bisa dibedakan untuk HP,
+            Tablet dan PC (dipilih otomatis sesuai lebar layar).
           </p>
+        </div>
+
+        <div role="tablist" aria-label="Jenis perangkat" className="grid grid-cols-3 gap-1 rounded-control bg-slate-100 p-1">
+          {DEVICE_CLASS_OPTIONS.map((d) => {
+            const active = device === d.value;
+            const label = FONT_SCALE_OPTIONS.find((o) => o.value === scaleFor(d.value))?.label || 'Normal';
+            return (
+              <button
+                key={d.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={d.hint}
+                onClick={() => setDevice(d.value)}
+                className={`flex min-h-[44px] flex-col items-center justify-center rounded-control px-2 py-1 text-center ${
+                  active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span className="text-sm font-bold">{d.label}</span>
+                <span className="text-[0.6875rem] text-slate-500">
+                  {label}
+                  {d.value === deviceClass ? ' · perangkat ini' : ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Notulen 8: Pratinjau Teks langsung di bawah deskripsi, di atas pilihan "Kecil" */}
@@ -132,8 +163,8 @@ export function AppSettingsPanel() {
             onClick={async () => {
               setBusy(true);
               try {
-                await saveFontScale(choice);
-                notify(`Ukuran font diubah ke ${chosen.label} (teks isi ±${chosen.bodyPx}px).`, 'success');
+                await saveFontScale(choice, device);
+                notify(`Ukuran font ${deviceLabel} diubah ke ${chosen.label} (teks isi ±${chosen.bodyPx}px).`, 'success');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Gagal menyimpan ukuran font', 'error');
               } finally {

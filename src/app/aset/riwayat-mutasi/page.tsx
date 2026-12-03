@@ -86,6 +86,7 @@ export default function RiwayatMutasiAsetPage() {
           }}
           placeholder="Cari nama, ID unit, sopir, proyek..."
           aria-label="Cari riwayat mutasi aset"
+          className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
         <div className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex w-max gap-1.5">

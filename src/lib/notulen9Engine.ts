@@ -9,11 +9,13 @@ import { buildAssetSkuId, normalizeText } from './categoryEngine';
 import { isOnlineMode } from './supabaseClient';
 import { cleanUnitList, isManualScale } from './unitScales';
 import { verifyOwnerPasswordOnline } from './onlineAuth';
+import { ENTRY_SOURCE_LABEL } from './entrySource';
 import {
   assertRole,
   formatPcsBreakdown,
   formatRupiah,
   getActiveUser,
+  getBaseUnitLabel,
   getBatchRoute,
   getMaterialTrxRoute,
   getProjectName,
@@ -149,6 +151,10 @@ export interface ItemTimelineEntry {
   usageNote?: string | null;
   /** Update 3 Des 2026 18:30: entri opname memakai layout khusus (fase, task, kalimat pemakaian, Mutasi, Sisa Stok). */
   opname?: OpnameEntryInfo | null;
+  /** Update 3 Des 2026 22:44: jumlah mutasi terpisah dari judul (merah = berkurang, hijau = bertambah). */
+  qty?: { text: string; tone: 'up' | 'down' | null } | null;
+  /** Update 3 Des 2026 22:44: kotak harga (sumber pembelian + harga satuan · total). Hanya untuk entri yang punya harga. */
+  price?: { source: string; unitPrice: string; total: string } | null;
 }
 
 export interface OpnameEntryInfo {
@@ -281,6 +287,14 @@ export function getUnitTimeline(snapshot: AppDatabaseSnapshot, unit: AssetUnit):
       batchId: m.batch_id,
       carrier: m.received_by || null,
       highlight: getAssetMovementHighlight(unit, m),
+      price:
+        m.movement_type === 'MASUK_SUPPLIER' && unit.purchase_price > 0
+          ? {
+              source: (unit.supplier_name || '').trim() || (unit.entry_source ? ENTRY_SOURCE_LABEL[unit.entry_source] : 'Suplier'),
+              unitPrice: `${formatRupiah(unit.purchase_price)} / unit`,
+              total: formatRupiah(unit.purchase_price),
+            }
+          : null,
     });
   }
   for (const r of snapshot.asset_disposal_requests) {
@@ -413,7 +427,10 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
         key: `trx:${t.trx_id}`,
         at: t.created_at,
         // Update 3 Des 2026: tanda +/− untuk penambahan / pengurangan jumlah ("Opname Proyek · -1 Batang")
-        title: `${MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type} · ${sign === '-' ? '-' : sign}${formatPcsBreakdown(mat, qty)}`,
+        // Update 3 Des 2026 22:44: judul = jenis mutasi saja, jumlah bertanda tampil terpisah (merah/hijau)
+        title: MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type,
+        qty: { text: `${sign}${formatPcsBreakdown(mat, qty)}`, tone: sign === '-' ? 'down' : sign === '+' ? 'up' : null },
+        price: getMaterialTrxPrice(snapshot, mat, t, qty),
         from: route.from,
         to: route.to,
         note: isOpname ? cleanOpnameNote(t.notes) : t.notes || null,
@@ -428,6 +445,22 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
     out.push({ key: 'archived', at: mat.archived_at, title: 'Super Delete → Recycle Bin', from: null, to: null, note: 'Stok 0', batchId: null, carrier: null });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Update 3 Des 2026 22:44: kotak harga riwayat material (hanya Masuk Suplier / Stok Awal yang punya harga). */
+function getMaterialTrxPrice(snapshot: AppDatabaseSnapshot, mat: MaterialRecord, t: MaterialTransaction, qty: number): ItemTimelineEntry['price'] {
+  if (t.trx_type !== 'MASUK_SUPPLIER') return null;
+  const unitPrice = Number(t.unit_price || 0);
+  if (!(unitPrice > 0)) return null;
+  const st = snapshot.material_stocks.find((x) => x.stock_id === t.stock_id);
+  const batch = t.batch_id ? snapshot.surat_jalan_batches.find((b) => b.batch_id === t.batch_id) : undefined;
+  const store = (st?.supplier_name || batch?.origin_location || '').trim();
+  const src = st?.entry_source || batch?.entry_source || null;
+  return {
+    source: store || (src ? ENTRY_SOURCE_LABEL[src] : 'Suplier'),
+    unitPrice: `${formatRupiah(unitPrice)} / ${getBaseUnitLabel(mat)}`,
+    total: formatRupiah(Math.round(unitPrice * qty)),
+  };
 }
 
 /** Pembawa terakhir + status mutasi terakhir untuk header card riwayat. */
