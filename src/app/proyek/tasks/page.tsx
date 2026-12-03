@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -29,7 +30,7 @@ function GlobalTasksContent() {
 
   if (!snapshot || !activeUser) return null;
 
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
 
   const allTaskRows = snapshot.project_task_checklists.map((task) => {
     const inst = snapshot.project_progress_instances.find((i) => i.instance_id === task.instance_id);

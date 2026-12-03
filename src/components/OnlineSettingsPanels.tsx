@@ -1,5 +1,6 @@
 'use client';
 
+import { ALL_ROLES, roleLabel } from '@/lib/roles';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cloud, KeyRound, Plus, RefreshCw, Trash2, UserPlus } from 'lucide-react';
@@ -8,7 +9,8 @@ import { listLoginAccounts, manageLoginAccount, type OnlineAccount } from '@/lib
 import { deleteUserByOwner, resetUserSecurityQuestions, saveUserByOwner } from '@/lib/inventoryEngine';
 import type { UserRecord, UserRole } from '@/types/database';
 
-const ROLES: UserRole[] = ['OWNER', 'ADMIN_GUDANG', 'MANDOR'];
+// Update 3 Des 2026: + ADMIN; ADMIN_GUDANG tampil sebagai "Staff Gudang"
+const ROLES: UserRole[] = ALL_ROLES;
 const inputCls = 'min-h-[42px] rounded-control border border-slate-300 px-3 text-sm';
 
 /** Status sinkronisasi Mode Online (pengganti form kredensial Supabase manual). */
@@ -22,7 +24,7 @@ export function OnlineSyncPanel() {
       </h2>
       <div className="grid gap-1 text-xs text-slate-600">
         <div>
-          Login sebagai: <strong>{account?.email}</strong> ({account?.role})
+          Login sebagai: <strong>{account?.email}</strong> ({roleLabel(account?.role)})
         </div>
         <div>Status: {online ? 'Online' : 'Offline (perubahan disimpan di HP ini)'}</div>
         <div>
@@ -119,7 +121,7 @@ export function OnlineUserManagement() {
             <div key={u.user_id} className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <strong className="text-sm text-slate-900">{u.full_name}</strong>
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{u.role}</span>
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{roleLabel(u.role)}</span>
                 {!u.is_active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Nonaktif</span>}
                 {accounts && !acc && (
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Belum punya login</span>
@@ -151,7 +153,7 @@ export function OnlineUserManagement() {
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {roleLabel(r)}
                     </option>
                   ))}
                 </select>
@@ -330,7 +332,7 @@ export function OnlineUserManagement() {
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })} className={`${inputCls} font-bold`}>
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {roleLabel(r)}
               </option>
             ))}
           </select>

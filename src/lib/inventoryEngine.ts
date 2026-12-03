@@ -1,4 +1,5 @@
 import { isOnlineMode } from './supabaseClient';
+import { isOwnerLike, roleLabel } from '@/lib/roles';
 import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
 import { db, DEFAULT_WAREHOUSE_NAME, migrateToNotulen34, migrateToNotulen5 } from './dexieDb';
 import {
@@ -297,9 +298,11 @@ export function assertRole(user: UserRecord | null, allowed: UserRole[], actionL
   if (!user || !user.is_active) {
     throw new Error('Akun pengguna tidak aktif atau tidak ditemukan.');
   }
+  // Update 3 Des 2026: ADMIN dapat mengakses semua data & aksi
+  if (user.role === 'ADMIN') return;
   if (!allowed.includes(user.role)) {
     throw new Error(
-      `Akses ditolak (${user.role}): Aksi "${actionLabel}" khusus untuk role ${allowed.join(' / ')}.`
+      `Akses ditolak (${roleLabel(user.role)}): Aksi "${actionLabel}" khusus untuk role ${allowed.map(roleLabel).join(' / ')}.`
     );
   }
 }
@@ -434,7 +437,12 @@ export function generateUnitCodes(
   return results;
 }
 
-export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) {
+export function getSkuAggregateStats(
+  sku: AssetRecord,
+  assetUnits: AssetUnit[],
+  // Update 3 Des 2026: cek "Baru Tiba" 12 jam (isFreshArrival) dari pemanggil yang punya snapshot
+  isNewArrival: (u: AssetUnit) => boolean = (u) => u.arrival_status === 'Baru Tiba',
+) {
   // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak dihitung di daftar aktif
   const units = assetUnits.filter((u) => u.asset_id === sku.asset_id && !u.is_archived);
   const healthyUnits = units.filter((u) => u.condition_status === 'Sehat');
@@ -444,7 +452,7 @@ export function getSkuAggregateStats(sku: AssetRecord, assetUnits: AssetUnit[]) 
   );
   const inProjectHealthy = healthyUnits.filter((u) => isProjectLocation(u.current_location));
   const inWarehouseHealthy = healthyUnits.filter((u) => isWarehouseLocation(u.current_location));
-  const newArrivalUnits = healthyUnits.filter((u) => u.arrival_status === 'Baru Tiba');
+  const newArrivalUnits = healthyUnits.filter(isNewArrival);
 
   // Aggregate quantity and valuation ONLY count healthy/active units
   const healthyCount = healthyUnits.length;
@@ -543,6 +551,26 @@ export async function seedIfEmpty(): Promise<void> {
       await db.app_meta.put({ key: 'last_seen_history_at', value: '2026-11-25T16:00:00+08:00' });
     }
   );
+}
+
+/**
+ * Update 3 Des 2026: Daftar Pengguna kini khusus role ADMIN. Mode lokal (QA di PC) yang belum punya akun ADMIN
+ * mendapat 1 akun "Admin (Lokal)" agar Daftar Pengguna tetap bisa dibuka (pilih lewat ganti user).
+ * Idempoten & non-destruktif. Mode online tidak disentuh (akun ADMIN diatur lewat migrasi Supabase).
+ */
+export async function ensureLocalAdminUser(): Promise<void> {
+  if (isOnlineMode()) return;
+  const users = await db.users.toArray();
+  if (users.length === 0 || users.some((u) => u.role === 'ADMIN')) return;
+  await db.users.put({
+    user_id: '00000000-0000-4000-8000-0000000000ad',
+    full_name: 'Admin (Lokal)',
+    email: 'admin@gudanku.id',
+    role: 'ADMIN',
+    phone: '-',
+    is_active: true,
+    created_at: new Date().toISOString(),
+  });
 }
 
 /** Pastikan data Notulen 3 & 4 (Master Kategori dst.) tersedia — idempoten, non-destruktif. */
@@ -745,6 +773,11 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     await ensureNotulen10ManualScale();
   } catch (err) {
     console.warn('[GudanKu] Seed skala Manual gagal:', err);
+  }
+  try {
+    await ensureLocalAdminUser();
+  } catch (err) {
+    console.warn('[GudanKu] Tambah akun ADMIN lokal gagal:', err);
   }
   const metaRows = await db.app_meta.toArray();
   const meta: Record<string, string | boolean> = Object.fromEntries(metaRows.map((m) => [m.key, m.value]));
@@ -2579,7 +2612,7 @@ export async function repairAssetUnit(
     if (!proof?.repair_place?.trim()) throw new Error('Nama Tempat Perbaikan / Pembelian Part wajib diisi.');
   }
   const now = new Date().toISOString();
-  const isOwner = user!.role === 'OWNER';
+  const isOwner = isOwnerLike(user!.role);
 
   const repair: AssetRepairRecord = {
     repair_id: uuid(),
@@ -2726,7 +2759,7 @@ export async function requestUnitDisposal(
   if (!unit) throw new Error('Unit tidak ditemukan.');
 
   const now = new Date().toISOString();
-  const isOwner = user!.role === 'OWNER';
+  const isOwner = isOwnerLike(user!.role);
 
   const req: AssetDisposalRequest = {
     request_id: uuid(),
@@ -4262,6 +4295,8 @@ export async function performStockOpname(
       signature_url: null,
       notes: payload.notes || `Stok opname ${stock.rack_location}: ${stock.qty_available} -> ${nextQty}`,
       created_at: now,
+      qty_before: stock.qty_available,
+      qty_after: nextQty,
     });
   });
 }
@@ -4359,6 +4394,8 @@ export async function performProjectOpname(
       task_checklist_id: task.checklist.checklist_id,
       task_name: taskLabel,
       task_master_id: task.checklist.task_master_id || null,
+      qty_before: current,
+      qty_after: physical,
       usage_note: payload.usage_note?.trim() || null,
       ...areaFields(payload.area),
       ...workAreaFields(payload.work),
@@ -4422,7 +4459,7 @@ export async function saveUserByOwner(
   }
 ) {
   const actor = getActiveUser(snapshot);
-  assertRole(actor, ['OWNER'], 'Manajemen Daftar Pengguna');
+  assertRole(actor, ['ADMIN'], 'Manajemen Daftar Pengguna');
 
   const userId = payload.user_id || uuid();
   const prev = snapshot.users.find((u) => u.user_id === userId);
@@ -4441,7 +4478,7 @@ export async function saveUserByOwner(
 
 export async function deleteUserByOwner(snapshot: AppDatabaseSnapshot, targetUserId: string) {
   const actor = getActiveUser(snapshot);
-  assertRole(actor, ['OWNER'], 'Hapus Akun Pengguna');
+  assertRole(actor, ['ADMIN'], 'Hapus Akun Pengguna');
   if (actor!.user_id === targetUserId) throw new Error('Tidak dapat menghapus akun yang sedang aktif.');
   await db.users.delete(targetUserId);
 }
@@ -4966,7 +5003,7 @@ export function verifyOwnerPassword(snapshot: AppDatabaseSnapshot, password: str
   const pw = password.trim();
   if (!pw) return false;
   return snapshot.users.some(
-    (u) => u.role === 'OWNER' && u.is_active && (u.password === pw || u.password_display === pw)
+    (u) => isOwnerLike(u.role) && u.is_active && (u.password === pw || u.password_display === pw)
   );
 }
 
@@ -4976,7 +5013,7 @@ export async function superDeleteSku(snapshot: AppDatabaseSnapshot, assetId: str
   const ownerOk = isOnlineMode()
     ? await verifyOwnerPasswordOnline(ownerPassword || '')
     : verifyOwnerPassword(snapshot, ownerPassword || '');
-  if (user!.role !== 'OWNER' && !ownerOk) {
+  if (!isOwnerLike(user!.role) && !ownerOk) {
     throw new Error('Konfirmasi OWNER gagal: password OWNER salah atau belum dibuat.');
   }
   const sku = snapshot.assets.find((a) => a.asset_id === assetId);

@@ -3,6 +3,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  MapPin,
   Camera,
   CheckCircle2,
   ImageIcon,
@@ -13,7 +16,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import { SignatureModalField } from '@/components/SignatureModalField';
-import { useOverflowCompact } from '@/hooks/useOverflowCompact';
 import { PhotoPopup } from '@/components/PhotoPopup';
 import {
   compressEvidenceFile,
@@ -345,12 +347,6 @@ export function TransferCart({
   onPendingHandled?: () => void;
 }) {
   const [selected, setSelected] = useState<ItemOption | null>(null);
-  const {
-    containerRef: modeBarRef,
-    contentRef: modeToggleRef,
-    labelRef: modeLabelRef,
-    compact: modeCompact,
-  } = useOverflowCompact<HTMLDivElement, HTMLDivElement, HTMLSpanElement>();
   const [qty, setQty] = useState(1);
   const [unit, setUnit] = useState('Unit');
   const [cond, setCond] = useState<'Sehat' | 'Rusak'>('Sehat');
@@ -721,21 +717,11 @@ export function TransferCart({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Notulen 7: toggle 3 mode di desktop; otomatis berubah jadi dropdown (h-11) saat lebar
-          layar lebih sempit dari total lebar toggle (diukur ResizeObserver) */}
-      <div
-        ref={modeBarRef}
-        className="relative flex flex-col gap-2 overflow-hidden rounded-card border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center md:justify-between md:gap-3"
-      >
-        <span ref={modeLabelRef} className="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500">
-          Mode Transfer Barang:
-        </span>
+      {/* Update 3 Des 2026 12:03: tombol mode = 1 baris horizontal (geser di HP, tanpa dropdown), tinggi seragam 44px */}
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center md:justify-between md:gap-3">
+        <span className="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500">Mode Transfer Barang:</span>
         <div
-          ref={modeToggleRef}
-          aria-hidden={modeCompact}
-          className={`inline-flex flex-nowrap whitespace-nowrap rounded-control bg-slate-100 p-1 ${
-            modeCompact ? 'pointer-events-none invisible absolute left-0 top-0 -z-10' : ''
-          }`}
+          className="no-scrollbar -mx-3 flex min-w-0 snap-x gap-2 overflow-x-auto px-3 md:mx-0 md:px-0"
           role="group"
           aria-label="Pilih mode transfer"
         >
@@ -743,42 +729,26 @@ export function TransferCart({
             <button
               key={m}
               type="button"
-              tabIndex={modeCompact ? -1 : undefined}
+              aria-pressed={mode === m}
               onClick={() => {
                 setMode(m);
                 setSelected(null);
               }}
-              className={`min-h-[38px] shrink-0 rounded-lg px-3.5 text-sm font-semibold transition ${
-                mode === m ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-600 hover:text-primary-fg'
+              className={`inline-flex h-11 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-control border px-4 text-sm font-semibold transition ${
+                mode === m
+                  ? 'border-primary bg-primary text-primary-fg shadow-sm'
+                  : 'border-slate-300 bg-white text-slate-700 hover:border-primary hover:bg-primary-soft'
               }`}
             >
               {TRANSFER_MODE_LABEL[m]}
               {(carts[m] || []).length > 0 && (
-                <span className={`ml-1.5 rounded-full px-1.5 text-[0.625rem] ${mode === m ? 'bg-white/25' : 'bg-slate-300 text-slate-800'}`}>
+                <span className={`rounded-full px-1.5 text-[0.625rem] ${mode === m ? 'bg-white/25' : 'bg-slate-200 text-slate-800'}`}>
                   {(carts[m] || []).length}
                 </span>
               )}
             </button>
           ))}
         </div>
-        {modeCompact && (
-          <select
-            aria-label="Pilih mode transfer"
-            value={mode}
-            onChange={(e) => {
-              setMode(e.target.value as TransferMode);
-              setSelected(null);
-            }}
-            className="w-full rounded-control border border-slate-300 bg-white font-bold text-slate-900"
-          >
-            {(Object.keys(TRANSFER_MODE_LABEL) as TransferMode[]).map((m) => (
-              <option key={m} value={m}>
-                {TRANSFER_MODE_LABEL[m]}
-                {(carts[m] || []).length > 0 ? ` (${(carts[m] || []).length} di keranjang)` : ''}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -1031,39 +1001,69 @@ export function TransferCart({
         {/* 2. SERAH TERIMA */}
         <form onSubmit={submit} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-base font-bold text-slate-900">2. Serah Terima, Foto & Tanda Tangan</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-              {mode === 'warehouse' ? 'Gudang Asal' : 'Lokasi Asal'}
-              <div className="flex min-h-[44px] items-center rounded-control border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
-                {cartOrigin || <span className="font-medium text-slate-400">Otomatis dari barang di keranjang</span>}
+          {/* Update 3 Des 2026 12:03: Lokasi Asal & Tujuan = UI Origin → Destination (rute barang bergerak).
+              HP: Asal di atas, panah, Tujuan di bawah. Layar lebar: berdampingan. */}
+          <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50/60 p-3 sm:flex-row sm:items-end sm:gap-2">
+            <div className="flex min-w-0 flex-1 items-end gap-2.5">
+              <span className="grid h-11 w-8 shrink-0 place-items-center">
+                <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-slate-400 bg-white">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                </span>
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-bold text-slate-700">
+                <span className="text-[0.6875rem] uppercase tracking-wide text-slate-500">{mode === 'warehouse' ? 'Gudang Asal' : 'Lokasi Asal'}</span>
+                <div className="flex min-h-[44px] items-center rounded-control border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700">
+                  {cartOrigin || <span className="font-medium text-slate-400">Otomatis dari barang di keranjang</span>}
+                </div>
               </div>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-              {mode === 'warehouse' ? 'Gudang Tujuan *' : 'Lokasi Tujuan *'}
-              <select
-                value={destination}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setDest((prev) => ({ ...prev, [mode]: v }));
-                  setPosition((prev) => ({ ...prev, [mode]: '' }));
-                }}
-                disabled={!canTransact}
-                className="min-h-[44px] rounded-control border border-slate-300 px-3 text-sm font-medium"
-              >
-                <option value="">Pilih lokasi tujuan...</option>
-                {Array.from(new Set(destOptions.map((o) => o.group))).map((g) => (
-                  <optgroup key={g} label={g}>
-                    {destOptions
-                      .filter((o) => o.group === g)
-                      .map((o) => (
-                        <option key={o.value} value={o.value} disabled={o.disabled}>
-                          {o.label}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            </div>
+            <div aria-hidden="true" className="flex items-center gap-2.5 sm:h-11 sm:w-auto sm:shrink-0">
+              <span className="flex w-8 flex-col items-center sm:hidden">
+                <span className="h-2 border-l-2 border-dashed border-primary" />
+                <ArrowDown className="h-4 w-4 text-primary-ink" />
+                <span className="h-2 border-l-2 border-dashed border-primary" />
+              </span>
+              <span className="text-[0.6875rem] font-semibold text-slate-500 sm:hidden">barang dipindah ke</span>
+              <span className="hidden items-center sm:flex">
+                <span className="w-3 border-t-2 border-dashed border-primary" />
+                <ArrowRight className="h-4 w-4 text-primary-ink" />
+                <span className="w-3 border-t-2 border-dashed border-primary" />
+              </span>
+            </div>
+            <div className="flex min-w-0 flex-1 items-end gap-2.5">
+              <span className="grid h-11 w-8 shrink-0 place-items-center">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-fg">
+                  <MapPin className="h-4 w-4" />
+                </span>
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-bold text-slate-700">
+                <span className="text-[0.6875rem] uppercase tracking-wide text-slate-500">{mode === 'warehouse' ? 'Gudang Tujuan *' : 'Lokasi Tujuan *'}</span>
+                  <select
+                    value={destination}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setDest((prev) => ({ ...prev, [mode]: v }));
+                      setPosition((prev) => ({ ...prev, [mode]: '' }));
+                    }}
+                    disabled={!canTransact}
+                    aria-label={mode === 'warehouse' ? 'Gudang Tujuan' : 'Lokasi Tujuan'}
+                    className="min-h-[44px] w-full rounded-control border border-slate-300 px-3 text-sm font-medium"
+                  >
+                    <option value="">Pilih lokasi tujuan...</option>
+                    {Array.from(new Set(destOptions.map((o) => o.group))).map((g) => (
+                      <optgroup key={g} label={g}>
+                        {destOptions
+                          .filter((o) => o.group === g)
+                          .map((o) => (
+                            <option key={o.value} value={o.value} disabled={o.disabled}>
+                              {o.label}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+              </div>
+            </div>
           </div>
           {destination && cartOrigin === destination && (
             <div className="rounded-lg border border-red-300 bg-red-50 p-2 text-[0.6875rem] font-bold text-red-800">

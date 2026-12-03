@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeftRight, ChevronRight, Home } from 'lucide-react';
@@ -13,6 +13,25 @@ interface Crumb {
 
 const ROOT: Crumb = { label: 'Dashboard', href: '/' };
 
+// Update 3 Des 2026 12:03: menu Settings yang sedang dibuka → breadcrumb "Dashboard › Settings › <menu>".
+// Tab Settings disimpan di state halaman (bukan URL), jadi labelnya dioper lewat store kecil ini.
+let settingsSectionLabel: string | null = null;
+const settingsListeners = new Set<() => void>();
+export const SETTINGS_HOME_EVENT = 'gk:settings-home';
+export function setSettingsSectionCrumb(label: string | null) {
+  if (settingsSectionLabel === label) return;
+  settingsSectionLabel = label;
+  settingsListeners.forEach((l) => l());
+}
+function subscribeSettingsCrumb(l: () => void) {
+  settingsListeners.add(l);
+  return () => {
+    settingsListeners.delete(l);
+  };
+}
+const getSettingsCrumb = () => settingsSectionLabel;
+const getSettingsCrumbServer = () => null;
+
 const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/mutasi-barang': [{ label: 'Mutasi Barang' }],
   '/proyek': [{ label: 'Proyek' }],
@@ -24,6 +43,8 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/material': [{ label: 'Master Material' }],
   '/progres-kerja': [{ label: 'Progres Kerja' }],
   '/riwayat-harga': [{ label: 'Riwayat Harga' }],
+  '/riwayat-opname': [{ label: 'Master Material', href: '/material' }, { label: 'Riwayat Opname' }],
+  '/aset/riwayat-mutasi': [{ label: 'Master Aset', href: '/aset' }, { label: 'Riwayat Mutasi' }],
   '/gudang': [{ label: 'Settings', href: '/settings' }, { label: 'Master Data' }, { label: 'Gudang' }],
   '/settings': [{ label: 'Settings' }],
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
@@ -31,9 +52,10 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/rab': [{ label: 'RaB.Ku' }],
 };
 
-export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null): Crumb[] {
+export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null, settingsSection: string | null = null): Crumb[] {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return [{ label: 'Dashboard' }];
+  if (path === '/settings' && settingsSection) return [ROOT, { label: 'Settings', href: '/settings' }, { label: settingsSection }];
   const trail = STATIC_TRAILS[path];
   if (trail) return [ROOT, ...trail];
   const rabMatch = path.match(/^\/rab\/([^/]+)$/);
@@ -104,7 +126,8 @@ const TOP_ZONE_PX = 48;
  */
 export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null }) {
   const pathname = usePathname() || '/';
-  const crumbs = buildBreadcrumbs(pathname, snapshot);
+  const settingsSection = useSyncExternalStore(subscribeSettingsCrumb, getSettingsCrumb, getSettingsCrumbServer);
+  const crumbs = buildBreadcrumbs(pathname, snapshot, settingsSection);
   const shortcut = SHORTCUTS[pathname.replace(/\/+$/, '') || '/'];
   const [hidden, setHidden] = useState(false);
   const timer = useRef<number | null>(null);
@@ -148,6 +171,10 @@ export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null
               {c.href && !last ? (
                 <Link
                   href={c.href}
+                  onClick={() => {
+                    // Klik "Settings" saat sedang di dalam menu Settings → kembali ke daftar menu
+                    if (c.href === '/settings') window.dispatchEvent(new Event(SETTINGS_HOME_EVENT));
+                  }}
                   className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                 >
                   {i === 0 && <Home aria-hidden="true" className="h-3.5 w-3.5" />}

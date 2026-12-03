@@ -2,7 +2,7 @@ import { HttpError, getAdminClient, getAnonServerClient, getCaller, jsonError } 
 
 export const dynamic = 'force-dynamic';
 
-/** POST /api/auth/verify-owner { password } -> cek password salah satu OWNER aktif (konfirmasi OWNER di HP admin). */
+/** POST /api/auth/verify-owner { password } -> cek password salah satu OWNER / ADMIN aktif (konfirmasi OWNER di HP admin). */
 export async function POST(req: Request) {
   try {
     await getCaller(req);
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
     const { data: owners } = await getAdminClient()
       .from('app_accounts')
       .select('email')
-      .eq('role', 'OWNER')
+      .in('role', ['OWNER', 'ADMIN'])
       .eq('is_active', true);
     for (const o of owners || []) {
       const anon = getAnonServerClient();

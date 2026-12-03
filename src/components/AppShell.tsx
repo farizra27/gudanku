@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -114,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => ro.disconnect();
   });
 
-  const ownerDevice = activeUser?.role === 'OWNER';
+  const ownerDevice = isOwnerLike(activeUser?.role);
   // Notulen 8.1: pembersihan media non-produk yang sudah lewat 24 jam (saat aplikasi dibuka + tiap 30 menit)
   useEffect(() => {
     if (!snapshot || !ownerDevice) return;
@@ -148,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // Notulen 8: ACC Servis menunggu Owner
     (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
-  const isOwnerUser = activeUser?.role === 'OWNER';
+  const isOwnerUser = isOwnerLike(activeUser?.role);
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
   const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
   const waitingPrCount =
@@ -357,7 +358,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="md:hidden">
                 <div className="text-sm font-bold text-brand">{isRab ? 'RaB.Ku' : 'GudanKu'}</div>
                 <div className="text-xs text-slate-500">
-                  {activeUser ? `${activeUser.full_name} (${activeUser.role})` : 'Memuat...'}
+                  {activeUser ? `${activeUser.full_name} (${roleLabel(activeUser.role)})` : 'Memuat...'}
                 </div>
               </div>
               <div className="hidden md:block">
@@ -435,7 +436,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       .filter((u) => u.is_active)
                       .map((u) => (
                         <option key={u.user_id} value={u.user_id}>
-                          {u.full_name} ({u.role})
+                          {u.full_name} ({roleLabel(u.role)})
                         </option>
                       ))}
                   </select>

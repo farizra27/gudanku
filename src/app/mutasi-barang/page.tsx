@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -38,6 +39,7 @@ import {
   getSupplierName,
   getWarehouseStockInfo,
 } from '@/lib/procurementEngine';
+import { SearchInput } from '@/components/ui/search-input';
 import { useAppData } from '@/context/AppDataContext';
 import { QrScannerModal } from '@/components/QrScannerModal';
 import { SignatureModalField } from '@/components/SignatureModalField';
@@ -123,6 +125,8 @@ function MutasiBarangContent() {
 
   // Riwayat filter & modal detail
   const [historyFilter, setHistoryFilter] = useState<'ALL' | MutationDirection>('ALL');
+  // Update 3 Des 2026: search bar di tab Riwayat
+  const [historySearch, setHistorySearch] = useState('');
   const [selectedBatch, setSelectedBatch] = useState<SuratJalanBatch | null>(null);
   // Notulen 9: trace barang per ID dari tombol Search di card Riwayat
   const [traceBatch, setTraceBatch] = useState<SuratJalanBatch | null>(null);
@@ -436,7 +440,7 @@ function MutasiBarangContent() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canTransact = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canTransact = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const showPrices = canViewPrices(snapshot);
   const pendingCrosscheck = getPendingCrosscheckBatches(snapshot);
   const openDiscrepancies = getOpenDiscrepancies(snapshot);
@@ -607,9 +611,32 @@ function MutasiBarangContent() {
     }
   };
 
-  const filteredBatches = [...snapshot.surat_jalan_batches]
+  // Update 3 Des 2026: search (ID, nama barang, sumber/penerima, asal/tujuan) + jumlah riwayat per filter
+  const historyQ = historySearch.trim().toLowerCase();
+  const searchedBatches = [...snapshot.surat_jalan_batches]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .filter((b) => historyFilter === 'ALL' || getBatchDirection(b) === historyFilter);
+    .filter((b) => {
+      if (!historyQ) return true;
+      const route = getBatchRoute(snapshot, b);
+      const hay = [
+        b.batch_id,
+        b.items_summary,
+        b.handed_by,
+        b.received_by,
+        b.notes,
+        b.invoice_number,
+        route.from,
+        route.to,
+        ...getBatchItemLines(snapshot, b).flatMap((l) => [l.name, l.code, ...l.unitIds]),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(historyQ);
+    });
+  const historyCounts: Record<'ALL' | MutationDirection, number> = { ALL: searchedBatches.length, MASUK: 0, KELUAR: 0, REFUND: 0 };
+  for (const b of searchedBatches) historyCounts[getBatchDirection(b)] += 1;
+  const filteredBatches = searchedBatches.filter((b) => historyFilter === 'ALL' || getBatchDirection(b) === historyFilter);
 
   const urgentByProject = Array.from(
     urgentRows.reduce((map, r) => {
@@ -710,7 +737,7 @@ function MutasiBarangContent() {
               {pendingCrosscheck.length}
             </span>
           )}
-          {activeUser.role === 'OWNER' && openDiscrepancies.length > 0 && (
+          {isOwnerLike(activeUser.role) && openDiscrepancies.length > 0 && (
             <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {openDiscrepancies.length}
             </span>
@@ -1561,7 +1588,7 @@ function MutasiBarangContent() {
         <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-1 text-base font-bold text-slate-900">ACC Servis Aset (Perbaiki)</h2>
           <p className="mb-3 text-xs text-slate-500">
-            Perbaikan yang diinput Admin Gudang. Unit tetap Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
+            Perbaikan yang diinput Staff Gudang. Unit tetap Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
           </p>
           <div className="flex flex-col gap-2.5">
             {pendingRepairs.length === 0 ? (
@@ -1617,7 +1644,7 @@ function MutasiBarangContent() {
                     <div className="mt-1 text-xs text-slate-500">
                       Pengaju: {getUserName(snapshot, req.requested_by)}
                     </div>
-                    {req.approval_status === 'PENDING' && activeUser.role === 'OWNER' && (
+                    {req.approval_status === 'PENDING' && isOwnerLike(activeUser.role) && (
                       <div className="mt-2.5 flex gap-2">
                         <button
                           type="button"
@@ -1655,9 +1682,16 @@ function MutasiBarangContent() {
       {/* TAB 5: RIWAYAT (Direction Symbols Masuk/Keluar/Refund + Highlighted Item Names + Clickable Detail) */}
       {activeTab === 'riwayat' && (
         <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
-            <div className="flex flex-wrap gap-1.5">
+          <h2 className="text-base font-bold text-slate-900">Riwayat Mutasi & Surat Jalan</h2>
+          {/* Update 3 Des 2026: search bar + filter geser horizontal dengan jumlah riwayat */}
+          <SearchInput
+            value={historySearch}
+            onValueChange={setHistorySearch}
+            placeholder="Cari ID, nama barang, sopir, proyek..."
+            aria-label="Cari riwayat mutasi"
+          />
+          <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex w-max gap-1.5">
               {[
                 { id: 'ALL' as const, label: 'Semua' },
                 { id: 'MASUK' as const, label: 'Barang Masuk / Datang' },
@@ -1668,13 +1702,13 @@ function MutasiBarangContent() {
                   key={f.id}
                   type="button"
                   onClick={() => setHistoryFilter(f.id)}
-                  className={`min-h-[36px] rounded-full border px-3 text-xs font-bold ${
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-bold ${
                     historyFilter === f.id
                       ? 'border-slate-900 bg-brand text-white'
                       : 'border-slate-300 bg-white text-slate-700'
                   }`}
                 >
-                  {f.label}
+                  {f.label} · {historyCounts[f.id]}
                 </button>
               ))}
             </div>

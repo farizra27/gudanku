@@ -1,7 +1,7 @@
 'use client';
 
 import { PriceChangeHistory } from '@/components/UnitPriceTools';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, LineChart, TrendingDown, TrendingUp, Minus, Wallet, ArrowDownToLine, Plus, Trash2, ExternalLink } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -225,6 +225,19 @@ export default function RiwayatHargaPage() {
   const [estQty, setEstQty] = useState(10);
   const [showTable, setShowTable] = useState(false);
 
+  // Update 3 Des 2026: dibuka dari Detail Unit Material (?kind=MATERIAL&id=...) → langsung filter barang itu
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const k = sp.get('kind');
+      const id = sp.get('id');
+      if (k === 'ASET' || k === 'MATERIAL') setKind(k);
+      if (id) setItemId(id);
+    } catch {
+      /* abaikan */
+    }
+  }, []);
+
   const options = useMemo(() => {
     if (!snapshot) return [];
     if (kind === 'ASET') {
@@ -272,7 +285,7 @@ export default function RiwayatHargaPage() {
       </div>
     );
   }
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const unit = selected?.unit || 'Unit';
   const totalQty = points.reduce((s, p) => s + Math.max(p.qty, 0), 0);

@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -67,8 +68,8 @@ export default function ProyekPage() {
   if (!snapshot || !activeUser) return null;
 
   const todayStr = getEffectiveToday(snapshot);
-  const isOwner = activeUser.role === 'OWNER';
-  const canAddProject = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const isOwner = isOwnerLike(activeUser.role);
+  const canAddProject = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const q = projSearch.trim().toLowerCase();
   const visibleProjects = snapshot.projects

@@ -5,6 +5,7 @@
  *  - Draf keranjang Masuk Suplier (localStorage, retensi 24 jam)
  * Semua perubahan memakai Dexie (offline-first) sehingga ikut sinkron lewat sync_records.
  */
+import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import { assertRole, getActiveUser } from './inventoryEngine';
 import { canonicalBrand } from './unitTransferBrand';
@@ -141,8 +142,8 @@ export async function updateAssetUnitInfo(snapshot: AppDatabaseSnapshot, unitId:
       next.damage_detail = patch.damage_detail.trim() || unit.damage_detail || 'Kerusakan Operasional';
       if (!wasRusak) next.service_date = now.slice(0, 10);
     } else if (wasRusak) {
-      if (user!.role !== 'OWNER') {
-        throw new Error('Mengubah Rusak → Sehat oleh Admin Gudang lewat menu Perbaikan (menunggu ACC Servis Owner).');
+      if (!isOwnerLike(user!.role)) {
+        throw new Error('Mengubah Rusak → Sehat oleh Staff Gudang lewat menu Perbaikan (menunggu ACC Servis Owner).');
       }
       next.condition_status = 'Sehat';
       next.damage_detail = null;

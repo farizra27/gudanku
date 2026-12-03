@@ -23,7 +23,7 @@ export function UnitPriceEditor({ unit }: { unit: AssetUnit }) {
   const [price, setPrice] = useState<number>(current);
   const [date, setDate] = useState<string>((unit.purchase_date || new Date().toISOString()).slice(0, 10));
   const [busy, setBusy] = useState(false);
-  if (!snapshot || !activeUser || !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
+  if (!snapshot || !activeUser || !['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
   const title = isInitial ? 'Input Harga Awal Beli' : 'Edit Harga';
   const save = async () => {
     setBusy(true);
@@ -97,7 +97,7 @@ export function UnitSpecEditor({ unit }: { unit: AssetUnit }) {
   const [open, setOpen] = useState(false);
   const [size, setSize] = useState(sku?.size || '');
   const [busy, setBusy] = useState(false);
-  if (!snapshot || !activeUser || !sku || !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
+  if (!snapshot || !activeUser || !sku || !['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role)) return null;
   const others = snapshot.asset_units.filter((u) => u.asset_id === sku.asset_id && u.unit_id !== unit.unit_id && !u.is_archived).length;
   const save = async () => {
     setBusy(true);

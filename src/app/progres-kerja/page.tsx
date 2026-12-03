@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import { getSkuDependencySuggestions } from '@/lib/unitSetEngine';
 import {
@@ -87,7 +88,7 @@ export default function ProgresKerjaPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
 
   const buildReqFromPicker = (): ReqDraft | null => {
     if (reqKind === 'ASET') {
