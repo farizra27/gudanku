@@ -60,6 +60,7 @@ import type {
   RemainingUnit,
   SuratJalanBatch,
   TaskMaster,
+  MasterSubTask,
   TaskMasterRequirement,
   UserRecord,
   UserRole,
@@ -683,6 +684,16 @@ async function instantiateProgressPhaseInDb(
       is_done: false,
       completed_at: null,
       completed_by: null,
+      // Update 3 Des 2026: sub-task & dependensi ikut tersalin ke proyek
+      subtasks: (task.subtasks || []).map((st) => ({
+        subtask_id: st.subtask_id,
+        name: st.name,
+        is_parallel: Boolean(st.is_parallel),
+        is_done: false,
+        completed_at: null,
+        completed_by: null,
+      })),
+      depends_on_task_ids: task.depends_on_task_ids?.length ? [...task.depends_on_task_ids] : null,
     });
   }
 
@@ -1593,7 +1604,7 @@ function computeMaterialStatus(mat: MaterialRecord, totalAvail: number): Materia
 // MASTER TASK & MASTER PROGRES KERJA CRUD (ONLY ON /progres-kerja, OWNER ONLY)
 // ============================================================================
 
-async function recalculateAllProgressDurationsInDb() {
+export async function recalculateAllProgressDurationsInDb() {
   const masters = await db.work_progress_masters.toArray();
   const mappings = await db.progress_task_mappings.toArray();
   const tasks = await db.task_masters.toArray();
@@ -1639,6 +1650,8 @@ export async function saveTaskMaster(
     duration_unit?: DurationUnit;
     duration_value?: number;
     area_basis?: AreaBasis | null;
+    subtasks?: Array<Omit<MasterSubTask, 'subtask_id'> & { subtask_id?: string }> | null;
+    depends_on_task_ids?: string[] | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1671,6 +1684,17 @@ export async function saveTaskMaster(
     duration_value: Math.max(1, Number(payload.duration_value ?? payload.estimated_duration_days ?? 1)),
     // PR Master Ruangan: Dasar Hitung Luas (undefined dari form lama = pertahankan nilai sebelumnya)
     area_basis: payload.area_basis !== undefined ? payload.area_basis || null : prevTask?.area_basis || null,
+    // Update 3 Des 2026: sub-task & dependensi (undefined = pertahankan nilai sebelumnya)
+    subtasks:
+      payload.subtasks !== undefined
+        ? (payload.subtasks || [])
+            .map((st) => ({ subtask_id: st.subtask_id || uuid(), name: st.name.trim(), is_parallel: Boolean(st.is_parallel) }))
+            .filter((st) => st.name)
+        : prevTask?.subtasks || null,
+    depends_on_task_ids:
+      payload.depends_on_task_ids !== undefined
+        ? (payload.depends_on_task_ids || []).filter((id) => id !== taskId)
+        : prevTask?.depends_on_task_ids || null,
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -1877,11 +1901,30 @@ export async function toggleProjectTaskChecklist(
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER'], 'Checklist Task Progres Proyek');
 
+  // Update 3 Des 2026: task ber-sub-task dicentang lewat sub-task-nya; task dengan dependensi menunggu task lain
+  const task = snapshot.project_task_checklists.find((c) => c.checklist_id === checklistId);
+  if (task && isDone) {
+    if ((task.subtasks || []).length > 0) {
+      throw new Error(`Task "${task.task_name}" punya sub-task. Centang sub-task-nya di Semua Task › detail task.`);
+    }
+    const waiting = getTaskBlockers(snapshot, task);
+    if (waiting.length > 0) throw new Error(`Task "${task.task_name}" menunggu: ${waiting.map((w) => w.task_name).join(', ')}.`);
+  }
+
   await db.project_task_checklists.update(checklistId, {
     is_done: isDone,
     completed_at: isDone ? new Date().toISOString() : null,
     completed_by: isDone ? user!.user_id : null,
   });
+}
+
+/** Update 3 Des 2026: task lain di fase yang sama yang harus selesai dulu sebelum task ini bisa dicentang. */
+export function getTaskBlockers(snapshot: AppDatabaseSnapshot, task: ProjectTaskChecklist): ProjectTaskChecklist[] {
+  const deps = task.depends_on_task_ids || [];
+  if (deps.length === 0) return [];
+  return snapshot.project_task_checklists.filter(
+    (c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id && deps.includes(c.task_master_id) && !c.is_done
+  );
 }
 
 export function canConfirmProgressPhase(

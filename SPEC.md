@@ -416,6 +416,18 @@ Lanjutan Master Ruangan → bagian 3s.
 * **SQL**: `supabase/migration_notifikasi.sql` (aman diulang, guard `to_regclass`): kolom `app_accounts.notif_read_at` + fungsi `gk_set_my_notif_read_at`. Tanpa migrasi ini aplikasi tetap jalan (tanda baca hanya di HP itu).
 * SW cache `gudanku-next-pwa-v21`.
 
+## 3w. Sub-Task, Dependensi Task & Semua Task (Update 3 Des 2026 16:05)
+
+* **Cara progres mulai** (tidak berubah): Fase 1 dibuat otomatis saat tanggal mulai proyek tiba (status Terjadwal → Berjalan) beserta task yang dipetakan ke fase itu. Fase berikutnya dibuat setelah Owner konfirmasi (semua task 100% atau due date lewat). Task proyek = **salinan** Master Task saat fase dibuat.
+* **Master Sub-Task**: sub-task diisi di Master Task (`task_masters.subtasks` = `[{subtask_id, name, is_parallel}]`), berurutan dari atas ke bawah. `Bisa paralel` = boleh dikerjakan bersamaan dengan sub-task di atasnya. Nama dicari dari semua sub-task yang pernah dibuat (Master Sub-Task) atau diketik baru. Saat fase dibuat, sub-task tersalin ke `project_task_checklists.subtasks` (punya status centang sendiri).
+* **Aturan kunci**: sub-task baru bisa dicentang setelah sub-task sebelumnya (kelompok sebelumnya) selesai. Task yang punya sub-task **otomatis selesai** saat semua sub-task dicentang (dan kembali belum selesai bila sub-task baru ditambahkan / dibatalkan). Task ber-sub-task tidak bisa dicentang langsung: dari Detail Proyek / daftar proyek, ketuk task → membuka detail task di Semua Task.
+* **Dependensi task**: Master Task punya `Harus setelah` (`depends_on_task_ids`), disalin ke task proyek. Berlaku untuk task di fase yang sama: task terkunci dengan tulisan `Menunggu: <task>` sampai task itu selesai. Kosong = bisa paralel. Kode: `src/lib/taskEngine.ts`, `getTaskBlockers` (inventoryEngine), komponen `src/components/TaskTools.tsx`.
+* **Semua Task Proyek**: card = [Fase (kiri) | Estimasi durasi (kanan)] · Nama task · Deskripsi · daftar sub-task (maks. 3 + `+N lainnya`, dengan progres x/y) · Lokasi proyek (`Nama Proyek · Owner · alamat`). Seluruh card bisa diketuk → **Detail Task**: centang sub-task (ikon gembok bila menunggu), `Edit Task` (nama, deskripsi, durasi, tambah/hapus/urutkan sub-task, dependensi, centang `Simpan juga ke Master Task`), `Hapus` task. URL `?task=<checklist_id>` langsung membuka detail.
+* Filter proyek (`Nama Proyek · Owner`) + chip status dalam **satu baris horizontal** yang bisa digeser di HP.
+* **Tambah Task ke Fase N** (proyek dipilih, fase berjalan): ambil dari Master Task atau ketik nama baru, sub-task & dependensi bisa diatur; `Simpan juga ke Master` (default aktif) → task baru masuk Master Task + dipetakan ke fase yang sama di Master Progres Kerja. Due date fase bertambah sesuai durasi task. Edit durasi task juga menggeser due date fase.
+* **Kosongkan Task** (tombol outline abu-abu, proyek dipilih, Owner/Admin): menghapus **semua** task proyek itu (semua fase, termasuk yang sudah selesai) setelah konfirmasi. Master Task tidak berubah.
+* Tanpa SQL: sub-task & dependensi tersimpan sebagai field JSON di record yang sudah ada (sync_records). SW cache `gudanku-next-pwa-v22`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

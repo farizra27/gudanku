@@ -92,6 +92,24 @@ export interface TaskMaster {
   duration_value?: number;
   // Update 2 Des 2026 (PR Master Ruangan): dasar hitung luas pekerjaan untuk opname
   area_basis?: AreaBasis | null;
+  // Update 3 Des 2026: Master Sub-Task (berurutan; is_parallel = boleh jalan bersamaan dengan sub-task sebelumnya)
+  subtasks?: MasterSubTask[] | null;
+  // Update 3 Des 2026: dependensi — task ini baru bisa dicentang setelah task berikut (di fase yang sama) selesai.
+  // Kosong = bisa jalan paralel.
+  depends_on_task_ids?: string[] | null;
+}
+
+export interface MasterSubTask {
+  subtask_id: string;
+  name: string;
+  is_parallel?: boolean;
+}
+
+/** Salinan sub-task di task proyek (punya status centang sendiri). */
+export interface ProjectSubTask extends MasterSubTask {
+  is_done: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
 }
 
 /** Dasar hitung luas pekerjaan sebuah task (opname proyek). */
@@ -226,6 +244,10 @@ export interface ProjectTaskChecklist {
   is_done: boolean;
   completed_at: string | null;
   completed_by: string | null;
+  // Update 3 Des 2026: sub-task & dependensi (disalin dari Master Task saat fase dibuat, bisa diedit per proyek)
+  subtasks?: ProjectSubTask[] | null;
+  depends_on_task_ids?: string[] | null; // task_master_id task lain di fase yang sama
+  added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
 }
 
 export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
