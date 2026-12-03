@@ -61,6 +61,8 @@ export const SYNC_TABLES = [
   'project_rooms',
   // Master Sub-task global (3 Des 2026 21:00)
   'subtask_masters',
+  // Master Lantai (3 Des 2026 22:44)
+  'floor_masters',
   // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER (migration_rab_notulen1.sql)
   'rab_headers',
   'rab_work_items',
@@ -529,6 +531,7 @@ export async function exportLocalBackup(): Promise<Blob> {
 const CLEAN_START_KEEP = [
   'room_masters',
   'subtask_masters',
+  'floor_masters',
   'master_categories',
   'warehouses',
   'accurate_positions',

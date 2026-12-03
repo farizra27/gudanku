@@ -577,10 +577,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
                   title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
-                  aria-label={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-primary text-primary-fg hover:bg-primary-hover"
+                  // Update 3 Des 2026 22:44: tombol lebih kecil + label (sama dengan tombol di sidebar)
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
                 >
-                  <Plus className="h-5 w-5" />
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
                 </Link>
                 {wideDivider}
                 <button

@@ -24,6 +24,7 @@ import {
   formatUsageRate,
   getMaterialUsageRates,
   roomAreaFor,
+  roomDisplayName,
   setTaskAreaBasis,
 } from '@/lib/roomEngine';
 import { NumberInput } from '@/components/ui/number-input';
@@ -106,7 +107,7 @@ export function ProjectOpnameModal({
         .map((pr) => {
           const room = (snapshot.project_rooms || []).find((r) => r.project_room_id === pr.project_room_id);
           return room
-            ? { project_room_id: room.project_room_id, room_name: room.room_name, sides: pr.sides, area: roomAreaFor(room, basis, pr.sides) }
+            ? { project_room_id: room.project_room_id, room_name: roomDisplayName(snapshot, room), sides: pr.sides, area: roomAreaFor(room, basis, pr.sides) }
             : null;
         })
         .filter((x): x is OpnameRoomEntry => Boolean(x))

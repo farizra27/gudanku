@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, MapPin, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, MapPin, User } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SearchInput } from '@/components/ui/search-input';
 import { OpnameEntryDetail } from '@/components/TimelineHighlightCard';
@@ -79,7 +79,7 @@ export default function RiwayatOpnamePage() {
       </div>
 
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm">
-        <SearchInput value={search} onValueChange={setSearch} placeholder="Cari material, proyek, task..." aria-label="Cari riwayat opname" />
+        <SearchInput value={search} onValueChange={setSearch} placeholder="Cari material, proyek, task..." aria-label="Cari riwayat opname" className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm" />
         <div className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex w-max gap-1.5">
             {OPNAME_RANGE_OPTIONS.map((o) => (
@@ -121,7 +121,7 @@ export default function RiwayatOpnamePage() {
                     </Link>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
                       <MapPin className="h-3.5 w-3.5 shrink-0 text-primary-ink" />
-                      {r.scope === 'PROYEK' ? 'Opname Proyek' : 'Opname Gudang'} · {r.location}
+                      {r.location}
                     </span>
                   </div>
                   <div className="shrink-0 text-right">
@@ -135,9 +135,9 @@ export default function RiwayatOpnamePage() {
                   </div>
                 </div>
                 <OpnameEntryDetail info={r.info} />
-                <div className="flex flex-wrap items-center gap-x-2 text-[0.6875rem] text-slate-500">
-                  <SlidersHorizontal className="h-3 w-3" />
-                  <span>PIC: {r.pic}</span>
+                <div className="flex flex-wrap items-center gap-x-1.5 text-[0.6875rem] text-slate-500">
+                  <User className="h-3 w-3 shrink-0" />
+                  <strong className="font-bold text-slate-700">PIC: {r.pic}</strong>
                   {r.trx.batch_id && <span>· {r.trx.batch_id}</span>}
                   {extraNote && <span>· {extraNote}</span>}
                 </div>

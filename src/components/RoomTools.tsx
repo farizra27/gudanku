@@ -8,12 +8,19 @@
  *  - RoomMasterPanel: Master Ruangan global (Pengaturan › Master Data).
  */
 import React, { useState } from 'react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SearchInput } from '@/components/ui/search-input';
 import {
+  FLOOR_SUGGESTIONS,
   WALL_SIDES,
+  addFloorMaster,
   addRoomMaster,
+  deleteFloorMaster,
+  groupRoomsByFloor,
+  roomDisplayName,
+  moveFloorMaster,
+  renameFloorMaster,
   areaUnit,
   basisUsesSides,
   computeRoomAreas,
@@ -49,6 +56,15 @@ function KindBadge({ kind }: { kind?: RoomKind | null }) {
   );
 }
 
+/** Update 3 Des 2026 22:44: label kecil lantai di samping nama ruangan/area. */
+function FloorBadge({ floorId }: { floorId?: string | null }) {
+  const { snapshot } = useAppData();
+  if (!snapshot || !floorId) return null;
+  const f = (snapshot.floor_masters || []).find((x) => x.floor_master_id === floorId);
+  if (!f) return null;
+  return <span className="ml-1.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[0.625rem] font-semibold text-sky-700">{f.floor_name}</span>;
+}
+
 // ---------------------------------------------------------------------------
 // Form tambah / ubah ruangan proyek
 // ---------------------------------------------------------------------------
@@ -75,6 +91,8 @@ export function ProjectRoomForm({
   const [H, setH] = useState(decStr(room?.height_m));
   const [kind, setKind] = useState<RoomKind>(room?.kind === 'AREA' ? 'AREA' : room ? 'RUANGAN' : initialKind);
   const [manual, setManual] = useState(decStr(room?.manual_area_m2));
+  // Update 3 Des 2026 22:44: lantai (Master Lantai) — opsional
+  const [floorId, setFloorId] = useState<string>(room?.floor_master_id || '');
   const isArea = kind === 'AREA';
   const kindLabel = isArea ? 'Area' : 'Ruangan';
   const [showOpen, setShowOpen] = useState(Boolean(room?.openings_m2 && Object.keys(room.openings_m2).length));
@@ -126,6 +144,20 @@ export function ProjectRoomForm({
           ))}
         </div>
       )}
+      <div className="flex flex-col gap-1 font-bold text-slate-700">
+        <label htmlFor="room-floor-select">Lantai (opsional)</label>
+        <select id="room-floor-select" value={floorId} onChange={(e) => setFloorId(e.target.value)} className={`${inputCls} bg-white`}>
+          <option value="">Tanpa Lantai</option>
+          {(snapshot.floor_masters || []).map((f) => (
+            <option key={f.floor_master_id} value={f.floor_master_id}>
+              {f.floor_name}
+            </option>
+          ))}
+        </select>
+        {(snapshot.floor_masters || []).length === 0 && (
+          <span className="text-[0.625rem] font-medium text-slate-500">Belum ada Master Lantai. Tambahkan di Pengaturan › Master Ruangan & Area › Lantai.</span>
+        )}
+      </div>
       <div className="relative flex flex-col gap-1 font-bold text-slate-700">
         <label htmlFor="room-name-input">Nama {kindLabel}</label>
         <SearchInput
@@ -252,6 +284,7 @@ export function ProjectRoomForm({
                   : null,
                 kind,
                 manual_area_m2: isArea ? parseDec(manual) : null,
+                floor_master_id: floorId || null,
               });
               await reload();
               notify(`${kindLabel} "${saved.room_name}" tersimpan di ${project.project_name}.`, 'success');
@@ -297,10 +330,13 @@ export function OpnameRoomPicker({
   const [focus, setFocus] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   if (!snapshot) return null;
-  const rooms = getProjectRooms(snapshot, project.project_id);
+  // Update 3 Des 2026 22:44: urut per lantai; cari juga berdasarkan nama lantai
+  const rooms = groupRoomsByFloor(snapshot, getProjectRooms(snapshot, project.project_id)).flatMap((g) => g.rooms);
   const picked = new Set(value.map((v) => v.project_room_id));
   const q = query.trim().toLowerCase();
-  const matches = rooms.filter((r) => !picked.has(r.project_room_id) && (!q || r.room_name.toLowerCase().includes(q)));
+  const matches = rooms.filter(
+    (r) => !picked.has(r.project_room_id) && (!q || roomDisplayName(snapshot, r).toLowerCase().includes(q))
+  );
   const exact = rooms.some((r) => r.room_name.toLowerCase() === q);
   const unit = areaUnit(basis);
   const useSides = basisUsesSides(basis);
@@ -340,6 +376,7 @@ export function OpnameRoomPicker({
                   <span className="min-w-0 font-bold text-slate-900">
                     {r.room_name}
                     <KindBadge kind={r.kind} />
+                    <FloorBadge floorId={r.floor_master_id} />
                   </span>
                   <span className="shrink-0 text-[0.625rem] font-semibold text-slate-500">
                     {r.manual_area_m2 ? `luas manual` : `${fmtNum(r.length_m)} × ${fmtNum(r.width_m)} m`} · {fmtNum(roomAreaFor(r, basis, []))} {unit}
@@ -387,6 +424,7 @@ export function OpnameRoomPicker({
               <span className="min-w-0 font-bold text-slate-900">
                 {r.room_name}
                 <KindBadge kind={r.kind} />
+                <FloorBadge floorId={r.floor_master_id} />
               </span>
               <span className="flex shrink-0 items-center gap-1.5">
                 <strong className="text-slate-900">
@@ -492,62 +530,74 @@ export function ProjectRoomsPanel({ project, canEdit }: { project: ProjectRecord
       {rooms.length === 0 && editing === null && (
         <div className="rounded-control border border-dashed border-slate-300 p-4 text-center text-slate-500">Belum ada ruangan / area di proyek ini.</div>
       )}
-      {rooms.map((r) =>
-        editing !== null && typeof editing === 'object' && editing.project_room_id === r.project_room_id ? (
-          <ProjectRoomForm key={r.project_room_id} project={project} room={r} onCancel={() => setEditing(null)} onDone={() => setEditing(null)} />
-        ) : (
-          <div key={r.project_room_id} className="flex items-start justify-between gap-2 rounded-control border border-slate-200 bg-white p-3">
-            <div className="min-w-0">
-              <span className="block text-sm font-bold text-slate-900">
-                {r.room_name}
-                <KindBadge kind={r.kind} />
-              </span>
-              <span className="block text-slate-500">
-                {r.manual_area_m2 ? `Luas manual ${fmtNum(r.manual_area_m2)} m²` : `${fmtNum(r.length_m)} × ${fmtNum(r.width_m)} m`} ·{' '}
-                {isAreaKind(r) ? 'kedalaman/tinggi' : 'tinggi'} {r.height_m > 0 ? `${fmtNum(r.height_m)} m` : '-'}
-              </span>
-              {(() => {
-                const a = computeRoomAreas(r);
-                return (
-                  <span className="block font-semibold text-slate-700">
-                    {isAreaKind(r)
-                      ? `Luas ${fmtNum(a.floor)} m² · Dinding/sisi ${fmtNum(a.wall)} m² · Keliling ${fmtNum(a.perimeter)} m`
-                      : `Lantai ${fmtNum(a.floor)} m² · Dinding ${fmtNum(a.wall)} m² · Plafon ${fmtNum(a.ceiling)} m²`}
-                  </span>
-                );
-              })()}
+      {/* Update 3 Des 2026 22:44: dikelompokkan per lantai (Master Lantai) */}
+      {groupRoomsByFloor(snapshot, rooms).map((g) => (
+        <div key={g.floorId || 'none'} className="flex flex-col gap-2">
+          {(snapshot.floor_masters || []).length > 0 && (
+            <div className="flex items-center gap-2 pt-1 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">
+              <span>{g.label}</span>
+              <span className="font-semibold normal-case">· {g.rooms.length}</span>
+              <span className="h-px flex-1 bg-slate-200" />
             </div>
-            {canEdit && (
-              <span className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  aria-label={`Ubah ${r.room_name}`}
-                  onClick={() => setEditing(r)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-slate-300"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Hapus ${r.room_name}`}
-                  onClick={async () => {
-                    try {
-                      await deleteProjectRoom(snapshot, r.project_room_id);
-                      await reload();
-                      notify(`${roomKindLabel(r)} "${r.room_name}" dihapus dari proyek (riwayat opname tetap tersimpan).`, 'info');
-                    } catch (err) {
-                      notify(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-                    }
-                  }}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-red-300 text-red-700"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            )}
-          </div>
-        )
-      )}
+          )}
+          {g.rooms.map((r) =>
+        editing !== null && typeof editing === 'object' && editing.project_room_id === r.project_room_id ? (
+              <ProjectRoomForm key={r.project_room_id} project={project} room={r} onCancel={() => setEditing(null)} onDone={() => setEditing(null)} />
+            ) : (
+              <div key={r.project_room_id} className="flex items-start justify-between gap-2 rounded-control border border-slate-200 bg-white p-3">
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-900">
+                    {r.room_name}
+                    <KindBadge kind={r.kind} />
+                  </span>
+                  <span className="block text-slate-500">
+                    {r.manual_area_m2 ? `Luas manual ${fmtNum(r.manual_area_m2)} m²` : `${fmtNum(r.length_m)} × ${fmtNum(r.width_m)} m`} ·{' '}
+                    {isAreaKind(r) ? 'kedalaman/tinggi' : 'tinggi'} {r.height_m > 0 ? `${fmtNum(r.height_m)} m` : '-'}
+                  </span>
+                  {(() => {
+                    const a = computeRoomAreas(r);
+                    return (
+                      <span className="block font-semibold text-slate-700">
+                        {isAreaKind(r)
+                          ? `Luas ${fmtNum(a.floor)} m² · Dinding/sisi ${fmtNum(a.wall)} m² · Keliling ${fmtNum(a.perimeter)} m`
+                          : `Lantai ${fmtNum(a.floor)} m² · Dinding ${fmtNum(a.wall)} m² · Plafon ${fmtNum(a.ceiling)} m²`}
+                      </span>
+                    );
+                  })()}
+                </div>
+                {canEdit && (
+                  <span className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Ubah ${r.room_name}`}
+                      onClick={() => setEditing(r)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-slate-300"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hapus ${r.room_name}`}
+                      onClick={async () => {
+                        try {
+                          await deleteProjectRoom(snapshot, r.project_room_id);
+                          await reload();
+                          notify(`${roomKindLabel(r)} "${r.room_name}" dihapus dari proyek (riwayat opname tetap tersimpan).`, 'info');
+                        } catch (err) {
+                          notify(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+                        }
+                      }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-red-300 text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -562,6 +612,8 @@ export function RoomMasterPanel() {
   const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
   // Update 3 Des 2026: tab Ruangan | Area (Master Area = pekerjaan luar ruangan)
   const [kind, setKind] = useState<RoomKind>('RUANGAN');
+  // Update 3 Des 2026 22:44: tab Master Lantai (induk Ruangan & Area)
+  const [tab, setTab] = useState<'LANTAI' | RoomKind>('RUANGAN');
   if (!snapshot) return null;
   const isArea = kind === 'AREA';
   const kindLabel = isArea ? 'Area' : 'Ruangan';
@@ -580,31 +632,38 @@ export function RoomMasterPanel() {
   return (
     <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 text-xs">
       <div>
-        <h3 className="text-sm font-bold text-slate-900">Master Ruangan & Area</h3>
+        <h3 className="text-sm font-bold text-slate-900">Master Lantai, Ruangan & Area</h3>
         <p className="text-slate-500">
           Nama dipakai ulang di semua proyek. Ukuran diisi per proyek di Detail Proyek › Ruangan. Area = pekerjaan luar ruangan
           (taman, kolam, ground tank, dek atap, dll).
         </p>
       </div>
-      <div className="flex gap-1" role="tablist" aria-label="Master Ruangan atau Area">
-        {(['RUANGAN', 'AREA'] as const).map((k) => (
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Master Lantai, Ruangan atau Area">
+        {(['LANTAI', 'RUANGAN', 'AREA'] as const).map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
-            aria-selected={kind === k}
+            aria-selected={tab === k}
             onClick={() => {
-              setKind(k);
+              setTab(k);
+              if (k !== 'LANTAI') setKind(k);
               setEdit(null);
             }}
             className={`min-h-[36px] rounded-full border px-3.5 font-bold ${
-              kind === k ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-300 bg-white text-slate-600'
+              tab === k ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-300 bg-white text-slate-600'
             }`}
           >
-            {k === 'AREA' ? 'Area' : 'Ruangan'} ({(snapshot.room_masters || []).filter((r) => isAreaKind(r) === (k === 'AREA')).length})
+            {k === 'LANTAI'
+              ? `Lantai (${(snapshot.floor_masters || []).length})`
+              : `${k === 'AREA' ? 'Area' : 'Ruangan'} (${(snapshot.room_masters || []).filter((r) => isAreaKind(r) === (k === 'AREA')).length})`}
           </button>
         ))}
       </div>
+      {tab === 'LANTAI' ? (
+        <FloorMasterList />
+      ) : (
+      <>
       <div className="flex gap-2">
         <input
           type="text"
@@ -692,6 +751,139 @@ export function RoomMasterPanel() {
           );
         })}
       </ul>
+      </>
+      )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Update 3 Des 2026 22:44 — Master Lantai (tab di Master Ruangan & Area)
+// ---------------------------------------------------------------------------
+function FloorMasterList() {
+  const { snapshot, reload, notify } = useAppData();
+  const [newName, setNewName] = useState('');
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
+  if (!snapshot) return null;
+  const floors = snapshot.floor_masters || [];
+  const suggestions = FLOOR_SUGGESTIONS.filter((n) => !floors.some((f) => f.floor_name.toLowerCase() === n.toLowerCase()));
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn();
+      await reload();
+      notify(ok, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal', 'error');
+    }
+  };
+  return (
+    <>
+      <p className="text-slate-500">
+        Lantai menjadi induk Ruangan & Area. Pilih lantainya saat menambah Ruangan/Area di Detail Proyek › Ruangan (opsional).
+      </p>
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Nama lantai baru, mis. Lantai 2, Basement"
+          className={inputCls}
+        />
+        <button
+          type="button"
+          onClick={() => run(async () => { await addFloorMaster(snapshot, newName); setNewName(''); }, 'Lantai ditambahkan ke Master Lantai.')}
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-control bg-primary px-3 font-bold text-primary-fg"
+        >
+          <Plus className="h-3.5 w-3.5" /> Tambah
+        </button>
+      </div>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-slate-500">Saran:</span>
+          {suggestions.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => run(() => addFloorMaster(snapshot, n), `${n} ditambahkan.`)}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Plus className="h-3 w-3" /> {n}
+            </button>
+          ))}
+        </div>
+      )}
+      <ul className="flex flex-col divide-y rounded-control border border-slate-200">
+        {floors.length === 0 && <li className="p-3 text-center text-slate-500">Belum ada lantai.</li>}
+        {floors.map((f, idx) => {
+          const used = (snapshot.project_rooms || []).filter((r) => r.floor_master_id === f.floor_master_id);
+          return (
+            <li key={f.floor_master_id} className="flex items-center justify-between gap-2 p-2.5">
+              {edit?.id === f.floor_master_id ? (
+                <input autoFocus value={edit.name} onChange={(e) => setEdit({ id: f.floor_master_id, name: e.target.value })} className={inputCls} />
+              ) : (
+                <span className="min-w-0">
+                  <span className="block font-bold text-slate-900">{f.floor_name}</span>
+                  <span className="block text-slate-500">{used.length > 0 ? `${used.length} ruangan/area proyek` : 'Belum dipakai di proyek'}</span>
+                </span>
+              )}
+              <span className="flex shrink-0 gap-1">
+                {edit?.id === f.floor_master_id ? (
+                  <>
+                    <button type="button" onClick={() => setEdit(null)} className="rounded-control border px-2.5 py-2 font-bold">
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => run(async () => { await renameFloorMaster(snapshot, f.floor_master_id, edit.name); setEdit(null); }, 'Nama lantai diperbarui.')}
+                      className="rounded-control bg-primary px-2.5 py-2 font-bold text-primary-fg"
+                    >
+                      Simpan
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`Naikkan ${f.floor_name}`}
+                      disabled={idx === 0}
+                      onClick={() => run(() => moveFloorMaster(snapshot, f.floor_master_id, -1), 'Urutan lantai diperbarui.')}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-slate-300 disabled:opacity-40"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Turunkan ${f.floor_name}`}
+                      disabled={idx === floors.length - 1}
+                      onClick={() => run(() => moveFloorMaster(snapshot, f.floor_master_id, 1), 'Urutan lantai diperbarui.')}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-slate-300 disabled:opacity-40"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Ubah ${f.floor_name}`}
+                      onClick={() => setEdit({ id: f.floor_master_id, name: f.floor_name })}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-slate-300"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hapus ${f.floor_name}`}
+                      disabled={used.length > 0}
+                      onClick={() => run(() => deleteFloorMaster(snapshot, f.floor_master_id), 'Lantai dihapus dari Master Lantai.')}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-red-300 text-red-700 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

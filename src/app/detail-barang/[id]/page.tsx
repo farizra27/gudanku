@@ -72,33 +72,69 @@ function TimelineList({ entries }: { entries: ItemTimelineEntry[] }) {
             aria-hidden="true"
             className={`relative z-[1] mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-2 ${i === 0 ? 'border-primary bg-primary' : 'border-slate-300 bg-white'}`}
           />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {/* Update 3 Des 2026 22:44: Judul → kotak abu asal → tujuan → kotak harga → PIC (kiri) · ID (kanan) */}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex items-start justify-between gap-2">
-              <span className="text-sm font-bold text-slate-900">{e.title}</span>
-              <span className="shrink-0 text-xs text-slate-500">{formatShortDate(e.at)}</span>
+              <span className="min-w-0 text-sm font-bold text-slate-900">{e.title}</span>
+              <div className="shrink-0 text-right">
+                {e.qty && (
+                  <strong
+                    className={`block text-sm ${
+                      e.qty.tone === 'down' ? 'text-red-700 dark:text-red-300' : e.qty.tone === 'up' ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-900'
+                    }`}
+                  >
+                    {e.qty.text}
+                  </strong>
+                )}
+                <span className="text-[0.6875rem] text-slate-500">{formatShortDate(e.at)}</span>
+              </div>
             </div>
-            {/* Update 3 Des 2026: card sorotan (opname / suplier / sopir / status) di atas data lainnya */}
-            {e.highlight && (
-              <div className="my-1">
-                <TimelineHighlightCard highlight={e.highlight} />
-              </div>
-            )}
-            {e.opname && (
-              <div className="my-1">
-                <OpnameEntryDetail info={e.opname} />
-              </div>
-            )}
-            {e.usageNote && <p className="text-xs italic text-slate-600">{e.usageNote}</p>}
             {(e.from || e.to) && (
-              <div className="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-700">
-                {e.from && <span>{e.from}</span>}
-                {e.from && e.to && <ArrowRight className="h-3 w-3 text-slate-400" />}
-                {e.to && <span>{e.to}</span>}
+              <div className="flex flex-wrap items-center gap-1.5 rounded-control bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-800">
+                {e.from && e.to && e.from !== e.to ? (
+                  <>
+                    <span className="min-w-0 break-words">{e.from}</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span className="min-w-0 break-words">{e.to}</span>
+                  </>
+                ) : (
+                  <>
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-primary-ink" />
+                    <span className="min-w-0 break-words">{e.to || e.from}</span>
+                  </>
+                )}
               </div>
             )}
-            <div className="text-xs text-slate-500">
-              {[e.carrier ? `Pembawa/PIC: ${e.carrier}` : null, e.batchId, e.note].filter(Boolean).join(' · ')}
-            </div>
+            {e.price && (
+              <div className="flex items-start justify-between gap-3 rounded-control border border-slate-200 px-3 py-2">
+                <div className="flex min-w-0 flex-col">
+                  <span className="break-words text-xs text-slate-500">{e.price.source}</span>
+                  <span className="text-sm font-semibold text-slate-900">{e.price.unitPrice}</span>
+                </div>
+                <div className="flex shrink-0 flex-col items-end">
+                  <span className="text-xs text-slate-500">Total</span>
+                  <strong className="text-sm text-slate-900">{e.price.total}</strong>
+                </div>
+              </div>
+            )}
+            {/* Sorotan status (aset) tetap; Suplier & Sopir sudah tampil di kotak asal → tujuan / harga / PIC */}
+            {e.highlight && (e.highlight.kind === 'STATUS' || e.highlight.kind === 'OPNAME') && <TimelineHighlightCard highlight={e.highlight} />}
+            {e.opname && <OpnameEntryDetail info={e.opname} />}
+            {e.usageNote && <p className="text-xs italic text-slate-600">{e.usageNote}</p>}
+            {e.note && <p className="text-xs text-slate-500">{e.note}</p>}
+            {(e.carrier || e.batchId) && (
+              <div className="flex items-start justify-between gap-2 text-[0.6875rem]">
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-700">
+                  {e.carrier && (
+                    <>
+                      <User className="h-3 w-3 shrink-0" />
+                      <strong className="break-words font-bold">PIC: {e.carrier}</strong>
+                    </>
+                  )}
+                </span>
+                {e.batchId && <span className="shrink-0 text-slate-500">{e.batchId}</span>}
+              </div>
+            )}
           </div>
         </li>
       ))}
@@ -332,13 +368,16 @@ export default function DetailBarangPage() {
 
       {/* Section 6 — Card Pembawa & Riwayat Mutasi */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="flex items-start gap-2 text-sm font-bold text-slate-900">
-          <User className="mt-0.5 h-4 w-4 shrink-0 text-primary-ink" />
-          <span>
-            Pembawa: {carrier.carrier}, <span className="font-semibold text-slate-600">{carrier.status}</span>
-          </span>
-        </h2>
-        <div className="flex items-center gap-1.5 border-t border-slate-200 pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
+        {/* Update 3 Des 2026 22:44: baris "Pembawa: …" (ringkasan entri terbaru) hanya untuk Aset; di Material sama dengan entri teratas */}
+        {target.kind === 'ASET' && (
+          <h2 className="flex items-start gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-900">
+            <User className="mt-0.5 h-4 w-4 shrink-0 text-primary-ink" />
+            <span>
+              Pembawa: {carrier.carrier}, <span className="font-semibold text-slate-600">{carrier.status}</span>
+            </span>
+          </h2>
+        )}
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
           <Clock className="h-3.5 w-3.5" /> Riwayat Mutasi & Status
           <Truck className="ml-auto h-3.5 w-3.5" />
           <span className="normal-case">{timeline.length} catatan</span>

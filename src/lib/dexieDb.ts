@@ -43,6 +43,7 @@ import type {
   UserRecord,
   RoomMaster,
   SubtaskMaster,
+  FloorMaster,
   ProjectRoom,
   WorkProgressMaster,
 } from '@/types/database';
@@ -108,6 +109,7 @@ export class GudanKuDexieDB extends Dexie {
   room_masters!: Table<RoomMaster, string>;
   project_rooms!: Table<ProjectRoom, string>;
   subtask_masters!: Table<SubtaskMaster, string>;
+  floor_masters!: Table<FloorMaster, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -302,8 +304,13 @@ export class GudanKuDexieDB extends Dexie {
       subtask_masters: 'subtask_master_id, subtask_name',
     });
 
-    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    // Update 3 Des 2026 22:44: Master Lantai global (induk Ruangan & Area). Hanya MENAMBAH tabel (data QA lama aman).
     this.version(11).stores({
+      floor_masters: 'floor_master_id, floor_name',
+    });
+
+    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    this.version(12).stores({
       rab_headers: 'id, project_id, rab_code, status, is_active_revision, created_at',
       rab_work_items: 'id, rab_id, progress_master_id, sort_order, block_group',
       rab_rap_breakdowns: 'id, work_item_id, material_id, asset_sku_id',
