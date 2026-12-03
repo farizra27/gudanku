@@ -1,5 +1,8 @@
 'use client';
 
+import { EntrySourceRadio } from '@/components/EntrySourceRadio';
+import { entrySourceNeedsStore } from '@/lib/entrySource';
+import type { EntrySource } from '@/types/database';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, X, Lock, Unlock, Search } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -56,6 +59,7 @@ export function AddAssetModal({
   const [purchaseDate, setPurchaseDate] = useState(todayStr());
   const [purchasePrice, setPurchasePrice] = useState(0);
   const [supplierName, setSupplierName] = useState('');
+  const [entrySource, setEntrySource] = useState<EntrySource>('PEMBELIAN_BARU');
   const [targetLocation, setTargetLocation] = useState(defaultLocation || getDefaultWarehouseName());
   useEffect(() => {
     if (open) setTargetLocation(defaultLocation || getDefaultWarehouseName());
@@ -138,6 +142,7 @@ export function AddAssetModal({
     setStandby(null);
     setPurchasePrice(0);
     setSupplierName('');
+    setEntrySource('PEMBELIAN_BARU');
     setPhotoUrl(null);
     setPhotoSizeLabel('');
     setPhotoSource(null);
@@ -235,7 +240,8 @@ export function AddAssetModal({
                 photo_url: photoUrl,
                 photo_source: photoSource,
                 serials: serialList,
-                supplier_name: supplierName,
+                supplier_name: entrySourceNeedsStore(entrySource) ? supplierName : null,
+                entry_source: entrySource,
                 is_project_standby: effectiveStandby,
                 existing_sku_id: lockedSku?.asset_id || null,
                 is_set: isSet,
@@ -623,9 +629,10 @@ export function AddAssetModal({
             )}
           </div>
 
+          <EntrySourceRadio name="add-asset-entry-source" value={entrySource} onChange={setEntrySource} />
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Tanggal Beli
+              {entrySource === 'STOK_AWAL' ? 'Tanggal Didata' : 'Tanggal Beli'}
               <input
                 type="date"
                 value={purchaseDate}
@@ -633,8 +640,9 @@ export function AddAssetModal({
                 className="h-11 min-h-[44px] rounded-control border border-slate-300 px-3 text-sm"
               />
             </label>
+            {entrySourceNeedsStore(entrySource) && (
             <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Sumber (Toko / Supplier)
+              {entrySource === 'SUPLIER' ? 'Nama Suplier' : 'Nama Toko'}
               <input
                 type="text"
                 list="add-asset-supplier-list"
@@ -651,6 +659,7 @@ export function AddAssetModal({
                 ))}
               </datalist>
             </label>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">

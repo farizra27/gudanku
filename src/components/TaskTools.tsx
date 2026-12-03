@@ -12,6 +12,8 @@ import {
   ArrowDown,
   ArrowUp,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Clock,
   GitBranch,
   Lock,
@@ -34,6 +36,7 @@ import {
   getSubtaskNameSuggestions,
   subtaskProgress,
   toggleProjectSubTask,
+  saveTaskMasterSubtasks,
   updateProjectTask,
   type SubTaskDraft,
 } from '@/lib/taskEngine';
@@ -753,5 +756,151 @@ export function TaskStatusHint({ task }: { task: ProjectTaskChecklist }) {
         </span>
       )}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Update 3 Des 2026 18:30: tab Master Sub-task (Progres Kerja > Task > Sub-task)
+// ---------------------------------------------------------------------------
+const NO_PROGRESS = '__none__';
+
+function MasterSubTaskRow({ taskId, canEdit }: { taskId: string; canEdit: boolean }) {
+  const { snapshot, reload, notify } = useAppData();
+  const task = snapshot?.task_masters.find((t) => t.task_master_id === taskId);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<SubTaskDraft[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!snapshot || !task) return null;
+  const saved: SubTaskDraft[] = (task.subtasks || []).map((st) => ({ ...st }));
+  const value = draft ?? saved;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+
+  return (
+    <li className="rounded-card border border-slate-200 bg-white shadow-sm">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex min-h-[52px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-bold text-slate-900">{task.task_name}</span>
+          <span className="block text-xs text-slate-500">
+            {saved.length > 0 ? `${saved.length} sub-task: ${saved.map((x) => x.name).join(', ')}` : 'Belum ada sub-task'}
+          </span>
+        </span>
+        {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2 border-t border-slate-100 p-3">
+          {canEdit ? (
+            <>
+              <SubTaskEditor value={value} onChange={setDraft} />
+              <div className="flex justify-end gap-2">
+                {dirty && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft(null)}
+                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!dirty || busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const n = await saveTaskMasterSubtasks(snapshot, task.task_master_id, value);
+                      await reload();
+                      setDraft(null);
+                      notify(`Sub-task "${task.task_name}" disimpan (${n} sub-task).`, 'success');
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Gagal simpan sub-task', 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="min-h-[40px] rounded-control bg-primary px-4 text-xs font-bold text-primary-fg disabled:opacity-40"
+                >
+                  {busy ? 'Menyimpan...' : 'Simpan Sub-task'}
+                </button>
+              </div>
+            </>
+          ) : saved.length === 0 ? (
+            <p className="text-xs text-slate-500">Belum ada sub-task.</p>
+          ) : (
+            <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-slate-800">
+              {saved.map((st, i) => (
+                <li key={st.subtask_id || i}>
+                  {st.name}
+                  {i > 0 && st.is_parallel && <span className="text-xs text-slate-500"> · paralel</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function MasterSubTaskPanel() {
+  const { snapshot, activeUser } = useAppData();
+  const phases = useMemo(
+    () => [...(snapshot?.work_progress_masters || [])].sort((a, b) => a.sequence_order - b.sequence_order),
+    [snapshot?.work_progress_masters]
+  );
+  const [progressId, setProgressId] = useState<string>('');
+  if (!snapshot) return null;
+  const canEdit = isOwnerLike(activeUser?.role);
+  const selected = progressId || phases[0]?.progress_master_id || NO_PROGRESS;
+  const mapped = new Set(snapshot.progress_task_mappings.map((m) => m.task_master_id));
+  const taskIds =
+    selected === NO_PROGRESS
+      ? snapshot.task_masters.filter((t) => !mapped.has(t.task_master_id)).map((t) => t.task_master_id)
+      : snapshot.progress_task_mappings
+          .filter((m) => m.progress_master_id === selected)
+          .sort((a, b) => a.task_order - b.task_order)
+          .map((m) => m.task_master_id)
+          .filter((id, i, arr) => arr.indexOf(id) === i && snapshot.task_masters.some((t) => t.task_master_id === id));
+  const unmappedCount = snapshot.task_masters.filter((t) => !mapped.has(t.task_master_id)).length;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5 rounded-card border border-slate-200 bg-white p-3 shadow-sm">
+        <label htmlFor="msub-progress" className="text-xs font-bold text-slate-700">
+          1. Pilih Progres Kerja
+        </label>
+        <select
+          id="msub-progress"
+          value={selected}
+          onChange={(e) => setProgressId(e.target.value)}
+          className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
+        >
+          {phases.map((p) => (
+            <option key={p.progress_master_id} value={p.progress_master_id}>
+              {p.sequence_order}. {p.progress_name}
+            </option>
+          ))}
+          {unmappedCount > 0 && <option value={NO_PROGRESS}>Task belum masuk Progres Kerja ({unmappedCount})</option>}
+        </select>
+        <p className="text-xs text-slate-500">
+          2. Buka Task, lalu 3. tambah / urutkan / hapus Sub-task. Perubahan berlaku untuk proyek yang fasenya dibuat setelah ini.
+        </p>
+      </div>
+      {taskIds.length === 0 ? (
+        <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+          Belum ada task di progres kerja ini.
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {taskIds.map((id) => (
+            <MasterSubTaskRow key={`${selected}-${id}`} taskId={id} canEdit={canEdit} />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

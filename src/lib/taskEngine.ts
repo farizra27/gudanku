@@ -319,3 +319,24 @@ export async function clearProjectTasks(snapshot: AppDatabaseSnapshot, projectId
   if (ids.length) await db.project_task_checklists.bulkDelete(ids);
   return ids.length;
 }
+
+// ---------------------------------------------------------------------------
+// Update 3 Des 2026 18:30: tab Master Sub-task (Progres Kerja > Task > Sub-task)
+// ---------------------------------------------------------------------------
+/** Simpan daftar sub-task satu Master Task tanpa membuka Edit Task. Task proyek yang sudah berjalan tidak berubah. */
+export async function saveTaskMasterSubtasks(snapshot: AppDatabaseSnapshot, taskMasterId: string, drafts: SubTaskDraft[]) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Master Sub-task');
+  const prev = snapshot.task_masters.find((t) => t.task_master_id === taskMasterId);
+  if (!prev) throw new Error('Master Task tidak ditemukan.');
+  const seen = new Set<string>();
+  const subtasks: MasterSubTask[] = [];
+  for (const d of drafts) {
+    const name = d.name.trim().replace(/\s+/g, ' ');
+    if (!name || seen.has(normalizeText(name))) continue;
+    seen.add(normalizeText(name));
+    subtasks.push({ subtask_id: d.subtask_id || uuid(), name, is_parallel: subtasks.length > 0 && Boolean(d.is_parallel) });
+  }
+  await db.task_masters.put({ ...prev, subtasks });
+  return subtasks.length;
+}
