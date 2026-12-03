@@ -118,6 +118,7 @@ const TABLE_GROUP: Record<string, string> = {
   unloading_discrepancies: 'Cross-Check',
   users: 'Pengguna',
   room_masters: 'Master Ruangan & Area',
+  subtask_masters: 'Master Sub-task',
   project_rooms: 'Ruangan Proyek',
 };
 
@@ -128,6 +129,7 @@ const NAME_FIELDS = [
   'project_name',
   'progress_name',
   'room_name',
+  'subtask_name',
   'supplier_name',
   'full_name',
   'warehouse_name',

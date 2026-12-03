@@ -1,3 +1,4 @@
+import { ensureSubtaskCatalog } from './subtaskCatalog';
 import { isOnlineMode } from './supabaseClient';
 import { isOwnerLike, roleLabel } from '@/lib/roles';
 import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
@@ -691,11 +692,14 @@ async function instantiateProgressPhaseInDb(
         subtask_id: st.subtask_id,
         name: st.name,
         is_parallel: Boolean(st.is_parallel),
+        subtask_master_id: st.subtask_master_id || null,
+        room_master_ids: st.room_master_ids?.length ? [...st.room_master_ids] : null,
         is_done: false,
         completed_at: null,
         completed_by: null,
       })),
       depends_on_task_ids: task.depends_on_task_ids?.length ? [...task.depends_on_task_ids] : null,
+      room_master_ids: task.room_master_ids?.length ? [...task.room_master_ids] : null,
     });
   }
 
@@ -834,6 +838,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     master_unit_scales,
     room_masters,
     project_rooms,
+    subtask_masters,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -870,6 +875,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.master_unit_scales.toArray(),
     db.room_masters.toArray(),
     db.project_rooms.toArray(),
+    db.subtask_masters.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -958,6 +964,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     ),
     room_masters: room_masters.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
     project_rooms: project_rooms.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
+    subtask_masters: subtask_masters.sort((a, b) => (a.subtask_name || '').localeCompare(b.subtask_name || '')),
     meta,
   };
   applyPriceVisibility(snap);
@@ -1654,6 +1661,7 @@ export async function saveTaskMaster(
     area_basis?: AreaBasis | null;
     subtasks?: Array<Omit<MasterSubTask, 'subtask_id'> & { subtask_id?: string }> | null;
     depends_on_task_ids?: string[] | null;
+    room_master_ids?: string[] | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1690,13 +1698,25 @@ export async function saveTaskMaster(
     subtasks:
       payload.subtasks !== undefined
         ? (payload.subtasks || [])
-            .map((st) => ({ subtask_id: st.subtask_id || uuid(), name: st.name.trim(), is_parallel: Boolean(st.is_parallel) }))
+            .map((st) => ({
+              subtask_id: st.subtask_id || uuid(),
+              name: st.name.trim(),
+              is_parallel: Boolean(st.is_parallel),
+              subtask_master_id: st.subtask_master_id || null,
+              room_master_ids: st.room_master_ids?.length ? [...st.room_master_ids] : null,
+            }))
             .filter((st) => st.name)
         : prevTask?.subtasks || null,
     depends_on_task_ids:
       payload.depends_on_task_ids !== undefined
         ? (payload.depends_on_task_ids || []).filter((id) => id !== taskId)
         : prevTask?.depends_on_task_ids || null,
+    room_master_ids:
+      payload.room_master_ids !== undefined
+        ? payload.room_master_ids?.length
+          ? [...payload.room_master_ids]
+          : null
+        : prevTask?.room_master_ids || null,
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -1724,6 +1744,8 @@ export async function saveTaskMaster(
       await recalculateAllProgressDurationsInDb();
     }
   );
+  // Update 3 Des 2026 21:00: sub-task baru otomatis masuk katalog Master Sub-task (nama unik)
+  await ensureSubtaskCatalog();
   return task;
 }
 

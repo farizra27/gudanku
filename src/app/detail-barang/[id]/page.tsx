@@ -251,7 +251,7 @@ export default function DetailBarangPage() {
   const hasMenu = menuItems.some((i) => !i.hidden);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <div className="flex items-center justify-between gap-2">{backBar}</div>
 
       {/* Section 1 — Banner foto barang (center top) */}

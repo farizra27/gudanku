@@ -210,16 +210,23 @@ input {
 }
 /* Pop-up feedback CRUD di web: margin mengikuti area konten aplikasi.
    md+ = sidebar 16rem tampil (AppShell), konten max-w-6xl (72rem) dengan padding 1.5rem.
-   Pop-up sukses di tengah area konten; notifikasi info/error rata kanan dengan tepi konten. */
+   Pop-up sukses selebar container konten (max-w-6xl, px-6) di area konten; notifikasi info/error rata kanan dengan tepi konten. */
 @media (min-width: 768px) {
-  html[data-gk-shell] .gk-feedback-overlay {
-    padding-left: calc(16rem + 1.5rem);
-    padding-right: 1.5rem;
+  html[data-gk-shell='1'] .gk-feedback-overlay {
+    padding-left: 16rem;
     padding-top: calc(var(--gk-topbar-h, 56px) + 1rem);
     padding-bottom: 1.5rem;
   }
-  html[data-gk-shell] .gk-feedback-stack {
+  html[data-gk-shell='1'] .gk-feedback-stack {
     right: max(1.5rem, calc((100vw - 16rem - 72rem) / 2 + 1.5rem));
+  }
+  /* Ultrawide (tanpa sidebar kiri, menu = bar kedua di bawah top-bar) */
+  html[data-gk-shell='top'] .gk-feedback-overlay {
+    padding-top: calc(var(--gk-topbar-h, 56px) + 1rem);
+    padding-bottom: 1.5rem;
+  }
+  html[data-gk-shell='top'] .gk-feedback-stack {
+    right: max(1.5rem, calc((100vw - 72rem) / 2 + 1.5rem));
   }
 }
 .gk-feedback-timer {

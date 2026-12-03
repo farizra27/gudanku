@@ -165,10 +165,16 @@ export default function SettingsPage() {
 
       {/* Notulen 9: navigasi Settings = daftar menu vertikal (ikon kiri, judul + deskripsi, chevron kanan).
           HP: daftar → buka 1 bagian (tombol Kembali). Desktop (lg): daftar di kiri, isi di kanan. */}
-      <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start">
+      {/* Update 3 Des 2026 21:00: belum ada menu dipilih → daftar menu tampil sebagai grid kartu horizontal responsif
+          (tanpa teks "Pilih menu di sebelah kiri"). Setelah memilih menu, daftar mengecil jadi kolom kiri (lg). */}
+      <div className={`grid gap-4 ${tab ? 'lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start' : ''}`}>
         <nav
           aria-label="Menu Settings"
-          className={`${tab ? 'hidden lg:flex' : 'flex'} flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[calc(var(--gk-topbar-h,56px)+12px)]`}
+          className={
+            tab
+              ? 'hidden flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[calc(var(--gk-topbar-h,56px)+12px)] lg:flex'
+              : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+          }
         >
           {menuItems
             .filter((m) => m.visible)
@@ -182,7 +188,7 @@ export default function SettingsPage() {
                   onClick={() => setTab(m.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition ${
-                    i > 0 ? 'border-t border-slate-200' : ''
+                    tab ? (i > 0 ? 'border-t border-slate-200' : '') : 'rounded-card border border-slate-200 bg-white shadow-sm'
                   } ${active ? 'bg-primary-soft' : 'hover:bg-slate-50'}`}
                 >
                   <span
@@ -205,12 +211,7 @@ export default function SettingsPage() {
             })}
         </nav>
 
-        <div className={`${tab ? 'flex' : 'hidden lg:flex'} min-w-0 flex-col gap-4`}>
-          {!tab && (
-            <div className="rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              Pilih menu di sebelah kiri.
-            </div>
-          )}
+        <div className={`${tab ? 'flex' : 'hidden'} min-w-0 flex-col gap-4`}>
 
       {/* TAB 1: PENGATURAN AKUN */}
       {tab === 'account' && (

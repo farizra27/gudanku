@@ -97,12 +97,27 @@ export interface TaskMaster {
   // Update 3 Des 2026: dependensi — task ini baru bisa dicentang setelah task berikut (di fase yang sama) selesai.
   // Kosong = bisa jalan paralel.
   depends_on_task_ids?: string[] | null;
+  // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat task dikerjakan (bisa > 1)
+  room_master_ids?: string[] | null;
 }
 
 export interface MasterSubTask {
   subtask_id: string;
   name: string;
   is_parallel?: boolean;
+  // Update 3 Des 2026 21:00: tautan ke Master Sub-task global (sub-task reusable, nama unik)
+  subtask_master_id?: string | null;
+  // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat sub-task ini dikerjakan (bisa > 1)
+  room_master_ids?: string[] | null;
+}
+
+/** Master Sub-task GLOBAL (nama unik, bisa dipakai di banyak Master Task). */
+export interface SubtaskMaster {
+  subtask_master_id: string;
+  subtask_name: string;
+  subtask_detail?: string | null;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 /** Salinan sub-task di task proyek (punya status centang sendiri). */
@@ -248,6 +263,8 @@ export interface ProjectTaskChecklist {
   subtasks?: ProjectSubTask[] | null;
   depends_on_task_ids?: string[] | null; // task_master_id task lain di fase yang sama
   added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
+  // Update 3 Des 2026 21:00: Ruangan/Area task (disalin dari Master Task, bisa diubah per proyek)
+  room_master_ids?: string[] | null;
 }
 
 export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
@@ -721,6 +738,8 @@ export interface AppDatabaseSnapshot {
   // PR Master Ruangan
   room_masters: RoomMaster[];
   project_rooms: ProjectRoom[];
+  // Update 3 Des 2026 21:00
+  subtask_masters: SubtaskMaster[];
   meta: Record<string, string | boolean>;
 }
 
