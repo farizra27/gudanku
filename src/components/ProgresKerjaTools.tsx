@@ -7,7 +7,7 @@
  *  - SearchPickList: search bar dengan daftar hasil (pengganti dropdown panjang), opsi saran saat kosong.
  */
 import React, { useState } from 'react';
-import { ArrowUpDown, Home, Trees, X } from 'lucide-react';
+import { ArrowUpDown, Home, Plus, Trees, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SearchInput } from '@/components/ui/search-input';
 import { normalizeText } from '@/lib/categoryEngine';
@@ -88,6 +88,9 @@ export function SearchPickList({
   suggestionLabel = 'Saran (ketuk untuk memilih):',
   limit = 8,
   inline = false,
+  onCreateNew,
+  createLabel = 'barang',
+  createMinChars = 3,
 }: {
   options: PickOption[];
   suggestions?: PickOption[];
@@ -98,11 +101,18 @@ export function SearchPickList({
   limit?: number;
   /** true = hasil tampil di bawah input (bukan melayang) — dipakai bila saran harus selalu terlihat. */
   inline?: boolean;
+  /** Update 4 Des 2026: saran "Buat database … baru" bila nama belum persis ada (aturan sama dengan Masuk Suplier) */
+  onCreateNew?: (keyword: string) => void;
+  createLabel?: string;
+  createMinChars?: number;
 }) {
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const typed = q.trim().length > 0;
   const list = typed ? options.filter((o) => matchesQuery(q, o.label, o.hint)).slice(0, limit) : [];
+  // nama persis sudah ada → tidak menawarkan buat baru (label "Nama (Ukuran)" dibandingkan tanpa ukuran)
+  const exactName = options.some((o) => normalizeText(o.label.replace(/\s*\([^)]*\)\s*$/, '')) === normalizeText(q) || normalizeText(o.label) === normalizeText(q));
+  const showCreate = Boolean(onCreateNew) && q.trim().length >= createMinChars && !exactName;
   const pick = (o: PickOption) => {
     onPick(o);
     setQ('');
@@ -134,7 +144,12 @@ export function SearchPickList({
               inline ? 'mt-1' : 'absolute left-0 right-0 top-full z-30 mt-1 shadow-lg'
             } max-h-56 overflow-y-auto rounded-control border border-slate-200 bg-white`}
           >
-            {list.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">{emptyText}</li>}
+            {list.length === 0 && (
+              <li className="px-3 py-2 text-xs text-slate-500">
+                {emptyText}
+                {onCreateNew && q.trim().length < createMinChars ? ` Ketik minimal ${createMinChars} huruf untuk membuat ${createLabel} baru.` : ''}
+              </li>
+            )}
             {list.map((o) => (
               <li key={o.id}>
                 <button
@@ -148,6 +163,24 @@ export function SearchPickList({
                 </button>
               </li>
             ))}
+            {showCreate && (
+              <li>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onCreateNew?.(q.trim());
+                    setQ('');
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-1.5 border-t border-slate-200 px-3 py-2 text-left text-xs font-bold text-primary-ink hover:bg-primary-soft"
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    Buat database {createLabel} baru: &lsquo;{q.trim()}&rsquo;
+                  </span>
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>

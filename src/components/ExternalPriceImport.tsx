@@ -17,6 +17,8 @@ import {
 import type { PriceSourceCategory } from '@/types/database';
 import type { PriceDraft } from '@/components/PriceReferenceModal';
 import { SearchInput } from '@/components/ui/search-input';
+import { ImportHistoryList } from '@/components/ImportBadge';
+import { listImportBatches } from '@/lib/importInfo';
 
 type Source = 'SHEET' | 'EXCEL' | 'INTERNET';
 
@@ -48,6 +50,8 @@ export function ExternalPriceImport({
   const [sheetUrl, setSheetUrl] = useState('');
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [rowSource, setRowSource] = useState<PriceSourceCategory>('GOOGLE_SHEET');
+  // Update 4 Des 2026: nama file / link Sheet untuk penanda Impor
+  const [rowSourceLabel, setRowSourceLabel] = useState('');
   const [loading, setLoading] = useState(false);
   const [productUrl, setProductUrl] = useState('');
   const [query, setQuery] = useState('');
@@ -70,7 +74,7 @@ export function ExternalPriceImport({
   if (!snapshot || !activeUser) return null;
   const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
-  const buildPreview = (table: Row[], src: PriceSourceCategory, sourceUrl: string | null) => {
+  const buildPreview = (table: Row[], src: PriceSourceCategory, sourceUrl: string | null, label = '') => {
     if (table.length < 2) throw new Error('Data kosong. Baris pertama harus berisi judul kolom (Nama, Harga, Toko, Tanggal, Diskon).');
     const cols: ColumnMap = detectColumns(table[0]);
     const get = (r: Row, i: number) => (i >= 0 ? (r[i] || '').trim() : '');
@@ -91,6 +95,7 @@ export function ExternalPriceImport({
     });
     setRows(preview.filter((p) => p.rawName || p.price));
     setRowSource(src);
+    setRowSourceLabel(label || sourceUrl || '');
   };
 
   const loadSheet = async () => {
@@ -110,7 +115,7 @@ export function ExternalPriceImport({
   const loadFile = async (file: File) => {
     setLoading(true);
     try {
-      buildPreview(await parseSpreadsheetFile(file), 'EXCEL', null);
+      buildPreview(await parseSpreadsheetFile(file), 'EXCEL', null, file.name);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal membaca file.', 'error');
     } finally {
@@ -141,7 +146,8 @@ export function ExternalPriceImport({
             discount_percent: r.discount.percent,
             source_url: r.url,
           };
-        })
+        }),
+        { source: rowSource === 'GOOGLE_SHEET' ? 'GOOGLE_SHEET' : 'FILE', source_label: rowSourceLabel }
       );
       notify(
         `${res.saved} harga diimpor${res.errors.length ? `, ${res.errors.length} baris dilewati (${res.errors.slice(0, 2).join('; ')})` : ''}.`,
@@ -225,6 +231,7 @@ export function ExternalPriceImport({
         {tabBtn('EXCEL', 'Upload Excel', FileSpreadsheet)}
         {tabBtn('INTERNET', 'Internet', Globe)}
       </div>
+      {source !== 'INTERNET' && <ImportHistoryList batches={listImportBatches(snapshot.price_references.map((r) => r.import_info))} />}
 
       {!canEdit && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Hanya Admin / Owner / Staff Gudang yang bisa menambah data harga.</div>}
 

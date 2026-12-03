@@ -270,6 +270,8 @@ export interface QuickCreatedLine {
   price: number;
   color: string;
   isFifo: boolean;
+  /** satuan beli material yang dipilih di pop-up (Aset = Unit) */
+  unit?: string;
 }
 
 export function QuickCreateItemModal({
@@ -278,6 +280,8 @@ export function QuickCreateItemModal({
   onClose,
   onCreated,
   allowKindSwitch = false,
+  purpose = 'SUPPLIER',
+  originLabel,
 }: {
   kind: Kind;
   initialName: string;
@@ -285,7 +289,12 @@ export function QuickCreateItemModal({
   onCreated: (line: QuickCreatedLine) => void;
   /** Notulen 11: tampilkan pilihan tipe barang Aset / Material di dalam pop-up */
   allowKindSwitch?: boolean;
+  /** Update 4 Des 2026: 'REQUIREMENT' = dari Kebutuhan Alat/Material Master Progres/Task (tanpa jumlah, harga, FIFO) */
+  purpose?: 'SUPPLIER' | 'REQUIREMENT';
+  /** asal pembuatan, disimpan sebagai penanda "Dibuat cepat" (mis. "Master Task: Pengecoran") */
+  originLabel?: string;
 }) {
+  const forReq = purpose === 'REQUIREMENT';
   const { snapshot, reload, notify } = useAppData();
   const [kind, setKind] = useState<Kind>(initialKind);
   const categories = (snapshot?.master_categories || []).filter((c) => c.category_type === kind);
@@ -322,10 +331,11 @@ export function QuickCreateItemModal({
           setBusy(true);
           try {
             const row = { name: name.trim(), size: size.trim() || '-', category, unit: kind === 'MATERIAL' ? unit : undefined };
+            const meta = originLabel ? { source: 'QUICK_CREATE' as const, source_label: originLabel } : undefined;
             const res =
               kind === 'ASET'
-                ? await bulkCreateAssetSkus(snapshot, [row])
-                : await bulkCreateMaterials(snapshot, [row], categories[0]?.category_name || 'Material Umum');
+                ? await bulkCreateAssetSkus(snapshot, [row], meta)
+                : await bulkCreateMaterials(snapshot, [row], categories[0]?.category_name || 'Material Umum', meta);
             let id = res.ids[0];
             if (!id) {
               // Nama + ukuran sudah ada: pakai data yang ada (tidak membuat data ganda)
@@ -337,10 +347,18 @@ export function QuickCreateItemModal({
               if (!id) throw new Error(`${label} gagal dibuat.`);
               notify(`${label} "${row.name}" sudah ada di database — dipakai data yang ada.`, 'info');
             } else {
-              notify(`${label} baru ${id} dibuat & dimasukkan ke keranjang Masuk Suplier.`, 'success');
+              notify(forReq ? `${label} baru ${id} dibuat & dipilih sebagai kebutuhan.` : `${label} baru ${id} dibuat & dimasukkan ke keranjang Masuk Suplier.`, 'success');
             }
             await reload();
-            onCreated({ kind, id, qty: kind === 'ASET' ? Math.max(1, Math.round(qty)) : qty, price, color: color.trim() || 'Standar', isFifo });
+            onCreated({
+              kind,
+              id,
+              qty: kind === 'ASET' ? Math.max(1, Math.round(qty)) : qty,
+              price,
+              color: color.trim() || 'Standar',
+              isFifo,
+              unit: kind === 'MATERIAL' ? unit : 'Unit',
+            });
             onClose();
           } catch (err) {
             notify(err instanceof Error ? err.message : `Gagal membuat ${label}`, 'error');
@@ -410,6 +428,7 @@ export function QuickCreateItemModal({
             <input value={color} onChange={(e) => setColor(e.target.value)} placeholder="Standar" className={inputCls} />
           </label>
         )}
+        {!forReq && (
         <div className={`grid gap-2 ${showPrices ? 'grid-cols-2' : 'grid-cols-1'}`}>
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Jumlah ({kind === 'ASET' ? 'Unit' : unit})
@@ -422,15 +441,18 @@ export function QuickCreateItemModal({
             </label>
           )}
         </div>
-        {kind === 'MATERIAL' && (
+        )}
+        {kind === 'MATERIAL' && !forReq && (
           <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
             <input type="checkbox" checked={isFifo} onChange={(e) => setIsFifo(e.target.checked)} />
             Metode FIFO (material bisa mengeras)
           </label>
         )}
         <p className="text-[0.6875rem] text-slate-500">
-          {label} baru disimpan ke database (stok awal 0), lalu langsung masuk keranjang Masuk Suplier. Detail lain (foto, skala satuan) bisa
-          dilengkapi nanti di Master {label}.
+          {forReq
+            ? `${label} baru disimpan ke database (stok awal 0) lalu langsung dipilih sebagai kebutuhan; isi Jumlah dibutuhkan setelahnya.`
+            : `${label} baru disimpan ke database (stok awal 0), lalu langsung masuk keranjang Masuk Suplier.`}{' '}
+          Detail lain (foto, skala satuan) bisa dilengkapi nanti di Master {label}.
         </p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={busy} onClick={onClose} className="min-h-[44px] rounded-control border border-slate-300 font-bold text-slate-700">
@@ -438,10 +460,10 @@ export function QuickCreateItemModal({
           </button>
           <button
             type="submit"
-            disabled={busy || !name.trim() || !(qty > 0)}
+            disabled={busy || !name.trim() || (!forReq && !(qty > 0))}
             className="min-h-[44px] rounded-control bg-primary text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
-            {busy ? 'Menyimpan...' : 'Simpan & Masukkan'}
+            {busy ? 'Menyimpan...' : forReq ? 'Simpan & Pilih' : 'Simpan & Masukkan'}
           </button>
         </div>
       </form>

@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Banknote, Check, Edit3, GitMerge, Package, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
+import { ImportBadge, ImportFilterChips } from '@/components/ImportBadge';
+import { isImported, listImportBatches, matchesImportFilter, type ImportFilter } from '@/lib/importInfo';
 import { DetailChevronLink } from '@/components/Notulen9Shared';
 import { InitialPriceModal } from '@/components/Notulen10Shared';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getSkuAggregateStats, isPriceVisible, updateSkuMasterInfo } from '@/lib/inventoryEngine';
@@ -18,7 +20,7 @@ import {
   updateMaterialMasterInfo,
   type DuplicateGroup,
 } from '@/lib/notulen9Engine';
-import type { AssetRecord, MaterialRecord } from '@/types/database';
+import type { AssetRecord, ImportInfo, MaterialRecord } from '@/types/database';
 import { SearchInput } from '@/components/ui/search-input';
 
 type Kind = 'ASET' | 'MATERIAL';
@@ -33,6 +35,8 @@ interface Row {
   // Notulen 10: Harga Awal
   initialPrice: number;
   initialDate: string | null;
+  // Update 4 Des 2026: penanda data hasil impor
+  importInfo: ImportInfo | null;
 }
 
 /**
@@ -79,6 +83,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
   const [editCategory, setEditCategory] = useState('');
   const [mergeGroup, setMergeGroup] = useState<DuplicateGroup<AssetRecord> | DuplicateGroup<MaterialRecord> | null>(null);
   const [onlyDup, setOnlyDup] = useState(false);
+  const [importFilter, setImportFilter] = useState<ImportFilter>('ALL');
   const [priceTarget, setPriceTarget] = useState<{ id: string; name: string } | null>(null);
 
   const groups = useMemo(
@@ -106,6 +111,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
               info: `${st.units.length} unit (${st.healthyCount} Sehat)${a.is_set ? ' · Set' : ''}`,
               initialPrice: Number(a.initial_price || 0),
               initialDate: a.initial_price_date || null,
+              importInfo: a.import_info || null,
             };
           })
       : snapshot.materials
@@ -118,11 +124,13 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             photo: m.motif_photo_url,
             info: `Stok ${formatPcsBreakdown(m, getMaterialTotalStock(snapshot, m.material_id))}`,
             initialPrice: Number(m.initial_price || 0),
+            importInfo: m.import_info || null,
             initialDate: m.initial_price_date || null,
           }));
   const q = query.trim().toLowerCase();
   const shown = rows
     .filter((r) => !onlyDup || dupIds.has(r.id))
+    .filter((r) => matchesImportFilter(r.importInfo, importFilter))
     .filter((r) => !q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q) || r.size.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name) || a.size.localeCompare(b.size));
 
@@ -213,12 +221,13 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             { key: 'unit', label: 'Satuan', aliases: ['satuan', 'unit'] },
             ...(kind === 'ASET' ? [{ key: 'setContents', label: 'Isi Set', aliases: ['isi set', 'kelengkapan', 'isi'] }] : []),
           ]}
-          onImport={async (recs) => {
+          history={listImportBatches(rows.map((r) => r.importInfo))}
+          onImport={async (recs, meta) => {
             const rowsIn = recs.map((r) => ({ name: r.name, size: r.size || '-', category: r.category || '', unit: r.unit, setContents: r.setContents }));
             const res =
               kind === 'ASET'
-                ? await bulkCreateAssetSkus(snapshot, rowsIn)
-                : await bulkCreateMaterials(snapshot, rowsIn, categories[0]?.category_name || 'Material Umum');
+                ? await bulkCreateAssetSkus(snapshot, rowsIn, meta)
+                : await bulkCreateMaterials(snapshot, rowsIn, categories[0]?.category_name || 'Material Umum', meta);
             notify(`${res.created} ${kind === 'ASET' ? 'SKU Aset' : 'Material'} diimpor${res.skipped ? `, ${res.skipped} sudah ada dilewati` : ''}.`, 'success');
             await reload();
           }}
@@ -238,6 +247,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
           placeholder="Cari nama, kode, atau ukuran..."
           className="min-h-[44px] w-full rounded-control border border-slate-300 px-3"
         />
+        <ImportFilterChips value={importFilter} onChange={setImportFilter} importedCount={rows.filter((r) => isImported(r.importInfo)).length} />
         <div className="flex max-h-[36rem] flex-col gap-1.5 overflow-y-auto">
           {shown.length === 0 && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Tidak ada data.</div>}
           {shown.map((r) =>
@@ -304,7 +314,10 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <strong className="block truncate text-slate-900">{r.name}</strong>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <strong className="min-w-0 truncate text-slate-900">{r.name}</strong>
+                    <ImportBadge info={r.importInfo} className="shrink-0" />
+                  </div>
                   <div className="truncate text-slate-500">
                     {r.id} · {r.size || '-'} · {r.category}
                   </div>

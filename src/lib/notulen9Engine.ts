@@ -10,6 +10,7 @@ import { isOnlineMode } from './supabaseClient';
 import { cleanUnitList, isManualScale } from './unitScales';
 import { verifyOwnerPasswordOnline } from './onlineAuth';
 import { ENTRY_SOURCE_LABEL } from './entrySource';
+import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
 import {
   assertRole,
   formatPcsBreakdown,
@@ -735,6 +736,7 @@ export async function updateMaterialMasterInfo(
     size: patch.size.trim() || '-',
     ...(patch.category ? { category: patch.category } : {}),
     ...(patch.color_motif !== undefined ? { color_motif: patch.color_motif?.trim() || null } : {}),
+    ...(m.import_info ? { import_info: markEditedAfterImport(m.import_info) } : {}),
     updated_at: new Date().toISOString(),
   });
 }
@@ -748,7 +750,7 @@ export interface BulkNameRow {
 }
 
 /** Buat banyak SKU aset kosong (tanpa unit) sekaligus. Nama + ukuran yang sudah ada dilewati. */
-export async function bulkCreateAssetSkus(snapshot: AppDatabaseSnapshot, rows: BulkNameRow[]) {
+export async function bulkCreateAssetSkus(snapshot: AppDatabaseSnapshot, rows: BulkNameRow[], meta?: ImportSourceMeta) {
   assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Impor Master Barang Aset');
   const taken = new Set(snapshot.assets.map((a) => a.asset_id));
   const existing = new Set(snapshot.assets.filter((a) => !a.is_archived).map((a) => dupKey(a.asset_name, a.size)));
@@ -792,12 +794,16 @@ export async function bulkCreateAssetSkus(snapshot: AppDatabaseSnapshot, rows: B
       set_contents: isSet ? r.setContents?.trim() || null : null,
     });
   }
+  if (meta && recs.length > 0) {
+    const info = buildImportInfo(meta, getActiveUser(snapshot)?.full_name || null, recs.length, skipped);
+    for (const r of recs) r.import_info = info;
+  }
   if (recs.length > 0) await db.assets.bulkPut(recs);
   return { created: recs.length, skipped, ids: recs.map((r) => r.asset_id) };
 }
 
 /** Buat banyak Master Material (stok 0) sekaligus memakai saveMaterialRecord agar ID & kategori konsisten. */
-export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: BulkNameRow[], defaultCategory: string) {
+export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: BulkNameRow[], defaultCategory: string, meta?: ImportSourceMeta) {
   assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Impor Master Barang Material');
   const existing = new Set(snapshot.materials.filter((m) => !m.is_archived).map((m) => dupKey(m.material_name, m.size)));
   let created = 0;
@@ -848,6 +854,10 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
     ids.push(res.material_id);
     created++;
   }
+  if (meta && ids.length > 0) {
+    const info = buildImportInfo(meta, getActiveUser(snapshot)?.full_name || null, created, skipped);
+    await Promise.all(ids.map((id) => db.materials.update(id, { import_info: info })));
+  }
   return { created, skipped, ids };
 }
 
@@ -863,11 +873,12 @@ export interface BulkTaskRow {
   scaleByLand: boolean;
 }
 
-export async function bulkCreateTaskMasters(snapshot: AppDatabaseSnapshot, rows: BulkTaskRow[]) {
+export async function bulkCreateTaskMasters(snapshot: AppDatabaseSnapshot, rows: BulkTaskRow[], meta?: ImportSourceMeta) {
   assertRole(getActiveUser(snapshot), ['OWNER'], 'Impor Master Task');
   const existing = new Set(snapshot.task_masters.map((t) => normalizeText(t.task_name)));
   let created = 0;
   let skipped = 0;
+  const ids: string[] = [];
   for (const r of rows) {
     const name = r.name.trim();
     if (!name) continue;
@@ -877,7 +888,7 @@ export async function bulkCreateTaskMasters(snapshot: AppDatabaseSnapshot, rows:
     }
     existing.add(normalizeText(name));
     const value = Math.max(1, Math.round(Number(r.duration) || 1));
-    await saveTaskMaster(snapshot, {
+    const saved = await saveTaskMaster(snapshot, {
       task_name: name,
       task_detail: r.detail || '',
       estimated_duration_days: value,
@@ -886,7 +897,12 @@ export async function bulkCreateTaskMasters(snapshot: AppDatabaseSnapshot, rows:
       duration_value: value,
       requirements: [],
     });
+    ids.push(saved.task_master_id);
     created++;
+  }
+  if (meta && ids.length > 0) {
+    const info = buildImportInfo(meta, getActiveUser(snapshot)?.full_name || null, created, skipped);
+    await Promise.all(ids.map((id) => db.task_masters.update(id, { import_info: info })));
   }
   return { created, skipped };
 }
@@ -898,13 +914,14 @@ export interface BulkProgressRow {
   taskNames: string[];
 }
 
-export async function bulkCreateProgressMasters(snapshot: AppDatabaseSnapshot, rows: BulkProgressRow[]) {
+export async function bulkCreateProgressMasters(snapshot: AppDatabaseSnapshot, rows: BulkProgressRow[], meta?: ImportSourceMeta) {
   assertRole(getActiveUser(snapshot), ['OWNER'], 'Impor Master Progres Kerja');
   const existing = new Set(snapshot.work_progress_masters.map((w) => normalizeText(w.progress_name)));
   let nextOrder = snapshot.work_progress_masters.reduce((m, w) => Math.max(m, w.sequence_order), 0) + 1;
   let created = 0;
   let skipped = 0;
   const unknownTasks = new Set<string>();
+  const ids: string[] = [];
   for (const r of rows) {
     const name = r.name.trim();
     if (!name) continue;
@@ -921,14 +938,19 @@ export async function bulkCreateProgressMasters(snapshot: AppDatabaseSnapshot, r
     }
     const order = r.order && r.order > 0 ? r.order : nextOrder;
     nextOrder = Math.max(nextOrder, order) + 1;
-    await saveWorkProgressMaster(snapshot, {
+    const saved = await saveWorkProgressMaster(snapshot, {
       sequence_order: order,
       progress_name: name,
       description: r.description || '',
       task_master_ids: taskIds,
       direct_requirements: [],
     });
+    ids.push(saved.progress_master_id);
     created++;
+  }
+  if (meta && ids.length > 0) {
+    const info = buildImportInfo(meta, getActiveUser(snapshot)?.full_name || null, created, skipped);
+    await Promise.all(ids.map((id) => db.work_progress_masters.update(id, { import_info: info })));
   }
   return { created, skipped, unknownTasks: Array.from(unknownTasks) };
 }
