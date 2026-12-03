@@ -401,6 +401,21 @@ Lanjutan Master Ruangan → bagian 3s.
 * **SQL**: `supabase/migration_role_admin.sql` (wajib untuk mode online, aman diulang): CHECK `app_accounts.role` + `ADMIN`, `gk_can_write` memperlakukan ADMIN seperti OWNER (definisi aktif dibaca lalu diperluas), `dani@gudanku.id` → ADMIN (app_accounts + record users di sync_records).
 * SW cache `gudanku-next-pwa-v20`.
 
+## 3v. Mode Transfer Dropdown, Notifikasi, Data Belum Online & Master Area (Update 3 Des 2026 16:05)
+
+* **Mutasi Barang › Transfer**: Mode Transfer Barang kembali jadi **dropdown seamless expanding** (opsi terbuka di dalam alur halaman, mendorong konten di bawahnya, bukan melayang) dengan ikon per mode: Kirim ke Proyek (truk), Antar Proyek (⇄), Retur (↩), Antar Gudang (gudang). Badge jumlah isi keranjang tetap tampil. Menggantikan baris tombol horizontal dari 3u.
+* **Tombol primary** (Gradasi 2, `button/a.bg-primary`): teks satu tingkat lebih kecil (`text-sm` → 13px, `text-base` → 14px) lewat aturan di `globals.css`.
+* **Quick access** di samping breadcrumbs: Barang di Proyek ↔ Barang di Gudang **dihapus**, diganti **Master Material ↔ Master Aset**.
+* **Pilihan lokasi proyek** (Lokasi Tujuan transfer, Tambah Aset/Material, Pembelian, Mutasi): `Nama Proyek · Nama Owner` (`formatProjectWithOwner`).
+* **Breadcrumbs Detail**: tanpa kata "Detail". Proyek: `Dashboard › Proyek › Resimuka Griya Asri · Bu Anna`. Barang: `Dashboard › Master Aset/Master Material › <Nama Barang> · <ID unit / ID material>`.
+* **Top bar**: badge `X Belum terkirim` bisa diketuk → panel **Data Belum Online** (dikelompokkan per jenis: Mutasi/Transfer, Task Proyek, Master, dll., dengan nama data & jam). Pengiriman otomatis tetap berjalan; tombol `Kirim Sekarang` berubah jadi `Sudah Terkirim Otomatis` bila antrean habis terkirim sendiri. Tanpa antrean, ketuk badge = sinkron sekarang seperti sebelumnya. Kode: `src/components/TopBarPanels.tsx`.
+* **Tombol Keluar** pindah ke sidebar/drawer tepat di bawah `Settings`. Di tempatnya di top bar ada **Notifikasi** (ikon lonceng + badge belum dibaca).
+* **Notifikasi** (`src/lib/notificationEngine.ts`): dibentuk dari data yang ada, **7 hari terakhir**: Mutasi (batch transfer/retur, Cross-Check selesai, selisih bongkar muat), Aset/Barang (pengajuan & keputusan Hilang/Dibuang, servis & ACC), Suplier (barang masuk suplier, PR, PO), Task (task dicentang), Progres Kerja (fase dimulai/selesai). ADMIN & OWNER: semua. Staff Gudang: Mutasi, Aset/Barang, Suplier. Mandor: Task, Progres Kerja, Mutasi yang menyangkut proyek. Tanda sudah dibaca = waktu notif terbaru yang dilihat, per akun: localStorage `gk_notif_read_at_by_user` + `app_accounts.notif_read_at` (rpc `gk_set_my_notif_read_at`) agar ikut di HP lain.
+* **Master Area**: Settings › Master Data › **Master Ruangan & Area** punya tab Ruangan | Area (pekerjaan luar ruangan: taman, kolam, ground tank, dek atap). `room_masters.kind` & `project_rooms.kind` = `RUANGAN` (default, data lama) | `AREA`. Area di proyek: P × L, kedalaman/tinggi opsional, atau **luas manual** (`manual_area_m2`, menggantikan P × L). Detail Proyek › Ruangan punya tombol `+ Ruangan` & `+ Area`; area bisa dipilih saat opname seperti ruangan (badge `Area`).
+* **Settings**: tombol `‹ Settings` (kembali ke daftar menu) di atas judul, tepat di bawah breadcrumbs.
+* **SQL**: `supabase/migration_notifikasi.sql` (aman diulang, guard `to_regclass`): kolom `app_accounts.notif_read_at` + fungsi `gk_set_my_notif_read_at`. Tanpa migrasi ini aplikasi tetap jalan (tanda baca hanya di HP itu).
+* SW cache `gudanku-next-pwa-v21`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

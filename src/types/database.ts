@@ -98,11 +98,15 @@ export interface TaskMaster {
 export type AreaBasis = 'LANTAI' | 'DINDING' | 'PLAFON' | 'METER_LARI' | 'LUAS_TANAH' | 'MANUAL';
 export type WallSide = 'A' | 'B' | 'C' | 'D';
 
+export type RoomKind = 'RUANGAN' | 'AREA';
+
 /** Master Ruangan GLOBAL: hanya nama, bisa dipakai ulang di proyek lain. */
 export interface RoomMaster {
   room_master_id: string;
   room_name: string;
   is_manual_input?: boolean;
+  // Update 3 Des 2026: Master Area (pekerjaan luar ruangan: taman, kolam, ground tank, dek atap). Data lama = RUANGAN.
+  kind?: RoomKind;
   created_at: string;
 }
 
@@ -122,6 +126,10 @@ export interface ProjectRoom {
   notes?: string | null;
   created_at: string;
   updated_at: string;
+  // Update 3 Des 2026: Area luar ruangan. height_m = kedalaman/tinggi (opsional);
+  // manual_area_m2 = luas manual untuk bentuk tak beraturan (menggantikan P × L bila diisi).
+  kind?: RoomKind;
+  manual_area_m2?: number | null;
 }
 
 /** Ruangan yang dikerjakan pada satu opname (disimpan di transaksi). */

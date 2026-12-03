@@ -59,18 +59,24 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
   const projectMatch = path.match(/^\/proyek\/([^/]+)$/);
   if (projectMatch) {
     const id = decodeURIComponent(projectMatch[1]);
-    const name = snapshot?.projects.find((p) => p.project_id === id)?.project_name;
-    return [ROOT, { label: 'Proyek', href: '/proyek' }, { label: name ? `Detail Proyek · ${name}` : 'Detail Proyek' }];
+    // Update 3 Des 2026: tanpa tulisan "Detail Proyek" → "Nama Proyek · Nama Owner"
+    const proj = snapshot?.projects.find((p) => p.project_id === id);
+    const label = proj ? [proj.project_name, proj.owner_name].filter(Boolean).join(' · ') : 'Proyek';
+    return [ROOT, { label: 'Proyek', href: '/proyek' }, { label }];
   }
   // Notulen 9: Detail Barang per ID (unit aset / material)
   const detailMatch = path.match(/^\/detail-barang\/([^/]+)$/);
   if (detailMatch) {
     const id = decodeURIComponent(detailMatch[1]);
-    const isUnit = Boolean(snapshot?.asset_units.some((u) => u.unit_id === id));
+    // Update 3 Des 2026: tanpa tulisan "Detail Barang" → "Nama Barang · ID unit"
+    const unit = snapshot?.asset_units.find((u) => u.unit_id === id);
+    const name = unit
+      ? snapshot?.assets.find((a) => a.asset_id === unit.asset_id)?.asset_name
+      : snapshot?.materials.find((m) => m.material_id === id)?.material_name;
     return [
       ROOT,
-      isUnit ? { label: 'Master Aset', href: '/aset' } : { label: 'Master Material', href: '/material' },
-      { label: `Detail Barang · ${id}` },
+      unit ? { label: 'Master Aset', href: '/aset' } : { label: 'Master Material', href: '/material' },
+      { label: name ? `${name} · ${id}` : id },
     ];
   }
   // Fallback: ubah segmen URL jadi label (mis. /abc-def → "Abc Def")
@@ -87,10 +93,10 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
   ];
 }
 
-/** Notulen 10: tombol shortcut di pojok kanan atas, sejajar breadcrumb (Barang di Proyek ↔ Barang di Gudang). */
+/** Tombol shortcut sejajar breadcrumb. Update 3 Des 2026: dipindah dari Barang di Proyek ↔ Gudang ke Master Material ↔ Master Aset. */
 const SHORTCUTS: Record<string, { label: string; href: string }> = {
-  '/barang-di-proyek': { label: 'Barang di Gudang', href: '/barang-di-gudang' },
-  '/barang-di-gudang': { label: 'Barang di Proyek', href: '/barang-di-proyek' },
+  '/material': { label: 'Master Aset', href: '/aset' },
+  '/aset': { label: 'Master Material', href: '/material' },
 };
 
 /** Lama diam (ms) sebelum breadcrumbs disembunyikan otomatis. */

@@ -14,8 +14,7 @@ import {
   getWarehouses,
   previewAssetIds,
   normalizeLocation,
-  resolveCategory,
-} from '@/lib/inventoryEngine';
+  resolveCategory, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, normalizeText } from '@/lib/categoryEngine';
 import type { AssetRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
@@ -604,7 +603,7 @@ export function AddAssetModal({
                 <optgroup label="Proyek Aktif">
                   {activeProjects.map((p) => (
                     <option key={p.project_id} value={p.project_name}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
                 </optgroup>

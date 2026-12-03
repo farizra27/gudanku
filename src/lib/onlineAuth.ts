@@ -16,6 +16,7 @@ export interface OnlineAccount {
   is_active: boolean;
   font_scale?: FontScale | null; // Notulen 7 (kolom app_accounts.font_scale)
   theme_mode?: ThemeMode | null; // Notulen 8.1 (kolom app_accounts.theme_mode)
+  notif_read_at?: string | null; // Update 3 Des 2026 (kolom app_accounts.notif_read_at)
 }
 
 const ACCOUNT_CACHE_KEY = 'online_account';
@@ -201,6 +202,31 @@ export async function saveMyThemeModeOnline(mode: ThemeMode): Promise<void> {
     try {
       const acc = JSON.parse(cached) as OnlineAccount;
       await db.app_meta.put({ key: ACCOUNT_CACHE_KEY, value: JSON.stringify({ ...acc, theme_mode: mode }) });
+    } catch {
+      /* abaikan */
+    }
+  }
+}
+
+/**
+ * Update 3 Des 2026: tanda "notifikasi sudah dibaca" akun yang login → app_accounts.notif_read_at
+ * (fungsi SECURITY DEFINER gk_set_my_notif_read_at, hanya baris milik sendiri, nilai tidak mundur).
+ * Best-effort: offline / migrasi belum dijalankan = cukup tersimpan di HP ini.
+ */
+export async function saveMyNotifReadAtOnline(readAt: string): Promise<void> {
+  const c = getAuthClient();
+  if (!c) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const { error } = await c.rpc('gk_set_my_notif_read_at', { p_read_at: readAt });
+  if (error) {
+    console.warn('[GudanKu] Simpan notif_read_at ke app_accounts gagal:', error.message);
+    return;
+  }
+  const cached = (await db.app_meta.get(ACCOUNT_CACHE_KEY))?.value;
+  if (typeof cached === 'string') {
+    try {
+      const acc = JSON.parse(cached) as OnlineAccount;
+      await db.app_meta.put({ key: ACCOUNT_CACHE_KEY, value: JSON.stringify({ ...acc, notif_read_at: readAt }) });
     } catch {
       /* abaikan */
     }
