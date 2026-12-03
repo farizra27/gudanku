@@ -1,5 +1,7 @@
 'use client';
 
+import { TaskStatusHint } from '@/components/TaskTools';
+
 import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -387,6 +389,11 @@ export default function DetailProyekPage() {
                 disabled={!isOwner || activeInstance?.status === 'SELESAI' || projectDone}
                 aria-label={`Tandai task ${task.task_name}`}
                 onClick={async () => {
+                  // Update 3 Des 2026: task ber-sub-task dicentang di detail task (Semua Task)
+                  if ((task.subtasks || []).length > 0) {
+                    router.push(`/proyek/tasks?project=${encodeURIComponent(project.project_id)}&task=${encodeURIComponent(task.checklist_id)}`);
+                    return;
+                  }
                   if (task.is_done) {
                     setConfirmReq({
                       title: 'Batalkan centang task?',
@@ -401,9 +408,13 @@ export default function DetailProyekPage() {
                     });
                     return;
                   }
-                  await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
-                  notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
-                  await reload();
+                  try {
+                    await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
+                    notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
+                    await reload();
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Gagal update task', 'error');
+                  }
                 }}
                 className="mt-0.5 shrink-0 disabled:cursor-default"
               >
@@ -428,6 +439,7 @@ export default function DetailProyekPage() {
                   </span>
                 </div>
                 {task.task_detail && <p className="mt-1 text-xs text-slate-600">{task.task_detail}</p>}
+                <TaskStatusHint task={task} />
                 {task.tools_used && (
                   <div className="mt-1.5 text-xs font-semibold text-amber-800">
                     Alat/Material: {task.tools_used}
