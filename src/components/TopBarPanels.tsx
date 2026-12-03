@@ -119,6 +119,7 @@ const TABLE_GROUP: Record<string, string> = {
   users: 'Pengguna',
   room_masters: 'Master Ruangan & Area',
   subtask_masters: 'Master Sub-task',
+  floor_masters: 'Master Lantai',
   project_rooms: 'Ruangan Proyek',
 };
 
@@ -130,6 +131,7 @@ const NAME_FIELDS = [
   'progress_name',
   'room_name',
   'subtask_name',
+  'floor_name',
   'supplier_name',
   'full_name',
   'warehouse_name',

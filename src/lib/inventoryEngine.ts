@@ -18,6 +18,7 @@ import { entrySourceNeedsStore, entrySourceOrigin } from './entrySource';
 import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
+  DeviceClass,
   EntrySource,
   FontScale,
   AreaBasis,
@@ -839,6 +840,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     room_masters,
     project_rooms,
     subtask_masters,
+    floor_masters,
   ] = await Promise.all([
     db.users.toArray(),
     db.task_masters.toArray(),
@@ -876,6 +878,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     db.room_masters.toArray(),
     db.project_rooms.toArray(),
     db.subtask_masters.toArray(),
+    db.floor_masters.toArray(),
   ]);
 
   setWarehouseCache(warehouses);
@@ -965,6 +968,7 @@ export async function loadFullSnapshot(): Promise<AppDatabaseSnapshot> {
     room_masters: room_masters.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
     project_rooms: project_rooms.sort((a, b) => (a.room_name || '').localeCompare(b.room_name || '')),
     subtask_masters: subtask_masters.sort((a, b) => (a.subtask_name || '').localeCompare(b.subtask_name || '')),
+    floor_masters: floor_masters.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.floor_name || '').localeCompare(b.floor_name || '')),
     meta,
   };
   applyPriceVisibility(snap);
@@ -4516,9 +4520,17 @@ export async function updateOwnProfile(
 }
 
 /** Notulen 7: simpan preferensi ukuran font milik user aktif sendiri (tidak memengaruhi user lain). */
-export async function saveOwnFontScale(snapshot: AppDatabaseSnapshot, scale: FontScale) {
+export async function saveOwnFontScale(snapshot: AppDatabaseSnapshot, scale: FontScale, device?: DeviceClass) {
   const user = getActiveUser(snapshot);
   if (!user) throw new Error('Tidak ada pengguna aktif.');
+  if (device) {
+    // Update 3 Des 2026 22:44: simpan khusus perangkat (HP / Tablet / PC); ukuran umum tetap jadi cadangan
+    const fresh = await db.users.get(user.user_id);
+    const map = { ...(fresh?.font_scale_by_device || user.font_scale_by_device || {}), [device]: scale };
+    await db.users.update(user.user_id, { font_scale_by_device: map });
+    if (isOnlineMode() && device === 'MOBILE') await saveMyFontScaleOnline(scale);
+    return;
+  }
   await db.users.update(user.user_id, { font_scale: scale });
   if (isOnlineMode()) await saveMyFontScaleOnline(scale);
 }

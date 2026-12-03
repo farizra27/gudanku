@@ -14,6 +14,7 @@ import { normalizeText } from './categoryEngine';
 import type {
   AppDatabaseSnapshot,
   AreaBasis,
+  FloorMaster,
   OpnameRoomEntry,
   ProjectRecord,
   ProjectRoom,
@@ -148,6 +149,7 @@ export async function saveProjectRoom(
     notes?: string | null;
     kind?: RoomKind;
     manual_area_m2?: number | null;
+    floor_master_id?: string | null;
   }
 ): Promise<ProjectRoom> {
   const user = getActiveUser(snapshot);
@@ -165,10 +167,19 @@ export async function saveProjectRoom(
     if (!((L > 0 && W > 0) || manualArea > 0)) throw new Error('Isi Panjang dan Lebar area, atau Luas Manual (m²).');
   } else if (!(L > 0) || !(W > 0)) throw new Error('Isi Panjang dan Lebar ruangan (meter).');
   if (!(H >= 0)) throw new Error('Tinggi dinding tidak valid.');
+  // Update 3 Des 2026 22:44: nama sama boleh di lantai berbeda (Kamar Tidur Lantai 1 & Lantai 2)
+  const floorId = payload.floor_master_id || null;
+  if (floorId && !(snapshot.floor_masters || []).some((f) => f.floor_master_id === floorId)) throw new Error('Lantai tidak ditemukan di Master Lantai.');
   const dup = getProjectRooms(snapshot, project.project_id).find(
-    (r) => normalizeText(r.room_name) === normalizeText(name) && r.project_room_id !== payload.project_room_id
+    (r) =>
+      normalizeText(r.room_name) === normalizeText(name) &&
+      (r.floor_master_id || null) === floorId &&
+      r.project_room_id !== payload.project_room_id
   );
-  if (dup) throw new Error(`${roomKindLabel(dup)} "${dup.room_name}" sudah ada di ${project.project_name}.`);
+  if (dup)
+    throw new Error(
+      `${roomKindLabel(dup)} "${dup.room_name}"${floorId ? ` di ${floorLabel(snapshot, floorId)}` : ''} sudah ada di ${project.project_name}.`
+    );
 
   const now = new Date().toISOString();
   const master = findRoomMasterByName(snapshot, name);
@@ -195,6 +206,7 @@ export async function saveProjectRoom(
     updated_at: now,
     kind,
     manual_area_m2: manualArea > 0 ? round2(manualArea) : null,
+    floor_master_id: floorId,
   };
   await db.transaction('rw', [db.room_masters, db.project_rooms], async () => {
     if (!master) {
@@ -363,4 +375,91 @@ export function getMaterialReturnSuggestion(
 export function returnHref(project: ProjectRecord): string {
   const q = new URLSearchParams({ tab: 'transfer', mode: 'return', project: project.project_id, t: String(Date.now()) });
   return `/mutasi-barang?${q.toString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Update 3 Des 2026 22:44 — Master Lantai (global). Induk Ruangan & Area: lantai dipilih per ruangan proyek.
+// ---------------------------------------------------------------------------
+export const FLOOR_SUGGESTIONS = ['Basement', 'Lantai 1', 'Lantai 2', 'Lantai 3', 'Mezanin', 'Rooftop'];
+
+export function floorLabel(snapshot: AppDatabaseSnapshot, floorId: string | null | undefined): string {
+  if (!floorId) return 'Tanpa Lantai';
+  return (snapshot.floor_masters || []).find((f) => f.floor_master_id === floorId)?.floor_name || 'Tanpa Lantai';
+}
+
+/** Nama ruangan + lantai, mis. "Kamar Tidur (Lantai 2)". Tanpa lantai = nama saja. */
+export function roomDisplayName(snapshot: AppDatabaseSnapshot, r: { room_name: string; floor_master_id?: string | null }): string {
+  if (!r.floor_master_id) return r.room_name;
+  const f = (snapshot.floor_masters || []).find((x) => x.floor_master_id === r.floor_master_id);
+  return f ? `${r.room_name} (${f.floor_name})` : r.room_name;
+}
+
+/** Kelompokkan ruangan proyek per lantai (urutan Master Lantai; "Tanpa Lantai" paling bawah). */
+export function groupRoomsByFloor<T extends { floor_master_id?: string | null }>(
+  snapshot: AppDatabaseSnapshot,
+  rooms: T[]
+): { floorId: string | null; label: string; rooms: T[] }[] {
+  const floors = snapshot.floor_masters || [];
+  const out: { floorId: string | null; label: string; rooms: T[] }[] = [];
+  for (const f of floors) {
+    const rs = rooms.filter((r) => r.floor_master_id === f.floor_master_id);
+    if (rs.length) out.push({ floorId: f.floor_master_id, label: f.floor_name, rooms: rs });
+  }
+  const known = new Set(floors.map((f) => f.floor_master_id));
+  const rest = rooms.filter((r) => !r.floor_master_id || !known.has(r.floor_master_id));
+  if (rest.length) out.push({ floorId: null, label: 'Tanpa Lantai', rooms: rest });
+  return out;
+}
+
+function findFloorByName(snapshot: AppDatabaseSnapshot, name: string): FloorMaster | undefined {
+  const n = normalizeText(name);
+  return (snapshot.floor_masters || []).find((f) => normalizeText(f.floor_name) === n);
+}
+
+export async function addFloorMaster(snapshot: AppDatabaseSnapshot, name: string): Promise<FloorMaster> {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Master Lantai');
+  const clean = cleanName(name);
+  if (clean.length < 2) throw new Error('Isi nama lantai.');
+  const ex = findFloorByName(snapshot, clean);
+  if (ex) throw new Error(`"${ex.floor_name}" sudah ada di Master Lantai.`);
+  const maxOrder = Math.max(0, ...(snapshot.floor_masters || []).map((f) => Number(f.sort_order || 0)));
+  const row: FloorMaster = { floor_master_id: uuid(), floor_name: clean, sort_order: maxOrder + 1, created_at: new Date().toISOString() };
+  await db.floor_masters.put(row);
+  return row;
+}
+
+export async function renameFloorMaster(snapshot: AppDatabaseSnapshot, floorId: string, name: string) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Master Lantai');
+  const clean = cleanName(name);
+  if (clean.length < 2) throw new Error('Isi nama lantai.');
+  const ex = findFloorByName(snapshot, clean);
+  if (ex && ex.floor_master_id !== floorId) throw new Error(`"${ex.floor_name}" sudah ada di Master Lantai.`);
+  await db.floor_masters.update(floorId, { floor_name: clean });
+}
+
+/** Geser urutan lantai (naik / turun). */
+export async function moveFloorMaster(snapshot: AppDatabaseSnapshot, floorId: string, dir: -1 | 1) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Master Lantai');
+  const list = [...(snapshot.floor_masters || [])];
+  const i = list.findIndex((f) => f.floor_master_id === floorId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  await db.transaction('rw', db.floor_masters, async () => {
+    for (let k = 0; k < list.length; k++) {
+      if (list[k].sort_order !== k + 1) await db.floor_masters.update(list[k].floor_master_id, { sort_order: k + 1 });
+    }
+  });
+}
+
+/** Hapus lantai — hanya bila tidak dipakai ruangan proyek mana pun. */
+export async function deleteFloorMaster(snapshot: AppDatabaseSnapshot, floorId: string) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Master Lantai');
+  const used = (snapshot.project_rooms || []).filter((r) => r.floor_master_id === floorId);
+  if (used.length > 0) throw new Error(`Masih dipakai ${used.length} ruangan/area proyek. Ganti dulu lantainya di Detail Proyek.`);
+  await db.floor_masters.delete(floorId);
 }

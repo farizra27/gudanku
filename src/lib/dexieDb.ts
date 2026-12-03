@@ -43,6 +43,7 @@ import type {
   UserRecord,
   RoomMaster,
   SubtaskMaster,
+  FloorMaster,
   ProjectRoom,
   WorkProgressMaster,
 } from '@/types/database';
@@ -89,6 +90,7 @@ export class GudanKuDexieDB extends Dexie {
   room_masters!: Table<RoomMaster, string>;
   project_rooms!: Table<ProjectRoom, string>;
   subtask_masters!: Table<SubtaskMaster, string>;
+  floor_masters!: Table<FloorMaster, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -281,6 +283,11 @@ export class GudanKuDexieDB extends Dexie {
     // Update 3 Des 2026 21:00: Master Sub-task global (reusable). Hanya MENAMBAH tabel (data QA lama aman).
     this.version(10).stores({
       subtask_masters: 'subtask_master_id, subtask_name',
+    });
+
+    // Update 3 Des 2026 22:44: Master Lantai global (induk Ruangan & Area). Hanya MENAMBAH tabel (data QA lama aman).
+    this.version(11).stores({
+      floor_masters: 'floor_master_id, floor_name',
     });
   }
 }
