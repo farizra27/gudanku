@@ -1617,6 +1617,11 @@ export function durationToDays(value: number, unit: DurationUnit): number {
 }
 
 /** Label durasi Master Task sesuai satuan input ("2 Minggu"), data lama = "X Hari". */
+/** Update 3 Des 2026: label lokasi proyek = "Nama Proyek · Nama Owner" (pilihan lokasi tujuan, breadcrumb). */
+export function formatProjectWithOwner(p: Pick<ProjectRecord, 'project_name' | 'owner_name'>): string {
+  return p.owner_name ? `${p.project_name} · ${p.owner_name}` : p.project_name;
+}
+
 export function formatTaskDuration(t: Pick<TaskMaster, 'estimated_duration_days' | 'duration_unit' | 'duration_value'>): string {
   const unit = t.duration_unit || 'HARI';
   if (unit === 'HARI' || !t.duration_value) return `${t.estimated_duration_days} Hari`;

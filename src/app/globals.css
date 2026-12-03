@@ -142,6 +142,17 @@ input {
   .bg-primary {
     background-image: var(--gk-action-gradient);
   }
+  /* Update 3 Des 2026: teks tombol primary (Gradasi 2) diperkecil satu tingkat */
+  button.bg-primary.text-sm,
+  a.bg-primary.text-sm {
+    font-size: 0.8125rem;
+    line-height: 1.15rem;
+  }
+  button.bg-primary.text-base,
+  a.bg-primary.text-base {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
   .hover\:bg-primary-hover:hover,
   .disabled\:bg-slate-300:disabled,
   .disabled\:bg-slate-200:disabled {

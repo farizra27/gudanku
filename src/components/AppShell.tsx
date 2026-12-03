@@ -36,6 +36,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
+import { NotificationBell, PendingSyncPanel } from '@/components/TopBarPanels';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
 
@@ -100,6 +101,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     reload,
   } = useAppData();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Update 3 Des 2026: panel daftar data Belum Online
+  const [pendingOpen, setPendingOpen] = useState(false);
   const { resolved: resolvedTheme, themeMode, toggleQuick } = useTheme();
   const isDark = resolvedTheme === 'DARK';
   const headerRef = useRef<HTMLElement | null>(null);
@@ -292,6 +295,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Settings className="h-4.5 w-4.5 shrink-0" />
           <span>Settings</span>
         </Link>
+        {/* Update 3 Des 2026: tombol Keluar pindah dari top bar ke bawah Settings */}
+        {onlineMode && (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate?.();
+              void logout();
+            }}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-control px-3.5 py-2 text-left text-sm font-medium text-white/80 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <LogOut className="h-4.5 w-4.5 shrink-0" />
+            <span>Keluar</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -374,9 +391,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => (onlineMode ? void triggerSyncNow() : void toggleOfflineMode())}
+                onClick={() =>
+                  pendingSyncCount > 0
+                    ? setPendingOpen(true)
+                    : onlineMode
+                    ? void triggerSyncNow()
+                    : void toggleOfflineMode()
+                }
                 title={
-                  onlineMode
+                  pendingSyncCount > 0
+                    ? 'Lihat data yang belum online'
+                    : onlineMode
                     ? lastSyncError
                       ? `Sinkron terakhir gagal: ${lastSyncError}. Klik untuk coba lagi.`
                       : 'Klik untuk sinkron sekarang'
@@ -409,17 +434,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {onlineMode && (
-                <button
-                  type="button"
-                  onClick={() => void logout()}
-                  aria-label="Keluar"
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Keluar</span>
-                </button>
-              )}
+              {/* Update 3 Des 2026: Notifikasi di tempat tombol Keluar (Keluar pindah ke bawah Settings) */}
+              <NotificationBell />
 
               {snapshot && !onlineMode && (
                 <>
@@ -445,6 +461,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        {pendingOpen && <PendingSyncPanel onClose={() => setPendingOpen(false)} />}
 
         {/* Page Container */}
         <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>

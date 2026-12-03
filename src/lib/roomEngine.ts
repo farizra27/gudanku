@@ -17,6 +17,7 @@ import type {
   OpnameRoomEntry,
   ProjectRecord,
   ProjectRoom,
+  RoomKind,
   RoomMaster,
   WallSide,
 } from '@/types/database';
@@ -75,8 +76,16 @@ export function sideWallArea(room: ProjectRoom, side: WallSide): number {
   return Math.max(0, gross - open);
 }
 
+export function isAreaKind(r: { kind?: RoomKind | null } | null | undefined): boolean {
+  return r?.kind === 'AREA';
+}
+export function roomKindLabel(r: { kind?: RoomKind | null } | null | undefined): string {
+  return isAreaKind(r) ? 'Area' : 'Ruangan';
+}
+
 export function computeRoomAreas(room: ProjectRoom) {
-  const floor = Number(room.length_m || 0) * Number(room.width_m || 0);
+  const manual = Number(room.manual_area_m2 || 0);
+  const floor = manual > 0 ? manual : Number(room.length_m || 0) * Number(room.width_m || 0);
   const perimeter = 2 * (Number(room.length_m || 0) + Number(room.width_m || 0));
   const wall = WALL_SIDES.reduce((sum, s) => sum + sideWallArea(room, s), 0);
   return { floor: round2(floor), ceiling: round2(floor), perimeter: round2(perimeter), wall: round2(wall) };
@@ -137,6 +146,8 @@ export async function saveProjectRoom(
     height_m: number;
     openings_m2?: Partial<Record<WallSide, number>> | null;
     notes?: string | null;
+    kind?: RoomKind;
+    manual_area_m2?: number | null;
   }
 ): Promise<ProjectRoom> {
   const user = getActiveUser(snapshot);
@@ -148,12 +159,16 @@ export async function saveProjectRoom(
   const L = Number(payload.length_m);
   const W = Number(payload.width_m);
   const H = Number(payload.height_m || 0);
-  if (!(L > 0) || !(W > 0)) throw new Error('Isi Panjang dan Lebar ruangan (meter).');
+  const kind: RoomKind = payload.kind === 'AREA' ? 'AREA' : 'RUANGAN';
+  const manualArea = kind === 'AREA' ? Number(payload.manual_area_m2 || 0) : 0;
+  if (kind === 'AREA') {
+    if (!((L > 0 && W > 0) || manualArea > 0)) throw new Error('Isi Panjang dan Lebar area, atau Luas Manual (m²).');
+  } else if (!(L > 0) || !(W > 0)) throw new Error('Isi Panjang dan Lebar ruangan (meter).');
   if (!(H >= 0)) throw new Error('Tinggi dinding tidak valid.');
   const dup = getProjectRooms(snapshot, project.project_id).find(
     (r) => normalizeText(r.room_name) === normalizeText(name) && r.project_room_id !== payload.project_room_id
   );
-  if (dup) throw new Error(`Ruangan "${dup.room_name}" sudah ada di ${project.project_name}.`);
+  if (dup) throw new Error(`${roomKindLabel(dup)} "${dup.room_name}" sudah ada di ${project.project_name}.`);
 
   const now = new Date().toISOString();
   const master = findRoomMasterByName(snapshot, name);
@@ -171,17 +186,19 @@ export async function saveProjectRoom(
     project_id: project.project_id,
     room_master_id: masterId,
     room_name: master?.room_name || name,
-    length_m: round2(L),
-    width_m: round2(W),
+    length_m: round2(L > 0 ? L : 0),
+    width_m: round2(W > 0 ? W : 0),
     height_m: round2(H),
     openings_m2: Object.keys(openings).length ? openings : null,
     notes: payload.notes?.trim() || null,
     created_at: prev?.created_at || now,
     updated_at: now,
+    kind,
+    manual_area_m2: manualArea > 0 ? round2(manualArea) : null,
   };
   await db.transaction('rw', [db.room_masters, db.project_rooms], async () => {
     if (!master) {
-      await db.room_masters.put({ room_master_id: masterId, room_name: name, is_manual_input: true, created_at: now });
+      await db.room_masters.put({ room_master_id: masterId, room_name: name, is_manual_input: true, created_at: now, kind });
     }
     await db.project_rooms.put(room);
   });
@@ -196,14 +213,14 @@ export async function deleteProjectRoom(snapshot: AppDatabaseSnapshot, projectRo
 }
 
 /** Tambah nama ruangan ke Master Ruangan (tanpa ukuran). */
-export async function addRoomMaster(snapshot: AppDatabaseSnapshot, name: string): Promise<RoomMaster> {
+export async function addRoomMaster(snapshot: AppDatabaseSnapshot, name: string, kind: RoomKind = 'RUANGAN'): Promise<RoomMaster> {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Master Ruangan');
   const clean = cleanName(name);
   if (clean.length < 2) throw new Error('Isi nama ruangan.');
   const ex = findRoomMasterByName(snapshot, clean);
-  if (ex) throw new Error(`"${ex.room_name}" sudah ada di Master Ruangan.`);
-  const row: RoomMaster = { room_master_id: uuid(), room_name: clean, is_manual_input: false, created_at: new Date().toISOString() };
+  if (ex) throw new Error(`"${ex.room_name}" sudah ada di Master ${roomKindLabel(ex)}.`);
+  const row: RoomMaster = { room_master_id: uuid(), room_name: clean, is_manual_input: false, created_at: new Date().toISOString(), kind };
   await db.room_masters.put(row);
   return row;
 }

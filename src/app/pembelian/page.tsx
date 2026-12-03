@@ -40,7 +40,7 @@ import {
   type PoItemInput,
   type PrItemInput,
 } from '@/lib/procurementEngine';
-import { formatRupiah, formatShortDate, getProjectName, getUserName, getWarehouses } from '@/lib/inventoryEngine';
+import { formatRupiah, formatShortDate, getProjectName, getUserName, getWarehouses, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, PaymentType, ProcPurchaseOrder, ProcPurchaseRequest, ProcSupplier } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 
@@ -250,7 +250,7 @@ function PrTab({ onMakePo }: { onMakePo: (pr: ProcPurchaseRequest) => void }) {
                   .filter((p) => p.status !== 'SELESAI')
                   .map((p) => (
                     <option key={p.project_id} value={p.project_id}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
               </select>
@@ -713,7 +713,7 @@ function PoForm({ fromPr, onClose }: { fromPr: ProcPurchaseRequest | null; onClo
                   .filter((p) => p.status === 'BERJALAN')
                   .map((p) => (
                     <option key={p.project_id} value={p.project_id}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
               </select>

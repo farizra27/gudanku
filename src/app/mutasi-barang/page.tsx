@@ -86,8 +86,7 @@ import {
   reviewAssetDisposal,
   submitSupplierBatch,
   type SourceOption,
-  getPendingRepairs,
-} from '@/lib/inventoryEngine';
+  getPendingRepairs, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import type { MutationDirection, ProjectRecord, SuratJalanBatch } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
@@ -1271,7 +1270,7 @@ function MutasiBarangContent() {
                 <optgroup label="Proyek Aktif">
                   {activeProjects.map((p) => (
                     <option key={p.project_id} value={p.project_name}>
-                      {p.project_name}
+                      {formatProjectWithOwner(p)}
                     </option>
                   ))}
                 </optgroup>

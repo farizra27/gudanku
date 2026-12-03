@@ -4,6 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeftRight,
+  ChevronDown,
+  Truck,
+  Undo2,
+  Warehouse,
   ArrowRight,
   MapPin,
   Camera,
@@ -45,6 +50,7 @@ import {
   submitOutboundCart,
   submitReturnCart,
   submitWarehouseTransfer,
+  formatProjectWithOwner,
 } from '@/lib/inventoryEngine';
 import { applyCrosscheckRule, CROSSCHECK_MIN_QTY } from '@/lib/crosscheckEngine';
 import type { AppDatabaseSnapshot, UserRecord } from '@/types/database';
@@ -60,6 +66,14 @@ export const TRANSFER_MODE_LABEL: Record<TransferMode, string> = {
   return: 'Retur Sisa & Alat',
   // Notulen 11: mode khusus Gudang → Gudang
   warehouse: 'Transfer antar Gudang',
+};
+
+// Update 3 Des 2026: ikon per mode untuk dropdown Mode Transfer Barang
+export const TRANSFER_MODE_ICON: Record<TransferMode, React.ComponentType<{ className?: string }>> = {
+  outbound: Truck,
+  inter: ArrowLeftRight,
+  return: Undo2,
+  warehouse: Warehouse,
 };
 
 export interface CartLine {
@@ -347,6 +361,7 @@ export function TransferCart({
   onPendingHandled?: () => void;
 }) {
   const [selected, setSelected] = useState<ItemOption | null>(null);
+  const [modeOpen, setModeOpen] = useState(false);
   const [qty, setQty] = useState(1);
   const [unit, setUnit] = useState('Unit');
   const [cond, setCond] = useState<'Sehat' | 'Rusak'>('Sehat');
@@ -390,7 +405,7 @@ export function TransferCart({
         value: p.project_name,
         group: 'Proyek Aktif',
         disabled: same || notActive,
-        label: `${p.project_name}${
+        label: `${formatProjectWithOwner(p)}${
           same
             ? ' — lokasi sama dengan asal'
             : notActive
@@ -717,37 +732,74 @@ export function TransferCart({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Update 3 Des 2026 12:03: tombol mode = 1 baris horizontal (geser di HP, tanpa dropdown), tinggi seragam 44px */}
-      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center md:justify-between md:gap-3">
-        <span className="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500">Mode Transfer Barang:</span>
-        <div
-          className="no-scrollbar -mx-3 flex min-w-0 snap-x gap-2 overflow-x-auto px-3 md:mx-0 md:px-0"
-          role="group"
-          aria-label="Pilih mode transfer"
+      {/* Update 3 Des 2026 16:05: mode transfer = dropdown "seamless expanding" (opsi terbuka di dalam alur, bukan melayang) + ikon */}
+      <div className="rounded-card border border-slate-200 bg-white shadow-sm">
+        <button
+          type="button"
+          aria-expanded={modeOpen}
+          aria-controls="transfer-mode-options"
+          onClick={() => setModeOpen((o) => !o)}
+          className="flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2 text-left"
         >
-          {(Object.keys(TRANSFER_MODE_LABEL) as TransferMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => {
-                setMode(m);
-                setSelected(null);
-              }}
-              className={`inline-flex h-11 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-control border px-4 text-sm font-semibold transition ${
-                mode === m
-                  ? 'border-primary bg-primary text-primary-fg shadow-sm'
-                  : 'border-slate-300 bg-white text-slate-700 hover:border-primary hover:bg-primary-soft'
-              }`}
-            >
-              {TRANSFER_MODE_LABEL[m]}
-              {(carts[m] || []).length > 0 && (
-                <span className={`rounded-full px-1.5 text-[0.625rem] ${mode === m ? 'bg-white/25' : 'bg-slate-200 text-slate-800'}`}>
-                  {(carts[m] || []).length}
-                </span>
-              )}
-            </button>
-          ))}
+          {(() => {
+            const Icon = TRANSFER_MODE_ICON[mode];
+            return (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-primary-soft text-primary-ink">
+                <Icon className="h-[18px] w-[18px]" />
+              </span>
+            );
+          })()}
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.625rem] font-bold uppercase tracking-wide text-slate-500">Mode Transfer Barang</span>
+            <span className="block truncate text-sm font-bold text-slate-900">{TRANSFER_MODE_LABEL[mode]}</span>
+          </span>
+          {(carts[mode] || []).length > 0 && (
+            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[0.625rem] font-bold text-slate-800">
+              {(carts[mode] || []).length}
+            </span>
+          )}
+          <ChevronDown className={`h-5 w-5 shrink-0 text-slate-500 transition-transform duration-200 ${modeOpen ? 'rotate-180' : ''}`} />
+        </button>
+        <div
+          id="transfer-mode-options"
+          className={`grid transition-[grid-template-rows] duration-200 ease-out ${modeOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+        >
+          <div className="overflow-hidden">
+            <div className="flex flex-col gap-1 border-t border-slate-100 p-2" role="listbox" aria-label="Pilih mode transfer">
+              {(Object.keys(TRANSFER_MODE_LABEL) as TransferMode[]).map((m) => {
+                const Icon = TRANSFER_MODE_ICON[m];
+                const active = mode === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    tabIndex={modeOpen ? 0 : -1}
+                    onClick={() => {
+                      if (m !== mode) {
+                        setMode(m);
+                        setSelected(null);
+                      }
+                      setModeOpen(false);
+                    }}
+                    className={`flex min-h-[44px] items-center gap-3 rounded-control px-2.5 text-left text-sm font-semibold transition ${
+                      active ? 'bg-primary-soft text-slate-900' : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-primary-ink' : 'text-slate-500'}`} />
+                    <span className="flex-1">{TRANSFER_MODE_LABEL[m]}</span>
+                    {(carts[m] || []).length > 0 && (
+                      <span className="rounded-full bg-slate-200 px-1.5 text-[0.625rem] font-bold text-slate-800">
+                        {(carts[m] || []).length}
+                      </span>
+                    )}
+                    {active && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-ink" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 

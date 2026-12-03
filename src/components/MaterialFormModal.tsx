@@ -14,8 +14,7 @@ import {
   isWarehouseLocation,
   getMaterialAvailableTotal,
   previewMaterialId,
-  saveMaterialRecord,
-} from '@/lib/inventoryEngine';
+  saveMaterialRecord, formatProjectWithOwner } from '@/lib/inventoryEngine';
 import { detectCategoryByKeywords, sanitizeFactoryCode } from '@/lib/categoryEngine';
 import type { MaterialRecord, PurchaseUnit } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
@@ -655,7 +654,7 @@ export function MaterialFormModal({ open, onClose, editMaterial = null }: Materi
                     <optgroup label="Proyek Aktif">
                       {activeProjects.map((p) => (
                         <option key={p.project_id} value={p.project_name}>
-                          {p.project_name}
+                          {formatProjectWithOwner(p)}
                         </option>
                       ))}
                     </optgroup>
