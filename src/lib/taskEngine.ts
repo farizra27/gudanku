@@ -9,6 +9,7 @@
  *  - Dependensi task: `depends_on_task_ids` (task_master_id task lain di fase yang sama). Kosong = paralel.
  *  - "Master Sub-Task" = katalog global `subtask_masters` (nama unik, reusable; lihat subtaskCatalog.ts).
  */
+import { markEditedAfterImport } from './importInfo';
 import { db } from './dexieDb';
 import {
   addDaysToDate,
@@ -363,7 +364,7 @@ export async function saveTaskMasterSubtasks(snapshot: AppDatabaseSnapshot, task
       room_master_ids: d.room_master_ids?.length ? [...d.room_master_ids] : null,
     });
   }
-  await db.task_masters.put({ ...prev, subtasks });
+  await db.task_masters.put({ ...prev, subtasks, ...(prev.import_info ? { import_info: markEditedAfterImport(prev.import_info) } : {}) });
   await ensureSubtaskCatalog();
   return subtasks.length;
 }

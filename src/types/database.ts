@@ -57,6 +57,24 @@ export interface AccuratePosition {
 
 // Notulen 5: Riwayat Harga manual / eksternal (External_Price_References)
 // Notulen 10: 'HARGA_AWAL' = entri dari menu Edit Harga Awal (Master Data › Master Barang)
+/**
+ * Update 4 Des 2026: penanda data hasil Impor (Excel/CSV/Google Sheet) atau dibuat cepat dari form lain.
+ * Disimpan di record itu sendiri (ikut tersinkron di sync_records, tanpa migrasi SQL).
+ */
+export type ImportSourceKind = 'FILE' | 'GOOGLE_SHEET' | 'QUICK_CREATE';
+export interface ImportInfo {
+  batch_id: string;
+  source: ImportSourceKind;
+  /** nama file (.xlsx/.csv), link Google Sheet, atau asal form (mis. "Master Task: Pengecoran") */
+  source_label: string;
+  imported_at: string;
+  imported_by: string | null;
+  batch_created: number;
+  batch_skipped: number;
+  /** diisi saat data diubah manual setelah diimpor */
+  edited_at?: string | null;
+}
+
 export type PriceSourceCategory = 'TRANSAKSI_MANUAL' | 'GOOGLE_SHEET' | 'EXCEL' | 'INTERNET' | 'HARGA_AWAL';
 export type DiscountStatus = 'MEMBER_DISCOUNT' | 'NO_DISCOUNT' | 'UNKNOWN';
 export interface PriceReference {
@@ -76,6 +94,7 @@ export interface PriceReference {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+  import_info?: ImportInfo | null;
 }
 
 export type ItemType = 'ASET' | 'MATERIAL';
@@ -103,6 +122,7 @@ export interface TaskMaster {
   depends_on_task_ids?: string[] | null;
   // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat task dikerjakan (bisa > 1)
   room_master_ids?: string[] | null;
+  import_info?: ImportInfo | null;
 }
 
 export interface MasterSubTask {
@@ -208,6 +228,7 @@ export interface WorkProgressMaster {
   duration_days: number;
   description: string | null;
   created_at: string;
+  import_info?: ImportInfo | null;
 }
 
 export interface ProgressTaskMapping {
@@ -317,6 +338,7 @@ export interface AssetRecord {
   // Update 2 Des 2026 15:15: SKU hasil Lepas Induk barang Isi Kelengkapan Set (nama dinormalkan, misal "kabel massa").
   // Barang dengan nama sama yang lepas berikutnya masuk ke SKU ini juga.
   set_origin_name?: string | null;
+  import_info?: ImportInfo | null;
 }
 
 export interface AssetUnit {
@@ -520,6 +542,7 @@ export interface MaterialRecord {
   // Notulen 10: Harga Awal (Master Data › Master Barang › Edit Harga Awal) — ikut tercatat di Riwayat Harga
   initial_price?: number;
   initial_price_date?: string | null;
+  import_info?: ImportInfo | null;
 }
 
 /** Notulen 9: Master_Unit_Scales — templat satuan beli & konversi berjenjang (1–3 tingkat). */

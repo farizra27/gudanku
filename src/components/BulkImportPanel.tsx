@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { ChevronDown, FileSpreadsheet, Link2, Upload } from 'lucide-react';
 import { parseCsv, parseSpreadsheetFile, type Row } from '@/lib/spreadsheetParser';
 import { normalizeText } from '@/lib/categoryEngine';
+import type { ImportBatchSummary, ImportSourceMeta } from '@/lib/importInfo';
+import { ImportHistoryList } from '@/components/ImportBadge';
 
 export interface ImportColumn {
   key: string;
@@ -26,12 +28,16 @@ export function BulkImportPanel({
   columns,
   onImport,
   disabled = false,
+  history = [],
 }: {
   title: string;
   description: string;
   columns: ImportColumn[];
-  onImport: (rows: ImportRecord[]) => Promise<void>;
+  /** meta = sumber impor (nama file / link Google Sheet) untuk penanda "Impor" di data. */
+  onImport: (rows: ImportRecord[], meta: ImportSourceMeta) => Promise<void>;
   disabled?: boolean;
+  /** Update 4 Des 2026: batch impor terakhir untuk panel ini */
+  history?: ImportBatchSummary[];
 }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
@@ -39,6 +45,7 @@ export function BulkImportPanel({
   const [error, setError] = useState<string | null>(null);
   const [records, setRecords] = useState<ImportRecord[] | null>(null);
   const [mappedCols, setMappedCols] = useState<string[]>([]);
+  const [sourceMeta, setSourceMeta] = useState<ImportSourceMeta | null>(null);
 
   const ingest = (rows: Row[]) => {
     if (rows.length < 2) throw new Error('Data kosong. Baris pertama harus judul kolom, mulai baris kedua berisi data.');
@@ -88,6 +95,7 @@ export function BulkImportPanel({
       {open && (
         <div className="flex flex-col gap-2.5 text-xs">
           <p className="text-slate-500">{description}</p>
+          <ImportHistoryList batches={history} />
           <p className="text-slate-500">
             Judul kolom (baris 1):{' '}
             {columns.map((c, i) => (
@@ -110,7 +118,11 @@ export function BulkImportPanel({
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) void run(async () => ingest(await parseSpreadsheetFile(f)));
+                if (f)
+                  void run(async () => {
+                    ingest(await parseSpreadsheetFile(f));
+                    setSourceMeta({ source: 'FILE', source_label: f.name });
+                  });
               }}
             />
           </label>
@@ -131,6 +143,7 @@ export function BulkImportPanel({
                   const json = (await res.json()) as { csv?: string; error?: string };
                   if (!res.ok || !json.csv) throw new Error(json.error || 'Gagal mengambil Google Sheet (butuh koneksi internet).');
                   ingest(parseCsv(json.csv));
+                  setSourceMeta({ source: 'GOOGLE_SHEET', source_label: url.trim() });
                 })
               }
               className="inline-flex min-h-[44px] items-center gap-1 rounded-control bg-brand px-3 font-bold text-white disabled:opacity-50"
@@ -185,7 +198,7 @@ export function BulkImportPanel({
                   disabled={busy || disabled}
                   onClick={() =>
                     void run(async () => {
-                      await onImport(records);
+                      await onImport(records, sourceMeta || { source: 'FILE', source_label: 'File Excel / CSV' });
                       setRecords(null);
                       setUrl('');
                     })

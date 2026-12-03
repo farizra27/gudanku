@@ -1,4 +1,5 @@
 import { ensureSubtaskCatalog } from './subtaskCatalog';
+import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
 import { isOnlineMode } from './supabaseClient';
 import { isOwnerLike, roleLabel } from '@/lib/roles';
 import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
@@ -1724,6 +1725,8 @@ export async function saveTaskMaster(
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
+    // Update 4 Des 2026: penanda Impor tetap ada, dicatat "diubah manual"
+    ...(prevTask?.import_info ? { import_info: markEditedAfterImport(prevTask.import_info) } : {}),
   };
 
   const reqs: TaskMasterRequirement[] = payload.requirements.map((r) => ({
@@ -1799,6 +1802,7 @@ export async function saveWorkProgressMaster(
     return sum + (t ? t.estimated_duration_days : 0);
   }, 0);
 
+  const prevProgressImport = snapshot.work_progress_masters.find((w) => w.progress_master_id === progressId)?.import_info;
   const progress: WorkProgressMaster = {
     progress_master_id: progressId,
     sequence_order: Math.max(1, Number(payload.sequence_order || 1)),
@@ -1808,6 +1812,8 @@ export async function saveWorkProgressMaster(
     created_at:
       snapshot.work_progress_masters.find((w) => w.progress_master_id === progressId)?.created_at ||
       new Date().toISOString(),
+    // Update 4 Des 2026: penanda Impor tetap ada, dicatat "diubah manual"
+    ...(prevProgressImport ? { import_info: markEditedAfterImport(prevProgressImport) } : {}),
   };
 
   const mappings = uniqueTaskIds.map((tid, idx) => ({
@@ -2595,6 +2601,7 @@ export async function updateSkuMasterInfo(
           unit_scale_id: payload.unit_scale_id ?? existing.unit_scale_id ?? null,
         }
       : {}),
+    ...(existing.import_info ? { import_info: markEditedAfterImport(existing.import_info) } : {}),
     updated_at: new Date().toISOString(),
   });
 }
@@ -4241,6 +4248,7 @@ export async function saveMaterialRecord(
       harga_beli_terakhir: Number(payload.price_per_unit || existing.harga_beli_terakhir || 0),
       is_fifo: Boolean(payload.is_fifo),
       updated_at: now,
+      ...(existing.import_info ? { import_info: markEditedAfterImport(existing.import_info) } : {}),
     });
     return { material_id: existing.material_id, merged: false, batchId: null };
   }
@@ -5376,7 +5384,7 @@ export async function savePriceReference(snapshot: AppDatabaseSnapshot, input: P
   return rec;
 }
 
-export async function importPriceReferences(snapshot: AppDatabaseSnapshot, inputs: PriceReferenceInput[]) {
+export async function importPriceReferences(snapshot: AppDatabaseSnapshot, inputs: PriceReferenceInput[], meta?: ImportSourceMeta) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Impor Riwayat Harga');
   const rows: PriceReference[] = [];
@@ -5388,6 +5396,10 @@ export async function importPriceReferences(snapshot: AppDatabaseSnapshot, input
       errors.push(`Baris ${i + 1}: ${err instanceof Error ? err.message : 'tidak valid'}`);
     }
   });
+  if (meta && rows.length > 0) {
+    const info = buildImportInfo(meta, user?.full_name || null, rows.length, errors.length);
+    for (const r of rows) r.import_info = info;
+  }
   if (rows.length > 0) {
     await db.price_references.bulkPut(rows);
     await db.offline_sync_queue.put(
