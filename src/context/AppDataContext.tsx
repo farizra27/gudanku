@@ -271,10 +271,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       {children}
       {/* Notulen 9: SATU pop-up feedback CRUD global (tambah/ubah/hapus/merge/approval/super delete).
           Tanpa tombol OK: hilang sendiri setelah 5 detik (garis timer di bawah) atau ketuk area luar.
-          Padding atas-bawah = kiri-kanan (p-5). */}
+          Padding atas-bawah = kiri-kanan (p-5).
+          Web (md+): diposisikan di tengah AREA KONTEN aplikasi (di kanan sidebar, di bawah top-bar). */}
       {successToast && (
         <div
-          className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/30 p-4"
+          className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/30 p-4"
           aria-live="assertive"
           onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
         >
@@ -307,7 +308,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       )}
       {/* Notifikasi info/error: tepat di bawah top-bar, latar solid kontras + border & bayangan (Siang & Malam) */}
       <div
-        className="fixed left-3 right-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:max-w-sm"
+        className="gk-feedback-stack fixed left-3 right-3 z-[90] flex flex-col gap-2 sm:left-auto sm:right-4 sm:max-w-sm"
         style={{ top: 'calc(var(--gk-topbar-h, 56px) + 8px)' }}
         aria-live="polite"
       >
