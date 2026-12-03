@@ -18,7 +18,9 @@ export function AppSettingsPanel() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setChoice(fontScale), [fontScale]);
-  const deviceLabel = DEVICE_CLASS_OPTIONS.find((d) => d.value === device)?.label || 'HP';
+  const deviceOpt = DEVICE_CLASS_OPTIONS.find((d) => d.value === device) || DEVICE_CLASS_OPTIONS[0];
+  const deviceLabel = deviceOpt.label;
+  const thisDeviceLabel = DEVICE_CLASS_OPTIONS.find((d) => d.value === deviceClass)?.label || 'HP';
 
   const chosen = FONT_SCALE_OPTIONS.find((o) => o.value === choice) || FONT_SCALE_OPTIONS[0];
   const base = chosen.px; // ukuran dasar pratinjau (px), tidak bergantung ukuran yang sedang aktif
@@ -29,7 +31,7 @@ export function AppSettingsPanel() {
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-900">Pratinjau Teks</h3>
         <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-          {chosen.label} · teks isi {chosen.bodyPx}px
+          {deviceLabel} · {chosen.label} · teks isi {chosen.bodyPx}px
         </span>
       </div>
       {/* Ukuran px eksplisit agar pratinjau menunjukkan hasil pilihan, bukan ukuran yang aktif sekarang */}
@@ -74,6 +76,17 @@ export function AppSettingsPanel() {
             memakai pilihannya sendiri. Tersimpan di profil Anda sehingga ikut terbawa ke HP lain. Ukuran bisa dibedakan untuk HP,
             Tablet dan PC (dipilih otomatis sesuai lebar layar).
           </p>
+        </div>
+
+        {/* Update 3 Des 2026 23:02: info perangkat yang sedang diatur + perangkat yang terdeteksi */}
+        <div className="flex flex-col gap-0.5 rounded-control border border-primary/40 bg-primary-soft px-3 py-2.5 text-sm">
+          <span className="text-slate-800">
+            Kamu sedang mengatur font untuk: <strong className="text-slate-900">{deviceLabel}</strong>{' '}
+            <span className="text-xs text-slate-500">({deviceOpt.hint.replace('Lebar layar ', 'layar ')})</span>
+          </span>
+          <span className="text-xs text-slate-600">
+            Perangkat ini terdeteksi sebagai: <strong className="text-slate-800">{thisDeviceLabel}</strong>
+          </span>
         </div>
 
         <div role="tablist" aria-label="Jenis perangkat" className="grid grid-cols-3 gap-1 rounded-control bg-slate-100 p-1">
