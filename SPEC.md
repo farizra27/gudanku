@@ -451,6 +451,7 @@ Lanjutan Master Ruangan → bagian 3s.
 * **Settings**: saat belum ada menu dipilih, daftar menu tampil sebagai grid kartu horizontal responsif (1/2/3 kolom), tanpa teks "Pilih menu di sebelah kiri". Setelah memilih menu, daftar mengecil jadi kolom kiri (desktop).
 * **Margin web**: semua halaman memakai container konten yang sama (`max-w-6xl`, `px-6` web). Riwayat Opname, Riwayat Mutasi Aset & Detail Barang tidak lagi dibatasi `max-w-3xl`.
 * **Pop-up feedback CRUD**: lebar & margin kiri-kanan sama dengan container konten. Tailwind kini memindai `src/context` & `src/hooks` (sebelumnya class pop-up tidak ter-generate).
+* **Mode Ultrawide** (jendela browser rasio ≥ 21:10 dan lebar ≥ 1800px, `ULTRAWIDE_QUERY` di AppShell): sidebar kiri disembunyikan. Top-bar punya tombol hamburger + logo GudanKu; hamburger membuka/menutup **bar menu kedua** berwarna sidebar tepat di bawah top-bar (ikut sticky). Menu aktif = ikon + judul, menu lain ikon saja (judul di tooltip), badge tetap di ikon, pemisah antar grup (Utama | Lokasi | Master), di kanan: `+` Kirim Barang ke Proyek, tombol Mode Siang/Malam, Settings, Keluar. Default terbuka, pilihan buka/tutup diingat per perangkat (`localStorage gk-ultrawide-nav-open`). Isi top-bar & bar menu sejajar margin konten (`max-w-6xl`, `px-6`). Layar biasa & HP tidak berubah.
 * Tanpa SQL (tabel baru di sync_records). SW cache `gudanku-next-pwa-v24`.
 
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
