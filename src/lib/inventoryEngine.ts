@@ -13,9 +13,11 @@ import {
   sanitizeSerial,
 } from './categoryEngine';
 import { createSeedBundle, DEFAULT_ASSET_PHOTO } from './seedData';
+import { entrySourceNeedsStore, entrySourceOrigin } from './entrySource';
 import { ensureNotulen10ManualScale, ensureNotulen9Scales, getLevel2Label } from './unitScales';
 import { buildQueueItem, isNetworkOnline, syncPendingQueue } from './supabaseClient';
 import type {
+  EntrySource,
   FontScale,
   AreaBasis,
   OpnameRoomEntry,
@@ -60,6 +62,7 @@ import type {
   RemainingUnit,
   SuratJalanBatch,
   TaskMaster,
+  MasterSubTask,
   TaskMasterRequirement,
   UserRecord,
   UserRole,
@@ -683,6 +686,16 @@ async function instantiateProgressPhaseInDb(
       is_done: false,
       completed_at: null,
       completed_by: null,
+      // Update 3 Des 2026: sub-task & dependensi ikut tersalin ke proyek
+      subtasks: (task.subtasks || []).map((st) => ({
+        subtask_id: st.subtask_id,
+        name: st.name,
+        is_parallel: Boolean(st.is_parallel),
+        is_done: false,
+        completed_at: null,
+        completed_by: null,
+      })),
+      depends_on_task_ids: task.depends_on_task_ids?.length ? [...task.depends_on_task_ids] : null,
     });
   }
 
@@ -1593,7 +1606,7 @@ function computeMaterialStatus(mat: MaterialRecord, totalAvail: number): Materia
 // MASTER TASK & MASTER PROGRES KERJA CRUD (ONLY ON /progres-kerja, OWNER ONLY)
 // ============================================================================
 
-async function recalculateAllProgressDurationsInDb() {
+export async function recalculateAllProgressDurationsInDb() {
   const masters = await db.work_progress_masters.toArray();
   const mappings = await db.progress_task_mappings.toArray();
   const tasks = await db.task_masters.toArray();
@@ -1639,6 +1652,8 @@ export async function saveTaskMaster(
     duration_unit?: DurationUnit;
     duration_value?: number;
     area_basis?: AreaBasis | null;
+    subtasks?: Array<Omit<MasterSubTask, 'subtask_id'> & { subtask_id?: string }> | null;
+    depends_on_task_ids?: string[] | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1671,6 +1686,17 @@ export async function saveTaskMaster(
     duration_value: Math.max(1, Number(payload.duration_value ?? payload.estimated_duration_days ?? 1)),
     // PR Master Ruangan: Dasar Hitung Luas (undefined dari form lama = pertahankan nilai sebelumnya)
     area_basis: payload.area_basis !== undefined ? payload.area_basis || null : prevTask?.area_basis || null,
+    // Update 3 Des 2026: sub-task & dependensi (undefined = pertahankan nilai sebelumnya)
+    subtasks:
+      payload.subtasks !== undefined
+        ? (payload.subtasks || [])
+            .map((st) => ({ subtask_id: st.subtask_id || uuid(), name: st.name.trim(), is_parallel: Boolean(st.is_parallel) }))
+            .filter((st) => st.name)
+        : prevTask?.subtasks || null,
+    depends_on_task_ids:
+      payload.depends_on_task_ids !== undefined
+        ? (payload.depends_on_task_ids || []).filter((id) => id !== taskId)
+        : prevTask?.depends_on_task_ids || null,
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -1877,11 +1903,30 @@ export async function toggleProjectTaskChecklist(
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER'], 'Checklist Task Progres Proyek');
 
+  // Update 3 Des 2026: task ber-sub-task dicentang lewat sub-task-nya; task dengan dependensi menunggu task lain
+  const task = snapshot.project_task_checklists.find((c) => c.checklist_id === checklistId);
+  if (task && isDone) {
+    if ((task.subtasks || []).length > 0) {
+      throw new Error(`Task "${task.task_name}" punya sub-task. Centang sub-task-nya di Semua Task › detail task.`);
+    }
+    const waiting = getTaskBlockers(snapshot, task);
+    if (waiting.length > 0) throw new Error(`Task "${task.task_name}" menunggu: ${waiting.map((w) => w.task_name).join(', ')}.`);
+  }
+
   await db.project_task_checklists.update(checklistId, {
     is_done: isDone,
     completed_at: isDone ? new Date().toISOString() : null,
     completed_by: isDone ? user!.user_id : null,
   });
+}
+
+/** Update 3 Des 2026: task lain di fase yang sama yang harus selesai dulu sebelum task ini bisa dicentang. */
+export function getTaskBlockers(snapshot: AppDatabaseSnapshot, task: ProjectTaskChecklist): ProjectTaskChecklist[] {
+  const deps = task.depends_on_task_ids || [];
+  if (deps.length === 0) return [];
+  return snapshot.project_task_checklists.filter(
+    (c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id && deps.includes(c.task_master_id) && !c.is_done
+  );
 }
 
 export function canConfirmProgressPhase(
@@ -2317,6 +2362,7 @@ export async function createAssetWithUnits(
     photo_source?: 'UPLOAD' | 'SAMPLE' | null; // Notulen 11: foto hasil unggah vs foto sampel
     serials?: string[]; // S/N opsional per unit
     supplier_name?: string | null;
+    entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
     is_project_standby?: boolean;
     existing_sku_id?: string | null; // dari saran data Master lama (Lapis 1)
     record_inbound_batch?: boolean; // default true: dicatat sebagai Barang Masuk di Riwayat
@@ -2352,7 +2398,9 @@ export async function createAssetWithUnits(
   const categoryName = existingSku?.category || cat?.category_name || payload.category.trim();
   if (!categoryName) throw new Error('Kategori wajib dipilih.');
   const skuId = preview.skuId;
-  const supplier = payload.supplier_name?.trim() || null;
+  const entrySource: EntrySource = payload.entry_source || 'PEMBELIAN_BARU';
+  const supplier = entrySourceNeedsStore(entrySource) ? payload.supplier_name?.trim() || null : null;
+  const origin = entrySourceOrigin(entrySource, supplier);
   const location = payload.target_location || getDefaultWarehouseName();
 
   const newUnits: AssetUnit[] = preview.unitIds.map((uid, i) => ({
@@ -2373,6 +2421,7 @@ export async function createAssetWithUnits(
     updated_at: now,
     serial_number: serials[i] || null,
     supplier_name: supplier,
+    entry_source: entrySource,
   }));
 
   const updatedSku: AssetRecord = existingSku
@@ -2439,9 +2488,9 @@ export async function createAssetWithUnits(
           unit_id: u.unit_id,
           direction: 'MASUK',
           movement_type: 'MASUK_SUPPLIER',
-          from_location: supplier || 'Pembelian Baru',
+          from_location: origin,
           to_location: location,
-          handed_by: supplier || 'Pembelian Baru',
+          handed_by: origin,
           received_by: user!.full_name,
           confirmation_status: 'TERKONFIRMASI',
           qty_moved: 1,
@@ -2456,8 +2505,11 @@ export async function createAssetWithUnits(
         batch_type: 'MASUK_SUPPLIER',
         direction: 'MASUK',
         items_summary: `${updatedSku.asset_name} (${newUnits.length} Unit)`,
+        origin_location: origin,
+        destination_location: location,
+        entry_source: entrySource,
         project_id: targetProj ? targetProj.project_id : null,
-        handed_by: supplier || 'Pembelian Baru',
+        handed_by: origin,
         received_by: user!.full_name,
         asset_count: 1,
         material_count: 0,
@@ -4108,6 +4160,7 @@ export async function saveMaterialRecord(
     placement_location: string; // 'Gudang Utama' atau nama proyek aktif
     position_detail: string | null;
     supplier_name: string | null;
+    entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
     // Notulen 9: Master Skala Satuan (opsional)
     unit_scale_id?: string | null;
     level_2_unit?: string | null;
@@ -4216,6 +4269,7 @@ export async function saveMaterialRecord(
       };
 
   const qty = Math.max(0, Number(payload.qty_purchased || 0));
+  const entrySource: EntrySource = payload.entry_source || 'PEMBELIAN_BARU';
   const rows =
     qty > 0
       ? makeMaterialBatchRows(
@@ -4224,7 +4278,7 @@ export async function saveMaterialRecord(
             qty_purchase_unit: qty,
             price_per_purchase_unit: payload.price_per_unit,
             entry_date: payload.entry_date,
-            supplier_name: payload.supplier_name,
+            supplier_name: entrySourceNeedsStore(entrySource) ? payload.supplier_name : null,
             location,
             position_detail: payload.position_detail,
             project_id: proj ? proj.project_id : null,
@@ -4239,15 +4293,18 @@ export async function saveMaterialRecord(
     async () => {
       await db.materials.put(mat);
       if (rows) {
-        await db.material_stocks.put(rows.stock);
+        await db.material_stocks.put({ ...rows.stock, entry_source: entrySource });
         await db.material_transactions.add(rows.trx);
         await db.surat_jalan_batches.add({
           batch_id: batchId,
           batch_type: 'MASUK_SUPPLIER',
           direction: 'MASUK',
           items_summary: `${mat.material_name} (${rows.qtyPurchased} ${mat.purchase_unit})`,
+          origin_location: entrySourceOrigin(entrySource, payload.supplier_name),
+          destination_location: location,
+          entry_source: entrySource,
           project_id: proj ? proj.project_id : null,
-          handed_by: payload.supplier_name?.trim() || 'Pembelian Baru',
+          handed_by: entrySourceOrigin(entrySource, payload.supplier_name),
           received_by: user!.full_name,
           asset_count: 0,
           material_count: 1,

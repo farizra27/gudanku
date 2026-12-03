@@ -250,11 +250,11 @@ export default function ProyekPage() {
                   )}
                 </div>
 
-                {/* Project Name + Google Maps Button right next to it */}
-                <div className="mt-1 flex flex-wrap items-center gap-2">
+                {/* Project Name kiri + tombol Google Maps rata kanan (Update 3 Des 2026 18:30) */}
+                <div className="mt-1 flex items-start justify-between gap-2">
                   <Link
                     href={`/proyek/${proj.project_id}`}
-                    className="text-lg font-bold text-slate-900 hover:text-brand"
+                    className="min-w-0 break-words text-lg font-bold text-slate-900 hover:text-brand"
                   >
                     {proj.project_name}
                   </Link>
@@ -263,7 +263,7 @@ export default function ProyekPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Buka di Google Maps"
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
                   >
                     <MapPin className="h-3.5 w-3.5" /> Maps
                   </a>
@@ -370,6 +370,11 @@ export default function ProyekPage() {
                             type="button"
                             disabled={!isOwner || activeInstance.status === 'SELESAI'}
                             onClick={async () => {
+                              // Update 3 Des 2026: task ber-sub-task dicentang di detail task (Semua Task)
+                              if ((task.subtasks || []).length > 0) {
+                                router.push(`/proyek/tasks?project=${encodeURIComponent(proj.project_id)}&task=${encodeURIComponent(task.checklist_id)}`);
+                                return;
+                              }
                               if (task.is_done) {
                                 setConfirmReq({
                                   title: 'Batalkan centang task?',
@@ -384,9 +389,13 @@ export default function ProyekPage() {
                                 });
                                 return;
                               }
-                              await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
-                              notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
-                              await reload();
+                              try {
+                                await toggleProjectTaskChecklist(snapshot, task.checklist_id, true);
+                                notify(`Task "${task.task_name}" ditandai selesai.`, 'success');
+                                await reload();
+                              } catch (err) {
+                                notify(err instanceof Error ? err.message : 'Gagal update task', 'error');
+                              }
                             }}
                             className={`flex min-h-[38px] w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-left text-xs ${
                               task.is_done
@@ -402,6 +411,11 @@ export default function ProyekPage() {
                             <span className={`flex-1 truncate font-semibold ${task.is_done ? 'line-through opacity-75' : ''}`}>
                               {task.task_name}
                             </span>
+                            {(task.subtasks || []).length > 0 && (
+                              <span className="text-[0.6875rem] font-semibold text-slate-500">
+                                {(task.subtasks || []).filter((x) => x.is_done).length}/{(task.subtasks || []).length}
+                              </span>
+                            )}
                             <span className="text-[0.6875rem] text-slate-500">{task.estimated_duration_days} hr</span>
                           </button>
                         ))}

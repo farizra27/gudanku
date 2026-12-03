@@ -3,13 +3,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowLeftRight,
   ChevronDown,
   Truck,
   Undo2,
   Warehouse,
-  ArrowRight,
   MapPin,
   Camera,
   CheckCircle2,
@@ -1054,8 +1052,8 @@ export function TransferCart({
         <form onSubmit={submit} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-base font-bold text-slate-900">2. Serah Terima, Foto & Tanda Tangan</h2>
           {/* Update 3 Des 2026 12:03: Lokasi Asal & Tujuan = UI Origin → Destination (rute barang bergerak).
-              HP: Asal di atas, panah, Tujuan di bawah. Layar lebar: berdampingan. */}
-          <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50/60 p-3 sm:flex-row sm:items-end sm:gap-2">
+              Update 3 Des 2026 18:30: susunan vertikal juga di PC, tanpa ikon panah (cukup garis putus-putus). */}
+          <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50/60 p-3">
             <div className="flex min-w-0 flex-1 items-end gap-2.5">
               <span className="grid h-11 w-8 shrink-0 place-items-center">
                 <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-slate-400 bg-white">
@@ -1069,18 +1067,8 @@ export function TransferCart({
                 </div>
               </div>
             </div>
-            <div aria-hidden="true" className="flex items-center gap-2.5 sm:h-11 sm:w-auto sm:shrink-0">
-              <span className="flex w-8 flex-col items-center sm:hidden">
-                <span className="h-2 border-l-2 border-dashed border-primary" />
-                <ArrowDown className="h-4 w-4 text-primary-ink" />
-                <span className="h-2 border-l-2 border-dashed border-primary" />
-              </span>
-              <span className="text-[0.6875rem] font-semibold text-slate-500 sm:hidden">barang dipindah ke</span>
-              <span className="hidden items-center sm:flex">
-                <span className="w-3 border-t-2 border-dashed border-primary" />
-                <ArrowRight className="h-4 w-4 text-primary-ink" />
-                <span className="w-3 border-t-2 border-dashed border-primary" />
-              </span>
+            <div aria-hidden="true" className="flex w-8 justify-center">
+              <span className="h-4 border-l-2 border-dashed border-primary" />
             </div>
             <div className="flex min-w-0 flex-1 items-end gap-2.5">
               <span className="grid h-11 w-8 shrink-0 place-items-center">

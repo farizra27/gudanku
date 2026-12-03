@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Clock, Edit3, Layers, LineChart, Link2
 import { useAppData } from '@/context/AppDataContext';
 import { SkuUnitsModal } from '@/components/AssetUnitModals';
 import { PhotoPopup } from '@/components/PhotoPopup';
-import { TimelineHighlightCard } from '@/components/TimelineHighlightCard';
+import { OpnameEntryDetail, TimelineHighlightCard } from '@/components/TimelineHighlightCard';
 import { MaterialFormModal } from '@/components/MaterialFormModal';
 import { getLastMaterialPurchase, MaterialPriceHistoryModal, MaterialStockSection } from '@/components/MaterialDetailTools';
 import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
@@ -81,6 +81,11 @@ function TimelineList({ entries }: { entries: ItemTimelineEntry[] }) {
             {e.highlight && (
               <div className="my-1">
                 <TimelineHighlightCard highlight={e.highlight} />
+              </div>
+            )}
+            {e.opname && (
+              <div className="my-1">
+                <OpnameEntryDetail info={e.opname} />
               </div>
             )}
             {e.usageNote && <p className="text-xs italic text-slate-600">{e.usageNote}</p>}

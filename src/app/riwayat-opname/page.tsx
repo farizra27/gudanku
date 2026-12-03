@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { ArrowLeft, MapPin, SlidersHorizontal } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { SearchInput } from '@/components/ui/search-input';
-import { TimelineHighlightCard } from '@/components/TimelineHighlightCard';
+import { OpnameEntryDetail } from '@/components/TimelineHighlightCard';
 import { formatPcsBreakdown, formatShortDate } from '@/lib/inventoryEngine';
 import { detailHref } from '@/lib/notulen9Engine';
 import { getOpnameHistory, isInOpnameRange, OPNAME_RANGE_OPTIONS, type OpnameRange } from '@/lib/opnameHistory';
@@ -111,19 +111,6 @@ export default function RiwayatOpnamePage() {
         <ol className="flex flex-col gap-3">
           {rows.map((r) => {
             const sign = r.diff < 0 ? '-' : r.diff > 0 ? '+' : '';
-            const rowsHl = [
-              ...(r.task ? [{ label: 'Task', value: r.task }] : []),
-              ...(r.before != null && r.after != null
-                ? [
-                    {
-                      label: 'Stok sebelum → sesudah',
-                      value: `${formatPcsBreakdown(r.mat, r.before)} → ${formatPcsBreakdown(r.mat, r.after)}`,
-                      tone: r.after < r.before ? ('down' as const) : r.after > r.before ? ('up' as const) : undefined,
-                    },
-                    { label: 'Sisa stok', value: formatPcsBreakdown(r.mat, r.after) },
-                  ]
-                : []),
-            ];
             const extraNote = (r.trx.notes || '').replace(/^.*?-?\d+(?:[.,]\d+)?\s*->\s*-?\d+(?:[.,]\d+)?\s*(·\s*)?/, '').trim();
             return (
               <li key={r.trx.trx_id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
@@ -138,7 +125,7 @@ export default function RiwayatOpnamePage() {
                     </span>
                   </div>
                   <div className="shrink-0 text-right">
-                    <strong className={`block text-base ${r.diff < 0 ? 'text-red-700 dark:text-red-300' : r.diff > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-900'}`}>
+                    <strong className={`block text-sm ${r.diff < 0 ? 'text-red-700 dark:text-red-300' : r.diff > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-900'}`}>
                       {sign}
                       {formatPcsBreakdown(r.mat, Math.abs(r.diff))}
                     </strong>
@@ -147,8 +134,7 @@ export default function RiwayatOpnamePage() {
                     </span>
                   </div>
                 </div>
-                {rowsHl.length > 0 && <TimelineHighlightCard highlight={{ kind: 'OPNAME', rows: rowsHl }} />}
-                {r.trx.usage_note && <p className="text-xs italic text-slate-600">{r.trx.usage_note}</p>}
+                <OpnameEntryDetail info={r.info} />
                 <div className="flex flex-wrap items-center gap-x-2 text-[0.6875rem] text-slate-500">
                   <SlidersHorizontal className="h-3 w-3" />
                   <span>PIC: {r.pic}</span>

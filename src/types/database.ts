@@ -92,6 +92,24 @@ export interface TaskMaster {
   duration_value?: number;
   // Update 2 Des 2026 (PR Master Ruangan): dasar hitung luas pekerjaan untuk opname
   area_basis?: AreaBasis | null;
+  // Update 3 Des 2026: Master Sub-Task (berurutan; is_parallel = boleh jalan bersamaan dengan sub-task sebelumnya)
+  subtasks?: MasterSubTask[] | null;
+  // Update 3 Des 2026: dependensi — task ini baru bisa dicentang setelah task berikut (di fase yang sama) selesai.
+  // Kosong = bisa jalan paralel.
+  depends_on_task_ids?: string[] | null;
+}
+
+export interface MasterSubTask {
+  subtask_id: string;
+  name: string;
+  is_parallel?: boolean;
+}
+
+/** Salinan sub-task di task proyek (punya status centang sendiri). */
+export interface ProjectSubTask extends MasterSubTask {
+  is_done: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
 }
 
 /** Dasar hitung luas pekerjaan sebuah task (opname proyek). */
@@ -226,6 +244,10 @@ export interface ProjectTaskChecklist {
   is_done: boolean;
   completed_at: string | null;
   completed_by: string | null;
+  // Update 3 Des 2026: sub-task & dependensi (disalin dari Master Task saat fase dibuat, bisa diedit per proyek)
+  subtasks?: ProjectSubTask[] | null;
+  depends_on_task_ids?: string[] | null; // task_master_id task lain di fase yang sama
+  added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
 }
 
 export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';
@@ -288,6 +310,7 @@ export interface AssetUnit {
   // Notulen 3 & 4: S/N opsional per unit + Nama Toko / Supplier (riwayat harga per unit)
   serial_number?: string | null;
   supplier_name?: string | null;
+  entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
   // Notulen 5
   is_dummy?: boolean;
   warehouse_id?: string | null; // terisi bila unit berada di gudang
@@ -498,6 +521,7 @@ export interface MaterialStock {
   entry_date?: string; // Tanggal Masuk (YYYY-MM-DD) — dasar urutan FIFO
   purchase_price?: number; // Harga beli per Satuan Beli pada batch ini
   supplier_name?: string | null; // Nama Toko / Supplier
+  entry_source?: EntrySource | null; // Update 3 Des 2026: Sumber Barang
   position_detail?: string | null; // Posisi Akurat (misal "di gudang bagian depan")
   qty_received?: number; // Jumlah awal batch (satuan dasar)
   received_at?: string; // Timestamp batch dicatat (badge "Stok Baru" 24 jam)
@@ -588,7 +612,12 @@ export interface SuratJalanBatch {
   crosscheck_at?: string | null;
   po_id?: string | null; // Masuk Suplier yang ditautkan ke PO
   invoice_number?: string | null; // No. nota / invoice supplier (3-way matching)
+  // Update 3 Des 2026: Sumber Barang saat Tambah Aset/Material (judul notifikasi). Kosong = data lama / Masuk Suplier.
+  entry_source?: EntrySource | null;
 }
+
+/** Update 3 Des 2026: Sumber Barang di Tambah Aset/Material. */
+export type EntrySource = 'PEMBELIAN_BARU' | 'STOK_AWAL' | 'SUPLIER';
 
 export type CategoryType = 'ASET' | 'MATERIAL';
 

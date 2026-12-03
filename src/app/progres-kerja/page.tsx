@@ -1,5 +1,8 @@
 'use client';
 
+import { DependencyPicker, MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
+import type { SubTaskDraft } from '@/lib/taskEngine';
+
 import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import { getSkuDependencySuggestions } from '@/lib/unitSetEngine';
@@ -9,6 +12,7 @@ import {
   Edit3,
   Clock,
   Layers,
+  GitBranch,
   ListChecks,
   CheckSquare,
   Square,
@@ -51,7 +55,7 @@ function isDepDuplicate(list: Array<{ item_type: string; asset_id: string | null
 
 export default function ProgresKerjaPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
-  const [activeTab, setActiveTab] = useState<'progress' | 'tasks'>('progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'tasks' | 'subtasks'>('progress');
   // Notulen 11: filter Master Task (Semua / Input Manual dari Opname) & tombol Lihat Semua Task di form Progres
   const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL'>('ALL');
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -66,6 +70,9 @@ export default function ProgresKerjaPage() {
     duration_value: number;
     area_basis: AreaBasis | null;
     requirements: ReqDraft[];
+    // Update 3 Des 2026: Master Sub-Task & dependensi
+    subtasks: SubTaskDraft[];
+    depends_on_task_ids: string[];
   } | null>(null);
 
   const [progressModal, setProgressModal] = useState<{
@@ -140,6 +147,8 @@ export default function ProgresKerjaPage() {
         duration_value: existing.duration_value || existing.estimated_duration_days,
         area_basis: existing.area_basis || null,
         requirements: reqs,
+        subtasks: (existing.subtasks || []).map((st) => ({ subtask_id: st.subtask_id, name: st.name, is_parallel: st.is_parallel })),
+        depends_on_task_ids: existing.depends_on_task_ids || [],
       });
     } else {
       setTaskModal({
@@ -151,6 +160,8 @@ export default function ProgresKerjaPage() {
         duration_value: 2,
         area_basis: null,
         requirements: [],
+        subtasks: [],
+        depends_on_task_ids: [],
       });
     }
     setReqKind('ASET');
@@ -454,26 +465,35 @@ export default function ProgresKerjaPage() {
         </div>
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('progress')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-            activeTab === 'progress' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-          }`}
-        >
-          <Layers className="h-4 w-4" /> Master Progres Kerja ({snapshot.work_progress_masters.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('tasks')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-            activeTab === 'tasks' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-          }`}
-        >
-          <ListChecks className="h-4 w-4" /> Master Task ({snapshot.task_masters.length})
-        </button>
+      {/* Update 3 Des 2026 18:30: tab ke-3 Master Sub-task (geser horizontal di HP) */}
+      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max gap-2">
+          {(
+            [
+              ['progress', <Layers key="i" className="h-4 w-4" />, `Master Progres Kerja (${snapshot.work_progress_masters.length})`],
+              ['tasks', <ListChecks key="i" className="h-4 w-4" />, `Master Task (${snapshot.task_masters.length})`],
+              [
+                'subtasks',
+                <GitBranch key="i" className="h-4 w-4" />,
+                `Master Sub-task (${snapshot.task_masters.reduce((n, t) => n + (t.subtasks?.length || 0), 0)})`,
+              ],
+            ] as const
+          ).map(([id, icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-4 text-xs font-bold ${
+                activeTab === id ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {icon} {label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {activeTab === 'subtasks' && <MasterSubTaskPanel />}
 
       {activeTab === 'progress' && (
         <div className="flex flex-col gap-4">
@@ -714,6 +734,25 @@ export default function ProgresKerjaPage() {
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">{t.task_name}</h2>
                       {t.task_detail && <p className="mt-1 break-words text-sm text-slate-600">{t.task_detail}</p>}
+                      {(t.subtasks || []).length > 0 && (
+                        <ol className="mt-1.5 list-decimal pl-5 text-xs text-slate-700">
+                          {(t.subtasks || []).map((st, i) => (
+                            <li key={st.subtask_id}>
+                              {st.name}
+                              {st.is_parallel && i > 0 ? <span className="ml-1 text-[0.625rem] font-semibold text-blue-700">(paralel)</span> : null}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                      {(t.depends_on_task_ids || []).length > 0 && (
+                        <p className="mt-1 text-xs font-semibold text-slate-500">
+                          Setelah:{' '}
+                          {(t.depends_on_task_ids || [])
+                            .map((id) => snapshot.task_masters.find((x) => x.task_master_id === id)?.task_name)
+                            .filter(Boolean)
+                            .join(', ')}
+                        </p>
+                      )}
                       {t.is_manual_opname_input && (
                         <div className="mt-2">
                           <ManualTaskMergeBox task={t} canMerge={isOwner} />
@@ -903,6 +942,20 @@ export default function ProgresKerjaPage() {
                   className="rounded-control border border-slate-300 p-2.5 text-sm"
                 />
               </label>
+
+              {/* Update 3 Des 2026: Master Sub-Task (berurutan / paralel) & dependensi antar task */}
+              <SubTaskEditor
+                value={taskModal.subtasks}
+                onChange={(subtasks) => setTaskModal((prev) => (prev ? { ...prev, subtasks } : prev))}
+              />
+              <DependencyPicker
+                options={snapshot.task_masters
+                  .filter((t) => t.task_master_id !== taskModal.task_master_id && !t.merged_into_task_id)
+                  .map((t) => ({ id: t.task_master_id, name: t.task_name }))}
+                value={taskModal.depends_on_task_ids}
+                onChange={(depends_on_task_ids) => setTaskModal((prev) => (prev ? { ...prev, depends_on_task_ids } : prev))}
+                hint="Task ini baru bisa dicentang setelah task terpilih selesai (berlaku bila keduanya ada di fase yang sama). Kosongkan bila bisa jalan paralel."
+              />
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
