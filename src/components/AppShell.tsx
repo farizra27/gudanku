@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   ArrowLeftRight,
+  Repeat,
   FolderKanban,
   Building2,
   Warehouse,
@@ -53,9 +54,12 @@ interface NavItem {
 // Divider
 // Kelompok Menu Inventaris Lokasi: Barang di Proyek, Barang di Gudang
 // Divider
-// Kelompok Menu Master: Aset, Material, Progres Kerja, Riwayat Harga (Notulen 4).
+// Kelompok Menu Master: Aset, Material, Riwayat Harga, Progres Kerja (urutan ditukar 3 Des 2026).
 // Notulen 8.1: Gudang pindah ke Settings › Master Data.
 // Bottom (mt-auto): Settings
+const ULTRAWIDE_QUERY = '(min-aspect-ratio: 21/10) and (min-width: 1800px)';
+const WIDE_NAV_KEY = 'gk-ultrawide-nav-open';
+
 const MAIN_MENU: NavItem[] = [
   { href: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
   { href: '/mutasi-barang', label: 'Mutasi Barang', shortLabel: 'Mutasi', icon: ArrowLeftRight },
@@ -79,8 +83,8 @@ const RAB_MENU: NavItem[] = [
 const MASTER_MENU: NavItem[] = [
   { href: '/aset', label: 'Aset', shortLabel: 'Aset', icon: Wrench },
   { href: '/material', label: 'Material', shortLabel: 'Material', icon: Package },
-  { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
   { href: '/riwayat-harga', label: 'Riwayat Harga', shortLabel: 'Harga', icon: LineChart },
+  { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -106,6 +110,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { resolved: resolvedTheme, themeMode, toggleQuick } = useTheme();
   const isDark = resolvedTheme === 'DARK';
   const headerRef = useRef<HTMLElement | null>(null);
+  // Update 3 Des 2026 21:10: monitor ULTRAWIDE (jendela ≥ 21:10 & ≥ 1800px) → sidebar diganti
+  // bar menu kedua di bawah top-bar (hamburger untuk buka/tutup, pilihan diingat per perangkat).
+  const [ultrawide, setUltrawide] = useState(false);
+  const [wideNavOpen, setWideNavOpen] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia(ULTRAWIDE_QUERY);
+    const apply = () => setUltrawide(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    try {
+      const v = window.localStorage.getItem(WIDE_NAV_KEY);
+      if (v !== null) setWideNavOpen(v === '1');
+    } catch {
+      /* storage tidak tersedia: pakai default (terbuka) */
+    }
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  const toggleWideNav = () =>
+    setWideNavOpen((v) => {
+      try {
+        window.localStorage.setItem(WIDE_NAV_KEY, v ? '0' : '1');
+      } catch {
+        /* abaikan */
+      }
+      return !v;
+    });
 
   // Notulen 8.1: tinggi top-bar → CSS var untuk posisi sticky breadcrumbs
   useEffect(() => {
@@ -117,6 +147,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ro.observe(el);
     return () => ro.disconnect();
   });
+
+  // Pop-up feedback CRUD di web: tandai bahwa sidebar aplikasi tampil, supaya pop-up ikut
+  // margin area konten (tidak menimpa sidebar / top-bar). Lihat .gk-feedback-* di globals.css.
+  // Nilai 'top' = mode ultrawide (tanpa sidebar kiri).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-gk-shell', ultrawide ? 'top' : '1');
+    return () => root.removeAttribute('data-gk-shell');
+  }, [ultrawide]);
 
   const ownerDevice = isOwnerLike(activeUser?.role);
   // Notulen 8.1: pembersihan media non-produk yang sudah lewat 24 jam (saat aplikasi dibuka + tiap 30 menit)
@@ -153,6 +192,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
   const isOwnerUser = isOwnerLike(activeUser?.role);
+  /** RaB.Ku khusus OWNER (bukan ADMIN): sama dengan guard /rab/layout.tsx & RLS gk_rab_is_owner(). */
+  const canUseRab = activeUser?.role === 'OWNER' && activeUser?.is_active !== false;
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
   const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
   const waitingPrCount =
@@ -223,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* RaB.Ku: App-Switcher GudanKu ⇄ RaB.Ku (hanya OWNER; RaB.Ku dikunci OWNER-only) */}
-      {isOwnerUser && (
+      {canUseRab && (
         <nav aria-label="App-Switcher" className="mb-3 grid grid-cols-2 gap-1 rounded-control border border-white/10 bg-white/5 p-1">
           {[
             { href: '/', label: 'GudanKu', active: !isRab },
@@ -314,6 +355,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
 
+  /** Ultrawide: item bar menu — aktif = ikon + judul, lainnya ikon saja (judul di tooltip). */
+  const renderWideItem = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = isActivePath(item.href);
+    const badge =
+      item.href === '/mutasi-barang' ? mutasiBadge : item.href === '/pembelian' ? waitingPrCount : 0;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={item.label}
+        aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
+        className={`relative inline-flex h-11 shrink-0 items-center gap-2 rounded-control text-sm transition-colors ${
+          active ? 'bg-white/10 px-3.5 font-semibold text-primary' : 'w-11 justify-center text-white/75 hover:bg-white/10 hover:text-white'
+        }`}
+      >
+        <Icon className="h-5 w-5 shrink-0" />
+        {active && <span className="whitespace-nowrap">{item.label}</span>}
+        {badge > 0 && (
+          <span
+            className={`${
+              active ? '' : 'absolute -right-0.5 -top-0.5'
+            } min-w-[1.25rem] rounded-full px-1.5 text-center text-[0.6875rem] font-bold leading-5 ${
+              item.href === '/mutasi-barang' ? 'bg-red-600 text-white' : 'bg-primary text-primary-fg'
+            }`}
+          >
+            {badge}
+          </span>
+        )}
+      </Link>
+    );
+  };
+  const wideDivider = <span aria-hidden="true" className="mx-1.5 h-6 w-px shrink-0 bg-white/15" />;
+
   // Mode Online: wajib login sebelum aplikasi tampil.
   if (onlineMode && authStatus === 'checking') {
     return (
@@ -328,7 +404,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-app md:flex">
       {/* Desktop / Tablet Fixed Sidebar */}
-      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4">
+      <aside
+        className={`hidden ${
+          ultrawide ? '' : 'md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4'
+        }`}
+      >
         {renderNavContent()}
       </aside>
 
@@ -359,11 +439,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pl-64 md:pb-8">
-        {/* Top Header */}
-        <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
-          <div className={`mx-auto flex items-center justify-between gap-2 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col pb-20 md:pb-8 ${ultrawide ? '' : 'md:pl-64'}`}>
+        {/* Top Header — isi dibatasi container yang sama dengan <main> (margin kiri-kanan sejajar konten) */}
+        <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
             <div className="flex items-center gap-2">
+              {ultrawide && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={wideNavOpen ? 'Sembunyikan bar menu' : 'Tampilkan bar menu'}
+                    aria-expanded={wideNavOpen}
+                    onClick={toggleWideNav}
+                    className="grid h-11 w-11 place-items-center rounded-control border border-slate-200 bg-white text-brand"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </button>
+                  <Link href={isRab ? '/rab' : '/'} className="mr-2 flex items-center gap-2" aria-label={isRab ? 'RaB.Ku - Daftar RAB' : 'GudanKu - Dashboard'}>
+                    <span className="grid h-9 w-9 place-items-center rounded-control bg-primary text-xs font-bold text-primary-fg">{isRab ? 'RB' : 'GK'}</span>
+                    <span className="text-base font-bold text-brand">{isRab ? 'RaB.Ku' : 'GudanKu'}</span>
+                  </Link>
+                </>
+              )}
               <button
                 type="button"
                 aria-label="Buka menu navigasi"
@@ -460,6 +557,58 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </div>
+          {/* Ultrawide: bar menu kedua (warna sidebar), isi sejajar margin konten */}
+          {ultrawide && wideNavOpen && (
+            <nav aria-label="Menu utama" className="bg-brand">
+              <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
+                {isRab ? (
+                  RAB_MENU.map(renderWideItem)
+                ) : (
+                  <>
+                    {MAIN_MENU.map(renderWideItem)}
+                    {wideDivider}
+                    {LOCATION_MENU.map(renderWideItem)}
+                    {wideDivider}
+                    {masterMenu.map(renderWideItem)}
+                  </>
+                )}
+                <span className="flex-1" />
+                {canUseRab && renderWideItem({ href: isRab ? '/' : '/rab', label: isRab ? 'Ke GudanKu' : 'Ke RaB.Ku', shortLabel: isRab ? 'GudanKu' : 'RaB.Ku', icon: Repeat })}
+                <Link
+                  href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
+                  title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
+                  aria-label={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-primary text-primary-fg hover:bg-primary-hover"
+                >
+                  <Plus className="h-5 w-5" />
+                </Link>
+                {wideDivider}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isDark}
+                  title={isDark ? 'Mode Malam (ketuk untuk Mode Siang)' : 'Mode Siang (ketuk untuk Mode Malam)'}
+                  aria-label={isDark ? 'Mode Malam aktif. Ketuk untuk Mode Siang' : 'Mode Siang aktif. Ketuk untuk Mode Malam'}
+                  onClick={() => void toggleQuick()}
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
+                >
+                  {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+                </button>
+                {renderWideItem({ href: '/settings', label: 'Settings', shortLabel: 'Settings', icon: Settings })}
+                {onlineMode && (
+                  <button
+                    type="button"
+                    title="Keluar"
+                    aria-label="Keluar"
+                    onClick={() => void logout()}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
+            </nav>
+          )}
         </header>
 
         {pendingOpen && <PendingSyncPanel onClose={() => setPendingOpen(false)} />}

@@ -1,6 +1,7 @@
 'use client';
 
 import { DependencyPicker, MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
+import { ListToolbar, RoomAreaPicker, SearchPickList, matchesQuery, roomLabels } from '@/components/ProgresKerjaTools';
 import type { SubTaskDraft } from '@/lib/taskEngine';
 
 import { isOwnerLike } from '@/lib/roles';
@@ -34,6 +35,7 @@ import {
 import type { AreaBasis, DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
 import { AREA_BASIS_OPTIONS, areaBasisLabel } from '@/lib/roomEngine';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
 import { ManualTaskMergeBox } from '@/components/Notulen11Shared';
 import { bulkCreateProgressMasters, bulkCreateTaskMasters } from '@/lib/notulen9Engine';
@@ -49,6 +51,24 @@ interface ReqDraft {
 }
 
 /** Aset yang sama tidak ditambahkan dua kali ke Kebutuhan Barang (misal dari saran Dependensi). */
+type ProgressSort = 'ORDER' | 'NAME_ASC' | 'NAME_DESC' | 'NEWEST' | 'OLDEST';
+const PROGRESS_SORTS: ReadonlyArray<readonly [ProgressSort, string]> = [
+  ['ORDER', 'Urutan Fase'],
+  ['NAME_ASC', 'Nama A-Z'],
+  ['NAME_DESC', 'Nama Z-A'],
+  ['NEWEST', 'Terbaru'],
+  ['OLDEST', 'Terlama'],
+];
+type TaskSort = 'NAME_ASC' | 'NAME_DESC' | 'NEWEST' | 'OLDEST' | 'DUR_ASC' | 'DUR_DESC';
+const TASK_SORTS: ReadonlyArray<readonly [TaskSort, string]> = [
+  ['NAME_ASC', 'Nama A-Z'],
+  ['NAME_DESC', 'Nama Z-A'],
+  ['NEWEST', 'Terbaru'],
+  ['OLDEST', 'Terlama'],
+  ['DUR_ASC', 'Durasi terpendek'],
+  ['DUR_DESC', 'Durasi terlama'],
+];
+
 function isDepDuplicate(list: Array<{ item_type: string; asset_id: string | null }>, item: { item_type: string; asset_id: string | null }) {
   return item.item_type === 'ASET' && list.some((r) => r.item_type === 'ASET' && r.asset_id === item.asset_id);
 }
@@ -59,6 +79,12 @@ export default function ProgresKerjaPage() {
   // Notulen 11: filter Master Task (Semua / Input Manual dari Opname) & tombol Lihat Semua Task di form Progres
   const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL'>('ALL');
   const [showAllTasks, setShowAllTasks] = useState(false);
+  // Update 3 Des 2026 21:00: search + sort tiap tab, search di Pilih Task
+  const [progressQuery, setProgressQuery] = useState('');
+  const [progressSort, setProgressSort] = useState<ProgressSort>('ORDER');
+  const [taskQuery, setTaskQuery] = useState('');
+  const [taskSort, setTaskSort] = useState<TaskSort>('NAME_ASC');
+  const [pickTaskQuery, setPickTaskQuery] = useState('');
 
   const [taskModal, setTaskModal] = useState<{
     task_master_id?: string;
@@ -73,6 +99,7 @@ export default function ProgresKerjaPage() {
     // Update 3 Des 2026: Master Sub-Task & dependensi
     subtasks: SubTaskDraft[];
     depends_on_task_ids: string[];
+    room_master_ids: string[];
   } | null>(null);
 
   const [progressModal, setProgressModal] = useState<{
@@ -99,7 +126,7 @@ export default function ProgresKerjaPage() {
 
   const buildReqFromPicker = (): ReqDraft | null => {
     if (reqKind === 'ASET') {
-      const a = snapshot.assets.find((x) => x.asset_id === reqTargetId) || snapshot.assets[0];
+      const a = snapshot.assets.find((x) => x.asset_id === reqTargetId);
       if (!a) return null;
       return {
         item_type: 'ASET',
@@ -111,7 +138,7 @@ export default function ProgresKerjaPage() {
         unit: reqUnit || 'Unit',
       };
     }
-    const m = snapshot.materials.find((x) => x.material_id === reqTargetId) || snapshot.materials[0];
+    const m = snapshot.materials.find((x) => x.material_id === reqTargetId);
     if (!m) return null;
     return {
       item_type: 'MATERIAL',
@@ -147,8 +174,15 @@ export default function ProgresKerjaPage() {
         duration_value: existing.duration_value || existing.estimated_duration_days,
         area_basis: existing.area_basis || null,
         requirements: reqs,
-        subtasks: (existing.subtasks || []).map((st) => ({ subtask_id: st.subtask_id, name: st.name, is_parallel: st.is_parallel })),
+        subtasks: (existing.subtasks || []).map((st) => ({
+          subtask_id: st.subtask_id,
+          name: st.name,
+          is_parallel: st.is_parallel,
+          subtask_master_id: st.subtask_master_id,
+          room_master_ids: st.room_master_ids,
+        })),
         depends_on_task_ids: existing.depends_on_task_ids || [],
+        room_master_ids: existing.room_master_ids || [],
       });
     } else {
       setTaskModal({
@@ -162,10 +196,11 @@ export default function ProgresKerjaPage() {
         requirements: [],
         subtasks: [],
         depends_on_task_ids: [],
+        room_master_ids: [],
       });
     }
     setReqKind('ASET');
-    setReqTargetId(snapshot.assets[0]?.asset_id || '');
+    setReqTargetId('');
     setReqQty(1);
     setReqUnit('Unit');
   };
@@ -209,9 +244,10 @@ export default function ProgresKerjaPage() {
       });
     }
     setReqKind('ASET');
-    setReqTargetId(snapshot.assets[0]?.asset_id || '');
+    setReqTargetId('');
     setReqQty(1);
     setReqUnit('Unit');
+    setPickTaskQuery('');
   };
 
 
@@ -235,46 +271,71 @@ export default function ProgresKerjaPage() {
             onChange={(e) => {
               const k = e.target.value as ItemType;
               setReqKind(k);
-              const firstMat = snapshot.materials.find((m) => !m.is_archived);
-              setReqTargetId(k === 'ASET' ? snapshot.assets.find((a) => !a.is_archived)?.asset_id || '' : firstMat?.material_id || '');
-              setReqUnit(k === 'ASET' ? 'Unit' : firstMat ? getSelectableUnits(firstMat)[0] : 'Sak');
+              setReqTargetId('');
+              setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
+              setReqDepIds([]);
             }}
             className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
           >
             <option value="ASET">Aset</option>
             <option value="MATERIAL">Material</option>
           </select>
-          <select
-            aria-label="Nama barang"
-            value={reqTargetId}
-            onChange={(e) => {
-              setReqTargetId(e.target.value);
-              if (reqKind === 'MATERIAL') {
-                const m = snapshot.materials.find((x) => x.material_id === e.target.value);
-                if (m) setReqUnit(getSelectableUnits(m)[0]);
-              } else {
-                const a = snapshot.assets.find((x) => x.asset_id === e.target.value);
-                setReqUnit(a?.is_set ? 'Set' : 'Unit');
-              }
-            }}
-            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
-          >
-            {reqKind === 'ASET'
-              ? snapshot.assets
-                  .filter((a) => !a.is_archived)
-                  .map((a) => (
-                    <option key={a.asset_id} value={a.asset_id}>
-                      {a.asset_name} ({a.size})
-                    </option>
-                  ))
-              : snapshot.materials
-                  .filter((m) => !m.is_archived)
-                  .map((m) => (
-                    <option key={m.material_id} value={m.material_id}>
-                      {m.material_name} ({m.size})
-                    </option>
-                  ))}
-          </select>
+          {/* Update 3 Des 2026 21:00: cari Alat/Material lewat search bar (pengganti dropdown) */}
+          {(() => {
+            const chosen =
+              reqKind === 'ASET'
+                ? snapshot.assets.find((x) => x.asset_id === reqTargetId)
+                : snapshot.materials.find((x) => x.material_id === reqTargetId);
+            const chosenLabel = chosen
+              ? `${'asset_name' in chosen ? chosen.asset_name : chosen.material_name} (${chosen.size})`
+              : '';
+            const options =
+              reqKind === 'ASET'
+                ? snapshot.assets
+                    .filter((a) => !a.is_archived)
+                    .map((a) => ({ id: a.asset_id, label: `${a.asset_name} (${a.size})`, hint: a.asset_id }))
+                : snapshot.materials
+                    .filter((m) => !m.is_archived)
+                    .map((m) => ({ id: m.material_id, label: `${m.material_name} (${m.size})`, hint: m.material_id }));
+            return (
+              <div className="flex flex-col gap-1.5">
+                {chosen && (
+                  <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-control border border-primary bg-primary-soft px-3 text-sm">
+                    <span className="min-w-0 truncate font-bold text-slate-900">{chosenLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReqTargetId('');
+                        setReqDepIds([]);
+                      }}
+                      aria-label="Ganti barang"
+                      className="shrink-0 text-xs font-bold text-slate-600 underline"
+                    >
+                      Ganti
+                    </button>
+                  </div>
+                )}
+                {!chosen && (
+                  <SearchPickList
+                    options={options}
+                    onPick={(o) => {
+                      setReqTargetId(o.id);
+                      setReqDepIds([]);
+                      if (reqKind === 'MATERIAL') {
+                        const m = snapshot.materials.find((x) => x.material_id === o.id);
+                        if (m) setReqUnit(getSelectableUnits(m)[0]);
+                      } else {
+                        const a = snapshot.assets.find((x) => x.asset_id === o.id);
+                        setReqUnit(a?.is_set ? 'Set' : 'Unit');
+                      }
+                    }}
+                    placeholder={reqKind === 'ASET' ? 'Cari nama aset...' : 'Cari nama material...'}
+                    emptyText={reqKind === 'ASET' ? 'Aset tidak ditemukan.' : 'Material tidak ditemukan.'}
+                  />
+                )}
+              </div>
+            );
+          })()}
         </div>
         <div className="grid w-full grid-cols-2 gap-2">
           <NumberInput
@@ -299,6 +360,7 @@ export default function ProgresKerjaPage() {
           </select>
         </div>
         {reqKind === 'ASET' &&
+          reqTargetId &&
           (() => {
             const fromData = getSkuDependencySuggestions(snapshot, reqTargetId);
             const target = snapshot.assets.find((a) => a.asset_id === reqTargetId);
@@ -310,7 +372,7 @@ export default function ProgresKerjaPage() {
                 !fromData.some((f) => f.asset_id === a.asset_id) &&
                 a.asset_name.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length >= 3 && words.has(w))
             );
-            const suggestions = [...fromData, ...similar].filter((a) => !reqDepIds.includes(a.asset_id)).slice(0, 8);
+            const suggestions = [...fromData, ...similar].filter((a) => !reqDepIds.includes(a.asset_id)).slice(0, 5);
             const others = snapshot.assets.filter((a) => !a.is_archived && a.asset_id !== reqTargetId && !reqDepIds.includes(a.asset_id));
             return (
               <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-2.5">
@@ -362,19 +424,11 @@ export default function ProgresKerjaPage() {
                         </button>
                       ))}
                     </div>
-                    <select
-                      aria-label="Pilih dependensi lain"
-                      value=""
-                      onChange={(e) => e.target.value && setReqDepIds((v) => [...v, e.target.value])}
-                      className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
-                    >
-                      <option value="">Pilih aset lain…</option>
-                      {others.map((a) => (
-                        <option key={a.asset_id} value={a.asset_id}>
-                          {a.asset_name} ({a.size})
-                        </option>
-                      ))}
-                    </select>
+                    <SearchPickList
+                      options={others.map((a) => ({ id: a.asset_id, label: `${a.asset_name} (${a.size})` }))}
+                      onPick={(o) => setReqDepIds((v) => [...v, o.id])}
+                      placeholder="Cari aset lain..."
+                    />
                   </>
                 )}
               </div>
@@ -401,13 +455,65 @@ export default function ProgresKerjaPage() {
               }
               setReqDepIds([]);
             }
+            if (item) {
+              setReqTargetId('');
+              setReqQty(1);
+            }
           }}
-          className="min-h-[44px] w-full rounded-control bg-brand px-3 text-sm font-bold text-white"
+          disabled={!reqTargetId}
+          className="min-h-[44px] w-full rounded-control bg-brand px-3 text-sm font-bold text-white disabled:opacity-40"
         >
           + Tambah
         </button>
       </div>
     );
+
+  const taskNameOf = (id: string) => snapshot.task_masters.find((t) => t.task_master_id === id)?.task_name;
+  const progressList = snapshot.work_progress_masters
+    .filter((pm) =>
+      matchesQuery(
+        progressQuery,
+        pm.progress_name,
+        pm.description,
+        ...snapshot.progress_task_mappings.filter((m) => m.progress_master_id === pm.progress_master_id).map((m) => taskNameOf(m.task_master_id))
+      )
+    )
+    .sort((a, b) => {
+      switch (progressSort) {
+        case 'NAME_ASC':
+          return a.progress_name.localeCompare(b.progress_name);
+        case 'NAME_DESC':
+          return b.progress_name.localeCompare(a.progress_name);
+        case 'NEWEST':
+          return (b.created_at || '').localeCompare(a.created_at || '');
+        case 'OLDEST':
+          return (a.created_at || '').localeCompare(b.created_at || '');
+        default:
+          return a.sequence_order - b.sequence_order;
+      }
+    });
+  const roomNames = (ids?: string[] | null) => roomLabels(snapshot.room_masters || [], ids);
+  const taskList = snapshot.task_masters
+    .filter((t) => taskFilter === 'ALL' || t.is_manual_opname_input)
+    .filter((t) =>
+      matchesQuery(taskQuery, t.task_name, t.task_detail, ...(t.subtasks || []).map((st) => st.name), ...roomNames(t.room_master_ids))
+    )
+    .sort((a, b) => {
+      switch (taskSort) {
+        case 'NAME_DESC':
+          return b.task_name.localeCompare(a.task_name);
+        case 'NEWEST':
+          return (b.created_at || '').localeCompare(a.created_at || '');
+        case 'OLDEST':
+          return (a.created_at || '').localeCompare(b.created_at || '');
+        case 'DUR_ASC':
+          return a.estimated_duration_days - b.estimated_duration_days || a.task_name.localeCompare(b.task_name);
+        case 'DUR_DESC':
+          return b.estimated_duration_days - a.estimated_duration_days || a.task_name.localeCompare(b.task_name);
+        default:
+          return a.task_name.localeCompare(b.task_name);
+      }
+    });
 
   return (
     <div className="flex flex-col gap-5">
@@ -466,7 +572,7 @@ export default function ProgresKerjaPage() {
       )}
 
       {/* Update 3 Des 2026 18:30: tab ke-3 Master Sub-task (geser horizontal di HP) */}
-      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+      <div className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
         <div className="flex w-max gap-2">
           {(
             [
@@ -475,7 +581,7 @@ export default function ProgresKerjaPage() {
               [
                 'subtasks',
                 <GitBranch key="i" className="h-4 w-4" />,
-                `Master Sub-task (${snapshot.task_masters.reduce((n, t) => n + (t.subtasks?.length || 0), 0)})`,
+                `Master Sub-task (${(snapshot.subtask_masters || []).length})`,
               ],
             ] as const
           ).map(([id, icon, label]) => (
@@ -526,7 +632,21 @@ export default function ProgresKerjaPage() {
               }}
             />
           )}
-          {snapshot.work_progress_masters.map((pm) => {
+          <ListToolbar
+            query={progressQuery}
+            onQuery={setProgressQuery}
+            sort={progressSort}
+            onSort={setProgressSort}
+            sortOptions={PROGRESS_SORTS}
+            placeholder="Cari progres kerja atau task..."
+          />
+          {progressList.length === 0 && snapshot.work_progress_masters.length > 0 && (
+            <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+              Tidak ada progres kerja yang cocok.
+            </div>
+          )}
+          {progressList
+            .map((pm) => {
             const linkedMappings = snapshot.progress_task_mappings
               .filter((m) => m.progress_master_id === pm.progress_master_id)
               .sort((a, b) => a.task_order - b.task_order);
@@ -638,7 +758,7 @@ export default function ProgresKerjaPage() {
       )}
 
       {activeTab === 'tasks' && isOwner && (
-        <div className="mb-4">
+        <div>
           {/* Notulen 9: impor banyak Master Task dari Excel / Google Sheet */}
           <BulkImportPanel
             title="Impor Master Task (Excel / Google Sheet)"
@@ -671,7 +791,17 @@ export default function ProgresKerjaPage() {
         </div>
       )}
       {activeTab === 'tasks' && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <ListToolbar
+          query={taskQuery}
+          onQuery={setTaskQuery}
+          sort={taskSort}
+          onSort={setTaskSort}
+          sortOptions={TASK_SORTS}
+          placeholder="Cari task, sub-task, ruangan..."
+        />
+      )}
+      {activeTab === 'tasks' && (
+        <div className="flex flex-wrap items-center gap-2">
           {(
             [
               ['ALL', `Semua (${snapshot.task_masters.length})`],
@@ -699,9 +829,12 @@ export default function ProgresKerjaPage() {
           {taskFilter === 'MANUAL' && !snapshot.task_masters.some((t) => t.is_manual_opname_input) && (
             <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Belum ada task Input Manual dari Opname.</div>
           )}
-          {snapshot.task_masters
-            .filter((t) => taskFilter === 'ALL' || t.is_manual_opname_input)
-            .map((t) => {
+          {taskList.length === 0 && (taskFilter === 'ALL' || snapshot.task_masters.some((t) => t.is_manual_opname_input)) && (
+            <div className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500 md:col-span-2">
+              Tidak ada task yang cocok.
+            </div>
+          )}
+          {taskList.map((t) => {
             const reqs = snapshot.task_master_requirements.filter(
               (r) => r.task_master_id === t.task_master_id
             );
@@ -739,10 +872,16 @@ export default function ProgresKerjaPage() {
                           {(t.subtasks || []).map((st, i) => (
                             <li key={st.subtask_id}>
                               {st.name}
+                              {roomNames(st.room_master_ids).length > 0 && (
+                                <span className="ml-1 text-[0.625rem] text-slate-500">· {roomNames(st.room_master_ids).join(', ')}</span>
+                              )}
                               {st.is_parallel && i > 0 ? <span className="ml-1 text-[0.625rem] font-semibold text-blue-700">(paralel)</span> : null}
                             </li>
                           ))}
                         </ol>
+                      )}
+                      {roomNames(t.room_master_ids).length > 0 && (
+                        <p className="mt-1 text-xs font-semibold text-slate-600">Ruang/Area: {roomNames(t.room_master_ids).join(', ')}</p>
                       )}
                       {(t.depends_on_task_ids || []).length > 0 && (
                         <p className="mt-1 text-xs font-semibold text-slate-500">
@@ -944,6 +1083,10 @@ export default function ProgresKerjaPage() {
               </label>
 
               {/* Update 3 Des 2026: Master Sub-Task (berurutan / paralel) & dependensi antar task */}
+              <RoomAreaPicker
+                value={taskModal.room_master_ids}
+                onChange={(room_master_ids) => setTaskModal((prev) => (prev ? { ...prev, room_master_ids } : prev))}
+              />
               <SubTaskEditor
                 value={taskModal.subtasks}
                 onChange={(subtasks) => setTaskModal((prev) => (prev ? { ...prev, subtasks } : prev))}
@@ -1124,8 +1267,20 @@ export default function ProgresKerjaPage() {
                     Hari
                   </span>
                 </div>
+                {/* Update 3 Des 2026 21:00: search bar Pilih Task */}
+                <SearchInput
+                  value={pickTaskQuery}
+                  onValueChange={setPickTaskQuery}
+                  placeholder="Cari task..."
+                  aria-label="Cari task"
+                  wrapperClassName="mb-2"
+                  className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-3 text-sm"
+                />
                 <div className={`grid gap-1.5 overflow-y-auto sm:grid-cols-2 ${showAllTasks ? 'max-h-none' : 'max-h-80'}`}>
-                  {snapshot.task_masters.map((t) => {
+                  {snapshot.task_masters.filter((t) => matchesQuery(pickTaskQuery, t.task_name)).length === 0 && (
+                    <span className="text-[0.6875rem] text-slate-500">Tidak ada task yang cocok.</span>
+                  )}
+                  {snapshot.task_masters.filter((t) => matchesQuery(pickTaskQuery, t.task_name)).map((t) => {
                     const selected = progressModal.task_master_ids.includes(t.task_master_id);
                     return (
                       <button

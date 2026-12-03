@@ -42,6 +42,7 @@ import type {
   TaskMasterRequirement,
   UserRecord,
   RoomMaster,
+  SubtaskMaster,
   ProjectRoom,
   WorkProgressMaster,
 } from '@/types/database';
@@ -106,6 +107,7 @@ export class GudanKuDexieDB extends Dexie {
   master_unit_scales!: Table<MasterUnitScale, string>;
   room_masters!: Table<RoomMaster, string>;
   project_rooms!: Table<ProjectRoom, string>;
+  subtask_masters!: Table<SubtaskMaster, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -295,8 +297,13 @@ export class GudanKuDexieDB extends Dexie {
       project_rooms: 'project_room_id, project_id, room_master_id',
     });
 
-    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    // Update 3 Des 2026 21:00: Master Sub-task global (reusable). Hanya MENAMBAH tabel (data QA lama aman).
     this.version(10).stores({
+      subtask_masters: 'subtask_master_id, subtask_name',
+    });
+
+    // RaB.Ku Modul 1 (RAB Notulen 01): hanya MENAMBAH tabel rab_*. Tabel Gudangku tidak disentuh.
+    this.version(11).stores({
       rab_headers: 'id, project_id, rab_code, status, is_active_revision, created_at',
       rab_work_items: 'id, rab_id, progress_master_id, sort_order, block_group',
       rab_rap_breakdowns: 'id, work_item_id, material_id, asset_sku_id',

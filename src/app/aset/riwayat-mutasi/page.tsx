@@ -68,7 +68,7 @@ export default function RiwayatMutasiAsetPage() {
   const rows = filter === 'ALL' ? searched : searched.filter((r) => r.group === filter);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <Link href="/aset" className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
         <ArrowLeft className="h-4 w-4" /> Master Aset
       </Link>

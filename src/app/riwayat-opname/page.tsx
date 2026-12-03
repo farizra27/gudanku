@@ -67,7 +67,7 @@ export default function RiwayatOpnamePage() {
     }`;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <Link href="/material" className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
         <ArrowLeft className="h-4 w-4" /> Master Material
       </Link>
