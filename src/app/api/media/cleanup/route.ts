@@ -1,3 +1,4 @@
+import { isOwnerLike } from '@/lib/roles';
 import { HttpError, getAdminClient, getCaller, jsonError } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +47,7 @@ async function removeFromStorage(items: Item[]): Promise<{ removed: number; fail
 export async function POST(req: Request) {
   try {
     const caller = await getCaller(req);
-    if (caller.role !== 'OWNER') throw new HttpError(403, 'Hanya OWNER yang dapat menghapus media.');
+    if (!isOwnerLike(caller.role)) throw new HttpError(403, 'Hanya OWNER yang dapat menghapus media.');
     const { items } = (await req.json().catch(() => ({}))) as { items?: Item[] };
     if (!Array.isArray(items) || items.length === 0) return Response.json({ removed: 0 });
     const res = await removeFromStorage(items.slice(0, 200));

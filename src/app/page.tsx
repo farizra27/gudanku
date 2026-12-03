@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -74,7 +75,7 @@ export default function DashboardPage() {
       : [];
   // Notulen 7: "Total dibutuhkan" = total kuantitas item (bukan nominal harga)
   const reqTotalQty = projectReqs.reduce((sum, r) => sum + (Number(r.qty_required) || 0), 0);
-  const canSend = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canSend = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   return (
     <div className="flex flex-col gap-6">
@@ -104,7 +105,7 @@ export default function DashboardPage() {
               {assetMutation.batch ? assetMutation.names : 'Belum ada mutasi hari ini'}
             </h5>
             <h5 className="text-[0.6875rem] font-medium text-slate-400">
-              {assetMutation.batch ? `last update ${formatShortDate(assetMutation.batch.created_at)}` : 'hari ini'}
+              {assetMutation.batch ? `last update ${formatShortDate(assetMutation.batch.created_at)}` : 'last update -'}
             </h5>
             <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
               Mutasi Aset Terakhir
@@ -164,7 +165,7 @@ export default function DashboardPage() {
                 : `${supplierToday.groups.length} suplier`}
             </h5>
             <h5 className="text-[0.6875rem] font-medium text-slate-400">
-              {supplierToday.lastAt ? `last update ${formatShortDate(supplierToday.lastAt)}` : 'hari ini'}
+              {supplierToday.lastAt ? `last update ${formatShortDate(supplierToday.lastAt)}` : 'last update -'}
             </h5>
             <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
               Suplier Masuk Terakhir
@@ -196,7 +197,7 @@ export default function DashboardPage() {
 
       {/* Notulen 6: notifikasi Menunggu Cross-Check Bongkar Muat + peringatan selisih untuk OWNER */}
       <CrosscheckPanel snapshot={snapshot} activeUser={activeUser} notify={notify} onDone={reload} compact />
-      {activeUser.role === 'OWNER' && getOpenDiscrepancies(snapshot).length > 0 && (
+      {isOwnerLike(activeUser.role) && getOpenDiscrepancies(snapshot).length > 0 && (
         <Link
           href="/mutasi-barang?tab=crosscheck"
           className="flex items-center justify-between gap-2 rounded-card border border-red-300 bg-red-50 p-4 text-sm shadow-sm hover:bg-red-100"
@@ -412,7 +413,7 @@ export default function DashboardPage() {
       )}
 
       {/* OWNER VALUATION SUMMARY (hanya unit Sehat/Aktif) */}
-      {activeUser.role === 'OWNER' && (
+      {isOwnerLike(activeUser.role) && (
         <section className="rounded-card bg-brand p-4 text-white shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">

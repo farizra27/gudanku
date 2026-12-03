@@ -4,6 +4,7 @@
  * Modal Opname Material di Proyek (dipakai di Master Material → Detail Stok dan di Detail Unit Material).
  * Wajib terkait task berjalan (aturan ON) atau Nama Task manual (aturan OFF), Dasar Hitung Luas + ruangan.
  */
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -74,7 +75,7 @@ export function ProjectOpnameModal({
   const [opnameBusy, setOpnameBusy] = useState(false);
 
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const tasks = getRunningTasksForMaterial(snapshot, project.project_id, mat.material_id);
   const diff = projOpnameQty - current;
@@ -122,7 +123,7 @@ export function ProjectOpnameModal({
   const usageRates = getMaterialUsageRates(snapshot, mat.material_id).filter(
     (r) => !chosenTaskMaster || r.task_master_id === chosenTaskMaster.task_master_id
   );
-  const isOwner = activeUser?.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser?.role);
   const taskSuggestions =
     !ruleOn && projTaskFocus && !masterMatch ? searchTaskMasters(snapshot, projOpnameManualTask) : [];
   return (

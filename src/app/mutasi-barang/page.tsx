@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -439,7 +440,7 @@ function MutasiBarangContent() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canTransact = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canTransact = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const showPrices = canViewPrices(snapshot);
   const pendingCrosscheck = getPendingCrosscheckBatches(snapshot);
   const openDiscrepancies = getOpenDiscrepancies(snapshot);
@@ -736,7 +737,7 @@ function MutasiBarangContent() {
               {pendingCrosscheck.length}
             </span>
           )}
-          {activeUser.role === 'OWNER' && openDiscrepancies.length > 0 && (
+          {isOwnerLike(activeUser.role) && openDiscrepancies.length > 0 && (
             <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[0.6875rem] font-bold text-white">
               {openDiscrepancies.length}
             </span>
@@ -1587,7 +1588,7 @@ function MutasiBarangContent() {
         <div className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-1 text-base font-bold text-slate-900">ACC Servis Aset (Perbaiki)</h2>
           <p className="mb-3 text-xs text-slate-500">
-            Perbaikan yang diinput Admin Gudang. Unit tetap Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
+            Perbaikan yang diinput Staff Gudang. Unit tetap Rusak (Menunggu ACC Servis) sampai Owner menekan ACC.
           </p>
           <div className="flex flex-col gap-2.5">
             {pendingRepairs.length === 0 ? (
@@ -1643,7 +1644,7 @@ function MutasiBarangContent() {
                     <div className="mt-1 text-xs text-slate-500">
                       Pengaju: {getUserName(snapshot, req.requested_by)}
                     </div>
-                    {req.approval_status === 'PENDING' && activeUser.role === 'OWNER' && (
+                    {req.approval_status === 'PENDING' && isOwnerLike(activeUser.role) && (
                       <div className="mt-2.5 flex gap-2">
                         <button
                           type="button"

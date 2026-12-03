@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import { isFreshArrival } from '@/lib/arrivalBadge';
 import React, { useEffect, useState } from 'react';
 import { Camera, Check, Clock, MapPin, PlayCircle, Video, Wrench, X } from 'lucide-react';
@@ -143,7 +144,7 @@ export function SkuUnitsModal({ sku, onClose }: { sku: AssetRecord | null; onClo
   const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
   const { activeUser } = useAppData();
   if (!sku || !snapshot) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser?.role || '');
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser?.role || '');
   // Notulen 9: unit yang sudah di-Super Delete (Recycle Bin) tidak tampil di daftar aktif
   const units = snapshot.asset_units
     .filter((u) => u.asset_id === sku.asset_id && !u.is_archived)
@@ -245,7 +246,7 @@ export function RepairApprovalBadge({ status }: { status: AssetRepairRecord['app
 export function RepairApprovalActions({ repair }: { repair: AssetRepairRecord }) {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
-  if (!snapshot || activeUser?.role !== 'OWNER' || repair.approval_status !== 'MENUNGGU_ACC_OWNER') return null;
+  if (!snapshot || !isOwnerLike(activeUser?.role) || repair.approval_status !== 'MENUNGGU_ACC_OWNER') return null;
   const decide = async (approve: boolean) => {
     try {
       await decideRepairApproval(snapshot, repair.repair_id, approve);
@@ -387,7 +388,7 @@ export function RepairUnitModal({ sku, onClose }: { sku: AssetRecord | null; onC
   }, [sku]);
   if (!sku || !snapshot) return null;
 
-  const isOwner = activeUser?.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser?.role);
   // Notulen 8: unit yang perbaikannya sudah diajukan (menunggu ACC) tidak bisa diajukan lagi
   const damaged = snapshot.asset_units.filter(
     (u) => u.asset_id === sku.asset_id && u.condition_status === 'Rusak' && !u.repair_pending_id

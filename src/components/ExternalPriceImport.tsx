@@ -68,7 +68,7 @@ export function ExternalPriceImport({
   }, [snapshot]);
 
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const buildPreview = (table: Row[], src: PriceSourceCategory, sourceUrl: string | null) => {
     if (table.length < 2) throw new Error('Data kosong. Baris pertama harus berisi judul kolom (Nama, Harga, Toko, Tanggal, Diskon).');
@@ -226,7 +226,7 @@ export function ExternalPriceImport({
         {tabBtn('INTERNET', 'Internet', Globe)}
       </div>
 
-      {!canEdit && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Hanya OWNER / ADMIN_GUDANG yang bisa menambah data harga.</div>}
+      {!canEdit && <div className="rounded-control bg-slate-50 p-3 text-xs text-slate-500">Hanya Admin / Owner / Staff Gudang yang bisa menambah data harga.</div>}
 
       {canEdit && source === 'SHEET' && (
         <div className="flex flex-col gap-2 sm:flex-row">

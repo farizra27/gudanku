@@ -1,5 +1,6 @@
 'use client';
 
+import { ALL_ROLES, isAdminRole, roleLabel } from '@/lib/roles';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
 import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen } from 'lucide-react';
@@ -79,10 +80,8 @@ export default function SettingsPage() {
   }, [snapshot]);
 
   useEffect(() => {
-    if (activeUser && activeUser.role !== 'OWNER' && (tab === 'users' || tab === 'dummy' || tab === 'archive')) {
-      setTab(null);
-    }
-    if (activeUser && !['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role) && tab === 'masterdata') {
+    // Update 3 Des 2026: Daftar Pengguna, Master Data, Arsip SKU & Data Dummy QA khusus ADMIN
+    if (activeUser && !isAdminRole(activeUser.role) && (tab === 'users' || tab === 'dummy' || tab === 'archive' || tab === 'masterdata')) {
       setTab(null);
     }
   }, [activeUser, tab]);
@@ -102,8 +101,9 @@ export default function SettingsPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const isOwner = activeUser.role === 'OWNER';
-  const canManageCategories = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  // Update 3 Des 2026: OWNER & Staff Gudang hanya Pengaturan Akun + Pengaturan Aplikasi; menu lain khusus ADMIN
+  const isAdmin = isAdminRole(activeUser.role);
+  const canManageCategories = isAdminRole(activeUser.role);
   const menuItems: Array<{
     id: SettingsSection;
     label: string;
@@ -126,14 +126,14 @@ export default function SettingsPage() {
       label: 'Arsip SKU & Material (Recycle Bin)',
       description: 'Kelola Super Delete untuk SKU Aset, Unit Hilang/Dibuang, dan Material stok 0.',
       icon: Archive,
-      visible: isOwner,
+      visible: isAdmin,
       badge:
         snapshot.assets.filter((a) => a.is_archived).length +
         snapshot.asset_units.filter((u) => u.is_archived).length +
         snapshot.materials.filter((m) => m.is_archived).length,
     },
-    { id: 'users', label: 'Daftar Pengguna', description: 'Kelola akun tim, role, dan izin lihat harga Admin Gudang (Khusus Owner).', icon: Users, visible: isOwner, badge: snapshot.users.length },
-    { id: 'dummy', label: 'Data Dummy QA', description: 'Buat atau hapus data simulasi pengujian (Khusus Owner).', icon: FlaskConical, visible: isOwner },
+    { id: 'users', label: 'Daftar Pengguna', description: 'Kelola akun tim, role, dan izin lihat harga Staff Gudang (Khusus Admin).', icon: Users, visible: isAdmin, badge: snapshot.users.length },
+    { id: 'dummy', label: 'Data Dummy QA', description: 'Buat atau hapus data simulasi pengujian (Khusus Admin).', icon: FlaskConical, visible: isAdmin },
   ];
 
   const pendingCount = snapshot.offline_sync_queue.filter(
@@ -369,10 +369,10 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {tab === 'users' && isOwner && onlineMode && <OnlineUserManagement />}
+      {tab === 'users' && isAdmin && onlineMode && <OnlineUserManagement />}
 
-      {/* TAB 2: DAFTAR PENGGUNA (KHUSUS OWNER) — mode lokal */}
-      {tab === 'users' && isOwner && !onlineMode && (
+      {/* TAB 2: DAFTAR PENGGUNA (KHUSUS ADMIN) — mode lokal */}
+      {tab === 'users' && isAdmin && !onlineMode && (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Daftar Pengguna Aktif & Nonaktif</h2>
@@ -385,7 +385,7 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-1.5">
                     <strong className="text-sm text-slate-900">{u.full_name}</strong>
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                      {u.role}
+                      {roleLabel(u.role)}
                     </span>
                     {!u.is_active && (
                       <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
@@ -428,9 +428,11 @@ export default function SettingsPage() {
                     }}
                     className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold"
                   >
-                    <option value="OWNER">OWNER</option>
-                    <option value="ADMIN_GUDANG">ADMIN_GUDANG</option>
-                    <option value="MANDOR">MANDOR</option>
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {roleLabel(r)}
+                      </option>
+                    ))}
                   </select>
                   {u.user_id !== activeUser.user_id && (
                     <>
@@ -481,7 +483,7 @@ export default function SettingsPage() {
             }}
             className="flex h-fit flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru (Owner)</h2>
+            <h2 className="text-base font-bold text-slate-900">Tambah Pengguna Baru (Admin)</h2>
             <input
               type="text"
               required
@@ -504,9 +506,11 @@ export default function SettingsPage() {
                 onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                 className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-bold"
               >
-                <option value="ADMIN_GUDANG">ADMIN_GUDANG</option>
-                <option value="MANDOR">MANDOR</option>
-                <option value="OWNER">OWNER</option>
+                {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {roleLabel(r)}
+                      </option>
+                    ))}
               </select>
               <input
                 type="text"
@@ -526,7 +530,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 3: MASTER DATA (OWNER & ADMIN_GUDANG) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
+      {/* TAB 3: MASTER DATA (khusus ADMIN, Update 3 Des 2026) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
           {/* Notulen 9: Master Data = Master Barang, Master Skala Satuan, Master Kategori, Posisi Akurat, Gudang */}
@@ -571,10 +575,10 @@ export default function SettingsPage() {
       )}
 
       {/* Notulen 7: TAB ARSIP SKU (OWNER) — Super Delete 2 tahap + Recycle Bin */}
-      {tab === 'archive' && isOwner && <SkuArchivePanel />}
+      {tab === 'archive' && isAdmin && <SkuArchivePanel />}
 
       {/* TAB 4: DATA DUMMY QA (OWNER) */}
-      {tab === 'dummy' && isOwner && <DummyQaPanel />}
+      {tab === 'dummy' && isAdmin && <DummyQaPanel />}
 
       {/* Notulen 7: TAB PENGATURAN APLIKASI (semua role) — ukuran font per user */}
       {tab === 'app' && <AppSettingsPanel />}

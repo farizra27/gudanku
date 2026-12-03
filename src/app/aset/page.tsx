@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import { isFreshArrival } from '@/lib/arrivalBadge';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -142,9 +143,9 @@ function AsetCatalogContent() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   // Update 2 Des 2026: unit yang sudah masuk Unit Set unit lain tidak tampil sendiri di SKU Aset
   // (tampil di card Unit Set pada Detail Unit induknya). SKU yang semua unitnya di dalam set ikut disembunyikan.
   const standaloneUnits = snapshot.asset_units.filter((u) => !u.parent_set_unit_id);
@@ -1003,7 +1004,7 @@ function AsetCatalogContent() {
                 Batal
               </button>
               <button type="submit" className="rounded-control bg-red-600 px-4 py-2 font-bold text-white">
-                {activeUser.role === 'OWNER' ? 'Konfirmasi' : 'Kirim Approval Owner'}
+                {isOwnerLike(activeUser.role) ? 'Konfirmasi' : 'Kirim Approval Owner'}
               </button>
             </div>
           </form>

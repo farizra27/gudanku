@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Boxes, MapPin, Pencil, Plus, Star, Trash2, User, X } from 'lucide-react';
@@ -20,8 +21,8 @@ export function WarehousePanel() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   if (!snapshot || !activeUser) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
-  const isOwner = activeUser.role === 'OWNER';
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const isOwner = isOwnerLike(activeUser.role);
   const warehouses = getWarehouses(snapshot);
 
   const openForm = (w: WarehouseRecord | null) => {

@@ -4,8 +4,8 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-export type AppRole = 'OWNER' | 'ADMIN_GUDANG' | 'MANDOR';
-export const APP_ROLES: AppRole[] = ['OWNER', 'ADMIN_GUDANG', 'MANDOR'];
+export type AppRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR';
+export const APP_ROLES: AppRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR'];
 
 export interface AppAccountRow {
   auth_user_id: string;
@@ -102,7 +102,7 @@ export async function getCaller(req: Request): Promise<AppAccountRow> {
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, 'Sesi login tidak valid. Silakan login ulang.');
   const { data: acc } = await admin.from('app_accounts').select('*').eq('auth_user_id', data.user.id).maybeSingle();
-  if (!acc || !acc.is_active) throw new HttpError(403, 'Akun Anda belum terdaftar atau dinonaktifkan oleh OWNER.');
+  if (!acc || !acc.is_active) throw new HttpError(403, 'Akun Anda belum terdaftar atau dinonaktifkan oleh ADMIN.');
   return acc as AppAccountRow;
 }
 

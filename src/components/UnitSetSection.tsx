@@ -23,7 +23,7 @@ export function UnitSetSection({ unit, sku }: { unit: AssetUnit; sku: AssetRecor
 
   const items = getUnitSetItems(sku, unit, snapshot);
   if (!sku?.is_set && items.length === 0) return null;
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const unitLocked = ['Dibuang', 'Hilang'].includes(unit.condition_status);
   const sum = summarizeUnitSet(items);
   const summary = UNIT_SET_STATUSES.filter((s) => sum[s] > 0)

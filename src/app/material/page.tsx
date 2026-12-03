@@ -73,7 +73,7 @@ export default function MaterialPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const nowMs = Date.now();
 
   // Notulen 10: filter dipakai juga untuk hitungan chip "Nama Filter · Jumlah"

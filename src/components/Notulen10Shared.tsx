@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import { Banknote, Camera, ImageOff, Package, Plus, Search, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -465,7 +466,7 @@ export function UnitEditModal({ unit, onClose }: { unit: AssetUnit; onClose: () 
   const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
   const lockHealthy = unit.condition_status === 'Rusak' && !isOwner;
   // Update 2 Des 2026 20:52: Merk hanya untuk kategori Consumables (atau unit yang sudah punya merk)
   const unitSku = snapshot.assets.find((a) => a.asset_id === unit.asset_id);

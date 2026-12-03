@@ -50,7 +50,7 @@ export default function BarangDiGudangPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const warehouses = getWarehouses(snapshot);
   const warehouseNames = warehouses.map((w) => w.warehouse_name);

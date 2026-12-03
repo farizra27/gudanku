@@ -109,7 +109,7 @@ export default function BarangDiProyekPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const projectNamesSet = new Set(snapshot.projects.map((p) => p.project_name));
 
   // Sumber data yang sama dengan Card 1 Dashboard (Notulen 4 A.1)
