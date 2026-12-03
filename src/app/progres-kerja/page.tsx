@@ -1,6 +1,6 @@
 'use client';
 
-import { DependencyPicker, SubTaskEditor } from '@/components/TaskTools';
+import { DependencyPicker, MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
 import type { SubTaskDraft } from '@/lib/taskEngine';
 
 import { isOwnerLike } from '@/lib/roles';
@@ -12,6 +12,7 @@ import {
   Edit3,
   Clock,
   Layers,
+  GitBranch,
   ListChecks,
   CheckSquare,
   Square,
@@ -54,7 +55,7 @@ function isDepDuplicate(list: Array<{ item_type: string; asset_id: string | null
 
 export default function ProgresKerjaPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
-  const [activeTab, setActiveTab] = useState<'progress' | 'tasks'>('progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'tasks' | 'subtasks'>('progress');
   // Notulen 11: filter Master Task (Semua / Input Manual dari Opname) & tombol Lihat Semua Task di form Progres
   const [taskFilter, setTaskFilter] = useState<'ALL' | 'MANUAL'>('ALL');
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -464,26 +465,35 @@ export default function ProgresKerjaPage() {
         </div>
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('progress')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-            activeTab === 'progress' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-          }`}
-        >
-          <Layers className="h-4 w-4" /> Master Progres Kerja ({snapshot.work_progress_masters.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('tasks')}
-          className={`inline-flex min-h-[44px] items-center gap-2 rounded-control border px-4 text-xs font-bold ${
-            activeTab === 'tasks' ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-          }`}
-        >
-          <ListChecks className="h-4 w-4" /> Master Task ({snapshot.task_masters.length})
-        </button>
+      {/* Update 3 Des 2026 18:30: tab ke-3 Master Sub-task (geser horizontal di HP) */}
+      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max gap-2">
+          {(
+            [
+              ['progress', <Layers key="i" className="h-4 w-4" />, `Master Progres Kerja (${snapshot.work_progress_masters.length})`],
+              ['tasks', <ListChecks key="i" className="h-4 w-4" />, `Master Task (${snapshot.task_masters.length})`],
+              [
+                'subtasks',
+                <GitBranch key="i" className="h-4 w-4" />,
+                `Master Sub-task (${snapshot.task_masters.reduce((n, t) => n + (t.subtasks?.length || 0), 0)})`,
+              ],
+            ] as const
+          ).map(([id, icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-4 text-xs font-bold ${
+                activeTab === id ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {icon} {label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {activeTab === 'subtasks' && <MasterSubTaskPanel />}
 
       {activeTab === 'progress' && (
         <div className="flex flex-col gap-4">

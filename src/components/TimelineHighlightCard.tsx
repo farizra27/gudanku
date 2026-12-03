@@ -3,7 +3,7 @@
 /** Update 3 Des 2026: card sorotan di atas data riwayat (Opname / Suplier / Sopir / Status). */
 import React from 'react';
 import { SlidersHorizontal, Store, Truck, RefreshCw } from 'lucide-react';
-import type { TimelineHighlight } from '@/lib/notulen9Engine';
+import type { OpnameEntryInfo, TimelineHighlight } from '@/lib/notulen9Engine';
 
 const KIND_STYLE: Record<TimelineHighlight['kind'], { label: string; box: string; icon: React.ReactNode }> = {
   OPNAME: {
@@ -47,6 +47,38 @@ export function TimelineHighlightCard({ highlight }: { highlight: TimelineHighli
           </strong>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Update 3 Des 2026 18:30: isi entri opname (Riwayat Opname & timeline Detail Barang Material).
+ * Tanpa kotak sorotan "OPNAME": Fase/Input Manual, task, kalimat pemakaian, lalu card terpisah Mutasi & Sisa Stok.
+ */
+export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5 text-sm text-slate-700">
+        <span>{info.phase}</span>
+        {info.task && <span className="text-slate-900">{info.task}</span>}
+        {info.usageNote && <p className="text-xs text-slate-600 sm:text-sm">{info.usageNote}</p>}
+      </div>
+      {(info.mutation || info.remain) && (
+        <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+          {info.mutation && (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="text-slate-600">Mutasi</span>
+              <span className="min-w-0 break-words text-right text-slate-900">{info.mutation}</span>
+            </div>
+          )}
+          {info.remain && (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="text-slate-600">SISA STOK</span>
+              <strong className="min-w-0 break-words text-right text-slate-900">{info.remain}</strong>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

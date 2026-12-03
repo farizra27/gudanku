@@ -3,16 +3,16 @@
  * Dipakai halaman /riwayat-opname dan Card 3 Dashboard ("Material Opname Terakhir").
  */
 import { getMaterialTrxRoute, getProjectName, getUserName } from './inventoryEngine';
-import { getOpnameBeforeAfter } from './notulen9Engine';
+import { getOpnameBeforeAfter, getOpnameEntryInfo, type OpnameEntryInfo } from './notulen9Engine';
 import type { AppDatabaseSnapshot, MaterialRecord, MaterialTransaction } from '@/types/database';
 
 export type OpnameRange = 'TODAY' | 'D7' | 'D30' | 'ALL';
 
 export const OPNAME_RANGE_OPTIONS: { id: OpnameRange; label: string }[] = [
-  { id: 'TODAY', label: 'Hari Ini' },
+  { id: 'ALL', label: 'Semua' },
+  { id: 'TODAY', label: 'Hari ini' },
   { id: 'D7', label: '7 Hari' },
   { id: 'D30', label: '30 Hari' },
-  { id: 'ALL', label: 'Semua' },
 ];
 
 export interface OpnameHistoryRow {
@@ -25,6 +25,7 @@ export interface OpnameHistoryRow {
   after: number | null;
   task: string | null;
   pic: string;
+  info: OpnameEntryInfo;
 }
 
 function isOpnameTrx(t: MaterialTransaction) {
@@ -69,6 +70,7 @@ export function getOpnameHistory(snapshot: AppDatabaseSnapshot): OpnameHistoryRo
       after: ba?.after ?? null,
       task: t.task_name || null,
       pic: getUserName(snapshot, t.pic_user_id),
+      info: getOpnameEntryInfo(snapshot, mat, t),
     });
   }
   return rows.sort((a, b) => b.trx.created_at.localeCompare(a.trx.created_at));

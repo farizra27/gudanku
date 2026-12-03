@@ -250,11 +250,11 @@ export default function ProyekPage() {
                   )}
                 </div>
 
-                {/* Project Name + Google Maps Button right next to it */}
-                <div className="mt-1 flex flex-wrap items-center gap-2">
+                {/* Project Name kiri + tombol Google Maps rata kanan (Update 3 Des 2026 18:30) */}
+                <div className="mt-1 flex items-start justify-between gap-2">
                   <Link
                     href={`/proyek/${proj.project_id}`}
-                    className="text-lg font-bold text-slate-900 hover:text-brand"
+                    className="min-w-0 break-words text-lg font-bold text-slate-900 hover:text-brand"
                   >
                     {proj.project_name}
                   </Link>
@@ -263,7 +263,7 @@ export default function ProyekPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Buka di Google Maps"
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[0.6875rem] font-bold text-amber-900 hover:bg-amber-100"
                   >
                     <MapPin className="h-3.5 w-3.5" /> Maps
                   </a>

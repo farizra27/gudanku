@@ -147,6 +147,37 @@ export interface ItemTimelineEntry {
   highlight?: TimelineHighlight | null;
   /** Kalimat pemakaian opname proyek ("4 Batang telah digunakan untuk ..."). */
   usageNote?: string | null;
+  /** Update 3 Des 2026 18:30: entri opname memakai layout khusus (fase, task, kalimat pemakaian, Mutasi, Sisa Stok). */
+  opname?: OpnameEntryInfo | null;
+}
+
+export interface OpnameEntryInfo {
+  phase: string; // "Fase 2 · Struktur" atau "Input Manual"
+  task: string | null;
+  usageNote: string | null;
+  mutation: string | null; // "10 Batang → 9 Batang"
+  remain: string | null; // sisa stok sesudah opname
+}
+
+/** Fase proyek asal task opname, atau "Input Manual" (task diketik manual / opname gudang). */
+export function getOpnamePhaseLabel(snapshot: AppDatabaseSnapshot, t: MaterialTransaction): string {
+  if (t.task_checklist_id) {
+    const cl = snapshot.project_task_checklists.find((c) => c.checklist_id === t.task_checklist_id);
+    const inst = cl ? snapshot.project_progress_instances.find((i) => i.instance_id === cl.instance_id) : undefined;
+    if (inst) return `Fase ${inst.sequence_order} · ${inst.progress_name}`;
+  }
+  return 'Input Manual';
+}
+
+export function getOpnameEntryInfo(snapshot: AppDatabaseSnapshot, mat: MaterialRecord, t: MaterialTransaction): OpnameEntryInfo {
+  const ba = getOpnameBeforeAfter(t);
+  return {
+    phase: getOpnamePhaseLabel(snapshot, t),
+    task: t.task_name || null,
+    usageNote: t.usage_note || null,
+    mutation: ba ? `${formatPcsBreakdown(mat, ba.before)} → ${formatPcsBreakdown(mat, ba.after)}` : null,
+    remain: ba ? formatPcsBreakdown(mat, ba.after) : null,
+  };
 }
 
 /** Stok sebelum & sesudah opname: dari field baru, atau dibaca dari catatan lama "10 -> 6". */
@@ -388,8 +419,9 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
         note: isOpname ? cleanOpnameNote(t.notes) : t.notes || null,
         batchId: t.batch_id,
         carrier: batch?.received_by || getUserName(snapshot, t.pic_user_id) || null,
-        highlight: getMaterialTrxHighlight(snapshot, mat, t),
-        usageNote: t.usage_note || null,
+        highlight: isOpname ? null : getMaterialTrxHighlight(snapshot, mat, t),
+        usageNote: isOpname ? null : t.usage_note || null,
+        opname: isOpname ? getOpnameEntryInfo(snapshot, mat, t) : null,
       };
     });
   if (mat.is_archived && mat.archived_at) {
