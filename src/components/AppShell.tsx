@@ -107,6 +107,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => ro.disconnect();
   });
 
+  // Pop-up feedback CRUD di web: tandai bahwa sidebar aplikasi tampil, supaya pop-up ikut
+  // margin area konten (tidak menimpa sidebar / top-bar). Lihat .gk-feedback-* di globals.css.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-gk-shell', '1');
+    return () => root.removeAttribute('data-gk-shell');
+  }, []);
+
   const ownerDevice = isOwnerLike(activeUser?.role);
   // Notulen 8.1: pembersihan media non-produk yang sudah lewat 24 jam (saat aplikasi dibuka + tiap 30 menit)
   useEffect(() => {
