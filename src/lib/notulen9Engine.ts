@@ -3,6 +3,7 @@
  * Master Barang (deteksi duplikat + Merge) dan Master Skala Satuan.
  * Semua perubahan memakai Dexie (offline-first) sehingga ikut sinkron lewat sync_records.
  */
+import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import { buildAssetSkuId, normalizeText } from './categoryEngine';
 import { isOnlineMode } from './supabaseClient';
@@ -52,7 +53,7 @@ function uuid(): string {
 async function assertOwnerConfirmation(snapshot: AppDatabaseSnapshot, actionLabel: string, ownerPassword?: string) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], actionLabel);
-  if (user!.role === 'OWNER') return user!;
+  if (isOwnerLike(user!.role)) return user!;
   const ok = isOnlineMode()
     ? await verifyOwnerPasswordOnline(ownerPassword || '')
     : verifyOwnerPassword(snapshot, ownerPassword || '');

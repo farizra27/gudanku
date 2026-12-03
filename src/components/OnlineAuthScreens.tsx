@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useEffect, useState } from 'react';
 import { CloudDownload, CloudUpload, Download, KeyRound, LogIn, LogOut, Sparkles, Warehouse } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -104,10 +105,10 @@ export function OnlineLoginScreen() {
       <Frame>
         <div>
           <h1 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <Sparkles className="h-4 w-4 text-primary-ink" /> Setup Pertama: Akun OWNER
+            <Sparkles className="h-4 w-4 text-primary-ink" /> Setup Pertama: Akun ADMIN
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Belum ada akun sama sekali. Buat akun OWNER utama. Kode Setup ada di Environment Variables server
+            Belum ada akun sama sekali. Buat akun ADMIN utama. Kode Setup ada di Environment Variables server
             (<code>GUDANKU_SETUP_CODE</code>).
           </p>
         </div>
@@ -127,7 +128,7 @@ export function OnlineLoginScreen() {
             onChange={(e) => setPassword(e.target.value)}
           />
           <button type="submit" disabled={busy} className={btnPrimary}>
-            <KeyRound className="h-4 w-4" /> {busy ? 'Membuat akun...' : 'Buat Akun OWNER'}
+            <KeyRound className="h-4 w-4" /> {busy ? 'Membuat akun...' : 'Buat Akun ADMIN'}
           </button>
         </form>
         {hasAccounts !== false && (
@@ -159,11 +160,11 @@ export function OnlineLoginScreen() {
         </button>
       </form>
       <p className="text-[0.6875rem] text-slate-500">
-        Lupa password? Minta OWNER mengatur ulang password Anda di Settings → Daftar Pengguna.
+        Lupa password? Minta ADMIN mengatur ulang password Anda di Settings → Daftar Pengguna.
       </p>
       {hasAccounts === false && (
         <button type="button" onClick={() => setMode('setup')} className="text-xs font-bold text-brand underline">
-          Setup pertama (buat akun OWNER)
+          Setup pertama (buat akun ADMIN)
         </button>
       )}
     </Frame>
@@ -186,7 +187,7 @@ export function DeviceInitScreen() {
   }, []);
 
   if (!account) return null;
-  const isOwner = account.role === 'OWNER';
+  const isOwner = isOwnerLike(account.role);
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label);

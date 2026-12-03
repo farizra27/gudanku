@@ -69,7 +69,7 @@ export function CrosscheckPanel({
           </span>
         </h2>
         {!allowed && pending.length > 0 && (
-          <span className="text-[0.6875rem] text-slate-500">Konfirmasi dilakukan ADMIN_GUDANG / MANDOR di lokasi tujuan.</span>
+          <span className="text-[0.6875rem] text-slate-500">Konfirmasi dilakukan Staff Gudang / Mandor di lokasi tujuan.</span>
         )}
       </div>
       {pending.length === 0 ? (

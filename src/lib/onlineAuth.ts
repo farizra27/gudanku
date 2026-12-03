@@ -41,7 +41,7 @@ export async function getAccessToken(): Promise<string> {
 
 function translateLoginError(message: string): string {
   if (/invalid login credentials/i.test(message)) return 'Email atau password salah.';
-  if (/banned/i.test(message)) return 'Akun ini dinonaktifkan oleh OWNER.';
+  if (/banned/i.test(message)) return 'Akun ini dinonaktifkan oleh ADMIN.';
   if (/fetch|network/i.test(message)) return 'Tidak bisa terhubung ke server. Periksa koneksi internet.';
   return message;
 }

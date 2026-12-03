@@ -29,7 +29,7 @@ export function BatchDetailModal({ batch, onClose }: { batch: SuratJalanBatch | 
   const [viewer, setViewer] = useState<{ src: string; title: string; media: MediaRef } | null>(null);
   const [posLine, setPosLine] = useState<{ ref: BatchLineRef; name: string } | null>(null);
   if (!batch || !snapshot) return null;
-  const canEditPosition = Boolean(activeUser && ['OWNER', 'ADMIN_GUDANG', 'MANDOR'].includes(activeUser.role));
+  const canEditPosition = Boolean(activeUser && ['OWNER', 'ADMIN', 'ADMIN_GUDANG', 'MANDOR'].includes(activeUser.role));
   // Notulen 8.1: foto bukti batch = media non-produk (Masuk Suplier = Nota Pembelian, lainnya = Bukti Mutasi)
   const evidenceRef: MediaRef = {
     category: batch.batch_type === 'MASUK_SUPPLIER' ? 'NOTA_PEMBELIAN' : 'BUKTI_MUTASI',

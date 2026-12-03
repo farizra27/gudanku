@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import { Eye, EyeOff, KeyRound, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -41,7 +42,7 @@ export function AccountSecurityPanel() {
   }, [activeUser, askNo]);
 
   if (!snapshot || !activeUser) return null;
-  const isOwner = activeUser.role === 'OWNER';
+  const isOwner = isOwnerLike(activeUser.role);
 
   const startVerify = (purpose: 'reveal' | 'change') => {
     if (!needsVerification) {

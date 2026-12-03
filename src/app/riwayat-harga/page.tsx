@@ -285,7 +285,7 @@ export default function RiwayatHargaPage() {
       </div>
     );
   }
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const unit = selected?.unit || 'Unit';
   const totalQty = points.reduce((s, p) => s + Math.max(p.qty, 0), 0);

@@ -1,5 +1,6 @@
 'use client';
 
+import { isFreshArrival } from '@/lib/arrivalBadge';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -16,12 +17,20 @@ import { PhotoPopup } from '@/components/PhotoPopup';
 import { useAppData } from '@/context/AppDataContext';
 import { AddAssetModal } from '@/components/AddAssetModal';
 import { formatPcsBreakdown, formatRupiah, formatShortDate, getBaseUnitLabel, getItemPhoto, getItemsAtProjectsSummary, getUnitConditionLabel } from '@/lib/inventoryEngine';
-import { QtyNominalStack } from '@/components/Notulen9Shared';
 import { splitQtyBreakdown } from '@/lib/notulen9Engine';
 import { SearchInput } from '@/components/ui/search-input';
 import { UnitSetBadgeById } from '@/components/UnitSetTools';
 import { getSetSearchText } from '@/lib/unitSetEngine';
-import { CardTopActions, MaterialStockBlock } from '@/components/Notulen11Shared';
+import { MaterialStockBlock } from '@/components/Notulen11Shared';
+import {
+  CardPhotoButton,
+  CardProjectOpnameButton,
+  CardTransferButton,
+  CartIndicator,
+  ClickableCard,
+  useTransferCartLookup,
+  type CartLookup,
+} from '@/components/UnitCardTools';
 import type { AppDatabaseSnapshot, MaterialRecord } from '@/types/database';
 
 type SortOption = 'asc' | 'desc' | 'newest' | 'oldest' | 'price_high' | 'price_low';
@@ -37,6 +46,8 @@ function MaterialProjectCard({
   category,
   rows,
   onPhoto,
+  canEdit,
+  cartMode,
 }: {
   snapshot: AppDatabaseSnapshot;
   mat: MaterialRecord;
@@ -44,22 +55,24 @@ function MaterialProjectCard({
   category: string;
   rows: Array<{ project: string; qty: number }>;
   onPhoto: () => void;
+  canEdit: boolean;
+  cartMode: ReturnType<CartLookup['material']>;
 }) {
   return (
-    <article className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-      {/* Notulen 11: tombol gambar + Detail Unit di pojok kanan atas card */}
+    <ClickableCard id={mat.material_id} label={mat.material_name} className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Update 3 Des 2026 12:03: badge menempel ke nama barang; tombol Gambar terpisah di kanan; card = tombol Detail */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{mat.material_id}</span>
             <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Material</span>
           </div>
-          <h2 className="mt-1.5 text-base font-bold leading-snug text-slate-900">{mat.material_name}</h2>
+          <h2 className="mt-1 text-base font-bold leading-snug text-slate-900">{mat.material_name}</h2>
           <div className="text-xs text-slate-500">
             {spec} · {category}
           </div>
         </div>
-        <CardTopActions id={mat.material_id} name={mat.material_name} onPhoto={onPhoto} />
+        <CardPhotoButton name={mat.material_name} onPhoto={onPhoto} />
       </div>
       {/* Notulen 11: Total Stok + baris [Lokasi] [Jumlah] = UI Stok Gudang di card Master Material */}
       <MaterialStockBlock
@@ -67,7 +80,13 @@ function MaterialProjectCard({
         mat={mat}
         rows={rows.map((r) => ({ key: r.project, location: r.project, qty: r.qty, kind: 'PROYEK' as const }))}
       />
-    </article>
+      {(canEdit || cartMode) && (
+        <div className="flex items-center justify-end gap-2">
+          {canEdit && <CardProjectOpnameButton mat={mat} rows={rows} />}
+          <CartIndicator mode={cartMode} />
+        </div>
+      )}
+    </ClickableCard>
   );
 }
 
@@ -81,6 +100,7 @@ export default function BarangDiProyekPage() {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [photoItem, setPhotoItem] = useState<{ photo: string | null; title: string; subtitle: string } | null>(null);
+  const cart = useTransferCartLookup();
 
   const activeProjects = useMemo(
     () => (snapshot ? snapshot.projects.filter((p) => p.status !== 'SELESAI') : []),
@@ -89,7 +109,7 @@ export default function BarangDiProyekPage() {
 
   if (!snapshot || !activeUser) return null;
 
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
   const projectNamesSet = new Set(snapshot.projects.map((p) => p.project_name));
 
   // Sumber data yang sama dengan Card 1 Dashboard (Notulen 4 A.1)
@@ -111,7 +131,7 @@ export default function BarangDiProyekPage() {
         spec: `${sku?.size || '-'} · Warna ${u.color}`,
         qtyLabel: '1 Unit',
         qty: null as null | { value: string; unit: string; breakdown: string },
-        status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : u.arrival_status === 'Baru Tiba' ? 'Baru Tiba' : 'Sehat',
+        status: u.condition_status === 'Rusak' ? getUnitConditionLabel(u) : isFreshArrival(snapshot, u) ? 'Baru Tiba' : 'Sehat',
         rawCondition: u.condition_status,
         baseQty: 1,
         lastLocation: u.current_location,
@@ -213,75 +233,70 @@ export default function BarangDiProyekPage() {
     }
   }
 
-  const renderAssetCard = (item: Row, cardKey: string) => (
-            <article
+  const renderAssetCard = (item: Row, cardKey: string) => {
+    const unit = snapshot.asset_units.find((u) => u.unit_id === item.id);
+    const cartMode = cart.unit(item.id);
+    return (
+            <ClickableCard
               key={cardKey}
+              id={item.code}
+              label={item.name}
               className="flex flex-col justify-between gap-2.5 rounded-card border border-slate-200 bg-white p-4 shadow-sm"
             >
               <div>
-                {/* Notulen 8: desain = Master Aset. ID asli di atas judul, sejajar badge Aset/Material.
-                    Notulen 11: tombol gambar + Detail Unit di pojok kanan atas card */}
+                {/* Update 3 Des 2026 12:03: badge langsung di atas nama barang (satu container), tombol Gambar
+                    terpisah di kanan. Tombol Detail dihapus — seluruh card membuka Detail Barang. */}
                 <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.code}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      item.kind === 'Aset' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'
-                    }`}
-                  >
-                    {item.kind}
-                  </span>
-                  {item.kind === 'Aset' && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        item.status === 'Rusak'
-                          ? 'bg-red-50 text-red-700'
-                          : item.status === 'Menunggu ACC Servis'
-                          ? 'bg-amber-50 text-amber-700'
-                          : item.status === 'Baru Tiba'
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  )}
-                  {item.kind === 'Aset' && <UnitSetBadgeById unitId={item.id} />}
-                </div>
-                <CardTopActions
-                  id={item.code}
-                  name={item.name}
-                  onPhoto={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
-                />
-                </div>
-
-                {/* Notulen 9: card Material — jumlah rata kanan sejajar judul, nominal seukuran judul, satuan di bawahnya */}
-                <div className="mt-1.5 flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
-                  {item.qty && <QtyNominalStack value={item.qty.value} unit={item.qty.unit} />}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">{item.code}</span>
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{item.kind}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          item.status === 'Rusak'
+                            ? 'bg-red-50 text-red-700'
+                            : item.status === 'Menunggu ACC Servis'
+                            ? 'bg-amber-50 text-amber-700'
+                            : item.status === 'Baru Tiba'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                      <UnitSetBadgeById unitId={item.id} />
+                    </div>
+                    <h2 className="mt-1 min-w-0 text-base font-bold leading-snug text-slate-900">{item.name}</h2>
+                  </div>
+                  <CardPhotoButton
+                    name={item.name}
+                    onPhoto={() => setPhotoItem({ photo: item.photo, title: item.name, subtitle: `${item.lastLocation}` })}
+                  />
                 </div>
                 <div className="text-xs text-slate-500">
                   {item.spec} · {item.category}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {item.qty
-                    ? `${item.qty.breakdown ? `${item.qty.breakdown} · ` : ''}${formatRupiah(item.price)}`
-                    : `Jumlah: ${item.qtyLabel} · ${formatRupiah(item.price)}`}
+                  {`Jumlah: ${item.qtyLabel} · ${formatRupiah(item.price)}`}
                 </div>
                 {item.damageDetail && (
                   <div className="mt-1.5 text-xs font-bold text-red-700">Kerusakan: {item.damageDetail}</div>
                 )}
               </div>
 
-              {/* Gray Highlight ONLY on last_location + Notulen 7: tombol View Gambar di pojok kanan bawah */}
-              <div className="flex items-end justify-between gap-2">
-                {/* Notulen 8: badge outline Lokasi Proyek di pojok bawah card */}
+              {/* Bawah: badge lokasi di kiri; shortcut Transfer + ikon keranjang di pojok kanan bawah */}
+              <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-transparent px-2.5 py-1 text-xs font-semibold text-slate-700">
                   <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{item.lastLocation}</span>
                 </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {canEdit && unit && <CardTransferButton unit={unit} />}
+                  <CartIndicator mode={cartMode} />
+                </div>
               </div>
-            </article>
-  );
+            </ClickableCard>
+    );
+  };
   return (
     <div className="flex flex-col gap-5">
       {/* Header + Right-aligned Action Buttons */}
@@ -466,6 +481,8 @@ export default function BarangDiProyekPage() {
                 spec={card.item.spec}
                 category={card.item.category}
                 rows={card.rows.map((r) => ({ project: r.lastLocation, qty: r.baseQty }))}
+                canEdit={canEdit}
+                cartMode={cart.material(card.item.code, card.rows.map((r) => r.lastLocation))}
                 onPhoto={() => setPhotoItem({ photo: card.item.photo, title: card.item.name, subtitle: card.rows.map((r) => r.lastLocation).join(', ') })}
               />
             ) : (

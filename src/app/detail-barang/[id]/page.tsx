@@ -118,7 +118,7 @@ export default function DetailBarangPage() {
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
-  const canEdit = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const backBar = (
     <button

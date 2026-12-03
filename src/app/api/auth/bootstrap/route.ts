@@ -3,7 +3,7 @@ import { HttpError, getAdminClient, getSetupCode, jsonError, translateAuthError,
 export const dynamic = 'force-dynamic';
 
 /**
- * POST /api/auth/bootstrap — membuat akun OWNER pertama.
+ * POST /api/auth/bootstrap — membuat akun ADMIN pertama.
  * Hanya bisa dipakai sekali (saat belum ada akun sama sekali) dan wajib Kode Setup
  * (env GUDANKU_SETUP_CODE) supaya orang lain yang tahu link tidak bisa mendaftar.
  */
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       app_user_id: appUserId,
       email,
       full_name: fullName,
-      role: 'OWNER',
+      role: 'ADMIN', // Update 3 Des 2026: akun pertama = ADMIN (pengelola Daftar Pengguna)
       is_active: true,
     });
     if (ins.error) {

@@ -6,6 +6,7 @@
  * barang / lokasi baru. Penerimaan barang tetap lewat form "Masuk Suplier" (opsional tautkan PO),
  * lalu Cross-Check Bongkar Muat memperbarui qty_received PO (lihat crosscheckEngine.ts).
  */
+import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import {
   addDaysToDate,
@@ -270,7 +271,7 @@ export async function deletePurchaseRequest(snapshot: AppDatabaseSnapshot, prId:
   const pr = snapshot.proc_purchase_requests.find((p) => p.pr_id === prId);
   if (!pr || !user) throw new Error('PR tidak ditemukan.');
   const allowed =
-    (user.role === 'OWNER' && ['MENUNGGU_OWNER', 'DITOLAK', 'DISETUJUI'].includes(pr.status)) ||
+    (isOwnerLike(user.role) && ['MENUNGGU_OWNER', 'DITOLAK', 'DISETUJUI'].includes(pr.status)) ||
     (pr.requested_by === user.user_id && pr.status === 'MENUNGGU_OWNER');
   if (!allowed) throw new Error('PR ini tidak bisa dihapus.');
   const items = snapshot.proc_pr_items.filter((i) => i.pr_id === prId).map((i) => i.pr_item_id);

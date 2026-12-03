@@ -1,0 +1,26 @@
+// Update 3 Des 2026 14:23: role ADMIN (akses semua data + semua menu Settings) & label "Staff Gudang".
+// Kode internal ADMIN_GUDANG tetap (data lama aman); yang berubah hanya tulisan yang tampil.
+import type { UserRole } from '@/types/database';
+
+export const ALL_ROLES: UserRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR'];
+
+export const ROLE_LABEL: Record<UserRole, string> = {
+  ADMIN: 'Admin',
+  OWNER: 'Owner',
+  ADMIN_GUDANG: 'Staff Gudang',
+  MANDOR: 'Mandor',
+};
+
+export function roleLabel(role: string | null | undefined): string {
+  return (role && ROLE_LABEL[role as UserRole]) || role || '-';
+}
+
+/** OWNER atau ADMIN: semua fitur "khusus Owner" di luar Settings. */
+export function isOwnerLike(role: string | null | undefined): boolean {
+  return role === 'OWNER' || role === 'ADMIN';
+}
+
+/** Khusus ADMIN: Daftar Pengguna, Master Data, Arsip SKU, Data Dummy QA (Settings). */
+export function isAdminRole(role: string | null | undefined): boolean {
+  return role === 'ADMIN';
+}

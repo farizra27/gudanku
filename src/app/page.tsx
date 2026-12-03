@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -20,6 +21,8 @@ import { PhotoPopup } from '@/components/PhotoPopup';
 import type { MediaRef } from '@/lib/mediaRetention';
 import { CrosscheckPanel } from '@/components/CrosscheckPanel';
 import { getTodayOpnameSummary } from '@/lib/opnameHistory';
+import { getTodayAssetMutation, getTodaySupplierArrivals } from '@/lib/dashboardCards';
+import { SupplierArrivalsModal } from '@/components/SupplierArrivalsModal';
 import { getOpenDiscrepancies } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -28,7 +31,6 @@ import {
   formatUrgencyLabel,
   getCurrentProjectInstance,
   formatShortDate,
-  getBatchItemLines,
   getDashboardMetrics,
 } from '@/lib/inventoryEngine';
 
@@ -36,6 +38,7 @@ export default function DashboardPage() {
   const { snapshot, activeUser, reload, notify } = useAppData();
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [showLatestBatch, setShowLatestBatch] = useState(false);
+  const [showSupplier, setShowSupplier] = useState(false);
   const [pickSource, setPickSource] = useState(false);
   const [photoCard, setPhotoCard] = useState<{ title: string; subtitle?: string; photo: string | null; media?: MediaRef | null } | null>(null);
   const router = useRouter();
@@ -58,14 +61,9 @@ export default function DashboardPage() {
   const metrics = getDashboardMetrics(snapshot);
   const { kpi, damagedCards, totalAssetValuation } = metrics;
   const opnameToday = getTodayOpnameSummary(snapshot);
-  const latestOutBatch = snapshot.surat_jalan_batches.find((b) => b.batch_id === kpi.latestBatchId) || null;
-  // Notulen 8.1: Card 2 menampilkan nama barang yang keluar (ringkasan bila batch berisi banyak barang)
-  const latestOutNames = (() => {
-    if (!latestOutBatch) return '-';
-    const names = Array.from(new Set(getBatchItemLines(snapshot, latestOutBatch).map((l) => l.name).filter(Boolean)));
-    if (names.length === 0) return latestOutBatch.items_summary || '-';
-    return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1} barang lain`;
-  })();
+  // Update 3 Des 2026 12:03: Card 1 = Mutasi Aset Terakhir hari ini, Card 3 = Suplier Masuk Terakhir hari ini
+  const assetMutation = getTodayAssetMutation(snapshot);
+  const supplierToday = getTodaySupplierArrivals(snapshot);
 
   const activeInstance = currentProject
     ? getCurrentProjectInstance(snapshot, currentProject.project_id)
@@ -77,68 +75,44 @@ export default function DashboardPage() {
       : [];
   // Notulen 7: "Total dibutuhkan" = total kuantitas item (bukan nominal harga)
   const reqTotalQty = projectReqs.reduce((sum, r) => sum + (Number(r.qty_required) || 0), 0);
-  const canSend = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const canSend = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   return (
     <div className="flex flex-col gap-6">
       {/* SECTION 1: GRID 2x2 KPI CARDS (Full-area clickable w-full h-full + ↗ arrow top-right) */}
       <section aria-label="Ringkasan KPI Pergudangan">
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          {/* Card 1 (Kiri Atas): sama persis dengan halaman Barang di Proyek */}
-          <Link
-            href="/barang-di-proyek"
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-primary hover:shadow-md sm:p-5"
+          {/* Card 1 (Kiri Atas) — Update 3 Des 2026 12:03: Mutasi Aset Terakhir hari ini → pop-up Detail Surat Jalan */}
+          <button
+            type="button"
+            disabled={!assetMutation.batch}
+            onClick={() => setShowLatestBatch(true)}
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md disabled:cursor-default disabled:hover:border-slate-200 disabled:hover:shadow-sm sm:p-5"
           >
-            <ArrowUpRight
-              aria-hidden="true"
-              className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary-ink sm:right-4 sm:top-4"
-            />
-            <div className="grid h-10 w-10 place-items-center rounded-control bg-amber-100 text-amber-700">
+            {assetMutation.batch && (
+              <ArrowUpRight
+                aria-hidden="true"
+                className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600 sm:right-4 sm:top-4"
+              />
+            )}
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-blue-100 text-blue-700">
               <Truck className="h-5 w-5" />
             </div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {kpi.totalOutUnits} Item
+              {assetMutation.units} Unit
             </h2>
-            <h5 className="text-xs font-medium text-slate-500">
-              {kpi.outUnitCount} unit aset · {kpi.outMaterialCount} material
+            <h5 className="line-clamp-2 text-xs font-semibold text-slate-700" title={assetMutation.names}>
+              {assetMutation.batch ? assetMutation.names : 'Belum ada mutasi hari ini'}
             </h5>
             <h5 className="text-[0.6875rem] font-medium text-slate-400">
-              last update {formatShortDate(kpi.lastOutDate)}
+              {assetMutation.batch ? `last update ${formatShortDate(assetMutation.batch.created_at)}` : 'last update -'}
             </h5>
             <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
-              Barang di proyek
-            </p>
-          </Link>
-
-          {/* Card 2 (Kanan Atas): buka modal Detail Surat Jalan terakhir langsung di Dashboard */}
-          <button
-            type="button"
-            disabled={!latestOutBatch}
-            onClick={() => setShowLatestBatch(true)}
-            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md sm:p-5"
-          >
-            <ArrowUpRight
-              aria-hidden="true"
-              className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600 sm:right-4 sm:top-4"
-            />
-            <div className="grid h-10 w-10 place-items-center rounded-control bg-blue-100 text-blue-700">
-              <PackageCheck className="h-5 w-5" />
-            </div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {kpi.latestBatchUnits} Unit
-            </h2>
-            <h5 className="line-clamp-2 text-xs font-semibold text-slate-700" title={latestOutNames}>
-              {latestOutNames}
-            </h5>
-            <h5 className="text-xs font-medium text-slate-500">
-              last update {formatShortDate(kpi.latestBatchDate)}
-            </h5>
-            <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
-              Barang terakhir keluar
+              Mutasi Aset Terakhir
             </p>
           </button>
 
-          {/* Card 3 (Kiri Bawah) — Update 3 Des 2026: jumlah jenis material yang diopname hari ini → Riwayat Opname (filter Hari Ini) */}
+          {/* Card 2 (Kanan Atas) — Update 3 Des 2026 12:03: Material Opname Terakhir (tukar posisi dengan card lama no. 2) → Riwayat Opname (filter Hari Ini) */}
           <Link
             href="/riwayat-opname?range=today"
             className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 hover:shadow-md sm:p-5"
@@ -163,6 +137,40 @@ export default function DashboardPage() {
               Material Opname Terakhir
             </p>
           </Link>
+
+          {/* Card 3 (Kiri Bawah) — Update 3 Des 2026 12:03: Suplier Masuk Terakhir hari ini (unit aset + jenis material) → pop-up per suplier */}
+          <button
+            type="button"
+            disabled={supplierToday.batches.length === 0}
+            onClick={() => setShowSupplier(true)}
+            className="group relative flex h-full w-full cursor-pointer flex-col items-start gap-1.5 rounded-card border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400 hover:shadow-md disabled:cursor-default disabled:hover:border-slate-200 disabled:hover:shadow-sm sm:p-5"
+          >
+            {supplierToday.batches.length > 0 && (
+              <ArrowUpRight
+                aria-hidden="true"
+                className="absolute right-3.5 top-3.5 h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-600 sm:right-4 sm:top-4"
+              />
+            )}
+            <div className="grid h-10 w-10 place-items-center rounded-control bg-amber-100 text-amber-700">
+              <PackageCheck className="h-5 w-5" />
+            </div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              {supplierToday.count} Unit
+            </h2>
+            <h5 className="line-clamp-2 text-xs font-semibold text-slate-700">
+              {supplierToday.batches.length === 0
+                ? 'Belum ada barang datang hari ini'
+                : supplierToday.groups.length === 1
+                ? supplierToday.groups[0].supplier
+                : `${supplierToday.groups.length} suplier`}
+            </h5>
+            <h5 className="text-[0.6875rem] font-medium text-slate-400">
+              {supplierToday.lastAt ? `last update ${formatShortDate(supplierToday.lastAt)}` : 'last update -'}
+            </h5>
+            <p className="mt-0.5 text-xs font-bold text-slate-700 sm:text-sm">
+              Suplier Masuk Terakhir
+            </p>
+          </button>
 
           {/* Card 4 (Kanan Bawah): Klik -> /aset filter Rusak */}
           <Link
@@ -189,7 +197,7 @@ export default function DashboardPage() {
 
       {/* Notulen 6: notifikasi Menunggu Cross-Check Bongkar Muat + peringatan selisih untuk OWNER */}
       <CrosscheckPanel snapshot={snapshot} activeUser={activeUser} notify={notify} onDone={reload} compact />
-      {activeUser.role === 'OWNER' && getOpenDiscrepancies(snapshot).length > 0 && (
+      {isOwnerLike(activeUser.role) && getOpenDiscrepancies(snapshot).length > 0 && (
         <Link
           href="/mutasi-barang?tab=crosscheck"
           className="flex items-center justify-between gap-2 rounded-card border border-red-300 bg-red-50 p-4 text-sm shadow-sm hover:bg-red-100"
@@ -405,7 +413,7 @@ export default function DashboardPage() {
       )}
 
       {/* OWNER VALUATION SUMMARY (hanya unit Sehat/Aktif) */}
-      {activeUser.role === 'OWNER' && (
+      {isOwnerLike(activeUser.role) && (
         <section className="rounded-card bg-brand p-4 text-white shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -443,7 +451,15 @@ export default function DashboardPage() {
         />
       )}
       {showLatestBatch && (
-        <BatchDetailModal batch={latestOutBatch} onClose={() => setShowLatestBatch(false)} />
+        <BatchDetailModal batch={assetMutation.batch} onClose={() => setShowLatestBatch(false)} />
+      )}
+      {showSupplier && (
+        <SupplierArrivalsModal
+          groups={supplierToday.groups}
+          assetUnits={supplierToday.assetUnits}
+          materialKinds={supplierToday.materialKinds}
+          onClose={() => setShowSupplier(false)}
+        />
       )}
     </div>
   );

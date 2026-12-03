@@ -1,5 +1,6 @@
 'use client';
 
+import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -85,8 +86,8 @@ export default function DetailProyekPage() {
   }
 
   const todayStr = getEffectiveToday(snapshot);
-  const isOwner = activeUser.role === 'OWNER';
-  const canEditInfo = ['OWNER', 'ADMIN_GUDANG'].includes(activeUser.role);
+  const isOwner = isOwnerLike(activeUser.role);
+  const canEditInfo = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   const instances = snapshot.project_progress_instances
     .filter((i) => i.project_id === project.project_id)
