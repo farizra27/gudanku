@@ -1,0 +1,154 @@
+/**
+ * RaB.Ku (/rab) — tipe data Modul 1 (RAB Notulen 01–04).
+ * Sama persis dengan tabel di supabase/migration_rab_notulen1.sql. Di aplikasi disimpan di Dexie v8
+ * (tabel rab_*) dan dicerminkan ke sync_records (OWNER-only lewat RLS).
+ */
+
+export type RabStatus = 'DRAFT' | 'LOCKED';
+export type RapMode = 'CEPAT' | 'RINCI';
+/** Stabilo baris: FIX hijau, PERKIRAAN kuning, CEK_HARGA merah. */
+export type HighlightStatus = 'FIX' | 'PERKIRAAN' | 'CEK_HARGA';
+export type CostCategory = 'MATERIAL' | 'ALAT' | 'UPAH' | 'SUBKON';
+export type WorkMasterSource = 'EXCEL_IMPORT' | 'PROJECT_RAB';
+export type AddendumStatus = 'DRAFT' | 'APPROVED';
+export type AddendumChangeType = 'TAMBAH' | 'KURANG';
+
+export interface RabHeader {
+  id: string;
+  project_id: string;
+  rab_code: string;
+  revision_no: number;
+  revision_label: string | null;
+  is_active_revision: boolean;
+  status: RabStatus;
+  /** Dana cadangan tak terduga (%) — HANYA sisi modal RAP, tidak pernah tampil ke klien. */
+  contingency_pct: number;
+  enable_management_fee: boolean;
+  management_fee_pct: number;
+  enable_ppn: boolean;
+  ppn_pct: number;
+  client_target_price: number | null;
+  discount_mode_a_enabled: boolean;
+  discount_mode_b_amount: number;
+  notes: string | null;
+  locked_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Lokal (tidak ada kolom SQL): fase yang dikonfirmasi Owner "memang tidak dikerjakan" saat Pre-Lock. */
+  skipped_phase_ids?: string[];
+}
+
+export interface RabWorkItem {
+  id: string;
+  rab_id: string;
+  progress_master_id: string | null;
+  sort_order: number;
+  work_name: string;
+  block_group: string | null;
+  volume: number;
+  unit: string;
+  unit_price_rab: number;
+  rap_mode: RapMode;
+  unit_price_rap: number;
+  highlight_status: HighlightStatus;
+  is_discountable: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RabRapBreakdown {
+  id: string;
+  work_item_id: string;
+  cost_category: CostCategory;
+  material_id: string | null;
+  asset_sku_id: string | null;
+  item_name: string;
+  qty: number;
+  unit: string;
+  unit_price_rap: number;
+  is_sisa_proyek_or_owned: boolean;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface RabHistoricalImport {
+  id: string;
+  rab_year: number;
+  old_project_name: string;
+  file_name: string | null;
+  items_extracted: number;
+  imported_by: string | null;
+  created_at: string;
+}
+
+export interface RabWorkMaster {
+  id: string;
+  work_name: string;
+  normalized_name: string;
+  phase_name: string | null;
+  unit: string;
+  unit_price: number;
+  source_type: WorkMasterSource;
+  import_id: string | null;
+  project_id: string | null;
+  reference_year: number;
+  created_at: string;
+}
+
+export interface RabCompanionRule {
+  id: string;
+  trigger_keyword: string;
+  suggested_category: CostCategory;
+  suggested_item_name: string;
+  suggested_unit: string | null;
+  is_system_default: boolean;
+  created_at: string;
+}
+
+export interface RabAddendum {
+  id: string;
+  rab_id: string;
+  addendum_code: string;
+  title: string | null;
+  status: AddendumStatus;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface RabAddendumItem {
+  id: string;
+  addendum_id: string;
+  progress_master_id: string | null;
+  work_item_id: string | null;
+  work_name: string;
+  change_type: AddendumChangeType;
+  /** Positif untuk TAMBAH, negatif untuk KURANG. */
+  volume_delta: number;
+  unit: string;
+  unit_price_rab: number;
+  unit_price_rap: number;
+}
+
+export interface RabDataSnapshot {
+  rab_headers: RabHeader[];
+  rab_work_items: RabWorkItem[];
+  rab_rap_breakdowns: RabRapBreakdown[];
+  rab_historical_imports: RabHistoricalImport[];
+  rab_work_masters: RabWorkMaster[];
+  rab_companion_rules: RabCompanionRule[];
+  rab_addendums: RabAddendum[];
+  rab_addendum_items: RabAddendumItem[];
+}
+
+export const RAB_TABLES = [
+  'rab_headers',
+  'rab_work_items',
+  'rab_rap_breakdowns',
+  'rab_historical_imports',
+  'rab_work_masters',
+  'rab_companion_rules',
+  'rab_addendums',
+  'rab_addendum_items',
+] as const;
+export type RabTableName = (typeof RAB_TABLES)[number];

@@ -48,6 +48,8 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/gudang': [{ label: 'Settings', href: '/settings' }, { label: 'Master Data' }, { label: 'Gudang' }],
   '/settings': [{ label: 'Settings' }],
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
+  // RaB.Ku (App-Switcher): akar sendiri
+  '/rab': [{ label: 'RaB.Ku' }],
 };
 
 export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null, settingsSection: string | null = null): Crumb[] {
@@ -56,6 +58,11 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
   if (path === '/settings' && settingsSection) return [ROOT, { label: 'Settings', href: '/settings' }, { label: settingsSection }];
   const trail = STATIC_TRAILS[path];
   if (trail) return [ROOT, ...trail];
+  const rabMatch = path.match(/^\/rab\/([^/]+)$/);
+  if (rabMatch) {
+    const label = snapshot ? rabCrumbLabel(decodeURIComponent(rabMatch[1]), snapshot) : null;
+    return [ROOT, { label: 'RaB.Ku', href: '/rab' }, { label: label ? `Lembar Kerja RAB · ${label}` : 'Lembar Kerja RAB' }];
+  }
   const projectMatch = path.match(/^\/proyek\/([^/]+)$/);
   if (projectMatch) {
     const id = decodeURIComponent(projectMatch[1]);
@@ -91,6 +98,18 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
       href: i < segs.length - 1 ? `/${segs.slice(0, i + 1).join('/')}` : undefined,
     })),
   ];
+}
+
+/** Nama proyek untuk breadcrumb Lembar Kerja RAB. Breadcrumbs tidak membaca tabel RAB; lembar kerja
+ *  menyimpan project_id RAB yang dibuka di sessionStorage (rab_project_of_<id>). */
+function rabCrumbLabel(rabId: string, snapshot: AppDatabaseSnapshot): string | null {
+  try {
+    const pid = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`rab_project_of_${rabId}`) : null;
+    if (!pid) return null;
+    return snapshot.projects.find((p) => p.project_id === pid)?.project_name || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Tombol shortcut sejajar breadcrumb. Update 3 Des 2026: dipindah dari Barang di Proyek ↔ Gudang ke Master Material ↔ Master Aset. */
