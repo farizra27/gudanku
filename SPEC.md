@@ -485,6 +485,15 @@ Lanjutan Master Ruangan → bagian 3s.
 * **Search barang terpilih**: daftar Kebutuhan yang sudah dipilih di Tambah/Edit Master Task & Progres Kerja punya search bar `Cari di N barang terpilih...`.
 * Tanpa SQL (field JSON baru di sync_records). SW cache `gudanku-next-pwa-v28`.
 
+## 3ac. Saran Jumlah Kebutuhan dari Data Opname (Update 4 Des 2026 16:04)
+
+* Modul `src/lib/qtySuggestion.ts` (hanya membaca data, tanpa SQL).
+* **Material**: rata-rata pemakaian per m²/m dari semua Opname Proyek yang mencatat luas (`getMaterialUsageRates`; diutamakan task yang sama di fase ini) × luas proyek ini → `Saran ±N <satuan>` + rumusnya (`0,11 Sak/m² × 150 m² luas tanah · dari 3 opname <task>`) + `Contoh paling mirip: 14×5 m pakai 8 Lembar (Proyek X)`.
+* **Luas proyek** (`getProjectAreaForBasis`) mengikuti Dasar Hitung Luas: Lantai/Plafon = jumlah luas lantai Ruangan & Area proyek, Dinding = luas dinding, Meter lari = keliling; bila ruangan belum diisi atau dasar Luas tanah/Manual → Luas Tanah proyek.
+* **Aset**: jumlah unit terbanyak yang pernah berada sekaligus di proyek lain dengan luas tanah ±20% (riwayat mutasi + posisi sekarang) → `Saran ±N unit` + nama proyek acuannya.
+* Tanpa data: `Belum ada data opname` / `Belum ada data proyek mirip` / `Luas tanah belum diisi`.
+* Tampil di Kebutuhan Detail Proyek (di bawah status Sudah ada / Belum ada). Isi otomatis Kirim Barang ke Proyek (`getProjectShortfallItemsWithSuggestion`) dan jumlah Ajukan Pembelian (PR) di Mutasi memakai saran bila ada. SW cache `gudanku-next-pwa-v29`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

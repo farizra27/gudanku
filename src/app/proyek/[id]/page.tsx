@@ -51,6 +51,7 @@ import {
   toggleProjectTaskChecklist,
   updateProjectEstimatedEnd,
 } from '@/lib/inventoryEngine';
+import { getRequirementSuggestions, type QtySuggestion } from '@/lib/qtySuggestion';
 import { SearchInput } from '@/components/ui/search-input';
 import { ProjectRoomsPanel } from '@/components/RoomTools';
 
@@ -119,6 +120,10 @@ export default function DetailProyekPage() {
     ? computeProjectRequirementStatuses(snapshot, project, activeInstance.progress_master_id)
     : [];
 
+  // Update 4 Des 2026 (PR 2): saran jumlah dari data opname (material) / proyek luas mirip (aset)
+  const reqSuggestions = activeInstance
+    ? getRequirementSuggestions(snapshot, project, activeInstance.progress_master_id, requirements)
+    : new Map<string, QtySuggestion>();
   const hasUnfulfilledTools = requirements.some((r) => !r.is_fulfilled);
 
   const showConfirmPhaseBtn =
@@ -299,6 +304,17 @@ export default function DetailProyekPage() {
                   )}{' '}
                   · Sumber: {req.sources.join(', ')}
                 </div>
+                {(() => {
+                  const sg = reqSuggestions.get(req.key);
+                  if (!sg) return null;
+                  return (
+                    <div className={`mt-1 text-[0.6875rem] ${sg.qty > 0 ? 'text-blue-800' : 'text-slate-400'}`}>
+                      <strong>{sg.label}</strong>
+                      {sg.qty > 0 && <span> · {sg.detail}</span>}
+                      {sg.example && <div className="text-slate-500">{sg.example}</div>}
+                    </div>
+                  );
+                })()}
               </div>
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-medium ${
