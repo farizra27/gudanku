@@ -501,6 +501,23 @@ Lanjutan Master Ruangan → bagian 3s.
 * Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks 12,5px (di antara 11px & 14px) tanpa tebal. SW v31.
 * Tanpa SQL. SW cache `gudanku-next-pwa-v30`.
 
+## 3ae. Data Terakhir Online (Update 4 Des 2026 20:58)
+- Pop-up **Data Belum Online** (klik status online di top bar) sekarang punya bagian **Data Terakhir Online** di bawah daftar Belum Online (atau di bawah "Semua data sudah online").
+- Isinya: data dari HP ini yang tadinya Belum Online lalu berhasil terkirim ke cloud, termasuk yang terkirim otomatis. Dikelompokkan per jenis, dengan jam terkirim ("Online Hari ini 21:10"). Record yang dihapus ditandai "(dihapus)".
+- Disimpan per perangkat di localStorage (`gk_recent_online_v1`, tidak ikut sync): maks. 30 data terakhir dalam 24 jam. Dicatat oleh `syncEngine.pushOutbox` lewat `src/lib/recentOnline.ts`.
+- Tanpa SQL. SW cache `gudanku-next-pwa-v32`.
+
+## 3af. Tab Ruangan per Lantai, Ringkasan Jumlah & Ruangan Bentuk U/T/L (Update 4 Des 2026 20:49)
+- Tab **Ruangan** di Detail Proyek: ruangan/area dikelompokkan dalam **card per lantai** (urutan Master Lantai, "Tanpa Lantai" paling bawah) yang bisa dibuka/tutup. Semua card **tertutup** saat tab dibuka; card lantai otomatis terbuka setelah menyimpan ruangan di lantai itu. Header: nama lantai, jumlah, total Lantai/Dinding/Plafon m² (lantai berisi area saja: Luas & Dinding/sisi), dan ringkasan jumlah ruangan lantai itu.
+- **Isi proyek ini** (di bawah tombol + Ruangan / + Area): jumlah ruangan & area per nama, mis. "Ruangan (6): 2 Kamar Mandi · 2 Kamar Tidur · 1 Dapur". Nama dianggap sama bila **2 kata awal** sama (tidak peka huruf besar/kecil). Ruangan & Area dipisah.
+- Tombol **Edit & Hapus** di card ruangan disusun atas-bawah (Edit atas, Hapus bawah) dengan ukuran sama.
+- **Bentuk U / T / L**: form ruangan punya bagian "Bentuk U / T / L (opsional)" → `Tambah potongan` (atau `Salin dari ruangan…` yang menyalin P × L ruangan lain di proyek ini). Tiap potongan: `+ Tambah` / `− Kurangi`, Panjang menempel & Lebar menonjol/masuk; potongan Kurangi memilih `Di sudut (bentuk L)` atau `Di tengah sisi (bentuk U)`. Disimpan di `project_rooms.segments` (+ `manual_perimeter_m`), opsional; data lama tidak berubah.
+  - Lantai/plafon = P × L (atau luas manual) ± potongan.
+  - Keliling otomatis = 2 × (P + L) + 2 × lebar setiap potongan Tambah dan Kurangi-di-tengah (Kurangi di sudut = 0). Bisa diganti **Keliling manual**.
+  - Dinding ruangan gabungan = keliling × tinggi − semua pintu/jendela.
+  - Opname: sisi A–D = ruangan utama; "Semua sisi" = dinding/keliling total bentuk gabungan (ada keterangan di pemilih ruangan). Total ini juga dipakai Saran Jumlah Kebutuhan (3ac).
+- Tanpa SQL (project_rooms ikut sync_records sebagai JSON). SW cache `gudanku-next-pwa-v33`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
@@ -542,7 +559,7 @@ Lanjutan Master Ruangan → bagian 3s.
 ## 5. Catatan Operasional (Build & PWA)
 
 * `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
-* `public/sw.js` memakai cache `gudanku-next-pwa-v32` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
+* `public/sw.js` memakai cache `gudanku-next-pwa-v34` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
 * `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
 * Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.
 
