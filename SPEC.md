@@ -494,6 +494,13 @@ Lanjutan Master Ruangan → bagian 3s.
 * Tanpa data: `Belum ada data opname` / `Belum ada data proyek mirip` / `Luas tanah belum diisi`.
 * Tampil di Kebutuhan Detail Proyek (di bawah status Sudah ada / Belum ada). Isi otomatis Kirim Barang ke Proyek (`getProjectShortfallItemsWithSuggestion`) dan jumlah Ajukan Pembelian (PR) di Mutasi memakai saran bila ada. SW cache `gudanku-next-pwa-v29`.
 
+## 3ad. Salin Kebutuhan & teks card Progres Kerja lebih kecil (Update 4 Des 2026 19:26)
+
+* **Salin Kebutuhan** (`src/components/CopyRequirementsModal.tsx`): tombol `Salin dari…` di bagian Kebutuhan form Tambah/Edit Master Progres Kerja & Master Task, serta tombol ikon Salin di card Progres Kerja / Master Task (membuka Edit + pop-up salin). Sumber: satu pencarian untuk semua Progres Kerja & Master Task (lintas jenis, yang punya kebutuhan). Sumber Progres = kebutuhan langsung + kebutuhan semua task di dalamnya (tanpa duplikat, berlabel asal). Semua barang tercentang; hilangkan centang yang tidak ikut → `Salin N barang`. Barang yang sudah ada di tujuan ditandai `Sudah ada di tujuan` dan dilewati. Ke Progres Kerja: induk task ikut bila task itu ada di progres tujuan, selain itu `Umum`. Hasil salinan baru tersimpan setelah `Simpan`.
+* **Mode Pilih**: tombol `Pilih` di daftar Kebutuhan terpilih → centang barang, `Pilih semua`, `Hapus N terpilih`.
+* Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks kecil (xs) tanpa tebal.
+* Tanpa SQL. SW cache `gudanku-next-pwa-v30`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
