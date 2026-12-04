@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/dexieDb';
 import { onSyncStatus } from '@/lib/syncEngine';
+import { getRecentOnline, RECENT_ONLINE_HOURS, type RecentOnlineEntry } from '@/lib/recentOnline';
 import { saveMyNotifReadAtOnline } from '@/lib/onlineAuth';
 import {
   NOTIF_KIND_LABEL,
@@ -178,11 +179,14 @@ export function PendingSyncPanel({ onClose }: { onClose: () => void }) {
   const [loaded, setLoaded] = useState(false);
   const [sending, setSending] = useState(false);
   const [sentManually, setSentManually] = useState(false);
+  // Update 4 Des 2026: data yang tadinya Belum Online lalu sudah terkirim (per HP, 24 jam)
+  const [recent, setRecent] = useState<RecentOnlineEntry[]>([]);
 
   useEffect(() => {
     if (!onlineMode) return;
     let alive = true;
-    const load = () =>
+    const load = () => {
+      setRecent(getRecentOnline());
       void db.sync_outbox
         .orderBy('queued_at')
         .reverse()
@@ -193,6 +197,7 @@ export function PendingSyncPanel({ onClose }: { onClose: () => void }) {
           setLoaded(true);
         })
         .catch(() => setLoaded(true));
+    };
     load();
     const off = onSyncStatus(load);
     const id = window.setInterval(load, 4000);
@@ -231,6 +236,15 @@ export function PendingSyncPanel({ onClose }: { onClose: () => void }) {
 
   const empty = (onlineMode ? loaded : true) && rows.length === 0;
 
+  const recentGroups = useMemo(() => {
+    const m = new Map<string, RecentOnlineEntry[]>();
+    for (const r of recent) {
+      const g = TABLE_GROUP[r.table_name] || (r.table_name === 'app_settings' ? 'Pengaturan' : 'Data lain');
+      m.set(g, [...(m.get(g) || []), r]);
+    }
+    return [...m.entries()];
+  }, [recent]);
+
   return (
     <TopPanel title="Data Belum Online" onClose={onClose}>
       <div className="flex-1 overflow-y-auto px-4 py-3 text-xs">
@@ -264,6 +278,37 @@ export function PendingSyncPanel({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </>
+        )}
+        {onlineMode && recent.length > 0 && (
+          <div className="mt-4 border-t border-slate-200 pt-3">
+            <h3 className="flex items-center gap-1.5 font-bold text-slate-800">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Data Terakhir Online
+            </h3>
+            <p className="mb-2 text-[0.625rem] text-slate-500">
+              Data dari HP ini yang sudah terkirim ke cloud ({RECENT_ONLINE_HOURS} jam terakhir, maks. 30 data).
+            </p>
+            <div className="flex flex-col gap-3">
+              {recentGroups.map(([g, list]) => (
+                <section key={g}>
+                  <h4 className="mb-1 flex items-center justify-between font-semibold text-slate-700">
+                    <span>{g}</span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[0.625rem] text-emerald-700">{list.length}</span>
+                  </h4>
+                  <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-emerald-200 bg-emerald-50/40">
+                    {list.map((r) => (
+                      <li key={r.key} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                        <span className="min-w-0 truncate font-medium text-slate-800">
+                          {r.label}
+                          {r.deleted && <span className="ml-1.5 text-[0.625rem] font-semibold text-red-600">(dihapus)</span>}
+                        </span>
+                        <span className="shrink-0 text-[0.625rem] text-emerald-700">Online {fmtTime(r.sent_at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </div>
         )}
       </div>
       <div className="border-t border-slate-200 p-3">
