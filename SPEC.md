@@ -498,7 +498,7 @@ Lanjutan Master Ruangan → bagian 3s.
 
 * **Salin Kebutuhan** (`src/components/CopyRequirementsModal.tsx`): tombol `Salin dari…` di bagian Kebutuhan form Tambah/Edit Master Progres Kerja & Master Task, serta tombol ikon Salin di card Progres Kerja / Master Task (membuka Edit + pop-up salin). Sumber: satu pencarian untuk semua Progres Kerja & Master Task (lintas jenis, yang punya kebutuhan). Sumber Progres = kebutuhan langsung + kebutuhan semua task di dalamnya (tanpa duplikat, berlabel asal). Semua barang tercentang; hilangkan centang yang tidak ikut → `Salin N barang`. Barang yang sudah ada di tujuan ditandai `Sudah ada di tujuan` dan dilewati. Ke Progres Kerja: induk task ikut bila task itu ada di progres tujuan, selain itu `Umum`. Hasil salinan baru tersimpan setelah `Simpan`.
 * **Mode Pilih**: tombol `Pilih` di daftar Kebutuhan terpilih → centang barang, `Pilih semua`, `Hapus N terpilih`.
-* Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks kecil (xs) tanpa tebal.
+* Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks 12,5px (di antara 11px & 14px) tanpa tebal. SW v31.
 * Tanpa SQL. SW cache `gudanku-next-pwa-v30`.
 
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
