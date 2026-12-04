@@ -501,6 +501,12 @@ Lanjutan Master Ruangan → bagian 3s.
 * Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks 12,5px (di antara 11px & 14px) tanpa tebal. SW v31.
 * Tanpa SQL. SW cache `gudanku-next-pwa-v30`.
 
+## 3ae. Data Terakhir Online (Update 4 Des 2026 20:58)
+- Pop-up **Data Belum Online** (klik status online di top bar) sekarang punya bagian **Data Terakhir Online** di bawah daftar Belum Online (atau di bawah "Semua data sudah online").
+- Isinya: data dari HP ini yang tadinya Belum Online lalu berhasil terkirim ke cloud, termasuk yang terkirim otomatis. Dikelompokkan per jenis, dengan jam terkirim ("Online Hari ini 21:10"). Record yang dihapus ditandai "(dihapus)".
+- Disimpan per perangkat di localStorage (`gk_recent_online_v1`, tidak ikut sync): maks. 30 data terakhir dalam 24 jam. Dicatat oleh `syncEngine.pushOutbox` lewat `src/lib/recentOnline.ts`.
+- Tanpa SQL. SW cache `gudanku-next-pwa-v32`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

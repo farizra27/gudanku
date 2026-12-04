@@ -18,6 +18,7 @@ import type { Table, Transaction } from 'dexie';
 import { db } from './dexieDb';
 import { getAuthClient, isOnlineMode } from './supabaseClient';
 import type { SyncOutboxEntry } from '@/types/database';
+import { recordRecentOnline, rowLabel } from './recentOnline';
 
 /** Tabel Dexie yang dicerminkan ke cloud. offline_sync_queue, app_meta & sync_outbox tetap lokal. */
 export const SYNC_TABLES = [
@@ -250,6 +251,18 @@ function isPermissionError(err: { code?: string; message?: string } | null): boo
   return err.code === '42501' || /row-level security|permission denied/i.test(err.message || '');
 }
 
+/** Update 4 Des 2026: catat data yang berhasil terkirim untuk "Data Terakhir Online" (per HP). */
+function noteRecentOnline(chunk: SyncOutboxEntry[], rows: Array<{ data: Record<string, unknown>; deleted: boolean }>) {
+  recordRecentOnline(
+    chunk.map((e, i) => ({
+      key: e.key,
+      table_name: e.table_name,
+      label: e.table_name === SETTINGS_TABLE ? e.row_id : rowLabel(rows[i]?.data, e.row_id),
+      deleted: Boolean(rows[i]?.deleted),
+    }))
+  );
+}
+
 async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
   const client = getAuthClient();
   if (!client) return { pushed: 0, rejected: 0 };
@@ -278,6 +291,7 @@ async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
     const { error } = await client.from('sync_records').upsert(rows, { onConflict: 'table_name,row_id' });
     if (!error) {
       await removeFromOutboxIfUnchanged(chunk);
+      noteRecentOnline(chunk, rows);
       pushed += chunk.length;
       continue;
     }
@@ -287,6 +301,7 @@ async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
       const res = await client.from('sync_records').upsert([rows[j]], { onConflict: 'table_name,row_id' });
       if (!res.error) {
         pushed += 1;
+        noteRecentOnline([chunk[j]], [rows[j]]);
       } else if (isPermissionError(res.error)) {
         rejected += 1;
         rejectedEntries.push(chunk[j]);
