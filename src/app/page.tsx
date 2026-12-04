@@ -73,8 +73,8 @@ export default function DashboardPage() {
     currentProject && activeInstance
       ? computeProjectRequirementStatuses(snapshot, currentProject, activeInstance.progress_master_id)
       : [];
-  // Notulen 7: "Total dibutuhkan" = total kuantitas item (bukan nominal harga)
-  const reqTotalQty = projectReqs.reduce((sum, r) => sum + (Number(r.qty_required) || 0), 0);
+  // Update 4 Des 2026: jumlah kebutuhan tidak diisi lagi → ringkasan = jenis barang yang belum ada di proyek
+  const reqMissingCount = projectReqs.filter((r) => r.urgency_status === 'URGENT').length;
   const canSend = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
 
   return (
@@ -277,10 +277,10 @@ export default function DashboardPage() {
                     melebar penuh di HP (w-full sm:w-auto) */}
                 <div className="flex w-full flex-col gap-2.5 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
                   <div className="flex items-baseline justify-between gap-2 leading-tight sm:block sm:text-right">
-                    <div className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">Total dibutuhkan</div>
+                    <div className="text-[0.625rem] font-bold uppercase tracking-wide text-slate-400">Belum ada di proyek</div>
                     <div className="text-sm font-bold text-slate-900">
-                      {reqTotalQty.toLocaleString('id-ID')} item
-                      <span className="ml-1 text-xs font-semibold text-slate-500">({projectReqs.length} jenis)</span>
+                      {reqMissingCount.toLocaleString('id-ID')} barang
+                      <span className="ml-1 text-xs font-semibold text-slate-500">(dari {projectReqs.length} jenis)</span>
                     </div>
                   </div>
                   <button
@@ -301,7 +301,7 @@ export default function DashboardPage() {
                       <th className="px-4 py-3">No</th>
                       <th className="px-4 py-3">Nama Barang</th>
                       <th className="px-4 py-3">Ukuran</th>
-                      <th className="px-4 py-3">Jumlah</th>
+                      <th className="px-4 py-3">Di Proyek</th>
                       <th className="px-4 py-3">Status Urgensi</th>
                     </tr>
                   </thead>
@@ -326,7 +326,7 @@ export default function DashboardPage() {
                           </td>
                           <td className="px-4 py-3 text-slate-600">{req.item_size}</td>
                           <td className="px-4 py-3 font-semibold text-slate-800">
-                            {req.qty_required} {req.unit}
+                            {req.qty_at_project > 0 ? 'Sudah ada' : 'Belum ada'}
                           </td>
                           <td className="px-4 py-3">
                             <span

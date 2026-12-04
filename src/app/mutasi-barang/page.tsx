@@ -1373,7 +1373,6 @@ function MutasiBarangContent() {
               ) : (
                 urgentByProject.map(([projectId, rows]) => {
                   const proj = snapshot.projects.find((p) => p.project_id === projectId)!;
-                  const nominal = getProjectShortfallItems(snapshot, proj).reduce((s2, i) => s2 + i.value, 0);
                   // Notulen 6: barang yang stok gudangnya 0 / Rusak / Hilang semua bisa diajukan PR
                   const prRows = rows.map((r) => {
                     const id = (r.asset_id || r.material_id) || '';
@@ -1393,10 +1392,7 @@ function MutasiBarangContent() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2.5">
-                          <div className="text-right leading-tight">
-                            <div className="text-[0.625rem] font-bold uppercase text-slate-400">Nominal</div>
-                            <div className="text-sm font-bold text-slate-900">{formatRupiah(nominal)}</div>
-                          </div>
+                          {/* Update 4 Des 2026: estimasi nominal kebutuhan dihapus (jumlah kebutuhan tidak diisi lagi) */}
                           <button
                             type="button"
                             disabled={!canTransact}
@@ -1476,9 +1472,7 @@ function MutasiBarangContent() {
                                 </span>
                               )}
                             </span>
-                            <span className="font-bold text-red-700">
-                              {u.qty_required} {u.unit}
-                            </span>
+                            <span className="font-bold text-red-700">Belum ada</span>
                           </div>
                         ))}
                       </div>

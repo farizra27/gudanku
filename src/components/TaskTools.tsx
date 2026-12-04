@@ -3,7 +3,7 @@
 /**
  * Update 3 Des 2026 — Sub-Task, Dependensi & detail task proyek.
  *  - SubTaskEditor: daftar sub-task berurutan (cari nama dari Master Sub-Task, saklar "Bisa paralel", urutkan, hapus).
- *  - DependencyPicker: pilih task yang harus selesai dulu ("Harus setelah").
+ *  - (4 Des 2026) DependencyPicker dihapus: urutan task kini diatur di Master Progres Kerja (TaskOrderList).
  *  - ProjectTaskDetailModal: buka task proyek → centang sub-task (dengan kunci), Edit Task (tambah/hapus sub-task), Hapus.
  *  - AddProjectTaskModal: tambah task ke fase yang sedang berjalan (dari Master Task atau nama baru).
  */
@@ -27,7 +27,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { SearchInput } from '@/components/ui/search-input';
 import { isOwnerLike } from '@/lib/roles';
-import { formatProjectWithOwner, getTaskBlockers, toggleProjectTaskChecklist } from '@/lib/inventoryEngine';
+import { formatProjectWithOwner, getProjectTaskStep, getTaskBlockers, toggleProjectTaskChecklist } from '@/lib/inventoryEngine';
 import {
   addProjectTask,
   deleteProjectTask,
@@ -217,46 +217,6 @@ export function SubTaskEditor({ value, onChange }: { value: SubTaskDraft[]; onCh
 }
 
 // ---------------------------------------------------------------------------
-// Dependensi task
-// ---------------------------------------------------------------------------
-export function DependencyPicker({
-  options,
-  value,
-  onChange,
-  hint,
-}: {
-  options: Array<{ id: string; name: string }>;
-  value: string[];
-  onChange: (v: string[]) => void;
-  hint?: string;
-}) {
-  // Update 3 Des 2026 21:00: search bar + tetap 5 saran saat kolom cari kosong
-  const selected = value.map((id) => options.find((o) => o.id === id)).filter((o): o is { id: string; name: string } => Boolean(o));
-  const available = options.filter((o) => !value.includes(o.id)).map((o) => ({ id: o.id, label: o.name }));
-  return (
-    <div className="flex flex-col gap-1.5 text-xs">
-      <div className="font-bold text-slate-700">Harus setelah (dependensi)</div>
-      <p className="text-[0.6875rem] text-slate-500">
-        {hint || 'Task ini baru bisa dicentang setelah task terpilih selesai. Kosongkan bila bisa jalan paralel.'}
-      </p>
-      {options.length === 0 ? (
-        <span className="text-[0.6875rem] text-slate-400">Belum ada task lain.</span>
-      ) : (
-        <>
-          <SelectedChips items={selected.map((o) => ({ id: o.id, label: o.name }))} onRemove={(id) => onChange(value.filter((x) => x !== id))} />
-          <SearchPickList
-            options={available}
-            suggestions={available.slice(0, 5)}
-            onPick={(o) => onChange([...value, o.id])}
-            placeholder="Cari task yang harus selesai dulu..."
-          />
-        </>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Form task proyek (dipakai Edit & Tambah)
 // ---------------------------------------------------------------------------
 interface TaskFormState {
@@ -265,7 +225,6 @@ interface TaskFormState {
   task_detail: string;
   estimated_duration_days: number;
   subtasks: SubTaskDraft[];
-  depends_on_task_ids: string[];
   room_master_ids: string[];
   saveToMaster: boolean;
 }
@@ -273,12 +232,10 @@ interface TaskFormState {
 function TaskFormFields({
   form,
   setForm,
-  depOptions,
   masterHint,
 }: {
   form: TaskFormState;
   setForm: (f: TaskFormState) => void;
-  depOptions: Array<{ id: string; name: string }>;
   masterHint: string;
 }) {
   return (
@@ -309,11 +266,6 @@ function TaskFormFields({
       </label>
       <RoomAreaPicker value={form.room_master_ids} onChange={(room_master_ids) => setForm({ ...form, room_master_ids })} />
       <SubTaskEditor value={form.subtasks} onChange={(subtasks) => setForm({ ...form, subtasks })} />
-      <DependencyPicker
-        options={depOptions}
-        value={form.depends_on_task_ids}
-        onChange={(depends_on_task_ids) => setForm({ ...form, depends_on_task_ids })}
-      />
       <label className="flex items-start gap-2 rounded-control border border-slate-200 bg-white p-2.5 font-semibold text-slate-700">
         <input
           type="checkbox"
@@ -371,8 +323,8 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
   const subtasks = task.subtasks || [];
   const prog = subtaskProgress(task);
   const taskBlockers = getTaskBlockers(snapshot, task);
+  const taskStep = getProjectTaskStep(snapshot, task);
   const siblings = snapshot.project_task_checklists.filter((c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id);
-  const depOptions = siblings.map((c) => ({ id: c.task_master_id, name: c.task_name }));
   const masterExists = snapshot.task_masters.some((t) => t.task_master_id === task.task_master_id);
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -414,7 +366,6 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                         task_detail: editing.task_detail,
                         estimated_duration_days: editing.estimated_duration_days,
                         subtasks: editing.subtasks,
-                        depends_on_task_ids: editing.depends_on_task_ids,
                         room_master_ids: editing.room_master_ids,
                       },
                       editing.saveToMaster && masterExists
@@ -433,7 +384,6 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
         <TaskFormFields
           form={editing}
           setForm={setEditing}
-          depOptions={depOptions}
           masterHint={
             masterExists
               ? 'Proyek berikutnya ikut memakai nama, sub-task & dependensi ini. Proyek lain yang sedang berjalan tidak berubah.'
@@ -484,7 +434,6 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                     subtask_master_id: s.subtask_master_id,
                     room_master_ids: s.room_master_ids,
                   })),
-                  depends_on_task_ids: task.depends_on_task_ids || [],
                   room_master_ids: task.room_master_ids || [],
                   saveToMaster: masterExists,
                 })
@@ -528,13 +477,16 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
             <Lock className="h-3.5 w-3.5 shrink-0" /> Menunggu: {taskBlockers.map((b) => b.task_name).join(', ')}
           </p>
         )}
-        {(task.depends_on_task_ids || []).length > 0 && taskBlockers.length === 0 && (
+        {/* Update 4 Des 2026: dependensi diganti nomor langkah dari urutan Master Progres Kerja */}
+        {taskStep !== null && (
           <p className="inline-flex items-center gap-1.5 text-slate-500">
-            <GitBranch className="h-3.5 w-3.5" /> Setelah:{' '}
-            {siblings
-              .filter((s) => (task.depends_on_task_ids || []).includes(s.task_master_id))
-              .map((s) => s.task_name)
-              .join(', ') || '-'}
+            <GitBranch className="h-3.5 w-3.5" /> Langkah {taskStep}
+            {siblings.filter((s) => s.checklist_id !== task.checklist_id && getProjectTaskStep(snapshot, s) === taskStep).length > 0
+              ? ` · bareng ${siblings
+                  .filter((s) => s.checklist_id !== task.checklist_id && getProjectTaskStep(snapshot, s) === taskStep)
+                  .map((s) => s.task_name)
+                  .join(', ')}`
+              : ''}
           </p>
         )}
 
@@ -647,7 +599,6 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
     task_detail: '',
     estimated_duration_days: 1,
     subtasks: [],
-    depends_on_task_ids: [],
     room_master_ids: [],
     saveToMaster: true,
   });
@@ -657,7 +608,6 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
   );
   if (!snapshot) return null;
   const proj = snapshot.projects.find((p) => p.project_id === instance.project_id);
-  const siblings = snapshot.project_task_checklists.filter((c) => c.instance_id === instance.instance_id);
   const q = normalizeText(query);
   const matches = focus
     ? snapshot.task_masters
@@ -689,7 +639,6 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
                     task_detail: form.task_detail,
                     estimated_duration_days: form.estimated_duration_days,
                     subtasks: form.subtasks,
-                    depends_on_task_ids: form.depends_on_task_ids,
                     room_master_ids: form.room_master_ids,
                   },
                   form.saveToMaster
@@ -750,7 +699,6 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
                           subtask_master_id: s.subtask_master_id,
                           room_master_ids: s.room_master_ids,
                         })),
-                        depends_on_task_ids: (t.depends_on_task_ids || []).filter((d) => existingIds.has(d)),
                         room_master_ids: t.room_master_ids || [],
                         saveToMaster: true,
                       });
@@ -780,7 +728,6 @@ export function AddProjectTaskModal({ instance, onClose }: { instance: ProjectPr
         <TaskFormFields
           form={form}
           setForm={setForm}
-          depOptions={siblings.map((c) => ({ id: c.task_master_id, name: c.task_name }))}
           masterHint={
             form.task_master_id
               ? 'Task ini dimasukkan ke fase yang sama di Master Progres Kerja, jadi proyek berikutnya ikut punya task ini.'
