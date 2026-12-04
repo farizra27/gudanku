@@ -36,6 +36,7 @@ import {
   completeProject,
   computeIdleReturnSuggestions,
   computeProjectRequirementStatuses,
+  sortProjectTasksByStep,
   confirmProjectProgressPhase,
   formatPcsBreakdown,
   formatProjectStatusLabel,
@@ -50,6 +51,7 @@ import {
   toggleProjectTaskChecklist,
   updateProjectEstimatedEnd,
 } from '@/lib/inventoryEngine';
+import { getRequirementSuggestions, type QtySuggestion } from '@/lib/qtySuggestion';
 import { SearchInput } from '@/components/ui/search-input';
 import { ProjectRoomsPanel } from '@/components/RoomTools';
 
@@ -106,14 +108,22 @@ export default function DetailProyekPage() {
     instances.some((i) => i.sequence_order < activeInstance.sequence_order && i.status === 'SELESAI');
   const extraRequests = getActiveExtraUnitRequests(snapshot, project.project_id);
 
+  // Update 4 Des 2026: task tampil sesuai urutan langkah Master Progres Kerja
   const checklists = activeInstance
-    ? snapshot.project_task_checklists.filter((c) => c.instance_id === activeInstance.instance_id)
+    ? sortProjectTasksByStep(
+        snapshot,
+        snapshot.project_task_checklists.filter((c) => c.instance_id === activeInstance.instance_id)
+      )
     : [];
 
   const requirements = activeInstance
     ? computeProjectRequirementStatuses(snapshot, project, activeInstance.progress_master_id)
     : [];
 
+  // Update 4 Des 2026 (PR 2): saran jumlah dari data opname (material) / proyek luas mirip (aset)
+  const reqSuggestions = activeInstance
+    ? getRequirementSuggestions(snapshot, project, activeInstance.progress_master_id, requirements)
+    : new Map<string, QtySuggestion>();
   const hasUnfulfilledTools = requirements.some((r) => !r.is_fulfilled);
 
   const showConfirmPhaseBtn =
@@ -284,9 +294,27 @@ export default function DetailProyekPage() {
                   ) : null}
                 </div>
                 <div className="text-xs text-slate-500">
-                  Dibutuhkan: <strong>{req.qty_required} {req.unit}</strong> · Di Proyek:{' '}
-                  <strong>{req.qty_at_project}</strong> · Sumber: {req.sources.join(', ')}
+                  {/* Update 4 Des 2026: tanpa jumlah dibutuhkan → status ada / belum ada di proyek */}
+                  {req.qty_at_project > 0 ? (
+                    <>
+                      Sudah ada di proyek (<strong>{req.qty_at_project}{req.item_type === 'ASET' ? ' unit' : ''}</strong>)
+                    </>
+                  ) : (
+                    <strong>Belum ada di proyek</strong>
+                  )}{' '}
+                  · Sumber: {req.sources.join(', ')}
                 </div>
+                {(() => {
+                  const sg = reqSuggestions.get(req.key);
+                  if (!sg) return null;
+                  return (
+                    <div className={`mt-1 text-[0.6875rem] ${sg.qty > 0 ? 'text-blue-800' : 'text-slate-400'}`}>
+                      <strong>{sg.label}</strong>
+                      {sg.qty > 0 && <span> · {sg.detail}</span>}
+                      {sg.example && <div className="text-slate-500">{sg.example}</div>}
+                    </div>
+                  );
+                })()}
               </div>
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-medium ${

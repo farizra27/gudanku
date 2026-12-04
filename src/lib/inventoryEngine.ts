@@ -56,6 +56,7 @@ import type {
   MaterialTrxType,
   OfflineSyncQueueItem,
   ProgressMasterRequirement,
+  ProgressTaskMapping,
   ProjectProgressInstance,
   ProjectRecord,
   ProjectRequirementStatus,
@@ -675,7 +676,7 @@ async function instantiateProgressPhaseInDb(
     totalDays += effDuration;
     const reqs = taskReqs.filter((r) => r.task_master_id === task.task_master_id);
     const toolsSummary =
-      reqs.length > 0 ? reqs.map((r) => `${r.item_name} (${r.qty_required} ${r.unit})`).join(', ') : null;
+      reqs.length > 0 ? reqs.map((r) => `${r.item_name} (${r.item_size})`).join(', ') : null;
 
     checklists.push({
       checklist_id: uuid(),
@@ -700,7 +701,7 @@ async function instantiateProgressPhaseInDb(
         completed_at: null,
         completed_by: null,
       })),
-      depends_on_task_ids: task.depends_on_task_ids?.length ? [...task.depends_on_task_ids] : null,
+      // Update 4 Des 2026: dependensi diganti urutan langkah dari Master Progres Kerja (dibaca langsung, tidak disalin)
       room_master_ids: task.room_master_ids?.length ? [...task.room_master_ids] : null,
     });
   }
@@ -1057,12 +1058,12 @@ export function computeProgressDeduplicatedRequirements(
         material_id: req.material_id,
         item_name: req.item_name,
         item_size: req.item_size,
-        qty_required: Number(req.qty_required),
-        unit: req.unit,
+        // Update 4 Des 2026: jumlah kebutuhan tidak lagi diisi → cukup "harus ada di proyek" (1)
+        qty_required: 1,
+        unit: req.item_type === 'ASET' ? 'Unit' : req.unit,
         sources: [sourceLabel],
       });
     } else {
-      existing.qty_required = Math.max(existing.qty_required, Number(req.qty_required));
       if (!existing.sources.includes(sourceLabel)) existing.sources.push(sourceLabel);
     }
   };
@@ -1083,7 +1084,10 @@ export function computeProgressDeduplicatedRequirements(
     (r) => r.progress_master_id === progressMasterId
   );
   for (const r of pReqs) {
-    mergeReq(r, 'Input Progres Langsung');
+    const parent = r.parent_task_master_id
+      ? snapshot.task_masters.find((t) => t.task_master_id === r.parent_task_master_id)
+      : undefined;
+    mergeReq(r, parent ? `Task: ${parent.task_name}` : 'Input Progres Langsung');
   }
 
   return Array.from(map.values());
@@ -1205,8 +1209,9 @@ export function computeProjectRequirementStatuses(
     if (req.item_type === 'MATERIAL' && req.material_id) {
       const mat = snapshot.materials.find((m) => m.material_id === req.material_id);
       const baseBal = getProjectMaterialBalance(snapshot, project.project_id, req.material_id);
-      const reqBase = mat ? convertToBasePcs(mat, req.qty_required, req.unit) : req.qty_required;
-      const fulfilled = baseBal >= reqBase;
+      // Update 4 Des 2026: tanpa jumlah → terpenuhi bila material sudah ada di proyek
+      void mat;
+      const fulfilled = baseBal > 0;
       return {
         ...req,
         qty_at_project: baseBal,
@@ -1712,10 +1717,8 @@ export async function saveTaskMaster(
             }))
             .filter((st) => st.name)
         : prevTask?.subtasks || null,
-    depends_on_task_ids:
-      payload.depends_on_task_ids !== undefined
-        ? (payload.depends_on_task_ids || []).filter((id) => id !== taskId)
-        : prevTask?.depends_on_task_ids || null,
+    // Update 4 Des 2026: dependensi tidak diedit lagi (legacy) → nilai lama dipertahankan apa adanya
+    depends_on_task_ids: prevTask?.depends_on_task_ids || null,
     room_master_ids:
       payload.room_master_ids !== undefined
         ? payload.room_master_ids?.length
@@ -1780,19 +1783,23 @@ export async function saveWorkProgressMaster(
     progress_name: string;
     description: string;
     task_master_ids: string[];
+    /** Update 4 Des 2026: task yang dikerjakan bareng task sebelumnya (nomor langkah sama) */
+    parallel_task_ids?: string[];
     direct_requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
       material_id: string | null;
       item_name: string;
       item_size: string;
-      qty_required: number;
+      qty_required?: number;
       unit: string;
+      parent_task_master_id?: string | null;
     }>;
   }
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER'], 'CRUD Master Progres Kerja');
+  const parallelSet = new Set(payload.parallel_task_ids || []);
 
   const progressId = payload.progress_master_id || uuid();
   const uniqueTaskIds = Array.from(new Set(payload.task_master_ids));
@@ -1821,6 +1828,7 @@ export async function saveWorkProgressMaster(
     progress_master_id: progressId,
     task_master_id: tid,
     task_order: idx + 1,
+    is_parallel: idx > 0 && parallelSet.has(tid),
   }));
 
   const directReqs: ProgressMasterRequirement[] = payload.direct_requirements.map((r) => ({
@@ -1833,6 +1841,8 @@ export async function saveWorkProgressMaster(
     item_size: r.item_size.trim() || '-',
     qty_required: Math.max(1, Number(r.qty_required || 1)),
     unit: r.unit.trim() || 'Unit',
+    parent_task_master_id:
+      r.parent_task_master_id && uniqueTaskIds.includes(r.parent_task_master_id) ? r.parent_task_master_id : null,
   }));
 
   await db.transaction(
@@ -1952,13 +1962,77 @@ export async function toggleProjectTaskChecklist(
   });
 }
 
-/** Update 3 Des 2026: task lain di fase yang sama yang harus selesai dulu sebelum task ini bisa dicentang. */
+/**
+ * Update 4 Des 2026: nomor langkah tiap task di sebuah Master Progres Kerja (urutan + paralel).
+ * Task yang ditandai is_parallel memakai nomor yang sama dengan task sebelumnya.
+ */
+export function getProgressTaskSteps(
+  mappings: Array<Pick<ProgressTaskMapping, 'progress_master_id' | 'task_master_id' | 'task_order' | 'is_parallel'>>,
+  progressMasterId: string
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let step = 0;
+  mappings
+    .filter((m) => m.progress_master_id === progressMasterId)
+    .sort((a, b) => a.task_order - b.task_order)
+    .forEach((m, i) => {
+      if (i === 0 || !m.is_parallel) step += 1;
+      out.set(m.task_master_id, step);
+    });
+  return out;
+}
+
+/** Nomor langkah sebuah task proyek (null = task tambahan di luar urutan Master → bebas dicentang). */
+export function getProjectTaskStep(snapshot: AppDatabaseSnapshot, task: ProjectTaskChecklist): number | null {
+  const inst = snapshot.project_progress_instances.find((i) => i.instance_id === task.instance_id);
+  if (!inst) return null;
+  return getProgressTaskSteps(snapshot.progress_task_mappings, inst.progress_master_id).get(task.task_master_id) ?? null;
+}
+
+/** Urutkan task proyek sesuai langkah Master Progres Kerja (task tambahan di akhir). */
+export function sortProjectTasksByStep<T extends ProjectTaskChecklist>(snapshot: AppDatabaseSnapshot, tasks: T[]): T[] {
+  const stepOf = (t: T) => getProjectTaskStep(snapshot, t) ?? Number.MAX_SAFE_INTEGER;
+  return tasks
+    .map((t, i) => ({ t, i, s: stepOf(t) }))
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map((x) => x.t);
+}
+
+/**
+ * Update 4 Des 2026 (ganti dependensi): task yang harus selesai dulu = semua task di fase yang sama dengan
+ * nomor langkah lebih kecil (urutan dari Master Progres Kerja, ikut berubah bila urutan Master diubah).
+ */
 export function getTaskBlockers(snapshot: AppDatabaseSnapshot, task: ProjectTaskChecklist): ProjectTaskChecklist[] {
-  const deps = task.depends_on_task_ids || [];
-  if (deps.length === 0) return [];
-  return snapshot.project_task_checklists.filter(
-    (c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id && deps.includes(c.task_master_id) && !c.is_done
-  );
+  const inst = snapshot.project_progress_instances.find((i) => i.instance_id === task.instance_id);
+  if (!inst) return [];
+  const steps = getProgressTaskSteps(snapshot.progress_task_mappings, inst.progress_master_id);
+  const mine = steps.get(task.task_master_id);
+  if (mine === undefined) return [];
+  return snapshot.project_task_checklists.filter((c) => {
+    if (c.instance_id !== task.instance_id || c.checklist_id === task.checklist_id || c.is_done) return false;
+    const s = steps.get(c.task_master_id);
+    return s !== undefined && s < mine;
+  });
+}
+
+/** Update 4 Des 2026: simpan urutan & paralel task langsung dari card Progres Kerja (geser). */
+export async function saveProgressTaskOrder(
+  snapshot: AppDatabaseSnapshot,
+  progressMasterId: string,
+  orderedTaskIds: string[],
+  parallelTaskIds: string[]
+) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Ubah Urutan Task Progres Kerja');
+  const par = new Set(parallelTaskIds);
+  const existing = snapshot.progress_task_mappings.filter((m) => m.progress_master_id === progressMasterId);
+  await db.transaction('rw', [db.progress_task_mappings], async () => {
+    for (const m of existing) {
+      const idx = orderedTaskIds.indexOf(m.task_master_id);
+      if (idx < 0) continue;
+      await db.progress_task_mappings.update(m.mapping_id, { task_order: idx + 1, is_parallel: idx > 0 && par.has(m.task_master_id) });
+    }
+  });
 }
 
 export function canConfirmProgressPhase(

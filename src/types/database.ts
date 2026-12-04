@@ -117,8 +117,8 @@ export interface TaskMaster {
   area_basis?: AreaBasis | null;
   // Update 3 Des 2026: Master Sub-Task (berurutan; is_parallel = boleh jalan bersamaan dengan sub-task sebelumnya)
   subtasks?: MasterSubTask[] | null;
-  // Update 3 Des 2026: dependensi — task ini baru bisa dicentang setelah task berikut (di fase yang sama) selesai.
-  // Kosong = bisa jalan paralel.
+  // LEGACY (Update 3 Des 2026): dependensi antar task. Sejak 4 Des 2026 diganti urutan/paralel di
+  // Master Progres Kerja (ProgressTaskMapping.task_order + is_parallel). Data lama dibiarkan, tidak dipakai lagi.
   depends_on_task_ids?: string[] | null;
   // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat task dikerjakan (bisa > 1)
   room_master_ids?: string[] | null;
@@ -236,6 +236,8 @@ export interface ProgressTaskMapping {
   progress_master_id: string;
   task_master_id: string;
   task_order: number;
+  // Update 4 Des 2026: true = dikerjakan bareng task sebelumnya (nomor langkah sama). Task pertama selalu langkah 1.
+  is_parallel?: boolean;
 }
 
 export interface ProgressMasterRequirement {
@@ -246,8 +248,11 @@ export interface ProgressMasterRequirement {
   material_id: string | null;
   item_name: string;
   item_size: string;
+  // Update 4 Des 2026: jumlah tidak lagi diisi (tiap proyek beda luas). Data lama tetap tersimpan, tidak dipakai.
   qty_required: number;
   unit: string;
+  // Update 4 Des 2026: kebutuhan langsung progres bisa "diinduk"-kan ke salah satu task di progres yang sama
+  parent_task_master_id?: string | null;
 }
 
 export type ProjectStatus = 'TERJADWAL' | 'BERJALAN' | 'SELESAI';
@@ -296,7 +301,7 @@ export interface ProjectTaskChecklist {
   completed_by: string | null;
   // Update 3 Des 2026: sub-task & dependensi (disalin dari Master Task saat fase dibuat, bisa diedit per proyek)
   subtasks?: ProjectSubTask[] | null;
-  depends_on_task_ids?: string[] | null; // task_master_id task lain di fase yang sama
+  depends_on_task_ids?: string[] | null; // LEGACY: tidak dipakai lagi sejak 4 Des 2026 (urutan dari Master Progres Kerja)
   added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
   // Update 3 Des 2026 21:00: Ruangan/Area task (disalin dari Master Task, bisa diubah per proyek)
   room_master_ids?: string[] | null;

@@ -75,7 +75,6 @@ import {
   getCurrentProjectInstance,
   getMaterialAvailableTotal,
   getProjectMaterialBalance,
-  getProjectShortfallItems,
   getSelectableUnits,
   getUnseenHistoryCount,
   getUserName,
@@ -92,6 +91,7 @@ import { NumberInput } from '@/components/ui/number-input';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import type { MediaRef } from '@/lib/mediaRetention';
+import { getProjectShortfallItemsWithSuggestion, getRequirementSuggestions, suggestionInReqUnit } from '@/lib/qtySuggestion';
 
 /** Notulen 10: isi draf keranjang Masuk Suplier yang disimpan otomatis (localStorage, 24 jam). */
 interface SupplierDraftData {
@@ -273,7 +273,8 @@ function MutasiBarangContent() {
    */
   const applyAutofill = (project: ProjectRecord, source: Pick<SourceOption, 'location' | 'kind'>) => {
     if (!snapshot) return;
-    const items = getProjectShortfallItems(snapshot, project);
+    // Update 4 Des 2026: jumlah isi otomatis = saran dari data opname / proyek mirip
+    const items = getProjectShortfallItemsWithSuggestion(snapshot, project);
     const mode: TransferMode = source.kind === 'PROYEK' ? 'inter' : 'outbound';
     const origin = source.location;
     const lines: CartLine[] = [];
@@ -399,6 +400,8 @@ function MutasiBarangContent() {
       if (!inst) continue;
 
       const reqs = computeProjectRequirementStatuses(snapshot, proj, inst.progress_master_id);
+      // Update 4 Des 2026: jumlah Ajukan PR = saran dari data opname / proyek mirip (bila ada)
+      const sugg = getRequirementSuggestions(snapshot, proj, inst.progress_master_id, reqs);
       for (const r of reqs) {
         if (r.urgency_status === 'URGENT') {
           rows.push({
@@ -410,7 +413,7 @@ function MutasiBarangContent() {
             material_id: r.material_id,
             item_name: r.item_name,
             item_size: r.item_size,
-            qty_required: r.qty_required,
+            qty_required: suggestionInReqUnit(snapshot, r, sugg.get(r.key)) ?? r.qty_required,
             unit: r.unit,
           });
         }
@@ -1373,7 +1376,6 @@ function MutasiBarangContent() {
               ) : (
                 urgentByProject.map(([projectId, rows]) => {
                   const proj = snapshot.projects.find((p) => p.project_id === projectId)!;
-                  const nominal = getProjectShortfallItems(snapshot, proj).reduce((s2, i) => s2 + i.value, 0);
                   // Notulen 6: barang yang stok gudangnya 0 / Rusak / Hilang semua bisa diajukan PR
                   const prRows = rows.map((r) => {
                     const id = (r.asset_id || r.material_id) || '';
@@ -1393,10 +1395,7 @@ function MutasiBarangContent() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2.5">
-                          <div className="text-right leading-tight">
-                            <div className="text-[0.625rem] font-bold uppercase text-slate-400">Nominal</div>
-                            <div className="text-sm font-bold text-slate-900">{formatRupiah(nominal)}</div>
-                          </div>
+                          {/* Update 4 Des 2026: estimasi nominal kebutuhan dihapus (jumlah kebutuhan tidak diisi lagi) */}
                           <button
                             type="button"
                             disabled={!canTransact}
@@ -1476,9 +1475,7 @@ function MutasiBarangContent() {
                                 </span>
                               )}
                             </span>
-                            <span className="font-bold text-red-700">
-                              {u.qty_required} {u.unit}
-                            </span>
+                            <span className="font-bold text-red-700">Belum ada</span>
                           </div>
                         ))}
                       </div>

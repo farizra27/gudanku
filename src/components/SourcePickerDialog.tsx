@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, Truck, Warehouse, X } from 'lucide-react';
 import type { AppDatabaseSnapshot, ProjectRecord } from '@/types/database';
-import { formatRupiah, getProjectShortfallItems, getSourceOptionsForItems, type SourceOption } from '@/lib/inventoryEngine';
+import { getProjectShortfallItemsWithSuggestion } from '@/lib/qtySuggestion';
+import { getSourceOptionsForItems, type SourceOption } from '@/lib/inventoryEngine';
 
 /**
  * Notulen 5: konfirmasi "Ambil dari Gudang / Proyek mana?" sebelum keranjang Kirim Barang
@@ -20,13 +21,13 @@ export function SourcePickerDialog({
   onClose: () => void;
   onConfirm: (source: SourceOption) => void;
 }) {
-  const items = useMemo(() => getProjectShortfallItems(snapshot, project), [snapshot, project]);
+  // Update 4 Des 2026: jumlah kekurangan mengikuti saran dari data opname / proyek mirip
+  const items = useMemo(() => getProjectShortfallItemsWithSuggestion(snapshot, project), [snapshot, project]);
   const options = useMemo(
     () => getSourceOptionsForItems(snapshot, items, project.project_name),
     [snapshot, items, project.project_name]
   );
   const [picked, setPicked] = useState<string>(options[0]?.location || '');
-  const total = items.reduce((s, i) => s + i.value, 0);
   const chosen = options.find((o) => o.location === picked) || null;
 
   return (
@@ -42,7 +43,7 @@ export function SourcePickerDialog({
           <div>
             <h2 className="text-base font-bold text-slate-900">Kirim Barang ke {project.project_name}</h2>
             <p className="text-xs text-slate-500">
-              Barang akan diambil dari Gudang atau Proyek mana? {items.length} barang Urgent · {formatRupiah(total)}
+              Barang akan diambil dari Gudang atau Proyek mana? {items.length} barang Urgent
             </p>
           </div>
           <button type="button" aria-label="Tutup" onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
