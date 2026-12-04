@@ -75,7 +75,6 @@ import {
   getCurrentProjectInstance,
   getMaterialAvailableTotal,
   getProjectMaterialBalance,
-  getProjectShortfallItems,
   getSelectableUnits,
   getUnseenHistoryCount,
   getUserName,
@@ -92,6 +91,7 @@ import { NumberInput } from '@/components/ui/number-input';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import type { MediaRef } from '@/lib/mediaRetention';
+import { getProjectShortfallItemsWithSuggestion, getRequirementSuggestions, suggestionInReqUnit } from '@/lib/qtySuggestion';
 
 /** Notulen 10: isi draf keranjang Masuk Suplier yang disimpan otomatis (localStorage, 24 jam). */
 interface SupplierDraftData {
@@ -273,7 +273,8 @@ function MutasiBarangContent() {
    */
   const applyAutofill = (project: ProjectRecord, source: Pick<SourceOption, 'location' | 'kind'>) => {
     if (!snapshot) return;
-    const items = getProjectShortfallItems(snapshot, project);
+    // Update 4 Des 2026: jumlah isi otomatis = saran dari data opname / proyek mirip
+    const items = getProjectShortfallItemsWithSuggestion(snapshot, project);
     const mode: TransferMode = source.kind === 'PROYEK' ? 'inter' : 'outbound';
     const origin = source.location;
     const lines: CartLine[] = [];
@@ -399,6 +400,8 @@ function MutasiBarangContent() {
       if (!inst) continue;
 
       const reqs = computeProjectRequirementStatuses(snapshot, proj, inst.progress_master_id);
+      // Update 4 Des 2026: jumlah Ajukan PR = saran dari data opname / proyek mirip (bila ada)
+      const sugg = getRequirementSuggestions(snapshot, proj, inst.progress_master_id, reqs);
       for (const r of reqs) {
         if (r.urgency_status === 'URGENT') {
           rows.push({
@@ -410,7 +413,7 @@ function MutasiBarangContent() {
             material_id: r.material_id,
             item_name: r.item_name,
             item_size: r.item_size,
-            qty_required: r.qty_required,
+            qty_required: suggestionInReqUnit(snapshot, r, sugg.get(r.key)) ?? r.qty_required,
             unit: r.unit,
           });
         }

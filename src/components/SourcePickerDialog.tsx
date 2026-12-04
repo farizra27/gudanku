@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, Truck, Warehouse, X } from 'lucide-react';
 import type { AppDatabaseSnapshot, ProjectRecord } from '@/types/database';
-import { getProjectShortfallItems, getSourceOptionsForItems, type SourceOption } from '@/lib/inventoryEngine';
+import { getProjectShortfallItemsWithSuggestion } from '@/lib/qtySuggestion';
+import { getSourceOptionsForItems, type SourceOption } from '@/lib/inventoryEngine';
 
 /**
  * Notulen 5: konfirmasi "Ambil dari Gudang / Proyek mana?" sebelum keranjang Kirim Barang
@@ -20,7 +21,8 @@ export function SourcePickerDialog({
   onClose: () => void;
   onConfirm: (source: SourceOption) => void;
 }) {
-  const items = useMemo(() => getProjectShortfallItems(snapshot, project), [snapshot, project]);
+  // Update 4 Des 2026: jumlah kekurangan mengikuti saran dari data opname / proyek mirip
+  const items = useMemo(() => getProjectShortfallItemsWithSuggestion(snapshot, project), [snapshot, project]);
   const options = useMemo(
     () => getSourceOptionsForItems(snapshot, items, project.project_name),
     [snapshot, items, project.project_name]
