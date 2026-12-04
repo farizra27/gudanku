@@ -2,6 +2,7 @@
 
 import { MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
 import { TaskOrderList } from '@/components/TaskOrderList';
+import { CopyRequirementsModal } from '@/components/CopyRequirementsModal';
 import { ListToolbar, RoomAreaPicker, SearchPickList, matchesQuery, roomLabels } from '@/components/ProgresKerjaTools';
 import type { SubTaskDraft } from '@/lib/taskEngine';
 
@@ -21,6 +22,7 @@ import {
   ShieldAlert,
   Maximize2,
   X,
+  Copy,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -104,6 +106,91 @@ function ReqKindTag({ type }: { type: ItemType }) {
   );
 }
 
+/** Nama barang di daftar Kebutuhan; di mode Pilih menjadi kotak centang. */
+function ReqRowLabel({
+  r,
+  selecting,
+  checked,
+  onToggle,
+}: {
+  r: { item_type: ItemType; item_name: string; item_size: string };
+  selecting: boolean;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const label = (
+    <>
+      <ReqKindTag type={r.item_type} /> <strong>{r.item_name}</strong> ({r.item_size})
+    </>
+  );
+  if (!selecting) return <span className="min-w-0">{label}</span>;
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={checked} className="flex min-h-[34px] min-w-0 items-center gap-1.5 text-left">
+      {checked ? <CheckSquare className="h-4 w-4 shrink-0 text-red-600" /> : <Square className="h-4 w-4 shrink-0 text-slate-400" />}
+      <span className="min-w-0">{label}</span>
+    </button>
+  );
+}
+
+/** Update 4 Des 2026 19:26: tombol Salin dari… + mode Pilih (hapus banyak) di daftar Kebutuhan. */
+function ReqListTools({
+  count,
+  selecting,
+  selectedCount,
+  onCopy,
+  onToggleSelect,
+  onSelectAll,
+  onDeleteSelected,
+}: {
+  count: number;
+  selecting: boolean;
+  selectedCount: number;
+  onCopy: () => void;
+  onToggleSelect: () => void;
+  onSelectAll: () => void;
+  onDeleteSelected: () => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {!selecting && (
+        <button
+          type="button"
+          onClick={onCopy}
+          className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+        >
+          <Copy className="h-3.5 w-3.5" /> Salin dari…
+        </button>
+      )}
+      {count > 0 && (
+        <button
+          type="button"
+          onClick={onToggleSelect}
+          className={`inline-flex min-h-[38px] items-center gap-1 rounded-control border px-3 text-xs font-bold ${
+            selecting ? 'border-slate-300 bg-white text-slate-700' : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          <CheckSquare className="h-3.5 w-3.5" /> {selecting ? 'Batal Pilih' : 'Pilih'}
+        </button>
+      )}
+      {selecting && (
+        <>
+          <button type="button" onClick={onSelectAll} className="min-h-[38px] px-2 text-xs font-bold text-slate-600 underline">
+            Pilih semua
+          </button>
+          <button
+            type="button"
+            disabled={selectedCount === 0}
+            onClick={onDeleteSelected}
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-control bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-40"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Hapus {selectedCount} terpilih
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Update 4 Des 2026: search bar untuk Kebutuhan Alat/Material yang sudah dipilih. */
 function SelectedReqSearch({ value, onChange, count }: { value: string; onChange: (v: string) => void; count: number }) {
   return (
@@ -161,6 +248,17 @@ export default function ProgresKerjaPage() {
   } | null>(null);
   // Update 4 Des 2026: search bar daftar kebutuhan yang sudah dipilih
   const [selReqQuery, setSelReqQuery] = useState('');
+  // Update 4 Des 2026 19:26: pop-up Salin Kebutuhan + mode Pilih untuk hapus banyak (indeks daftar)
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [bulkSel, setBulkSel] = useState<Set<number> | null>(null);
+  const toggleBulk = (idx: number) =>
+    setBulkSel((prev) => {
+      if (!prev) return prev;
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
   // Update 4 Des 2026: buat barang baru dari pencarian gabungan → pilih Aset / Material dulu
   const [reqCreateName, setReqCreateName] = useState<string | null>(null);
 
@@ -253,6 +351,8 @@ export default function ProgresKerjaPage() {
     setReqKind('ASET');
     setReqTargetId('');
     setSelReqQuery('');
+    setBulkSel(null);
+    setCopyOpen(false);
   };
 
   const openProgressEditor = (existing?: WorkProgressMaster) => {
@@ -300,6 +400,8 @@ export default function ProgresKerjaPage() {
     setReqTargetId('');
     setPickTaskQuery('');
     setSelReqQuery('');
+    setBulkSel(null);
+    setCopyOpen(false);
   };
 
 
@@ -732,6 +834,18 @@ export default function ProgresKerjaPage() {
                     <div className="flex shrink-0 gap-1.5">
                       <button
                         type="button"
+                        onClick={() => {
+                          openProgressEditor(pm);
+                          setCopyOpen(true);
+                        }}
+                        title="Salin Kebutuhan dari Progres Kerja / Task lain"
+                        aria-label="Salin Kebutuhan"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Salin Kebutuhan</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openProgressEditor(pm)}
                         className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
                       >
@@ -1026,6 +1140,18 @@ export default function ProgresKerjaPage() {
                       <div className="flex shrink-0 gap-1">
                         <button
                           type="button"
+                          onClick={() => {
+                            openTaskEditor(t);
+                            setCopyOpen(true);
+                          }}
+                          title="Salin Kebutuhan dari Progres Kerja / Task lain"
+                          aria-label="Salin Kebutuhan"
+                          className="rounded-lg border p-2 text-slate-700 hover:bg-slate-50"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openTaskEditor(t)}
                           className="rounded-lg border p-2 text-slate-700 hover:bg-slate-50"
                         >
@@ -1062,6 +1188,59 @@ export default function ProgresKerjaPage() {
             );
           })}
         </div>
+      )}
+
+      {copyOpen && (taskModal || progressModal) && (
+        <CopyRequirementsModal
+          exclude={
+            taskModal?.task_master_id
+              ? { kind: 'TASK', id: taskModal.task_master_id }
+              : progressModal?.progress_master_id
+              ? { kind: 'PROGRESS', id: progressModal.progress_master_id }
+              : null
+          }
+          existing={taskModal ? taskModal.requirements : progressModal?.direct_requirements || []}
+          onClose={() => setCopyOpen(false)}
+          onCopy={(items, from) => {
+            if (taskModal) {
+              setTaskModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      requirements: [
+                        ...prev.requirements,
+                        ...items
+                          .filter((it) => !isDepDuplicate(prev.requirements, it))
+                          .map(({ parent_task_master_id: _p, ...it }) => it),
+                      ],
+                    }
+                  : prev
+              );
+            } else {
+              setProgressModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      direct_requirements: [
+                        ...prev.direct_requirements,
+                        ...items
+                          .filter((it) => !isDepDuplicate(prev.direct_requirements, it))
+                          .map((it) => ({
+                            ...it,
+                            // induk task ikut bila task itu juga ada di progres ini, selain itu Umum
+                            parent_task_master_id:
+                              it.parent_task_master_id && prev.task_master_ids.includes(it.parent_task_master_id)
+                                ? it.parent_task_master_id
+                                : null,
+                          })),
+                      ],
+                    }
+                  : prev
+              );
+            }
+            notify(`${items.length} barang disalin dari ${from}. Periksa lalu Simpan.`, 'success');
+          }}
+        />
       )}
 
       {reqQuickCreate && (
@@ -1250,6 +1429,20 @@ export default function ProgresKerjaPage() {
                   )
                 )}
 
+                <ReqListTools
+                  count={taskModal.requirements.length}
+                  selecting={bulkSel !== null}
+                  selectedCount={bulkSel?.size || 0}
+                  onCopy={() => setCopyOpen(true)}
+                  onToggleSelect={() => setBulkSel((v) => (v ? null : new Set()))}
+                  onSelectAll={() => setBulkSel(new Set(filterReqs(taskModal.requirements, selReqQuery).map((x) => x.idx)))}
+                  onDeleteSelected={() => {
+                    const sel = bulkSel || new Set<number>();
+                    setTaskModal((prev) => (prev ? { ...prev, requirements: prev.requirements.filter((_, i) => !sel.has(i)) } : prev));
+                    notify(`${sel.size} barang dihapus dari daftar (belum tersimpan).`, 'success');
+                    setBulkSel(null);
+                  }}
+                />
                 {taskModal.requirements.length > 0 && (
                   <SelectedReqSearch value={selReqQuery} onChange={setSelReqQuery} count={taskModal.requirements.length} />
                 )}
@@ -1259,11 +1452,10 @@ export default function ProgresKerjaPage() {
                   )}
                   {filterReqs(taskModal.requirements, selReqQuery).map(({ r, idx }) => (
                     <div key={idx} className="flex items-center justify-between gap-2 rounded border bg-white px-2.5 py-1.5">
-                      <span className="min-w-0">
-                        <ReqKindTag type={r.item_type} /> <strong>{r.item_name}</strong> ({r.item_size})
-                      </span>
+                      <ReqRowLabel r={r} selecting={bulkSel !== null} checked={Boolean(bulkSel?.has(idx))} onToggle={() => toggleBulk(idx)} />
                       <button
                         type="button"
+                        hidden={bulkSel !== null}
                         onClick={() =>
                           setTaskModal({
                             ...taskModal,
@@ -1520,6 +1712,22 @@ export default function ProgresKerjaPage() {
                   )
                 )}
 
+                <ReqListTools
+                  count={progressModal.direct_requirements.length}
+                  selecting={bulkSel !== null}
+                  selectedCount={bulkSel?.size || 0}
+                  onCopy={() => setCopyOpen(true)}
+                  onToggleSelect={() => setBulkSel((v) => (v ? null : new Set()))}
+                  onSelectAll={() => setBulkSel(new Set(filterReqs(progressModal.direct_requirements, selReqQuery).map((x) => x.idx)))}
+                  onDeleteSelected={() => {
+                    const sel = bulkSel || new Set<number>();
+                    setProgressModal((prev) =>
+                      prev ? { ...prev, direct_requirements: prev.direct_requirements.filter((_, i) => !sel.has(i)) } : prev
+                    );
+                    notify(`${sel.size} barang dihapus dari daftar (belum tersimpan).`, 'success');
+                    setBulkSel(null);
+                  }}
+                />
                 {progressModal.direct_requirements.length > 0 && (
                   <div className="mt-2 flex flex-col gap-1">
                     <SelectedReqSearch value={selReqQuery} onChange={setSelReqQuery} count={progressModal.direct_requirements.length} />
@@ -1529,7 +1737,7 @@ export default function ProgresKerjaPage() {
                     {filterReqs(progressModal.direct_requirements, selReqQuery).map(({ r, idx }) => (
                       <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded border bg-white px-2.5 py-1.5">
                         <span className="min-w-0 flex-1">
-                          <ReqKindTag type={r.item_type} /> <strong>{r.item_name}</strong> ({r.item_size})
+                          <ReqRowLabel r={r} selecting={bulkSel !== null} checked={Boolean(bulkSel?.has(idx))} onToggle={() => toggleBulk(idx)} />
                         </span>
                         {/* Update 4 Des 2026: induk-kan kebutuhan ke salah satu task di progres ini */}
                         <select
@@ -1558,6 +1766,7 @@ export default function ProgresKerjaPage() {
                         </select>
                         <button
                           type="button"
+                          hidden={bulkSel !== null}
                           onClick={() =>
                             setProgressModal({
                               ...progressModal,
