@@ -197,6 +197,23 @@ export interface ProjectRoom {
   manual_area_m2?: number | null;
   // Update 3 Des 2026 22:44: lantai tempat ruangan/area ini (opsional; data lama = tanpa lantai)
   floor_master_id?: string | null;
+  // Update 4 Des 2026 20:49: ruangan bentuk U/T/L = ruangan utama (P × L) ± potongan.
+  segments?: RoomSegment[] | null;
+  /** Keliling manual (m) untuk bentuk gabungan; menggantikan perkiraan otomatis bila diisi. */
+  manual_perimeter_m?: number | null;
+}
+
+/** Potongan tambahan / pengurang ruangan (bentuk U, T, L). */
+export interface RoomSegment {
+  segment_id: string;
+  op: 'ADD' | 'SUB';
+  /** Panjang sisi yang menempel ke ruangan utama (m). */
+  length_m: number;
+  /** Lebar yang menonjol keluar (ADD) / masuk ke dalam (SUB) (m). */
+  width_m: number;
+  /** Khusus SUB: potongan di sudut (keliling tetap) atau di tengah sisi (keliling + 2 × lebar). */
+  position?: 'SUDUT' | 'TENGAH' | null;
+  label?: string | null;
 }
 
 /** Ruangan yang dikerjakan pada satu opname (disimpan di transaksi). */
