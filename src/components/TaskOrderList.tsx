@@ -51,7 +51,7 @@ export function TaskOrderList({
   editable?: boolean;
   renderExpanded?: (id: string) => React.ReactNode;
   emptyText?: string;
-  /** Update 4 Des 2026 19:29: teks nama task lebih kecil & tidak tebal (card Progres Kerja) */
+  /** Update 4 Des 2026 19:29 (19:36: 12,5px, di antara 11px & 14px): teks nama task tidak tebal (card Progres Kerja) */
   compact?: boolean;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export function TaskOrderList({
               if (el) rowRefs.current.set(id, el);
               else rowRefs.current.delete(id);
             }}
-            className={`rounded-lg border bg-white ${compact ? 'text-xs' : 'text-sm'} ${dragId === id ? 'border-primary shadow-lg ring-2 ring-primary/30' : 'border-slate-200'} ${
+            className={`rounded-lg border bg-white ${compact ? 'text-[0.78125rem]' : 'text-sm'} ${dragId === id ? 'border-primary shadow-lg ring-2 ring-primary/30' : 'border-slate-200'} ${
               sameAsPrev ? 'ml-4' : ''
             }`}
           >

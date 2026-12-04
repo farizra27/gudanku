@@ -957,7 +957,7 @@ export default function ProgresKerjaPage() {
                       {shownReqs.map((r) => (
                         <div
                           key={r.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[0.78125rem]"
                         >
                           <div className="min-w-0">
                             <span className="text-slate-900">{r.item_name}</span>{' '}
