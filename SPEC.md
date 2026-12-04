@@ -494,6 +494,13 @@ Lanjutan Master Ruangan → bagian 3s.
 * Tanpa data: `Belum ada data opname` / `Belum ada data proyek mirip` / `Luas tanah belum diisi`.
 * Tampil di Kebutuhan Detail Proyek (di bawah status Sudah ada / Belum ada). Isi otomatis Kirim Barang ke Proyek (`getProjectShortfallItemsWithSuggestion`) dan jumlah Ajukan Pembelian (PR) di Mutasi memakai saran bila ada. SW cache `gudanku-next-pwa-v29`.
 
+## 3ad. Salin Kebutuhan & teks card Progres Kerja lebih kecil (Update 4 Des 2026 19:26)
+
+* **Salin Kebutuhan** (`src/components/CopyRequirementsModal.tsx`): tombol `Salin dari…` di bagian Kebutuhan form Tambah/Edit Master Progres Kerja & Master Task, serta tombol ikon Salin di card Progres Kerja / Master Task (membuka Edit + pop-up salin). Sumber: satu pencarian untuk semua Progres Kerja & Master Task (lintas jenis, yang punya kebutuhan). Sumber Progres = kebutuhan langsung + kebutuhan semua task di dalamnya (tanpa duplikat, berlabel asal). Semua barang tercentang; hilangkan centang yang tidak ikut → `Salin N barang`. Barang yang sudah ada di tujuan ditandai `Sudah ada di tujuan` dan dilewati. Ke Progres Kerja: induk task ikut bila task itu ada di progres tujuan, selain itu `Umum`. Hasil salinan baru tersimpan setelah `Simpan`.
+* **Mode Pilih**: tombol `Pilih` di daftar Kebutuhan terpilih → centang barang, `Pilih semua`, `Hapus N terpilih`.
+* Card Progres Kerja: nama task di Daftar Task (`TaskOrderList compact`) dan nama barang di Kebutuhan Alat & Material memakai teks 12,5px (di antara 11px & 14px) tanpa tebal. SW v31.
+* Tanpa SQL. SW cache `gudanku-next-pwa-v30`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
@@ -535,7 +542,7 @@ Lanjutan Master Ruangan → bagian 3s.
 ## 5. Catatan Operasional (Build & PWA)
 
 * `start.bat` menghentikan server lama di port 3000, lalu selalu menghapus `.next` dan menjalankan `npm run build` sebelum `npm run start`, agar UI hasil update terbaru selalu ikut tampil (sebelumnya build dilewati bila `.next` sudah ada).
-* `public/sw.js` memakai cache `gudanku-next-pwa-v30` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
+* `public/sw.js` memakai cache `gudanku-next-pwa-v32` (file `/_next/` dan `/api/` tidak pernah di-cache; halaman network-first) dengan rute `/mutasi-barang`, `/proyek/tasks`, `/barang-di-proyek`, `/barang-di-gudang`, `/gudang`, `/riwayat-harga`, `/pembelian`, `/rab` (Modul 1); cache versi lama dihapus otomatis saat service worker aktif.
 * `.env.example` berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (salin ke `.env.local`).
 * Mode online butuh 4 Environment Variables di hosting: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GUDANKU_SETUP_CODE`. Panduan langkah demi langkah: `PANDUAN-ONLINE.md`. Jangan isi env tersebut di `.env.local` PC bila ingin tetap memakai mode lokal/QA di `start.bat`.
 

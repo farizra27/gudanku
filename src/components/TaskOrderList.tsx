@@ -41,6 +41,7 @@ export function TaskOrderList({
   editable = true,
   renderExpanded,
   emptyText = 'Belum ada task dipilih.',
+  compact = false,
 }: {
   items: OrderItem[];
   parallelIds: string[];
@@ -50,6 +51,8 @@ export function TaskOrderList({
   editable?: boolean;
   renderExpanded?: (id: string) => React.ReactNode;
   emptyText?: string;
+  /** Update 4 Des 2026 19:29 (19:36: 12,5px, di antara 11px & 14px): teks nama task tidak tebal (card Progres Kerja) */
+  compact?: boolean;
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
@@ -106,7 +109,7 @@ export function TaskOrderList({
               if (el) rowRefs.current.set(id, el);
               else rowRefs.current.delete(id);
             }}
-            className={`rounded-lg border bg-white text-sm ${dragId === id ? 'border-primary shadow-lg ring-2 ring-primary/30' : 'border-slate-200'} ${
+            className={`rounded-lg border bg-white ${compact ? 'text-[0.78125rem]' : 'text-sm'} ${dragId === id ? 'border-primary shadow-lg ring-2 ring-primary/30' : 'border-slate-200'} ${
               sameAsPrev ? 'ml-4' : ''
             }`}
           >
@@ -153,7 +156,7 @@ export function TaskOrderList({
               >
                 {renderExpanded &&
                   (isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />)}
-                <span className="min-w-0 break-words font-bold text-slate-800">{it.name}</span>
+                <span className={`min-w-0 break-words text-slate-800 ${compact ? 'font-normal' : 'font-bold'}`}>{it.name}</span>
               </button>
               {it.meta && <span className="shrink-0 text-xs font-semibold text-brand">{it.meta}</span>}
               {editable && (
