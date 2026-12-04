@@ -928,12 +928,12 @@ export default function ProgresKerjaPage() {
                               ) : (
                                 <ul className="flex flex-col gap-0.5">
                                   {own.map((r) => (
-                                    <li key={r.task_req_id} className="font-semibold text-slate-800">
+                                    <li key={r.task_req_id} className="text-slate-800">
                                       <ReqKindTag type={r.item_type} /> {r.item_name} <span className="text-slate-500">({r.item_size})</span>
                                     </li>
                                   ))}
                                   {fromProgress.map((r) => (
-                                    <li key={r.req_master_id} className="font-semibold text-slate-800">
+                                    <li key={r.req_master_id} className="text-slate-800">
                                       <ReqKindTag type={r.item_type} /> {r.item_name} <span className="text-slate-500">({r.item_size})</span>
                                       <span className="ml-1 text-[0.625rem] font-semibold text-emerald-700">dari Progres</span>
                                     </li>
@@ -945,6 +945,7 @@ export default function ProgresKerjaPage() {
                         );
                       }}
                       emptyText="Belum ada task."
+                      compact
                     />
                   </div>
 
@@ -956,10 +957,10 @@ export default function ProgresKerjaPage() {
                       {shownReqs.map((r) => (
                         <div
                           key={r.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <strong className="text-slate-900">{r.item_name}</strong>{' '}
+                            <span className="text-slate-900">{r.item_name}</span>{' '}
                             <span className="text-slate-500">({r.item_size})</span>
                             {r.sources.length > 1 && (
                               <div className="text-[0.625rem] font-semibold text-blue-700">
