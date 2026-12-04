@@ -64,7 +64,7 @@ export const SYNC_TABLES = [
   'subtask_masters',
   // Master Lantai (3 Des 2026 22:44)
   'floor_masters',
-  // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER (migration_rab_notulen1.sql)
+  // RaB.Ku Modul 1 — RLS: record 'rab_%' hanya bisa dibaca/ditulis OWNER & ADMIN (migration_rab_notulen1.sql)
   'rab_headers',
   'rab_work_items',
   'rab_rap_breakdowns',

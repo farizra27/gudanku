@@ -1,6 +1,6 @@
 'use client';
 
-import { isOwnerLike, roleLabel } from '@/lib/roles';
+import { canUseRabApp, isOwnerLike, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -192,8 +192,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
   const isOwnerUser = isOwnerLike(activeUser?.role);
-  /** RaB.Ku khusus OWNER (bukan ADMIN): sama dengan guard /rab/layout.tsx & RLS gk_rab_is_owner(). */
-  const canUseRab = activeUser?.role === 'OWNER' && activeUser?.is_active !== false;
+  /** RaB.Ku untuk OWNER & ADMIN: sama dengan guard /rab/layout.tsx & RLS gk_rab_is_owner(). */
+  const canUseRab = canUseRabApp(activeUser);
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
   const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
   const waitingPrCount =
@@ -263,7 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
-      {/* RaB.Ku: App-Switcher GudanKu ⇄ RaB.Ku (hanya OWNER; RaB.Ku dikunci OWNER-only) */}
+      {/* RaB.Ku: App-Switcher GudanKu ⇄ RaB.Ku (hanya OWNER & ADMIN) */}
       {canUseRab && (
         <nav aria-label="App-Switcher" className="mb-3 grid grid-cols-2 gap-1 rounded-control border border-white/10 bg-white/5 p-1">
           {[

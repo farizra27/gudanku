@@ -1,6 +1,6 @@
 /**
  * RaB.Ku — nilai bawaan. ID aturan bawaan SAMA dengan seed di supabase/migration_rab_notulen1.sql,
- * sehingga seed dari HP OWNER mana pun tidak menimbulkan data ganda di sync_records.
+ * sehingga seed dari HP Owner/Admin mana pun tidak menimbulkan data ganda di sync_records.
  */
 import type { CostCategory, HighlightStatus, RabCompanionRule } from '@/types/rab';
 

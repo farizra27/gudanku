@@ -567,11 +567,11 @@ Lanjutan Master Ruangan → bagian 3s.
 
 ## 6. Modul 1: Aplikasi RaB.Ku (`/rab`) — RAB & RAP Proyek (RAB Notulen 01–04)
 
-RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **OWNER**. Pengguna utama memakai laptop (tabel lebar, navigasi `Tab`/`Enter`, indikator `Tersimpan`), dan iPhone dipakai untuk memantau.
+RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (role `OWNER` & `ADMIN`; Staff Gudang dan Mandor tidak bisa membuka). Pengguna utama memakai laptop (tabel lebar, navigasi `Tab`/`Enter`, indikator `Tersimpan`), dan iPhone dipakai untuk memantau.
 
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
-* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER. Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
+* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
 * **Breadcrumbs pintar** mengenali `/rab` dan `/rab/[id]` (label `Lembar Kerja RAB · <proyek>`, dibaca dari `sessionStorage` `rab_project_of_<id>` yang ditulis lembar kerja).
 * Warna RAB (harga klien) = **sky**, warna RAP (modal) = **violet**, dipakai konsisten di kolom tabel, subtotal tab, dan rekap. Stabilo baris: `FIX` hijau, `PERKIRAAN` kuning, `CEK_HARGA` merah.
 
@@ -580,13 +580,13 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **OWNER**. Pengguna utama
 * 8 tabel baru: `rab_headers`, `rab_work_items`, `rab_rap_breakdowns`, `rab_historical_imports`, `rab_work_masters`, `rab_companion_rules` (seed 22 aturan, ID tetap `7ab00000-…`), `rab_addendums`, `rab_addendum_items`. Semua punya index, CHECK constraint, dan trigger `updated_at`.
 * Satu revisi aktif per proyek (partial unique index). `rab_rap_breakdowns.subtotal` adalah kolom generated. Baris Sisa Proyek/milik sendiri dipaksa harga 0. Trigger `rab_sync_rinci_unit_price` menjaga harga RAP baris RINCI = Σ rincian / volume.
 * FK ke tabel Gudangku (`projects`, `users`, `work_progress_masters`, `materials`, `assets`) dibuat kondisional (`NOT VALID`) hanya bila tabel/kolomnya ada.
-* **RLS OWNER-only:** fungsi `gk_rab_is_owner()`, policy `<tabel>_owner_only` di semua tabel `rab_*`, ditambah policy **RESTRICTIVE** di `sync_records` untuk `table_name LIKE 'rab\_%'` (select/insert/update). Akibatnya Mandor/Admin tidak bisa membaca atau menulis baris RAB walau tersinkron, sementara baris non-RAB tetap berjalan seperti biasa. Sudah diuji di PostgreSQL 16 lokal.
+* **RLS OWNER & ADMIN:** fungsi `gk_rab_is_owner()` (TRUE bila `gk_my_role() IN ('OWNER','ADMIN')`), policy `<tabel>_owner_only` di semua tabel `rab_*`, ditambah policy **RESTRICTIVE** di `sync_records` untuk `table_name LIKE 'rab\_%'` (select/insert/update). Akibatnya Staff Gudang/Mandor tidak bisa membaca atau menulis baris RAB walau tersinkron, sementara baris non-RAB tetap berjalan seperti biasa. Sudah diuji di PostgreSQL 16 lokal.
 * Di aplikasi: Dexie **versi 12** menambah tabel `rab_*` (selalu versi tertinggi; versi 8–11 dipakai update GudanKu: Skala Satuan, Ruangan, Sub-task, Lantai), dan `SYNC_TABLES` ikut mencerminkannya ke `sync_records`. Kolom lokal `skipped_phase_ids` (fase yang dikonfirmasi "memang tidak dikerjakan") hanya ada di JSON sinkron, tidak di tabel SQL.
 
 ### 6.3 Batas Read-Only Gudangku
 * Modul RAB **hanya membaca** `projects`, `work_progress_masters`, `project_task_checklists`, `materials`, `asset_skus`, `price_history`, `material_stocks`, `material_transactions` dari snapshot (`src/lib/rab/gudangkuRead.ts`).
 * Semua tulis lewat `src/lib/rab/rabStore.ts` yang hanya menyentuh tabel `rab_*` dan memanggil `assertOwner()` di setiap aksi. RAB yang `LOCKED` atau revisi arsip ditolak oleh `assertEditable()`.
-* **Tanpa middleware:** sesi Supabase disimpan di localStorage browser (bukan cookie), jadi `middleware.ts` tidak bisa membaca peran. Proteksi dilakukan oleh guard di `src/app/rab/layout.tsx` (kartu `Akses Ditolak` untuk non-OWNER) dan RLS di database sebagai pengaman sebenarnya.
+* **Tanpa middleware:** sesi Supabase disimpan di localStorage browser (bukan cookie), jadi `middleware.ts` tidak bisa membaca peran. Proteksi dilakukan oleh guard di `src/app/rab/layout.tsx` (kartu `Akses Ditolak` untuk selain Owner/Admin) dan RLS di database sebagai pengaman sebenarnya.
 
 ### 6.4 Halaman
 * **`/rab` (Beranda):** daftar proyek dengan status RAB (`Belum Ada RAB` / `Draft` / `Locked` / `Ada Addendum`), Harga Klien, Modal, Profit, dan biaya per m² dibanding rata-rata (di bawah 0,8× rata-rata muncul `Cek pekerjaan terlewat`). Tombol: `Buat RAB Baru` (kosong / Opsi B dari Pustaka Harga / salin dari RAB lain dengan rasio luas tanah; satuan `ls`, `unit`, `titik`, dll. tidak diskalakan), `Impor Excel RAB Lama`, `Aturan Saran Item`. Query `?aksi=baru|impor|aturan&proyek=<id>` membuka modal terkait.

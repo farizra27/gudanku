@@ -17,8 +17,8 @@
 -- Pemetaan ke model online (sama seperti media_retention_logs di Notulen 8.1):
 --   Aplikasi menyimpan data di Dexie (IndexedDB) dan mencerminkannya ke public.sync_records
 --   (table_name = 'rab_headers', 'rab_work_items', …). Tabel relasional rab_* di bawah menjaga
---   skema tetap tertulis & bisa dipakai laporan/cron server. Keduanya dikunci OWNER-only:
---     (1) tabel rab_*            : RLS policy OWNER-only (gk_my_role() = 'OWNER').
+--   skema tetap tertulis & bisa dipakai laporan/cron server. Keduanya dikunci OWNER & ADMIN:
+--     (1) tabel rab_*            : RLS policy OWNER & ADMIN (gk_my_role() IN ('OWNER','ADMIN')).
 --     (2) sync_records 'rab_%'   : policy RESTRICTIVE baru → ADMIN_GUDANG & MANDOR tidak bisa
 --                                  membaca, menambah, atau mengubah record RAB sama sekali.
 --
@@ -302,16 +302,16 @@ END;
 $rabfk$;
 
 -- ---------------------------------------------------------------------------
--- 8. Hak akses OWNER-only
+-- 8. Hak akses OWNER & ADMIN
 -- ---------------------------------------------------------------------------
--- 8a. Helper: TRUE hanya untuk akun login aktif ber-role OWNER.
+-- 8a. Helper: TRUE hanya untuk akun login aktif ber-role OWNER atau ADMIN.
 DO $rabhelper$
 BEGIN
   IF to_regprocedure('public.gk_my_role()') IS NOT NULL THEN
     EXECUTE $fn$
       CREATE OR REPLACE FUNCTION public.gk_rab_is_owner() RETURNS BOOLEAN
       LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $body$
-        SELECT COALESCE(public.gk_my_role() = 'OWNER', FALSE)
+        SELECT COALESCE(public.gk_my_role() IN ('OWNER', 'ADMIN'), FALSE)
       $body$;
     $fn$;
   ELSE
@@ -334,7 +334,7 @@ BEGIN
 END;
 $rabhelper$;
 
--- 8b. RLS tabel rab_*: hanya OWNER (baca & tulis). ADMIN_GUDANG, MANDOR, anon = tertutup.
+-- 8b. RLS tabel rab_*: hanya OWNER & ADMIN (baca & tulis). ADMIN_GUDANG, MANDOR, anon = tertutup.
 DO $rabrls$
 DECLARE
   t TEXT;
@@ -363,7 +363,7 @@ BEGIN
 END;
 $rabrls$;
 
--- 8c. sync_records (cermin Dexie): record table_name 'rab_%' hanya untuk OWNER.
+-- 8c. sync_records (cermin Dexie): record table_name 'rab_%' hanya untuk OWNER & ADMIN.
 --     Policy RESTRICTIVE BARU (digabung AND dengan policy lama) — policy & isi tabel lama tidak diubah.
 DO $rabsync$
 BEGIN
@@ -398,6 +398,6 @@ $rabsync$;
 --                  rab_work_masters, rab_companion_rules (+22 aturan bawaan), rab_addendums,
 --                  rab_addendum_items.
 --   * Trigger    : updated_at (rab_headers, rab_work_items), sinkron harga RAP Mode Rinci.
---   * Akses      : RLS OWNER-only pada semua tabel rab_* + policy RESTRICTIVE OWNER-only untuk
+--   * Akses      : RLS OWNER & ADMIN pada semua tabel rab_* + policy RESTRICTIVE OWNER & ADMIN untuk
 --                  record 'rab_%' di sync_records. Tabel AplikasiGudangku TIDAK diubah.
---   * Tabel Dexie: rab_* (Dexie v8, ikut SYNC_TABLES).
+--   * Tabel Dexie: rab_* (Dexie v12, ikut SYNC_TABLES).

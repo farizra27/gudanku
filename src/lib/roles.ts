@@ -20,6 +20,11 @@ export function isOwnerLike(role: string | null | undefined): boolean {
   return role === 'OWNER' || role === 'ADMIN';
 }
 
+/** RaB.Ku (/rab): OWNER dan ADMIN, akun harus aktif. Sama dengan RLS gk_rab_is_owner(). */
+export function canUseRabApp(user: { role?: string | null; is_active?: boolean | null } | null | undefined): boolean {
+  return !!user && user.is_active !== false && (user.role === 'OWNER' || user.role === 'ADMIN');
+}
+
 /** Khusus ADMIN: Daftar Pengguna, Master Data, Arsip SKU, Data Dummy QA (Settings). */
 export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'ADMIN';

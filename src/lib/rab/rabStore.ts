@@ -7,7 +7,7 @@
  *   material_stocks, material_transactions, …) hanya DIBACA lewat snapshot AppDataContext
  *   (lihat gudangkuRead.ts). Tidak ada INSERT / UPDATE / DELETE ke tabel Gudangku dari modul ini.
  *
- * Semua aksi diawali assertOwner(): role selain OWNER ditolak (selain RLS di server).
+ * Semua aksi diawali assertOwner(): role selain OWNER/ADMIN ditolak (selain RLS di server).
  */
 import { db } from '@/lib/dexieDb';
 import type { ProjectRecord, UserRecord } from '@/types/database';
@@ -26,6 +26,7 @@ import type {
 } from '@/types/rab';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo } from './rabCalc';
+import { canUseRabApp } from '@/lib/roles';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
 const T = {
@@ -61,8 +62,8 @@ export function rabUid(): string {
 const nowIso = () => new Date().toISOString();
 
 export function assertOwner(user: UserRecord | null | undefined) {
-  if (!user || !user.is_active || user.role !== 'OWNER') {
-    throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role OWNER.');
+  if (!user || !user.is_active || !canUseRabApp(user)) {
+    throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role Owner dan Admin.');
   }
 }
 
@@ -81,9 +82,9 @@ export async function loadRabData(): Promise<RabDataSnapshot> {
   };
 }
 
-/** Seed aturan saran bawaan (ID tetap, idempoten). Dipanggil dari HP OWNER. */
+/** Seed aturan saran bawaan (ID tetap, idempoten). Dipanggil dari HP Owner/Admin. */
 export async function ensureDefaultCompanionRules(user: UserRecord | null) {
-  if (user?.role !== 'OWNER') return;
+  if (!canUseRabApp(user)) return;
   // Hanya saat pustaka aturan masih kosong (aturan yang dihapus Owner tidak dibuat ulang),
   // dan sekali per perangkat (penanda lokal di localStorage, bukan tabel Gudangku).
   const FLAG = 'rab_default_rules_seeded';
