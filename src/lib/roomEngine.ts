@@ -20,6 +20,7 @@ import type {
   ProjectRoom,
   RoomKind,
   RoomMaster,
+  RoomSegment,
   WallSide,
 } from '@/types/database';
 
@@ -84,21 +85,105 @@ export function roomKindLabel(r: { kind?: RoomKind | null } | null | undefined):
   return isAreaKind(r) ? 'Area' : 'Ruangan';
 }
 
-export function computeRoomAreas(room: ProjectRoom) {
-  const manual = Number(room.manual_area_m2 || 0);
-  const floor = manual > 0 ? manual : Number(room.length_m || 0) * Number(room.width_m || 0);
-  const perimeter = 2 * (Number(room.length_m || 0) + Number(room.width_m || 0));
-  const wall = WALL_SIDES.reduce((sum, s) => sum + sideWallArea(room, s), 0);
-  return { floor: round2(floor), ceiling: round2(floor), perimeter: round2(perimeter), wall: round2(wall) };
+/** Update 4 Des 2026: ruangan gabungan (U/T/L) = punya potongan tambah/kurang. */
+export function isCompoundRoom(room: Pick<ProjectRoom, 'segments'>): boolean {
+  return (room.segments || []).some((s) => Number(s.length_m) > 0 && Number(s.width_m) > 0);
 }
 
-/** Luas (atau panjang) satu ruangan menurut dasar hitung + sisi yang dipilih (kosong = semua sisi). */
+function validSegments(room: Pick<ProjectRoom, 'segments'>): RoomSegment[] {
+  return (room.segments || []).filter((s) => Number(s.length_m) > 0 && Number(s.width_m) > 0);
+}
+
+/** Luas satu potongan (positif untuk Tambah, negatif untuk Kurangi). */
+export function segmentArea(s: RoomSegment): number {
+  const a = Number(s.length_m || 0) * Number(s.width_m || 0);
+  return s.op === 'SUB' ? -a : a;
+}
+
+/** Tambahan keliling dari satu potongan: Tambah & Kurangi di tengah sisi = 2 × lebar; Kurangi di sudut = 0. */
+export function segmentPerimeterDelta(s: RoomSegment): number {
+  if (s.op === 'SUB' && s.position !== 'TENGAH') return 0;
+  return 2 * Number(s.width_m || 0);
+}
+
+/**
+ * Luas lantai/plafon, keliling & dinding.
+ *  - Lantai = P × L (atau luas manual) ± potongan.
+ *  - Keliling = keliling manual, atau 2 × (P + L) + perkiraan dari potongan.
+ *  - Dinding: ruangan biasa = jumlah 4 sisi; ruangan gabungan = keliling × tinggi − semua pintu/jendela.
+ */
+export function computeRoomAreas(room: ProjectRoom) {
+  const manual = Number(room.manual_area_m2 || 0);
+  const segs = validSegments(room);
+  const base = manual > 0 ? manual : Number(room.length_m || 0) * Number(room.width_m || 0);
+  const floor = Math.max(0, base + segs.reduce((s, x) => s + segmentArea(x), 0));
+  const autoPerimeter =
+    2 * (Number(room.length_m || 0) + Number(room.width_m || 0)) + segs.reduce((s, x) => s + segmentPerimeterDelta(x), 0);
+  const manualPerimeter = Number(room.manual_perimeter_m || 0);
+  const perimeter = segs.length > 0 && manualPerimeter > 0 ? manualPerimeter : autoPerimeter;
+  let wall: number;
+  if (segs.length > 0) {
+    const open = WALL_SIDES.reduce((s, x) => s + Number(room.openings_m2?.[x] || 0), 0);
+    wall = Math.max(0, perimeter * Number(room.height_m || 0) - open);
+  } else {
+    wall = WALL_SIDES.reduce((sum, s) => sum + sideWallArea(room, s), 0);
+  }
+  return {
+    floor: round2(floor),
+    ceiling: round2(floor),
+    perimeter: round2(perimeter),
+    autoPerimeter: round2(autoPerimeter),
+    wall: round2(wall),
+  };
+}
+
+/**
+ * Luas (atau panjang) satu ruangan menurut dasar hitung + sisi yang dipilih (kosong = semua sisi).
+ * Ruangan gabungan: sisi A–D = ruangan utama; "semua sisi" = keliling/dinding total bentuk gabungan.
+ */
 export function roomAreaFor(room: ProjectRoom, basis: AreaBasis, sides: WallSide[]): number {
-  const useSides = sides.length > 0 ? sides : WALL_SIDES;
-  if (basis === 'LANTAI' || basis === 'PLAFON') return computeRoomAreas(room).floor;
-  if (basis === 'DINDING') return round2(useSides.reduce((s, x) => s + sideWallArea(room, x), 0));
-  if (basis === 'METER_LARI') return round2(useSides.reduce((s, x) => s + sideLength(room, x), 0));
+  const a = computeRoomAreas(room);
+  if (basis === 'LANTAI' || basis === 'PLAFON') return a.floor;
+  if (sides.length === 0 || sides.length === 4) {
+    if (basis === 'DINDING') return a.wall;
+    if (basis === 'METER_LARI') return a.perimeter;
+    return 0;
+  }
+  if (basis === 'DINDING') return round2(sides.reduce((s, x) => s + sideWallArea(room, x), 0));
+  if (basis === 'METER_LARI') return round2(sides.reduce((s, x) => s + sideLength(room, x), 0));
   return 0;
+}
+
+/** Ringkas potongan, mis. "5 × 4 + 3 × 2 − 1 × 1". */
+export function describeRoomShape(room: ProjectRoom): string {
+  const base = Number(room.manual_area_m2 || 0) > 0 ? `luas manual ${fmtNum(Number(room.manual_area_m2))} m²` : `${fmtNum(room.length_m)} × ${fmtNum(room.width_m)} m`;
+  const segs = validSegments(room);
+  return segs.reduce((txt, s) => `${txt} ${s.op === 'SUB' ? '−' : '+'} ${fmtNum(s.length_m)} × ${fmtNum(s.width_m)}`, base);
+}
+
+// ---------------------------------------------------------------------------
+// Update 4 Des 2026 20:49 — ringkasan jumlah ruangan (nama sama = 2 kata awal sama)
+// ---------------------------------------------------------------------------
+export function roomCountKey(name: string): { key: string; label: string } {
+  const words = cleanName(name).split(' ').filter(Boolean).slice(0, 2);
+  const label = words.join(' ');
+  return { key: normalizeText(label), label };
+}
+
+export function summarizeRoomCounts(rooms: Array<{ room_name: string }>): { label: string; count: number }[] {
+  const map = new Map<string, { label: string; count: number }>();
+  for (const r of rooms) {
+    const { key, label } = roomCountKey(r.room_name);
+    if (!key) continue;
+    const cur = map.get(key) || { label, count: 0 };
+    cur.count += 1;
+    map.set(key, cur);
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'id'));
+}
+
+export function formatRoomCounts(list: { label: string; count: number }[]): string {
+  return list.map((x) => `${x.count} ${x.label}`).join(' · ');
 }
 
 export function describeRoomEntries(entries: OpnameRoomEntry[] | null | undefined): string {
@@ -150,6 +235,8 @@ export async function saveProjectRoom(
     kind?: RoomKind;
     manual_area_m2?: number | null;
     floor_master_id?: string | null;
+    segments?: RoomSegment[] | null;
+    manual_perimeter_m?: number | null;
   }
 ): Promise<ProjectRoom> {
   const user = getActiveUser(snapshot);
@@ -192,6 +279,18 @@ export async function saveProjectRoom(
     const v = Number(payload.openings_m2?.[s] || 0);
     if (v > 0) openings[s] = round2(v);
   }
+  // Update 4 Des 2026: potongan bentuk U/T/L
+  const segments: RoomSegment[] = (payload.segments || [])
+    .filter((x) => Number(x.length_m) > 0 && Number(x.width_m) > 0)
+    .map((x) => ({
+      segment_id: x.segment_id || uuid(),
+      op: x.op === 'SUB' ? 'SUB' : 'ADD',
+      length_m: round2(Number(x.length_m)),
+      width_m: round2(Number(x.width_m)),
+      position: x.op === 'SUB' ? (x.position === 'TENGAH' ? 'TENGAH' : 'SUDUT') : null,
+      label: x.label?.trim() || null,
+    }));
+  const manualPerimeter = segments.length > 0 ? Number(payload.manual_perimeter_m || 0) : 0;
   const room: ProjectRoom = {
     project_room_id: prev?.project_room_id || uuid(),
     project_id: project.project_id,
@@ -207,7 +306,10 @@ export async function saveProjectRoom(
     kind,
     manual_area_m2: manualArea > 0 ? round2(manualArea) : null,
     floor_master_id: floorId,
+    segments: segments.length ? segments : null,
+    manual_perimeter_m: manualPerimeter > 0 ? round2(manualPerimeter) : null,
   };
+  if (segments.length > 0 && !(computeRoomAreas(room).floor > 0)) throw new Error('Luas total jadi 0 m². Cek potongan Kurangi.');
   await db.transaction('rw', [db.room_masters, db.project_rooms], async () => {
     if (!master) {
       await db.room_masters.put({ room_master_id: masterId, room_name: name, is_manual_input: true, created_at: now, kind });

@@ -507,6 +507,17 @@ Lanjutan Master Ruangan → bagian 3s.
 - Disimpan per perangkat di localStorage (`gk_recent_online_v1`, tidak ikut sync): maks. 30 data terakhir dalam 24 jam. Dicatat oleh `syncEngine.pushOutbox` lewat `src/lib/recentOnline.ts`.
 - Tanpa SQL. SW cache `gudanku-next-pwa-v32`.
 
+## 3af. Tab Ruangan per Lantai, Ringkasan Jumlah & Ruangan Bentuk U/T/L (Update 4 Des 2026 20:49)
+- Tab **Ruangan** di Detail Proyek: ruangan/area dikelompokkan dalam **card per lantai** (urutan Master Lantai, "Tanpa Lantai" paling bawah) yang bisa dibuka/tutup. Semua card **tertutup** saat tab dibuka; card lantai otomatis terbuka setelah menyimpan ruangan di lantai itu. Header: nama lantai, jumlah, total Lantai/Dinding/Plafon m² (lantai berisi area saja: Luas & Dinding/sisi), dan ringkasan jumlah ruangan lantai itu.
+- **Isi proyek ini** (di bawah tombol + Ruangan / + Area): jumlah ruangan & area per nama, mis. "Ruangan (6): 2 Kamar Mandi · 2 Kamar Tidur · 1 Dapur". Nama dianggap sama bila **2 kata awal** sama (tidak peka huruf besar/kecil). Ruangan & Area dipisah.
+- Tombol **Edit & Hapus** di card ruangan disusun atas-bawah (Edit atas, Hapus bawah) dengan ukuran sama.
+- **Bentuk U / T / L**: form ruangan punya bagian "Bentuk U / T / L (opsional)" → `Tambah potongan` (atau `Salin dari ruangan…` yang menyalin P × L ruangan lain di proyek ini). Tiap potongan: `+ Tambah` / `− Kurangi`, Panjang menempel & Lebar menonjol/masuk; potongan Kurangi memilih `Di sudut (bentuk L)` atau `Di tengah sisi (bentuk U)`. Disimpan di `project_rooms.segments` (+ `manual_perimeter_m`), opsional; data lama tidak berubah.
+  - Lantai/plafon = P × L (atau luas manual) ± potongan.
+  - Keliling otomatis = 2 × (P + L) + 2 × lebar setiap potongan Tambah dan Kurangi-di-tengah (Kurangi di sudut = 0). Bisa diganti **Keliling manual**.
+  - Dinding ruangan gabungan = keliling × tinggi − semua pintu/jendela.
+  - Opname: sisi A–D = ruangan utama; "Semua sisi" = dinding/keliling total bentuk gabungan (ada keterangan di pemilih ruangan). Total ini juga dipakai Saran Jumlah Kebutuhan (3ac).
+- Tanpa SQL (project_rooms ikut sync_records sebagai JSON). SW cache `gudanku-next-pwa-v33`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
