@@ -1,6 +1,7 @@
 'use client';
 
-import { DependencyPicker, MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
+import { MasterSubTaskPanel, SubTaskEditor } from '@/components/TaskTools';
+import { TaskOrderList } from '@/components/TaskOrderList';
 import { ListToolbar, RoomAreaPicker, SearchPickList, matchesQuery, roomLabels } from '@/components/ProgresKerjaTools';
 import type { SubTaskDraft } from '@/lib/taskEngine';
 
@@ -30,6 +31,7 @@ import {
   durationToDays,
   formatTaskDuration,
   saveWorkProgressMaster,
+  saveProgressTaskOrder,
   getSelectableUnits,
 } from '@/lib/inventoryEngine';
 import type { AreaBasis, DurationUnit, ItemType, TaskMaster, WorkProgressMaster } from '@/types/database';
@@ -49,11 +51,19 @@ interface ReqDraft {
   material_id: string | null;
   item_name: string;
   item_size: string;
+  // Update 4 Des 2026: jumlah tidak diisi lagi (tetap 1 untuk kompatibilitas data)
   qty_required: number;
   unit: string;
+  // Update 4 Des 2026: induk task (khusus kebutuhan langsung Progres Kerja)
+  parent_task_master_id?: string | null;
 }
 
-/** Aset yang sama tidak ditambahkan dua kali ke Kebutuhan Barang (misal dari saran Dependensi). */
+/** Update 4 Des 2026: cari di daftar kebutuhan yang sudah dipilih (nama / ukuran). */
+function filterReqs<T extends { item_name: string; item_size: string }>(list: T[], q: string): Array<{ r: T; idx: number }> {
+  return list.map((r, idx) => ({ r, idx })).filter(({ r }) => matchesQuery(q, r.item_name, r.item_size));
+}
+
+/** Aset yang sama tidak ditambahkan dua kali ke Kebutuhan Barang (misal dari saran Alat Pendamping). */
 type ProgressSort = 'ORDER' | 'NAME_ASC' | 'NAME_DESC' | 'NEWEST' | 'OLDEST';
 const PROGRESS_SORTS: ReadonlyArray<readonly [ProgressSort, string]> = [
   ['ORDER', 'Urutan Fase'],
@@ -72,8 +82,40 @@ const TASK_SORTS: ReadonlyArray<readonly [TaskSort, string]> = [
   ['DUR_DESC', 'Durasi terlama'],
 ];
 
-function isDepDuplicate(list: Array<{ item_type: string; asset_id: string | null }>, item: { item_type: string; asset_id: string | null }) {
-  return item.item_type === 'ASET' && list.some((r) => r.item_type === 'ASET' && r.asset_id === item.asset_id);
+function isDepDuplicate(
+  list: Array<{ item_type: string; asset_id: string | null; material_id?: string | null }>,
+  item: { item_type: string; asset_id: string | null; material_id?: string | null }
+) {
+  if (item.item_type === 'ASET') return list.some((r) => r.item_type === 'ASET' && r.asset_id === item.asset_id);
+  // Update 4 Des 2026: material yang sama juga tidak dobel (jumlah sudah tidak diisi)
+  return Boolean(item.material_id) && list.some((r) => r.item_type === 'MATERIAL' && r.material_id === item.material_id);
+}
+
+/** Update 4 Des 2026: label kecil Aset / Material di daftar kebutuhan. */
+function ReqKindTag({ type }: { type: ItemType }) {
+  return (
+    <span
+      className={`inline-block rounded px-1.5 py-0.5 align-middle text-[0.5625rem] font-bold uppercase ${
+        type === 'ASET' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'
+      }`}
+    >
+      {type === 'ASET' ? 'Aset' : 'Material'}
+    </span>
+  );
+}
+
+/** Update 4 Des 2026: search bar untuk Kebutuhan Alat/Material yang sudah dipilih. */
+function SelectedReqSearch({ value, onChange, count }: { value: string; onChange: (v: string) => void; count: number }) {
+  return (
+    <SearchInput
+      value={value}
+      onValueChange={onChange}
+      placeholder={`Cari di ${count} barang terpilih...`}
+      aria-label="Cari kebutuhan yang sudah dipilih"
+      wrapperClassName="mt-2"
+      className="min-h-[40px] w-full rounded-control border border-slate-300 bg-white px-3 text-sm"
+    />
+  );
 }
 
 export default function ProgresKerjaPage() {
@@ -104,7 +146,6 @@ export default function ProgresKerjaPage() {
     requirements: ReqDraft[];
     // Update 3 Des 2026: Master Sub-Task & dependensi
     subtasks: SubTaskDraft[];
-    depends_on_task_ids: string[];
     room_master_ids: string[];
   } | null>(null);
 
@@ -114,14 +155,18 @@ export default function ProgresKerjaPage() {
     progress_name: string;
     description: string;
     task_master_ids: string[];
+    // Update 4 Des 2026: task yang dikerjakan bareng task sebelumnya (nomor langkah sama)
+    parallel_task_ids: string[];
     direct_requirements: ReqDraft[];
   } | null>(null);
+  // Update 4 Des 2026: search bar daftar kebutuhan yang sudah dipilih
+  const [selReqQuery, setSelReqQuery] = useState('');
+  // Update 4 Des 2026: buat barang baru dari pencarian gabungan → pilih Aset / Material dulu
+  const [reqCreateName, setReqCreateName] = useState<string | null>(null);
 
   const [phaseFocus, setPhaseFocus] = useState(false);
   const [reqKind, setReqKind] = useState<ItemType>('ASET');
   const [reqTargetId, setReqTargetId] = useState('');
-  const [reqQty, setReqQty] = useState(1);
-  const [reqUnit, setReqUnit] = useState('Unit');
   // Update 2 Des 2026 12:51: dependensi aset saat ditambahkan ke Kebutuhan Barang (switch + saran)
   const [reqDepOn, setReqDepOn] = useState(false);
   const [reqDepIds, setReqDepIds] = useState<string[]>([]);
@@ -142,8 +187,8 @@ export default function ProgresKerjaPage() {
         material_id: null,
         item_name: a.asset_name,
         item_size: a.size,
-        qty_required: Math.max(1, reqQty),
-        unit: reqUnit || 'Unit',
+        qty_required: 1,
+        unit: a.is_set ? 'Set' : 'Unit',
       };
     }
     const m = snapshot.materials.find((x) => x.material_id === reqTargetId);
@@ -154,8 +199,8 @@ export default function ProgresKerjaPage() {
       material_id: m.material_id,
       item_name: m.material_name,
       item_size: m.size,
-      qty_required: Math.max(1, reqQty),
-      unit: reqUnit || m.purchase_unit,
+      qty_required: 1,
+      unit: getSelectableUnits(m)[0] || m.purchase_unit,
     };
   };
 
@@ -189,7 +234,6 @@ export default function ProgresKerjaPage() {
           subtask_master_id: st.subtask_master_id,
           room_master_ids: st.room_master_ids,
         })),
-        depends_on_task_ids: existing.depends_on_task_ids || [],
         room_master_ids: existing.room_master_ids || [],
       });
     } else {
@@ -203,22 +247,20 @@ export default function ProgresKerjaPage() {
         area_basis: null,
         requirements: [],
         subtasks: [],
-        depends_on_task_ids: [],
         room_master_ids: [],
       });
     }
     setReqKind('ASET');
     setReqTargetId('');
-    setReqQty(1);
-    setReqUnit('Unit');
+    setSelReqQuery('');
   };
 
   const openProgressEditor = (existing?: WorkProgressMaster) => {
     if (existing) {
-      const linkedTaskIds = snapshot.progress_task_mappings
+      const linkedMaps = snapshot.progress_task_mappings
         .filter((m) => m.progress_master_id === existing.progress_master_id)
-        .sort((a, b) => a.task_order - b.task_order)
-        .map((m) => m.task_master_id);
+        .sort((a, b) => a.task_order - b.task_order);
+      const linkedTaskIds = linkedMaps.map((m) => m.task_master_id);
       const directReqs = snapshot.progress_master_requirements
         .filter((r) => r.progress_master_id === existing.progress_master_id)
         .map((r) => ({
@@ -229,6 +271,7 @@ export default function ProgresKerjaPage() {
           item_size: r.item_size,
           qty_required: r.qty_required,
           unit: r.unit,
+          parent_task_master_id: r.parent_task_master_id || null,
         }));
       setProgressModal({
         progress_master_id: existing.progress_master_id,
@@ -236,6 +279,7 @@ export default function ProgresKerjaPage() {
         progress_name: existing.progress_name,
         description: existing.description || '',
         task_master_ids: linkedTaskIds,
+        parallel_task_ids: linkedMaps.filter((m, i) => i > 0 && m.is_parallel).map((m) => m.task_master_id),
         direct_requirements: directReqs,
       });
     } else {
@@ -248,127 +292,109 @@ export default function ProgresKerjaPage() {
         progress_name: '',
         description: '',
         task_master_ids: [],
+        parallel_task_ids: [],
         direct_requirements: [],
       });
     }
     setReqKind('ASET');
     setReqTargetId('');
-    setReqQty(1);
-    setReqUnit('Unit');
     setPickTaskQuery('');
+    setSelReqQuery('');
   };
 
 
-  /** Notulen 9: picker Alat/Material responsif HP — Jenis & Nama bertumpuk, Jumlah + Skala Satuan berdampingan, tombol Tambah di bawah. */
-  const reqUnitOptions = (() => {
-    if (!snapshot) return ['Unit'];
-    if (reqKind === 'ASET') {
-      const sku = snapshot.assets.find((a) => a.asset_id === reqTargetId);
-      return sku?.is_set ? ['Set', 'Unit'] : ['Unit', 'Set'];
-    }
-    const mat = snapshot.materials.find((m) => m.material_id === reqTargetId);
-    return mat ? getSelectableUnits(mat) : ['Sak'];
-  })();
+  /**
+   * Update 4 Des 2026: picker Kebutuhan Alat/Material — satu search bar untuk Aset & Material sekaligus
+   * (seperti Transfer Barang, tanpa filter jenis) dan tanpa input jumlah/satuan.
+   */
   const renderReqPicker = (onAdd: (item: ReqDraft) => void) =>
     !snapshot ? null : (
       <div className="flex w-full flex-col gap-2">
-        <div className="grid w-full grid-cols-1 gap-2">
-          <select
-            aria-label="Jenis barang"
-            value={reqKind}
-            onChange={(e) => {
-              const k = e.target.value as ItemType;
-              setReqKind(k);
-              setReqTargetId('');
-              setReqUnit(k === 'ASET' ? 'Unit' : 'Sak');
-              setReqDepIds([]);
-            }}
-            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
-          >
-            <option value="ASET">Aset</option>
-            <option value="MATERIAL">Material</option>
-          </select>
-          {/* Update 3 Des 2026 21:00: cari Alat/Material lewat search bar (pengganti dropdown) */}
-          {(() => {
-            const chosen =
-              reqKind === 'ASET'
-                ? snapshot.assets.find((x) => x.asset_id === reqTargetId)
-                : snapshot.materials.find((x) => x.material_id === reqTargetId);
-            const chosenLabel = chosen
-              ? `${'asset_name' in chosen ? chosen.asset_name : chosen.material_name} (${chosen.size})`
-              : '';
-            const options =
-              reqKind === 'ASET'
-                ? snapshot.assets
-                    .filter((a) => !a.is_archived)
-                    .map((a) => ({ id: a.asset_id, label: `${a.asset_name} (${a.size})`, hint: a.asset_id }))
-                : snapshot.materials
-                    .filter((m) => !m.is_archived)
-                    .map((m) => ({ id: m.material_id, label: `${m.material_name} (${m.size})`, hint: m.material_id }));
-            return (
-              <div className="flex flex-col gap-1.5">
-                {chosen && (
-                  <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-control border border-primary bg-primary-soft px-3 text-sm">
-                    <span className="min-w-0 truncate font-bold text-slate-900">{chosenLabel}</span>
+        {(() => {
+          const chosen =
+            reqKind === 'ASET'
+              ? snapshot.assets.find((x) => x.asset_id === reqTargetId)
+              : snapshot.materials.find((x) => x.material_id === reqTargetId);
+          const chosenLabel = chosen
+            ? `${'asset_name' in chosen ? chosen.asset_name : chosen.material_name} (${chosen.size})`
+            : '';
+          const options = [
+            ...snapshot.assets
+              .filter((a) => !a.is_archived)
+              .map((a) => ({ id: `ASET:${a.asset_id}`, label: `${a.asset_name} (${a.size})`, hint: `Aset · ${a.asset_id}` })),
+            ...snapshot.materials
+              .filter((m) => !m.is_archived)
+              .map((m) => ({ id: `MATERIAL:${m.material_id}`, label: `${m.material_name} (${m.size})`, hint: `Material · ${m.material_id}` })),
+          ];
+          return (
+            <div className="flex flex-col gap-1.5">
+              {chosen && (
+                <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-control border border-primary bg-primary-soft px-3 text-sm">
+                  <span className="min-w-0 truncate font-bold text-slate-900">
+                    <span className="mr-1.5 rounded bg-white px-1.5 py-0.5 text-[0.625rem] font-bold text-slate-600">
+                      {reqKind === 'ASET' ? 'Aset' : 'Material'}
+                    </span>
+                    {chosenLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReqTargetId('');
+                      setReqDepIds([]);
+                    }}
+                    aria-label="Ganti barang"
+                    className="shrink-0 text-xs font-bold text-slate-600 underline"
+                  >
+                    Ganti
+                  </button>
+                </div>
+              )}
+              {!chosen && (
+                <SearchPickList
+                  options={options}
+                  limit={10}
+                  onPick={(o) => {
+                    const [kind, ...rest] = o.id.split(':');
+                    setReqKind(kind as ItemType);
+                    setReqTargetId(rest.join(':'));
+                    setReqDepIds([]);
+                  }}
+                  placeholder="Cari nama aset / material, ID..."
+                  emptyText="Aset / material tidak ditemukan."
+                  createLabel="aset / material"
+                  onCreateNew={isOwner ? (keyword) => setReqCreateName(keyword) : undefined}
+                />
+              )}
+              {reqCreateName !== null && (
+                <div className="flex flex-col gap-1.5 rounded-control border border-primary bg-primary-soft p-2.5 text-xs">
+                  <span className="font-bold text-slate-800">Buat &lsquo;{reqCreateName}&rsquo; sebagai:</span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['ASET', 'MATERIAL'] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          setReqQuickCreate({ kind: k, name: reqCreateName });
+                          setReqCreateName(null);
+                        }}
+                        className="min-h-[40px] rounded-control bg-primary px-2 font-bold text-primary-fg"
+                      >
+                        {k === 'ASET' ? 'Aset' : 'Material'}
+                      </button>
+                    ))}
                     <button
                       type="button"
-                      onClick={() => {
-                        setReqTargetId('');
-                        setReqDepIds([]);
-                      }}
-                      aria-label="Ganti barang"
-                      className="shrink-0 text-xs font-bold text-slate-600 underline"
+                      onClick={() => setReqCreateName(null)}
+                      className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2 font-bold text-slate-700"
                     >
-                      Ganti
+                      Batal
                     </button>
                   </div>
-                )}
-                {!chosen && (
-                  <SearchPickList
-                    options={options}
-                    onPick={(o) => {
-                      setReqTargetId(o.id);
-                      setReqDepIds([]);
-                      if (reqKind === 'MATERIAL') {
-                        const m = snapshot.materials.find((x) => x.material_id === o.id);
-                        if (m) setReqUnit(getSelectableUnits(m)[0]);
-                      } else {
-                        const a = snapshot.assets.find((x) => x.asset_id === o.id);
-                        setReqUnit(a?.is_set ? 'Set' : 'Unit');
-                      }
-                    }}
-                    placeholder={reqKind === 'ASET' ? 'Cari nama aset...' : 'Cari nama material...'}
-                    emptyText={reqKind === 'ASET' ? 'Aset tidak ditemukan.' : 'Material tidak ditemukan.'}
-                    createLabel={reqKind === 'ASET' ? 'Aset' : 'Material'}
-                    onCreateNew={isOwner ? (keyword) => setReqQuickCreate({ kind: reqKind, name: keyword }) : undefined}
-                  />
-                )}
-              </div>
-            );
-          })()}
-        </div>
-        <div className="grid w-full grid-cols-2 gap-2">
-          <NumberInput
-            aria-label="Jumlah yang dibutuhkan"
-            placeholder="Jumlah dibutuhkan"
-            min={1}
-            value={reqQty}
-            onChange={(e) => setReqQty(Number(e.target.value))}
-            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3"
-          />
-          <select
-            aria-label="Skala satuan"
-            value={reqUnit}
-            onChange={(e) => setReqUnit(e.target.value)}
-            className="min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-2"
-          >
-            {Array.from(new Set([...reqUnitOptions, reqUnit].filter(Boolean))).map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         {reqKind === 'ASET' &&
           reqTargetId &&
           (() => {
@@ -388,13 +414,13 @@ export default function ProgresKerjaPage() {
               <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-slate-50 p-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <span className="min-w-0 text-xs font-bold text-slate-700">
-                    Dependensi <span className="font-medium text-slate-500">— ikut tambahkan alat yang dibutuhkan</span>
+                    Alat Pendamping <span className="font-medium text-slate-500">— ikut tambahkan alat yang dibutuhkan</span>
                   </span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={reqDepOn}
-                    aria-label="Dependensi kebutuhan aset"
+                    aria-label="Alat pendamping kebutuhan aset"
                     onClick={() => setReqDepOn((v) => !v)}
                     className={`relative h-7 w-12 shrink-0 rounded-full border-0 p-0 shadow-none transition ${reqDepOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
                   >
@@ -465,10 +491,7 @@ export default function ProgresKerjaPage() {
               }
               setReqDepIds([]);
             }
-            if (item) {
-              setReqTargetId('');
-              setReqQty(1);
-            }
+            if (item) setReqTargetId('');
           }}
           disabled={!reqTargetId}
           className="min-h-[44px] w-full rounded-control bg-brand px-3 text-sm font-bold text-white disabled:opacity-40"
@@ -734,24 +757,81 @@ export default function ProgresKerjaPage() {
                     <div className="mb-2 text-xs font-bold uppercase text-slate-500">
                       Daftar Task ({linkedTasks.length})
                     </div>
-                    <div className="flex flex-col gap-1.5">
-                      {linkedTasks.map((t) => (
-                        <div
-                          key={t.task_master_id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                        >
-                          <span className="min-w-0 font-bold text-slate-800">
-                            {t.task_name}
+                    {/* Update 4 Des 2026: urutan langkah (geser seperti antrean lagu) + buka task untuk lihat sub-task & kebutuhan */}
+                    <TaskOrderList
+                      items={linkedTasks.map((t) => ({
+                        id: t.task_master_id,
+                        name: t.task_name,
+                        meta: (
+                          <>
                             {t.scale_by_land_area && (
-                              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[0.625rem] text-blue-700">
-                                Skala Luas
-                              </span>
+                              <span className="mr-1 rounded bg-blue-50 px-1.5 py-0.5 text-[0.625rem] text-blue-700">Skala Luas</span>
                             )}
-                          </span>
-                          <span className="shrink-0 font-semibold text-brand">{formatTaskDuration(t)}</span>
-                        </div>
-                      ))}
-                    </div>
+                            {formatTaskDuration(t)}
+                          </>
+                        ),
+                      }))}
+                      parallelIds={linkedMappings.filter((m, i) => i > 0 && m.is_parallel).map((m) => m.task_master_id)}
+                      editable={isOwner}
+                      onChange={async (ids, par) => {
+                        try {
+                          await saveProgressTaskOrder(snapshot, pm.progress_master_id, ids, par);
+                          // tanpa pop-up sukses: geser berulang tidak terganggu pop-up
+                          await reload();
+                        } catch (err) {
+                          notify(err instanceof Error ? err.message : 'Gagal menyimpan urutan', 'error');
+                        }
+                      }}
+                      renderExpanded={(taskId) => {
+                        const t = linkedTasks.find((x) => x.task_master_id === taskId);
+                        const own = snapshot.task_master_requirements.filter((r) => r.task_master_id === taskId);
+                        const fromProgress = snapshot.progress_master_requirements.filter(
+                          (r) => r.progress_master_id === pm.progress_master_id && r.parent_task_master_id === taskId
+                        );
+                        return (
+                          <div className="flex flex-col gap-2 text-xs">
+                            <div>
+                              <div className="font-bold uppercase text-slate-400">Sub-task</div>
+                              {(t?.subtasks || []).length === 0 ? (
+                                <span className="text-slate-400">- Tidak ada sub-task -</span>
+                              ) : (
+                                <ol className="list-decimal pl-5 text-slate-700">
+                                  {(t?.subtasks || []).map((st, i) => (
+                                    <li key={st.subtask_id}>
+                                      {st.name}
+                                      {st.is_parallel && i > 0 ? (
+                                        <span className="ml-1 text-[0.625rem] font-semibold text-blue-700">(paralel)</span>
+                                      ) : null}
+                                    </li>
+                                  ))}
+                                </ol>
+                              )}
+                            </div>
+                            <div>
+                              <div className="font-bold uppercase text-slate-400">Kebutuhan Alat / Material</div>
+                              {own.length + fromProgress.length === 0 ? (
+                                <span className="text-slate-400">- Tidak ada -</span>
+                              ) : (
+                                <ul className="flex flex-col gap-0.5">
+                                  {own.map((r) => (
+                                    <li key={r.task_req_id} className="font-semibold text-slate-800">
+                                      <ReqKindTag type={r.item_type} /> {r.item_name} <span className="text-slate-500">({r.item_size})</span>
+                                    </li>
+                                  ))}
+                                  {fromProgress.map((r) => (
+                                    <li key={r.req_master_id} className="font-semibold text-slate-800">
+                                      <ReqKindTag type={r.item_type} /> {r.item_name} <span className="text-slate-500">({r.item_size})</span>
+                                      <span className="ml-1 text-[0.625rem] font-semibold text-emerald-700">dari Progres</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }}
+                      emptyText="Belum ada task."
+                    />
                   </div>
 
                   <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
@@ -773,9 +853,7 @@ export default function ProgresKerjaPage() {
                               </div>
                             )}
                           </div>
-                          <span className="shrink-0 font-bold text-slate-800">
-                            {r.qty_required} {r.unit}
-                          </span>
+                          <ReqKindTag type={r.item_type} />
                         </div>
                       ))}
                       {dedupReqs.length > reqLimit && (
@@ -938,15 +1016,6 @@ export default function ProgresKerjaPage() {
                       {roomNames(t.room_master_ids).length > 0 && (
                         <p className="mt-1 text-xs font-semibold text-slate-600">Ruang/Area: {roomNames(t.room_master_ids).join(', ')}</p>
                       )}
-                      {(t.depends_on_task_ids || []).length > 0 && (
-                        <p className="mt-1 text-xs font-semibold text-slate-500">
-                          Setelah:{' '}
-                          {(t.depends_on_task_ids || [])
-                            .map((id) => snapshot.task_masters.find((x) => x.task_master_id === id)?.task_name)
-                            .filter(Boolean)
-                            .join(', ')}
-                        </p>
-                      )}
                       {t.is_manual_opname_input && (
                         <div className="mt-2">
                           <ManualTaskMergeBox task={t} canMerge={isOwner} />
@@ -983,7 +1052,7 @@ export default function ProgresKerjaPage() {
                     ) : (
                       reqs.map((r) => (
                         <div key={r.task_req_id} className="text-sm font-semibold text-slate-800">
-                          • {r.item_name} ({r.item_size}) — {r.qty_required} {r.unit}
+                          • {r.item_name} ({r.item_size})
                         </div>
                       ))
                     )}
@@ -1012,7 +1081,6 @@ export default function ProgresKerjaPage() {
             setReqKind(line.kind);
             setReqTargetId(line.id);
             setReqDepIds([]);
-            setReqUnit(line.kind === 'ASET' ? 'Unit' : line.unit || 'Sak');
           }}
         />
       )}
@@ -1168,14 +1236,9 @@ export default function ProgresKerjaPage() {
                 value={taskModal.subtasks}
                 onChange={(subtasks) => setTaskModal((prev) => (prev ? { ...prev, subtasks } : prev))}
               />
-              <DependencyPicker
-                options={snapshot.task_masters
-                  .filter((t) => t.task_master_id !== taskModal.task_master_id && !t.merged_into_task_id)
-                  .map((t) => ({ id: t.task_master_id, name: t.task_name }))}
-                value={taskModal.depends_on_task_ids}
-                onChange={(depends_on_task_ids) => setTaskModal((prev) => (prev ? { ...prev, depends_on_task_ids } : prev))}
-                hint="Task ini baru bisa dicentang setelah task terpilih selesai (berlaku bila keduanya ada di fase yang sama). Kosongkan bila bisa jalan paralel."
-              />
+              <p className="rounded-control bg-blue-50 p-2.5 text-[0.6875rem] font-medium text-blue-900">
+                Urutan pengerjaan task (berurutan / bareng) sekarang diatur di <strong>Master Progres Kerja</strong> › Daftar Task.
+              </p>
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 font-bold text-slate-700">Tambah Alat / Material Dibutuhkan</div>
@@ -1187,11 +1250,17 @@ export default function ProgresKerjaPage() {
                   )
                 )}
 
-                <div className="mt-2.5 flex flex-col gap-1">
-                  {taskModal.requirements.map((r, idx) => (
-                    <div key={idx} className="flex items-center justify-between rounded border bg-white px-2.5 py-1.5">
-                      <span>
-                        <strong>{r.item_name}</strong> ({r.item_size}) — {r.qty_required} {r.unit}
+                {taskModal.requirements.length > 0 && (
+                  <SelectedReqSearch value={selReqQuery} onChange={setSelReqQuery} count={taskModal.requirements.length} />
+                )}
+                <div className="mt-2 flex flex-col gap-1">
+                  {filterReqs(taskModal.requirements, selReqQuery).length === 0 && taskModal.requirements.length > 0 && (
+                    <span className="text-[0.6875rem] text-slate-500">Tidak ada barang yang cocok.</span>
+                  )}
+                  {filterReqs(taskModal.requirements, selReqQuery).map(({ r, idx }) => (
+                    <div key={idx} className="flex items-center justify-between gap-2 rounded border bg-white px-2.5 py-1.5">
+                      <span className="min-w-0">
+                        <ReqKindTag type={r.item_type} /> <strong>{r.item_name}</strong> ({r.item_size})
                       </span>
                       <button
                         type="button"
@@ -1344,6 +1413,38 @@ export default function ProgresKerjaPage() {
                     Hari
                   </span>
                 </div>
+                {/* Update 4 Des 2026: task terpilih bernomor langkah, geser untuk mengubah urutan (pengganti dependensi) */}
+                <div className="mb-3 flex flex-col gap-1.5 rounded-control border border-slate-200 bg-white p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-slate-800">Urutan Pengerjaan ({progressModal.task_master_ids.length} task)</span>
+                    <span className="text-[0.625rem] text-slate-500">Geser ⋮⋮ / ↑↓ · &ldquo;Bareng&rdquo; = nomor sama</span>
+                  </div>
+                  <TaskOrderList
+                    items={progressModal.task_master_ids
+                      .map((id) => snapshot.task_masters.find((t) => t.task_master_id === id))
+                      .filter((t): t is TaskMaster => Boolean(t))
+                      .map((t) => ({ id: t.task_master_id, name: t.task_name, meta: `${t.estimated_duration_days} hr` }))}
+                    parallelIds={progressModal.parallel_task_ids}
+                    onChange={(task_master_ids, parallel_task_ids) =>
+                      setProgressModal((prev) => (prev ? { ...prev, task_master_ids, parallel_task_ids } : prev))
+                    }
+                    onRemove={(id) =>
+                      setProgressModal((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              task_master_ids: prev.task_master_ids.filter((x) => x !== id),
+                              parallel_task_ids: prev.parallel_task_ids.filter((x) => x !== id),
+                              direct_requirements: prev.direct_requirements.map((r) =>
+                                r.parent_task_master_id === id ? { ...r, parent_task_master_id: null } : r
+                              ),
+                            }
+                          : prev
+                      )
+                    }
+                    emptyText="Belum ada task dipilih. Pilih task di bawah, urutannya bisa digeser setelah dipilih."
+                  />
+                </div>
                 {/* Update 3 Des 2026 21:00: search bar Pilih Task */}
                 <SearchInput
                   value={pickTaskQuery}
@@ -1369,6 +1470,12 @@ export default function ProgresKerjaPage() {
                             task_master_ids: selected
                               ? progressModal.task_master_ids.filter((id) => id !== t.task_master_id)
                               : [...progressModal.task_master_ids, t.task_master_id],
+                            parallel_task_ids: progressModal.parallel_task_ids.filter((id) => id !== t.task_master_id),
+                            direct_requirements: selected
+                              ? progressModal.direct_requirements.map((r) =>
+                                  r.parent_task_master_id === t.task_master_id ? { ...r, parent_task_master_id: null } : r
+                                )
+                              : progressModal.direct_requirements,
                           });
                         }}
                         className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${
@@ -1402,6 +1509,9 @@ export default function ProgresKerjaPage() {
                 <div className="mb-2 font-bold text-slate-800">
                   Alat / Material Tambahan Langsung (Otomatis Terdeduplikasi)
                 </div>
+                <p className="mb-2 text-[0.6875rem] text-slate-500">
+                  Tanpa jumlah (tiap proyek beda luas). Tiap barang bisa diinduk-kan ke salah satu task di progres ini.
+                </p>
                 {renderReqPicker((item) =>
                   setProgressModal((prev) =>
                     prev && !isDepDuplicate(prev.direct_requirements, item)
@@ -1412,11 +1522,40 @@ export default function ProgresKerjaPage() {
 
                 {progressModal.direct_requirements.length > 0 && (
                   <div className="mt-2 flex flex-col gap-1">
-                    {progressModal.direct_requirements.map((r, idx) => (
-                      <div key={idx} className="flex items-center justify-between rounded border bg-white px-2.5 py-1.5">
-                        <span>
-                          <strong>{r.item_name}</strong> ({r.item_size}) — {r.qty_required} {r.unit}
+                    <SelectedReqSearch value={selReqQuery} onChange={setSelReqQuery} count={progressModal.direct_requirements.length} />
+                    {filterReqs(progressModal.direct_requirements, selReqQuery).length === 0 && (
+                      <span className="text-[0.6875rem] text-slate-500">Tidak ada barang yang cocok.</span>
+                    )}
+                    {filterReqs(progressModal.direct_requirements, selReqQuery).map(({ r, idx }) => (
+                      <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded border bg-white px-2.5 py-1.5">
+                        <span className="min-w-0 flex-1">
+                          <ReqKindTag type={r.item_type} /> <strong>{r.item_name}</strong> ({r.item_size})
                         </span>
+                        {/* Update 4 Des 2026: induk-kan kebutuhan ke salah satu task di progres ini */}
+                        <select
+                          aria-label={`Untuk task (${r.item_name})`}
+                          value={r.parent_task_master_id || ''}
+                          onChange={(e) =>
+                            setProgressModal((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    direct_requirements: prev.direct_requirements.map((x, i) =>
+                                      i === idx ? { ...x, parent_task_master_id: e.target.value || null } : x
+                                    ),
+                                  }
+                                : prev
+                            )
+                          }
+                          className="min-h-[34px] max-w-[11rem] rounded-lg border border-slate-300 bg-white px-1.5 text-[0.6875rem] font-semibold text-slate-700"
+                        >
+                          <option value="">Umum (semua task)</option>
+                          {progressModal.task_master_ids.map((id) => (
+                            <option key={id} value={id}>
+                              Untuk: {snapshot.task_masters.find((t) => t.task_master_id === id)?.task_name || id}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           type="button"
                           onClick={() =>

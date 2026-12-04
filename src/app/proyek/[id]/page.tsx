@@ -36,6 +36,7 @@ import {
   completeProject,
   computeIdleReturnSuggestions,
   computeProjectRequirementStatuses,
+  sortProjectTasksByStep,
   confirmProjectProgressPhase,
   formatPcsBreakdown,
   formatProjectStatusLabel,
@@ -106,8 +107,12 @@ export default function DetailProyekPage() {
     instances.some((i) => i.sequence_order < activeInstance.sequence_order && i.status === 'SELESAI');
   const extraRequests = getActiveExtraUnitRequests(snapshot, project.project_id);
 
+  // Update 4 Des 2026: task tampil sesuai urutan langkah Master Progres Kerja
   const checklists = activeInstance
-    ? snapshot.project_task_checklists.filter((c) => c.instance_id === activeInstance.instance_id)
+    ? sortProjectTasksByStep(
+        snapshot,
+        snapshot.project_task_checklists.filter((c) => c.instance_id === activeInstance.instance_id)
+      )
     : [];
 
   const requirements = activeInstance
@@ -284,8 +289,15 @@ export default function DetailProyekPage() {
                   ) : null}
                 </div>
                 <div className="text-xs text-slate-500">
-                  Dibutuhkan: <strong>{req.qty_required} {req.unit}</strong> · Di Proyek:{' '}
-                  <strong>{req.qty_at_project}</strong> · Sumber: {req.sources.join(', ')}
+                  {/* Update 4 Des 2026: tanpa jumlah dibutuhkan → status ada / belum ada di proyek */}
+                  {req.qty_at_project > 0 ? (
+                    <>
+                      Sudah ada di proyek (<strong>{req.qty_at_project}{req.item_type === 'ASET' ? ' unit' : ''}</strong>)
+                    </>
+                  ) : (
+                    <strong>Belum ada di proyek</strong>
+                  )}{' '}
+                  · Sumber: {req.sources.join(', ')}
                 </div>
               </div>
               <span

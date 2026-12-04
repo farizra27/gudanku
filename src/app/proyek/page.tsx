@@ -469,9 +469,7 @@ export default function ProyekPage() {
                                 <span className="font-bold text-slate-900">
                                   {r.item_name} <small className="text-slate-500">({r.item_size})</small>
                                 </span>
-                                <span className="font-bold text-red-700">
-                                  {r.qty_required} {r.unit}
-                                </span>
+                                <span className="font-bold text-red-700">Belum ada</span>
                               </div>
                             ))}
                           </div>

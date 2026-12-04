@@ -8,7 +8,7 @@ import { ArrowLeft, CheckCircle2, CheckSquare, Clock, Eraser, Lock, MapPin, Plus
 import { useAppData } from '@/context/AppDataContext';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { AddProjectTaskModal, ProjectTaskDetailModal } from '@/components/TaskTools';
-import { formatProjectStatusLabel, formatProjectWithOwner, getCurrentProjectInstance, getTaskBlockers } from '@/lib/inventoryEngine';
+import { formatProjectStatusLabel, formatProjectWithOwner, getCurrentProjectInstance, getProjectTaskStep, getTaskBlockers } from '@/lib/inventoryEngine';
 import { clearProjectTasks, getSubtaskBlockers } from '@/lib/taskEngine';
 
 type StatusFilter = 'Semua' | 'Belum Selesai' | 'Berjalan' | 'Selesai';
@@ -57,7 +57,9 @@ function GlobalTasksContent() {
     .sort(
       (a, b) =>
         (a.proj?.project_name || '').localeCompare(b.proj?.project_name || '') ||
-        (a.inst?.sequence_order || 0) - (b.inst?.sequence_order || 0)
+        (a.inst?.sequence_order || 0) - (b.inst?.sequence_order || 0) ||
+        // Update 4 Des 2026: dalam satu fase, urut sesuai langkah Master Progres Kerja
+        (getProjectTaskStep(snapshot, a.task) ?? 9999) - (getProjectTaskStep(snapshot, b.task) ?? 9999)
     );
 
   const selectedProject = projectFilter !== 'ALL' ? snapshot.projects.find((p) => p.project_id === projectFilter) : undefined;

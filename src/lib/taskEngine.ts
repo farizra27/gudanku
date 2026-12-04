@@ -6,7 +6,8 @@
  *  - Sub-task berurutan: sub-task baru bisa dicentang setelah sub-task sebelumnya selesai, kecuali yang
  *    ditandai `is_parallel` (boleh jalan bersamaan dengan sub-task sebelumnya → satu "kelompok").
  *  - Task dengan sub-task otomatis selesai saat semua sub-task dicentang.
- *  - Dependensi task: `depends_on_task_ids` (task_master_id task lain di fase yang sama). Kosong = paralel.
+ *  - Dependensi task (`depends_on_task_ids`) sudah diganti (4 Des 2026) dengan urutan/paralel task di Master Progres
+ *    Kerja (`progress_task_mappings.task_order` + `is_parallel`), lihat getTaskBlockers di inventoryEngine.
  *  - "Master Sub-Task" = katalog global `subtask_masters` (nama unik, reusable; lihat subtaskCatalog.ts).
  */
 import { markEditedAfterImport } from './importInfo';
@@ -166,7 +167,8 @@ export interface ProjectTaskPayload {
   task_detail: string;
   estimated_duration_days: number;
   subtasks: SubTaskDraft[];
-  depends_on_task_ids: string[];
+  /** LEGACY: diabaikan sejak 4 Des 2026 (urutan task dari Master Progres Kerja) */
+  depends_on_task_ids?: string[];
   room_master_ids?: string[];
 }
 
@@ -186,7 +188,6 @@ export async function updateProjectTask(
   const inst = getInstance(snapshot, task.instance_id);
   const days = Math.max(1, Math.round(Number(payload.estimated_duration_days || 1)));
   const subtasks = cleanSubtasks(payload.subtasks, task.subtasks || []);
-  const deps = payload.depends_on_task_ids.filter((d) => d !== task.task_master_id);
   const now = new Date().toISOString();
   const allDone = subtasks.length > 0 ? subtasks.every((s) => s.is_done) : task.is_done;
   const master = snapshot.task_masters.find((t) => t.task_master_id === task.task_master_id);
@@ -197,7 +198,6 @@ export async function updateProjectTask(
       task_detail: payload.task_detail.trim() || null,
       estimated_duration_days: days,
       subtasks,
-      depends_on_task_ids: deps.length ? deps : null,
       ...(payload.room_master_ids !== undefined ? { room_master_ids: payload.room_master_ids.length ? [...payload.room_master_ids] : null } : {}),
       is_done: allDone,
       completed_at: allDone ? task.completed_at || now : null,
@@ -212,7 +212,6 @@ export async function updateProjectTask(
         task_name: name,
         task_detail: payload.task_detail.trim() || null,
         subtasks: toMasterSubtasks(subtasks),
-        depends_on_task_ids: deps.length ? deps : null,
         ...(payload.room_master_ids !== undefined ? { room_master_ids: payload.room_master_ids.length ? [...payload.room_master_ids] : null } : {}),
       };
       // Durasi master hanya diubah bila task ini tidak diskalakan dengan luas tanah
@@ -250,7 +249,6 @@ export async function addProjectTask(
     throw new Error(`Task "${existing.task_name}" sudah ada di fase ini.`);
   }
   const subtasks = cleanSubtasks(payload.subtasks);
-  const deps = payload.depends_on_task_ids;
   const now = new Date().toISOString();
   const masterId = existing?.task_master_id || (saveToMaster ? uuid() : `manual-${uuid()}`);
   const reqs = existing ? snapshot.task_master_requirements.filter((r) => r.task_master_id === existing.task_master_id) : [];
@@ -261,14 +259,13 @@ export async function addProjectTask(
     task_master_id: masterId,
     task_name: name,
     task_detail: payload.task_detail.trim() || null,
-    tools_used: reqs.length ? reqs.map((r) => `${r.item_name} (${r.qty_required} ${r.unit})`).join(', ') : null,
+    tools_used: reqs.length ? reqs.map((r) => `${r.item_name} (${r.item_size})`).join(', ') : null,
     estimated_duration_days: days,
     scale_by_land_area: existing?.scale_by_land_area || false,
     is_done: false,
     completed_at: null,
     completed_by: null,
     subtasks,
-    depends_on_task_ids: deps.length ? deps : null,
     room_master_ids: payload.room_master_ids?.length ? [...payload.room_master_ids] : existing?.room_master_ids || null,
     added_mid_phase: true,
   };
@@ -288,7 +285,6 @@ export async function addProjectTask(
           duration_unit: 'HARI',
           duration_value: days,
           subtasks: toMasterSubtasks(subtasks),
-          depends_on_task_ids: deps.length ? deps : null,
           room_master_ids: row.room_master_ids || null,
         };
         await db.task_masters.put(master);
