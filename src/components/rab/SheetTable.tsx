@@ -26,10 +26,13 @@ import {
   Lightbulb,
   ListPlus,
   MoreVertical,
+  PencilLine,
+  RotateCcw,
   Plus,
   StickyNote,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
@@ -50,6 +53,7 @@ import { COST_CATEGORY_LABEL, HIGHLIGHT_CLASS, HIGHLIGHT_LABEL, RAB_UNITS, THIN_
 import { normalizeWorkName, type PhaseRef, type RabTotals } from '@/lib/rab/rabCalc';
 import { buildSheet, guessPhase, headingContextFor, isItemRow, isVirtualRow, ROW_TYPE_LABEL, type PhaseGuessContext, type SheetRow } from '@/lib/rab/rabSheet';
 import { isBudgeted } from '@/lib/rab/gudangkuRead';
+import { autoVolumeFor, fmt as fmtQty, isFarOff, volumeModeOf, type AutoVolume } from '@/lib/rab/rabRooms';
 import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, RabRowType, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { BreakdownDrawer } from './BreakdownDrawer';
 import { WorkNameInput } from './WorkNameInput';
@@ -146,9 +150,59 @@ export function SheetTable({
   }, [breakdowns]);
   const phaseName = useMemo(() => new Map(phases.map((p) => [p.id, p.name])), [phases]);
   const isRap = view === 'RAP';
+  /** Volume hitungan Ruangan & Ukuran per baris item (null = tidak dihitung otomatis). */
+  const autoById = useMemo(() => {
+    const m = new Map<string, AutoVolume>();
+    if (!header.site) return m;
+    for (const it of rows) {
+      if (!isItemRow(it)) continue;
+      const a = autoVolumeFor(it, headingContextFor(rows, it.id), header.site);
+      if (a) m.set(it.id, a);
+    }
+    return m;
+  }, [rows, header.site]);
   const rowIndex = (id: string) => rows.findIndex((r) => r.id === id);
 
   const patch = (id: string, p: ItemPatch) => void run(() => updateWorkItem(activeUser, id, p));
+
+  /** Ketik volume = ✎ manual (terkunci), kecuali sama persis dengan hitungan ruangan. */
+  const commitVolume = (item: RabWorkItem, v: number) => {
+    const auto = autoById.get(item.id);
+    patch(item.id, { volume: v, volume_mode: auto && Math.abs(auto.value - v) < 0.005 ? 'AUTO' : 'MANUAL' });
+  };
+
+  /** Sel volume dengan penanda ⚡ (otomatis dari ruangan) / ✎ (ditimpa manual). */
+  const volumeCell = (item: RabWorkItem, cls: string, extra: Record<string, unknown> = {}) => {
+    const auto = autoById.get(item.id);
+    const mode = volumeModeOf(item);
+    const far = !!auto && mode === 'MANUAL' && isFarOff(Number(item.volume), auto.value);
+    const title = auto
+      ? mode === 'AUTO'
+        ? `⚡ Otomatis dari Ruangan & Ukuran. ${auto.explain}`
+        : `✎ Ditimpa manual. Hitungan ruangan: ${fmtQty(auto.value)} (${auto.explain}). Kembalikan lewat menu baris.`
+      : undefined;
+    return (
+      <div className={`relative ${far ? 'rounded-control bg-amber-100' : ''}`} title={title}>
+        {auto && (
+          <span
+            className={`pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 ${mode === 'AUTO' ? 'text-amber-500' : far ? 'text-amber-700' : 'text-slate-400'}`}
+            aria-hidden
+          >
+            {mode === 'AUTO' ? <Zap className="h-3.5 w-3.5" /> : <PencilLine className="h-3.5 w-3.5" />}
+          </span>
+        )}
+        <DraftNumber
+          value={item.volume}
+          decimals={2}
+          disabled={readOnly}
+          aria-label={auto ? `Volume (${mode === 'AUTO' ? 'otomatis' : 'manual'})` : 'Volume'}
+          onCommit={(v) => commitVolume(item, v)}
+          className={`${cls} text-right ${auto ? 'pl-6' : ''}`}
+          {...extra}
+        />
+      </div>
+    );
+  };
 
   /** Simpan uraian + tebak fase Gudangku (kecuali fase sudah dipilih manual). */
   const commitName = (item: RabWorkItem, name: string, extra: ItemPatch = {}) => {
@@ -209,6 +263,15 @@ export function SheetTable({
       { key: 'sa', label: 'Sisip Sub-bagian di atas', icon: <Heading2 />, run: () => insert({ anchor: item, place: 'above', rowType: 'SUB' }) },
       { key: 'nb', label: 'Sisip Catatan di bawah', icon: <StickyNote />, run: () => insert({ anchor: item, place: 'below', rowType: 'CATATAN' }) },
     ];
+    const auto = autoById.get(item.id);
+    if (kind === 'ITEM' && auto && volumeModeOf(item) === 'MANUAL') {
+      acts.unshift({
+        key: 'rv',
+        label: `Kembalikan volume otomatis (${fmtQty(auto.value)})`,
+        icon: <RotateCcw />,
+        run: () => patch(item.id, { volume: auto.value, volume_mode: 'AUTO' }),
+      });
+    }
     (['ITEM', 'BAGIAN', 'SUB', 'CATATAN'] as RabRowType[])
       .filter((t) => t !== kind)
       .forEach((t) => acts.push({ key: `t-${t}`, label: `Jadikan ${ROW_TYPE_LABEL[t]}`, icon: <ChevronRight />, run: () => void run(() => setRowType(activeUser, item.id, t)) }));
@@ -450,7 +513,7 @@ export function SheetTable({
           </td>
           <td className="px-1 py-1">{nameInput(item, r.itemIndex, cell.replace('tabular-nums', ''))}</td>
           <td className="px-1 py-1">
-            <DraftNumber value={item.volume} decimals={2} disabled={readOnly} data-row={r.itemIndex} data-col="vol" aria-label="Volume" onCommit={(v) => patch(item.id, { volume: v })} className={`${cell} text-right`} />
+            {volumeCell(item, cell, { 'data-row': r.itemIndex, 'data-col': 'vol' })}
           </td>
           <td className="px-1 py-1">
             <DraftText value={item.unit} disabled={readOnly} list="rab-units" data-row={r.itemIndex} data-col="unit" aria-label="Satuan" onCommit={(v) => patch(item.id, { unit: v || 'ls' })} className={cell} />
@@ -559,7 +622,7 @@ export function SheetTable({
         <div className="grid grid-cols-3 gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
             Volume
-            <DraftNumber value={item.volume} decimals={2} disabled={readOnly} onCommit={(v) => patch(item.id, { volume: v })} className={`${inputCls} text-right`} />
+            {volumeCell(item, inputCls)}
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
             Satuan

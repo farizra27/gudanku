@@ -47,6 +47,59 @@ export interface RabHeader {
    * (sort_order berlaku untuk seluruh RAB, bukan per tab fase). Data lama dikonversi saat dibuka.
    */
   sheet_layout?: 1;
+  /** Lokal: model ruangan & ukuran (Tahap 2) untuk volume otomatis. Ikut tersalin ke revisi baru. */
+  site?: RabSiteModel;
+}
+
+/** Sisi dinding ruangan: Luar (2 muka), Dempet ruang (bata dibagi 2), Dempet tetangga (1 muka). */
+export type WallSide = 'LUAR' | 'DEMPET_RUANG' | 'DEMPET_TETANGGA';
+
+export interface RabUnitType {
+  id: string;
+  name: string;
+  /** Jumlah unit kembar (rumah deret). Volume ruangan dikali angka ini. */
+  count: number;
+}
+
+export interface RabRoom {
+  id: string;
+  name: string;
+  /** Nomor lantai (1, 2, ...) atau null bila satu lantai. */
+  floor: number | null;
+  unit_type_id: string | null;
+  /** Panjang (m) = sisi kanan & kiri. */
+  length: number;
+  /** Lebar (m) = sisi depan & belakang. */
+  width: number;
+  /** Tinggi dinding (m). */
+  height: number;
+  /** Urutan: depan, kanan, belakang, kiri. */
+  sides: [WallSide, WallSide, WallSide, WallSide];
+  doors: number;
+  windows: number;
+}
+
+/** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
+export interface RabFreeWall {
+  id: string;
+  name: string;
+  floor: number | null;
+  unit_type_id: string | null;
+  length: number;
+  height: number;
+  side: WallSide;
+}
+
+export interface RabSiteModel {
+  rooms: RabRoom[];
+  walls: RabFreeWall[];
+  unit_types: RabUnitType[];
+  /** Kurangi luas pintu/jendela dari bata, plester, acian & cat (Mess: ya, Omah Renon: tidak). */
+  deduct_openings: boolean;
+  door_w: number;
+  door_h: number;
+  window_w: number;
+  window_h: number;
 }
 
 export interface RabWorkItem {
@@ -72,6 +125,11 @@ export interface RabWorkItem {
    * otomatis dari uraian tidak menimpanya lagi.
    */
   phase_manual?: boolean;
+  /**
+   * Lokal: AUTO = volume dihitung dari Ruangan & Ukuran (⚡), MANUAL = diketik/ditimpa (✎).
+   * Kosong = data lama: dianggap MANUAL bila volume sudah diisi (>1).
+   */
+  volume_mode?: 'AUTO' | 'MANUAL';
 }
 
 export interface RabRapBreakdown {
