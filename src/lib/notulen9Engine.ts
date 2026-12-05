@@ -725,7 +725,7 @@ export async function mergeMaterials(snapshot: AppDatabaseSnapshot, keepId: stri
 export async function updateMaterialMasterInfo(
   snapshot: AppDatabaseSnapshot,
   materialId: string,
-  patch: { material_name: string; size: string; category?: string; color_motif?: string | null }
+  patch: { material_name: string; size: string; category?: string; color_motif?: string | null; lead_time_days?: number | null }
 ) {
   assertRole(getActiveUser(snapshot), ['OWNER', 'ADMIN_GUDANG'], 'Edit Master Material');
   const m = snapshot.materials.find((x) => x.material_id === materialId);
@@ -736,6 +736,7 @@ export async function updateMaterialMasterInfo(
     size: patch.size.trim() || '-',
     ...(patch.category ? { category: patch.category } : {}),
     ...(patch.color_motif !== undefined ? { color_motif: patch.color_motif?.trim() || null } : {}),
+    ...(patch.lead_time_days !== undefined ? { lead_time_days: patch.lead_time_days == null ? null : Math.max(0, Math.round(Number(patch.lead_time_days))) } : {}),
     ...(m.import_info ? { import_info: markEditedAfterImport(m.import_info) } : {}),
     updated_at: new Date().toISOString(),
   });

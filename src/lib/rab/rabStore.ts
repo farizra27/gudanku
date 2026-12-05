@@ -486,6 +486,25 @@ export async function applyAutoVolumes(rabId: string): Promise<number> {
   return changed;
 }
 
+/**
+ * Centang / batal centang "sudah dibeli" di Daftar Belanja. Berlaku juga setelah RAB dikunci
+ * (pembelian terjadi saat proyek berjalan); hanya revisi aktif.
+ */
+export async function setShoppingChecked(
+  user: UserRecord | null,
+  rabId: string,
+  key: string,
+  check: { qty: number; unit: string; cost: number } | null
+) {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(rabId);
+  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip).');
+  const next = { ...(h.shopping_checked || {}) };
+  if (check) next[key] = { ...check, at: nowIso(), by: user?.user_id ?? null };
+  else delete next[key];
+  await T.headers().update(rabId, { shopping_checked: next, updated_at: nowIso() });
+}
+
 /** Simpan Ruangan & Ukuran lalu hitung ulang volume otomatis. */
 export async function updateSite(user: UserRecord | null, rabId: string, site: RabSiteModel): Promise<number> {
   assertOwner(user);

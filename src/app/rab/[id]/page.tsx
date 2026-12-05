@@ -26,6 +26,7 @@ import {
   ReceiptText,
   Ruler,
   ShieldCheck,
+  ShoppingCart,
   Table2,
   Wallet,
   Workflow,
@@ -46,12 +47,14 @@ import { GuardrailPanel } from '@/components/rab/GuardrailPanel';
 import { AddendumPanel } from '@/components/rab/AddendumPanel';
 import { PreLockDialog } from '@/components/rab/PreLockDialog';
 import { RoomsPanel } from '@/components/rab/RoomsPanel';
+import { ShoppingPanel } from '@/components/rab/ShoppingPanel';
 import { RabModal, SaveIndicator, btnPrimary, btnSecondary, rp, selectCls } from '@/components/rab/RabUi';
 
-type Page = 'LEMBAR' | 'RUANGAN' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
+type Page = 'LEMBAR' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
 const PAGE_LABEL: Record<Page, string> = {
   LEMBAR: 'Lembar RAB',
   RUANGAN: 'Ruangan & Ukuran',
+  BELANJA: 'Daftar Belanja',
   REKAP: 'Rekap & Negosiasi',
   BUDGET: 'Kontrol Budget',
   ADDENDUM: 'Addendum (CCO)',
@@ -254,6 +257,7 @@ export default function RabWorksheetPage() {
                   <MenuItem icon={<Workflow />} label="Tampilkan kolom Fase" hint={unlinked ? `${unlinked} baris belum terhubung ke fase` : 'Fase Gudangku ditebak otomatis'} active={showPhase} onClick={() => { setShowPhase((v) => !v); go('LEMBAR'); }} />
                   <MenuHead>Halaman</MenuHead>
                   <MenuItem icon={<Ruler />} label={PAGE_LABEL.RUANGAN} hint={header.site?.rooms.length ? `${header.site.rooms.length} ruangan · volume ⚡ otomatis` : 'P×L×T untuk volume otomatis'} active={page === 'RUANGAN'} onClick={() => go('RUANGAN')} />
+                  <MenuItem icon={<ShoppingCart />} label={PAGE_LABEL.BELANJA} hint="Material per fase, beli duluan" active={page === 'BELANJA'} onClick={() => go('BELANJA')} />
                   <MenuItem icon={<Handshake />} label={PAGE_LABEL.REKAP} hint={rp(totals.grandTotal)} active={page === 'REKAP'} onClick={() => go('REKAP')} />
                   <MenuItem icon={<ShieldCheck />} label={PAGE_LABEL.BUDGET} hint="Beta" active={page === 'BUDGET'} onClick={() => go('BUDGET')} />
                   <MenuItem icon={<ReceiptText />} label={PAGE_LABEL.ADDENDUM} hint={locked ? 'aktif' : 'setelah Lock'} active={page === 'ADDENDUM'} onClick={() => go('ADDENDUM')} />
@@ -331,6 +335,8 @@ export default function RabWorksheetPage() {
       )}
 
       {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} />}
+
+      {page === 'BELANJA' && <ShoppingPanel header={header} items={sheetRows} breakdowns={breakdowns} />}
 
       {page === 'REKAP' && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

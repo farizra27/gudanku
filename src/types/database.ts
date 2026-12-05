@@ -579,6 +579,8 @@ export interface MaterialRecord {
   // Notulen 10: Harga Awal (Master Data › Master Barang › Edit Harga Awal) — ikut tercatat di Riwayat Harga
   initial_price?: number;
   initial_price_date?: string | null;
+  /** Update 5 Des 2026 (RaB.Ku Daftar Belanja): lama pesan sampai barang datang, dalam hari. Kosong = 1 hari. */
+  lead_time_days?: number | null;
   import_info?: ImportInfo | null;
 }
 
