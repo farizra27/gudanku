@@ -30,20 +30,23 @@ import {
   type RoomPreset,
 } from '@/lib/rab/rabRooms';
 import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
-import type { OpeningKind, RabFreeWall, RabHeader, RabOpeningType, RabRoom, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
+import { defaultSide } from '@/lib/rab/rabPlan';
+import { PlanView } from './PlanView';
+import type { OpeningKind, RabRoomOpening, RabFreeWall, RabHeader, RabOpeningType, RabRoom, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const iconBtn = 'grid h-9 w-9 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30';
-const SIDES: WallSide[] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA'];
+const SIDES: WallSide[] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA', 'TERBUKA'];
 
 const SIDE_HELP: Record<WallSide, string> = {
   LUAR: 'Sisi menghadap luar (halaman, jalan, taman). Dinding dihitung penuh; plester, acian & cat dihitung 2 muka (dalam + luar).',
   DEMPET_RUANG:
     'Sisi menempel ruangan lain di bangunan yang sama. Dinding dipakai berdua, jadi bata dihitung setengah di tiap ruangan; plester/cat 1 muka (muka sebelah dihitung oleh ruangan sebelah).',
   DEMPET_TETANGGA: 'Sisi menempel bangunan tetangga. Dinding dibangun sendiri (bata penuh), tapi hanya muka dalam yang diplester & dicat.',
+  TERBUKA: 'Dinding dihapus karena ruangan menyatu dengan ruangan sebelah (mis. ruang tamu + ruang keluarga, ruang berbentuk L). Tidak ada bata, plester & cat di sisi ini.',
 };
 
 function presetOf(sides: RabRoom['sides']): RoomPreset | '' {
@@ -77,12 +80,13 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
 
   const setRoom = (id: string, p: Partial<RabRoom>) => save({ ...base(), rooms: base().rooms.map((r) => (r.id === id ? { ...r, ...p } : r)) });
   const setWall = (id: string, p: Partial<RabFreeWall>) => save({ ...base(), walls: base().walls.map((w) => (w.id === id ? { ...w, ...p } : w)) });
-  const setOpenings = (r: RabRoom, list: { type_id: string; count: number }[]) => {
+  const setOpenings = (r: RabRoom, list: RabRoomOpening[]) => {
     const s = withTypes(base());
     save({ ...s, rooms: s.rooms.map((x) => (x.id === r.id ? { ...x, openings: list, doors: 0, windows: 0 } : x)) });
   };
-  const currentOpenings = (r: RabRoom) => {
+  const currentOpenings = (r: RabRoom): RabRoomOpening[] => {
     const fresh = base().rooms.find((x) => x.id === r.id) || r;
+    if (fresh.openings) return fresh.openings.map((o) => ({ ...o }));
     return roomOpenings(fresh, base()).map((o) => ({ type_id: o.type.id, count: o.count }));
   };
   const removeRoom = (id: string) => save({ ...base(), rooms: base().rooms.filter((x) => x.id !== id) });
@@ -232,7 +236,6 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
   const openRoom = (r: RabRoom) => {
     const q = roomQty(r, site);
     const preset = presetOf(r.sides);
-    const ops = roomOpenings(r, site);
     return (
       <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-[minmax(0,2fr)_80px_repeat(3,90px)_minmax(0,1.2fr)]">
@@ -286,7 +289,7 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
             </button>
           </div>
           {help && (
-            <div className="grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700 sm:grid-cols-3" role="note">
+            <div className="grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-4" role="note">
               {SIDES.map((s) => (
                 <div key={s}>
                   <div className="font-bold text-slate-900">{SIDE_LABEL[s]}</div>
@@ -324,23 +327,37 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
           <div className="flex flex-wrap items-center gap-2">
-            {ops.map((o) => (
-              <span key={o.type.id} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2.5 pr-1 text-xs">
-                <b>{o.type.code}</b> {o.type.name} {fmt(o.type.width)}×{fmt(o.type.height)} ×
-                <DraftNumber
-                  value={o.count}
-                  disabled={readOnly}
-                  aria-label={`Jumlah ${o.type.code}`}
-                  onCommit={(v) => setOpenings(r, currentOpenings(r).map((x) => (x.type_id === o.type.id ? { ...x, count: Math.max(0, Math.round(v)) } : x)).filter((x) => x.count > 0))}
-                  className="h-7 w-10 rounded border border-slate-200 px-1 text-right"
-                />
-                {!readOnly && (
-                  <button type="button" aria-label={`Hapus ${o.type.code}`} className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:text-red-700" onClick={() => setOpenings(r, currentOpenings(r).filter((x) => x.type_id !== o.type.id))}>
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </span>
-            ))}
+            {currentOpenings(r).map((o, idx) => {
+              const t = types.find((x) => x.id === o.type_id);
+              if (!t) return null;
+              const side = o.side ?? defaultSide(r, t.kind);
+              const patch = (p: Partial<RabRoomOpening>) => setOpenings(r, currentOpenings(r).map((x, j) => (j === idx ? { ...x, ...p } : x)).filter((x) => x.count > 0));
+              return (
+                <span key={`${o.type_id}-${idx}`} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2.5 pr-1 text-xs" data-testid="opening-chip">
+                  <b>{t.code}</b> {t.name} {fmt(t.width)}×{fmt(t.height)} ×
+                  <DraftNumber value={o.count} disabled={readOnly} aria-label={`Jumlah ${t.code}`} onCommit={(v) => patch({ count: Math.max(0, Math.round(v)) })} className="h-7 w-10 rounded border border-slate-200 px-1 text-right" />
+                  <select
+                    aria-label={`Sisi ${t.code}`}
+                    disabled={readOnly}
+                    value={side}
+                    onChange={(e) => patch({ side: Number(e.target.value) as RabRoomOpening['side'] })}
+                    className="h-7 rounded border border-slate-200 bg-white px-1"
+                    title="Sisi dinding tempat pintu/jendela"
+                  >
+                    {SIDE_NAMES.map((nm, i) => (
+                      <option key={nm} value={i} disabled={r.sides[i] === 'TERBUKA'}>
+                        {nm}
+                      </option>
+                    ))}
+                  </select>
+                  {!readOnly && (
+                    <button type="button" aria-label={`Hapus ${t.code}`} className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:text-red-700" onClick={() => setOpenings(r, currentOpenings(r).filter((_, j) => j !== idx))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
             {!readOnly && (
               <select
                 aria-label="Tambah pintu/jendela"
@@ -350,8 +367,8 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
                   const id = e.target.value;
                   if (!id) return;
                   const cur = currentOpenings(r);
-                  const hit = cur.find((x) => x.type_id === id);
-                  setOpenings(r, hit ? cur.map((x) => (x.type_id === id ? { ...x, count: x.count + 1 } : x)) : [...cur, { type_id: id, count: 1 }]);
+                  const hit = cur.find((x) => x.type_id === id && x.side == null);
+                  setOpenings(r, hit ? cur.map((x) => (x === hit ? { ...x, count: x.count + 1 } : x)) : [...cur, { type_id: id, count: 1 }]);
                 }}
               >
                 <option value="">+ pintu / jendela</option>
@@ -409,6 +426,7 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
             </div>
           ))}
         </div>
+        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (
