@@ -20,6 +20,7 @@ import {
   recalculateAllProgressDurationsInDb,
 } from './inventoryEngine';
 import { normalizeText } from './categoryEngine';
+import { getTaskRooms, isRoomDone } from './roomRepeat';
 import { cleanSubtaskName, ensureSubtaskCatalog, subtaskMasterIdForName } from './subtaskCatalog';
 import type {
   AppDatabaseSnapshot,
@@ -152,9 +153,45 @@ export async function toggleProjectSubTask(
   }
   const now = new Date().toISOString();
   list[idx] = { ...list[idx], is_done: isDone, completed_at: isDone ? now : null, completed_by: isDone ? user!.user_id : null };
-  const allDone = list.length > 0 && list.every((s) => s.is_done);
+  // Update 5 Des 2026: task per ruangan juga menunggu semua ruangan dicentang
+  const rooms = getTaskRooms(snapshot, task);
+  const allDone = list.length > 0 && list.every((s) => s.is_done) && rooms.every((r) => isRoomDone(task, r.project_room_id));
   await db.project_task_checklists.update(checklistId, {
     subtasks: list,
+    is_done: allDone,
+    completed_at: allDone ? task.completed_at || now : null,
+    completed_by: allDone ? task.completed_by || user!.user_id : null,
+  });
+  return { taskDone: allDone };
+}
+
+/** Update 5 Des 2026: centang / batal centang satu ruangan pada task "Ulangi per Ruangan". */
+export async function toggleProjectTaskRoom(
+  snapshot: AppDatabaseSnapshot,
+  checklistId: string,
+  projectRoomId: string,
+  isDone: boolean
+) {
+  const user = getActiveUser(snapshot);
+  assertRole(user, ['OWNER'], 'Checklist Ruangan Task');
+  const task = snapshot.project_task_checklists.find((c) => c.checklist_id === checklistId);
+  if (!task) throw new Error('Task tidak ditemukan.');
+  const inst = getInstance(snapshot, task.instance_id);
+  if (inst.status === 'SELESAI') throw new Error('Fase ini sudah selesai.');
+  const rooms = getTaskRooms(snapshot, task);
+  if (!rooms.some((r) => r.project_room_id === projectRoomId)) throw new Error('Ruangan tidak ada di task ini.');
+  if (isDone) {
+    const waitTask = getTaskBlockers(snapshot, task);
+    if (waitTask.length) throw new Error(`Task "${task.task_name}" menunggu: ${waitTask.map((w) => w.task_name).join(', ')}.`);
+  }
+  const now = new Date().toISOString();
+  const checks = (task.room_checks || []).filter((x) => x.project_room_id !== projectRoomId);
+  checks.push({ project_room_id: projectRoomId, is_done: isDone, completed_at: isDone ? now : null, completed_by: isDone ? user!.user_id : null });
+  const next = { ...task, room_checks: checks };
+  const subs = task.subtasks || [];
+  const allDone = rooms.every((r) => isRoomDone(next, r.project_room_id)) && subs.every((s) => s.is_done);
+  await db.project_task_checklists.update(checklistId, {
+    room_checks: checks,
     is_done: allDone,
     completed_at: allDone ? task.completed_at || now : null,
     completed_by: allDone ? task.completed_by || user!.user_id : null,
@@ -189,7 +226,10 @@ export async function updateProjectTask(
   const days = Math.max(1, Math.round(Number(payload.estimated_duration_days || 1)));
   const subtasks = cleanSubtasks(payload.subtasks, task.subtasks || []);
   const now = new Date().toISOString();
-  const allDone = subtasks.length > 0 ? subtasks.every((s) => s.is_done) : task.is_done;
+  const roomsOk = getTaskRooms(snapshot, { ...task, room_master_ids: payload.room_master_ids ?? task.room_master_ids }).every((r) =>
+    isRoomDone(task, r.project_room_id)
+  );
+  const allDone = subtasks.length > 0 ? subtasks.every((s) => s.is_done) && roomsOk : task.is_done;
   const master = snapshot.task_masters.find((t) => t.task_master_id === task.task_master_id);
 
   await db.transaction('rw', [db.project_task_checklists, db.project_progress_instances, db.task_masters, db.work_progress_masters, db.progress_task_mappings], async () => {

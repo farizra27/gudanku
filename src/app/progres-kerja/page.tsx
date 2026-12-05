@@ -7,6 +7,8 @@ import { ListToolbar, RoomAreaPicker, SearchPickList, matchesQuery, roomLabels }
 import type { SubTaskDraft } from '@/lib/taskEngine';
 
 import { isOwnerLike } from '@/lib/roles';
+import { getPhaseFloor } from '@/lib/phaseFloor';
+import { isDefaultRepeatName, masterRepeatsPerRoom } from '@/lib/roomRepeat';
 import React, { useState } from 'react';
 import { getSkuDependencySuggestions } from '@/lib/unitSetEngine';
 import {
@@ -23,6 +25,8 @@ import {
   Maximize2,
   X,
   Copy,
+  ChevronDown,
+  MapPin,
 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
@@ -213,6 +217,8 @@ export default function ProgresKerjaPage() {
   const [progressImportFilter, setProgressImportFilter] = useState<ImportFilter>('ALL');
   // Update 4 Des 2026: card Progres Kerja yang daftar Kebutuhan Barangnya dibuka semua
   const [expandedReqCards, setExpandedReqCards] = useState<Set<string>>(new Set());
+  // Update 5 Des 2026: satu barang kebutuhan terbuka (lihat task yang butuh) di seluruh halaman; klik lain = tutup yang lama
+  const [openReqKey, setOpenReqKey] = useState<string | null>(null);
   const [showAllTasks, setShowAllTasks] = useState(false);
   // Update 3 Des 2026 21:00: search + sort tiap tab, search di Pilih Task
   const [progressQuery, setProgressQuery] = useState('');
@@ -230,6 +236,8 @@ export default function ProgresKerjaPage() {
     duration_unit: DurationUnit;
     duration_value: number;
     area_basis: AreaBasis | null;
+    // Update 5 Des 2026: Ulangi per Ruangan (null = otomatis dari nama task)
+    repeat_per_room: boolean | null;
     requirements: ReqDraft[];
     // Update 3 Des 2026: Master Sub-Task & dependensi
     subtasks: SubTaskDraft[];
@@ -244,6 +252,8 @@ export default function ProgresKerjaPage() {
     task_master_ids: string[];
     // Update 4 Des 2026: task yang dikerjakan bareng task sebelumnya (nomor langkah sama)
     parallel_task_ids: string[];
+    // Update 5 Des 2026: Lantai fase (Master Lantai), '' = tanpa lantai
+    floor_master_id: string;
     direct_requirements: ReqDraft[];
   } | null>(null);
   // Update 4 Des 2026: search bar daftar kebutuhan yang sudah dipilih
@@ -324,6 +334,7 @@ export default function ProgresKerjaPage() {
         duration_unit: existing.duration_unit || 'HARI',
         duration_value: existing.duration_value || existing.estimated_duration_days,
         area_basis: existing.area_basis || null,
+        repeat_per_room: typeof existing.repeat_per_room === 'boolean' ? existing.repeat_per_room : null,
         requirements: reqs,
         subtasks: (existing.subtasks || []).map((st) => ({
           subtask_id: st.subtask_id,
@@ -343,6 +354,7 @@ export default function ProgresKerjaPage() {
         duration_unit: 'HARI',
         duration_value: 2,
         area_basis: null,
+        repeat_per_room: null,
         requirements: [],
         subtasks: [],
         room_master_ids: [],
@@ -380,6 +392,7 @@ export default function ProgresKerjaPage() {
         description: existing.description || '',
         task_master_ids: linkedTaskIds,
         parallel_task_ids: linkedMaps.filter((m, i) => i > 0 && m.is_parallel).map((m) => m.task_master_id),
+        floor_master_id: existing.floor_master_id || '',
         direct_requirements: directReqs,
       });
     } else {
@@ -393,6 +406,7 @@ export default function ProgresKerjaPage() {
         description: '',
         task_master_ids: [],
         parallel_task_ids: [],
+        floor_master_id: '',
         direct_requirements: [],
       });
     }
@@ -820,6 +834,12 @@ export default function ProgresKerjaPage() {
                       <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                         Fase #{pm.sequence_order}
                       </span>
+                      {(() => {
+                        const fl = getPhaseFloor(snapshot, pm.progress_master_id);
+                        return fl ? (
+                          <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">{fl.floorName}</span>
+                        ) : null;
+                      })()}
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
                         <Clock className="h-3.5 w-3.5" /> Durasi Otomatis: {pm.duration_days} Hari
                       </span>
@@ -954,23 +974,39 @@ export default function ProgresKerjaPage() {
                       Kebutuhan Alat & Material (Terdeduplikasi: {dedupReqs.length})
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      {shownReqs.map((r) => (
-                        <div
-                          key={r.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[0.78125rem]"
-                        >
-                          <div className="min-w-0">
-                            <span className="text-slate-900">{r.item_name}</span>{' '}
-                            <span className="text-slate-500">({r.item_size})</span>
-                            {r.sources.length > 1 && (
-                              <div className="text-[0.625rem] font-semibold text-blue-700">
-                                Dibaca Satu dari: {r.sources.join(' + ')}
+                      {shownReqs.map((r) => {
+                        const openKey = `${pm.progress_master_id}|${r.key}`;
+                        const isOpen = openReqKey === openKey;
+                        return (
+                          <div key={r.key} className="rounded-lg border border-slate-200 bg-white text-[0.78125rem]">
+                            <button
+                              type="button"
+                              onClick={() => setOpenReqKey(isOpen ? null : openKey)}
+                              aria-expanded={isOpen}
+                              className="flex w-full items-center justify-between gap-2 border-0 bg-transparent px-3 py-2 text-left shadow-none hover:bg-slate-50"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="text-slate-900">{r.item_name}</span>{' '}
+                                <span className="text-slate-500">({r.item_size})</span>
+                              </span>
+                              <ReqKindTag type={r.item_type} />
+                              <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isOpen && (
+                              <div className="border-t border-slate-100 px-3 py-2">
+                                <div className="mb-1 text-[0.625rem] font-semibold uppercase text-slate-400">Dibutuhkan oleh</div>
+                                <ul className="flex flex-col gap-0.5">
+                                  {r.sources.map((src) => (
+                                    <li key={src} className="text-slate-700">
+                                      • {src.startsWith('Task: ') ? src.slice(6) : src}
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
                             )}
                           </div>
-                          <ReqKindTag type={r.item_type} />
-                        </div>
-                      ))}
+                        );
+                      })}
                       {dedupReqs.length > reqLimit && (
                         <button
                           type="button"
@@ -1105,6 +1141,11 @@ export default function ProgresKerjaPage() {
                         >
                           <Maximize2 className="h-3 w-3" /> Skala Luas Tanah: {t.scale_by_land_area ? 'Ya' : 'Tidak'}
                         </span>
+                        {masterRepeatsPerRoom(t) && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+                            <MapPin className="h-3 w-3" /> Ulangi per Ruangan
+                          </span>
+                        )}
                         {t.area_basis && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                             Luas: {areaBasisLabel(t.area_basis)}
@@ -1372,6 +1413,32 @@ export default function ProgresKerjaPage() {
                 </div>
               </div>
 
+              {/* Update 5 Des 2026: Ulangi per Ruangan (repetisi pengawasan di setiap ruangan proyek) */}
+              {(() => {
+                const on = taskModal.repeat_per_room ?? isDefaultRepeatName(taskModal.task_name);
+                return (
+                  <label className="flex items-start justify-between gap-3 rounded-control border border-slate-200 bg-slate-50 p-3">
+                    <span>
+                      <span className="flex items-center gap-1 font-bold text-slate-900">
+                        <MapPin className="h-3.5 w-3.5" /> Ulangi per Ruangan
+                      </span>
+                      <span className="block text-[0.6875rem] font-normal text-slate-500">
+                        Di proyek, task ini dicentang per ruangan (ruangan yang dipilih di Ruang/Area, atau semua ruangan proyek bila
+                        kosong). Task selesai bila semua ruangan sudah dicentang.
+                        {taskModal.repeat_per_room === null && on ? ' Menyala otomatis dari nama task.' : ''}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={on}
+                      onChange={(e) => setTaskModal({ ...taskModal, repeat_per_room: e.target.checked })}
+                      className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                    />
+                  </label>
+                );
+              })()}
+
               {/* PR Master Ruangan: Dasar Hitung Luas untuk opname material */}
               <div className="flex flex-col gap-1 rounded-control border border-slate-200 bg-slate-50 p-3">
                 <span className="font-bold text-slate-900">Dasar Hitung Luas (opname material)</span>
@@ -1593,6 +1660,27 @@ export default function ProgresKerjaPage() {
                 placeholder="Deskripsi fase..."
                 className="min-h-[40px] rounded-control border border-slate-300 px-3 text-sm"
               />
+              {/* Update 5 Des 2026: Lantai fase, pembeda fase dengan pekerjaan sama (mis. Struktur Kolom Lantai 1 vs Lantai 2) */}
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Lantai (opsional)
+                <select
+                  value={progressModal.floor_master_id}
+                  onChange={(e) => setProgressModal({ ...progressModal, floor_master_id: e.target.value })}
+                  className="h-11 min-h-[44px] rounded-control border border-slate-300 bg-white px-3 text-sm font-medium"
+                >
+                  <option value="">Tanpa lantai</option>
+                  {[...(snapshot.floor_masters || [])]
+                    .sort((a, b) => a.sort_order - b.sort_order)
+                    .map((f) => (
+                      <option key={f.floor_master_id} value={f.floor_master_id}>
+                        {f.floor_name}
+                      </option>
+                    ))}
+                </select>
+                <span className="text-[0.625rem] font-normal text-slate-500">
+                  Tampil sebagai label &quot;Fase {progressModal.sequence_order} · Lantai …&quot;. Daftar lantai dari Settings › Master Data › Master Ruangan &amp; Area › Lantai.
+                </span>
+              </label>
 
               <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
                 <div className="mb-2 flex items-center justify-between">

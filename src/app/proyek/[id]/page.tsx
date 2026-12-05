@@ -1,5 +1,7 @@
 'use client';
 
+import { roomCheckProgress } from '@/lib/roomRepeat';
+import { phaseFloorSuffix } from '@/lib/phaseFloor';
 import { TaskStatusHint } from '@/components/TaskTools';
 
 import { isOwnerLike } from '@/lib/roles';
@@ -340,7 +342,9 @@ export default function DetailProyekPage() {
         <div>
           {/* Notulen 5: nama/nomor fase di atas judul, badge "Daftar Task Detail" dihapus */}
           <div className="text-[0.6875rem] font-bold uppercase tracking-wide text-blue-700">
-            {activeInstance ? `Fase ${activeInstance.sequence_order} · ${activeInstance.progress_name}` : 'Belum ada fase aktif'}
+            {activeInstance
+              ? `Fase ${activeInstance.sequence_order} · ${activeInstance.progress_name}${phaseFloorSuffix(snapshot, activeInstance.progress_master_id, project.project_id)}`
+              : 'Belum ada fase aktif'}
           </div>
           <h3 className="mt-0.5 text-base font-bold text-slate-900">Daftar Task Detail</h3>
         </div>
@@ -418,7 +422,8 @@ export default function DetailProyekPage() {
                 aria-label={`Tandai task ${task.task_name}`}
                 onClick={async () => {
                   // Update 3 Des 2026: task ber-sub-task dicentang di detail task (Semua Task)
-                  if ((task.subtasks || []).length > 0) {
+                  // Update 5 Des 2026: task per ruangan juga dicentang di detail task (per ruangan)
+                  if ((task.subtasks || []).length > 0 || roomCheckProgress(snapshot, task).total > 0) {
                     router.push(`/proyek/tasks?project=${encodeURIComponent(project.project_id)}&task=${encodeURIComponent(task.checklist_id)}`);
                     return;
                   }
@@ -461,6 +466,14 @@ export default function DetailProyekPage() {
                   >
                     {task.task_name}
                   </h4>
+                  {(() => {
+                    const rp = roomCheckProgress(snapshot, task);
+                    return rp.total > 0 ? (
+                      <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+                        Ruangan {rp.done}/{rp.total}
+                      </span>
+                    ) : null;
+                  })()}
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                     Estimasi: {task.estimated_duration_days} Hari
                     {task.scale_by_land_area ? ' (Skala Luas Tanah)' : ''}
@@ -537,6 +550,7 @@ export default function DetailProyekPage() {
                     }`}
                   >
                     Fase {activeInstance.sequence_order}: {activeInstance.progress_name}
+                    {phaseFloorSuffix(snapshot, activeInstance.progress_master_id, project.project_id)}
                     {projectDone || activeInstance.status === 'SELESAI' ? ' · Selesai' : ''}
                   </span>
                 )}

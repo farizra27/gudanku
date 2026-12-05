@@ -1,3 +1,4 @@
+import { getTaskRooms, masterRepeatsPerRoom } from './roomRepeat';
 import { ensureSubtaskCatalog } from './subtaskCatalog';
 import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
 import { isOnlineMode } from './supabaseClient';
@@ -703,6 +704,9 @@ async function instantiateProgressPhaseInDb(
       })),
       // Update 4 Des 2026: dependensi diganti urutan langkah dari Master Progres Kerja (dibaca langsung, tidak disalin)
       room_master_ids: task.room_master_ids?.length ? [...task.room_master_ids] : null,
+      // Update 5 Des 2026: pengawasan per ruangan ikut tersalin dari Master Task
+      repeat_per_room: masterRepeatsPerRoom(task),
+      room_checks: [],
     });
   }
 
@@ -1672,6 +1676,8 @@ export async function saveTaskMaster(
     subtasks?: Array<Omit<MasterSubTask, 'subtask_id'> & { subtask_id?: string }> | null;
     depends_on_task_ids?: string[] | null;
     room_master_ids?: string[] | null;
+    /** Update 5 Des 2026: Ulangi per Ruangan (undefined = pertahankan) */
+    repeat_per_room?: boolean | null;
     requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1725,6 +1731,11 @@ export async function saveTaskMaster(
           ? [...payload.room_master_ids]
           : null
         : prevTask?.room_master_ids || null,
+    ...(payload.repeat_per_room !== undefined
+      ? { repeat_per_room: payload.repeat_per_room }
+      : prevTask && typeof prevTask.repeat_per_room === 'boolean'
+      ? { repeat_per_room: prevTask.repeat_per_room }
+      : {}),
     created_at:
       snapshot.task_masters.find((t) => t.task_master_id === taskId)?.created_at ||
       new Date().toISOString(),
@@ -1785,6 +1796,8 @@ export async function saveWorkProgressMaster(
     task_master_ids: string[];
     /** Update 4 Des 2026: task yang dikerjakan bareng task sebelumnya (nomor langkah sama) */
     parallel_task_ids?: string[];
+    /** Update 5 Des 2026: Lantai fase (undefined = tidak diubah, null/'' = tanpa lantai) */
+    floor_master_id?: string | null;
     direct_requirements: Array<{
       item_type: ItemType;
       asset_id: string | null;
@@ -1809,7 +1822,9 @@ export async function saveWorkProgressMaster(
     return sum + (t ? t.estimated_duration_days : 0);
   }, 0);
 
-  const prevProgressImport = snapshot.work_progress_masters.find((w) => w.progress_master_id === progressId)?.import_info;
+  const prevProgress = snapshot.work_progress_masters.find((w) => w.progress_master_id === progressId);
+  const prevProgressImport = prevProgress?.import_info;
+  const floorId = payload.floor_master_id === undefined ? prevProgress?.floor_master_id || null : payload.floor_master_id || null;
   const progress: WorkProgressMaster = {
     progress_master_id: progressId,
     sequence_order: Math.max(1, Number(payload.sequence_order || 1)),
@@ -1821,6 +1836,7 @@ export async function saveWorkProgressMaster(
       new Date().toISOString(),
     // Update 4 Des 2026: penanda Impor tetap ada, dicatat "diubah manual"
     ...(prevProgressImport ? { import_info: markEditedAfterImport(prevProgressImport) } : {}),
+    ...(floorId ? { floor_master_id: floorId } : {}),
   };
 
   const mappings = uniqueTaskIds.map((tid, idx) => ({
@@ -1950,6 +1966,10 @@ export async function toggleProjectTaskChecklist(
   if (task && isDone) {
     if ((task.subtasks || []).length > 0) {
       throw new Error(`Task "${task.task_name}" punya sub-task. Centang sub-task-nya di Semua Task › detail task.`);
+    }
+    // Update 5 Des 2026: task per ruangan dicentang per ruangan
+    if (getTaskRooms(snapshot, task).length > 0) {
+      throw new Error(`Task "${task.task_name}" diawasi per ruangan. Centang ruangannya di Semua Task › detail task.`);
     }
     const waiting = getTaskBlockers(snapshot, task);
     if (waiting.length > 0) throw new Error(`Task "${task.task_name}" menunggu: ${waiting.map((w) => w.task_name).join(', ')}.`);
