@@ -23,11 +23,13 @@ import type {
   RabWorkItem,
   RabWorkMaster,
   RabRowType,
+  RabSiteModel,
   RapMode,
 } from '@/types/rab';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
-import { legacyToSheet, rowTypeOf } from './rabSheet';
+import { headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
+import { autoVolumeFor, volumeModeOf } from './rabRooms';
 import { canUseRabApp } from '@/lib/roles';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
@@ -333,6 +335,7 @@ export type ItemPatch = Partial<
     | 'is_discountable'
     | 'progress_master_id'
     | 'phase_manual'
+    | 'volume_mode'
   >
 >;
 
@@ -455,6 +458,40 @@ export async function updateWorkItem(user: UserRecord | null, itemId: string, pa
     if (bds.length) next.unit_price_rap = rinciUnitPrice(Number(patch.volume), bds);
   }
   await T.items().update(itemId, next);
+  if (patch.work_name !== undefined || patch.unit !== undefined || patch.volume_mode === 'AUTO') await applyAutoVolumes(rabId);
+}
+
+/**
+ * Tulis volume otomatis (⚡) untuk semua baris ITEM bermode AUTO dari Ruangan & Ukuran RAB.
+ * Baris MANUAL (✎) tidak disentuh. Mengembalikan jumlah baris yang berubah.
+ */
+export async function applyAutoVolumes(rabId: string): Promise<number> {
+  const h = await T.headers().get(rabId);
+  if (!h || h.status !== 'DRAFT' || !h.is_active_revision || !h.site) return 0;
+  const rows = await sheetItems(rabId);
+  let changed = 0;
+  for (const it of rows) {
+    if (rowTypeOf(it) !== 'ITEM' || volumeModeOf(it) !== 'AUTO') continue;
+    const auto = autoVolumeFor(it, headingContextFor(rows, it.id), h.site);
+    if (!auto) continue;
+    if (Math.abs(auto.value - Number(it.volume)) < 0.005 && it.volume_mode === 'AUTO') continue;
+    const next: Partial<RabWorkItem> = { volume: auto.value, volume_mode: 'AUTO', updated_at: nowIso() };
+    if (it.rap_mode === 'RINCI') {
+      const bds = await T.breakdowns().where('work_item_id').equals(it.id).toArray();
+      if (bds.length) next.unit_price_rap = rinciUnitPrice(auto.value, bds);
+    }
+    await T.items().update(it.id, next);
+    changed++;
+  }
+  return changed;
+}
+
+/** Simpan Ruangan & Ukuran lalu hitung ulang volume otomatis. */
+export async function updateSite(user: UserRecord | null, rabId: string, site: RabSiteModel): Promise<number> {
+  assertOwner(user);
+  await assertEditable(rabId);
+  await T.headers().update(rabId, { site, updated_at: nowIso() });
+  return applyAutoVolumes(rabId);
 }
 
 export async function setRapMode(user: UserRecord | null, itemId: string, mode: RapMode) {
@@ -511,6 +548,7 @@ export async function moveWorkItemTo(user: UserRecord | null, itemId: string, ta
   if (t < 0) return;
   list.splice(place === 'before' ? t : t + 1, 0, it);
   await renumber(list);
+  await applyAutoVolumes(it.rab_id);
 }
 
 export async function moveWorkItem(user: UserRecord | null, itemId: string, dir: -1 | 1) {
