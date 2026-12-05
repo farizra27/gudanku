@@ -49,6 +49,12 @@ export interface RabHeader {
   sheet_layout?: 1;
   /** Lokal: model ruangan & ukuran (Tahap 2) untuk volume otomatis. Ikut tersalin ke revisi baru. */
   site?: RabSiteModel;
+  /**
+   * Lokal (Tahap 4): centang "sudah dibeli" Daftar Belanja, kunci = `${faseId|-}|m:${material_id}` atau
+   * `|n:${nama}|${satuan}`. Boleh diubah setelah LOCKED (operasional, bukan angka kontrak). Bahan untuk
+   * aplikasi keuangan nanti.
+   */
+  shopping_checked?: Record<string, { at: string; by: string | null; qty: number; unit: string; cost: number }>;
 }
 
 /** Sisi dinding ruangan: Luar (2 muka), Dempet ruang (bata dibagi 2), Dempet tetangga (1 muka). */

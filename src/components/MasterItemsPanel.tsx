@@ -37,6 +37,8 @@ interface Row {
   initialDate: string | null;
   // Update 4 Des 2026: penanda data hasil impor
   importInfo: ImportInfo | null;
+  /** Material saja: lama pesan (hari). */
+  leadTime: number | null;
 }
 
 /**
@@ -80,6 +82,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editSize, setEditSize] = useState('');
+  const [editLead, setEditLead] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [mergeGroup, setMergeGroup] = useState<DuplicateGroup<AssetRecord> | DuplicateGroup<MaterialRecord> | null>(null);
   const [onlyDup, setOnlyDup] = useState(false);
@@ -112,6 +115,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
               initialPrice: Number(a.initial_price || 0),
               initialDate: a.initial_price_date || null,
               importInfo: a.import_info || null,
+              leadTime: null as number | null,
             };
           })
       : snapshot.materials
@@ -126,6 +130,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             initialPrice: Number(m.initial_price || 0),
             importInfo: m.import_info || null,
             initialDate: m.initial_price_date || null,
+            leadTime: m.lead_time_days ?? null,
           }));
   const q = query.trim().toLowerCase();
   const shown = rows
@@ -147,7 +152,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
           purchase_price: a.purchase_price,
         });
       } else {
-        await updateMaterialMasterInfo(snapshot, id, { material_name: editName, size: editSize, category: editCategory || undefined });
+        await updateMaterialMasterInfo(snapshot, id, { material_name: editName, size: editSize, category: editCategory || undefined, lead_time_days: editLead.trim() === '' ? null : Number(editLead) });
       }
       notify(`${editName} (${id}) diperbarui.`, 'success');
       setEditId(null);
@@ -290,6 +295,22 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
                     ))}
                   </select>
                 </div>
+                {kind === 'MATERIAL' && (
+                  <label className="flex items-center gap-2 font-semibold text-slate-700">
+                    Lama pesan (hari)
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      aria-label="Lama pesan (hari)"
+                      value={editLead}
+                      onChange={(e) => setEditLead(e.target.value)}
+                      placeholder="1"
+                      className="min-h-[44px] w-24 rounded-control border border-slate-300 bg-white px-3 text-right"
+                    />
+                    <span className="font-normal text-slate-500">dipakai Daftar Belanja RaB.Ku untuk saran beli duluan</span>
+                  </label>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setEditId(null)} className="min-h-[40px] rounded-control border border-slate-300 bg-white font-bold text-slate-700">
                     Batal
@@ -348,6 +369,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
                       setEditName(r.name);
                       setEditSize(r.size);
                       setEditCategory(r.category);
+                      setEditLead(r.leadTime != null ? String(r.leadTime) : '');
                     }}
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-control border border-slate-200 bg-white text-slate-700"
                   >
