@@ -58,7 +58,8 @@ export interface RabHeader {
 }
 
 /** Sisi dinding ruangan: Luar (2 muka), Dempet ruang (bata dibagi 2), Dempet tetangga (1 muka). */
-export type WallSide = 'LUAR' | 'DEMPET_RUANG' | 'DEMPET_TETANGGA';
+/** TERBUKA = dinding dihapus karena ruangan menyatu dengan ruangan sebelah (tanpa bata/plester). */
+export type WallSide = 'LUAR' | 'DEMPET_RUANG' | 'DEMPET_TETANGGA' | 'TERBUKA';
 
 export interface RabUnitType {
   id: string;
@@ -85,7 +86,17 @@ export interface RabRoom {
   doors: number;
   windows: number;
   /** Bukaan per tipe (pintu/jendela dengan ukuran masing-masing). Kosong = pakai doors/windows lama. */
-  openings?: { type_id: string; count: number }[];
+  openings?: RabRoomOpening[];
+  /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
+  x?: number;
+  y?: number;
+}
+
+/** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */
+export interface RabRoomOpening {
+  type_id: string;
+  count: number;
+  side?: 0 | 1 | 2 | 3;
 }
 
 export type OpeningKind = 'PINTU' | 'JENDELA';

@@ -43,6 +43,7 @@ export const SIDE_LABEL: Record<WallSide, string> = {
   LUAR: 'Luar',
   DEMPET_RUANG: 'Dempet ruang',
   DEMPET_TETANGGA: 'Dempet tetangga',
+  TERBUKA: 'Tanpa dinding (menyatu)',
 };
 
 export const SIDE_NAMES = ['Depan', 'Kanan', 'Belakang', 'Kiri'] as const;
@@ -116,8 +117,8 @@ function sideLen(room: RabRoom, i: number): number {
   return i % 2 === 0 ? n(room.width) : n(room.length);
 }
 
-const BATA_FACTOR: Record<WallSide, number> = { LUAR: 1, DEMPET_RUANG: 0.5, DEMPET_TETANGGA: 1 };
-const FACE_FACTOR: Record<WallSide, number> = { LUAR: 2, DEMPET_RUANG: 1, DEMPET_TETANGGA: 1 };
+const BATA_FACTOR: Record<WallSide, number> = { LUAR: 1, DEMPET_RUANG: 0.5, DEMPET_TETANGGA: 1, TERBUKA: 0 };
+const FACE_FACTOR: Record<WallSide, number> = { LUAR: 2, DEMPET_RUANG: 1, DEMPET_TETANGGA: 1, TERBUKA: 0 };
 
 /** Kuantitas satu ruangan untuk SATU unit (belum dikali jumlah unit). */
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
@@ -140,7 +141,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     PLESTER: faceNet,
     ACI: faceNet,
     CAT: faceNet,
-    KELILING: 2 * (n(room.length) + n(room.width)),
+    KELILING: room.sides.reduce((a, sd, i) => a + (sd === 'TERBUKA' ? 0 : sideLen(room, i)), 0),
     PINTU: ops.filter((o) => o.type.kind === 'PINTU').reduce((a, o) => a + o.count, 0),
     JENDELA: ops.filter((o) => o.type.kind === 'JENDELA').reduce((a, o) => a + o.count, 0),
   };
