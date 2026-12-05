@@ -260,7 +260,7 @@ function AsetCatalogContent() {
           value={search}
           onValueChange={setSearch}
           placeholder="Cari kode SKU (MSN-TGR-500), nama barang, kategori, lokasi..."
-          className="min-h-[42px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
+          className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white px-3.5 text-sm"
         />
 
         <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-wrap md:px-0">
@@ -269,7 +269,7 @@ function AsetCatalogContent() {
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-bold ${
+              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-medium ${
                 statusFilter === st
                   ? 'border-slate-900 bg-brand text-white'
                   : 'border-slate-300 bg-white text-slate-700'
@@ -280,13 +280,13 @@ function AsetCatalogContent() {
           ))}
         </div>
 
-        <div className="flex w-full items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5 md:w-auto md:self-start">
+        <div className="flex w-full items-center gap-1 rounded-control border border-slate-300 bg-white pl-2.5 md:w-auto md:self-start">
           <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           <select
             aria-label="Urutkan SKU"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="min-h-[40px] w-full flex-1 border-0 bg-transparent text-xs font-bold md:w-auto"
+            className="min-h-[40px] w-full flex-1 border-0 bg-transparent text-sm font-medium md:w-auto"
           >
             <option value="newest">Urutkan: Terbaru</option>
             <option value="oldest">Urutkan: Terlama</option>

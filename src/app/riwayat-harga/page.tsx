@@ -2,7 +2,7 @@
 
 import { PriceChangeHistory } from '@/components/UnitPriceTools';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, LineChart, TrendingDown, TrendingUp, Minus, Wallet, ArrowDownToLine, Plus, Trash2, ExternalLink } from 'lucide-react';
+import { Calculator, LineChart, TrendingDown, TrendingUp, Minus, Wallet, ArrowDownToLine, Plus, Trash2, ExternalLink, Search } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import {
   canViewPrices,
@@ -20,6 +20,97 @@ import { ExternalPriceImport } from '@/components/ExternalPriceImport';
 import { ImportBadge } from '@/components/ImportBadge';
 import type { PriceReference } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { SearchInput } from '@/components/ui/search-input';
+
+/** Update 5 Des 2026: pilihan barang Riwayat Harga (Aset & Material sekaligus). */
+type PriceOption = { kind: Kind; id: string; name: string; label: string; unit: string; hay: string; n: number };
+
+function PriceItemSearch({
+  options,
+  selected,
+  onPick,
+}: {
+  options: PriceOption[];
+  selected?: PriceOption;
+  onPick: (o: PriceOption) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const results = (terms.length ? options.filter((o) => terms.every((t) => o.hay.includes(t))) : [...options].sort((a, b) => b.n - a.n)).slice(0, 40);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 z-[1] h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <SearchInput
+          aria-label="Cari barang"
+          value={q}
+          onValueChange={(v) => {
+            setQ(v);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          placeholder="Cari semua barang (Aset & Material)..."
+          className="h-11 min-h-[44px] w-full rounded-control border border-slate-300 bg-white pl-9 pr-3 text-sm"
+        />
+        {open && (
+          <ul
+            role="listbox"
+            className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-control border border-slate-200 bg-white py-1 shadow-lg"
+          >
+            {results.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">Barang tidak ditemukan.</li>}
+            {results.map((o) => (
+              <li key={`${o.kind}-${o.id}`}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected?.id === o.id && selected?.kind === o.kind}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onPick(o);
+                    setQ('');
+                    setOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-xs shadow-none hover:bg-slate-50"
+                >
+                  <KindTag kind={o.kind} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-slate-900">{o.label}</span>
+                    <span className="block truncate text-[0.6875rem] text-slate-500">
+                      {o.id} · {o.n === 0 ? 'belum ada data harga' : `${o.n} data harga`}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {selected && (
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <KindTag kind={selected.kind} />
+          <span className="min-w-0 flex-1 break-words">
+            <span className="font-semibold text-slate-900">{selected.label}</span> · {selected.id} ·{' '}
+            {selected.n === 0 ? 'belum ada data harga' : `${selected.n} data harga`}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KindTag({ kind }: { kind: Kind }) {
+  return (
+    <span
+      className={`shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-semibold ${
+        kind === 'ASET' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+      }`}
+    >
+      {kind === 'ASET' ? 'Aset' : 'Material'}
+    </span>
+  );
+}
 
 /** Titik harga + info referensi (Notulen 5: badge diskon & sumber data). */
 type Point = PricePoint & { ref?: PriceReference };
@@ -239,30 +330,33 @@ export default function RiwayatHargaPage() {
     }
   }, []);
 
-  const options = useMemo(() => {
-    if (!snapshot) return [];
-    if (kind === 'ASET') {
-      return snapshot.assets
-        .filter((a) => !a.is_archived)
-        .map((a) => ({
-          id: a.asset_id,
-          name: a.asset_name,
-          label: `${a.asset_name} (${a.size})`,
-          unit: 'Unit',
-          n: getPriceHistory(snapshot, 'ASET', a.asset_id).length + getPriceReferences(snapshot, 'ASET', a.asset_id).length,
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-    }
-    return snapshot.materials
+  // Update 5 Des 2026: satu daftar Aset + Material untuk Search Bar (ganti dropdown per jenis)
+  const allOptions = useMemo(() => {
+    if (!snapshot) return [] as PriceOption[];
+    const assets: PriceOption[] = snapshot.assets
+      .filter((a) => !a.is_archived)
+      .map((a) => ({
+        kind: 'ASET' as const,
+        id: a.asset_id,
+        name: a.asset_name,
+        label: `${a.asset_name} (${a.size})`,
+        unit: 'Unit',
+        hay: `${a.asset_name} ${a.size} ${a.asset_id}`.toLowerCase(),
+        n: getPriceHistory(snapshot, 'ASET', a.asset_id).length + getPriceReferences(snapshot, 'ASET', a.asset_id).length,
+      }));
+    const mats: PriceOption[] = snapshot.materials
       .map((m) => ({
+        kind: 'MATERIAL' as const,
         id: m.material_id,
         name: m.material_name,
         label: `${m.material_name} (${m.size})`,
         unit: m.purchase_unit,
+        hay: `${m.material_name} ${m.size} ${m.material_id} ${m.factory_code || ''}`.toLowerCase(),
         n: getPriceHistory(snapshot, 'MATERIAL', m.material_id).length + getPriceReferences(snapshot, 'MATERIAL', m.material_id).length,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [snapshot, kind]);
+      }));
+    return [...mats, ...assets].sort((a, b) => a.label.localeCompare(b.label));
+  }, [snapshot]);
+  const options = useMemo(() => allOptions.filter((o) => o.kind === kind), [allOptions, kind]);
 
   const selectedId = itemId && options.some((o) => o.id === itemId) ? itemId : options.find((o) => o.n > 0)?.id || options[0]?.id || '';
   const selected = options.find((o) => o.id === selectedId);
@@ -325,37 +419,15 @@ export default function RiwayatHargaPage() {
       </div>
 
       {/* Selector */}
-      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
-        {/* Notulen 8: tab Material / Aset (SKU) memenuhi lebar layar di HP */}
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-          {(['MATERIAL', 'ASET'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => {
-                setKind(k);
-                setItemId('');
-              }}
-              className={`min-h-[42px] rounded-control border px-4 text-xs font-bold ${
-                kind === k ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
-              }`}
-            >
-              {k === 'ASET' ? 'Aset (SKU)' : 'Material'}
-            </button>
-          ))}
-        </div>
-        <select
-          aria-label="Pilih barang"
-          value={selectedId}
-          onChange={(e) => setItemId(e.target.value)}
-          className="min-h-[42px] flex-1 rounded-control border border-slate-300 bg-white px-3 text-sm"
-        >
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label} · {o.id} {o.n === 0 ? '(belum ada data harga)' : `(${o.n} pembelian)`}
-            </option>
-          ))}
-        </select>
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-sm">
+        <PriceItemSearch
+          options={allOptions}
+          selected={selected}
+          onPick={(o) => {
+            setKind(o.kind);
+            setItemId(o.id);
+          }}
+        />
       </div>
 
       {/* Toggle sumber data */}

@@ -1,13 +1,12 @@
 'use client';
 
-import { canUseRabApp, isOwnerLike, roleLabel } from '@/lib/roles';
+import { isOwnerLike, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   ArrowLeftRight,
-  Repeat,
   FolderKanban,
   Building2,
   Warehouse,
@@ -34,6 +33,7 @@ import {
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
 import { useAppData } from '@/context/AppDataContext';
+import { APP_SWITCH_EVENT, getLastApp, isSharedPath, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
@@ -176,7 +176,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(snapshot), ownerDevice]);
 
-  const isRab = pathname === '/rab' || pathname.startsWith('/rab/');
+  // Update 5 Des 2026: switch GudanKu ⇄ RaB.Ku ada di Settings. Settings ikut konteks aplikasi terakhir.
+  const onRabPath = pathname === '/rab' || pathname.startsWith('/rab/');
+  const [lastApp, setLastAppState] = useState<AppKind>('gudanku');
+  useEffect(() => {
+    if (!isSharedPath(pathname)) setLastApp(onRabPath ? 'rab' : 'gudanku');
+    setLastAppState(getLastApp());
+    const onSwitch = () => setLastAppState(getLastApp());
+    window.addEventListener(APP_SWITCH_EVENT, onSwitch);
+    return () => window.removeEventListener(APP_SWITCH_EVENT, onSwitch);
+  }, [pathname, onRabPath]);
+  const isRab = onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
     if (href === '/') return pathname === '/';
@@ -192,8 +202,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
   const isOwnerUser = isOwnerLike(activeUser?.role);
-  /** RaB.Ku untuk OWNER & ADMIN: sama dengan guard /rab/layout.tsx & RLS gk_rab_is_owner(). */
-  const canUseRab = canUseRabApp(activeUser);
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
   const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
   const waitingPrCount =
@@ -262,28 +270,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </button>
       </div>
-
-      {/* RaB.Ku: App-Switcher GudanKu ⇄ RaB.Ku (hanya OWNER & ADMIN) */}
-      {canUseRab && (
-        <nav aria-label="App-Switcher" className="mb-3 grid grid-cols-2 gap-1 rounded-control border border-white/10 bg-white/5 p-1">
-          {[
-            { href: '/', label: 'GudanKu', active: !isRab },
-            { href: '/rab', label: 'RaB.Ku', active: isRab },
-          ].map((app) => (
-            <Link
-              key={app.href}
-              href={app.href}
-              onClick={onNavigate}
-              aria-current={app.active ? 'page' : undefined}
-              className={`flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold transition-colors ${
-                app.active ? 'bg-primary text-primary-fg shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {app.label}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {/* Tombol Aksi Utama Paling Atas (shade lebih cerah dari latar sidebar) */}
       <Link
@@ -573,7 +559,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </>
                 )}
                 <span className="flex-1" />
-                {canUseRab && renderWideItem({ href: isRab ? '/' : '/rab', label: isRab ? 'Ke GudanKu' : 'Ke RaB.Ku', shortLabel: isRab ? 'GudanKu' : 'RaB.Ku', icon: Repeat })}
                 <Link
                   href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
                   title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
