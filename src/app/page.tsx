@@ -1,5 +1,6 @@
 'use client';
 
+import { phaseFloorSuffix } from '@/lib/phaseFloor';
 import { isOwnerLike } from '@/lib/roles';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -267,6 +268,7 @@ export default function DashboardPage() {
                     <span className="h-2.5 w-2.5 rounded-full bg-primary" />
                     <span className="text-sm font-bold text-slate-900">
                       Fase {activeInstance.sequence_order}: {activeInstance.progress_name}
+                      {phaseFloorSuffix(snapshot, activeInstance.progress_master_id, activeInstance.project_id)}
                     </span>
                   </div>
                   <span className="pl-4.5 text-xs font-medium text-slate-500">

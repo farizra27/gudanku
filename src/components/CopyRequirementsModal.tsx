@@ -7,6 +7,7 @@
  *  - Semua barang tercentang; hilangkan centang yang tidak ikut. Barang yang sudah ada di tujuan dilewati.
  *  - parent_task_master_id dibawa (penerima memutuskan: dipakai bila task induk ada di progres tujuan).
  */
+import { phaseFloorSuffix } from '@/lib/phaseFloor';
 import React, { useMemo, useState } from 'react';
 import { CheckSquare, Copy, Layers, ListChecks, Square, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -93,7 +94,7 @@ export function CopyRequirementsModal({
   const options: Array<Source & { name: string; count: number }> = [
     ...[...snapshot.work_progress_masters]
       .sort((a, b) => a.sequence_order - b.sequence_order)
-      .map((p) => ({ kind: 'PROGRESS' as const, id: p.progress_master_id, name: `Fase ${p.sequence_order} · ${p.progress_name}` })),
+      .map((p) => ({ kind: 'PROGRESS' as const, id: p.progress_master_id, name: `Fase ${p.sequence_order} · ${p.progress_name}${phaseFloorSuffix(snapshot, p.progress_master_id)}` })),
     ...snapshot.task_masters
       .filter((t) => !t.merged_into_task_id)
       .sort((a, b) => a.task_name.localeCompare(b.task_name))

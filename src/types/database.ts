@@ -123,6 +123,8 @@ export interface TaskMaster {
   // Update 3 Des 2026 21:00: Ruangan/Area (Master Ruangan & Area) tempat task dikerjakan (bisa > 1)
   room_master_ids?: string[] | null;
   import_info?: ImportInfo | null;
+  /** Update 5 Des 2026: task diulang & diawasi per ruangan (Acian, Plesteran, Pengecatan, ...). undefined = default dari nama task. */
+  repeat_per_room?: boolean | null;
 }
 
 export interface MasterSubTask {
@@ -246,6 +248,8 @@ export interface WorkProgressMaster {
   description: string | null;
   created_at: string;
   import_info?: ImportInfo | null;
+  /** Update 5 Des 2026: label Lantai fase (dari Master Lantai), mis. Fase 5 = Struktur Kolom Lantai 2. Opsional. */
+  floor_master_id?: string | null;
 }
 
 export interface ProgressTaskMapping {
@@ -322,6 +326,17 @@ export interface ProjectTaskChecklist {
   added_mid_phase?: boolean; // ditambahkan saat progres sudah berjalan
   // Update 3 Des 2026 21:00: Ruangan/Area task (disalin dari Master Task, bisa diubah per proyek)
   room_master_ids?: string[] | null;
+  // Update 5 Des 2026: pengawasan per ruangan (task selesai bila semua ruangan sudah dicentang)
+  repeat_per_room?: boolean | null;
+  room_checks?: ProjectTaskRoomCheck[] | null;
+}
+
+/** Update 5 Des 2026: centang satu ruangan proyek pada task "Ulangi per Ruangan". */
+export interface ProjectTaskRoomCheck {
+  project_room_id: string;
+  is_done: boolean;
+  completed_at: string | null;
+  completed_by: string | null;
 }
 
 export type AssetStatus = 'Sehat' | 'Rusak' | 'Dibuang' | 'Hilang';

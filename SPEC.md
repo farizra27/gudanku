@@ -526,6 +526,15 @@ Lanjutan Master Ruangan → bagian 3s.
 - **Riwayat Harga**: dropdown pilih barang + tab Material/Aset diganti **Search Bar** yang mencari semua barang (Aset & Material; nama, ukuran, kode/SKU, kode pabrik). Hasil berlabel `Aset`/`Material`; tanpa kata kunci tampil barang dengan data harga terbanyak.
 - Tanpa SQL. SW cache `gudanku-next-pwa-v35`.
 
+## 3ah. Progres Kerja: Kebutuhan per Task, Lantai Fase & Task per Ruangan (Update 5 Des 2026)
+- **Card Master Progres Kerja › Kebutuhan Alat & Material**: tulisan "Dibaca Satu dari: …" dihapus. Ketuk barang → terbuka daftar **Dibutuhkan oleh** (task / Input Progres Langsung). Hanya satu barang terbuka di seluruh halaman; membuka barang lain (termasuk di card progres lain) menutup yang sebelumnya.
+- **Lantai fase** (`work_progress_masters.floor_master_id`, opsional, pilihan dari Master Lantai) di form Tambah/Edit Progres. Card Master: chip lantai di samping `Fase #`. Di proyek (Dashboard, Daftar Proyek, Detail Proyek, Semua Task, detail task, Salin Kebutuhan) nama fase diberi akhiran `· Lantai 2`. Bila proyek punya data lantai di tab Ruangan tetapi tidak punya lantai itu → `· Lantai 2 (tidak ada di proyek)`; fase tetap tampil. Helper `src/lib/phaseFloor.ts`.
+- **Ulangi per Ruangan** (`task_masters.repeat_per_room`): switch di form Master Task. Bila belum diatur, otomatis menyala untuk nama task yang mengandung Acian, Plesteran, Kelistrikan, Pengecatan, Plafon, Pemipaan, Sanitasi, Waterproof(ing), Kusen (Kusen/Pintu/Jendela). Chip `Ulangi per Ruangan` di card Master Task.
+  - Di proyek task ini dicentang **per ruangan/area** (`project_task_checklists.room_checks`, `repeat_per_room` disalin saat fase dibuat; fase lama ikut setelan Master). Ruangan = ruangan/area proyek yang dipilih di Ruang/Area task; bila kosong, semua ruangan/area proyek. Bila fase punya Lantai, hanya ruangan di lantai itu (bila ada).
+  - Task selesai otomatis bila semua ruangan (dan semua sub-task, bila ada) dicentang. Detail Proyek & Semua Task menampilkan `Ruangan 3/7`; mencentang task di Detail Proyek membuka detail task. Urutan langkah task tetap berlaku (ruangan terkunci bila task masih menunggu).
+  - Proyek tanpa ruangan yang cocok → task dicentang biasa.
+- Logika di `src/lib/roomRepeat.ts` (murni) + `toggleProjectTaskRoom` di `taskEngine.ts`. Tanpa SQL (field JSON di sync_records). SW cache `gudanku-next-pwa-v36`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

@@ -1,5 +1,7 @@
 'use client';
 
+import { roomCheckProgress } from '@/lib/roomRepeat';
+import { phaseFloorSuffix } from '@/lib/phaseFloor';
 import { isOwnerLike } from '@/lib/roles';
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -184,6 +186,7 @@ function GlobalTasksContent() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-[0.6875rem] font-semibold text-amber-800">
                     Fase {inst?.sequence_order}: {inst?.progress_name}
+                    {phaseFloorSuffix(snapshot, inst?.progress_master_id, inst?.project_id)}
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-slate-500">
                     <Clock className="h-3.5 w-3.5" /> {task.estimated_duration_days} Hari
@@ -202,6 +205,14 @@ function GlobalTasksContent() {
                 {blockers.length > 0 && (
                   <p className="text-[0.6875rem] font-semibold text-amber-700">Menunggu: {blockers.map((b) => b.task_name).join(', ')}</p>
                 )}
+                {(() => {
+                  const rp = roomCheckProgress(snapshot, task);
+                  return rp.total > 0 ? (
+                    <span className="w-fit rounded-full bg-violet-50 px-2.5 py-0.5 text-[0.6875rem] font-medium text-violet-700">
+                      Per ruangan: {rp.done}/{rp.total} selesai
+                    </span>
+                  ) : null;
+                })()}
                 {subtasks.length > 0 && (
                   <div className="flex flex-col gap-0.5 rounded-control bg-slate-50 p-2">
                     <span className="text-[0.6875rem] font-bold text-slate-600">

@@ -7,6 +7,9 @@
  *  - ProjectTaskDetailModal: buka task proyek → centang sub-task (dengan kunci), Edit Task (tambah/hapus sub-task), Hapus.
  *  - AddProjectTaskModal: tambah task ke fase yang sedang berjalan (dari Master Task atau nama baru).
  */
+import { getTaskRooms, isRoomDone } from '@/lib/roomRepeat';
+import { roomDisplayName } from '@/lib/roomEngine';
+import { phaseFloorSuffix } from '@/lib/phaseFloor';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
@@ -35,6 +38,7 @@ import {
   getSubtaskNameSuggestions,
   subtaskProgress,
   toggleProjectSubTask,
+  toggleProjectTaskRoom,
   deleteSubtaskMaster,
   saveSubtaskMaster,
   tasksUsingSubtaskMaster,
@@ -323,6 +327,7 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
   const subtasks = task.subtasks || [];
   const prog = subtaskProgress(task);
   const taskBlockers = getTaskBlockers(snapshot, task);
+  const taskRooms = getTaskRooms(snapshot, task);
   const taskStep = getProjectTaskStep(snapshot, task);
   const siblings = snapshot.project_task_checklists.filter((c) => c.instance_id === task.instance_id && c.checklist_id !== task.checklist_id);
   const masterExists = snapshot.task_masters.some((t) => t.task_master_id === task.task_master_id);
@@ -450,6 +455,7 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-amber-800">
             Fase {inst?.sequence_order}: {inst?.progress_name}
+            {phaseFloorSuffix(snapshot, inst?.progress_master_id, inst?.project_id)}
           </span>
           <span className="inline-flex items-center gap-1 font-bold text-slate-600">
             <Clock className="h-3.5 w-3.5" /> {task.estimated_duration_days} Hari
@@ -488,6 +494,66 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
                   .join(', ')}`
               : ''}
           </p>
+        )}
+
+        {/* Update 5 Des 2026: pengawasan per ruangan (Ulangi per Ruangan) */}
+        {taskRooms.length > 0 && (
+          <section className="flex flex-col gap-1.5">
+            <h3 className="flex items-center justify-between font-bold text-slate-800">
+              <span>Per Ruangan</span>
+              <span className="text-slate-500">
+                {taskRooms.filter((r) => isRoomDone(task, r.project_room_id)).length}/{taskRooms.length} selesai
+              </span>
+            </h3>
+            <ul className="flex flex-col gap-1.5">
+              {taskRooms.map((r) => {
+                const done = isRoomDone(task, r.project_room_id);
+                const locked = !done && taskBlockers.length > 0;
+                return (
+                  <li key={r.project_room_id}>
+                    <button
+                      type="button"
+                      disabled={!canEdit || phaseDone || busy || locked}
+                      onClick={() => {
+                        const label = roomDisplayName(snapshot, r);
+                        if (done) {
+                          setConfirmReq({
+                            title: 'Batalkan centang ruangan?',
+                            message: `${task.task_name} di "${label}" akan ditandai belum selesai.`,
+                            confirmLabel: 'Ya, Batalkan Centang',
+                            tone: 'danger',
+                            onConfirm: () => void run(() => toggleProjectTaskRoom(snapshot, task.checklist_id, r.project_room_id, false)),
+                          });
+                          return;
+                        }
+                        void run(async () => {
+                          const res = await toggleProjectTaskRoom(snapshot, task.checklist_id, r.project_room_id, true);
+                          notify(
+                            res.taskDone ? `Semua ruangan selesai — task "${task.task_name}" selesai.` : `${label} selesai.`,
+                            'success'
+                          );
+                        });
+                      }}
+                      className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-control border px-3 py-2 text-left ${
+                        done ? 'border-emerald-200 bg-emerald-50/60' : locked ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'
+                      } disabled:cursor-default`}
+                    >
+                      {done ? (
+                        <CheckSquare className="h-5 w-5 shrink-0 text-emerald-600" />
+                      ) : locked ? (
+                        <Lock className="h-[18px] w-[18px] shrink-0 text-slate-400" />
+                      ) : (
+                        <Square className="h-5 w-5 shrink-0 text-slate-400" />
+                      )}
+                      <span className={`min-w-0 flex-1 text-sm font-semibold ${done ? 'text-emerald-900 line-through' : 'text-slate-900'}`}>
+                        {roomDisplayName(snapshot, r)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
 
         {subtasks.length > 0 ? (
@@ -561,7 +627,7 @@ export function ProjectTaskDetailModal({ checklistId, onClose }: { checklistId: 
               })}
             </ul>
           </section>
-        ) : (
+        ) : taskRooms.length > 0 ? null : (
           <div className="flex flex-col gap-2 rounded-control border border-dashed border-slate-300 p-3 text-slate-500">
             <span>Task ini belum punya sub-task.{canEdit && !phaseDone ? ' Tambahkan lewat Edit Task.' : ''}</span>
             {canEdit && !phaseDone && (
