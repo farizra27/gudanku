@@ -12,11 +12,24 @@ import { DraftNumber, RabModal, btnPrimary, btnSecondary, inputCls, selectCls } 
 type Scope = 'PHASE' | 'ALL';
 const STEPS = [500, 1000, 5000];
 
-export function PhaseToolsBar({ header, phaseId, phaseName, allItems }: { header: RabHeader; phaseId: string | null; phaseName: string; allItems: RabWorkItem[] }) {
+export function PhaseToolsBar({
+  header,
+  phaseId,
+  phaseName,
+  allItems,
+  allOnly = false,
+}: {
+  header: RabHeader;
+  phaseId: string | null;
+  phaseName: string;
+  allItems: RabWorkItem[];
+  /** Lembar ala Excel: alat harga selalu berlaku untuk seluruh RAB (tanpa pilihan fase / blok). */
+  allOnly?: boolean;
+}) {
   const { activeUser } = useAppData();
   const { run } = useRabData();
   const [dlg, setDlg] = useState<null | 'markup' | 'round' | 'block'>(null);
-  const [scope, setScope] = useState<Scope>('PHASE');
+  const [scope, setScope] = useState<Scope>(allOnly ? 'ALL' : 'PHASE');
   const [markup, setMarkup] = useState(25);
   const [step, setStep] = useState(1000);
   const [roundAfterMarkup, setRoundAfterMarkup] = useState(true);
@@ -26,7 +39,7 @@ export function PhaseToolsBar({ header, phaseId, phaseName, allItems }: { header
   const target = scope === 'ALL' ? 'ALL' : phaseId;
   const scopeLabel = scope === 'ALL' ? 'seluruh proyek' : `fase ${phaseName}`;
 
-  const ScopePick = () => (
+  const ScopePick = () => allOnly ? null : (
     <div className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 p-1">
       {(['PHASE', 'ALL'] as Scope[]).map((s) => (
         <button key={s} type="button" onClick={() => setScope(s)} className={`min-h-[40px] rounded-[5px] text-sm font-semibold ${scope === s ? 'bg-brand text-brand-fg' : 'text-slate-700'}`}>
@@ -45,9 +58,11 @@ export function PhaseToolsBar({ header, phaseId, phaseName, allItems }: { header
         <button type="button" className={`${btnSecondary} px-2 md:px-4`} onClick={() => setDlg('round')}>
           <Sigma /> <span className="truncate">Bulatkan Harga RAB</span>
         </button>
-        <button type="button" className={`${btnSecondary} px-2 md:px-4`} onClick={() => setDlg('block')}>
-          <Layers /> <span className="truncate">Duplikat Blok</span>
-        </button>
+        {!allOnly && (
+          <button type="button" className={`${btnSecondary} px-2 md:px-4`} onClick={() => setDlg('block')}>
+            <Layers /> <span className="truncate">Duplikat Blok</span>
+          </button>
+        )}
       </div>
 
       {dlg === 'markup' && (

@@ -1,0 +1,687 @@
+'use client';
+
+/**
+ * Lembar RAB ala Excel (Update 5 Des 2026 — tahap 1 desain ulang menu Buat RAB).
+ *
+ * Satu tabel untuk seluruh RAB, kolom sama seperti file XLS estimator:
+ *   No | Uraian Pekerjaan | Volume | Satuan | Harga Satuan | Total
+ * Jenis baris: Bagian (A), Sub-bagian (A.1), Item, Catatan; Sub.Total dihitung otomatis.
+ * Sisip di atas / di bawah, ubah jenis baris, geser (tombol & seret), duplikat, hapus.
+ *
+ * Tampilan "Penawaran Klien" (default) vs "Modal Internal (RAP)" dipilih dari menu hamburger:
+ * kolom tetap sama, nilainya berganti (RAP + margin + laci rincian + saran pendukung).
+ * Fase Gudangku ditebak otomatis dari uraian; kolom Fase hanya tampil bila diaktifkan dari menu.
+ */
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  CopyPlus,
+  GripVertical,
+  Heading1,
+  Heading2,
+  Lightbulb,
+  ListPlus,
+  MoreVertical,
+  Plus,
+  StickyNote,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { useRabData } from '@/context/RabDataContext';
+import {
+  addBreakdown,
+  addWorkItem,
+  deleteWorkItem,
+  duplicateSection,
+  duplicateWorkItem,
+  moveWorkItem,
+  moveWorkItemTo,
+  setRapMode,
+  setRowType,
+  updateWorkItem,
+  type ItemPatch,
+} from '@/lib/rab/rabStore';
+import { COST_CATEGORY_LABEL, HIGHLIGHT_CLASS, HIGHLIGHT_LABEL, RAB_UNITS, THIN_MARGIN_PCT } from '@/lib/rab/rabDefaults';
+import { normalizeWorkName, type PhaseRef, type RabTotals } from '@/lib/rab/rabCalc';
+import { buildSheet, guessPhase, headingContextFor, isItemRow, isVirtualRow, ROW_TYPE_LABEL, type PhaseGuessContext, type SheetRow } from '@/lib/rab/rabSheet';
+import { isBudgeted } from '@/lib/rab/gudangkuRead';
+import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, RabRowType, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import { BreakdownDrawer } from './BreakdownDrawer';
+import { WorkNameInput } from './WorkNameInput';
+import { DraftNumber, DraftText, pct, rp } from './RabUi';
+
+export type SheetView = 'RAB' | 'RAP';
+
+const NEXT_HL: Record<HighlightStatus, HighlightStatus> = { FIX: 'PERKIRAAN', PERKIRAAN: 'CEK_HARGA', CEK_HARGA: 'FIX' };
+
+const cell =
+  'h-9 w-full rounded-control border border-transparent bg-transparent px-2 text-sm tabular-nums text-slate-900 hover:border-slate-200 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:hover:border-transparent';
+
+/** Enter = turun ke baris item berikutnya di kolom yang sama (seperti Excel). */
+function onGridKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  const el = e.target as HTMLElement;
+  const row = Number(el.dataset.row);
+  const col = el.dataset.col;
+  if (!col || Number.isNaN(row)) return;
+  const next = e.currentTarget.querySelector<HTMLInputElement>(`[data-row="${row + 1}"][data-col="${col}"]`);
+  if (next) {
+    e.preventDefault();
+    setTimeout(() => {
+      next.focus();
+      next.select?.();
+    }, 0);
+  }
+}
+
+function companionFor(item: RabWorkItem, bds: RabRapBreakdown[], allItems: RabWorkItem[], rules: RabCompanionRule[]): RabCompanionRule[] {
+  const text = normalizeWorkName([item.work_name, ...bds.map((b) => b.item_name)].join(' '));
+  if (!text) return [];
+  const present = [...bds.map((b) => ({ work_name: b.item_name } as RabWorkItem)), ...allItems];
+  const seen = new Set<string>();
+  return rules.filter((r) => {
+    const kw = normalizeWorkName(r.trigger_keyword);
+    if (!kw || !text.includes(kw)) return false;
+    const k = normalizeWorkName(r.suggested_item_name);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return !isBudgeted(r.suggested_item_name, present);
+  });
+}
+
+interface MenuAction {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  danger?: boolean;
+  disabled?: boolean;
+  run: () => void;
+}
+
+export function SheetTable({
+  header,
+  rows,
+  totals,
+  breakdowns,
+  masters,
+  rules,
+  phases,
+  guessCtx,
+  view,
+  showPhase,
+  readOnly,
+}: {
+  header: RabHeader;
+  /** Baris lembar urut (judul, item, catatan). */
+  rows: RabWorkItem[];
+  totals: RabTotals;
+  breakdowns: RabRapBreakdown[];
+  masters: RabWorkMaster[];
+  rules: RabCompanionRule[];
+  phases: PhaseRef[];
+  guessCtx: PhaseGuessContext;
+  view: SheetView;
+  showPhase: boolean;
+  readOnly: boolean;
+}) {
+  const { activeUser } = useAppData();
+  const { run } = useRabData();
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; place: 'before' | 'after' } | null>(null);
+
+  const sheet = useMemo(() => buildSheet(rows, totals), [rows, totals]);
+  const itemRows = useMemo(() => rows.filter(isItemRow), [rows]);
+  const bdByItem = useMemo(() => {
+    const m = new Map<string, RabRapBreakdown[]>();
+    breakdowns.forEach((b) => m.set(b.work_item_id, [...(m.get(b.work_item_id) || []), b]));
+    return m;
+  }, [breakdowns]);
+  const phaseName = useMemo(() => new Map(phases.map((p) => [p.id, p.name])), [phases]);
+  const isRap = view === 'RAP';
+  const rowIndex = (id: string) => rows.findIndex((r) => r.id === id);
+
+  const patch = (id: string, p: ItemPatch) => void run(() => updateWorkItem(activeUser, id, p));
+
+  /** Simpan uraian + tebak fase Gudangku (kecuali fase sudah dipilih manual). */
+  const commitName = (item: RabWorkItem, name: string, extra: ItemPatch = {}) => {
+    const p: ItemPatch = { work_name: name, ...extra };
+    if (isItemRow(item) && !item.phase_manual) {
+      p.progress_master_id = guessPhase(name, headingContextFor(rows, item.id), guessCtx);
+    }
+    patch(item.id, p);
+  };
+
+  const insert = (opts: { anchor?: RabWorkItem; place?: 'above' | 'below'; rowType?: RabRowType }) =>
+    void run(() =>
+      addWorkItem(activeUser, {
+        rabId: header.id,
+        phaseId: null,
+        rowType: opts.rowType || 'ITEM',
+        afterItemId: opts.anchor && opts.place !== 'above' ? opts.anchor.id : null,
+        beforeItemId: opts.anchor && opts.place === 'above' ? opts.anchor.id : null,
+      })
+    );
+
+  const companionAdd = (item: RabWorkItem, r: RabCompanionRule) => {
+    if (item.rap_mode === 'RINCI') {
+      void run(
+        () =>
+          addBreakdown(activeUser, item.id, {
+            cost_category: r.suggested_category,
+            item_name: r.suggested_item_name,
+            qty: r.suggested_unit === item.unit ? item.volume : 1,
+            unit: r.suggested_unit || item.unit,
+            unit_price_rap: 0,
+          }),
+        `Saran "${r.suggested_item_name}" ditambahkan ke rincian modal.`
+      );
+    } else {
+      void run(async () => {
+        await setRapMode(activeUser, item.id, 'RINCI');
+        await addBreakdown(activeUser, item.id, {
+          cost_category: r.suggested_category,
+          item_name: r.suggested_item_name,
+          qty: r.suggested_unit === item.unit ? item.volume : 1,
+          unit: r.suggested_unit || item.unit,
+          unit_price_rap: 0,
+        });
+      }, `Saran "${r.suggested_item_name}" ditambahkan ke rincian modal (Mode Rinci).`);
+      setOpen((o) => ({ ...o, [item.id]: true }));
+    }
+  };
+
+  const menuActions = (item: RabWorkItem): MenuAction[] => {
+    const idx = rowIndex(item.id);
+    const kind = item.row_type || 'ITEM';
+    const heading = kind === 'BAGIAN' || kind === 'SUB';
+    const acts: MenuAction[] = [
+      { key: 'ia', label: 'Sisip baris di atas', icon: <ArrowUp />, run: () => insert({ anchor: item, place: 'above' }) },
+      { key: 'ib', label: 'Sisip baris di bawah', icon: <ListPlus />, run: () => insert({ anchor: item, place: 'below' }) },
+      { key: 'ba', label: 'Sisip Bagian di atas', icon: <Heading1 />, run: () => insert({ anchor: item, place: 'above', rowType: 'BAGIAN' }) },
+      { key: 'sa', label: 'Sisip Sub-bagian di atas', icon: <Heading2 />, run: () => insert({ anchor: item, place: 'above', rowType: 'SUB' }) },
+      { key: 'nb', label: 'Sisip Catatan di bawah', icon: <StickyNote />, run: () => insert({ anchor: item, place: 'below', rowType: 'CATATAN' }) },
+    ];
+    (['ITEM', 'BAGIAN', 'SUB', 'CATATAN'] as RabRowType[])
+      .filter((t) => t !== kind)
+      .forEach((t) => acts.push({ key: `t-${t}`, label: `Jadikan ${ROW_TYPE_LABEL[t]}`, icon: <ChevronRight />, run: () => void run(() => setRowType(activeUser, item.id, t)) }));
+    acts.push(
+      { key: 'up', label: 'Geser ke atas', icon: <ArrowUp />, disabled: idx <= 0, run: () => void run(() => moveWorkItem(activeUser, item.id, -1)) },
+      { key: 'dn', label: 'Geser ke bawah', icon: <ArrowDown />, disabled: idx >= rows.length - 1, run: () => void run(() => moveWorkItem(activeUser, item.id, 1)) },
+      heading
+        ? { key: 'dup', label: 'Duplikat beserta isinya', icon: <CopyPlus />, run: () => void run(() => duplicateSection(activeUser, item.id), 'Bagian diduplikat beserta isinya.') }
+        : { key: 'dup', label: 'Duplikat baris', icon: <Copy />, run: () => void run(() => duplicateWorkItem(activeUser, item.id)) },
+      { key: 'del', label: 'Hapus baris', icon: <Trash2 />, danger: true, run: () => void run(() => deleteWorkItem(activeUser, item.id), 'Baris dihapus.') }
+    );
+    return acts;
+  };
+
+  const RowMenu = ({ item }: { item: RabWorkItem }) => {
+    if (readOnly || isVirtualRow(item.id)) return null;
+    const isOpen = menuFor === item.id;
+    return (
+      <div className="relative flex justify-end">
+        <button
+          type="button"
+          aria-label="Menu baris"
+          aria-expanded={isOpen}
+          className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          onClick={() => setMenuFor(isOpen ? null : item.id)}
+        >
+          <MoreVertical className="h-4 w-4" />
+        </button>
+        {isOpen && (
+          <>
+            <button type="button" aria-label="Tutup menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenuFor(null)} />
+            <div role="menu" className="absolute right-0 top-9 z-40 w-60 overflow-hidden rounded-card border border-slate-200 bg-white py-1 text-sm shadow-lg">
+              {menuActions(item).map((a) => (
+                <button
+                  key={a.key}
+                  type="button"
+                  role="menuitem"
+                  disabled={a.disabled}
+                  onClick={() => {
+                    setMenuFor(null);
+                    a.run();
+                  }}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-left disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 ${
+                    a.danger ? 'text-red-700 hover:bg-red-50' : 'text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  {a.icon}
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const StabiloDot = ({ item }: { item: RabWorkItem }) => {
+    const c = HIGHLIGHT_CLASS[item.highlight_status];
+    return (
+      <button
+        type="button"
+        disabled={readOnly}
+        title={`Stabilo: ${HIGHLIGHT_LABEL[item.highlight_status]} (klik untuk ganti)`}
+        aria-label={`Stabilo ${HIGHLIGHT_LABEL[item.highlight_status]}. Klik untuk mengganti.`}
+        onClick={() => patch(item.id, { highlight_status: NEXT_HL[item.highlight_status] })}
+        className="grid h-6 w-6 place-items-center rounded-full hover:bg-white"
+      >
+        <span className={`h-2.5 w-2.5 rounded-full ${c.dot}`} />
+      </button>
+    );
+  };
+
+  const Companion = ({ item }: { item: RabWorkItem }) => {
+    if (readOnly || !isRap) return null;
+    const hits = companionFor(item, bdByItem.get(item.id) || [], itemRows, rules).filter((r) => !dismissed[`${item.id}|${r.id}`]);
+    if (hits.length === 0) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 rounded-control border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+        <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+        <span className="font-semibold">Saran pendukung (modal):</span>
+        {hits.slice(0, 6).map((r) => (
+          <span key={r.id} className="inline-flex items-center overflow-hidden rounded-full border border-amber-200 bg-white">
+            <button type="button" className="inline-flex min-h-[28px] items-center gap-1 px-2 font-medium text-slate-800 hover:bg-amber-50" onClick={() => companionAdd(item, r)}>
+              <Plus className="h-3 w-3" /> {r.suggested_item_name}
+              <span className="text-slate-500">· {COST_CATEGORY_LABEL[r.suggested_category]}</span>
+            </button>
+            <button type="button" aria-label="Abaikan saran" className="grid h-7 w-7 place-items-center text-slate-400 hover:text-slate-700" onClick={() => setDismissed((d) => ({ ...d, [`${item.id}|${r.id}`]: true }))}>
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
+  const PhaseCell = ({ item }: { item: RabWorkItem }) => (
+    <div className="flex flex-col">
+      <select
+        aria-label="Fase Gudangku"
+        disabled={readOnly}
+        value={item.progress_master_id || ''}
+        onChange={(e) => patch(item.id, { progress_master_id: e.target.value || null, phase_manual: true })}
+        className="h-9 w-full rounded-control border border-slate-200 bg-white px-1.5 text-xs text-slate-800 focus:border-primary focus:outline-none"
+      >
+        <option value="">Lain-lain</option>
+        {phases.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {p.floorName ? ` · ${p.floorName}` : ''}
+          </option>
+        ))}
+      </select>
+      <span className="mt-0.5 text-[0.6875rem] text-slate-500">{item.phase_manual ? 'dipilih manual' : 'otomatis'}</span>
+    </div>
+  );
+
+  const nameInput = (item: RabWorkItem, itemIndex: number, cls: string) => (
+    <WorkNameInput
+      value={item.work_name}
+      masters={masters}
+      disabled={readOnly}
+      data-row={itemIndex}
+      data-col="name"
+      aria-label="Uraian pekerjaan"
+      onCommitName={(v) => commitName(item, v)}
+      onPick={(s, price) =>
+        commitName(item, s.name, {
+          unit: s.unit,
+          unit_price_rab: Math.round(price),
+          highlight_status: 'PERKIRAAN',
+        })
+      }
+      className={cls}
+    />
+  );
+
+  // ---------- Seret & lepas ----------
+  const dragProps = (item: RabWorkItem) =>
+    readOnly || isVirtualRow(item.id)
+      ? {}
+      : {
+          onDragOver: (e: React.DragEvent<HTMLElement>) => {
+            if (!dragId || dragId === item.id) return;
+            e.preventDefault();
+            const r = e.currentTarget.getBoundingClientRect();
+            setDropAt({ id: item.id, place: e.clientY < r.top + r.height / 2 ? 'before' : 'after' });
+          },
+          onDrop: (e: React.DragEvent<HTMLElement>) => {
+            e.preventDefault();
+            if (dragId && dropAt && dragId !== dropAt.id) void run(() => moveWorkItemTo(activeUser, dragId, dropAt.id, dropAt.place));
+            setDragId(null);
+            setDropAt(null);
+          },
+        };
+  const dropCls = (id: string) =>
+    dropAt?.id === id ? (dropAt.place === 'before' ? '[box-shadow:inset_0_3px_0_0_#2563eb]' : '[box-shadow:inset_0_-3px_0_0_#2563eb]') : '';
+  const Handle = ({ item }: { item: RabWorkItem }) =>
+    readOnly || isVirtualRow(item.id) ? null : (
+      <span
+        draggable
+        title="Seret untuk memindah baris"
+        aria-label="Seret untuk memindah baris"
+        onDragStart={(e) => {
+          setDragId(item.id);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', item.id);
+        }}
+        onDragEnd={() => {
+          setDragId(null);
+          setDropAt(null);
+        }}
+        className="grid h-7 w-5 cursor-grab place-items-center text-slate-300 hover:text-slate-600 active:cursor-grabbing"
+      >
+        <GripVertical className="h-4 w-4" />
+      </span>
+    );
+
+  const colCount = 7 + (isRap ? 1 : 0) + (showPhase ? 1 : 0);
+
+  // ---------- Baris laptop ----------
+  const renderDesktop = (r: SheetRow) => {
+    if (r.kind === 'SUBTOTAL') {
+      return (
+        <tr key={r.key} className="border-b border-slate-200 bg-slate-50 text-sm font-semibold">
+          <td />
+          <td className="px-2 py-1.5 text-right text-slate-600" colSpan={4}>
+            {r.label}
+          </td>
+          <td className="px-2 py-1.5 text-right tabular-nums text-slate-900">{rp(isRap ? r.rap : r.rab)}</td>
+          {isRap && <td className="px-2 py-1.5 text-right tabular-nums text-emerald-700">{rp(r.rab - r.rap)}</td>}
+          {showPhase && <td />}
+          <td />
+        </tr>
+      );
+    }
+    const item = r.item!;
+    if (r.kind === 'BAGIAN' || r.kind === 'SUB' || r.kind === 'CATATAN') {
+      const big = r.kind === 'BAGIAN';
+      const note = r.kind === 'CATATAN';
+      return (
+        <tr key={r.key} className={`border-b border-slate-100 ${big ? 'bg-slate-100/70' : ''} ${dropCls(item.id)}`} {...dragProps(item)}>
+          <td className="px-1 py-1">
+            <div className="flex items-center gap-0.5">
+              {Handle({ item })}
+              <span className={`min-w-[2.25rem] text-center text-xs ${big ? 'font-bold text-slate-900' : 'font-semibold text-slate-600'}`}>{r.no}</span>
+            </div>
+          </td>
+          <td className="px-1 py-1" colSpan={5 + (isRap ? 1 : 0)}>
+            <DraftText
+              value={item.work_name}
+              disabled={readOnly}
+              placeholder={big ? 'Judul Bagian, mis. PEKERJAAN PERSIAPAN' : note ? 'Catatan, mis. (Kusen disediakan Pemilik)' : 'Judul Sub-bagian, mis. Pekerjaan Galian dan Pondasi'}
+              aria-label={ROW_TYPE_LABEL[r.kind]}
+              onCommit={(v) => patch(item.id, { work_name: v })}
+              className={`${cell} ${big ? 'font-bold uppercase tracking-wide' : note ? 'italic text-slate-600' : 'font-semibold'}`}
+            />
+          </td>
+          {showPhase && <td />}
+          <td className="px-1 py-1">{RowMenu({ item })}</td>
+        </tr>
+      );
+    }
+    // ITEM
+    const c = totals.byId.get(item.id);
+    const bds = bdByItem.get(item.id) || [];
+    const isOpen = isRap && item.rap_mode === 'RINCI' && open[item.id];
+    const thin = c && c.totalRab > 0 && c.marginPct < THIN_MARGIN_PCT;
+    const extra = isRap && (isOpen || companionFor(item, bds, itemRows, rules).length > 0);
+    return (
+      <React.Fragment key={r.key}>
+        <tr className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)}`} {...dragProps(item)}>
+          <td className="px-1 py-1">
+            <div className="flex items-center gap-0.5">
+              {Handle({ item })}
+              <span className="min-w-[1.5rem] text-center text-xs font-semibold text-slate-500">{r.no}</span>
+              {StabiloDot({ item })}
+            </div>
+          </td>
+          <td className="px-1 py-1">{nameInput(item, r.itemIndex, cell.replace('tabular-nums', ''))}</td>
+          <td className="px-1 py-1">
+            <DraftNumber value={item.volume} decimals={2} disabled={readOnly} data-row={r.itemIndex} data-col="vol" aria-label="Volume" onCommit={(v) => patch(item.id, { volume: v })} className={`${cell} text-right`} />
+          </td>
+          <td className="px-1 py-1">
+            <DraftText value={item.unit} disabled={readOnly} list="rab-units" data-row={r.itemIndex} data-col="unit" aria-label="Satuan" onCommit={(v) => patch(item.id, { unit: v || 'ls' })} className={cell} />
+          </td>
+          <td className="px-1 py-1">
+            {!isRap ? (
+              <>
+                <DraftNumber value={item.unit_price_rab} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan" onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${cell} text-right`} />
+                {c?.discounted && <div className="text-right text-xs font-semibold text-sky-700">Cara A: {rp(c.unitPriceRab)}</div>}
+              </>
+            ) : (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  title={item.rap_mode === 'CEPAT' ? 'Mode Cepat: ketik harga modal langsung. Klik untuk Mode Rinci.' : 'Mode Rinci: harga dari laci rincian. Klik untuk Mode Cepat.'}
+                  onClick={() => {
+                    const m = item.rap_mode === 'CEPAT' ? 'RINCI' : 'CEPAT';
+                    void run(() => setRapMode(activeUser, item.id, m));
+                    if (m === 'RINCI') setOpen((o) => ({ ...o, [item.id]: true }));
+                  }}
+                  className="h-7 shrink-0 rounded-full border border-violet-200 bg-violet-50 px-2 text-[0.6875rem] font-semibold text-violet-800"
+                >
+                  {item.rap_mode === 'CEPAT' ? 'Cepat' : 'Rinci'}
+                </button>
+                {item.rap_mode === 'CEPAT' ? (
+                  <DraftNumber value={item.unit_price_rap} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan Modal" onCommit={(v) => patch(item.id, { unit_price_rap: v })} className={`${cell} text-right`} />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setOpen((o) => ({ ...o, [item.id]: !o[item.id] }))}
+                    className="flex h-9 w-full items-center justify-between gap-1 rounded-control border border-violet-200 bg-white px-2 text-sm font-semibold tabular-nums text-violet-800"
+                  >
+                    {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    {rp(item.unit_price_rap)}
+                  </button>
+                )}
+              </div>
+            )}
+          </td>
+          <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-900">{rp(isRap ? c?.totalRap || 0 : c?.totalRab || 0)}</td>
+          {isRap && (
+            <td className={`px-2 py-1.5 text-right tabular-nums ${c && c.margin < 0 ? 'text-red-700' : thin ? 'text-amber-700' : 'text-emerald-700'}`}>
+              <div className="font-semibold">{rp(c?.margin || 0)}</div>
+              <div className="text-xs">{pct(c?.marginPct || 0)}</div>
+            </td>
+          )}
+          {showPhase && <td className="px-1 py-1">{PhaseCell({ item })}</td>}
+          <td className="px-1 py-1">{RowMenu({ item })}</td>
+        </tr>
+        {extra && (
+          <tr className="border-b border-slate-100">
+            <td />
+            <td colSpan={colCount - 1} className="px-2 pb-3 pt-1">
+              <div className="flex flex-col gap-2">
+                {Companion({ item })}
+                {isOpen && <BreakdownDrawer item={item} breakdowns={bds} readOnly={readOnly} />}
+              </div>
+            </td>
+          </tr>
+        )}
+      </React.Fragment>
+    );
+  };
+
+  // ---------- Kartu HP / tablet ----------
+  const renderMobile = (r: SheetRow) => {
+    if (r.kind === 'SUBTOTAL') {
+      return (
+        <div key={r.key} className="flex items-center justify-between rounded-control bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">
+          <span>{r.label}</span>
+          <span className="tabular-nums text-slate-900">{rp(isRap ? r.rap : r.rab)}</span>
+        </div>
+      );
+    }
+    const item = r.item!;
+    if (r.kind !== 'ITEM') {
+      const big = r.kind === 'BAGIAN';
+      return (
+        <div key={r.key} className={`flex items-center gap-2 ${big ? 'mt-2 rounded-control bg-slate-100 px-2 py-1' : 'px-1'}`}>
+          <span className={`w-8 shrink-0 text-center text-xs ${big ? 'font-bold' : 'font-semibold text-slate-600'}`}>{r.no}</span>
+          <DraftText
+            value={item.work_name}
+            disabled={readOnly}
+            placeholder={ROW_TYPE_LABEL[r.kind]}
+            aria-label={ROW_TYPE_LABEL[r.kind]}
+            onCommit={(v) => patch(item.id, { work_name: v })}
+            className={`${cell} h-11 ${big ? 'font-bold uppercase' : r.kind === 'CATATAN' ? 'italic text-slate-600' : 'font-semibold'}`}
+          />
+          {RowMenu({ item })}
+        </div>
+      );
+    }
+    const c = totals.byId.get(item.id);
+    const bds = bdByItem.get(item.id) || [];
+    const isOpen = isRap && item.rap_mode === 'RINCI' && open[item.id];
+    const inputCls = 'h-11 w-full rounded-control border border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none';
+    return (
+      <div key={r.key} className={`flex flex-col gap-2 rounded-card border border-slate-200 p-3 shadow-sm ${HIGHLIGHT_CLASS[item.highlight_status].row}`}>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500">{r.no}</span>
+          {StabiloDot({ item })}
+          <div className="min-w-0 flex-1">{nameInput(item, r.itemIndex, inputCls)}</div>
+          {RowMenu({ item })}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Volume
+            <DraftNumber value={item.volume} decimals={2} disabled={readOnly} onCommit={(v) => patch(item.id, { volume: v })} className={`${inputCls} text-right`} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Satuan
+            <DraftText value={item.unit} disabled={readOnly} list="rab-units" onCommit={(v) => patch(item.id, { unit: v || 'ls' })} className={inputCls} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            {isRap ? 'Harga Modal' : 'Harga Satuan'}
+            {!isRap || item.rap_mode === 'CEPAT' ? (
+              <DraftNumber
+                value={isRap ? item.unit_price_rap : item.unit_price_rab}
+                disabled={readOnly}
+                onCommit={(v) => patch(item.id, isRap ? { unit_price_rap: v } : { unit_price_rab: v })}
+                className={`${inputCls} text-right`}
+              />
+            ) : (
+              <button type="button" onClick={() => setOpen((o) => ({ ...o, [item.id]: !o[item.id] }))} className="flex h-11 items-center justify-between rounded-control border border-violet-200 bg-white px-2 text-sm text-violet-800">
+                {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} {rp(item.unit_price_rap)}
+              </button>
+            )}
+          </label>
+        </div>
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-xs font-semibold text-slate-600">Total</span>
+          <span className="font-semibold tabular-nums text-slate-900">{rp(isRap ? c?.totalRap || 0 : c?.totalRab || 0)}</span>
+        </div>
+        {isRap && (
+          <div className={`flex items-center justify-between text-sm ${c && c.margin < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+            <span className="text-xs font-semibold text-slate-600">Margin</span>
+            <span className="font-semibold tabular-nums">
+              {rp(c?.margin || 0)} · {pct(c?.marginPct || 0)}
+            </span>
+          </div>
+        )}
+        {showPhase && PhaseCell({ item })}
+        {Companion({ item })}
+        {isOpen && <BreakdownDrawer item={item} breakdowns={bds} readOnly={readOnly} />}
+      </div>
+    );
+  };
+
+  const addButtons = !readOnly && (
+    <div className="flex flex-wrap gap-2">
+      {(
+        [
+          ['ITEM', 'Baris', <Plus key="i" className="h-4 w-4" />],
+          ['BAGIAN', 'Bagian', <Heading1 key="b" className="h-4 w-4" />],
+          ['SUB', 'Sub-bagian', <Heading2 key="s" className="h-4 w-4" />],
+          ['CATATAN', 'Catatan', <StickyNote key="c" className="h-4 w-4" />],
+        ] as [RabRowType, string, React.ReactNode][]
+      ).map(([t, label, icon]) => (
+        <button
+          key={t}
+          type="button"
+          onClick={() => insert({ rowType: t })}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control border-[1.5px] border-dashed border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          {icon} {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const empty = rows.length === 0;
+
+  return (
+    <div className="flex flex-col gap-3" onKeyDown={onGridKeyDown}>
+      <div className="hidden overflow-x-auto rounded-card border border-slate-200 bg-white shadow-sm lg:block">
+        <table className="w-full min-w-[1100px] border-collapse text-sm">
+          <thead className="text-xs font-semibold text-slate-600">
+            <tr className={isRap ? 'bg-violet-50 text-violet-800' : 'bg-slate-50'}>
+              <th className="w-24 border-b border-slate-200 px-2 py-2 text-left">No</th>
+              <th className="min-w-[260px] border-b border-slate-200 px-2 py-2 text-left">Uraian Pekerjaan</th>
+              <th className="w-28 border-b border-slate-200 px-2 py-2 text-right">Volume</th>
+              <th className="w-20 border-b border-slate-200 px-2 py-2 text-left">Satuan</th>
+              <th className="w-52 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Harga Satuan Modal' : 'Harga Satuan'}</th>
+              <th className="w-40 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Total Modal' : 'Total'}</th>
+              {isRap && <th className="w-32 border-b border-slate-200 px-2 py-2 text-right">Margin</th>}
+              {showPhase && <th className="w-44 border-b border-slate-200 px-2 py-2 text-left">Fase Gudangku</th>}
+              <th className="w-10 border-b border-slate-200" aria-label="Menu baris" />
+            </tr>
+          </thead>
+          <tbody>
+            {empty && (
+              <tr>
+                <td colSpan={colCount} className="px-3 py-8 text-center text-sm text-slate-500">
+                  Lembar masih kosong. Mulai dengan <b>+ Bagian</b> (mis. PEKERJAAN PERSIAPAN), lalu <b>+ Baris</b> untuk item pekerjaan.
+                </td>
+              </tr>
+            )}
+            {sheet.map(renderDesktop)}
+          </tbody>
+          {!empty && (
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 bg-white text-sm font-bold">
+                <td />
+                <td className="px-2 py-2 text-right" colSpan={4}>
+                  Jumlah {isRap ? 'Modal' : ''}
+                </td>
+                <td className="px-2 py-2 text-right tabular-nums">{rp(isRap ? totals.subtotalRap : totals.subtotalRabGross)}</td>
+                {isRap && <td className="px-2 py-2 text-right tabular-nums text-emerald-700">{rp(totals.subtotalRabGross - totals.subtotalRap)}</td>}
+                {showPhase && <td />}
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+
+      <div className="flex flex-col gap-2 lg:hidden">
+        {empty && <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Lembar masih kosong.</p>}
+        {sheet.map(renderMobile)}
+      </div>
+
+      {addButtons}
+
+      <datalist id="rab-units">
+        {RAB_UNITS.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+      {/* nama fase dipakai pembaca layar pada kolom Fase */}
+      <span className="sr-only">{phaseName.size} fase Gudangku tersedia</span>
+    </div>
+  );
+}

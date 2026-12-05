@@ -6,6 +6,7 @@ import { Copy, FilePlus2 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { createRab } from '@/lib/rab/rabStore';
+import { isItemRow } from '@/lib/rab/rabSheet';
 import { computeTotals } from '@/lib/rab/rabCalc';
 import { getPhases } from '@/lib/rab/gudangkuRead';
 import { RabModal, Toggle, btnPrimary, btnSecondary, rp, selectCls } from './RabUi';
@@ -38,7 +39,7 @@ export function NewRabModal({ onClose, presetProjectId }: { onClose: () => void;
   const sources = activeHeaders
     .filter((h) => h.project_id !== projectId)
     .map((h) => {
-      const items = (rab?.rab_work_items || []).filter((i) => i.rab_id === h.id);
+      const items = (rab?.rab_work_items || []).filter((i) => i.rab_id === h.id && isItemRow(i));
       return { h, p: snapshot?.projects.find((x) => x.project_id === h.project_id), count: items.length, total: computeTotals(h, items).grandTotal };
     });
   const source = sources.find((s) => s.h.id === sourceId);
@@ -69,7 +70,7 @@ export function NewRabModal({ onClose, presetProjectId }: { onClose: () => void;
   return (
     <RabModal
       title="Buat RAB Baru"
-      subtitle={`Tab fase otomatis mengikuti ${phaseCount} fase di Master Progres Kerja (tanpa mengisi item otomatis).`}
+      subtitle={`Lembar kosong ala Excel. Fase tiap baris ditebak otomatis dari ${phaseCount} fase di Master Progres Kerja.`}
       onClose={onClose}
       footer={
         <>

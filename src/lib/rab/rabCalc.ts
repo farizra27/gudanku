@@ -224,6 +224,8 @@ export function analyzeNegotiation(header: RabHeader, items: RabWorkItem[], targ
 export interface PhaseRef {
   id: string; // progress_master_id
   name: string;
+  /** Label lantai fase (Master Lantai), mis. "Lantai 2". Opsional. */
+  floorName?: string;
 }
 
 export type PreLockIssueKind = 'FASE_KOSONG' | 'MATERIAL_TANPA_UPAH' | 'CEK_HARGA' | 'HARGA_NOL';
@@ -237,64 +239,33 @@ export interface PreLockIssue {
   skippable: boolean;
 }
 
+/**
+ * Pre-Lock "Periksa Dulu" untuk lembar ala Excel (Update 5 Des 2026). Fase Gudangku tidak lagi
+ * dipilih pembuat RAB, jadi pemeriksaan berlaku untuk seluruh RAB (bukan per fase) dan "fase kosong"
+ * tidak lagi menahan Kunci RAB. `items` = baris ITEM saja.
+ */
 export function runPreLockCheck(
-  header: RabHeader,
-  phases: PhaseRef[],
+  _header: RabHeader,
+  _phases: PhaseRef[],
   items: RabWorkItem[],
   breakdowns: RabRapBreakdown[]
 ): PreLockIssue[] {
   const issues: PreLockIssue[] = [];
-  const skipped = new Set(header.skipped_phase_ids || []);
-  const bdByItem = new Map<string, RabRapBreakdown[]>();
-  for (const b of breakdowns) {
-    const arr = bdByItem.get(b.work_item_id) || [];
-    arr.push(b);
-    bdByItem.set(b.work_item_id, arr);
+  const ids = new Set(items.map((i) => i.id));
+  const bds = breakdowns.filter((b) => ids.has(b.work_item_id));
+  const hasMaterial = bds.some((b) => b.cost_category === 'MATERIAL');
+  const hasLabor = bds.some((b) => b.cost_category === 'UPAH' || b.cost_category === 'SUBKON');
+  const base = { phaseId: '', phaseName: '', skippable: false };
+  if (hasMaterial && !hasLabor) {
+    issues.push({ ...base, kind: 'MATERIAL_TANPA_UPAH', message: 'Rincian modal berisi material tetapi belum ada biaya Upah Tukang / Subkon.' });
   }
-  for (const ph of phases) {
-    const phItems = items.filter((i) => (i.progress_master_id || '') === ph.id);
-    const totalRab = phItems.reduce((s, i) => s + num(i.volume) * num(i.unit_price_rab), 0);
-    if (totalRab <= 0 && !skipped.has(ph.id)) {
-      issues.push({
-        kind: 'FASE_KOSONG',
-        phaseId: ph.id,
-        phaseName: ph.name,
-        message: `Fase "${ph.name}" masih Rp. 0. Apakah fase ini memang tidak dikerjakan?`,
-        skippable: true,
-      });
-    }
-    const bds = phItems.flatMap((i) => bdByItem.get(i.id) || []);
-    const hasMaterial = bds.some((b) => b.cost_category === 'MATERIAL');
-    const hasLabor = bds.some((b) => b.cost_category === 'UPAH' || b.cost_category === 'SUBKON');
-    if (hasMaterial && !hasLabor) {
-      issues.push({
-        kind: 'MATERIAL_TANPA_UPAH',
-        phaseId: ph.id,
-        phaseName: ph.name,
-        message: `Fase "${ph.name}" berisi material tetapi belum ada biaya Upah Tukang / Subkon.`,
-        skippable: false,
-      });
-    }
-    const cek = phItems.filter((i) => i.highlight_status === 'CEK_HARGA');
-    if (cek.length > 0) {
-      issues.push({
-        kind: 'CEK_HARGA',
-        phaseId: ph.id,
-        phaseName: ph.name,
-        message: `${cek.length} baris di fase "${ph.name}" masih bertanda merah "Cek Harga".`,
-        skippable: false,
-      });
-    }
-    const zero = phItems.filter((i) => num(i.volume) > 0 && num(i.unit_price_rab) <= 0);
-    if (zero.length > 0 && totalRab > 0) {
-      issues.push({
-        kind: 'HARGA_NOL',
-        phaseId: ph.id,
-        phaseName: ph.name,
-        message: `${zero.length} baris di fase "${ph.name}" belum punya Harga Satuan RAB.`,
-        skippable: false,
-      });
-    }
+  const cek = items.filter((i) => i.highlight_status === 'CEK_HARGA');
+  if (cek.length > 0) {
+    issues.push({ ...base, kind: 'CEK_HARGA', message: `${cek.length} baris masih bertanda merah "Cek Harga".` });
+  }
+  const zero = items.filter((i) => num(i.volume) > 0 && num(i.unit_price_rab) <= 0 && i.work_name.trim());
+  if (zero.length > 0) {
+    issues.push({ ...base, kind: 'HARGA_NOL', message: `${zero.length} baris belum punya Harga Satuan.` });
   }
   return issues;
 }
