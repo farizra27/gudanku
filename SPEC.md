@@ -135,8 +135,8 @@
   * Master Material menampilkan batch gudang yang masih `qty_in_transit > 0` sebagai baris `DALAM PERJALANAN` (qty, lokasi, supplier, nota) dengan tombol `Cross-Check` (ke `/mutasi-barang?tab=crosscheck`), plus teks `+X dalam perjalanan` di Stok Gudang. Tombol `Opname` hanya untuk batch yang sudah diterima (`qty_available > 0`), jadi muncul setelah cross-check.
   * Batch lama tanpa status dianggap sudah selesai. Nama gudang `Dalam Perjalanan` ditolak.
 * **Cross-Check Bongkar Muat:** daftar menunggu tampil di Dashboard, tab `Cross-Check` Mutasi Barang, dan Detail Proyek.
-  * Konfirmasi oleh `ADMIN_GUDANG`/`MANDOR` (OWNER juga bisa). Ada 2 mode: `Semua Sesuai` dan `Verifikasi Rincian Per Item` (aset: Diterima/Rusak/Hilang; material: qty sehat & rusak).
-  * Wajib nama PIC (teks bebas, tombol `Saya`) dan foto tumpukan barang (dikompres otomatis, kamera belakang).
+  * Konfirmasi oleh `ADMIN`, `OWNER`, `ADMIN_GUDANG` (Staff Gudang), atau `MANDOR` (lihat 3aj). Ada 2 mode: `Semua Sesuai` dan `Verifikasi Rincian Per Item` (aset: Diterima/Rusak/Hilang; material: qty sehat & rusak).
+  * Wajib nama PIC (teks bebas, tombol `Saya`) dan foto tumpukan barang (dikompres otomatis, kamera belakang). Untuk `ADMIN`/`OWNER` foto opsional.
   * Hanya `qty_received_good` yang masuk stok. Kurang → `KURANG_KIRIM`; aset dikirim Sehat tiba Rusak → `RUSAK_SAAT_BONGKAR` dan `condition_status` jadi Rusak. Unit hilang dari supplier dihapus (qty SKU dikurangi); unit hilang dari mutasi internal menjadi Hilang.
   * Header batch menjadi `SESUAI` atau `SELISIH`.
 * **Laporan Selisih Bongkar Muat:** di tab Cross-Check (badge menu Mutasi untuk OWNER) dan peringatan di Dashboard OWNER. Hanya OWNER yang bisa `Tandai Sudah Ditindaklanjuti` dengan catatan.
@@ -539,6 +539,10 @@ Lanjutan Master Ruangan → bagian 3s.
 - Detail Unit Aset & Material: card Riwayat punya tab **Mutasi & Status | Progres Kerja (n)** (Riwayat Mutasi & Status). n = jumlah Master Progres Kerja yang membutuhkan barang ini (Aset dicocokkan per SKU).
 - Isi tab Progres Kerja: (1) **Dibutuhkan di Master Progres Kerja**: `Fase n · Nama · Lantai` + task yang membutuhkannya (atau "(langsung di progres)"); task yang belum masuk progres mana pun dikelompokkan "Belum masuk Progres Kerja". (2) **Proyek yang memakai (belum selesai)**: proyek + fase (status Berjalan/Menunggu/Selesai/Ditunda) + task terkait dengan centang selesai/belum, tautan ke Detail Proyek dan detail task.
 - Logika di `src/lib/itemProgress.ts`, tampilan `src/components/ItemProgressTab.tsx`. Tanpa SQL. SW cache `gudanku-next-pwa-v37`.
+
+## 3aj. Cross-Check oleh Admin & Owner (Update 5 Des 2026)
+* `CROSSCHECK_ROLES` (`crosscheckEngine.ts`) = `ADMIN`, `OWNER`, `ADMIN_GUDANG`, `MANDOR`. Tombol `Semua Sesuai` & `Verifikasi Rincian` kini muncul untuk ADMIN (sebelumnya hanya lolos di engine, tombol tersembunyi). Berlaku untuk semua tujuan (gudang & proyek), di Dashboard, tab Cross-Check Mutasi Barang, dan Detail Proyek.
+* Foto tumpukan barang **opsional** untuk ADMIN & OWNER (`isCrosscheckPhotoOptional`), tetap wajib untuk Staff Gudang & Mandor. PIC tetap otomatis terisi nama akun dan bisa diubah. Tindak lanjut Laporan Selisih tetap ADMIN & OWNER. Tidak ada perubahan database. SW cache `gudanku-next-pwa-v38`.
 
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 

@@ -12,6 +12,7 @@
  * (3-Way Matching: PO ↔ Surat Jalan ↔ fisik diterima).
  */
 import { db } from './dexieDb';
+import { isOwnerLike } from './roles';
 import {
   TRANSIT_LOCATION,
   assertRole,
@@ -42,7 +43,13 @@ function uuid(): string {
   return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
-export const CROSSCHECK_ROLES = ['OWNER', 'ADMIN_GUDANG', 'MANDOR'] as const;
+// Update 5 Des 2026: ADMIN & OWNER ikut boleh Cross-Check (foto bongkar opsional untuk keduanya)
+export const CROSSCHECK_ROLES = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR'] as const;
+
+/** ADMIN & OWNER tidak wajib unggah foto tumpukan barang saat Cross-Check. */
+export function isCrosscheckPhotoOptional(role: string | null | undefined): boolean {
+  return isOwnerLike(role);
+}
 
 export const BATCH_TYPE_LABEL: Record<SuratJalanBatch['batch_type'], string> = {
   MASUK_SUPPLIER: 'Masuk Suplier',
@@ -163,7 +170,7 @@ export async function confirmCrosscheck(
   const pic = input.pic_name.trim();
   if (!pic) throw new Error('PIC Cross-Check (Pemeriksa Fisik) wajib diisi.');
   // Notulen 11: penyelesaian otomatis (Masuk Suplier / batch ≤ 5 unit) tidak butuh foto bongkar muat
-  if (!input.photo_url && !opts.auto) throw new Error('Foto tumpukan barang setelah diturunkan wajib diunggah.');
+  if (!input.photo_url && !opts.auto && !isCrosscheckPhotoOptional(user?.role)) throw new Error('Foto tumpukan barang setelah diturunkan wajib diunggah.');
 
   const now = new Date().toISOString();
   const today = getTodayIsoDate();
