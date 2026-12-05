@@ -198,6 +198,20 @@ input {
 .gk-pop {
   animation: gk-pop-in 160ms ease-out;
 }
+/* 5 Des 2026: bar feedback CRUD sticky bawah (web) muncul dari bawah */
+@keyframes gk-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.gk-bar-in {
+  animation: gk-bar-in 180ms ease-out;
+}
 
 /* Notulen 9: garis timer pop-up feedback (auto-dismiss) */
 @keyframes gk-feedback-timer {
@@ -217,6 +231,10 @@ input {
     padding-top: calc(var(--gk-topbar-h, 56px) + 1rem);
     padding-bottom: 1.5rem;
   }
+  /* Bar feedback sukses (sticky bawah) di area konten: kanan sidebar 16rem */
+  html[data-gk-shell='1'] .gk-feedback-bar {
+    padding-left: 16rem;
+  }
   html[data-gk-shell='1'] .gk-feedback-stack {
     right: max(1.5rem, calc((100vw - 16rem - 72rem) / 2 + 1.5rem));
   }
@@ -235,7 +253,8 @@ input {
   animation-fill-mode: forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .gk-feedback-timer {
+  .gk-feedback-timer,
+  .gk-bar-in {
     animation: none;
   }
 }

@@ -544,6 +544,11 @@ Lanjutan Master Ruangan → bagian 3s.
 * `CROSSCHECK_ROLES` (`crosscheckEngine.ts`) = `ADMIN`, `OWNER`, `ADMIN_GUDANG`, `MANDOR`. Tombol `Semua Sesuai` & `Verifikasi Rincian` kini muncul untuk ADMIN (sebelumnya hanya lolos di engine, tombol tersembunyi). Berlaku untuk semua tujuan (gudang & proyek), di Dashboard, tab Cross-Check Mutasi Barang, dan Detail Proyek.
 * Foto tumpukan barang **opsional** untuk ADMIN & OWNER (`isCrosscheckPhotoOptional`), tetap wajib untuk Staff Gudang & Mandor. PIC tetap otomatis terisi nama akun dan bisa diubah. Tindak lanjut Laporan Selisih tetap ADMIN & OWNER. Tidak ada perubahan database. SW cache `gudanku-next-pwa-v38`.
 
+## 3ak. Pop-up Feedback CRUD jadi Bar Sticky Bawah di Web (Update 5 Des 2026)
+* Web (≥768px): pop-up sukses CRUD kini **bar sticky di bawah layar tanpa latar gelap** (halaman tetap bisa diklik), selebar container konten (kanan sidebar 16rem, `max-w-6xl`, `px-6`). Layout: kiri ikon centang, tengah tumpukan vertikal (judul aksi mis. `Data berhasil dihapus`, pesan, rincian data), kanan tombol ikon ✕. Garis timer tetap di bawah bar. Isi sama dengan pop-up lama.
+* HP (<768px): tetap pop-up tengah dengan latar gelap seperti §Notulen 9.
+* Durasi auto-hilang (HP & web): **3 detik** bila pesan + rincian < 5 kata, selain itu **5 detik** (`feedbackDurationMs` di `AppDataContext`). Notifikasi info/error tidak berubah. Tidak ada perubahan database. SW cache `gudanku-next-pwa-v39`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
