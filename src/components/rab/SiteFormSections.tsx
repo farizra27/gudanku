@@ -1,0 +1,538 @@
+'use client';
+
+/**
+ * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
+ */
+import React, { useMemo, useState } from 'react';
+import { Building2, Check, ChevronDown, ChevronUp, DoorOpen, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { rabUid } from '@/lib/rab/rabStore';
+import {
+  fmt,
+  openingTypes,
+  PRESETS,
+  roomOpenings,
+  roomQty,
+  SIDE_LABEL,
+  SIDE_NAMES,
+  sizeText,
+  type RoomPreset,
+} from '@/lib/rab/rabRooms';
+import { defaultSide } from '@/lib/rab/rabPlan';
+import { hasSlab } from '@/lib/rab/rabStructure';
+import type { OpeningKind, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, WallSide } from '@/types/rab';
+import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
+
+const field =
+  'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
+const iconBtn = 'grid h-9 w-9 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30';
+const SIDES: WallSide[] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA', 'TERBUKA'];
+
+const SIDE_HELP: Record<WallSide, string> = {
+  LUAR: 'Sisi menghadap luar (halaman, jalan, taman). Dinding dihitung penuh; plester, acian & cat dihitung 2 muka (dalam + luar).',
+  DEMPET_RUANG:
+    'Sisi menempel ruangan lain di bangunan yang sama. Dinding dipakai berdua, jadi bata dihitung setengah di tiap ruangan; plester/cat 1 muka (muka sebelah dihitung oleh ruangan sebelah).',
+  DEMPET_TETANGGA: 'Sisi menempel bangunan tetangga. Dinding dibangun sendiri (bata penuh), tapi hanya muka dalam yang diplester & dicat.',
+  TERBUKA: 'Dinding dihapus karena ruangan menyatu dengan ruangan sebelah (mis. ruang tamu + ruang keluarga, ruang berbentuk L). Tidak ada bata, plester & cat di sisi ini.',
+};
+
+function presetOf(sides: RabRoom['sides']): RoomPreset | '' {
+  const hit = (Object.keys(PRESETS) as RoomPreset[]).find((k) => PRESETS[k].sides.every((s, i) => s === sides[i]));
+  return hit || '';
+}
+
+const floorTitle = (f: number | null) => `Lantai ${f ?? 1}`;
+
+function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void) {
+  const ref = React.useRef(site);
+  React.useEffect(() => {
+    ref.current = site;
+  }, [site]);
+  const commit = (next: RabSiteModel) => {
+    ref.current = next;
+    onSave(next);
+  };
+  return { cur: () => ref.current, commit };
+}
+
+export function OpeningTypesSection({
+  site,
+  readOnly,
+  onSave,
+  compact = false,
+}: {
+  site: RabSiteModel;
+  readOnly: boolean;
+  onSave: (next: RabSiteModel) => void;
+  compact?: boolean;
+}) {
+  const { cur, commit } = useLatestSite(site, onSave);
+  const types = openingTypes(site);
+  const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
+
+  const addType = (kind: OpeningKind) => {
+    const s = withTypes(cur());
+    const prefix = kind === 'PINTU' ? 'P' : 'J';
+    let k = 1;
+    while (s.opening_types!.some((t) => t.code === `${prefix}${k}`)) k++;
+    const t: RabOpeningType = {
+      id: rabUid(),
+      code: `${prefix}${k}`,
+      kind,
+      name: kind === 'PINTU' ? 'Pintu' : 'Jendela',
+      width: kind === 'PINTU' ? 0.9 : 1.2,
+      height: kind === 'PINTU' ? 2.2 : 1.2,
+    };
+    commit({ ...s, opening_types: [...s.opening_types!, t] });
+  };
+
+  const setType = (id: string, p: Partial<RabOpeningType>) => {
+    const s = withTypes(cur());
+    commit({ ...s, opening_types: s.opening_types!.map((t) => (t.id === id ? { ...t, ...p } : t)) });
+  };
+
+  const delType = (id: string) => {
+    const s = withTypes(cur());
+    const rooms = s.rooms.map((r) => {
+      const ops = r.openings ?? roomOpenings(r, s).map((o) => ({ type_id: o.type.id, count: o.count }));
+      return { ...r, openings: ops.filter((o) => o.type_id !== id), doors: 0, windows: 0 };
+    });
+    commit({ ...s, rooms, opening_types: s.opening_types!.filter((t) => t.id !== id) });
+  };
+
+  const typeUsed = (id: string) =>
+    site.rooms.reduce((a, r) => a + roomOpenings(r, site).filter((o) => o.type.id === id).reduce((b, o) => b + o.count, 0), 0);
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <DoorOpen className="h-4 w-4" /> Tipe pintu & jendela
+        </h3>
+        {!readOnly && (
+          <div className="flex gap-2">
+            <button type="button" className={btnSecondary} onClick={() => addType('PINTU')}>
+              <Plus /> Pintu
+            </button>
+            <button type="button" className={btnSecondary} onClick={() => addType('JENDELA')}>
+              <Plus /> Jendela
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <Toggle checked={site.deduct_openings} disabled={readOnly} label="Kurangi bukaan" onChange={(v) => commit({ ...cur(), deduct_openings: v })} />
+        <span className="text-xs sm:text-sm text-slate-700">Kurangi luas pintu & jendela dari bata, plester, acian dan cat</span>
+      </div>
+      {compact ? (
+        <div className="flex flex-col gap-2">
+          {types.map((t) => (
+            <div key={t.id} className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50/70 p-2">
+              <div className="flex items-center gap-1.5">
+                <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field} h-9 w-16 font-bold`} />
+                <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={`${field} h-9 flex-1`} />
+                <span className="shrink-0 text-xs text-slate-500">{typeUsed(t.id)} bh</span>
+                {!readOnly && (
+                  <button type="button" aria-label={`Hapus tipe ${t.code}`} className={`${iconBtn} h-8 w-8 hover:bg-red-50 hover:text-red-700`} onClick={() => delType(t.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className={lbl}>
+                  Lebar (m)
+                  <DraftNumber value={t.width} decimals={2} disabled={readOnly} aria-label={`Lebar ${t.code}`} onCommit={(v) => setType(t.id, { width: v })} className={`${field} h-9 text-right`} />
+                </label>
+                <label className={lbl}>
+                  Tinggi (m)
+                  <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} h-9 text-right`} />
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5 overflow-x-auto">
+          <div className="grid min-w-[460px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] gap-2 text-xs font-semibold text-slate-500">
+            <span>Kode</span>
+            <span>Nama</span>
+            <span className="text-right">Lebar (m)</span>
+            <span className="text-right">Tinggi (m)</span>
+            <span className="text-right">Dipakai</span>
+            <span />
+          </div>
+          {types.map((t) => (
+            <div key={t.id} className="grid min-w-[460px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] items-center gap-2 text-sm">
+              <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field} font-bold`} />
+              <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={field} />
+              <DraftNumber value={t.width} decimals={2} disabled={readOnly} aria-label={`Lebar ${t.code}`} onCommit={(v) => setType(t.id, { width: v })} className={`${field} text-right`} />
+              <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} text-right`} />
+              <span className="text-right text-xs text-slate-500">{typeUsed(t.id)} bh</span>
+              {!readOnly ? (
+                <button type="button" aria-label={`Hapus tipe ${t.code}`} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} onClick={() => delType(t.id)}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              ) : (
+                <span />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Pintu antar-ruangan cukup diisi di salah satu ruangan.</p>
+    </section>
+  );
+}
+
+export function RoomsListSection({
+  site,
+  readOnly,
+  onSave,
+  compact = false,
+}: {
+  site: RabSiteModel;
+  readOnly: boolean;
+  onSave: (next: RabSiteModel) => void;
+  compact?: boolean;
+}) {
+  const { cur, commit } = useLatestSite(site, onSave);
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
+  const [help, setHelp] = useState(false);
+
+  const types = openingTypes(site);
+  const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
+
+  const setRoom = (id: string, p: Partial<RabRoom>) => commit({ ...cur(), rooms: cur().rooms.map((r) => (r.id === id ? { ...r, ...p } : r)) });
+  const setOpenings = (r: RabRoom, list: RabRoomOpening[]) => {
+    const s = withTypes(cur());
+    commit({ ...s, rooms: s.rooms.map((x) => (x.id === r.id ? { ...x, openings: list, doors: 0, windows: 0 } : x)) });
+  };
+  const currentOpenings = (r: RabRoom): RabRoomOpening[] => {
+    const fresh = cur().rooms.find((x) => x.id === r.id) || r;
+    if (fresh.openings) return fresh.openings.map((o) => ({ ...o }));
+    return roomOpenings(fresh, cur()).map((o) => ({ type_id: o.type.id, count: o.count }));
+  };
+  const removeRoom = (id: string) => commit({ ...cur(), rooms: cur().rooms.filter((x) => x.id !== id) });
+  const closeRoom = (id: string) =>
+    setOpenIds((s) => {
+      const n = new Set(s);
+      n.delete(id);
+      return n;
+    });
+
+  const addRoom = () => {
+    const s = withTypes(cur());
+    const last = s.rooms[s.rooms.length - 1];
+    const door = s.opening_types!.find((t) => t.kind === 'PINTU');
+    const win = s.opening_types!.find((t) => t.kind === 'JENDELA');
+    const id = rabUid();
+    commit({
+      ...s,
+      rooms: [
+        ...s.rooms,
+        {
+          id,
+          name: `Ruang ${s.rooms.length + 1}`,
+          floor: last?.floor ?? null,
+          unit_type_id: last?.unit_type_id ?? null,
+          length: 3,
+          width: 3,
+          height: last?.height || 3,
+          sides: [...PRESETS.PINGGIR.sides],
+          doors: 0,
+          windows: 0,
+          openings: [...(door ? [{ type_id: door.id, count: 1 }] : []), ...(win ? [{ type_id: win.id, count: 1 }] : [])],
+        },
+      ],
+    });
+    setOpenIds(new Set([id]));
+  };
+
+  const moveRoom = (id: string, dir: -1 | 1) => {
+    const list = [...cur().rooms];
+    const i = list.findIndex((r) => r.id === id);
+    const fl = list[i].floor ?? 1;
+    let j = i + dir;
+    while (j >= 0 && j < list.length && (list[j].floor ?? 1) !== fl) j += dir;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    commit({ ...cur(), rooms: list });
+  };
+
+  const floors = useMemo(() => {
+    const m = new Map<number, RabRoom[]>();
+    site.rooms.forEach((r) => m.set(r.floor ?? 1, [...(m.get(r.floor ?? 1) || []), r]));
+    return [...m.entries()].sort((a, b) => a[0] - b[0]);
+  }, [site.rooms]);
+
+  const unitSelect = (value: string | null, onChange: (v: string | null) => void, label: string) =>
+    site.unit_types.length > 0 && (
+      <label className={lbl}>
+        {label}
+        <select className={field} disabled={readOnly} value={value || ''} onChange={(e) => onChange(e.target.value || null)}>
+          <option value="">Semua / tunggal</option>
+          {site.unit_types.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name} ×{u.count}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+
+  const collapsedRoom = (r: RabRoom, idx: number, count: number) => {
+    const q = roomQty(r, site);
+    return (
+      <div key={r.id} className="flex items-center gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed">
+        {!readOnly && (
+          <div className="flex flex-col">
+            <button type="button" aria-label={`Naikkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === 0} onClick={() => moveRoom(r.id, -1)}>
+              <ChevronUp className="h-4 w-4" />
+            </button>
+            <button type="button" aria-label={`Turunkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === count - 1} onClick={() => moveRoom(r.id, 1)}>
+              <ChevronDown className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
+          <div className="text-xs text-slate-500">{floorTitle(r.floor)}</div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="text-right">
+            <div className="text-sm font-bold tabular-nums text-slate-900">{fmt(q.LANTAI)} m²</div>
+            <div className="text-xs tabular-nums text-slate-500">{sizeText(r)}</div>
+          </div>
+          {!readOnly && (
+            <div className="flex">
+              <button type="button" aria-label={`Edit ${r.name}`} className={iconBtn} onClick={() => setOpenIds((s) => new Set(s).add(r.id))}>
+                <PencilLine className="h-4 w-4" />
+              </button>
+              <button type="button" aria-label={`Hapus ${r.name}`} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} onClick={() => removeRoom(r.id)}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const openRoom = (r: RabRoom) => {
+    const q = roomQty(r, site);
+    const preset = presetOf(r.sides);
+    return (
+      <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open">
+        <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-[minmax(0,2fr)_80px_repeat(3,90px)_minmax(0,1.2fr)]'}>
+          <label className={compact ? `${lbl} col-span-2` : `${lbl} col-span-2 sm:col-span-3 lg:col-span-1`}>
+            Nama ruangan
+            <DraftText value={r.name} disabled={readOnly} onCommit={(v) => setRoom(r.id, { name: v || r.name })} className={field} aria-label="Nama ruangan" />
+          </label>
+          <label className={lbl}>
+            Lantai
+            <DraftNumber value={r.floor ?? 1} disabled={readOnly} onCommit={(v) => setRoom(r.id, { floor: v > 0 ? Math.round(v) : null })} className={`${field} text-right`} aria-label="Lantai" />
+          </label>
+          <label className={lbl}>
+            P (m)
+            <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v })} className={`${field} text-right`} aria-label="Panjang" />
+          </label>
+          <label className={lbl}>
+            L (m)
+            <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v })} className={`${field} text-right`} aria-label="Lebar" />
+          </label>
+          <label className={lbl}>
+            T (m)
+            <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
+          </label>
+          {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit') || (!compact && <span className="hidden lg:block" />)}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-semibold text-slate-600">Posisi:</span>
+            {(Object.keys(PRESETS) as RoomPreset[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                disabled={readOnly}
+                title={PRESETS[k].hint}
+                onClick={() => setRoom(r.id, { sides: [...PRESETS[k].sides] })}
+                className={`min-h-[32px] rounded-full border px-3 font-semibold ${preset === k ? 'border-primary bg-primary/10 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+              >
+                {PRESETS[k].label}
+              </button>
+            ))}
+            {!preset && <span className="text-slate-500">· atur sendiri</span>}
+            <button
+              type="button"
+              aria-label="Penjelasan sisi dinding"
+              aria-expanded={help}
+              onClick={() => setHelp((v) => !v)}
+              className="ml-auto inline-flex min-h-[32px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-semibold text-sky-800"
+            >
+              <Info className="h-3.5 w-3.5" /> Luar / Dempet?
+            </button>
+          </div>
+          {help && (
+            <div className={compact ? 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700' : 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-4'} role="note">
+              {SIDES.map((s) => (
+                <div key={s}>
+                  <div className="font-bold text-slate-900">{SIDE_LABEL[s]}</div>
+                  <p>{SIDE_HELP[s]}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
+            {SIDE_NAMES.map((nm, i) => (
+              <label key={nm} className={lbl}>
+                {nm} ({fmt(i % 2 === 0 ? r.width : r.length)} m)
+                <select
+                  className={field}
+                  disabled={readOnly}
+                  value={r.sides[i]}
+                  aria-label={`Sisi ${nm}`}
+                  onChange={(e) => {
+                    const sides = [...r.sides] as RabRoom['sides'];
+                    sides[i] = e.target.value as WallSide;
+                    setRoom(r.id, { sides });
+                  }}
+                >
+                  {SIDES.map((s) => (
+                    <option key={s} value={s}>
+                      {SIDE_LABEL[s]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <label className="inline-flex min-h-[36px] items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary"
+            checked={hasSlab(r, site)}
+            disabled={readOnly}
+            onChange={(e) => setRoom(r.id, { slab: e.target.checked })}
+            aria-label="Dak beton di atas ruangan"
+          />
+          Dak beton di atas ruangan ini
+          <span className="text-xs text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis: ada lantai di atasnya, balkon tanpa dak)'}</span>
+        </label>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {currentOpenings(r).map((o, idx) => {
+              const t = types.find((x) => x.id === o.type_id);
+              if (!t) return null;
+              const side = o.side ?? defaultSide(r, t.kind);
+              const patch = (p: Partial<RabRoomOpening>) =>
+                setOpenings(
+                  r,
+                  currentOpenings(r)
+                    .map((x, j) => (j === idx ? { ...x, ...p } : x))
+                    .filter((x) => x.count > 0)
+                );
+              return (
+                <span key={`${o.type_id}-${idx}`} className="inline-flex flex-wrap items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2.5 pr-1 text-xs" data-testid="opening-chip">
+                  <b>{t.code}</b> {t.name} {fmt(t.width)}×{fmt(t.height)} ×
+                  <DraftNumber value={o.count} disabled={readOnly} aria-label={`Jumlah ${t.code}`} onCommit={(v) => patch({ count: Math.max(0, Math.round(v)) })} className="h-7 w-10 rounded border border-slate-200 px-1 text-right" />
+                  <select
+                    aria-label={`Sisi ${t.code}`}
+                    disabled={readOnly}
+                    value={side}
+                    onChange={(e) => patch({ side: Number(e.target.value) as RabRoomOpening['side'] })}
+                    className="h-7 rounded border border-slate-200 bg-white px-1"
+                    title="Sisi dinding tempat pintu/jendela"
+                  >
+                    {SIDE_NAMES.map((nm, i) => (
+                      <option key={nm} value={i} disabled={r.sides[i] === 'TERBUKA'}>
+                        {nm}
+                      </option>
+                    ))}
+                  </select>
+                  {!readOnly && (
+                    <button type="button" aria-label={`Hapus ${t.code}`} className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:text-red-700" onClick={() => setOpenings(r, currentOpenings(r).filter((_, j) => j !== idx))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+            {!readOnly && (
+              <select
+                aria-label="Tambah pintu/jendela"
+                className="h-8 rounded-full border border-dashed border-slate-300 bg-white px-2 text-xs"
+                value=""
+                onChange={(e) => {
+                  const id = e.target.value;
+                  if (!id) return;
+                  const cur = currentOpenings(r);
+                  const hit = cur.find((x) => x.type_id === id && x.side == null);
+                  setOpenings(r, hit ? cur.map((x) => (x === hit ? { ...x, count: x.count + 1 } : x)) : [...cur, { type_id: id, count: 1 }]);
+                }}
+              >
+                <option value="">+ pintu / jendela</option>
+                {types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.code} · {t.name} {fmt(t.width)}×{fmt(t.height)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs leading-relaxed text-slate-600">
+            Lantai <b>{fmt(q.LANTAI)} m²</b> · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
+          </p>
+          {!readOnly && (
+            <div className="flex gap-2">
+              <button type="button" className={`${btnSecondary} text-red-700`} onClick={() => removeRoom(r.id)}>
+                <Trash2 /> Hapus
+              </button>
+              <button type="button" className={btnPrimary} onClick={() => closeRoom(r.id)}>
+                <Check /> Simpan
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Building2 className="h-4 w-4" /> Ruangan
+        </h3>
+        {!readOnly && (
+          <button type="button" className={btnSecondary} onClick={addRoom}>
+            <Plus /> Ruangan
+          </button>
+        )}
+      </div>
+      {site.rooms.length === 0 && (
+        <p className="rounded-card border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          Belum ada ruangan. Tambahkan ruangan dengan panjang × lebar × tinggi, lalu tandai sisi yang menghadap luar.
+        </p>
+      )}
+      {floors.map(([fl, list]) => (
+        <div key={fl} className="flex flex-col gap-2" data-testid="floor-group">
+          <div className="flex items-baseline justify-between border-b border-slate-200 pb-1">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{floorTitle(fl)}</span>
+            <span className="text-xs tabular-nums text-slate-500">
+              {list.length} ruangan · {fmt(list.reduce((a, r) => a + roomQty(r, site).LANTAI, 0))} m²
+            </span>
+          </div>
+          {list.map((r, i) => (openIds.has(r.id) && !readOnly ? openRoom(r) : collapsedRoom(r, i, list.length)))}
+        </div>
+      ))}
+    </section>
+  );
+}

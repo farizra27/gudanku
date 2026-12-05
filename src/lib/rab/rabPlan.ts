@@ -270,11 +270,11 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN';
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
-  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string };
+  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number };
 
 /** Gabung rentang yang bertumpuk, lalu kurangi rentang bukaan. */
 function mergeIntervals(list: [number, number][]): [number, number][] {
@@ -425,7 +425,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -491,6 +491,7 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
         g(30, 0);
         g(40, mm(p.h));
         g(1, p.text.replace(/[\r\n]/g, ' '));
+        if (p.rot) g(50, ((-p.rot % 360) + 360) % 360);
         g(72, 1);
         g(11, X(p.x));
         g(21, Y(p.y));

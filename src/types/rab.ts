@@ -124,6 +124,17 @@ export interface RabFreeWall {
   side: WallSide;
 }
 
+export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
+
+/** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
+export interface RabPlanNote {
+  id: string;
+  floor: number | null;
+  x: number;
+  y: number;
+  text: string;
+}
+
 export interface RabSiteModel {
   rooms: RabRoom[];
   walls: RabFreeWall[];
@@ -138,6 +149,12 @@ export interface RabSiteModel {
   opening_types?: RabOpeningType[];
   /** Ukuran struktur (Tahap G). Kosong = ukuran bawaan. */
   structure?: RabStructure;
+  /** Catatan bebas di denah (Tahap 1). */
+  notes?: RabPlanNote[];
+  /** Mode ukur dimensi dinding di denah (Tahap 1). */
+  dim_mode?: DimMode;
+  /** Tampilkan garis dimensi panjang dinding di denah. */
+  show_dims?: boolean;
 }
 
 /** Ukuran struktur beton (m). */
