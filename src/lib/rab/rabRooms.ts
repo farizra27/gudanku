@@ -9,7 +9,7 @@
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
-import type { RabFreeWall, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
+import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { floorOf } from './rabSheet';
 
@@ -56,7 +56,50 @@ export const PRESETS: Record<RoomPreset, { label: string; hint: string; sides: R
 };
 
 export function emptySite(): RabSiteModel {
-  return { rooms: [], walls: [], unit_types: [], deduct_openings: false, door_w: 1, door_h: 2.5, window_w: 1, window_h: 1.2 };
+  return {
+    rooms: [],
+    walls: [],
+    unit_types: [],
+    deduct_openings: false,
+    door_w: 1,
+    door_h: 2.5,
+    window_w: 1,
+    window_h: 1.2,
+    opening_types: [
+      { id: 'P1', code: 'P1', kind: 'PINTU', name: 'Pintu utama', width: 1, height: 2.5 },
+      { id: 'P2', code: 'P2', kind: 'PINTU', name: 'Pintu kamar', width: 0.9, height: 2.2 },
+      { id: 'P3', code: 'P3', kind: 'PINTU', name: 'Pintu kamar mandi', width: 0.8, height: 2.1 },
+      { id: 'J1', code: 'J1', kind: 'JENDELA', name: 'Jendela', width: 1.2, height: 1.2 },
+      { id: 'BV1', code: 'BV1', kind: 'JENDELA', name: 'Bouvenlight', width: 0.6, height: 0.4 },
+    ],
+  };
+}
+
+/** Bentuk teks ringkas ukuran ruangan, mis. "4 × 3 × 3 m". */
+export function sizeText(r: Pick<RabRoom, 'length' | 'width' | 'height'>): string {
+  return `${fmt(Number(r.length) || 0)} × ${fmt(Number(r.width) || 0)} × ${fmt(Number(r.height) || 0)} m`;
+}
+
+/** Tipe bukaan RAB; data lama tanpa daftar → P1 & J1 dari ukuran bawaan. */
+export function openingTypes(site: RabSiteModel): RabOpeningType[] {
+  if (site.opening_types && site.opening_types.length) return site.opening_types;
+  return [
+    { id: 'P1', code: 'P1', kind: 'PINTU', name: 'Pintu', width: Number(site.door_w) || 1, height: Number(site.door_h) || 2.5 },
+    { id: 'J1', code: 'J1', kind: 'JENDELA', name: 'Jendela', width: Number(site.window_w) || 1, height: Number(site.window_h) || 1.2 },
+  ];
+}
+
+/** Bukaan sebuah ruangan sebagai daftar (tipe, jumlah). */
+export function roomOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpeningType; count: number }[] {
+  const types = openingTypes(site);
+  const byId = new Map(types.map((t) => [t.id, t]));
+  if (room.openings) return room.openings.map((o) => ({ type: byId.get(o.type_id)!, count: Number(o.count) || 0 })).filter((o) => o.type && o.count > 0);
+  const p = types.find((t) => t.kind === 'PINTU');
+  const j = types.find((t) => t.kind === 'JENDELA');
+  const out: { type: RabOpeningType; count: number }[] = [];
+  if (p && room.doors > 0) out.push({ type: p, count: Number(room.doors) });
+  if (j && room.windows > 0) out.push({ type: j, count: Number(room.windows) });
+  return out;
 }
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
@@ -86,7 +129,8 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     bata += sideLen(room, i) * h * BATA_FACTOR[s];
     faces += sideLen(room, i) * h * FACE_FACTOR[s];
   });
-  const opening = site.deduct_openings ? n(room.doors) * n(site.door_w) * n(site.door_h) + n(room.windows) * n(site.window_w) * n(site.window_h) : 0;
+  const ops = roomOpenings(room, site);
+  const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * n(o.type.width) * n(o.type.height), 0) : 0;
   const bataNet = Math.max(0, bata - opening);
   const faceNet = Math.max(0, faces - opening * 2);
   return {
@@ -97,8 +141,8 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     ACI: faceNet,
     CAT: faceNet,
     KELILING: 2 * (n(room.length) + n(room.width)),
-    PINTU: n(room.doors),
-    JENDELA: n(room.windows),
+    PINTU: ops.filter((o) => o.type.kind === 'PINTU').reduce((a, o) => a + o.count, 0),
+    JENDELA: ops.filter((o) => o.type.kind === 'JENDELA').reduce((a, o) => a + o.count, 0),
   };
 }
 
