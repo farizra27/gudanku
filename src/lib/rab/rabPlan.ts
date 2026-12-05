@@ -270,7 +270,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI';
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
@@ -307,6 +307,36 @@ function subtract(list: [number, number][], holes: [number, number][]): [number,
 const line = (layer: Layer, o: 'H' | 'V', c: number, a: number, b: number): Prim =>
   o === 'H' ? { k: 'L', layer, x1: a, y1: c, x2: b, y2: c } : { k: 'L', layer, x1: c, y1: a, x2: c, y2: b };
 
+export interface WallLine {
+  o: 'H' | 'V';
+  c: number;
+  a: number;
+  b: number;
+}
+
+/** Garis as dinding satu lantai: sisi ruangan digabung (dinding bersama dihitung sekali), dinding yang dihapus dibuang. */
+export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(site)): WallLine[] {
+  const lines = new Map<string, { o: 'H' | 'V'; c: number; iv: [number, number][]; open: [number, number][] }>();
+  const keyOf = (o: string, c: number) => `${o}:${Math.round(c * 100)}`;
+  for (const r of site.rooms) {
+    if (floorKey(r) !== floor) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    edgesOf(rc).forEach((e) => {
+      const k = keyOf(e.o, e.c);
+      const L = lines.get(k) || { o: e.o, c: e.c, iv: [], open: [] };
+      if (r.sides[e.side] === 'TERBUKA') L.open.push([e.a, e.b]);
+      else L.iv.push([e.a, e.b]);
+      lines.set(k, L);
+    });
+  }
+  const out: WallLine[] = [];
+  for (const L of Array.from(lines.values())) {
+    for (const [a, b] of subtract(mergeIntervals(L.iv), mergeIntervals(L.open))) out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b) });
+  }
+  return out;
+}
+
 export interface PlanDrawing {
   prims: Prim[];
   bounds: { x0: number; y0: number; x1: number; y1: number };
@@ -323,30 +353,12 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   const prims: Prim[] = [];
   const t2 = WALL_T / 2;
 
-  // Kumpulkan rentang dinding per garis (orientasi + koordinat).
-  const lines = new Map<string, { o: 'H' | 'V'; c: number; iv: [number, number][]; open: [number, number][] }>();
-  const keyOf = (o: string, c: number) => `${o}:${Math.round(c * 100)}`;
-  for (const r of rooms) {
-    const rc = pos.get(r.id);
-    if (!rc) continue;
-    edgesOf(rc).forEach((e) => {
-      const k = keyOf(e.o, e.c);
-      const L = lines.get(k) || { o: e.o, c: e.c, iv: [], open: [] };
-      if (r.sides[e.side] === 'TERBUKA') L.open.push([e.a, e.b]);
-      else L.iv.push([e.a, e.b]);
-      lines.set(k, L);
-    });
-  }
-  for (const L of Array.from(lines.values())) {
-    // Dinding yang dihapus di salah satu sisi = terbuka (kedua ruangan menyatu).
-    const walls = subtract(mergeIntervals(L.iv), mergeIntervals(L.open));
-    const holes = ops.filter((o) => o.o === L.o && Math.abs(o.c - L.c) < EPS).map((o) => [o.a, o.b] as [number, number]);
-    for (const [a, b] of walls) {
-      prims.push(line('AS', L.o, L.c, a, b));
-      for (const [fa, fb] of subtract([[a - t2, b + t2]], holes)) {
-        prims.push(line('DINDING', L.o, L.c - t2, fa, fb));
-        prims.push(line('DINDING', L.o, L.c + t2, fa, fb));
-      }
+  for (const w of wallLines(site, floor, pos)) {
+    const holes = ops.filter((o) => o.o === w.o && Math.abs(o.c - w.c) < EPS).map((o) => [o.a, o.b] as [number, number]);
+    prims.push(line('AS', w.o, w.c, w.a, w.b));
+    for (const [fa, fb] of subtract([[w.a - t2, w.b + t2]], holes)) {
+      prims.push(line('DINDING', w.o, w.c - t2, fa, fb));
+      prims.push(line('DINDING', w.o, w.c + t2, fa, fb));
     }
   }
 
@@ -413,7 +425,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.

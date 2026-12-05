@@ -87,6 +87,8 @@ export interface RabRoom {
   windows: number;
   /** Bukaan per tipe (pintu/jendela dengan ukuran masing-masing). Kosong = pakai doors/windows lama. */
   openings?: RabRoomOpening[];
+  /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
+  slab?: boolean;
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;
@@ -134,6 +136,30 @@ export interface RabSiteModel {
   window_h: number;
   /** Daftar tipe pintu & jendela. Kosong = dibuat dari door_w/h & window_w/h (P1, J1). */
   opening_types?: RabOpeningType[];
+  /** Ukuran struktur (Tahap G). Kosong = ukuran bawaan. */
+  structure?: RabStructure;
+}
+
+/** Ukuran struktur beton (m). */
+export interface RabStructure {
+  /** Kolom induk (K1) sisi × sisi. */
+  col_size: number;
+  /** Kolom praktis (KP) sisi × sisi. */
+  prac_size: number;
+  /** Jarak maksimum antar kolom di sepanjang dinding (m). */
+  max_span: number;
+  /** Tinggi balok induk / ring balok. */
+  beam_h: number;
+  beam_w: number;
+  /** Tebal dak / plat lantai beton. */
+  slab_t: number;
+  /** Cakar ayam (foot plat): sisi, tebal plat, kedalaman galian. */
+  foot_size: number;
+  foot_t: number;
+  foot_depth: number;
+  /** Sloof lebar × tinggi. */
+  sloof_w: number;
+  sloof_h: number;
 }
 
 export interface RabWorkItem {

@@ -1,0 +1,242 @@
+/**
+ * RaB.Ku Tahap G: struktur dari denah.
+ *
+ * - Kolom induk (K1) di setiap pojok/pertemuan dinding; cakar ayam di bawah K1 lantai 1.
+ * - Kolom praktis (KP) di sepanjang dinding bila jarak antar kolom > jarak maksimum.
+ * - Tinggi K1 = tinggi dinding + tinggi balok induk + tebal dak (bila ruangan di sekitarnya berdak).
+ *   Tinggi KP = tinggi dinding (sampai bawah ring balok).
+ * - Sloof = panjang as dinding lantai 1; ring balok = panjang as dinding tiap lantai.
+ * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
+ */
+import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
+import { floorKey, floorsOf, layoutSite, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+
+export const DEFAULT_STRUCTURE: RabStructure = {
+  col_size: 0.2,
+  prac_size: 0.13,
+  max_span: 3,
+  beam_h: 0.3,
+  beam_w: 0.15,
+  slab_t: 0.12,
+  foot_size: 0.8,
+  foot_t: 0.2,
+  foot_depth: 1,
+  sloof_w: 0.15,
+  sloof_h: 0.2,
+};
+
+export function structureOf(site: RabSiteModel): RabStructure {
+  return { ...DEFAULT_STRUCTURE, ...(site.structure || {}) };
+}
+
+const EPS = 0.03;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Ruangan berdak? Default: ada lantai di atasnya dan bukan balkon. */
+export function hasSlab(room: RabRoom, site: RabSiteModel): boolean {
+  if (typeof room.slab === 'boolean') return room.slab;
+  if (/balkon|balcony/i.test(room.name)) return false;
+  const top = Math.max(...site.rooms.map(floorKey));
+  return floorKey(room) < top;
+}
+
+export interface ColumnPoint {
+  x: number;
+  y: number;
+  kind: 'K1' | 'KP';
+  floor: number;
+  /** Tinggi kolom (m). */
+  height: number;
+}
+
+function onLine(w: WallLine, x: number, y: number): boolean {
+  const [c, t] = w.o === 'H' ? [y, x] : [x, y];
+  return Math.abs(c - w.c) < EPS && t >= w.a - EPS && t <= w.b + EPS;
+}
+
+function roomsAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: number, y: number): RabRoom[] {
+  return site.rooms.filter((r) => {
+    if (floorKey(r) !== floor) return false;
+    const rc = pos.get(r.id);
+    return !!rc && x >= rc.x - EPS && x <= rc.x + rc.w + EPS && y >= rc.y - EPS && y <= rc.y + rc.h + EPS;
+  });
+}
+
+/** Titik kolom satu lantai. */
+export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(site)): ColumnPoint[] {
+  const st = structureOf(site);
+  const walls = wallLines(site, floor, pos);
+  const pts: { x: number; y: number }[] = [];
+  const addPt = (x: number, y: number) => {
+    if (!pts.some((p) => Math.abs(p.x - x) < EPS && Math.abs(p.y - y) < EPS)) pts.push({ x: r3(x), y: r3(y) });
+  };
+  // Pojok ruangan dan ujung dinding yang berada di garis dinding.
+  for (const r of site.rooms) {
+    if (floorKey(r) !== floor) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    for (const [x, y] of [
+      [rc.x, rc.y],
+      [rc.x + rc.w, rc.y],
+      [rc.x, rc.y + rc.h],
+      [rc.x + rc.w, rc.y + rc.h],
+    ]) {
+      if (walls.some((w) => onLine(w, x, y))) addPt(x, y);
+    }
+  }
+  for (const w of walls) {
+    if (w.o === 'H') {
+      addPt(w.a, w.c);
+      addPt(w.b, w.c);
+    } else {
+      addPt(w.c, w.a);
+      addPt(w.c, w.b);
+    }
+  }
+  const heightAt = (x: number, y: number, kind: 'K1' | 'KP') => {
+    const rs = roomsAt(site, floor, pos, x, y);
+    const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
+    if (kind === 'KP') return r2(wall);
+    const slab = rs.some((r) => hasSlab(r, site)) ? st.slab_t : 0;
+    return r2(wall + st.beam_h + slab);
+  };
+  const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
+  // Kolom praktis di sepanjang dinding.
+  const span = Math.max(1, Number(st.max_span) || 3);
+  for (const w of walls) {
+    const along = pts
+      .filter((p) => onLine(w, p.x, p.y))
+      .map((p) => (w.o === 'H' ? p.x : p.y))
+      .sort((a, b) => a - b);
+    for (let i = 0; i + 1 < along.length; i++) {
+      const gap = along[i + 1] - along[i];
+      const n = Math.ceil(gap / span - 1e-6) - 1;
+      for (let k = 1; k <= n; k++) {
+        const t = r3(along[i] + (gap * k) / (n + 1));
+        const [x, y] = w.o === 'H' ? [t, w.c] : [w.c, t];
+        out.push({ x, y, kind: 'KP', floor, height: heightAt(x, y, 'KP') });
+      }
+    }
+  }
+  return out;
+}
+
+export interface FloorStructure {
+  floor: number;
+  k1: number;
+  kp: number;
+  k1_len: number;
+  kp_len: number;
+  /** Panjang as dinding (ring balok di lantai ini; sloof bila lantai terbawah). */
+  wall_len: number;
+  slab_area: number;
+  /** Tinggi kolom induk yang dipakai (unik), untuk keterangan. */
+  k1_heights: number[];
+  columns: ColumnPoint[];
+}
+
+export type StructKind = 'FOOTPLAT' | 'KOLOM' | 'KOLOM_PRAKTIS' | 'SLOOF' | 'RING_BALOK' | 'DAK';
+
+export interface StructureSummary {
+  floors: FloorStructure[];
+  foot_count: number;
+  /** Kuantitas per jenis: n = jumlah titik, m = panjang (m'), m2, m3. */
+  qty: Record<StructKind, { n?: number; m?: number; m2?: number; m3: number }>;
+}
+
+export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
+  const st = structureOf(site);
+  const pos = layoutSite(site);
+  const all = floorsOf(site);
+  const floors = all.filter((f) => onlyFloor == null || f === onlyFloor);
+  const fs: FloorStructure[] = floors.map((f) => {
+    const cols = columnsOf(site, f, pos);
+    const walls = wallLines(site, f, pos);
+    const k1 = cols.filter((c) => c.kind === 'K1');
+    const kp = cols.filter((c) => c.kind === 'KP');
+    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (Number(r.length) || 0) * (Number(r.width) || 0), 0);
+    return {
+      floor: f,
+      k1: k1.length,
+      kp: kp.length,
+      k1_len: r2(k1.reduce((a, c) => a + c.height, 0)),
+      kp_len: r2(kp.reduce((a, c) => a + c.height, 0)),
+      wall_len: r2(walls.reduce((a, w) => a + (w.b - w.a), 0)),
+      slab_area: r2(slab),
+      k1_heights: Array.from(new Set(k1.map((c) => c.height))).sort((a, b) => a - b),
+      columns: cols,
+    };
+  });
+  const lowest = all[0];
+  const base = fs.find((f) => f.floor === lowest);
+  const foot = base ? base.k1 : 0;
+  const sloofLen = base ? base.wall_len : 0;
+  const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
+  const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
+  const ringLen = fs.reduce((a, f) => a + f.wall_len, 0);
+  const slabA = fs.reduce((a, f) => a + f.slab_area, 0);
+  const k1Count = fs.reduce((a, f) => a + f.k1, 0);
+  const kpCount = fs.reduce((a, f) => a + f.kp, 0);
+  return {
+    floors: fs,
+    foot_count: foot,
+    qty: {
+      FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
+      KOLOM: { n: k1Count, m: r2(k1Len), m3: r2(k1Len * st.col_size * st.col_size) },
+      KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(kpLen * st.prac_size * st.prac_size) },
+      SLOOF: { m: r2(sloofLen), m3: r2(sloofLen * st.sloof_w * st.sloof_h) },
+      RING_BALOK: { m: r2(ringLen), m3: r2(ringLen * st.beam_w * st.beam_h) },
+      DAK: { m2: r2(slabA), m3: r2(slabA * st.slab_t) },
+    },
+  };
+}
+
+/** Tebak jenis pekerjaan struktur dari uraian. */
+export function structKindOf(text: string): StructKind | null {
+  const t = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  if (/ bongkar/.test(t)) return null;
+  if (/ (foot ?plat|footplate|cakar ayam|pondasi telapak|pondasi plat)/.test(t)) return 'FOOTPLAT';
+  if (/ kolom praktis| kp /.test(t)) return 'KOLOM_PRAKTIS';
+  if (/ kolom/.test(t)) return 'KOLOM';
+  if (/ sloof| sloop| balok sloof/.test(t)) return 'SLOOF';
+  if (/ (ring ?balk|ring ?balok|balok induk|balok latei|balok)/.test(t)) return 'RING_BALOK';
+  if (/ (dak|plat lantai|plat beton|pelat lantai|pelat beton)/.test(t)) return 'DAK';
+  return null;
+}
+
+/** Ambil kuantitas sesuai satuan baris: titik/bh → jumlah, m' → panjang, m2 → luas, m3 → volume. */
+export function structQtyForUnit(q: StructureSummary['qty'][StructKind], unit: string): number | null {
+  const u = unit.toLowerCase().replace(/\s/g, '');
+  if (['m3', 'm³', 'kubik'].includes(u)) return q.m3;
+  if (['m2', 'm²'].includes(u)) return q.m2 ?? null;
+  if (['m', "m'", 'm1', 'ml', 'mlari', 'meter'].includes(u)) return q.m ?? null;
+  if (['titik', 'bh', 'buah', 'unit', 'tt', 'pcs'].includes(u)) return q.n ?? null;
+  return null;
+}
+
+function square(layer: Prim['layer'], x: number, y: number, size: number, cross: boolean): Prim[] {
+  const h = size / 2;
+  const [x0, y0, x1, y1] = [x - h, y - h, x + h, y + h];
+  const out: Prim[] = [
+    { k: 'L', layer, x1: x0, y1: y0, x2: x1, y2: y0 },
+    { k: 'L', layer, x1: x1, y1: y0, x2: x1, y2: y1 },
+    { k: 'L', layer, x1: x1, y1: y1, x2: x0, y2: y1 },
+    { k: 'L', layer, x1: x0, y1: y1, x2: x0, y2: y0 },
+  ];
+  if (cross) out.push({ k: 'L', layer, x1: x0, y1: y0, x2: x1, y2: y1 }, { k: 'L', layer, x1: x1, y1: y0, x2: x0, y2: y1 });
+  return out;
+}
+
+/** Gambar kolom (K1 bersilang, KP kotak) dan cakar ayam (lantai terbawah) untuk denah & DXF. */
+export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
+  const st = structureOf(site);
+  const cols = columnsOf(site, floor);
+  const lowest = floorsOf(site)[0];
+  const out: Prim[] = [];
+  for (const c of cols) {
+    if (c.kind === 'K1' && floor === lowest) out.push(...square('PONDASI', c.x, c.y, st.foot_size, false));
+    out.push(...square('KOLOM', c.x, c.y, c.kind === 'K1' ? st.col_size : st.prac_size, c.kind === 'K1'));
+  }
+  return out;
+}

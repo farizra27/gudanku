@@ -11,12 +11,13 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Download, LayoutGrid, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
 import { applySideFixes, contacts, drawFloor, edgesOf, floorKey, floorsOf, layoutFloor, sideFixes, toDxf, toggleWall, type Prim, type Rect } from '@/lib/rab/rabPlan';
+import { structurePrims } from '@/lib/rab/rabStructure';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { btnGhostSm, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
 const STICK = 0.25;
-const STROKE: Record<Prim['layer'], string> = { AS: '#ef4444', DINDING: '#0f172a', PINTU: '#16a34a', JENDELA: '#2563eb', TEKS: '#334155' };
+const STROKE: Record<Prim['layer'], string> = { AS: '#ef4444', DINDING: '#0f172a', PINTU: '#16a34a', JENDELA: '#2563eb', TEKS: '#334155', KOLOM: '#c026d3', PONDASI: '#64748b' };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 
@@ -70,7 +71,15 @@ export function PlanView({ site, readOnly, onChange, title }: { site: RabSiteMod
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; rc: Rect } | null>(null);
 
-  const d = useMemo(() => drawFloor(site, floor), [site, floor]);
+  const [showStruct, setShowStruct] = useState(true);
+  const full = (f: number) => {
+    const dr = drawFloor(site, f);
+    return { ...dr, prims: [...structurePrims(site, f), ...dr.prims] };
+  };
+  const d = useMemo(() => {
+    const dr = drawFloor(site, floor);
+    return showStruct ? { ...dr, prims: [...structurePrims(site, floor), ...dr.prims] } : dr;
+  }, [site, floor, showStruct]);
   const fixes = useMemo(() => sideFixes(site), [site]);
   const cs = useMemo(() => contacts(site), [site]);
   const names = useMemo(() => new Map(site.rooms.map((r) => [r.id, r.name])), [site.rooms]);
@@ -122,7 +131,7 @@ export function PlanView({ site, readOnly, onChange, title }: { site: RabSiteMod
   };
 
   const download = () => {
-    const dxf = toDxf(floors.map((f) => ({ floor: f, d: drawFloor(site, f) })));
+    const dxf = toDxf(floors.map((f) => ({ floor: f, d: full(f) })));
     const blob = new Blob([dxf], { type: 'application/dxf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -156,7 +165,11 @@ export function PlanView({ site, readOnly, onChange, title }: { site: RabSiteMod
             ))}
           </div>
         )}
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-slate-700">
+            <input type="checkbox" checked={showStruct} onChange={(e) => setShowStruct(e.target.checked)} className="h-4 w-4 accent-primary" />
+            Kolom & cakar ayam
+          </label>
           {!readOnly && (
             <button type="button" className={btnGhostSm} onClick={relayout} title="Susun ulang ruangan lantai ini berjajar">
               <LayoutGrid /> Tata otomatis
@@ -203,7 +216,7 @@ export function PlanView({ site, readOnly, onChange, title }: { site: RabSiteMod
           <g pointerEvents="none">
             {d.prims.map((p, i) =>
               p.k === 'L' ? (
-                <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke={STROKE[p.layer]} strokeWidth={p.layer === 'AS' ? 0.012 : 0.025} strokeDasharray={p.layer === 'AS' ? '0.15 0.06 0.03 0.06' : undefined} />
+                <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke={STROKE[p.layer]} strokeWidth={p.layer === 'AS' ? 0.012 : 0.025} strokeDasharray={p.layer === 'AS' ? '0.15 0.06 0.03 0.06' : p.layer === 'PONDASI' ? '0.08 0.05' : undefined} />
               ) : p.k === 'A' ? (
                 <path key={i} d={arcPath(p)} fill="none" stroke={STROKE[p.layer]} strokeWidth={0.015} />
               ) : (

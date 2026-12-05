@@ -2,7 +2,7 @@
 
 /**
  * RaB.Ku: halaman "Ruangan & Ukuran".
- * Urutan: Ringkasan bangunan → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
+ * Urutan: Ringkasan bangunan (+ denah) → Struktur → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
  * Ruangan yang sudah disimpan tampil ringkas (nama, lantai, luas, P×L×T) dan bisa diurutkan ▲▼
  * dalam lantainya. Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
@@ -32,6 +32,8 @@ import {
 import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { defaultSide } from '@/lib/rab/rabPlan';
 import { PlanView } from './PlanView';
+import { StructurePanel } from './StructurePanel';
+import { hasSlab } from '@/lib/rab/rabStructure';
 import type { OpeningKind, RabRoomOpening, RabFreeWall, RabHeader, RabOpeningType, RabRoom, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 
@@ -324,6 +326,19 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
           </div>
         </div>
 
+        <label className="inline-flex min-h-[36px] items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary"
+            checked={hasSlab(r, site)}
+            disabled={readOnly}
+            onChange={(e) => setRoom(r.id, { slab: e.target.checked })}
+            aria-label="Dak beton di atas ruangan"
+          />
+          Dak beton di atas ruangan ini
+          <span className="text-xs text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis: ada lantai di atasnya, balkon tanpa dak)'}</span>
+        </label>
+
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
           <div className="flex flex-wrap items-center gap-2">
@@ -458,6 +473,8 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
           )}
         </details>
       </section>
+
+      <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} />
 
       {/* Tipe pintu & jendela */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
