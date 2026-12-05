@@ -9,6 +9,7 @@ import {
   getBatchDestination,
   getCrosscheckLines,
   getPendingCrosscheckBatches,
+  isCrosscheckPhotoOptional,
   type AssetCheckResult,
 } from '@/lib/crosscheckEngine';
 import { compressEvidenceFile, formatBytes, generateSamplePhoto, type CompressedPhotoResult } from '@/lib/imageCompression';
@@ -69,7 +70,7 @@ export function CrosscheckPanel({
           </span>
         </h2>
         {!allowed && pending.length > 0 && (
-          <span className="text-[0.6875rem] text-slate-500">Konfirmasi dilakukan Staff Gudang / Mandor di lokasi tujuan.</span>
+          <span className="text-[0.6875rem] text-slate-500">Konfirmasi dilakukan Admin / Owner / Staff Gudang / Mandor.</span>
         )}
       </div>
       {pending.length === 0 ? (
@@ -191,6 +192,7 @@ function CrosscheckModal({
   const [pic, setPic] = useState(activeUser.full_name);
   const [notes, setNotes] = useState('');
   const [photo, setPhoto] = useState<CompressedPhotoResult | null>(null);
+  const photoOptional = isCrosscheckPhotoOptional(activeUser.role);
   const [busy, setBusy] = useState(false);
   const [assetRes, setAssetRes] = useState<Record<string, AssetCheckResult>>({});
   const [matRes, setMatRes] = useState<Record<string, { good: number; damaged: number }>>(() =>
@@ -408,7 +410,7 @@ function CrosscheckModal({
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <div className="text-xs font-bold text-slate-700">Foto Tumpukan Barang Setelah Diturunkan *</div>
+            <div className="text-xs font-bold text-slate-700">Foto Tumpukan Barang Setelah Diturunkan {photoOptional ? '(opsional)' : '*'}</div>
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-control border border-slate-300 px-3 text-xs font-bold">
                 <Camera className="h-4 w-4" /> Ambil / Unggah Foto
@@ -442,7 +444,7 @@ function CrosscheckModal({
           </button>
           <button
             type="button"
-            disabled={busy || !photo || !pic.trim()}
+            disabled={busy || (!photo && !photoOptional) || !pic.trim()}
             onClick={() => void submit()}
             className="min-h-[44px] rounded-control bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
