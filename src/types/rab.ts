@@ -81,8 +81,23 @@ export interface RabRoom {
   height: number;
   /** Urutan: depan, kanan, belakang, kiri. */
   sides: [WallSide, WallSide, WallSide, WallSide];
+  /** Data lama: jumlah pintu/jendela ukuran bawaan. Diganti `openings` sejak tipe bukaan. */
   doors: number;
   windows: number;
+  /** Bukaan per tipe (pintu/jendela dengan ukuran masing-masing). Kosong = pakai doors/windows lama. */
+  openings?: { type_id: string; count: number }[];
+}
+
+export type OpeningKind = 'PINTU' | 'JENDELA';
+
+/** Tipe bukaan, mis. P1 Pintu utama 90×220, J1 Jendela 120×120. */
+export interface RabOpeningType {
+  id: string;
+  code: string;
+  kind: OpeningKind;
+  name: string;
+  width: number;
+  height: number;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
@@ -106,6 +121,8 @@ export interface RabSiteModel {
   door_h: number;
   window_w: number;
   window_h: number;
+  /** Daftar tipe pintu & jendela. Kosong = dibuat dari door_w/h & window_w/h (P1, J1). */
+  opening_types?: RabOpeningType[];
 }
 
 export interface RabWorkItem {

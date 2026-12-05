@@ -138,7 +138,32 @@ export function SheetTable({
   const { run } = useRabData();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuFor, setMenuForRaw] = useState<string | null>(null);
+  const [menuRect, setMenuRect] = useState<DOMRect | null>(null);
+  const setMenuFor = (id: string | null, rect?: DOMRect) => {
+    setMenuForRaw(id);
+    setMenuRect(id ? rect || null : null);
+  };
+  React.useEffect(() => {
+    if (!menuFor) return;
+    const close = () => setMenuFor(null);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onScroll = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t && typeof t.closest === 'function' && t.closest('[data-row-card]')) return;
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [menuFor]);
+  /** Baris yang sedang dibuka kartu menunya disorot. */
+  const hl = (id: string) => (menuFor === id ? 'relative z-[1] bg-primary/10 outline outline-2 -outline-offset-2 outline-primary' : '');
   const [saran, setSaran] = useState<Record<string, boolean>>({});
   const toggleSaran = (id: string) => setSaran((o) => ({ ...o, [id]: !o[id] }));
   const [dragId, setDragId] = useState<string | null>(null);
@@ -296,42 +321,136 @@ export function SheetTable({
     if (readOnly || isVirtualRow(item.id)) return null;
     const isOpen = menuFor === item.id;
     return (
-      <div className="relative flex justify-end">
+      <div className="flex justify-end">
         <button
           type="button"
           aria-label="Menu baris"
           aria-expanded={isOpen}
-          className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-          onClick={() => setMenuFor(isOpen ? null : item.id)}
+          aria-haspopup="menu"
+          className={`grid h-8 w-8 place-items-center rounded-control hover:bg-slate-100 hover:text-slate-800 ${isOpen ? 'bg-primary text-primary-fg' : 'text-slate-500'}`}
+          onClick={(e) => (isOpen ? setMenuFor(null) : setMenuFor(item.id, e.currentTarget.getBoundingClientRect()))}
         >
           <MoreVertical className="h-4 w-4" />
         </button>
-        {isOpen && (
-          <>
-            <button type="button" aria-label="Tutup menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenuFor(null)} />
-            <div role="menu" className="absolute right-0 top-9 z-40 w-60 overflow-hidden rounded-card border border-slate-200 bg-white py-1 text-sm shadow-lg">
-              {menuActions(item).map((a) => (
-                <button
-                  key={a.key}
-                  type="button"
-                  role="menuitem"
-                  disabled={a.disabled}
-                  onClick={() => {
-                    setMenuFor(null);
-                    a.run();
-                  }}
-                  className={`flex w-full items-center gap-2 px-3 py-2 text-left disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 ${
-                    a.danger ? 'text-red-700 hover:bg-red-50' : 'text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  {a.icon}
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
       </div>
+    );
+  };
+
+  /** Kartu menu melayang (rich floating card) untuk baris yang dipilih. */
+  const RowCard = () => {
+    const item = menuFor ? rows.find((r) => r.id === menuFor) : null;
+    if (!item || !menuRect) return null;
+    const sr = sheet.find((x) => x.item?.id === item.id);
+    const kind = (item.row_type || 'ITEM') as RabRowType;
+    const acts = new Map(menuActions(item).map((a) => [a.key, a]));
+    const c = totals.byId.get(item.id);
+    const W = 340;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const left = Math.max(8, Math.min(menuRect.right - W, vw - W - 8));
+    const below = vh - menuRect.bottom > 420 || menuRect.top < 420;
+    const style: React.CSSProperties = below ? { left, top: menuRect.bottom + 6, width: W } : { left, bottom: vh - menuRect.top + 6, width: W };
+    const btn = (key: string, extra = '') => {
+      const a = acts.get(key);
+      if (!a) return null;
+      return (
+        <button
+          key={a.key}
+          type="button"
+          role="menuitem"
+          disabled={a.disabled}
+          onClick={() => {
+            setMenuFor(null);
+            a.run();
+          }}
+          className={`flex min-h-[40px] w-full items-center gap-2 rounded-control px-2.5 text-left text-sm disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 ${
+            a.danger ? 'text-red-700 hover:bg-red-50' : 'text-slate-800 hover:bg-slate-100'
+          } ${extra}`}
+        >
+          {a.icon}
+          <span className="min-w-0">{a.label}</span>
+        </button>
+      );
+    };
+    const section = (title: string, body: React.ReactNode) => (
+      <div className="flex flex-col gap-0.5 border-t border-slate-100 px-2 py-2">
+        <div className="px-1 pb-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">{title}</div>
+        {body}
+      </div>
+    );
+    return (
+      <>
+        <button type="button" aria-label="Tutup menu" className="fixed inset-0 z-40 cursor-default bg-slate-900/5" onClick={() => setMenuFor(null)} />
+        <div role="menu" data-row-card aria-label={`Menu baris ${sr?.no || ''}`} style={style} className="fixed z-50 flex max-h-[80vh] flex-col overflow-y-auto rounded-card border border-slate-200 bg-white shadow-2xl">
+          <div className="flex items-start gap-2 bg-slate-50 px-3 py-2.5">
+            <span className="mt-0.5 rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-fg">{sr?.no || '–'}</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">{ROW_TYPE_LABEL[kind]}</div>
+              <div className="line-clamp-2 text-sm font-semibold text-slate-900">{item.work_name || <span className="text-slate-400">(belum diisi)</span>}</div>
+              {kind === 'ITEM' && c && (
+                <div className="mt-0.5 text-xs tabular-nums text-slate-600">
+                  {fmtQty(Number(item.volume))} {item.unit} × {rp(isRap ? item.unit_price_rap : c.unitPriceRab)} = <b>{rp(isRap ? c.totalRap : c.totalRab)}</b>
+                </div>
+              )}
+            </div>
+            <button type="button" aria-label="Tutup" className="grid h-7 w-7 place-items-center rounded-control text-slate-500 hover:bg-slate-200" onClick={() => setMenuFor(null)}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {(acts.has('sr') || acts.has('rv')) &&
+            section(
+              'Baris ini',
+              <>
+                {btn('rv')}
+                {btn('sr')}
+              </>
+            )}
+          {section(
+            'Sisipkan',
+            <div className="grid grid-cols-2 gap-0.5">
+              {btn('ia')}
+              {btn('ib')}
+              {btn('ba')}
+              {btn('sa')}
+              {btn('nb')}
+            </div>
+          )}
+          {section(
+            'Jenis baris',
+            <div className="flex flex-wrap gap-1 px-1">
+              {(['ITEM', 'BAGIAN', 'SUB', 'CATATAN'] as RabRowType[]).map((t) =>
+                t === kind ? (
+                  <span key={t} className="rounded-full border border-primary bg-primary/15 px-2.5 py-1 text-xs font-semibold text-slate-900">
+                    {ROW_TYPE_LABEL[t]}
+                  </span>
+                ) : (
+                  <button
+                    key={t}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuFor(null);
+                      acts.get(`t-${t}`)?.run();
+                    }}
+                    className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Jadikan {ROW_TYPE_LABEL[t]}
+                  </button>
+                )
+              )}
+            </div>
+          )}
+          {section(
+            'Posisi',
+            <div className="grid grid-cols-2 gap-0.5">
+              {btn('up')}
+              {btn('dn')}
+              {btn('dup', 'col-span-2')}
+            </div>
+          )}
+          <div className="border-t border-slate-100 px-2 py-2">{btn('del')}</div>
+        </div>
+      </>
     );
   };
 
@@ -479,7 +598,7 @@ export function SheetTable({
       const big = r.kind === 'BAGIAN';
       const note = r.kind === 'CATATAN';
       return (
-        <tr key={r.key} className={`border-b border-slate-100 ${big ? 'bg-slate-100/70' : ''} ${dropCls(item.id)}`} {...dragProps(item)}>
+        <tr key={r.key} className={`border-b border-slate-100 ${big ? 'bg-slate-100/70' : ''} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
           <td className="px-1 py-1">
             <div className="flex items-center gap-0.5">
               {Handle({ item })}
@@ -510,7 +629,7 @@ export function SheetTable({
     const extra = showSaran || (isRap && (isOpen || companionFor(item, bds, itemRows, rules).length > 0));
     return (
       <React.Fragment key={r.key}>
-        <tr className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)}`} {...dragProps(item)}>
+        <tr className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
           <td className="px-1 py-1">
             <div className="flex items-center gap-0.5">
               {Handle({ item })}
@@ -613,7 +732,7 @@ export function SheetTable({
     if (r.kind !== 'ITEM') {
       const big = r.kind === 'BAGIAN';
       return (
-        <div key={r.key} className={`flex items-center gap-2 ${big ? 'mt-2 rounded-control bg-slate-100 px-2 py-1' : 'px-1'}`}>
+        <div key={r.key} className={`flex items-center gap-2 rounded-control ${big ? 'mt-2 bg-slate-100 px-2 py-1' : 'px-1'} ${hl(item.id)}`}>
           <span className={`w-8 shrink-0 text-center text-xs ${big ? 'font-bold' : 'font-semibold text-slate-600'}`}>{r.no}</span>
           <DraftText
             value={item.work_name}
@@ -632,7 +751,7 @@ export function SheetTable({
     const isOpen = isRap && item.rap_mode === 'RINCI' && open[item.id];
     const inputCls = 'h-11 w-full rounded-control border border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none';
     return (
-      <div key={r.key} className={`flex flex-col gap-2 rounded-card border border-slate-200 p-3 shadow-sm ${HIGHLIGHT_CLASS[item.highlight_status].row}`}>
+      <div key={r.key} className={`flex flex-col gap-2 rounded-card border border-slate-200 p-3 shadow-sm ${HIGHLIGHT_CLASS[item.highlight_status].row} ${hl(item.id)}`}>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-slate-500">{r.no}</span>
           {StabiloDot({ item })}
@@ -758,6 +877,7 @@ export function SheetTable({
       </div>
 
       {addButtons}
+      {RowCard()}
 
       <datalist id="rab-units">
         {RAB_UNITS.map((u) => (
