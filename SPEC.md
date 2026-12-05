@@ -535,6 +535,11 @@ Lanjutan Master Ruangan → bagian 3s.
   - Proyek tanpa ruangan yang cocok → task dicentang biasa.
 - Logika di `src/lib/roomRepeat.ts` (murni) + `toggleProjectTaskRoom` di `taskEngine.ts`. Tanpa SQL (field JSON di sync_records). SW cache `gudanku-next-pwa-v36`.
 
+## 3ai. Tab Progres Kerja di Detail Unit (Update 5 Des 2026)
+- Detail Unit Aset & Material: card Riwayat punya tab **Mutasi & Status | Progres Kerja (n)** (Riwayat Mutasi & Status). n = jumlah Master Progres Kerja yang membutuhkan barang ini (Aset dicocokkan per SKU).
+- Isi tab Progres Kerja: (1) **Dibutuhkan di Master Progres Kerja**: `Fase n · Nama · Lantai` + task yang membutuhkannya (atau "(langsung di progres)"); task yang belum masuk progres mana pun dikelompokkan "Belum masuk Progres Kerja". (2) **Proyek yang memakai (belum selesai)**: proyek + fase (status Berjalan/Menunggu/Selesai/Ditunda) + task terkait dengan centang selesai/belum, tautan ke Detail Proyek dan detail task.
+- Logika di `src/lib/itemProgress.ts`, tampilan `src/components/ItemProgressTab.tsx`. Tanpa SQL. SW cache `gudanku-next-pwa-v37`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

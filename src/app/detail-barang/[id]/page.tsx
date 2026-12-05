@@ -34,6 +34,8 @@ import {
 import { TransferUnitModal } from '@/components/UnitTransferBrand';
 import { cleanBrand, getUnitTransferBlock } from '@/lib/unitTransferBrand';
 import type { AssetRecord } from '@/types/database';
+import { ItemProgressIcon, ItemProgressTab } from '@/components/ItemProgressTab';
+import { getItemMasterUsage } from '@/lib/itemProgress';
 
 /** Ikon / ilustrasi kategori bila foto barang belum diunggah. */
 function PhotoBanner({ src, alt, kind, onOpen }: { src: string | null; alt: string; kind: 'ASET' | 'MATERIAL'; onOpen: () => void }) {
@@ -156,10 +158,14 @@ export default function DetailBarangPage() {
   const [depOpen, setDepOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SuperDeleteTarget | null>(null);
+  const [historyTab, setHistoryTab] = useState<'MUTASI' | 'PROGRES'>('MUTASI');
 
   if (!snapshot || !activeUser) return null;
   const target = resolveDetailTarget(snapshot, String(params?.id || ''));
   const canEdit = ['OWNER', 'ADMIN', 'ADMIN_GUDANG'].includes(activeUser.role);
+  // Update 5 Des 2026: tab Progres Kerja memakai SKU (Aset) / ID Material
+  const progressItemId = target ? (target.kind === 'ASET' ? target.unit.asset_id : target.material.material_id) : '';
+  const progressCount = target ? getItemMasterUsage(snapshot, target.kind, progressItemId).length : 0;
 
   const backBar = (
     <button
@@ -377,12 +383,40 @@ export default function DetailBarangPage() {
             </span>
           </h2>
         )}
-        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-          <Clock className="h-3.5 w-3.5" /> Riwayat Mutasi & Status
-          <Truck className="ml-auto h-3.5 w-3.5" />
-          <span className="normal-case">{timeline.length} catatan</span>
+        {/* Update 5 Des 2026: tab Riwayat Mutasi & Status | Progres Kerja */}
+        <div role="tablist" aria-label="Riwayat & Progres Kerja" className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 bg-slate-100 p-1">
+          {(
+            [
+              ['MUTASI', 'Mutasi & Status', Clock],
+              ['PROGRES', `Progres Kerja (${progressCount})`, ItemProgressIcon],
+            ] as const
+          ).map(([v, label, Icon]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={historyTab === v}
+              onClick={() => setHistoryTab(v)}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[5px] border-0 px-2 text-xs font-semibold shadow-none ${
+                historyTab === v ? 'bg-white text-slate-900 shadow-sm' : 'bg-transparent text-slate-600'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{label}</span>
+            </button>
+          ))}
         </div>
-        <TimelineList entries={timeline} />
+        {historyTab === 'MUTASI' ? (
+          <>
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <Truck className="h-3.5 w-3.5" />
+              <span className="normal-case">{timeline.length} catatan</span>
+            </div>
+            <TimelineList entries={timeline} />
+          </>
+        ) : (
+          <ItemProgressTab snapshot={snapshot} kind={target.kind} id={progressItemId} />
+        )}
       </section>
 
       <SkuUnitsModal sku={skuModal} onClose={() => setSkuModal(null)} />
