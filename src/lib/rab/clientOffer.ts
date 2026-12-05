@@ -10,8 +10,11 @@ import type { ProjectRecord } from '@/types/database';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import type { PhaseRef, RabTotals } from './rabCalc';
 import { buildXlsx, downloadBlob, type XRow } from './xlsxWriter';
+import { rowTypeOf, sectionLetter } from './rabSheet';
 
 export interface ClientOfferLine {
+  /** Baris judul Sub-bagian (A.1) atau catatan: tanpa volume & harga. */
+  kind?: 'SUB' | 'NOTE';
   no: string;
   work_name: string;
   volume: number;
@@ -47,12 +50,17 @@ export function buildClientOffer(args: {
   items: RabWorkItem[];
   totals: RabTotals;
   ownerName: string;
+  /**
+   * Baris lembar urut (termasuk judul Bagian / Sub-bagian / catatan). Bila diisi, penawaran
+   * mengikuti susunan lembar persis seperti yang diketik user (bukan dikelompokkan per fase).
+   */
+  sheetRows?: RabWorkItem[];
 }): ClientOfferDoc {
   const { header, project, phases, items, totals, ownerName } = args;
   const phaseName = new Map(phases.map((p) => [p.id, p.name]));
   const order = [...phases.map((p) => p.id), ''];
-  const sections: ClientOfferSection[] = [];
-  for (const pid of order) {
+  const sections: ClientOfferSection[] = args.sheetRows ? sheetSections(args.sheetRows, totals) : [];
+  for (const pid of args.sheetRows ? [] : order) {
     const list = items
       .filter((i) => (i.progress_master_id || '') === pid && Number(i.volume) > 0)
       .sort((a, b) => a.sort_order - b.sort_order);
@@ -107,6 +115,55 @@ export function buildClientOffer(args: {
   return doc;
 }
 
+/** Susun bagian penawaran dari lembar ala Excel: Bagian = section, Sub-bagian & catatan = baris judul. */
+function sheetSections(rows: RabWorkItem[], totals: RabTotals): ClientOfferSection[] {
+  const sections: ClientOfferSection[] = [];
+  let cur: ClientOfferSection | null = null;
+  let letterIdx = -1;
+  let subIdx = 0;
+  let itemNo = 0;
+  const ensure = () => {
+    if (!cur) {
+      cur = { title: 'Pekerjaan', lines: [], subtotal: 0 };
+      sections.push(cur);
+    }
+    return cur;
+  };
+  for (const r of rows) {
+    const k = rowTypeOf(r);
+    if (k === 'BAGIAN') {
+      letterIdx += 1;
+      subIdx = 0;
+      itemNo = 0;
+      cur = { title: `${sectionLetter(letterIdx)}. ${r.work_name.trim() || 'Pekerjaan'}`, lines: [], subtotal: 0 };
+      sections.push(cur);
+    } else if (k === 'SUB') {
+      subIdx += 1;
+      itemNo = 0;
+      ensure().lines.push({ kind: 'SUB', no: letterIdx >= 0 ? `${sectionLetter(letterIdx)}.${subIdx}` : String(subIdx), work_name: r.work_name, volume: 0, unit: '', unit_price: 0, amount: 0 });
+    } else if (k === 'CATATAN') {
+      if (r.work_name.trim()) ensure().lines.push({ kind: 'NOTE', no: '', work_name: r.work_name, volume: 0, unit: '', unit_price: 0, amount: 0 });
+    } else {
+      if (!(Number(r.volume) > 0)) continue;
+      itemNo += 1;
+      const c = totals.byId.get(r.id);
+      const unitPrice = c ? c.unitPriceRab : Number(r.unit_price_rab);
+      const line: ClientOfferLine = {
+        no: String(itemNo),
+        work_name: r.work_name,
+        volume: Number(r.volume),
+        unit: r.unit,
+        unit_price: Math.round(unitPrice),
+        amount: Math.round(unitPrice * Number(r.volume)),
+      };
+      const sec = ensure();
+      sec.lines.push(line);
+      sec.subtotal += line.amount;
+    }
+  }
+  return sections.filter((s) => s.lines.some((l) => !l.kind));
+}
+
 /** Pemeriksaan terakhir: tidak boleh ada kunci internal di dokumen klien. */
 const FORBIDDEN_KEY = /(rap|contingency|margin|profit|breakdown|sisa|modal|internal|discountable|highlight)/i;
 export function assertNoLeak(doc: ClientOfferDoc) {
@@ -140,8 +197,10 @@ export function clientOfferHtml(doc: ClientOfferDoc): string {
       (s) => `
       <tr class="sec"><td colspan="6">${escHtml(s.title)}</td></tr>
       ${s.lines
-        .map(
-          (l) => `<tr><td class="c">${escHtml(l.no)}</td><td>${escHtml(l.work_name)}</td><td class="r">${fmtVol(l.volume)}</td><td class="c">${escHtml(
+        .map((l) =>
+          l.kind
+            ? `<tr class="${l.kind === 'SUB' ? 'subh' : 'note'}"><td class="c">${escHtml(l.no)}</td><td colspan="5">${escHtml(l.work_name)}</td></tr>`
+            : `<tr><td class="c">${escHtml(l.no)}</td><td>${escHtml(l.work_name)}</td><td class="r">${fmtVol(l.volume)}</td><td class="c">${escHtml(
             l.unit
           )}</td><td class="r">${formatRp(l.unit_price)}</td><td class="r">${formatRp(l.amount)}</td></tr>`
         )
@@ -162,6 +221,7 @@ export function clientOfferHtml(doc: ClientOfferDoc): string {
   th{background:#FAD000;color:#111827;font-weight:700;text-align:center}
   .c{text-align:center}.r{text-align:right;white-space:nowrap}
   tr.sec td{background:#f0f0f2;font-weight:700} tr.sub td{font-weight:600;background:#fafafa}
+  tr.subh td{font-weight:700} tr.note td{font-style:italic;color:#555}
   h2{font-size:13px;margin:18px 0 6px} .recap{width:60%;margin-left:auto} tr.strong td{font-weight:700}
   .grand td{font-weight:700;font-size:13px;background:#FFFBEB}
   .sign{display:flex;justify-content:flex-end;margin-top:36px} .sign div{text-align:center;width:240px}
@@ -207,6 +267,10 @@ export function exportClientOfferXlsx(doc: ClientOfferDoc) {
   for (const s of doc.sections) {
     rows.push([{ v: '' }, { v: s.title, s: 'bold' }]);
     for (const l of s.lines) {
+      if (l.kind) {
+        rows.push([{ v: l.no }, { v: l.work_name, s: l.kind === 'SUB' ? 'bold' : 'text' }]);
+        continue;
+      }
       rows.push([{ v: l.no }, { v: l.work_name }, { v: l.volume, s: 'num' }, { v: l.unit }, { v: l.unit_price, s: 'money' }, { v: l.amount, s: 'money' }]);
     }
     rows.push([{ v: '' }, { v: `Subtotal ${s.title}`, s: 'bold' }, { v: '' }, { v: '' }, { v: '' }, { v: s.subtotal, s: 'moneyBold' }]);

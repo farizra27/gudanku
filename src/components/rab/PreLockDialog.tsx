@@ -1,6 +1,6 @@
 'use client';
 
-/** Pre-Lock Guardrail "Periksa Dulu": tahan Kunci RAB bila ada fase kosong / material tanpa upah / cek harga. */
+/** Pre-Lock Guardrail "Periksa Dulu": tahan Kunci RAB bila ada harga kosong / material tanpa upah / cek harga. */
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, Lock } from 'lucide-react';
 import type { PreLockIssue } from '@/lib/rab/rabCalc';
@@ -47,7 +47,7 @@ export function PreLockDialog({
       }
     >
       {clean ? (
-        <p className="text-sm text-slate-700">Semua fase standar sudah terisi dan tidak ada baris bertanda “Cek Harga”.</p>
+        <p className="text-sm text-slate-700">Semua baris sudah punya harga dan tidak ada baris bertanda “Cek Harga”.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {issues.map((it, i) => (
@@ -69,7 +69,7 @@ export function PreLockDialog({
                         onClose();
                       }}
                     >
-                      Buka fase {it.phaseName} <ArrowRight className="h-3.5 w-3.5" />
+                      {it.phaseName ? `Buka fase ${it.phaseName}` : 'Kembali ke lembar RAB'} <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>

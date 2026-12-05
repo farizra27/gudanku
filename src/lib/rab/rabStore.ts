@@ -22,10 +22,12 @@ import type {
   RabRapBreakdown,
   RabWorkItem,
   RabWorkMaster,
+  RabRowType,
   RapMode,
 } from '@/types/rab';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
-import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo } from './rabCalc';
+import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
+import { legacyToSheet, rowTypeOf } from './rabSheet';
 import { canUseRabApp } from '@/lib/roles';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
@@ -175,6 +177,7 @@ export async function createRab(input: CreateRabInput): Promise<string> {
     created_by: input.user?.user_id || null,
     created_at: ts,
     updated_at: ts,
+    sheet_layout: 1,
   };
   const newItems: RabWorkItem[] = [];
   const newBds: RabRapBreakdown[] = [];
@@ -188,6 +191,8 @@ export async function createRab(input: CreateRabInput): Promise<string> {
       enable_ppn: src.enable_ppn,
       ppn_pct: src.ppn_pct,
       notes: `Disalin dari ${src.rab_code}${input.volumeRatio ? ` (volume × ${round2(input.volumeRatio)})` : ''}`,
+      // Urutan baris ikut sumber: sumber format lama dikonversi saat RAB baru dibuka.
+      sheet_layout: src.sheet_layout,
     };
     const ratio = input.volumeRatio && input.volumeRatio > 0 ? input.volumeRatio : null;
     const srcItems = await T.items().where('rab_id').equals(src.id).toArray();
@@ -327,12 +332,50 @@ export type ItemPatch = Partial<
     | 'highlight_status'
     | 'is_discountable'
     | 'progress_master_id'
+    | 'phase_manual'
   >
 >;
 
-async function phaseItems(rabId: string, phaseId: string | null): Promise<RabWorkItem[]> {
+/** Semua baris satu RAB dalam urutan lembar (sort_order global sejak format lembar ala Excel). */
+async function sheetItems(rabId: string): Promise<RabWorkItem[]> {
   const all = await T.items().where('rab_id').equals(rabId).toArray();
-  return all.filter((i) => (i.progress_master_id || null) === (phaseId || null)).sort((a, b) => a.sort_order - b.sort_order);
+  return all.sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
+}
+
+/**
+ * Konversi RAB format lama (sort_order per tab fase) menjadi satu lembar: baris diurutkan per fase
+ * dan diberi judul Bagian bernama fase. Hanya untuk revisi aktif DRAFT; RAB LOCKED/arsip tetap
+ * ditampilkan dengan judul virtual tanpa menulis apa pun.
+ */
+export async function ensureSheetLayout(user: UserRecord | null, rabId: string, phases: PhaseRef[]): Promise<boolean> {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(rabId);
+  if (h.sheet_layout || !h.is_active_revision || h.status !== 'DRAFT') return false;
+  const all = await sheetItems(rabId);
+  const ts = nowIso();
+  const ordered = legacyToSheet(all, phases, (_pid, name) => ({
+    id: rabUid(),
+    rab_id: rabId,
+    progress_master_id: null,
+    sort_order: 0,
+    work_name: name,
+    block_group: null,
+    volume: 0,
+    unit: '',
+    unit_price_rab: 0,
+    rap_mode: 'CEPAT',
+    unit_price_rap: 0,
+    highlight_status: 'FIX',
+    is_discountable: false,
+    created_at: ts,
+    updated_at: ts,
+    row_type: 'BAGIAN',
+  }));
+  await db.transaction('rw', [T.items(), T.headers()], async () => {
+    await renumber(ordered);
+    await T.headers().update(rabId, { sheet_layout: 1, updated_at: ts });
+  });
+  return true;
 }
 
 async function renumber(list: RabWorkItem[]) {
@@ -343,16 +386,32 @@ async function renumber(list: RabWorkItem[]) {
 export interface NewItemInput {
   rabId: string;
   phaseId: string | null;
+  /** Sisipkan tepat di bawah baris ini. */
   afterItemId?: string | null;
+  /** Sisipkan tepat di atas baris ini (diutamakan bila keduanya diisi). */
+  beforeItemId?: string | null;
+  rowType?: RabRowType;
   values?: Partial<RabWorkItem>;
 }
 
-/** Tambah baris (atau "+ Sisipkan di Bawah" bila afterItemId diisi). */
+/** Nilai bawaan baris judul / catatan: tidak ikut dihitung (volume & harga 0). */
+const HEADING_DEFAULTS: Partial<RabWorkItem> = {
+  progress_master_id: null,
+  volume: 0,
+  unit: '',
+  unit_price_rab: 0,
+  unit_price_rap: 0,
+  highlight_status: 'FIX',
+  is_discountable: false,
+};
+
+/** Tambah baris (di akhir, atau sisip di atas / di bawah baris lain). */
 export async function addWorkItem(user: UserRecord | null, input: NewItemInput): Promise<string> {
   assertOwner(user);
   await assertEditable(input.rabId);
-  const list = await phaseItems(input.rabId, input.phaseId);
+  const list = await sheetItems(input.rabId);
   const ts = nowIso();
+  const rowType = input.rowType || 'ITEM';
   const item: RabWorkItem = {
     id: rabUid(),
     rab_id: input.rabId,
@@ -369,11 +428,15 @@ export async function addWorkItem(user: UserRecord | null, input: NewItemInput):
     is_discountable: true,
     created_at: ts,
     updated_at: ts,
+    ...(rowType === 'ITEM' ? {} : HEADING_DEFAULTS),
     ...input.values,
+    row_type: rowType,
   };
-  const idx = input.afterItemId ? list.findIndex((i) => i.id === input.afterItemId) : -1;
   const next = [...list];
-  next.splice(idx >= 0 ? idx + 1 : next.length, 0, item);
+  const beforeIdx = input.beforeItemId ? list.findIndex((i) => i.id === input.beforeItemId) : -1;
+  const afterIdx = input.afterItemId ? list.findIndex((i) => i.id === input.afterItemId) : -1;
+  if (beforeIdx >= 0) next.splice(beforeIdx, 0, item);
+  else next.splice(afterIdx >= 0 ? afterIdx + 1 : next.length, 0, item);
   await db.transaction('rw', [T.items()], async () => {
     await renumber(next);
   });
@@ -418,12 +481,44 @@ export async function deleteWorkItem(user: UserRecord | null, itemId: string) {
   });
 }
 
+/** Ubah jenis baris (Item ↔ Bagian / Sub-bagian / Catatan). Judul & catatan tidak ikut dihitung. */
+export async function setRowType(user: UserRecord | null, itemId: string, rowType: RabRowType) {
+  assertOwner(user);
+  const it = await T.items().get(itemId);
+  if (!it) return;
+  await assertEditable(it.rab_id);
+  if (rowTypeOf(it) === rowType) return;
+  const ts = nowIso();
+  if (rowType === 'ITEM') {
+    await T.items().update(itemId, { row_type: 'ITEM', volume: 1, unit: 'm²', highlight_status: 'PERKIRAAN', is_discountable: true, updated_at: ts });
+    return;
+  }
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const bdIds = (await T.breakdowns().where('work_item_id').equals(itemId).primaryKeys()) as string[];
+    if (bdIds.length) await T.breakdowns().bulkDelete(bdIds);
+    await T.items().update(itemId, { ...HEADING_DEFAULTS, rap_mode: 'CEPAT', row_type: rowType, phase_manual: false, updated_at: ts });
+  });
+}
+
+/** Geser baris ke posisi baris lain (seret & lepas). */
+export async function moveWorkItemTo(user: UserRecord | null, itemId: string, targetId: string, place: 'before' | 'after') {
+  assertOwner(user);
+  const it = await T.items().get(itemId);
+  if (!it || itemId === targetId) return;
+  await assertEditable(it.rab_id);
+  const list = (await sheetItems(it.rab_id)).filter((x) => x.id !== itemId);
+  const t = list.findIndex((x) => x.id === targetId);
+  if (t < 0) return;
+  list.splice(place === 'before' ? t : t + 1, 0, it);
+  await renumber(list);
+}
+
 export async function moveWorkItem(user: UserRecord | null, itemId: string, dir: -1 | 1) {
   assertOwner(user);
   const it = await T.items().get(itemId);
   if (!it) return;
   await assertEditable(it.rab_id);
-  const list = await phaseItems(it.rab_id, it.progress_master_id);
+  const list = await sheetItems(it.rab_id);
   const idx = list.findIndex((x) => x.id === itemId);
   const j = idx + dir;
   if (idx < 0 || j < 0 || j >= list.length) return;
@@ -452,7 +547,7 @@ export async function duplicateWorkItem(user: UserRecord | null, itemId: string)
   await assertEditable(it.rab_id);
   let newId = '';
   await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
-    const list = await phaseItems(it.rab_id, it.progress_master_id);
+    const list = await sheetItems(it.rab_id);
     const [clone] = await cloneItems([it], () => ({}));
     newId = clone.id;
     const idx = list.findIndex((x) => x.id === itemId);
@@ -477,16 +572,43 @@ export async function duplicateBlock(user: UserRecord | null, rabId: string, blo
       block_group: name,
       work_name: it.work_name.includes(blockGroup) ? it.work_name.split(blockGroup).join(name) : it.work_name,
     }));
-    // Sisipkan tepat setelah baris terakhir blok sumber di setiap fase
-    const phases = new Set(clones.map((c) => c.progress_master_id || ''));
-    for (const ph of phases) {
-      const list = await phaseItems(rabId, ph || null);
-      const lastIdx = list.reduce((acc, x, i) => (x.block_group === blockGroup ? i : acc), list.length - 1);
-      list.splice(lastIdx + 1, 0, ...clones.filter((c) => (c.progress_master_id || '') === ph));
-      await renumber(list);
-    }
+    // Sisipkan tepat setelah baris terakhir blok sumber
+    const list = await sheetItems(rabId);
+    const lastIdx = list.reduce((acc, x, i) => (x.block_group === blockGroup ? i : acc), list.length - 1);
+    list.splice(lastIdx + 1, 0, ...clones);
+    await renumber(list);
   });
   return src.length;
+}
+
+/**
+ * Duplikat Bagian / Sub-bagian: salin judul beserta semua baris di bawahnya sampai judul setingkat
+ * (atau lebih tinggi) berikutnya, lalu sisipkan tepat setelahnya. Mis. "KAMAR MANDI LT.1" → salinan.
+ */
+export async function duplicateSection(user: UserRecord | null, headingId: string): Promise<number> {
+  assertOwner(user);
+  const h = await T.items().get(headingId);
+  if (!h) throw new Error('Baris tidak ditemukan.');
+  await assertEditable(h.rab_id);
+  const kind = rowTypeOf(h);
+  if (kind !== 'BAGIAN' && kind !== 'SUB') throw new Error('Hanya judul Bagian / Sub-bagian yang bisa diduplikat beserta isinya.');
+  let count = 0;
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const list = await sheetItems(h.rab_id);
+    const start = list.findIndex((x) => x.id === headingId);
+    let end = start + 1;
+    while (end < list.length) {
+      const k = rowTypeOf(list[end]);
+      if (k === 'BAGIAN' || (kind === 'SUB' && k === 'SUB')) break;
+      end++;
+    }
+    const block = list.slice(start, end);
+    const clones = await cloneItems(block, (it) => (it.id === headingId ? { work_name: `${it.work_name} (salinan)` } : {}));
+    list.splice(end, 0, ...clones);
+    await renumber(list);
+    count = block.length;
+  });
+  return count;
 }
 
 /** Auto-Markup %: unit_price_rab = unit_price_rap × (1 + markup%) (+ opsional bulatkan). */

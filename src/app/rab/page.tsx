@@ -3,10 +3,11 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, Calculator, FilePlus2, FileSpreadsheet, Library, Lightbulb, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, Calculator, FilePlus2, FileSpreadsheet, Library, Lightbulb, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
-import { computeTotals } from '@/lib/rab/rabCalc';
+import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
+import { isItemRow } from '@/lib/rab/rabSheet';
 import { NewRabModal } from '@/components/rab/NewRabModal';
 import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
 import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
@@ -29,6 +30,18 @@ interface Row {
   itemCount: number;
 }
 
+type SortKey = 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'PROFIT' | 'MULAI';
+const SORT_LABEL: Record<SortKey, string> = {
+  STATUS: 'Status proyek (berjalan dulu)',
+  NAMA_AZ: 'Nama proyek A–Z',
+  NAMA_ZA: 'Nama proyek Z–A',
+  TERBARU: 'RAB terakhir diubah',
+  RAB_BESAR: 'Total RAB terbesar',
+  RAB_KECIL: 'Total RAB terkecil',
+  PROFIT: 'Profit tertinggi',
+  MULAI: 'Tanggal mulai terbaru',
+};
+
 const STATUS_CLS: Record<RabStatusLabel, string> = {
   'Belum Ada RAB': 'bg-slate-100 text-slate-700',
   Draft: 'bg-amber-50 text-amber-700',
@@ -46,6 +59,8 @@ function RabHome() {
   const presetProject = params.get('proyek');
   const closeModal = () => router.replace(pathname);
   const [filter, setFilter] = useState<'SEMUA' | RabStatusLabel>('SEMUA');
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortKey>('STATUS');
 
   const rows: Row[] = useMemo(() => {
     if (!snapshot || !rab) return [];
@@ -54,7 +69,7 @@ function RabHome() {
       if (!header) {
         return { project, header, status: 'Belum Ada RAB' as const, grandTotal: 0, totalRap: 0, profit: 0, profitPct: 0, perM2: null, addendumNet: 0, itemCount: 0 };
       }
-      const items = rab.rab_work_items.filter((i) => i.rab_id === header.id);
+      const items = rab.rab_work_items.filter((i) => i.rab_id === header.id && isItemRow(i));
       const t = computeTotals(header, items);
       const adds = rab.rab_addendums.filter((a) => a.rab_id === header.id);
       const addendumNet = rab.rab_addendum_items
@@ -82,12 +97,28 @@ function RabHome() {
     return others.length ? others.reduce((s, x) => s + (x.perM2 || 0), 0) / others.length : null;
   };
 
-  const shown = rows
-    .filter((r) => filter === 'SEMUA' || r.status === filter)
-    .sort((a, b) => {
-      const rank = (s: string) => (s === 'BERJALAN' ? 0 : s === 'TERJADWAL' ? 1 : 2);
-      return rank(a.project.status) - rank(b.project.status) || a.project.project_name.localeCompare(b.project.project_name);
-    });
+  const q = normalizeWorkName(query);
+  const qTokens = q ? q.split(' ') : [];
+  const matches = (r: Row) => {
+    if (!qTokens.length) return true;
+    const hay = normalizeWorkName(
+      [r.project.project_name, r.project.owner_name, r.project.address, r.header?.rab_code || '', r.header?.revision_label || '', r.status].join(' ')
+    );
+    return qTokens.every((t) => hay.includes(t));
+  };
+  const byName = (a: Row, b: Row) => a.project.project_name.localeCompare(b.project.project_name, 'id');
+  const rank = (s: string) => (s === 'BERJALAN' ? 0 : s === 'TERJADWAL' ? 1 : 2);
+  const sorters: Record<SortKey, (a: Row, b: Row) => number> = {
+    STATUS: (a, b) => rank(a.project.status) - rank(b.project.status) || byName(a, b),
+    NAMA_AZ: byName,
+    NAMA_ZA: (a, b) => byName(b, a),
+    TERBARU: (a, b) => (b.header?.updated_at || '').localeCompare(a.header?.updated_at || '') || byName(a, b),
+    RAB_BESAR: (a, b) => b.grandTotal - a.grandTotal || byName(a, b),
+    RAB_KECIL: (a, b) => (a.header ? 0 : 1) - (b.header ? 0 : 1) || a.grandTotal - b.grandTotal || byName(a, b),
+    PROFIT: (a, b) => b.profit - a.profit || byName(a, b),
+    MULAI: (a, b) => (b.project.start_date || '').localeCompare(a.project.start_date || '') || byName(a, b),
+  };
+  const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r)).sort(sorters[sortBy]);
 
   const withRab = rows.filter((r) => r.header);
   const kpi = {
@@ -147,6 +178,42 @@ function RabHome() {
         />
       </section>
 
+      {/* Cari & urutkan */}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari proyek, klien, alamat, atau kode RAB…"
+            aria-label="Cari proyek"
+            className="h-11 w-full rounded-control border-[1.5px] border-slate-200 bg-white pl-9 pr-9 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+          />
+          {query && (
+            <button type="button" aria-label="Hapus pencarian" onClick={() => setQuery('')} className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </label>
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <ArrowUpDown className="h-4 w-4 shrink-0" />
+          <span className="sr-only md:not-sr-only">Urutkan</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            aria-label="Urutkan proyek"
+            className="h-11 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-primary focus:outline-none md:w-64"
+          >
+            {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+              <option key={k} value={k}>
+                {SORT_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       {/* Filter status */}
       <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
         {(['SEMUA', 'Belum Ada RAB', 'Draft', 'Locked', 'Ada Addendum'] as const).map((f) => (
@@ -184,7 +251,7 @@ function RabHome() {
             {shown.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-500">
-                  Tidak ada proyek pada filter ini.
+                  {query ? `Tidak ada proyek yang cocok dengan "${query}".` : 'Tidak ada proyek pada filter ini.'}
                 </td>
               </tr>
             )}
@@ -194,6 +261,11 @@ function RabHome() {
 
       {/* Kartu HP / tablet (Mobile Monitor) */}
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+        {shown.length === 0 && (
+          <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 md:col-span-2">
+            {query ? `Tidak ada proyek yang cocok dengan "${query}".` : 'Tidak ada proyek pada filter ini.'}
+          </p>
+        )}
         {shown.map((r) => (
           <ProjectCardMobile key={r.project.project_id} r={r} avg={avgOf(r)} />
         ))}

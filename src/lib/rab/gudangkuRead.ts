@@ -15,9 +15,24 @@ type Snap = Readonly<AppDatabaseSnapshot>;
 
 /** Tab fase dari Master Progres Kerja (urut sequence_order). */
 export function getPhases(snapshot: Snap): PhaseRef[] {
+  const floorName = new Map((snapshot.floor_masters || []).map((f) => [f.floor_master_id, f.floor_name]));
   return [...snapshot.work_progress_masters]
     .sort((a, b) => a.sequence_order - b.sequence_order)
-    .map((p) => ({ id: p.progress_master_id, name: p.progress_name }));
+    .map((p) => {
+      const fl = p.floor_master_id ? floorName.get(p.floor_master_id) : undefined;
+      return fl ? { id: p.progress_master_id, name: p.progress_name, floorName: fl } : { id: p.progress_master_id, name: p.progress_name };
+    });
+}
+
+/** Task Gudangku → fase (progress_task_mappings), untuk tebakan fase otomatis baris RAB. */
+export function getTaskPhasePairs(snapshot: Snap): { name: string; phaseId: string }[] {
+  const taskById = new Map(snapshot.task_masters.map((t) => [t.task_master_id, t.task_name]));
+  const out: { name: string; phaseId: string }[] = [];
+  for (const m of snapshot.progress_task_mappings) {
+    const n = taskById.get(m.task_master_id);
+    if (n) out.push({ name: n, phaseId: m.progress_master_id });
+  }
+  return out;
 }
 
 export function getProject(snapshot: Snap, projectId: string): ProjectRecord | undefined {

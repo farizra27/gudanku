@@ -2,20 +2,41 @@
 
 /**
  * RaB.Ku — Lembar Kerja RAB (/rab/[id]).
- * Tab per fase (dengan subtotal RAB/RAP), Rekap & Negosiasi, Kontrol Budget (GUARDRAIL-V1), Addendum (CCO).
+ * Update 5 Des 2026: satu lembar ala Excel (tanpa tab fase). Tampilan Penawaran Klien / Modal Internal,
+ * Rekap & Negosiasi, Kontrol Budget, Addendum, alat harga, Co-Pilot dan ekspor ada di menu hamburger.
+ * Fase Gudangku ditebak otomatis per baris (kolom Fase opsional untuk koreksi).
  * Data Gudangku hanya dibaca dari snapshot; semua tulis lewat rabStore (tabel rab_* saja).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Archive, ArrowLeft, CopyPlus, FileDown, FileSpreadsheet, Lock, ShieldCheck } from 'lucide-react';
+import {
+  Archive,
+  ArrowLeft,
+  Check,
+  ClipboardList,
+  CopyPlus,
+  FileDown,
+  FileSpreadsheet,
+  FilePenLine,
+  Handshake,
+  Lock,
+  Menu,
+  Percent,
+  ReceiptText,
+  ShieldCheck,
+  Table2,
+  Wallet,
+  Workflow,
+} from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, runPreLockCheck, type PreLockIssue } from '@/lib/rab/rabCalc';
-import { lockRab, saveAsNewRevision } from '@/lib/rab/rabStore';
-import { getPhases, getProject } from '@/lib/rab/gudangkuRead';
+import { ensureSheetLayout, lockRab, saveAsNewRevision } from '@/lib/rab/rabStore';
+import { getPhases, getProject, getTaskPhasePairs } from '@/lib/rab/gudangkuRead';
 import { buildClientOffer, exportClientOfferXlsx, printClientOffer } from '@/lib/rab/clientOffer';
-import { WorkItemsTable } from '@/components/rab/WorkItemsTable';
+import { isItemRow, orderedSheetRows, type PhaseGuessContext } from '@/lib/rab/rabSheet';
+import { SheetTable, type SheetView } from '@/components/rab/SheetTable';
 import { PhaseToolsBar } from '@/components/rab/PhaseToolsBar';
 import { CopilotPanel } from '@/components/rab/CopilotPanel';
 import { RecapCard } from '@/components/rab/RecapCard';
@@ -23,12 +44,15 @@ import { NegotiationPanel } from '@/components/rab/NegotiationPanel';
 import { GuardrailPanel } from '@/components/rab/GuardrailPanel';
 import { AddendumPanel } from '@/components/rab/AddendumPanel';
 import { PreLockDialog } from '@/components/rab/PreLockDialog';
-import { SaveIndicator, btnBrand, btnPrimary, btnSecondary, rp, selectCls } from '@/components/rab/RabUi';
+import { RabModal, SaveIndicator, btnPrimary, btnSecondary, rp, selectCls } from '@/components/rab/RabUi';
 
-const OTHER = '__lain';
-const T_REKAP = '__rekap';
-const T_BUDGET = '__budget';
-const T_ADD = '__addendum';
+type Page = 'LEMBAR' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
+const PAGE_LABEL: Record<Page, string> = {
+  LEMBAR: 'Lembar RAB',
+  REKAP: 'Rekap & Negosiasi',
+  BUDGET: 'Kontrol Budget',
+  ADDENDUM: 'Addendum (CCO)',
+};
 
 export default function RabWorksheetPage() {
   const params = useParams<{ id: string }>();
@@ -36,13 +60,34 @@ export default function RabWorksheetPage() {
   const router = useRouter();
   const { snapshot, activeUser, notify } = useAppData();
   const { rab, saveState, lastSavedAt, run } = useRabData();
-  const [tab, setTab] = useState<string>('');
+  const [page, setPage] = useState<Page>('LEMBAR');
+  const [view, setView] = useState<SheetView>('RAB');
+  const [showPhase, setShowPhase] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+  const [copilotPhase, setCopilotPhase] = useState<string | null>(null);
   const [preLock, setPreLock] = useState<PreLockIssue[] | null>(null);
 
   const header = useMemo(() => rab?.rab_headers.find((h) => h.id === rabId) || null, [rab, rabId]);
   const project = useMemo(() => (snapshot && header ? getProject(snapshot, header.project_id) : undefined), [snapshot, header]);
   const phases = useMemo(() => (snapshot ? getPhases(snapshot) : []), [snapshot]);
-  const items = useMemo(() => (rab ? rab.rab_work_items.filter((i) => i.rab_id === rabId) : []), [rab, rabId]);
+  const allRows = useMemo(() => (rab ? rab.rab_work_items.filter((i) => i.rab_id === rabId) : []), [rab, rabId]);
+  /** Baris lembar urut (judul + item + catatan); format lama diberi judul fase virtual. */
+  const sheetRows = useMemo(() => (header ? orderedSheetRows(header, allRows, phases) : []), [header, allRows, phases]);
+  /** Hanya baris ITEM: dasar semua perhitungan (total, rekap, guardrail, addendum). */
+  const items = useMemo(() => allRows.filter(isItemRow), [allRows]);
+  const guessCtx: PhaseGuessContext = useMemo(
+    () => ({ phases, tasks: snapshot ? getTaskPhasePairs(snapshot) : [], masters: rab?.rab_work_masters || [] }),
+    [phases, snapshot, rab]
+  );
   const breakdowns = useMemo(() => {
     if (!rab) return [];
     const ids = new Set(items.map((i) => i.id));
@@ -66,9 +111,13 @@ export default function RabWorksheetPage() {
     }
   }, [header]);
 
+  // RAB format lama (per tab fase) → satu lembar dengan judul Bagian per fase (sekali, hanya DRAFT aktif)
+  const needsConvert = Boolean(header && !header.sheet_layout && header.is_active_revision && header.status === 'DRAFT' && snapshot);
   useEffect(() => {
-    if (!tab && phases.length) setTab(phases[0].id);
-  }, [tab, phases]);
+    if (!needsConvert || !header) return;
+    void run(() => ensureSheetLayout(activeUser, header.id, phases));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsConvert, header?.id]);
 
   if (!rab || !snapshot) {
     return <div className="rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Memuat lembar kerja RAB…</div>;
@@ -86,16 +135,12 @@ export default function RabWorksheetPage() {
 
   const locked = header.status === 'LOCKED';
   const archived = !header.is_active_revision;
-  const readOnly = locked || archived;
-  const otherItems = items.filter((i) => !i.progress_master_id);
-  const activeTab = tab || phases[0]?.id || OTHER;
-  const isPhaseTab = activeTab !== T_REKAP && activeTab !== T_BUDGET && activeTab !== T_ADD;
-  const curPhaseId = activeTab === OTHER ? null : activeTab;
-  const curItems = isPhaseTab ? items.filter((i) => (i.progress_master_id || null) === curPhaseId) : [];
+  const readOnly = locked || archived || needsConvert;
+  const unlinked = items.filter((i) => !i.progress_master_id && i.work_name.trim()).length;
 
   const exportDoc = (kind: 'pdf' | 'xlsx') => {
     try {
-      const doc = buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner' });
+      const doc = buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner', sheetRows });
       if (kind === 'pdf') printClientOffer(doc);
       else exportClientOfferXlsx(doc);
       notify(kind === 'pdf' ? 'Penawaran klien siap. Pilih "Save as PDF" di jendela cetak.' : 'File Excel penawaran klien diunduh.', 'success');
@@ -109,27 +154,26 @@ export default function RabWorksheetPage() {
     if (id) router.push(`/rab/${id}`);
   };
 
-  const tabBtn = (key: string, label: React.ReactNode, sub?: React.ReactNode) => (
+  const go = (p: Page) => {
+    setPage(p);
+    setMenuOpen(false);
+  };
+  const MenuItem = ({ icon, label, active, onClick, hint }: { icon: React.ReactNode; label: string; active?: boolean; onClick: () => void; hint?: string }) => (
     <button
-      key={key}
       type="button"
-      role="tab"
-      aria-selected={activeTab === key}
-      onClick={() => setTab(key)}
-      className={`flex min-h-[44px] shrink-0 flex-col items-start justify-center rounded-control border px-3 py-1.5 text-left ${
-        activeTab === key ? 'border-transparent bg-primary text-primary-fg shadow-sm' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-      }`}
+      role="menuitem"
+      onClick={onClick}
+      className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 ${active ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-800 hover:bg-slate-50'}`}
     >
-      <span className="text-sm font-semibold">{label}</span>
-      {sub && <span className={`text-[0.6875rem] tabular-nums ${activeTab === key ? 'opacity-90' : 'text-slate-500'}`}>{sub}</span>}
+      {icon}
+      <span className="min-w-0 flex-1">
+        {label}
+        {hint && <span className="block text-xs font-normal text-slate-500">{hint}</span>}
+      </span>
+      {active && <Check className="text-primary" />}
     </button>
   );
-
-  const phaseSub = (pid: string) => {
-    const t = totals.perPhase.get(pid);
-    if (!t || t.count === 0) return 'kosong';
-    return `${rp(t.rab)}`;
-  };
+  const MenuHead = ({ children }: { children: React.ReactNode }) => <div className="px-3 pb-1 pt-2.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">{children}</div>;
 
   return (
     <div className="flex flex-col gap-4">
@@ -193,12 +237,36 @@ export default function RabWorksheetPage() {
               <Lock /> <span className="truncate">Kunci RAB</span>
             </button>
           )}
-          <button type="button" className={btnBrand} onClick={() => exportDoc('pdf')}>
-            <FileDown /> <span className="truncate">Penawaran PDF</span>
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => exportDoc('xlsx')}>
-            <FileSpreadsheet /> <span className="truncate">Penawaran Excel</span>
-          </button>
+          <div className="relative col-span-2 md:col-span-1">
+            <button type="button" className={`${btnSecondary} w-full`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+              <Menu /> <span className="truncate">Menu · {page === 'LEMBAR' ? (view === 'RAB' ? 'Penawaran Klien' : 'Modal Internal') : PAGE_LABEL[page]}</span>
+            </button>
+            {menuOpen && (
+              <>
+                <button type="button" aria-label="Tutup menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenuOpen(false)} />
+                <div role="menu" className="absolute left-0 top-12 z-40 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-card border border-slate-200 bg-white pb-1 shadow-lg md:left-auto md:right-0">
+                  <MenuHead>Tampilan lembar</MenuHead>
+                  <MenuItem icon={<Table2 />} label="Penawaran Klien (RAB)" hint="Harga jual ke klien" active={page === 'LEMBAR' && view === 'RAB'} onClick={() => { setView('RAB'); go('LEMBAR'); }} />
+                  <MenuItem icon={<Wallet />} label="Modal Internal (RAP)" hint="Harga modal, margin, rincian & saran" active={page === 'LEMBAR' && view === 'RAP'} onClick={() => { setView('RAP'); go('LEMBAR'); }} />
+                  <MenuItem icon={<Workflow />} label="Tampilkan kolom Fase" hint={unlinked ? `${unlinked} baris belum terhubung ke fase` : 'Fase Gudangku ditebak otomatis'} active={showPhase} onClick={() => { setShowPhase((v) => !v); go('LEMBAR'); }} />
+                  <MenuHead>Halaman</MenuHead>
+                  <MenuItem icon={<Handshake />} label={PAGE_LABEL.REKAP} hint={rp(totals.grandTotal)} active={page === 'REKAP'} onClick={() => go('REKAP')} />
+                  <MenuItem icon={<ShieldCheck />} label={PAGE_LABEL.BUDGET} hint="Beta" active={page === 'BUDGET'} onClick={() => go('BUDGET')} />
+                  <MenuItem icon={<ReceiptText />} label={PAGE_LABEL.ADDENDUM} hint={locked ? 'aktif' : 'setelah Lock'} active={page === 'ADDENDUM'} onClick={() => go('ADDENDUM')} />
+                  {!readOnly && (
+                    <>
+                      <MenuHead>Alat</MenuHead>
+                      <MenuItem icon={<Percent />} label="Alat Harga" hint="Auto-Markup % & Bulatkan Harga" active={showTools} onClick={() => { setShowTools((v) => !v); go('LEMBAR'); }} />
+                      <MenuItem icon={<ClipboardList />} label="Co-Pilot Checklist" hint="Task standar Gudangku yang belum dianggarkan" onClick={() => { setCopilotPhase(phases[0]?.id || null); setMenuOpen(false); }} />
+                    </>
+                  )}
+                  <MenuHead>Ekspor penawaran</MenuHead>
+                  <MenuItem icon={<FileDown />} label="Penawaran PDF" onClick={() => { setMenuOpen(false); exportDoc('pdf'); }} />
+                  <MenuItem icon={<FileSpreadsheet />} label="Penawaran Excel" onClick={() => { setMenuOpen(false); exportDoc('xlsx'); }} />
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </section>
 
@@ -214,81 +282,89 @@ export default function RabWorksheetPage() {
         <div className="flex items-start gap-2 rounded-card border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            RAB sudah dikunci sebagai kontrak. Perubahan pekerjaan dicatat lewat tab <b>Addendum (CCO)</b>.
+            RAB sudah dikunci sebagai kontrak. Perubahan pekerjaan dicatat lewat menu <b>Addendum (CCO)</b>.
           </span>
         </div>
       )}
 
-      {/* Tab fase + tab rekap */}
-      <nav role="tablist" aria-label="Fase pekerjaan" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {phases.map((p) => tabBtn(p.id, p.name, phaseSub(p.id)))}
-        {tabBtn(OTHER, 'Lain-lain', otherItems.length ? phaseSub('') : 'kosong')}
-        {tabBtn(T_REKAP, 'Rekap & Negosiasi', rp(totals.grandTotal))}
-        {tabBtn(
-          T_BUDGET,
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-4 w-4" /> Kontrol Budget
-          </span>,
-          'Beta'
-        )}
-        {tabBtn(T_ADD, 'Addendum (CCO)', locked ? 'aktif' : 'setelah Lock')}
-      </nav>
-
-      {isPhaseTab && (
+      {page === 'LEMBAR' && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">
-              {phaseName(curPhaseId)}{' '}
-              <span className="text-sm font-normal text-slate-500">
-                · RAB <span className="tabular-nums text-sky-700">{rp(totals.perPhase.get(curPhaseId || '')?.rab || 0)}</span> · RAP{' '}
-                <span className="tabular-nums text-violet-700">{rp(totals.perPhase.get(curPhaseId || '')?.rap || 0)}</span>
-              </span>
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              {view === 'RAB' ? <FilePenLine className="h-4 w-4" /> : <Wallet className="h-4 w-4 text-violet-700" />}
+              {view === 'RAB' ? 'Rencana Anggaran Biaya' : 'Modal Internal (RAP)'}
+              <span className="text-sm font-normal text-slate-500">· {items.length} item</span>
             </h2>
+            {view === 'RAP' && (
+              <button type="button" className="text-xs font-semibold text-slate-600 underline" onClick={() => setView('RAB')}>
+                Kembali ke tampilan Penawaran Klien
+              </button>
+            )}
           </div>
-          {!readOnly && <PhaseToolsBar header={header} phaseId={curPhaseId} phaseName={phaseName(curPhaseId)} allItems={items} />}
-          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
-            <WorkItemsTable
+          {needsConvert && (
+            <p className="rounded-card border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Menyusun ulang RAB lama menjadi satu lembar (judul Bagian = nama fase)…</p>
+          )}
+          {showTools && !readOnly && <PhaseToolsBar header={header} phaseId={null} phaseName="seluruh RAB" allItems={items} allOnly />}
+          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
+            <SheetTable
               header={header}
-              phaseId={curPhaseId}
-              items={curItems}
-              breakdowns={breakdowns}
+              rows={sheetRows}
               totals={totals}
+              breakdowns={breakdowns}
               masters={rab.rab_work_masters}
               rules={rab.rab_companion_rules}
+              phases={phases}
+              guessCtx={guessCtx}
+              view={view}
+              showPhase={showPhase}
               readOnly={readOnly}
             />
             <div className="flex flex-col gap-3">
-              {curPhaseId && <CopilotPanel header={header} phaseId={curPhaseId} phaseItems={curItems} readOnly={readOnly} />}
               <RecapCard header={header} totals={totals} readOnly={readOnly} compact />
             </div>
           </div>
         </div>
       )}
 
-      {activeTab === T_REKAP && (
+      {page === 'REKAP' && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <RecapCard header={header} totals={totals} readOnly={readOnly} />
           <NegotiationPanel header={header} items={items} totals={totals} phaseName={phaseName} readOnly={readOnly} />
         </div>
       )}
 
-      {activeTab === T_BUDGET && (
-        <GuardrailPanel header={header} phases={phases} items={items} breakdowns={breakdowns} />
-      )}
+      {page === 'BUDGET' && <GuardrailPanel header={header} phases={phases} items={items} breakdowns={breakdowns} />}
 
-      {activeTab === T_ADD &&
+      {page === 'ADDENDUM' &&
         (locked ? (
           <AddendumPanel header={header} workItems={items} phases={phases} totals={totals} />
         ) : (
           <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
-            Addendum (CCO) tersedia setelah RAB dikunci. Selama masih DRAFT, ubah langsung di tab fase.
+            Addendum (CCO) tersedia setelah RAB dikunci. Selama masih DRAFT, ubah langsung di lembar RAB.
           </p>
         ))}
+
+      {copilotPhase !== null && !readOnly && (
+        <RabModal size="md" title="Co-Pilot Checklist" subtitle="Task & kebutuhan standar Gudangku per fase yang belum ada di RAB." onClose={() => setCopilotPhase(null)}>
+          <div className="flex flex-col gap-3">
+            <select className={selectCls} aria-label="Pilih fase" value={copilotPhase} onChange={(e) => setCopilotPhase(e.target.value)}>
+              {phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            {copilotPhase && (
+              <CopilotPanel header={header} phaseId={copilotPhase} phaseItems={items.filter((i) => i.progress_master_id === copilotPhase)} readOnly={readOnly} />
+            )}
+          </div>
+        </RabModal>
+      )}
 
       {preLock && (
         <PreLockDialog
           issues={preLock}
-          onGoTo={(pid) => setTab(pid || OTHER)}
+          onGoTo={() => go('LEMBAR')}
           onClose={() => setPreLock(null)}
           onConfirm={async (skippedPhaseIds) => {
             setPreLock(null);

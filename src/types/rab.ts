@@ -12,6 +12,11 @@ export type CostCategory = 'MATERIAL' | 'ALAT' | 'UPAH' | 'SUBKON';
 export type WorkMasterSource = 'EXCEL_IMPORT' | 'PROJECT_RAB';
 export type AddendumStatus = 'DRAFT' | 'APPROVED';
 export type AddendumChangeType = 'TAMBAH' | 'KURANG';
+/**
+ * Jenis baris lembar RAB ala Excel (Update 5 Des 2026): judul Bagian (A, B, C), Sub-bagian (A.1),
+ * Item pekerjaan, dan baris Catatan. Data lama tanpa row_type = ITEM.
+ */
+export type RabRowType = 'BAGIAN' | 'SUB' | 'ITEM' | 'CATATAN';
 
 export interface RabHeader {
   id: string;
@@ -37,6 +42,11 @@ export interface RabHeader {
   updated_at: string;
   /** Lokal (tidak ada kolom SQL): fase yang dikonfirmasi Owner "memang tidak dikerjakan" saat Pre-Lock. */
   skipped_phase_ids?: string[];
+  /**
+   * Lokal (tidak ada kolom SQL): 1 = baris sudah diurutkan sebagai satu lembar global ala Excel
+   * (sort_order berlaku untuk seluruh RAB, bukan per tab fase). Data lama dikonversi saat dibuka.
+   */
+  sheet_layout?: 1;
 }
 
 export interface RabWorkItem {
@@ -55,6 +65,13 @@ export interface RabWorkItem {
   is_discountable: boolean;
   created_at: string;
   updated_at: string;
+  /** Lokal (tidak ada kolom SQL): jenis baris lembar. Kosong = ITEM. */
+  row_type?: RabRowType;
+  /**
+   * Lokal: true = fase (progress_master_id) dipilih manual lewat kolom Fase, sehingga tebakan
+   * otomatis dari uraian tidak menimpanya lagi.
+   */
+  phase_manual?: boolean;
 }
 
 export interface RabRapBreakdown {
