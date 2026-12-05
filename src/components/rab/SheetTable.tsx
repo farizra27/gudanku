@@ -56,6 +56,7 @@ import { isBudgeted } from '@/lib/rab/gudangkuRead';
 import { autoVolumeFor, fmt as fmtQty, isFarOff, volumeModeOf, type AutoVolume } from '@/lib/rab/rabRooms';
 import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, RabRowType, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { BreakdownDrawer } from './BreakdownDrawer';
+import { SaranPanel } from './SaranPanel';
 import { WorkNameInput } from './WorkNameInput';
 import { DraftNumber, DraftText, pct, rp } from './RabUi';
 
@@ -138,6 +139,8 @@ export function SheetTable({
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [saran, setSaran] = useState<Record<string, boolean>>({});
+  const toggleSaran = (id: string) => setSaran((o) => ({ ...o, [id]: !o[id] }));
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; place: 'before' | 'after' } | null>(null);
 
@@ -263,6 +266,9 @@ export function SheetTable({
       { key: 'sa', label: 'Sisip Sub-bagian di atas', icon: <Heading2 />, run: () => insert({ anchor: item, place: 'above', rowType: 'SUB' }) },
       { key: 'nb', label: 'Sisip Catatan di bawah', icon: <StickyNote />, run: () => insert({ anchor: item, place: 'below', rowType: 'CATATAN' }) },
     ];
+    if (kind === 'ITEM') {
+      acts.unshift({ key: 'sr', label: saran[item.id] ? 'Tutup saran material & upah' : 'Lihat saran material & upah', icon: <Lightbulb />, run: () => toggleSaran(item.id) });
+    }
     const auto = autoById.get(item.id);
     if (kind === 'ITEM' && auto && volumeModeOf(item) === 'MANUAL') {
       acts.unshift({
@@ -500,7 +506,8 @@ export function SheetTable({
     const bds = bdByItem.get(item.id) || [];
     const isOpen = isRap && item.rap_mode === 'RINCI' && open[item.id];
     const thin = c && c.totalRab > 0 && c.marginPct < THIN_MARGIN_PCT;
-    const extra = isRap && (isOpen || companionFor(item, bds, itemRows, rules).length > 0);
+    const showSaran = !!saran[item.id] && !readOnly;
+    const extra = showSaran || (isRap && (isOpen || companionFor(item, bds, itemRows, rules).length > 0));
     return (
       <React.Fragment key={r.key}>
         <tr className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)}`} {...dragProps(item)}>
@@ -539,6 +546,18 @@ export function SheetTable({
                 >
                   {item.rap_mode === 'CEPAT' ? 'Cepat' : 'Rinci'}
                 </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    aria-label="Lihat saran"
+                    title="Lihat saran material, alat & upah"
+                    aria-pressed={!!saran[item.id]}
+                    onClick={() => toggleSaran(item.id)}
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border ${saran[item.id] ? 'border-amber-400 bg-amber-100 text-amber-800' : 'border-amber-200 bg-white text-amber-600 hover:bg-amber-50'}`}
+                  >
+                    <Lightbulb className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {item.rap_mode === 'CEPAT' ? (
                   <DraftNumber value={item.unit_price_rap} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan Modal" onCommit={(v) => patch(item.id, { unit_price_rap: v })} className={`${cell} text-right`} />
                 ) : (
@@ -570,6 +589,7 @@ export function SheetTable({
             <td colSpan={colCount - 1} className="px-2 pb-3 pt-1">
               <div className="flex flex-col gap-2">
                 {Companion({ item })}
+                {showSaran && <SaranPanel item={item} breakdowns={bds} readOnly={readOnly} onUsed={() => setOpen((o) => ({ ...o, [item.id]: true }))} onClose={() => toggleSaran(item.id)} />}
                 {isOpen && <BreakdownDrawer item={item} breakdowns={bds} readOnly={readOnly} />}
               </div>
             </td>
@@ -658,6 +678,7 @@ export function SheetTable({
         )}
         {showPhase && PhaseCell({ item })}
         {Companion({ item })}
+        {saran[item.id] && !readOnly && <SaranPanel item={item} breakdowns={bds} readOnly={readOnly} onUsed={() => setOpen((o) => ({ ...o, [item.id]: true }))} onClose={() => toggleSaran(item.id)} />}
         {isOpen && <BreakdownDrawer item={item} breakdowns={bds} readOnly={readOnly} />}
       </div>
     );
