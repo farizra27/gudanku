@@ -31,6 +31,7 @@ interface ToastItem {
   kind: ToastKind;
   title?: string;
   lines?: string[];
+  durationMs?: number;
 }
 
 /** Notulen 9: detail opsional untuk pop-up feedback CRUD (judul & baris rincian). */
@@ -41,6 +42,14 @@ export interface NotifyOptions {
 
 /** Notulen 9: durasi tampil pop-up feedback (auto-dismiss, tanpa tombol OK). */
 export const FEEDBACK_DURATION_MS = 5000;
+/** 5 Des 2026: pesan + rincian < 5 kata → pop-up feedback cukup 3 detik. */
+export const FEEDBACK_SHORT_DURATION_MS = 3000;
+
+/** 5 Des 2026: durasi pop-up sukses dari jumlah kata pesan + rincian data (< 5 kata = 3 dtk, selain itu 5 dtk). */
+export function feedbackDurationMs(message: string, lines?: string[]): number {
+  const words = [message, ...(lines || [])].join(' ').trim().split(/\s+/).filter(Boolean).length;
+  return words < 5 ? FEEDBACK_SHORT_DURATION_MS : FEEDBACK_DURATION_MS;
+}
 
 /**
  * local       : mode lama (tanpa env Supabase) — pemilih akun uji, tanpa login.
@@ -86,14 +95,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const notify = useCallback((message: string, kind: ToastKind = 'info', opts?: NotifyOptions) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const durationMs =
+      kind === 'success' ? feedbackDurationMs(message, opts?.lines) : kind === 'error' ? 6000 : 4500;
     setToasts((prev) => {
       // Notulen 9: hanya 1 pop-up feedback CRUD sekaligus (yang terbaru menggantikan yang lama)
       const base = kind === 'success' ? prev.filter((t) => t.kind !== 'success') : prev;
-      return [...base, { id, message, kind, title: opts?.title, lines: opts?.lines }];
+      return [...base, { id, message, kind, title: opts?.title, lines: opts?.lines, durationMs }];
     });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, kind === 'success' ? FEEDBACK_DURATION_MS : kind === 'error' ? 6000 : 4500);
+    }, durationMs);
   }, []);
 
   const reload = useCallback(async () => {
@@ -270,44 +281,86 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     >
       {children}
       {/* Notulen 9: SATU pop-up feedback CRUD global (tambah/ubah/hapus/merge/approval/super delete).
-          Tanpa tombol OK: hilang sendiri setelah 5 detik (garis timer di bawah) atau ketuk area luar.
-          Padding atas-bawah = kiri-kanan (p-5).
-          Lebar & margin kiri-kanan sejajar container konten aplikasi; web (md+) di kanan sidebar & di bawah top-bar. */}
+          HP (<768px): pop-up tengah layar dengan latar gelap, tanpa tombol OK, ketuk area luar untuk tutup.
+          Web (≥768px, 5 Des 2026): bar sticky di bawah layar TANPA latar gelap, halaman tetap bisa diklik:
+          [ikon] [judul aksi / pesan + rincian bertumpuk vertikal] [tombol ✕].
+          Hilang sendiri setelah 3 dtk (pesan + rincian < 5 kata) atau 5 dtk (garis timer di bawah). */}
       {successToast && (
-        <div
-          className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center bg-slate-950/30 py-4"
-          aria-live="assertive"
-          onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
-        >
-          {/* Lebar & margin kiri-kanan = container konten aplikasi (<main> di AppShell: max-w-6xl, px-3 / md:px-6) */}
-          <div className="mx-auto w-full max-w-6xl px-3 md:px-6">
+        <>
           <div
-            key={successToast.id}
-            role="status"
-            className="gk-pop relative flex w-full flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
+            className="gk-feedback-overlay fixed inset-0 z-[95] flex items-center bg-slate-950/30 py-4 md:hidden"
+            aria-live="assertive"
+            onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
           >
-            <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="h-7 w-7" />
-            </div>
-            <div className="text-base font-bold text-slate-900">{successToast.title || successTitle(successToast.message)}</div>
-            <div className="text-sm text-slate-600">{successToast.message}</div>
-            {successToast.lines && successToast.lines.length > 0 && (
-              <div className="flex w-full flex-col gap-0.5 rounded-control bg-slate-50 p-2.5 text-xs text-slate-600">
-                {successToast.lines.map((l) => (
-                  <span key={l} className="break-words">
-                    {l}
-                  </span>
-                ))}
+            {/* Lebar & margin kiri-kanan = container konten aplikasi (<main> di AppShell: max-w-6xl, px-3 / md:px-6) */}
+            <div className="mx-auto w-full max-w-6xl px-3 md:px-6">
+              <div
+                key={successToast.id}
+                role="status"
+                className="gk-pop relative flex w-full flex-col items-center gap-2 overflow-hidden rounded-card border border-emerald-200 bg-white p-5 text-center shadow-lg"
+              >
+                <div className="grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-600">
+                  <CheckCircle2 className="h-7 w-7" />
+                </div>
+                <div className="text-base font-bold text-slate-900">{successToast.title || successTitle(successToast.message)}</div>
+                <div className="text-sm text-slate-600">{successToast.message}</div>
+                {successToast.lines && successToast.lines.length > 0 && (
+                  <div className="flex w-full flex-col gap-0.5 rounded-control bg-slate-50 p-2.5 text-xs text-slate-600">
+                    {successToast.lines.map((l) => (
+                      <span key={l} className="break-words">
+                        {l}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="gk-feedback-timer absolute bottom-0 left-0 h-1 w-full origin-left bg-emerald-500"
+                  style={{ animationDuration: `${successToast.durationMs ?? FEEDBACK_DURATION_MS}ms` }}
+                />
               </div>
-            )}
-            <span
-              aria-hidden="true"
-              className="gk-feedback-timer absolute bottom-0 left-0 h-1 w-full origin-left bg-emerald-500"
-              style={{ animationDuration: `${FEEDBACK_DURATION_MS}ms` }}
-            />
+            </div>
           </div>
+          <div className="gk-feedback-bar pointer-events-none fixed inset-x-0 bottom-0 z-[95] hidden pb-4 md:block" aria-live="assertive">
+            <div className="mx-auto w-full max-w-6xl px-6">
+              <div
+                key={successToast.id}
+                role="status"
+                className="gk-bar-in pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-card border border-emerald-200 bg-white py-3 pl-4 pr-3 shadow-lg"
+              >
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-600">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-center">
+                  <div className="text-sm font-bold text-slate-900">{successToast.title || successTitle(successToast.message)}</div>
+                  <div className="break-words text-sm text-slate-600">{successToast.message}</div>
+                  {successToast.lines && successToast.lines.length > 0 && (
+                    <div className="flex flex-col gap-0.5 text-xs text-slate-500">
+                      {successToast.lines.map((l) => (
+                        <span key={l} className="break-words">
+                          {l}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Tutup notifikasi"
+                  onClick={() => setToasts((prev) => prev.filter((x) => x.id !== successToast.id))}
+                  className="shrink-0 rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <span
+                  aria-hidden="true"
+                  className="gk-feedback-timer absolute bottom-0 left-0 h-1 w-full origin-left bg-emerald-500"
+                  style={{ animationDuration: `${successToast.durationMs ?? FEEDBACK_DURATION_MS}ms` }}
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        </>
       )}
       {/* Notifikasi info/error: tepat di bawah top-bar, latar solid kontras + border & bayangan (Siang & Malam) */}
       <div
