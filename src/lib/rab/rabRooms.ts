@@ -12,6 +12,7 @@
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { floorOf } from './rabSheet';
+import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -180,7 +181,7 @@ export function unitMatches(itemUnit: string, kind: QtyKind): boolean {
 }
 
 export interface AutoVolume {
-  kind: QtyKind;
+  kind: QtyKind | StructKind;
   value: number;
   /** Rincian untuk tooltip, mis. "K.Tidur 1: 12 + Ruang Tamu: 15". */
   explain: string;
@@ -206,6 +207,28 @@ function pickRooms<T extends { name: string; floor: number | null }>(list: T[], 
 
 export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
+  const sk = site.rooms.length ? structKindOf(item.work_name) : null;
+  if (sk) {
+    const fl = floorOf(item.work_name) ?? floorOf(heading);
+    const sum = structureSummary(site, fl);
+    const v = structQtyForUnit(sum.qty[sk], item.unit || '');
+    if (v == null || v <= 0) return null;
+    const STRUCT_LABEL: Record<StructKind, string> = {
+      FOOTPLAT: 'Cakar ayam',
+      KOLOM: 'Kolom induk',
+      KOLOM_PRAKTIS: 'Kolom praktis',
+      SLOOF: 'Sloof',
+      RING_BALOK: 'Ring balok',
+      DAK: 'Dak beton',
+    };
+    const n = sum.qty[sk].n;
+    return {
+      kind: sk,
+      value: r2(v),
+      explain: `${STRUCT_LABEL[sk]} dari denah${fl != null ? ` lantai ${fl}` : ''}${n != null ? `: ${n} titik` : ''} = ${fmt(v)} ${item.unit}`,
+      rooms: [],
+    };
+  }
   const kind = qtyKindOf(item.work_name);
   if (!kind || !unitMatches(item.unit || '', kind)) return null;
   const rooms = pickRooms(site.rooms, item.work_name, heading);
