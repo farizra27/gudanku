@@ -1,6 +1,8 @@
 'use client';
 
-import { ALL_ROLES, isAdminRole, roleLabel } from '@/lib/roles';
+import { ALL_ROLES, canUseRabApp, isAdminRole, roleLabel } from '@/lib/roles';
+import Link from 'next/link';
+import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
 import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen } from 'lucide-react';
@@ -45,6 +47,14 @@ export default function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
   const [tab, setTab] = useState<SettingsSection | null>(null);
+  // Update 5 Des 2026: aplikasi aktif (GudanKu / RaB.Ku) untuk switch di Settings
+  const [currentApp, setCurrentApp] = useState<AppKind>('gudanku');
+  useEffect(() => {
+    setCurrentApp(getLastApp());
+    const on = () => setCurrentApp(getLastApp());
+    window.addEventListener(APP_SWITCH_EVENT, on);
+    return () => window.removeEventListener(APP_SWITCH_EVENT, on);
+  }, []);
   const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses'>('items');
 
   // Account Profile Form
@@ -163,6 +173,37 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      {/* Update 5 Des 2026: switch aplikasi GudanKu ⇄ RaB.Ku pindah dari sidebar ke Settings (hanya OWNER & ADMIN) */}
+      {!tab && canUseRabApp(activeUser) && (
+        <section aria-label="Pilih Aplikasi" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Aplikasi</h2>
+            <p className="text-xs text-slate-500">Pindah antara GudanKu (gudang &amp; proyek) dan RaB.Ku (Rencana Anggaran Biaya).</p>
+          </div>
+          <nav aria-label="App-Switcher" className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 bg-slate-100 p-1">
+            {([
+              { app: 'gudanku', href: '/', label: 'GudanKu' },
+              { app: 'rab', href: '/rab', label: 'RaB.Ku' },
+            ] as const).map((o) => {
+              const active = currentApp === o.app;
+              return (
+                <Link
+                  key={o.app}
+                  href={o.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setLastApp(o.app)}
+                  className={`flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold transition-colors ${
+                    active ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  {o.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </section>
+      )}
+
       {/* Notulen 9: navigasi Settings = daftar menu vertikal (ikon kiri, judul + deskripsi, chevron kanan).
           HP: daftar → buka 1 bagian (tombol Kembali). Desktop (lg): daftar di kiri, isi di kanan. */}
       {/* Update 3 Des 2026 21:00: belum ada menu dipilih → daftar menu tampil sebagai grid kartu horizontal responsif
@@ -173,7 +214,8 @@ export default function SettingsPage() {
           className={
             tab
               ? 'hidden flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[calc(var(--gk-topbar-h,56px)+12px)] lg:flex'
-              : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+              : // Update 5 Des 2026: HP = satu card, menu dipisah garis abu-abu; layar lebar = grid kartu
+                'flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:border-0 sm:bg-transparent sm:shadow-none xl:grid-cols-3'
           }
         >
           {menuItems
@@ -188,7 +230,11 @@ export default function SettingsPage() {
                   onClick={() => setTab(m.id)}
                   aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition ${
-                    tab ? (i > 0 ? 'border-t border-slate-200' : '') : 'rounded-card border border-slate-200 bg-white shadow-sm'
+                    tab
+                      ? i > 0
+                        ? 'border-t border-slate-200'
+                        : ''
+                      : `${i > 0 ? 'border-t border-slate-200' : ''} sm:rounded-card sm:border sm:border-slate-200 sm:bg-white sm:shadow-sm`
                   } ${active ? 'bg-primary-soft' : 'hover:bg-slate-50'}`}
                 >
                   <span

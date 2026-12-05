@@ -768,7 +768,8 @@ export default function DetailProyekPage() {
             Tidak ada inventaris yang cocok di lokasi proyek ini.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          // Update 5 Des 2026: HP = card bertumpuk 1 kolom (seperti Master Aset/Material); web = 3 kolom ke samping
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {galleryItems.map((item) => {
               const hasIdleWarn = idleKeySet.has(item.idleKey);
               return (

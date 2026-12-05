@@ -172,7 +172,7 @@ export default function MaterialPage() {
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-bold ${
+              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-xs font-medium ${
                 filter === f ? 'border-slate-900 bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
@@ -186,7 +186,7 @@ export default function MaterialPage() {
             aria-label="Urutkan material"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="w-full flex-1 border-0 bg-transparent text-sm font-medium md:w-auto"
+            className="min-h-[40px] w-full flex-1 border-0 bg-transparent text-sm font-medium md:w-auto"
           >
             <option value="newest">Urutkan: Terbaru</option>
             <option value="oldest">Urutkan: Terlama</option>

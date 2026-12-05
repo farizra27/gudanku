@@ -518,6 +518,14 @@ Lanjutan Master Ruangan → bagian 3s.
   - Opname: sisi A–D = ruangan utama; "Semua sisi" = dinding/keliling total bentuk gabungan (ada keterangan di pemilih ruangan). Total ini juga dipakai Saran Jumlah Kebutuhan (3ac).
 - Tanpa SQL (project_rooms ikut sync_records sebagai JSON). SW cache `gudanku-next-pwa-v33`.
 
+## 3ag. Rapikan Tampilan: Switch Aplikasi di Settings, Menu Settings, Inventaris Proyek, Search Bar (Update 5 Des 2026)
+- **Switch GudanKu | RaB.Ku** pindah dari sidebar/drawer (dan bar ultrawide) ke **Settings** (card "Aplikasi" di atas daftar menu, hanya OWNER & ADMIN). Aplikasi terakhir yang dibuka disimpan per perangkat (`localStorage gk_last_app_v1`, `src/lib/appSwitch.ts`), jadi Settings yang dibuka dari RaB.Ku tetap memakai menu & brand RaB.Ku dan switch menandai aplikasi aktif.
+- **Daftar menu Settings di HP**: satu card, tiap menu dipisah garis abu-abu. Layar `sm` ke atas tetap grid kartu (2–3 kolom).
+- **Detail Proyek › Inventaris Aset & Material**: HP = card bertumpuk 1 kolom (seperti Master Aset/Material), web (`md`+) = 3 kolom ke samping lalu ke bawah.
+- **Master Aset & Master Material**: tinggi search bar sama (`h-11`), chip filter dan dropdown urutan tidak tebal (`font-medium`).
+- **Riwayat Harga**: dropdown pilih barang + tab Material/Aset diganti **Search Bar** yang mencari semua barang (Aset & Material; nama, ukuran, kode/SKU, kode pabrik). Hasil berlabel `Aset`/`Material`; tanpa kata kunci tampil barang dengan data harga terbanyak.
+- Tanpa SQL. SW cache `gudanku-next-pwa-v35`.
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).
@@ -571,7 +579,7 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (
 
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
-* **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
+* **App-Switcher** `GudanKu | RaB.Ku` ada di **Settings** (sejak 5 Des 2026, §3ag; sebelumnya di sidebar dan drawer), dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
 * **Breadcrumbs pintar** mengenali `/rab` dan `/rab/[id]` (label `Lembar Kerja RAB · <proyek>`, dibaca dari `sessionStorage` `rab_project_of_<id>` yang ditulis lembar kerja).
 * Warna RAB (harga klien) = **sky**, warna RAP (modal) = **violet**, dipakai konsisten di kolom tabel, subtotal tab, dan rekap. Stabilo baris: `FIX` hijau, `PERKIRAAN` kuning, `CEK_HARGA` merah.
 
