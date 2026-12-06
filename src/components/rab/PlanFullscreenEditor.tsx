@@ -10,11 +10,14 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Compass,
   Download,
+  FlipHorizontal2,
   LayoutGrid,
   Maximize2,
   MessageSquarePlus,
+  MoveHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
@@ -26,17 +29,20 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
-import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
+import { SIDE_NAMES } from '@/lib/rab/rabRooms';
 import {
   applySideFixes,
   contacts,
   drawFloor,
-  edgesOf,
   floorKey,
   floorsOf,
   layoutFloor,
+  moveOpeningToSide,
+  patchOpeningPlacement,
   sideFixes,
-  toggleWall,
+  toggleWallSegment,
+  wallClickableSegments,
+  type PlacedOpening,
   type Prim,
   type Rect,
 } from '@/lib/rab/rabPlan';
@@ -44,7 +50,7 @@ import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf } from '@/li
 import { structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
-import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
 const STICK = 0.25;
@@ -144,8 +150,12 @@ function stick(rc: Rect, others: Rect[]): Rect {
 type DragState =
   | { kind: 'room'; id: string; dx: number; dy: number; rc: Rect }
   | { kind: 'note'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
+  | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'rotate'; startPointerAngle: number; baseAngle: number };
+
+const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
+const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function PlanFullscreenEditor({
   site,
@@ -191,6 +201,7 @@ export function PlanFullscreenEditor({
   const [placingNote, setPlacingNote] = useState(false);
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
+  const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
@@ -206,6 +217,11 @@ export function PlanFullscreenEditor({
     ];
     return { ...dr, prims };
   }, [site, floor, showStruct, showDims, dimMode]);
+
+  const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
+  const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
+  const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
+  const stepM = stepCm / 100;
 
   const fixes = useMemo(() => sideFixes(site), [site]);
   const cs = useMemo(() => contacts(site), [site]);
@@ -295,6 +311,7 @@ export function PlanFullscreenEditor({
       setNoteText(created.text);
       return;
     }
+    setSelectedOpKey(null);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
@@ -323,6 +340,18 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'note', id: n.id, dx: p.x - n.x, dy: p.y - n.y, x: n.x, y: n.y, moved: false });
   };
 
+  const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
+    if (e.ctrlKey || e.metaKey || placingNote) return;
+    e.stopPropagation();
+    setSelectedOpKey(opKey(op));
+    if (readOnly) return;
+    const p = toWorld(e.clientX, e.clientY);
+    const coord = op.o === 'H' ? p.x : p.y;
+    const curOffset = Math.round((op.a - op.wall_a) * 1000) / 1000;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'opening', op, grabDelta: coord - op.a, curOffset, moved: false });
+  };
+
   const onMove = (e: React.PointerEvent) => {
     if (!drag) return;
     if (drag.kind === 'rotate') {
@@ -341,6 +370,18 @@ export function PlanFullscreenEditor({
       const wx = dxM * Math.cos(rad) - dyM * Math.sin(rad);
       const wy = dxM * Math.sin(rad) + dyM * Math.cos(rad);
       setPan({ x: drag.panX - wx, y: drag.panY - wy });
+      return;
+    }
+    if (drag.kind === 'opening') {
+      const p = toWorld(e.clientX, e.clientY);
+      const coord = drag.op.o === 'H' ? p.x : p.y;
+      const w = drag.op.b - drag.op.a;
+      const wallLen = drag.op.wall_b - drag.op.wall_a;
+      const raw = coord - drag.grabDelta - drag.op.wall_a;
+      const snapped = Math.round(raw / stepM) * stepM;
+      const curOffset = Math.max(0, Math.min(Math.max(0, wallLen - w), Math.round(snapped * 1000) / 1000));
+      const moved = drag.moved || Math.abs(curOffset - (drag.op.a - drag.op.wall_a)) > 0.005;
+      setDrag({ ...drag, curOffset, moved });
       return;
     }
     if (drag.kind === 'note') {
@@ -367,6 +408,10 @@ export function PlanFullscreenEditor({
       const orig = d.pos.get(drag.id);
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
         onChange({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) });
+      }
+    } else if (drag.kind === 'opening') {
+      if (drag.moved) {
+        onChange(patchOpeningPlacement(site, drag.op.room_id, drag.op.opening_idx, drag.op.unit_idx, { offset: drag.curOffset }));
       }
     } else if (drag.kind === 'note') {
       const orig = notes.find((n) => n.id === drag.id);
@@ -624,8 +669,147 @@ export function PlanFullscreenEditor({
             </button>
           </div>
 
-          {/* Banner info kecil bawah-kiri */}
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1">
+          {/* Banner info & Inspektor Bukaan bawah-kiri */}
+          <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1.5">
+            {selectedOp && (
+              <div
+                className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur"
+                data-testid="opening-inspector"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900">
+                      {selectedOp.type.code} · {selectedOp.type.name}
+                    </span>
+                    <span className="ml-1.5 text-slate-500">
+                      ({names.get(selectedOp.room_id)} · {SIDE_NAMES[selectedOp.side]})
+                    </span>
+                  </div>
+                  <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {(() => {
+                  const wallLen = Math.max(0, selectedOp.wall_b - selectedOp.wall_a);
+                  const w = Math.max(0.1, selectedOp.b - selectedOp.a);
+                  const dStart = Math.max(0, Math.round((selectedOp.a - selectedOp.wall_a) * 1000) / 1000);
+                  const dEnd = Math.max(0, Math.round((selectedOp.wall_b - selectedOp.b) * 1000) / 1000);
+                  const maxOff = Math.max(0, wallLen - w);
+                  const roomObj = rooms.find((r) => r.id === selectedOp.room_id);
+                  const setOff = (off: number) => {
+                    const clamped = Math.max(0, Math.min(maxOff, Math.round(off * 1000) / 1000));
+                    onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { offset: clamped }));
+                  };
+                  return (
+                    <>
+                      <div className="grid grid-cols-3 gap-2">
+                        <label className="flex flex-col gap-0.5 text-[0.6875rem] font-semibold text-slate-600">
+                          Dari awal (m)
+                          <DraftNumber
+                            value={dStart}
+                            decimals={2}
+                            disabled={readOnly}
+                            aria-label="Jarak dari awal dinding"
+                            onCommit={(v) => setOff(v)}
+                            className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[0.6875rem] font-semibold text-slate-600">
+                          Dari akhir (m)
+                          <DraftNumber
+                            value={dEnd}
+                            decimals={2}
+                            disabled={readOnly}
+                            aria-label="Jarak dari akhir dinding"
+                            onCommit={(v) => setOff(maxOff - v)}
+                            className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[0.6875rem] font-semibold text-slate-600">
+                          Step geser (cm)
+                          <DraftNumber
+                            value={stepCm}
+                            disabled={readOnly}
+                            aria-label="Step geser cm"
+                            onCommit={(v) => onChange({ ...site, opening_step_cm: Math.max(1, Math.min(100, Math.round(v) || 10)) })}
+                            className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+                          />
+                        </label>
+                      </div>
+
+                      {!readOnly && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button type="button" className={btnGhostSm} onClick={() => setOff(dStart - stepM)} title={`Geser -${stepCm} cm`}>
+                            <MoveHorizontal /> -{stepCm}cm
+                          </button>
+                          <button type="button" className={btnGhostSm} onClick={() => setOff(dStart + stepM)} title={`Geser +${stepCm} cm`}>
+                            <MoveHorizontal /> +{stepCm}cm
+                          </button>
+                          <button
+                            type="button"
+                            className={btnGhostSm}
+                            onClick={() =>
+                              onChange(
+                                patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, {
+                                  hand: selectedOp.hand === 'LEFT' ? 'RIGHT' : 'LEFT',
+                                })
+                              )
+                            }
+                          >
+                            <FlipHorizontal2 /> {selectedOp.hand === 'LEFT' ? 'Kiri' : 'Kanan'}
+                          </button>
+                          <button
+                            type="button"
+                            className={btnGhostSm}
+                            onClick={() =>
+                              onChange(
+                                patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, {
+                                  dir: selectedOp.dir === 'IN' ? 'OUT' : 'IN',
+                                })
+                              )
+                            }
+                          >
+                            <ArrowLeftRight /> {selectedOp.dir === 'IN' ? 'Ke Dalam' : 'Ke Luar'}
+                          </button>
+                          {roomObj && selectedOp.opening_idx >= 0 && (
+                            <select
+                              aria-label="Pindah sisi dinding bukaan"
+                              value={selectedOp.side}
+                              onChange={(e) => {
+                                const ns = Number(e.target.value) as 0 | 1 | 2 | 3;
+                                onChange(moveOpeningToSide(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, ns));
+                                setSelectedOpKey(null);
+                              }}
+                              className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
+                            >
+                              {SIDE_NAMES.map((nm, i) => (
+                                <option key={nm} value={i} disabled={roomObj.sides[i] === 'TERBUKA'}>
+                                  {nm}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {!selectedOp.is_auto && (
+                            <button
+                              type="button"
+                              className={btnGhostSm}
+                              onClick={() => onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { resetOffset: true }))}
+                            >
+                              Tengah
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <div className="text-[0.6875rem] text-slate-500">
+                        Acuan jarak diukur dari <b>tepi luar kusen</b> (panjang sisi: {fmt2(wallLen)} m, lebar bukaan: {fmt2(w)} m).
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
             {fixes.length > 0 && (
               <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-sm">
                 <span>
@@ -639,7 +823,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
             <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
-              <b>Ctrl + Scroll:</b> Zoom · <b>Ctrl + Klik Drag (Kiri/Kanan):</b> Putar 360° · <b>Drag ruang:</b> Geser · <b>Klik dinding:</b> Hapus/Pasang ·{' '}
+              <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip ·{' '}
               <b>{floorContacts.length}</b> sisi menyatu
             </div>
           </div>
@@ -678,40 +862,82 @@ export function PlanFullscreenEditor({
 
               <g pointerEvents="none">{d.prims.map((p, i) => renderPrim(p, i))}</g>
 
-              {/* Dinding interaktif */}
+              {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}
               {!readOnly &&
-                rooms.map((r) => {
-                  const rc = d.pos.get(r.id);
-                  if (!rc) return null;
-                  return edgesOf(rc).map((e) => {
-                    const open = r.sides[e.side] === 'TERBUKA';
-                    const inset = 0.25;
-                    const [x1, y1, x2, y2] = e.o === 'H' ? [e.a + inset, e.c, e.b - inset, e.c] : [e.c, e.a + inset, e.c, e.b - inset];
-                    return (
-                      <g key={`${r.id}-${e.side}`}>
-                        {open && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#94a3b8" strokeWidth={0.02} strokeDasharray="0.1 0.08" pointerEvents="none" />}
-                        <line
-                          x1={x1}
-                          y1={y1}
-                          x2={x2}
-                          y2={y2}
-                          stroke="transparent"
-                          strokeWidth={0.22}
-                          className="cursor-pointer hover:stroke-red-400/40"
-                          onPointerDown={(ev) => ev.stopPropagation()}
-                          onClick={(ev) => {
-                            if (ev.ctrlKey || ev.metaKey || placingNote) return;
-                            onChange(toggleWall(site, r.id, e.side));
-                          }}
-                          data-testid="plan-wall"
-                          aria-label={`${open ? 'Pasang' : 'Hapus'} dinding ${SIDE_NAMES[e.side].toLowerCase()} ${r.name}`}
-                        >
-                          <title>{`${r.name} · ${SIDE_NAMES[e.side]} (${SIDE_LABEL[r.sides[e.side]]}). Klik untuk ${open ? 'memasang' : 'menghapus'} dinding.`}</title>
-                        </line>
-                      </g>
-                    );
-                  });
+                wallSegments.map((seg, idx) => {
+                  const inset = Math.min(0.14, (seg.b - seg.a) * 0.15);
+                  const [x1, y1, x2, y2] =
+                    seg.o === 'H' ? [seg.a + inset, seg.c, seg.b - inset, seg.c] : [seg.c, seg.a + inset, seg.c, seg.b - inset];
+                  return (
+                    <g key={`${seg.o}-${seg.c}-${seg.a}-${seg.b}-${idx}`}>
+                      {seg.open && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#94a3b8" strokeWidth={0.02} strokeDasharray="0.1 0.08" pointerEvents="none" />}
+                      <line
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke="transparent"
+                        strokeWidth={0.22}
+                        className={seg.open ? 'cursor-pointer hover:stroke-emerald-400/40' : 'cursor-pointer hover:stroke-red-400/40'}
+                        onPointerDown={(ev) => ev.stopPropagation()}
+                        onClick={(ev) => {
+                          if (ev.ctrlKey || ev.metaKey || placingNote) return;
+                          onChange(toggleWallSegment(site, floor, seg.o, seg.c, seg.a, seg.b));
+                        }}
+                        data-testid="plan-wall"
+                        aria-label={`${seg.open ? 'Pasang' : 'Hapus'} segmen dinding ${fmt2(seg.b - seg.a)} m`}
+                      >
+                        <title>{`Segmen ${fmt2(seg.b - seg.a)} m. Klik untuk ${seg.open ? 'memasang kembali' : 'menghapus sampai titik intersection'}.`}</title>
+                      </line>
+                    </g>
+                  );
                 })}
+
+              {/* Hitbox interaktif pintu & jendela (geser sepanjang dinding & klik untuk edit jarak/swing) */}
+              {d.openings.map((op) => {
+                const k = opKey(op);
+                const isDragging = drag?.kind === 'opening' && opKey(drag.op) === k;
+                const isSelected = selectedOpKey === k;
+                const w = op.b - op.a;
+                const curA = isDragging ? op.wall_a + drag.curOffset : op.a;
+                const curB = curA + w;
+                const padHit = 0.16;
+                const hx = op.o === 'H' ? curA : op.c - padHit;
+                const hy = op.o === 'H' ? op.c - padHit : curA;
+                const hw = op.o === 'H' ? w : padHit * 2;
+                const hh = op.o === 'H' ? padHit * 2 : w;
+                const dStart = Math.max(0, curA - op.wall_a);
+                const dEnd = Math.max(0, op.wall_b - curB);
+                return (
+                  <g key={k} onPointerDown={(e) => beginOpeningDown(e, op)} className={readOnly ? 'cursor-pointer' : 'cursor-ew-resize'} data-testid="plan-opening-hit">
+                    <rect
+                      x={hx}
+                      y={hy}
+                      width={hw}
+                      height={hh}
+                      rx={0.04}
+                      fill={isDragging || isSelected ? '#0ea5e9' : 'transparent'}
+                      fillOpacity={isDragging ? 0.28 : isSelected ? 0.18 : 0}
+                      stroke={isDragging || isSelected ? '#0284c7' : 'transparent'}
+                      strokeWidth={0.025}
+                    />
+                    {(isDragging || isSelected) && (
+                      <text
+                        x={op.o === 'H' ? (curA + curB) / 2 : op.c + 0.34}
+                        y={op.o === 'H' ? op.c - 0.28 : (curA + curB) / 2}
+                        fontSize={0.12}
+                        fontWeight={700}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fill="#0369a1"
+                        pointerEvents="none"
+                      >
+                        {`${fmt2(dStart)}m | ${op.type.code} | ${fmt2(dEnd)}m`}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
 
               {/* Catatan bebas (outline abu-abu, background putih) */}
               {notes.map((n) => {

@@ -87,6 +87,8 @@ export interface RabRoom {
   windows: number;
   /** Bukaan per tipe (pintu/jendela dengan ukuran masing-masing). Kosong = pakai doors/windows lama. */
   openings?: RabRoomOpening[];
+  /** Segmen dinding yang dihapus/dibuka di tiap sisi (rentang relatif 0..panjang sisi dalam m). */
+  open_segments?: Partial<Record<0 | 1 | 2 | 3, [number, number][]>>;
   /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
   slab?: boolean;
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
@@ -94,11 +96,28 @@ export interface RabRoom {
   y?: number;
 }
 
+export type SwingHand = 'LEFT' | 'RIGHT';
+export type SwingDir = 'IN' | 'OUT';
+export type DoorVariant = 'SWING' | 'SLIDING';
+export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V';
+
+/** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
+export interface RabOpeningPlacement {
+  /** Jarak dari titik awal dinding ke tepi luar kusen terdekat (m). Kosong = auto-center. */
+  offset?: number;
+  /** Mirror arah ayun kiri/kanan (atau arah geser pintu geser). */
+  hand?: SwingHand;
+  /** Arah ayun ke dalam atau ke luar ruangan. */
+  dir?: SwingDir;
+}
+
 /** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */
 export interface RabRoomOpening {
   type_id: string;
   count: number;
   side?: 0 | 1 | 2 | 3;
+  /** Penempatan & arah tiap unit bukaan (indeks 0..count-1). */
+  placements?: RabOpeningPlacement[];
 }
 
 export type OpeningKind = 'PINTU' | 'JENDELA';
@@ -111,6 +130,15 @@ export interface RabOpeningType {
   name: string;
   width: number;
   height: number;
+  /** Varian pintu: SWING (ayun) atau SLIDING (geser). Default SWING. */
+  door_variant?: DoorVariant;
+  /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung). */
+  window_variant?: WindowVariant;
+  /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */
+  leaf_count?: number;
+  /** Arah default swing/mirror untuk tipe ini. */
+  swing_hand?: SwingHand;
+  swing_dir?: SwingDir;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
@@ -155,6 +183,8 @@ export interface RabSiteModel {
   dim_mode?: DimMode;
   /** Tampilkan garis dimensi panjang dinding di denah. */
   show_dims?: boolean;
+  /** Langkah geser pintu/jendela di kanvas (cm). Default 10 cm. */
+  opening_step_cm?: number;
 }
 
 /** Ukuran struktur beton (m). */

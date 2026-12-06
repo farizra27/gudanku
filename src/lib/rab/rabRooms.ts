@@ -114,8 +114,54 @@ function unitCount(types: RabUnitType[], id: string | null): number {
 }
 
 /** Panjang sisi ke-i: depan/belakang = lebar, kanan/kiri = panjang. */
-function sideLen(room: RabRoom, i: number): number {
+export function sideLen(room: RabRoom, i: number): number {
   return i % 2 === 0 ? n(room.width) : n(room.length);
+}
+
+/** Gabungkan rentang [a, b] yang saling beririsan atau bersentuhan. */
+export function mergeIntervals(list: [number, number][]): [number, number][] {
+  const s = list.filter(([a, b]) => b - a > 1e-6).sort((p, q) => p[0] - q[0]);
+  const out: [number, number][] = [];
+  for (const [a, b] of s) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+export function subtractIntervals(list: [number, number][], holes: [number, number][]): [number, number][] {
+  let cur = list;
+  for (const [ha, hb] of holes) {
+    const next: [number, number][] = [];
+    for (const [a, b] of cur) {
+      if (hb <= a || ha >= b) next.push([a, b]);
+      else {
+        if (ha > a) next.push([a, ha]);
+        if (hb < b) next.push([hb, b]);
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+/** Rentang terbuka (relatif 0..len) pada sisi ke-i ruangan (mendukung full TERBUKA maupun open_segments per intersection). */
+export function roomOpenIntervals(room: RabRoom, side: 0 | 1 | 2 | 3, len = sideLen(room, side)): [number, number][] {
+  if (len <= 0) return [];
+  if (room.sides[side] === 'TERBUKA') return [[0, len]];
+  const raw = room.open_segments?.[side];
+  if (!raw || !raw.length) return [];
+  const clamped: [number, number][] = raw
+    .map(([a, b]) => [Math.max(0, Math.min(len, Number(a) || 0)), Math.max(0, Math.min(len, Number(b) || 0))] as [number, number])
+    .filter(([a, b]) => b - a > 1e-4);
+  return mergeIntervals(clamped);
+}
+
+/** Panjang dinding aktif (tertutup) pada sisi ke-i setelah dikurangi segmen terbuka. */
+export function roomClosedLength(room: RabRoom, side: 0 | 1 | 2 | 3, len = sideLen(room, side)): number {
+  const open = roomOpenIntervals(room, side, len).reduce((s, [a, b]) => s + (b - a), 0);
+  return Math.max(0, len - open);
 }
 
 const BATA_FACTOR: Record<WallSide, number> = { LUAR: 1, DEMPET_RUANG: 0.5, DEMPET_TETANGGA: 1, TERBUKA: 0 };
@@ -127,9 +173,13 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   const area = n(room.length) * n(room.width);
   let bata = 0;
   let faces = 0;
+  let keliling = 0;
   room.sides.forEach((s, i) => {
-    bata += sideLen(room, i) * h * BATA_FACTOR[s];
-    faces += sideLen(room, i) * h * FACE_FACTOR[s];
+    const side = i as 0 | 1 | 2 | 3;
+    const effLen = roomClosedLength(room, side);
+    bata += effLen * h * BATA_FACTOR[s];
+    faces += effLen * h * FACE_FACTOR[s];
+    keliling += effLen;
   });
   const ops = roomOpenings(room, site);
   const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * n(o.type.width) * n(o.type.height), 0) : 0;
@@ -142,7 +192,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     PLESTER: faceNet,
     ACI: faceNet,
     CAT: faceNet,
-    KELILING: room.sides.reduce((a, sd, i) => a + (sd === 'TERBUKA' ? 0 : sideLen(room, i)), 0),
+    KELILING: keliling,
     PINTU: ops.filter((o) => o.type.kind === 'PINTU').reduce((a, o) => a + o.count, 0),
     JENDELA: ops.filter((o) => o.type.kind === 'JENDELA').reduce((a, o) => a + o.count, 0),
   };

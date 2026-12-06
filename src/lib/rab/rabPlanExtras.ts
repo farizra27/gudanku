@@ -5,6 +5,7 @@
  */
 import type { DimMode, RabPlanNote, RabSiteModel } from '@/types/rab';
 import { edgesOf, floorKey, layoutSite, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { columnsOf, structureOf, type ColumnPoint } from './rabStructure';
 
 const EPS = 0.03;
@@ -82,10 +83,12 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
       const rc = pos.get(r.id);
       if (!rc) continue;
       for (const e of edgesOf(rc)) {
-        if (r.sides[e.side] === 'TERBUKA') continue;
+        const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map(([oa, ob]) => [e.a + oa, e.a + ob] as [number, number]);
+        const closed = subtractIntervals([[e.a, e.b]], openWorld);
+        if (!closed.length) continue;
         // Ditarik sedikit ke dalam masing-masing ruangan agar tiap ruangan tetap terbaca jelas walau dempet.
         const inward = e.side === 0 || e.side === 1 ? -0.26 : 0.26;
-        out.push(...dimSegmentPrims(e.o, e.c, e.a, e.b, inward, 0.06));
+        for (const [ca, cb] of closed) out.push(...dimSegmentPrims(e.o, e.c, ca, cb, inward, 0.06));
       }
     }
     return out;

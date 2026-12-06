@@ -19,7 +19,18 @@ import {
 } from '@/lib/rab/rabRooms';
 import { defaultSide } from '@/lib/rab/rabPlan';
 import { hasSlab } from '@/lib/rab/rabStructure';
-import type { OpeningKind, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, WallSide } from '@/types/rab';
+import type {
+  DoorVariant,
+  OpeningKind,
+  RabOpeningType,
+  RabRoom,
+  RabRoomOpening,
+  RabSiteModel,
+  SwingDir,
+  SwingHand,
+  WallSide,
+  WindowVariant,
+} from '@/types/rab';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 
 const field =
@@ -103,6 +114,102 @@ export function OpeningTypesSection({
   const typeUsed = (id: string) =>
     site.rooms.reduce((a, r) => a + roomOpenings(r, site).filter((o) => o.type.id === id).reduce((b, o) => b + o.count, 0), 0);
 
+  const renderVariantControls = (t: RabOpeningType) => {
+    const hand: SwingHand = t.swing_hand || 'LEFT';
+    const dir: SwingDir = t.swing_dir || 'IN';
+    if (t.kind === 'PINTU') {
+      const variant: DoorVariant = t.door_variant || 'SWING';
+      return (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <select
+            aria-label={`Model ${t.code}`}
+            disabled={readOnly}
+            value={variant}
+            onChange={(e) => setType(t.id, { door_variant: e.target.value as DoorVariant })}
+            className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
+          >
+            <option value="SWING">Pintu Swing</option>
+            <option value="SLIDING">Pintu Geser</option>
+          </select>
+          <select
+            aria-label={`Arah ${t.code}`}
+            disabled={readOnly}
+            value={hand}
+            onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
+            className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
+          >
+            <option value="LEFT">{variant === 'SLIDING' ? 'Geser Kiri' : 'Swing Kiri'}</option>
+            <option value="RIGHT">{variant === 'SLIDING' ? 'Geser Kanan' : 'Swing Kanan'}</option>
+          </select>
+          {variant === 'SWING' && (
+            <select
+              aria-label={`Buka ${t.code}`}
+              disabled={readOnly}
+              value={dir}
+              onChange={(e) => setType(t.id, { swing_dir: e.target.value as SwingDir })}
+              className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="IN">Ke Dalam</option>
+              <option value="OUT">Ke Luar</option>
+            </select>
+          )}
+        </div>
+      );
+    }
+    const wv: WindowVariant = t.window_variant || 'STANDARD';
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <select
+          aria-label={`Model ${t.code}`}
+          disabled={readOnly}
+          value={wv}
+          onChange={(e) => setType(t.id, { window_variant: e.target.value as WindowVariant })}
+          className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
+        >
+          <option value="STANDARD">Standar (3 Garis)</option>
+          <option value="SWING_H">Swing Horizontal</option>
+          <option value="SWING_V">Swing Vertikal (Top-Hung)</option>
+        </select>
+        {wv === 'SWING_H' && (
+          <>
+            <label className="inline-flex items-center gap-1 text-slate-600">
+              Daun:
+              <DraftNumber
+                value={t.leaf_count || 1}
+                disabled={readOnly}
+                aria-label={`Jumlah daun ${t.code}`}
+                onCommit={(v) => setType(t.id, { leaf_count: Math.max(1, Math.min(6, Math.round(v) || 1)) })}
+                className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold"
+              />
+            </label>
+            <select
+              aria-label={`Mirror ${t.code}`}
+              disabled={readOnly}
+              value={hand}
+              onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
+              className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="LEFT">Swing Kiri</option>
+              <option value="RIGHT">Swing Kanan</option>
+            </select>
+          </>
+        )}
+        {wv !== 'STANDARD' && (
+          <select
+            aria-label={`Buka ${t.code}`}
+            disabled={readOnly}
+            value={dir}
+            onChange={(e) => setType(t.id, { swing_dir: e.target.value as SwingDir })}
+            className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
+          >
+            <option value="OUT">Ke Luar</option>
+            <option value="IN">Ke Dalam</option>
+          </select>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -148,12 +255,13 @@ export function OpeningTypesSection({
                   <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} h-9 text-right`} />
                 </label>
               </div>
+              {renderVariantControls(t)}
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 overflow-x-auto">
-          <div className="grid min-w-[460px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] gap-2 text-xs font-semibold text-slate-500">
+        <div className="flex flex-col gap-2 overflow-x-auto">
+          <div className="grid min-w-[520px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] gap-2 text-xs font-semibold text-slate-500">
             <span>Kode</span>
             <span>Nama</span>
             <span className="text-right">Lebar (m)</span>
@@ -162,24 +270,27 @@ export function OpeningTypesSection({
             <span />
           </div>
           {types.map((t) => (
-            <div key={t.id} className="grid min-w-[460px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] items-center gap-2 text-sm">
-              <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field} font-bold`} />
-              <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={field} />
-              <DraftNumber value={t.width} decimals={2} disabled={readOnly} aria-label={`Lebar ${t.code}`} onCommit={(v) => setType(t.id, { width: v })} className={`${field} text-right`} />
-              <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} text-right`} />
-              <span className="text-right text-xs text-slate-500">{typeUsed(t.id)} bh</span>
-              {!readOnly ? (
-                <button type="button" aria-label={`Hapus tipe ${t.code}`} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} onClick={() => delType(t.id)}>
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              ) : (
-                <span />
-              )}
+            <div key={t.id} className="flex flex-col gap-1.5 border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+              <div className="grid min-w-[520px] grid-cols-[64px_minmax(0,1fr)_80px_80px_64px_40px] items-center gap-2 text-sm">
+                <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field} font-bold`} />
+                <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={field} />
+                <DraftNumber value={t.width} decimals={2} disabled={readOnly} aria-label={`Lebar ${t.code}`} onCommit={(v) => setType(t.id, { width: v })} className={`${field} text-right`} />
+                <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} text-right`} />
+                <span className="text-right text-xs text-slate-500">{typeUsed(t.id)} bh</span>
+                {!readOnly ? (
+                  <button type="button" aria-label={`Hapus tipe ${t.code}`} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} onClick={() => delType(t.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+              <div className="pl-[72px]">{renderVariantControls(t)}</div>
             </div>
           ))}
         </div>
       )}
-      <p className="text-xs text-slate-500">Pintu antar-ruangan cukup diisi di salah satu ruangan.</p>
+      <p className="text-xs text-slate-500">Pintu antar-ruangan cukup diisi di salah satu ruangan. Posisi & arah unit bukaan bisa digeser/di-mirror langsung di Editor DWG.</p>
     </section>
   );
 }
@@ -384,28 +495,54 @@ export function RoomsListSection({
             </div>
           )}
           <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
-            {SIDE_NAMES.map((nm, i) => (
-              <label key={nm} className={lbl}>
-                {nm} ({fmt(i % 2 === 0 ? r.width : r.length)} m)
-                <select
-                  className={field}
-                  disabled={readOnly}
-                  value={r.sides[i]}
-                  aria-label={`Sisi ${nm}`}
-                  onChange={(e) => {
-                    const sides = [...r.sides] as RabRoom['sides'];
-                    sides[i] = e.target.value as WallSide;
-                    setRoom(r.id, { sides });
-                  }}
-                >
-                  {SIDES.map((s) => (
-                    <option key={s} value={s}>
-                      {SIDE_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+            {SIDE_NAMES.map((nm, i) => {
+              const side = i as 0 | 1 | 2 | 3;
+              const partial = Boolean(r.open_segments?.[side]?.length);
+              return (
+                <label key={nm} className={lbl}>
+                  <span className="flex items-center justify-between gap-1">
+                    <span>
+                      {nm} ({fmt(i % 2 === 0 ? r.width : r.length)} m)
+                    </span>
+                    {partial && (
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        onClick={(ev) => {
+                          ev.preventDefault();
+                          const nextSegs = { ...(r.open_segments || {}) };
+                          delete nextSegs[side];
+                          setRoom(r.id, { open_segments: Object.keys(nextSegs).length ? nextSegs : undefined });
+                        }}
+                        className="rounded bg-amber-100 px-1 text-[0.625rem] font-semibold text-amber-800 hover:bg-amber-200"
+                        title="Klik untuk menutup kembali segmen terbuka"
+                      >
+                        sebagian
+                      </button>
+                    )}
+                  </span>
+                  <select
+                    className={field}
+                    disabled={readOnly}
+                    value={r.sides[i]}
+                    aria-label={`Sisi ${nm}`}
+                    onChange={(e) => {
+                      const sides = [...r.sides] as RabRoom['sides'];
+                      sides[i] = e.target.value as WallSide;
+                      const nextSegs = { ...(r.open_segments || {}) };
+                      if (e.target.value === 'TERBUKA') delete nextSegs[side];
+                      setRoom(r.id, { sides, open_segments: Object.keys(nextSegs).length ? nextSegs : undefined });
+                    }}
+                  >
+                    {SIDES.map((s) => (
+                      <option key={s} value={s}>
+                        {SIDE_LABEL[s]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
           </div>
         </div>
 
