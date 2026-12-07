@@ -943,3 +943,55 @@ export async function deleteCompanionRule(user: UserRecord | null, id: string) {
   assertOwner(user);
   await T.rules().delete(id);
 }
+
+/**
+ * Tahap H: tempel saran RAB lengkap ke lembar (di bawah baris yang sudah ada).
+ * Tiap bagian → baris Bagian + item. Volume yang sama dengan hitungan Ruangan/Struktur ditandai ⚡ AUTO,
+ * sisanya ✎ MANUAL (dihitung sekali dari denah).
+ */
+export async function appendDraftSections(
+  user: UserRecord | null,
+  rabId: string,
+  sections: { title: string; rows: { type: RabRowType; name: string; unit: string; volume: number; price: number }[] }[]
+): Promise<number> {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const list = await sheetItems(rabId);
+  const ts = nowIso();
+  const out: RabWorkItem[] = [];
+  const mk = (p: Partial<RabWorkItem>): RabWorkItem => ({
+    id: rabUid(),
+    rab_id: rabId,
+    progress_master_id: null,
+    sort_order: 0,
+    work_name: '',
+    block_group: null,
+    volume: 1,
+    unit: 'ls',
+    unit_price_rab: 0,
+    rap_mode: 'CEPAT',
+    unit_price_rap: 0,
+    highlight_status: 'PERKIRAAN',
+    is_discountable: true,
+    created_at: ts,
+    updated_at: ts,
+    ...p,
+  });
+  for (const s of sections) {
+    if (!s.rows.length) continue;
+    out.push(mk({ ...HEADING_DEFAULTS, work_name: s.title, row_type: 'BAGIAN' }));
+    for (const r of s.rows) {
+      if (r.type !== 'ITEM') {
+        out.push(mk({ ...HEADING_DEFAULTS, work_name: r.name, row_type: r.type }));
+        continue;
+      }
+      const a = autoVolumeFor({ work_name: r.name, unit: r.unit }, s.title, h.site);
+      const mode: 'AUTO' | 'MANUAL' = a && Math.abs(a.value - r.volume) < 0.005 ? 'AUTO' : 'MANUAL';
+      out.push(mk({ work_name: r.name, unit: r.unit, volume: r.volume, unit_price_rab: r.price, row_type: 'ITEM', volume_mode: mode }));
+    }
+  }
+  await db.transaction('rw', [T.items()], async () => {
+    await renumber([...list, ...out]);
+  });
+  return out.length;
+}
