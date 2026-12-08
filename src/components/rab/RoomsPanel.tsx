@@ -24,6 +24,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
+import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
@@ -181,6 +182,13 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
       </section>
 
       <RoomsListSection site={site} readOnly={readOnly} onSave={save} />
+
+      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+        <AreasSection site={site} readOnly={readOnly} onSave={save} />
+      </section>
+      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+        <ObjectsSection site={site} readOnly={readOnly} onSave={save} />
+      </section>
 
       {/* Dinding bebas */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

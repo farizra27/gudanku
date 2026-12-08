@@ -13,6 +13,7 @@ import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, R
 import { normalizeWorkName } from './rabCalc';
 import { hasPoly, polySideLen, roomArea } from './rabGeom';
 import { floorOf } from './rabSheet';
+import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
@@ -390,6 +391,6 @@ export interface BuildingSummary {
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
   let b = 0;
   for (const r of site.rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
-  const luasArea = 0;
+  const luasArea = groundAreaTotal(site);
   return { luasBangunan: r2(b), luasArea, luasTanah: r2(b + luasArea) };
 }
