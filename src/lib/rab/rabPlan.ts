@@ -24,6 +24,7 @@ import {
   type LineO,
   type Pt,
 } from './rabGeom';
+import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 const EPS = 0.02;
@@ -618,7 +619,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA';
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
@@ -886,6 +887,12 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
 
   for (const o of ops) prims.push(...openingPrims(o, t2));
 
+  // Tahap 4: tangga di lantai ini + void tangga dari lantai di bawahnya.
+  const stairsHere = stairsOn(site.stairs, floor);
+  const stairsBelow = stairsOn(site.stairs, floor - 1);
+  for (const st of stairsHere) prims.push(...stairPrims(st));
+  for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
+
   // Nama ruangan.
   for (const r of rooms) {
     const rc = pos.get(r.id);
@@ -924,6 +931,14 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
     x1 = Math.max(x1, rc.x + rc.w);
     y1 = Math.max(y1, rc.y + rc.h);
   });
+  for (const st of [...stairsHere, ...stairsBelow]) {
+    for (const [px, py] of stairBoundsPts(st)) {
+      x0 = Math.min(x0, px);
+      y0 = Math.min(y0, py);
+      x1 = Math.max(x1, px);
+      y1 = Math.max(y1, py);
+    }
+  }
   if (!Number.isFinite(x0)) {
     x0 = 0;
     y0 = 0;
@@ -937,7 +952,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -958,8 +973,11 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(2, 'TABLES');
   g(0, 'TABLE');
   g(2, 'LAYER');
-  g(70, Object.keys(LAYER_COLOR).length);
-  (Object.keys(LAYER_COLOR) as Layer[]).forEach((l) => {
+  // Layer TANGGA (Tahap 4) hanya ditulis bila ada tangga, agar DXF denah lama tetap sama.
+  const hasStair = drawings.some(({ d }) => d.prims.some((p) => p.layer === 'TANGGA'));
+  const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => l !== 'TANGGA' || hasStair);
+  g(70, layers.length);
+  layers.forEach((l) => {
     g(0, 'LAYER');
     g(2, l);
     g(70, 0);

@@ -1,0 +1,279 @@
+'use client';
+
+/**
+ * RaB.Ku Tahap 4: daftar & pengaturan tangga (panel kiri Editor DWG).
+ * - Tangga lurus/modular: susun rangkaian anak tangga & bordes manual, atau hitung otomatis dari tinggi lantai (2R + G ≈ 60–65 cm).
+ * - Belokan antar rangkaian tanpa bordes → winder otomatis.
+ * - Tangga putar: tinggi, lebar & diameter → jumlah anak tangga otomatis.
+ */
+import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { rabUid } from '@/lib/rab/rabStore';
+import { floorKey } from '@/lib/rab/rabPlan';
+import { structureOf } from '@/lib/rab/rabStructure';
+import {
+  STAIR_PRESET_LABEL,
+  STAIR_RULE_MAX,
+  STAIR_RULE_MIN,
+  autoSegments,
+  stairGeometry,
+  type StairPreset,
+} from '@/lib/rab/rabStairs';
+import type { RabSiteModel, RabStair, RabStairSegment } from '@/types/rab';
+import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
+
+const field =
+  'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
+const fmt = (v: number, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('id-ID', { maximumFractionDigits: d });
+
+/** Tinggi lantai ke lantai bawaan: dinding tertinggi di lantai itu + tebal dak. */
+export function defaultStairHeight(site: RabSiteModel, floor: number): number {
+  const hs = site.rooms.filter((r) => floorKey(r) === floor).map((r) => Number(r.height) || 0);
+  const wall = hs.length ? Math.max(...hs) : 3;
+  return Math.round((wall + structureOf(site).slab_t) * 100) / 100;
+}
+
+export function StairsSection({
+  site,
+  floor,
+  readOnly,
+  onSave,
+  selectedId,
+  onSelect,
+  anchor,
+}: {
+  site: RabSiteModel;
+  floor: number;
+  readOnly: boolean;
+  onSave: (next: RabSiteModel) => void;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  /** Titik awal tangga baru (m). */
+  anchor?: { x: number; y: number };
+}) {
+  const stairs = (site.stairs || []).filter((s) => (s.floor ?? 1) === floor);
+  const setStairs = (list: RabStair[]) => onSave({ ...site, stairs: list });
+  const patch = (id: string, p: Partial<RabStair>) => setStairs((site.stairs || []).map((s) => (s.id === id ? { ...s, ...p } : s)));
+  const remove = (id: string) => {
+    setStairs((site.stairs || []).filter((s) => s.id !== id));
+    onSelect?.(null);
+  };
+  const addStair = (kind: RabStair['kind']) => {
+    const height = defaultStairHeight(site, floor);
+    const width = kind === 'PUTAR' ? 0.8 : 1;
+    const st: RabStair = {
+      id: rabUid(),
+      name: `Tangga ${(site.stairs || []).length + 1}`,
+      floor,
+      kind,
+      x: Math.round((anchor?.x ?? 0.5) * 100) / 100,
+      y: Math.round((anchor?.y ?? 0.5) * 100) / 100,
+      rot: kind === 'PUTAR' ? 270 : 0,
+      height,
+      width,
+      ...(kind === 'PUTAR' ? { diameter: 1.9, spin: 'CW' as const } : { segments: autoSegments(height, width, 'LURUS') }),
+    };
+    setStairs([...(site.stairs || []), st]);
+    onSelect?.(st.id);
+  };
+  const setSeg = (st: RabStair, idx: number, p: Partial<RabStairSegment>) =>
+    patch(st.id, { segments: (st.segments || []).map((g, i) => (i === idx ? { ...g, ...p } : g)) });
+  const addSeg = (st: RabStair, kind: RabStairSegment['kind']) => {
+    const segs = [...(st.segments || [])];
+    if (segs.length) segs[segs.length - 1] = { ...segs[segs.length - 1], turn: segs[segs.length - 1].turn ?? 90 };
+    segs.push(kind === 'FLIGHT' ? { id: rabUid(), kind, steps: 4 } : { id: rabUid(), kind });
+    patch(st.id, { segments: segs });
+  };
+  const delSeg = (st: RabStair, idx: number) => patch(st.id, { segments: (st.segments || []).filter((_, i) => i !== idx) });
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="stairs-section">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold text-slate-900">Tangga Lt. {floor}</span>
+        {!readOnly && (
+          <>
+            <button type="button" className={btnSecondary} onClick={() => addStair('LURUS')}>
+              <Plus /> Tangga lurus
+            </button>
+            <button type="button" className={btnSecondary} onClick={() => addStair('PUTAR')}>
+              <Plus /> Tangga putar
+            </button>
+          </>
+        )}
+      </div>
+      {stairs.length === 0 && <p className="text-xs text-slate-500">Belum ada tangga di lantai ini. Area tangga otomatis menjadi void dak lantai di atasnya.</p>}
+
+      {stairs.map((st) => {
+        const g = stairGeometry(st);
+        const open = selectedId === st.id;
+        const okRule = g.rule.every((r) => r >= STAIR_RULE_MIN - 1e-6 && r <= STAIR_RULE_MAX + 1e-6);
+        return (
+          <div
+            key={st.id}
+            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`}
+            data-testid="stair-card"
+          >
+            <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => onSelect?.(open ? null : st.id)}>
+              <span className="text-sm font-bold text-slate-900">{st.name}</span>
+              <span className="text-xs text-slate-500">
+                {st.kind === 'PUTAR' ? 'Putar' : 'Lurus'} · {g.treads} anak tangga · void {fmt(g.area)} m²
+              </span>
+            </button>
+            <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+              {g.risers} optrede × {fmt(g.riser * 100, 1)} cm · antrede {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} · 2R + G ={' '}
+              {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} {okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}
+              {g.spiral && ` · putaran ${fmt(g.spiral.sweep, 0)}°`}
+            </div>
+
+            {open && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className={`${lbl} col-span-2`}>
+                    Nama
+                    <DraftText value={st.name} disabled={readOnly} onCommit={(v) => patch(st.id, { name: v || st.name })} className={field} aria-label="Nama tangga" />
+                  </label>
+                  <label className={lbl}>
+                    Tinggi lantai–lantai (m)
+                    <DraftNumber value={st.height} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi lantai ke lantai" />
+                  </label>
+                  <label className={lbl}>
+                    {st.kind === 'PUTAR' ? 'Lebar anak tangga (m)' : 'Lebar tangga L (m)'}
+                    <DraftNumber value={st.width} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { width: v })} className={`${field} text-right`} aria-label="Lebar tangga" />
+                  </label>
+                  <label className={lbl}>
+                    Putar (°)
+                    <DraftNumber value={Number(st.rot) || 0} decimals={1} disabled={readOnly} onCommit={(v) => patch(st.id, { rot: ((v % 360) + 360) % 360 })} className={`${field} text-right`} aria-label="Putar tangga" />
+                  </label>
+                  <label className={lbl}>
+                    Void dak atas
+                    <select
+                      disabled={readOnly}
+                      value={st.void === true ? 'Y' : st.void === false ? 'N' : 'A'}
+                      onChange={(e) => patch(st.id, { void: e.target.value === 'A' ? undefined : e.target.value === 'Y' })}
+                      className={field}
+                      aria-label="Void dak"
+                    >
+                      <option value="A">Otomatis</option>
+                      <option value="Y">Ya</option>
+                      <option value="N">Tidak</option>
+                    </select>
+                  </label>
+                  <label className={lbl}>
+                    X (m)
+                    <DraftNumber value={st.x} decimals={2} disabled={readOnly} onCommit={(v) => patch(st.id, { x: v })} className={`${field} text-right`} aria-label="Posisi X tangga" />
+                  </label>
+                  <label className={lbl}>
+                    Y (m)
+                    <DraftNumber value={st.y} decimals={2} disabled={readOnly} onCommit={(v) => patch(st.id, { y: v })} className={`${field} text-right`} aria-label="Posisi Y tangga" />
+                  </label>
+                </div>
+
+                {st.kind === 'PUTAR' ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className={lbl}>
+                      Diameter (m)
+                      <DraftNumber value={st.diameter ?? 1.9} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { diameter: v })} className={`${field} text-right`} aria-label="Diameter tangga putar" />
+                    </label>
+                    <label className={lbl}>
+                      Anak tangga
+                      <DraftNumber
+                        value={st.steps ?? g.treads}
+                        disabled={readOnly}
+                        onCommit={(v) => patch(st.id, { steps: v > 1 ? Math.round(v) : undefined })}
+                        className={`${field} text-right`}
+                        aria-label="Jumlah anak tangga putar"
+                      />
+                    </label>
+                    <label className={lbl}>
+                      Arah naik
+                      <select disabled={readOnly} value={st.spin || 'CW'} onChange={(e) => patch(st.id, { spin: e.target.value as 'CW' | 'CCW' })} className={field} aria-label="Arah putar">
+                        <option value="CW">Searah jarum jam</option>
+                        <option value="CCW">Berlawanan</option>
+                      </select>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {!readOnly && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-slate-600">Hitung otomatis:</span>
+                        {(Object.keys(STAIR_PRESET_LABEL) as StairPreset[]).map((k) => (
+                          <button key={k} type="button" className={btnGhostSm} onClick={() => patch(st.id, { segments: autoSegments(st.height, st.width, k) })}>
+                            {STAIR_PRESET_LABEL[k]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-[1fr_60px_68px_68px_64px_32px] items-end gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
+                      <span>Rangkaian</span>
+                      <span>Jumlah</span>
+                      <span>P / panjang (m)</span>
+                      <span>L (m)</span>
+                      <span>Belok (°)</span>
+                      <span />
+                      {(st.segments || []).map((sg, i) => (
+                        <React.Fragment key={sg.id}>
+                          <select
+                            disabled={readOnly}
+                            value={sg.kind}
+                            onChange={(e) => setSeg(st, i, { kind: e.target.value as RabStairSegment['kind'] })}
+                            className={`${field} text-xs`}
+                            aria-label={`Jenis rangkaian ${i + 1}`}
+                          >
+                            <option value="FLIGHT">Anak tangga</option>
+                            <option value="BORDES">Bordes</option>
+                          </select>
+                          {sg.kind === 'FLIGHT' ? (
+                            <DraftNumber value={sg.steps ?? 1} disabled={readOnly} onCommit={(v) => setSeg(st, i, { steps: Math.max(1, Math.round(v)) })} className={`${field} text-right`} aria-label={`Jumlah anak tangga ${i + 1}`} />
+                          ) : (
+                            <span className="text-center text-slate-400">–</span>
+                          )}
+                          <DraftNumber
+                            value={sg.kind === 'FLIGHT' ? sg.tread ?? g.goings[0] ?? 0.28 : sg.length ?? sg.width ?? st.width}
+                            decimals={2}
+                            disabled={readOnly}
+                            onCommit={(v) => setSeg(st, i, sg.kind === 'FLIGHT' ? { tread: v > 0 ? v : undefined } : { length: v > 0 ? v : undefined })}
+                            className={`${field} text-right`}
+                            aria-label={sg.kind === 'FLIGHT' ? `P anak tangga ${i + 1}` : `Panjang bordes ${i + 1}`}
+                          />
+                          <DraftNumber value={sg.width ?? st.width} decimals={2} disabled={readOnly} onCommit={(v) => setSeg(st, i, { width: v > 0 && v !== st.width ? v : undefined })} className={`${field} text-right`} aria-label={`L rangkaian ${i + 1}`} />
+                          <DraftNumber value={sg.turn ?? 0} disabled={readOnly || i === (st.segments || []).length - 1} onCommit={(v) => setSeg(st, i, { turn: v ? Math.max(-180, Math.min(180, v)) : undefined })} className={`${field} text-right`} aria-label={`Belok setelah rangkaian ${i + 1}`} />
+                          {!readOnly ? (
+                            <button type="button" aria-label={`Hapus rangkaian ${i + 1}`} className="grid h-9 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-red-600" onClick={() => delSeg(st, i)}>
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    {!readOnly && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" className={btnGhostSm} onClick={() => addSeg(st, 'FLIGHT')}>
+                          <Plus /> Anak tangga
+                        </button>
+                        <button type="button" className={btnGhostSm} onClick={() => addSeg(st, 'BORDES')}>
+                          <Plus /> Bordes
+                        </button>
+                      </div>
+                    )}
+                    <p className="text-[0.6875rem] text-slate-500">
+                      Belok + = kanan, − = kiri. Dua rangkaian anak tangga yang langsung berbelok (tanpa bordes) otomatis disambung anak tangga diagonal (winder). Belok ±180° = tangga U.
+                    </p>
+                  </div>
+                )}
+                {!readOnly && (
+                  <button type="button" className={`${btnGhostSm} self-start text-red-700`} onClick={() => remove(st.id)}>
+                    <Trash2 /> Hapus tangga
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

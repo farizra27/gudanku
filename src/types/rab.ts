@@ -159,6 +159,52 @@ export interface RabFreeWall {
   side: WallSide;
 }
 
+/** Tahap 4: segmen tangga lurus/modular (rangkaian anak tangga atau bordes), disusun berurutan dari titik naik. */
+export interface RabStairSegment {
+  id: string;
+  kind: 'FLIGHT' | 'BORDES';
+  /** FLIGHT: jumlah anak tangga (tread). */
+  steps?: number;
+  /** FLIGHT: lebar injakan / P per anak tangga (m). Kosong = hasil hitung otomatis. */
+  tread?: number;
+  /** BORDES: panjang searah naik (m). Kosong = sama dengan lebar tangga. */
+  length?: number;
+  /** Lebar (L) segmen ini (m). Kosong = lebar tangga. */
+  width?: number;
+  /**
+   * Belok setelah segmen ini (derajat, + = kanan / searah jarum jam). Antara dua rangkaian anak tangga tanpa bordes
+   * otomatis dibentuk anak tangga diagonal (winder).
+   */
+  turn?: number;
+}
+
+/** Tahap 4: tangga di denah. Berdiri di `floor` dan naik ke lantai di atasnya (area tangga = void dak). */
+export interface RabStair {
+  id: string;
+  name: string;
+  floor: number | null;
+  kind: 'LURUS' | 'PUTAR';
+  /** Titik naik (m): tengah tepi anak tangga pertama (LURUS) atau pusat tangga putar (PUTAR). */
+  x: number;
+  y: number;
+  /** Arah naik / putaran awal (derajat, 0 = ke kanan, searah jarum jam). */
+  rot?: number;
+  /** Tinggi lantai ke lantai (m). */
+  height: number;
+  /** Lebar tangga (m). PUTAR: panjang anak tangga dari tiang ke tepi luar. */
+  width: number;
+  /** LURUS: rangkaian anak tangga & bordes. */
+  segments?: RabStairSegment[];
+  /** PUTAR: diameter luar (m). */
+  diameter?: number;
+  /** PUTAR: jumlah anak tangga (tread). Kosong = otomatis dari tinggi. */
+  steps?: number;
+  /** PUTAR: arah naik. Default CW (searah jarum jam). */
+  spin?: 'CW' | 'CCW';
+  /** Kurangi luas dak di atasnya sebagai void? Kosong = otomatis (bila tangga berada di ruangan berdak). */
+  void?: boolean;
+}
+
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
@@ -192,6 +238,8 @@ export interface RabSiteModel {
   show_dims?: boolean;
   /** Langkah geser pintu/jendela di kanvas (cm). Default 10 cm. */
   opening_step_cm?: number;
+  /** Tangga (Tahap 4). */
+  stairs?: RabStair[];
 }
 
 /** Ukuran struktur beton (m). */
