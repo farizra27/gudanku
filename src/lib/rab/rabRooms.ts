@@ -270,6 +270,28 @@ function pickRooms<T extends { name: string; floor: number | null }>(list: T[], 
   return picked;
 }
 
+/**
+ * DWG Notulen 01 T2: rumus eksplisit volume dinding satu ruangan, mis.
+ * "Ruang 1: (18 m × 3,2 m) − Pintu 1,89 m² − Jendela 2,4 m² = 53,31 m²". Null bila bukan jenis dinding.
+ */
+function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: number): string | null {
+  if (kind !== 'BATA' && kind !== 'PLESTER' && kind !== 'ACI' && kind !== 'CAT') return null;
+  const fac = kind === 'BATA' ? BATA_FACTOR : FACE_FACTOR;
+  let lenF = 0;
+  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i as 0 | 1 | 2 | 3) * fac[sd]));
+  const h = n(r.height);
+  let txt = `${r.name}: (${fmt(r2(lenF))} m${kind === 'BATA' ? ' dinding efektif' : ' muka dinding'} × ${fmt(h)} m)`;
+  if (site.deduct_openings) {
+    const mult = kind === 'BATA' ? 1 : 2;
+    const ops = roomOpenings(r, site);
+    for (const k of ['PINTU', 'JENDELA'] as const) {
+      const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * n(o.type.width) * n(o.type.height), 0) * mult;
+      if (a > 0) txt += ` − ${k === 'PINTU' ? 'Pintu' : 'Jendela'} ${fmt(r2(a))} m²`;
+    }
+  }
+  return `${txt} = ${fmt(value)} m²`;
+}
+
 export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
   const sk = site.rooms.length ? structKindOf(item.work_name) : null;
@@ -307,7 +329,7 @@ export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, hea
     const v = roomQty(r, site)[kind] * cnt;
     if (v <= 0) continue;
     total += v;
-    parts.push(`${r.name}: ${fmt(v / cnt)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
+    parts.push(wallFormulaPart(r, site, kind, v / cnt) ? `${wallFormulaPart(r, site, kind, v / cnt)}${cnt !== 1 ? ` ×${cnt}` : ''}` : `${r.name}: ${fmt(v / cnt)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
   }
   for (const w of walls) {
     const cnt = unitCount(site.unit_types, w.unit_type_id);

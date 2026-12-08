@@ -20,7 +20,21 @@ import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
 
+/** Kunci stabil baris saran (tahan terhadap perubahan angka ukuran di uraian) untuk melacak sinkron RAB. */
+export function dwgRefOf(sectionKey: string, name: string): string {
+  const stable = name
+    .replace(/\(.*?\)/g, '')
+    .replace(/\d+\s*[x/]\s*\d+/gi, '')
+    .replace(/t=\S+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return `${sectionKey}|${stable}`;
+}
+
 export interface DraftRow {
+  /** Kunci stabil (lihat dwgRefOf). */
+  ref?: string;
   type: RabRowType;
   name: string;
   unit: string;
@@ -156,7 +170,7 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   const fixed = (s: DraftSection, name: string, unit: string, vol: number, explain: string) => push(s, name, unit, vol, 'TETAP', explain);
   const push = (s: DraftSection, name: string, unit: string, volume: number, source: VolumeSource, explain: string) => {
     const p = priceOf(name, unit);
-    s.rows.push({ type: 'ITEM', name, unit, volume, source, explain, price: p?.price || 0, priceFrom: p?.from || null });
+    s.rows.push({ ref: dwgRefOf(s.key, name), type: 'ITEM', name, unit, volume, source, explain, price: p?.price || 0, priceFrom: p?.from || null });
   };
 
   // A. Persiapan
