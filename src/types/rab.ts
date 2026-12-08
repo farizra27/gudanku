@@ -168,6 +168,45 @@ export interface RabFreeWall {
   length: number;
   height: number;
   side: WallSide;
+  /** DWG Notulen 01 T4b: jenis dinding tambahan. Kosong = dinding biasa (gevel/parapet) tanpa gambar. */
+  kind?: 'PAGAR_DINDING' | 'PAGAR_ROSTER' | 'PAGAR_BESI';
+  /** DWG Notulen 01 T4b: posisi gambar di denah (m): titik awal, arah mendatar (H) atau tegak (V). Kosong = tidak digambar. */
+  x?: number;
+  y?: number;
+  dir?: 'H' | 'V';
+}
+
+/** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
+export type RabAreaKind = 'PARKIR' | 'TAMAN' | 'GARASI' | 'LAINNYA' | 'BALKON' | 'ROOFTOP' | 'ATAP' | 'TOPIAN';
+export type GarageRoof = 'TERBUKA' | 'TERBUKA_ATAP' | 'ATAP_BETON' | 'ATAP_KACA' | 'KACA_SUNLIGHT';
+
+/** DWG Notulen 01 T4b: Area (parkir, taman, dll.) serta Balkon, Rooftop, Atap, Topian/Kanopi beton. Kotak sejajar sumbu. */
+export interface RabArea {
+  id: string;
+  name: string;
+  kind: RabAreaKind;
+  floor: number | null;
+  /** Pojok kiri-atas di denah (m) dan ukuran (m). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Hanya GARASI: jenis atap. Kosong = TERBUKA. */
+  roof?: GarageRoof;
+  /** Hanya KACA_SUNLIGHT: ukuran kaca (m). */
+  glass_w?: number;
+  glass_h?: number;
+}
+
+export type RabObjectKind = 'POHON_KECIL' | 'POHON_SEDANG' | 'POHON_BESAR' | 'TUMBUHAN_KECIL' | 'MOBIL' | 'MOTOR';
+
+/** DWG Notulen 01 T4b: objek tambahan (vegetasi, mobil, motor) di denah. Titik pusat (m). */
+export interface RabObject {
+  id: string;
+  kind: RabObjectKind;
+  floor: number | null;
+  x: number;
+  y: number;
 }
 
 /** Tahap 4: segmen tangga lurus/modular (rangkaian anak tangga atau bordes), disusun berurutan dari titik naik. */
@@ -292,6 +331,10 @@ export interface RabSiteModel {
    * MIRROR = tiap unit kedua dicerminkan. Hanya tampilan/DXF; anggaran RAB tetap dihitung PER UNIT.
    */
   unit_layout?: { count: number; mode: 'DUPLIKAT' | 'MIRROR' };
+  /** DWG Notulen 01 T4b: Area (parkir, taman, balkon, rooftop, atap, topian, garasi). */
+  areas?: RabArea[];
+  /** DWG Notulen 01 T4b: vegetasi, mobil, motor. */
+  objects?: RabObject[];
   /** Tahap 5: kolom saran sistem yang diubah user (K1 ↔ KP). */
   column_overrides?: RabColumnOverride[];
   /** Tahap 5: kolom praktis manual. */

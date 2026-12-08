@@ -51,7 +51,9 @@ import {
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
+import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
+import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
 import { hasInnerSlab, innerSlabWorld, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
@@ -88,6 +90,10 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   SLOOF: '#0d9488',
   BALOK: '#7c3aed',
   RING: '#ea580c',
+  AREA: '#16a34a',
+  VEGETASI: '#15803d',
+  KENDARAAN: '#475569',
+  PAGAR: '#92400e',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -312,6 +318,7 @@ export function PlanFullscreenEditor({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs'>('rooms');
+  const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -351,8 +358,8 @@ export function PlanFullscreenEditor({
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
-    const copies = unitCopyPrims(dr.prims, dr.bounds, site.unit_layout);
-    return { ...dr, prims: [...prims, ...copies.prims], bounds: copies.bounds };
+    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
+    return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
@@ -942,7 +949,7 @@ export function PlanFullscreenEditor({
                   sidebarTab === 'rooms' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                Ruangan ({site.rooms.length})
+                Ruangan dan Area
               </button>
               <button
                 type="button"
@@ -974,7 +981,13 @@ export function PlanFullscreenEditor({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 flex flex-col gap-3">
               {sidebarTab === 'rooms' ? (
-                <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact />
+                <>
+                  <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
+                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact />}
+                  {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
+                  {areaSub === 'dinding' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
+                  {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
+                </>
               ) : sidebarTab === 'stairs' ? (
                 <StairsSection
                   site={site}

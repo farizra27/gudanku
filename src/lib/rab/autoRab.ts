@@ -16,6 +16,7 @@ import { normUnit } from './rabCoefficients';
 import { autoVolumeFor, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
+import { exteriorRows } from './rabExterior';
 import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
@@ -269,6 +270,10 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   rule(K, 'Instalasi saklar', 'titik', site.rooms.length, '1 per ruangan');
   rule(K, 'Instalasi stop kontak', 'titik', dryRooms.filter((r) => !isOpen(r.name)).length * 2, '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
   fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
+
+  // L. Eksterior & Taman (DWG Notulen 01 T4b): Area, garasi, pagar, vegetasi dari denah.
+  const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
+  for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);
 
   return sections.filter((s) => s.rows.length > 0);
 }

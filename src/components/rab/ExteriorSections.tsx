@@ -1,0 +1,283 @@
+'use client';
+
+/**
+ * DWG Notulen 01 T4b: sub-tab Area, Dinding Tambahan (pagar) dan Vegetasi/Kendaraan di Tab "Ruangan dan Area".
+ * Dipakai di sidebar Editor DWG dan halaman Ruangan & Ukuran (disinkronkan di luar mode fullscreen).
+ */
+import React from 'react';
+import { BrickWall, Car, Plus, Trees, Trash2 } from 'lucide-react';
+import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjectKind, RabSiteModel } from '@/types/rab';
+import { rabUid } from '@/lib/rab/rabStore';
+import { drawFloor, floorsOf } from '@/lib/rab/rabPlan';
+import {
+  AREA_KIND_LABEL,
+  GARAGE_ROOF_LABEL,
+  OBJECT_LABEL,
+  VEGETATION_KINDS,
+  VEHICLE_KINDS,
+  WALL_KIND_LABEL,
+  areaSize,
+  defaultSpot,
+  groundAreaTotal,
+} from '@/lib/rab/rabExterior';
+import { fmt } from '@/lib/rab/rabRooms';
+import { DraftNumber, DraftText } from './RabUi';
+
+const field =
+  'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none disabled:bg-slate-50 disabled:text-slate-500';
+const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
+const card = 'flex flex-col gap-2 rounded-card border border-slate-200 bg-slate-50/60 p-3';
+const iconBtn = 'grid h-8 w-8 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-30';
+
+function spot(site: RabSiteModel, floor: number, k: number) {
+  const b = site.rooms.length ? drawFloor({ ...site, areas: [], objects: [], walls: site.walls.map((w) => ({ ...w, kind: undefined })) }, floor).bounds : null;
+  return defaultSpot(b, k);
+}
+
+type Props = { site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number };
+
+export function AreasSection({ site, readOnly, onSave, floor }: Props) {
+  const areas = site.areas || [];
+  const fl = floor ?? floorsOf(site)[0] ?? 1;
+  const set = (id: string, p: Partial<RabArea>) => onSave({ ...site, areas: areas.map((a) => (a.id === id ? { ...a, ...p } : a)) });
+  const add = (kind: RabAreaKind) => {
+    const sp = spot(site, fl, areas.length);
+    const size = kind === 'GARASI' ? { w: 3, h: 5.5 } : kind === 'TOPIAN' ? { w: 3, h: 1.2 } : { w: 4, h: 3 };
+    onSave({
+      ...site,
+      areas: [...areas, { id: rabUid(), name: `${AREA_KIND_LABEL[kind]} ${areas.filter((a) => a.kind === kind).length + 1}`, kind, floor: kind === 'PARKIR' || kind === 'TAMAN' || kind === 'GARASI' || kind === 'LAINNYA' ? 1 : fl, ...sp, ...size }],
+    });
+  };
+  return (
+    <section className="flex flex-col gap-3" data-testid="areas-section">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-900">
+          Area &amp; Elemen Eksterior <span className="font-normal text-slate-500">· Luas Area {fmt(groundAreaTotal(site))} m²</span>
+        </h3>
+        {!readOnly && (
+          <select aria-label="Tambah area" value="" onChange={(e) => e.target.value && add(e.target.value as RabAreaKind)} className="h-9 rounded-control border border-slate-200 bg-white px-2 text-xs font-semibold">
+            <option value="">+ Tambah…</option>
+            {(Object.keys(AREA_KIND_LABEL) as RabAreaKind[]).map((k) => (
+              <option key={k} value={k}>
+                {AREA_KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {areas.length === 0 && <p className="text-xs text-slate-500">Belum ada area. Tambahkan Parkir, Taman, Garasi, Balkon, Rooftop, Atap, atau Topian/Kanopi Beton.</p>}
+      {areas.map((a) => (
+        <div key={a.id} className={card} data-testid="area-card">
+          <div className="flex items-center gap-2">
+            <DraftText value={a.name} disabled={readOnly} aria-label="Nama area" onCommit={(v) => set(a.id, { name: v || a.name })} className={`${field} flex-1`} />
+            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">{AREA_KIND_LABEL[a.kind]}</span>
+            <span className="shrink-0 text-xs tabular-nums text-slate-600">{fmt(areaSize(a))} m²</span>
+            {!readOnly && (
+              <button type="button" aria-label={`Hapus ${a.name}`} className={iconBtn} onClick={() => onSave({ ...site, areas: areas.filter((x) => x.id !== a.id) })}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <label className={lbl}>
+              Lantai
+              <DraftNumber value={a.floor ?? 1} disabled={readOnly} onCommit={(v) => set(a.id, { floor: v > 0 ? Math.round(v) : null })} className={`${field} text-right`} />
+            </label>
+            <label className={lbl}>
+              X (m)
+              <DraftNumber value={a.x} decimals={2} disabled={readOnly} aria-label="X area" onCommit={(v) => set(a.id, { x: v })} className={`${field} text-right`} />
+            </label>
+            <label className={lbl}>
+              Y (m)
+              <DraftNumber value={a.y} decimals={2} disabled={readOnly} aria-label="Y area" onCommit={(v) => set(a.id, { y: v })} className={`${field} text-right`} />
+            </label>
+            <label className={lbl}>
+              P (m)
+              <DraftNumber value={a.w} decimals={2} disabled={readOnly} aria-label="Panjang area" onCommit={(v) => set(a.id, { w: v })} className={`${field} text-right`} />
+            </label>
+            <label className={lbl}>
+              L (m)
+              <DraftNumber value={a.h} decimals={2} disabled={readOnly} aria-label="Lebar area" onCommit={(v) => set(a.id, { h: v })} className={`${field} text-right`} />
+            </label>
+          </div>
+          {a.kind === 'GARASI' && (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className={lbl}>
+                Jenis atap garasi
+                <select aria-label="Jenis atap garasi" disabled={readOnly} value={a.roof ?? 'TERBUKA'} onChange={(e) => set(a.id, { roof: e.target.value as GarageRoof })} className={field}>
+                  {(Object.keys(GARAGE_ROOF_LABEL) as GarageRoof[]).map((r) => (
+                    <option key={r} value={r}>
+                      {GARAGE_ROOF_LABEL[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {a.roof === 'KACA_SUNLIGHT' && (
+                <>
+                  <label className={lbl}>
+                    Kaca P (m)
+                    <DraftNumber value={a.glass_w ?? Math.round(a.w * 60) / 100} decimals={2} disabled={readOnly} aria-label="Panjang kaca" onCommit={(v) => set(a.id, { glass_w: v })} className={`${field} w-20 text-right`} />
+                  </label>
+                  <label className={lbl}>
+                    Kaca L (m)
+                    <DraftNumber value={a.glass_h ?? Math.round(a.h * 60) / 100} decimals={2} disabled={readOnly} aria-label="Lebar kaca" onCommit={(v) => set(a.id, { glass_h: v })} className={`${field} w-20 text-right`} />
+                  </label>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function WallsExtraSection({ site, readOnly, onSave, floor }: Props) {
+  const fl = floor ?? floorsOf(site)[0] ?? 1;
+  const set = (id: string, p: Partial<RabFreeWall>) => onSave({ ...site, walls: site.walls.map((w) => (w.id === id ? { ...w, ...p } : w)) });
+  const add = (kind: NonNullable<RabFreeWall['kind']>) => {
+    const sp = spot(site, fl, site.walls.length);
+    onSave({
+      ...site,
+      walls: [...site.walls, { id: rabUid(), name: `${WALL_KIND_LABEL[kind]} ${site.walls.filter((w) => w.kind === kind).length + 1}`, floor: 1, unit_type_id: null, length: 6, height: kind === 'PAGAR_BESI' ? 1.5 : 2, side: 'LUAR', kind, ...sp, dir: 'H' }],
+    });
+  };
+  const list = site.walls;
+  return (
+    <section className="flex flex-col gap-3" data-testid="walls-section">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <BrickWall className="h-4 w-4" /> Dinding Tambahan <span className="font-normal text-slate-500">(gevel, parapet, pagar)</span>
+        </h3>
+        {!readOnly && (
+          <select aria-label="Tambah pagar" value="" onChange={(e) => e.target.value && add(e.target.value as NonNullable<RabFreeWall['kind']>)} className="h-9 rounded-control border border-slate-200 bg-white px-2 text-xs font-semibold">
+            <option value="">+ Tambah pagar…</option>
+            {(Object.keys(WALL_KIND_LABEL) as NonNullable<RabFreeWall['kind']>[]).map((k) => (
+              <option key={k} value={k}>
+                {WALL_KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {list.length === 0 && <p className="text-xs text-slate-500">Belum ada dinding tambahan.</p>}
+      {list.map((w) => (
+        <div key={w.id} className={card} data-testid="wall-card">
+          <div className="flex items-center gap-2">
+            <DraftText value={w.name} disabled={readOnly} aria-label="Nama dinding" onCommit={(v) => set(w.id, { name: v || w.name })} className={`${field} flex-1`} />
+            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">{w.kind ? WALL_KIND_LABEL[w.kind] : 'Dinding'}</span>
+            {!readOnly && (
+              <button type="button" aria-label={`Hapus ${w.name}`} className={iconBtn} onClick={() => onSave({ ...site, walls: site.walls.filter((x) => x.id !== w.id) })}>
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <label className={lbl}>
+              Panjang (m)
+              <DraftNumber value={w.length} decimals={2} disabled={readOnly} onCommit={(v) => set(w.id, { length: v })} className={`${field} text-right`} />
+            </label>
+            <label className={lbl}>
+              Tinggi (m)
+              <DraftNumber value={w.height} decimals={2} disabled={readOnly} onCommit={(v) => set(w.id, { height: v })} className={`${field} text-right`} />
+            </label>
+            {w.kind && (
+              <>
+                <label className={lbl}>
+                  X (m)
+                  <DraftNumber value={w.x ?? 0} decimals={2} disabled={readOnly} aria-label="X pagar" onCommit={(v) => set(w.id, { x: v })} className={`${field} text-right`} />
+                </label>
+                <label className={lbl}>
+                  Y (m)
+                  <DraftNumber value={w.y ?? 0} decimals={2} disabled={readOnly} aria-label="Y pagar" onCommit={(v) => set(w.id, { y: v })} className={`${field} text-right`} />
+                </label>
+                <label className={lbl}>
+                  Arah
+                  <select disabled={readOnly} value={w.dir ?? 'H'} onChange={(e) => set(w.id, { dir: e.target.value as 'H' | 'V' })} className={field}>
+                    <option value="H">Mendatar</option>
+                    <option value="V">Tegak</option>
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function ObjectsSection({ site, readOnly, onSave, floor }: Props) {
+  const objs = site.objects || [];
+  const fl = floor ?? floorsOf(site)[0] ?? 1;
+  const set = (id: string, p: Partial<RabObject>) => onSave({ ...site, objects: objs.map((o) => (o.id === id ? { ...o, ...p } : o)) });
+  const add = (kind: RabObjectKind) => {
+    const sp = spot(site, fl, objs.length);
+    onSave({ ...site, objects: [...objs, { id: rabUid(), kind, floor: 1, x: sp.x + 1 + (objs.length % 4), y: sp.y + 1 }] });
+  };
+  const counts = VEGETATION_KINDS.map((k) => `${objs.filter((o) => o.kind === k).length} ${OBJECT_LABEL[k].toLowerCase()}`).join(' · ');
+  const btn = 'inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5';
+  return (
+    <section className="flex flex-col gap-3" data-testid="objects-section">
+      <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+        <Trees className="h-4 w-4" /> Vegetasi &amp; Objek <span className="font-normal text-slate-500">· {counts}</span>
+      </h3>
+      {!readOnly && (
+        <div className="flex flex-wrap gap-1.5">
+          {[...VEGETATION_KINDS, ...VEHICLE_KINDS].map((k) => (
+            <button key={k} type="button" className={btn} onClick={() => add(k)}>
+              {VEHICLE_KINDS.includes(k) ? <Car /> : <Plus />} {OBJECT_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Pohon dan tumbuhan dihitung otomatis ke Saran RAB (Pekerjaan Eksterior &amp; Taman). Mobil dan motor hanya pelengkap gambar.</p>
+      {objs.map((o) => (
+        <div key={o.id} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5" data-testid="object-row">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{OBJECT_LABEL[o.kind]}</span>
+          <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+            X
+            <DraftNumber value={o.x} decimals={2} disabled={readOnly} aria-label={`X ${OBJECT_LABEL[o.kind]}`} onCommit={(v) => set(o.id, { x: v })} className="h-8 w-16 rounded border border-slate-200 px-1 text-right" />
+          </label>
+          <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+            Y
+            <DraftNumber value={o.y} decimals={2} disabled={readOnly} aria-label={`Y ${OBJECT_LABEL[o.kind]}`} onCommit={(v) => set(o.id, { y: v })} className="h-8 w-16 rounded border border-slate-200 px-1 text-right" />
+          </label>
+          {!readOnly && (
+            <button type="button" aria-label={`Hapus ${OBJECT_LABEL[o.kind]}`} className={iconBtn} onClick={() => onSave({ ...site, objects: objs.filter((x) => x.id !== o.id) })}>
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Tab 1 "Ruangan dan Area": sub-tab Ruangan | Area | Dinding | Vegetasi. */
+export type AreaSubTab = 'ruangan' | 'area' | 'dinding' | 'vegetasi';
+export function AreaSubTabs({ value, onChange, site }: { value: AreaSubTab; onChange: (v: AreaSubTab) => void; site: RabSiteModel }) {
+  const items: [AreaSubTab, string][] = [
+    ['ruangan', `Ruangan (${site.rooms.length})`],
+    ['area', `Area (${(site.areas || []).length})`],
+    ['dinding', `Dinding Tambahan (${site.walls.length})`],
+    ['vegetasi', `Vegetasi (${(site.objects || []).length})`],
+  ];
+  return (
+    <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ruangan dan Area">
+      {items.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          aria-selected={value === k}
+          onClick={() => onChange(k)}
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${value === k ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+

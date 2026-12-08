@@ -24,6 +24,7 @@ import {
   type LineO,
   type Pt,
 } from './rabGeom';
+import { exteriorPrims } from './rabExterior';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 
@@ -620,7 +621,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR';
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
@@ -697,6 +698,8 @@ export interface PlanDrawing {
   bounds: { x0: number; y0: number; x1: number; y1: number };
   openings: PlacedOpening[];
   pos: Map<string, Rect>;
+  /** DWG Notulen 01 T4b: batas bangunan tanpa Area/pagar/vegetasi (dasar penggandaan layout unit). */
+  buildingBounds?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 /** Gambar daun ayun (untuk pintu swing maupun jendela swing horizontal) lengkap dengan busur 90° / 60°. */
@@ -981,20 +984,32 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
       y1 = Math.max(y1, py);
     }
   }
+  const buildingBounds = { x0, y0, x1, y1 };
+  // DWG Notulen 01 T4b: Area, pagar, vegetasi, mobil/motor (kosong = tidak ada tambahan; denah lama tidak berubah).
+  const ext = exteriorPrims(site, floor);
+  if (ext.prims.length) {
+    prims.push(...ext.prims);
+    for (const [px, py] of ext.pts) {
+      x0 = Math.min(x0, px);
+      y0 = Math.min(y0, py);
+      x1 = Math.max(x1, px);
+      y1 = Math.max(y1, py);
+    }
+  }
   if (!Number.isFinite(x0)) {
     x0 = 0;
     y0 = 0;
     x1 = 4;
     y1 = 4;
   }
-  return { prims, bounds: { x0, y0, x1, y1 }, openings: ops, pos };
+  return { prims, bounds: { x0, y0, x1, y1 }, openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined };
 }
 
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -1016,7 +1031,7 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(0, 'TABLE');
   g(2, 'LAYER');
   // Layer tambahan (TANGGA Tahap 4; SLOOF, BALOK, RING Tahap 5) hanya ditulis bila dipakai, agar DXF denah lama tetap sama.
-  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING'];
+  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING', 'AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR'];
   const used = new Set(drawings.flatMap(({ d }) => d.prims.map((p) => p.layer)));
   const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => !optional.includes(l) || used.has(l));
   g(70, layers.length);
