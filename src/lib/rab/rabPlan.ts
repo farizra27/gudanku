@@ -807,6 +807,36 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
       const ac = op.c + sign * (t2 + 0.12);
       out.push(line(layer, op.o, ac, Math.min(aStart, aEnd), Math.max(aStart, aEnd)));
       out.push(...(op.o === 'H' ? arrowHead(layer, aEnd, ac, arrowDir, 0) : arrowHead(layer, ac, aEnd, 0, arrowDir)));
+    } else if (variant === 'BARN') {
+      // DWG Notulen 01 T4: barn door (geser menggantung di rel). dir IN = daun di dalam ruangan, OUT = di luar.
+      const inward = op.side === 0 || op.side === 1 ? -1 : 1;
+      const sign = op.dir === 'IN' ? inward : -inward;
+      const w = op.b - op.a;
+      const pc = op.c + sign * (t2 + 0.05); // daun
+      const rc2 = op.c + sign * (t2 + 0.12); // rel
+      const slide = op.hand === 'LEFT' ? -1 : 1;
+      const pa = r3(op.a - 0.03);
+      const pb = r3(op.b + 0.03);
+      const th = 0.025;
+      out.push(line(layer, op.o, r3(pc - th), pa, pb), line(layer, op.o, r3(pc + th), pa, pb));
+      out.push(op.o === 'H' ? line(layer, 'V', pa, r3(pc - th), r3(pc + th)) : line(layer, 'H', pa, r3(pc - th), r3(pc + th)));
+      out.push(op.o === 'H' ? line(layer, 'V', pb, r3(pc - th), r3(pc + th)) : line(layer, 'H', pb, r3(pc - th), r3(pc + th)));
+      const ra = slide < 0 ? r3(op.a - w) : r3(op.a);
+      const rb = slide < 0 ? r3(op.b) : r3(op.b + w);
+      out.push(line(layer, op.o, r3(rc2), ra, rb));
+      const tip = slide < 0 ? ra : rb;
+      out.push(...(op.o === 'H' ? arrowHead(layer, tip, rc2, slide, 0) : arrowHead(layer, rc2, tip, 0, slide)));
+    } else if (variant === 'DOUBLE_SWING') {
+      // DWG Notulen 01 T4: dua daun ayun, engsel di kedua tepi kusen.
+      const mid = r3((op.a + op.b) / 2);
+      out.push(line(layer, op.o, op.c, op.a, op.b));
+      out.push(...swingPrims(layer, op.o, op.c, op.a, mid, op.side, 'LEFT', op.dir, t2, 90));
+      out.push(...swingPrims(layer, op.o, op.c, mid, op.b, op.side, 'RIGHT', op.dir, t2, 90));
+    } else if (variant === 'PIVOT') {
+      // DWG Notulen 01 T4: satu daun ayun, engsel (pivot) tertanam di frame atas-bawah → poros di as dinding.
+      out.push(...swingPrims(layer, op.o, op.c, op.a, op.b, op.side, op.hand, op.dir, 0, 90));
+      const hp = op.hand === 'LEFT' ? op.a : op.b;
+      out.push({ k: 'A', layer, cx: op.o === 'H' ? hp : op.c, cy: op.o === 'H' ? op.c : hp, r: 0.04, a0: 0, a1: 359.9 });
     } else {
       out.push(...swingPrims(layer, op.o, op.c, op.a, op.b, op.side, op.hand, op.dir, t2, 90));
     }
@@ -827,6 +857,13 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
         const lb = r3(op.a + (k + 1) * lw);
         out.push(...swingPrims(layer, op.o, op.c, la, lb, op.side, op.hand, op.dir, t2, 55));
       }
+    } else if (variant === 'DOUBLE_SWING') {
+      // DWG Notulen 01 T4: jendela dua daun, engsel samping (kiri & kanan kusen).
+      const mid = r3((op.a + op.b) / 2);
+      out.push(line(layer, op.o, op.c, op.a, op.b));
+      out.push(op.o === 'H' ? line(layer, 'V', mid, op.c - t2, op.c + t2) : line(layer, 'H', mid, op.c - t2, op.c + t2));
+      out.push(...swingPrims(layer, op.o, op.c, op.a, mid, op.side, 'LEFT', op.dir, t2, 55));
+      out.push(...swingPrims(layer, op.o, op.c, mid, op.b, op.side, 'RIGHT', op.dir, t2, 55));
     } else if (variant === 'SWING_V') {
       // Jendela swing vertikal (top-hung): 3 garis kusen + panah arah bukaan (atas/keluar atau dalam)
       out.push(line(layer, op.o, op.c - t2, op.a, op.b), line(layer, op.o, op.c, op.a, op.b), line(layer, op.o, op.c + t2, op.a, op.b));
@@ -1047,4 +1084,48 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(0, 'ENDSEC');
   g(0, 'EOF');
   return out.join('\r\n') + '\r\n';
+}
+
+
+// ---------- DWG Notulen 01 T4a: penggandaan layout unit ----------
+
+function flipX(p: Prim, axis: number): Prim {
+  if (p.k === 'L') return { ...p, x1: r3(2 * axis - p.x1), x2: r3(2 * axis - p.x2) };
+  if (p.k === 'A') return { ...p, cx: r3(2 * axis - p.cx), a0: 180 - p.a1, a1: 180 - p.a0 };
+  return { ...p, x: r3(2 * axis - p.x) };
+}
+
+function shiftX(p: Prim, dx: number): Prim {
+  if (p.k === 'L') return { ...p, x1: r3(p.x1 + dx), x2: r3(p.x2 + dx) };
+  if (p.k === 'A') return { ...p, cx: r3(p.cx + dx) };
+  return { ...p, x: r3(p.x + dx) };
+}
+
+/** Jumlah unit layout (>=1). */
+export function unitCountOf(site: Pick<RabSiteModel, 'unit_layout'>): number {
+  const n = Math.round(Number(site.unit_layout?.count));
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 12) : 1;
+}
+
+/**
+ * Salinan layout unit ke-2, ke-3, ... berjajar ke kanan (dinding pemisah dipakai bersama). Mode MIRROR mencerminkan
+ * tiap unit genap terhadap sisi kanan unit sebelumnya. Mengembalikan primitif tambahan + batas yang sudah diperlebar.
+ */
+export function unitCopyPrims(
+  prims: Prim[],
+  bounds: { x0: number; y0: number; x1: number; y1: number },
+  layout: RabSiteModel['unit_layout']
+): { prims: Prim[]; bounds: { x0: number; y0: number; x1: number; y1: number } } {
+  const count = unitCountOf({ unit_layout: layout });
+  if (count <= 1) return { prims: [], bounds };
+  const W = bounds.x1 - bounds.x0;
+  const out: Prim[] = [];
+  for (let k = 1; k < count; k++) {
+    const mirror = layout!.mode === 'MIRROR' && k % 2 === 1;
+    for (const p of prims) {
+      if (mirror) out.push(shiftX(flipX(p, bounds.x0 + W / 2), k * W));
+      else out.push(shiftX(p, k * W));
+    }
+  }
+  return { prims: out, bounds: { ...bounds, x1: bounds.x1 + (count - 1) * W } };
 }

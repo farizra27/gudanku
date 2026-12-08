@@ -13,6 +13,7 @@ import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, roomPolyOf, si
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
+import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
@@ -70,6 +71,7 @@ export function PlanView({
         ...dr.prims,
         ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []),
         ...notePrims(site, f),
+        ...unitCopyPrims(dr.prims, dr.bounds, site.unit_layout).prims,
       ],
     };
   };
@@ -82,7 +84,8 @@ export function PlanView({
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
-    return { ...dr, prims };
+    const copies = unitCopyPrims(dr.prims, dr.bounds, site.unit_layout);
+    return { ...dr, prims: [...prims, ...copies.prims], bounds: copies.bounds };
   }, [site, floor, showStruct, showDims, dimModes.join(",")]);
 
   const fixes = useMemo(() => sideFixes(site), [site]);

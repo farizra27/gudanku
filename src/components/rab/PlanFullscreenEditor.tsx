@@ -50,6 +50,8 @@ import {
 } from '@/lib/rab/rabPlan';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
+import { UnitLayoutSection } from './UnitLayoutSection';
+import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { hasInnerSlab, innerSlabWorld, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
@@ -309,7 +311,7 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'stairs'>('rooms');
+  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs'>('rooms');
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -349,7 +351,8 @@ export function PlanFullscreenEditor({
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
-    return { ...dr, prims };
+    const copies = unitCopyPrims(dr.prims, dr.bounds, site.unit_layout);
+    return { ...dr, prims: [...prims, ...copies.prims], bounds: copies.bounds };
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
@@ -952,6 +955,15 @@ export function PlanFullscreenEditor({
               </button>
               <button
                 type="button"
+                onClick={() => setSidebarTab('units')}
+                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
+                  sidebarTab === 'units' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Tipe Unit
+              </button>
+              <button
+                type="button"
                 onClick={() => setSidebarTab('stairs')}
                 className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
                   sidebarTab === 'stairs' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -976,6 +988,8 @@ export function PlanFullscreenEditor({
                   }}
                   anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
                 />
+              ) : sidebarTab === 'units' ? (
+                <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
                 <OpeningTypesSection site={site} readOnly={readOnly} onSave={onChange} compact />
               )}
