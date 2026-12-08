@@ -196,6 +196,10 @@ export interface RabArea {
   /** Hanya KACA_SUNLIGHT: ukuran kaca (m). */
   glass_w?: number;
   glass_h?: number;
+  /** DWG Notulen 01 Balkon: sisi menempel ke dinding ruangan (ikut bentuk dinding). Hanya BALKON. */
+  attach?: { room_id: string; side: number; depth: number; from?: number; to?: number };
+  /** Titik luar balkon (N sisi): u = 0..1 sepanjang sisi menempel, v = jarak keluar dinding (m). Kosong = persegi sedalam `depth`. */
+  outer?: { u: number; v: number }[];
 }
 
 export type RabObjectKind = 'POHON_KECIL' | 'POHON_SEDANG' | 'POHON_BESAR' | 'TUMBUHAN_KECIL' | 'MOBIL' | 'MOTOR';

@@ -20,7 +20,9 @@ import {
   defaultSpot,
   groundAreaTotal,
 } from '@/lib/rab/rabExterior';
-import { fmt } from '@/lib/rab/rabRooms';
+import { fmt, SIDE_NAMES } from '@/lib/rab/rabRooms';
+import { balkonArea, balkonPoly, defaultOuter, isAttachedBalkon } from '@/lib/rab/rabBalkon';
+import { floorKey } from '@/lib/rab/rabPlan';
 import { DraftNumber, DraftText } from './RabUi';
 
 const field =
@@ -71,7 +73,7 @@ export function AreasSection({ site, readOnly, onSave, floor }: Props) {
           <div className="flex items-center gap-2">
             <DraftText value={a.name} disabled={readOnly} aria-label="Nama area" onCommit={(v) => set(a.id, { name: v || a.name })} className={`${field} flex-1`} />
             <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">{AREA_KIND_LABEL[a.kind]}</span>
-            <span className="shrink-0 text-xs tabular-nums text-slate-600">{fmt(areaSize(a))} m²</span>
+            <span className="shrink-0 text-xs tabular-nums text-slate-600">{fmt(isAttachedBalkon(a) ? balkonArea(site, a) : areaSize(a))} m²</span>
             {!readOnly && (
               <button type="button" aria-label={`Hapus ${a.name}`} className={iconBtn} onClick={() => onSave({ ...site, areas: areas.filter((x) => x.id !== a.id) })}>
                 <Trash2 className="h-4 w-4" />
@@ -100,6 +102,9 @@ export function AreasSection({ site, readOnly, onSave, floor }: Props) {
               <DraftNumber value={a.h} decimals={2} disabled={readOnly} aria-label="Lebar area" onCommit={(v) => set(a.id, { h: v })} className={`${field} text-right`} />
             </label>
           </div>
+          {a.kind === 'BALKON' && (
+            <BalkonAttach site={site} a={a} readOnly={readOnly} onSet={(p) => set(a.id, p)} />
+          )}
           {a.kind === 'GARASI' && (
             <div className="flex flex-wrap items-end gap-2">
               <label className={lbl}>
@@ -281,3 +286,96 @@ export function AreaSubTabs({ value, onChange, site }: { value: AreaSubTab; onCh
   );
 }
 
+
+
+/** Balkon menempel ke dinding ruangan: pilih ruangan + sisi + kedalaman, lalu bentuk luar bisa N titik. */
+function BalkonAttach({ site, a, readOnly, onSet }: { site: RabSiteModel; a: RabArea; readOnly?: boolean; onSet: (p: Partial<RabArea>) => void }) {
+  const rooms = site.rooms.filter((r) => floorKey(r) === (a.floor ?? 1));
+  const at = a.attach;
+  const poly = at ? balkonPoly(site, a) : null;
+  const outer = at ? (a.outer && a.outer.length ? a.outer : defaultOuter(at.depth)) : [];
+  const setOuter = (o: { u: number; v: number }[]) => onSet({ outer: o });
+  const sideName = (i: number) => SIDE_NAMES[i] ?? `Sisi ${i + 1}`;
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-dashed border-slate-300 bg-white p-2" data-testid="balkon-attach">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className={lbl}>
+          Tempel ke ruangan
+          <select
+            aria-label="Tempel balkon ke ruangan"
+            disabled={readOnly}
+            value={at?.room_id ?? ''}
+            onChange={(e) => (e.target.value ? onSet({ attach: { room_id: e.target.value, side: at?.side ?? 0, depth: at?.depth ?? 1.2, from: at?.from, to: at?.to }, outer: at ? a.outer : undefined }) : onSet({ attach: undefined, outer: undefined }))}
+            className={field}
+          >
+            <option value="">Tidak (kotak bebas)</option>
+            {rooms.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {at && (
+          <>
+            <label className={lbl}>
+              Sisi dinding
+              <select aria-label="Sisi dinding balkon" disabled={readOnly} value={at.side} onChange={(e) => onSet({ attach: { ...at, side: Number(e.target.value) } })} className={field}>
+                {[0, 1, 2, 3].map((i) => (
+                  <option key={i} value={i}>
+                    {sideName(i)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={lbl}>
+              Kedalaman (m)
+              <DraftNumber value={at.depth} decimals={2} disabled={readOnly} aria-label="Kedalaman balkon" onCommit={(v) => onSet({ attach: { ...at, depth: v > 0 ? v : at.depth }, outer: undefined })} className={`${field} w-24 text-right`} />
+            </label>
+            <label className={lbl}>
+              Dari (%)
+              <DraftNumber value={Math.round((at.from ?? 0) * 100)} disabled={readOnly} aria-label="Balkon mulai persen" onCommit={(v) => onSet({ attach: { ...at, from: Math.max(0, Math.min(100, v)) / 100 } })} className={`${field} w-20 text-right`} />
+            </label>
+            <label className={lbl}>
+              Sampai (%)
+              <DraftNumber value={Math.round((at.to ?? 1) * 100)} disabled={readOnly} aria-label="Balkon sampai persen" onCommit={(v) => onSet({ attach: { ...at, to: Math.max(0, Math.min(100, v)) / 100 } })} className={`${field} w-20 text-right`} />
+            </label>
+          </>
+        )}
+      </div>
+      {at && !poly && <p className="text-xs text-amber-700">Ruangan tidak ditemukan di lantai ini.</p>}
+      {at && poly && (
+        <div className="flex flex-col gap-1.5" data-testid="balkon-dots">
+          <p className="text-xs text-slate-600">
+            {poly.length} sisi · sisi pertama menempel dinding (ikut bentuk dinding). Default hanya balok induk di sisi bebas + dak lantai; tanpa sloof, kolom opsional.
+          </p>
+          {outer.map((o, i) => (
+            <div key={i} className="flex items-end gap-2" data-testid="balkon-dot">
+              <span className="w-12 pb-2 text-xs font-bold text-slate-500">Titik {i + 1}</span>
+              <label className={lbl}>
+                Sepanjang dinding (%)
+                <DraftNumber value={Math.round(o.u * 100)} disabled={readOnly} aria-label={`Titik balkon ${i + 1} persen`} onCommit={(v) => setOuter(outer.map((q, j) => (j === i ? { ...q, u: v / 100 } : q)))} className={`${field} w-24 text-right`} />
+              </label>
+              <label className={lbl}>
+                Keluar (m)
+                <DraftNumber value={o.v} decimals={2} disabled={readOnly} aria-label={`Titik balkon ${i + 1} keluar`} onCommit={(v) => setOuter(outer.map((q, j) => (j === i ? { ...q, v } : q)))} className={`${field} w-24 text-right`} />
+              </label>
+              {!readOnly && (
+                <>
+                  <button type="button" className={iconBtn} aria-label={`Tambah titik setelah titik ${i + 1}`} onClick={() => { const nx = outer[i + 1] ?? { u: outer[i].u - 0.2, v: outer[i].v }; setOuter([...outer.slice(0, i + 1), { u: Math.round(((o.u + nx.u) / 2) * 1000) / 1000, v: Math.round(((o.v + nx.v) / 2 + 0.3) * 100) / 100 }, ...outer.slice(i + 1)]); }}>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                  {outer.length > 1 && (
+                    <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setOuter(outer.filter((_, j) => j !== i))}>
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
