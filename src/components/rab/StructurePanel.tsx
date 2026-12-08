@@ -79,7 +79,10 @@ export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteMode
                 <td className="py-1.5 pr-2 text-right">{f.k1_heights.map((h) => `${fmt(h)} m`).join(' / ') || '-'}</td>
                 <td className="py-1.5 pr-2 text-right">{f.kp}</td>
                 <td className="py-1.5 pr-2 text-right">{fmt(f.wall_len)}</td>
-                <td className="py-1.5 text-right">{fmt(f.slab_area)}</td>
+                <td className="py-1.5 text-right">
+                  {fmt(f.slab_area)}
+                  {f.void_area ? <span className="block text-[0.6875rem] text-amber-700">void tangga −{fmt(f.void_area)}</span> : null}
+                </td>
               </tr>
             ))}
           </tbody>

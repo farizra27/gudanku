@@ -1,0 +1,408 @@
+/**
+ * RaB.Ku Tahap 4: tangga lurus/modular (anak tangga, bordes, winder otomatis) dan tangga putar (spiral).
+ *
+ * - Rumus kenyamanan internasional: 2R + G ≈ 60–65 cm (R = tinggi optrede, G = lebar antrede/injakan).
+ * - Optrede (R) = tinggi lantai ke lantai ÷ jumlah optrede; jumlah optrede = jumlah injakan (anak tangga + winder + bordes) + 1.
+ * - Dua rangkaian anak tangga yang disambung dengan belokan tanpa bordes → anak tangga diagonal (winder) di sudutnya.
+ * - Luas tapak tangga = void pada dak di atasnya.
+ *
+ * Koordinat dunia (m), y ke bawah (layar). Sudut dalam derajat, 0 = ke kanan, + = searah jarum jam.
+ */
+import type { RabStair, RabStairSegment } from '@/types/rab';
+import type { Prim } from './rabPlan';
+import { normRot, pointInPoly, polyArea, type Pt } from './rabGeom';
+
+export const STAIR_RISER_TARGET = 0.175;
+export const STAIR_RULE_MIN = 0.6;
+export const STAIR_RULE_MAX = 0.65;
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+const dirOf = (deg: number): Pt => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+const add = (a: Pt, b: Pt, k = 1): Pt => [a[0] + b[0] * k, a[1] + b[1] * k];
+const rnd = (p: Pt): Pt => [r3(p[0]), r3(p[1])];
+
+export interface StairPiece {
+  kind: 'STEP' | 'WINDER' | 'BORDES';
+  poly: Pt[];
+}
+
+export interface StairGeometry {
+  pieces: StairPiece[];
+  /** Garis jalan (tengah) dari titik naik ke atas. */
+  walk: Pt[];
+  /** Jumlah injakan (anak tangga + winder + bordes) dan optrede. */
+  treads: number;
+  risers: number;
+  /** Tinggi optrede (m). */
+  riser: number;
+  /** Lebar injakan per rangkaian (m), urut segmen FLIGHT. PUTAR: injakan di garis jalan. */
+  goings: number[];
+  /** 2R + G per rangkaian (m). */
+  rule: number[];
+  /** Luas tapak (m²) = void dak di atasnya. */
+  area: number;
+  /** Poligon tapak untuk void & hit-test (PUTAR: lingkaran didekati poligon). */
+  footprint: Pt[][];
+  /** PUTAR: pusat, jari-jari luar & tiang, sudut total (°). */
+  spiral?: { c: Pt; ro: number; ri: number; sweep: number; a0: number; dir: 1 | -1 };
+}
+
+/** Jumlah optrede & G otomatis dari tinggi lantai ke lantai (2R + G ≈ 63 cm). */
+export function autoRiseGoing(height: number): { risers: number; riser: number; going: number } {
+  const H = pos(height, 3);
+  const risers = Math.max(2, Math.round(H / STAIR_RISER_TARGET));
+  const riser = H / risers;
+  const going = Math.min(0.32, Math.max(0.22, Math.round((0.63 - 2 * riser) * 100) / 100));
+  return { risers, riser, going };
+}
+
+let segSeq = 0;
+const segId = () => `sg${Date.now().toString(36)}${(segSeq++).toString(36)}`;
+
+export type StairPreset = 'LURUS' | 'L_BORDES' | 'L_WINDER' | 'U_BORDES';
+
+export const STAIR_PRESET_LABEL: Record<StairPreset, string> = {
+  LURUS: 'Lurus',
+  L_BORDES: 'L + bordes',
+  L_WINDER: 'L + winder',
+  U_BORDES: 'U + bordes',
+};
+
+/** Susun rangkaian otomatis dari tinggi & bentuk (jumlah injakan = optrede − 1). */
+export function autoSegments(height: number, width: number, preset: StairPreset): RabStairSegment[] {
+  const { risers, going } = autoRiseGoing(height);
+  const treads = risers - 1;
+  if (preset === 'LURUS') return [{ id: segId(), kind: 'FLIGHT', steps: treads, tread: going }];
+  if (preset === 'L_WINDER') {
+    const rest = treads - 3; // 3 winder di sudut 90°
+    const a = Math.max(1, Math.ceil(rest / 2));
+    return [
+      { id: segId(), kind: 'FLIGHT', steps: a, tread: going, turn: 90 },
+      { id: segId(), kind: 'FLIGHT', steps: Math.max(1, rest - a), tread: going },
+    ];
+  }
+  const rest = treads - 1; // 1 bordes
+  const a = Math.max(1, Math.ceil(rest / 2));
+  const turn = preset === 'U_BORDES' ? 180 : 90;
+  return [
+    { id: segId(), kind: 'FLIGHT', steps: a, tread: going },
+    { id: segId(), kind: 'BORDES', length: preset === 'U_BORDES' ? pos(width, 1) : undefined, turn },
+    { id: segId(), kind: 'FLIGHT', steps: Math.max(1, rest - a), tread: going },
+  ];
+}
+
+/** Persegi panjang dari garis tengah S→E selebar w. */
+function band(S: Pt, d: Pt, len: number, w: number, offL = -w / 2, offR = w / 2): Pt[] {
+  const n: Pt = [-d[1], d[0]]; // normal kanan (layar, y ke bawah)
+  const E = add(S, d, len);
+  return [rnd(add(S, n, offL)), rnd(add(E, n, offL)), rnd(add(E, n, offR)), rnd(add(S, n, offR))];
+}
+
+/** Perpotongan garis p + t·u dengan q + s·v (null bila sejajar). */
+function lineX(p: Pt, u: Pt, q: Pt, v: Pt): Pt | null {
+  const den = u[0] * v[1] - u[1] * v[0];
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den;
+  return add(p, u, t);
+}
+
+/** Winder di sudut: kipas dari titik dalam Pi melalui sisi luar A→Q→B. */
+function winderPieces(Pi: Pt, A: Pt, Q: Pt, B: Pt, n: number): Pt[][] {
+  const ang = (p: Pt) => Math.atan2(p[1] - Pi[1], p[0] - Pi[0]);
+  let a0 = ang(A);
+  let a1 = ang(B);
+  let dA = a1 - a0;
+  while (dA > Math.PI) dA -= 2 * Math.PI;
+  while (dA < -Math.PI) dA += 2 * Math.PI;
+  a1 = a0 + dA;
+  const aQ = (() => {
+    let x = ang(Q) - a0;
+    while (x > Math.PI) x -= 2 * Math.PI;
+    while (x < -Math.PI) x += 2 * Math.PI;
+    return a0 + x;
+  })();
+  const hit = (a: number): Pt => {
+    const u: Pt = [Math.cos(a), Math.sin(a)];
+    const before = (a - a0) / (aQ - a0 || 1e-9) <= 1;
+    const X = before ? lineX(Pi, u, A, [Q[0] - A[0], Q[1] - A[1]]) : lineX(Pi, u, Q, [B[0] - Q[0], B[1] - Q[1]]);
+    return X || Q;
+  };
+  const out: Pt[][] = [];
+  for (let k = 0; k < n; k++) {
+    const t0 = a0 + (dA * k) / n;
+    const t1 = a0 + (dA * (k + 1)) / n;
+    const X0 = k === 0 ? A : hit(t0);
+    const X1 = k === n - 1 ? B : hit(t1);
+    const poly: Pt[] = [Pi, X0];
+    const inRange = (Math.min(t0, t1) < aQ && aQ < Math.max(t0, t1));
+    if (inRange) poly.push(Q);
+    poly.push(X1);
+    out.push(poly.map(rnd));
+  }
+  return out;
+}
+
+function straightGeometry(st: RabStair): StairGeometry {
+  const W = pos(st.width, 1);
+  const segs = (st.segments && st.segments.length ? st.segments : autoSegments(st.height, W, 'LURUS')) as RabStairSegment[];
+  const autoG = autoRiseGoing(st.height).going;
+  const pieces: StairPiece[] = [];
+  const walk: Pt[] = [];
+  const goings: number[] = [];
+  let S: Pt = [Number(st.x) || 0, Number(st.y) || 0];
+  let h = normRot(st.rot);
+  walk.push(S);
+  let prevKind: RabStairSegment['kind'] | null = null;
+  let prevW = W;
+  let pendingTurn = 0;
+  let prevBordesLen = 0;
+
+  segs.forEach((sg) => {
+    const w = pos(sg.width, W);
+    // Belok dari segmen sebelumnya.
+    if (pendingTurn) {
+      const th = pendingTurn;
+      const s = th > 0 ? 1 : -1;
+      const d = dirOf(h);
+      const nR: Pt = [-d[1], d[0]];
+      if (prevKind === 'FLIGHT' && sg.kind === 'FLIGHT' && Math.abs(th) <= 150) {
+        // Winder: poros di sudut dalam.
+        const nI: Pt = [nR[0] * s, nR[1] * s];
+        const Pi = add(S, nI, prevW / 2);
+        const A = add(S, nI, -prevW / 2);
+        const h2 = h + th;
+        const d2 = dirOf(h2);
+        const nR2: Pt = [-d2[1], d2[0]];
+        const nI2: Pt = [nR2[0] * s, nR2[1] * s];
+        const S2 = add(Pi, nI2, -w / 2);
+        const B = add(S2, nI2, -w / 2);
+        const Q = lineX(A, d, B, d2) || add(A, d, prevW);
+        const n = Math.max(2, Math.round(Math.abs(th) / 30));
+        for (const poly of winderPieces(Pi, A, Q, B, n)) pieces.push({ kind: 'WINDER', poly });
+        const mid = add(Pi, [(A[0] + B[0]) / 2 - Pi[0], (A[1] + B[1]) / 2 - Pi[1]], 0.6);
+        walk.push(rnd(mid));
+        S = S2;
+        h = h2;
+      } else if (Math.abs(th) > 150) {
+        // Putar balik: rangkaian berikut sejajar di samping. Tanpa bordes → bordes otomatis selebar tangga.
+        if (prevKind !== 'BORDES') {
+          pieces.push({ kind: 'BORDES', poly: band(S, d, prevW, prevW, s < 0 ? -prevW / 2 - w : -prevW / 2, s > 0 ? prevW / 2 + w : prevW / 2) });
+          walk.push(rnd(add(S, d, prevW / 2)));
+        } else {
+          S = add(S, d, -prevBordesLen);
+          walk.push(rnd(add(add(S, d, prevBordesLen / 2), nR, (s * (prevW + w)) / 2)));
+        }
+        S = add(S, nR, (s * (prevW + w)) / 2);
+        h = h + th;
+      } else {
+        // Belok di bordes: keluar dari sisi bujur sangkar terakhir bordes.
+        const c = add(S, d, prevKind === 'BORDES' ? -prevW / 2 : 0);
+        const d2 = dirOf(h + th);
+        S = add(c, d2, prevKind === 'BORDES' ? prevW / 2 : 0);
+        h = h + th;
+      }
+      walk.push(rnd(S));
+    }
+    const d = dirOf(h);
+    if (sg.kind === 'FLIGHT') {
+      const n = Math.max(1, Math.round(Number(sg.steps) || 1));
+      const g = pos(sg.tread, autoG);
+      goings.push(g);
+      for (let i = 0; i < n; i++) pieces.push({ kind: 'STEP', poly: band(add(S, d, i * g), d, g, w) });
+      S = add(S, d, n * g);
+      walk.push(rnd(S));
+    } else {
+      const L = pos(sg.length, w);
+      const th = Number(sg.turn) || 0;
+      // Bordes putar balik dilebarkan ke samping agar rangkaian berikut muat.
+      const sgn = th > 0 ? 1 : -1;
+      const extra = Math.abs(th) > 150 ? w : 0;
+      const poly = band(S, d, L, w, sgn < 0 ? -w / 2 - extra : -w / 2, sgn > 0 ? w / 2 + extra : w / 2);
+      pieces.push({ kind: 'BORDES', poly });
+      // Garis jalan lewat tengah bordes (bujur sangkar terakhir bila berbelok).
+      walk.push(rnd(add(S, d, th && Math.abs(th) <= 150 ? L - w / 2 : L / 2)));
+      S = add(S, d, L);
+      prevBordesLen = L;
+    }
+    prevKind = sg.kind;
+    prevW = w;
+    pendingTurn = Number(sg.turn) || 0;
+  });
+
+  const treads = pieces.length;
+  const risers = treads + 1;
+  const riser = pos(st.height, 3) / risers;
+  const area = pieces.reduce((a, p) => a + polyArea(p.poly), 0);
+  return {
+    pieces,
+    walk,
+    treads,
+    risers,
+    riser,
+    goings,
+    rule: goings.map((g) => 2 * riser + g),
+    area,
+    footprint: pieces.map((p) => p.poly),
+  };
+}
+
+function spiralGeometry(st: RabStair): StairGeometry {
+  const W = pos(st.width, 0.9);
+  const D = pos(st.diameter, 2 * (W + 0.15));
+  const ro = D / 2;
+  const ri = Math.max(0.05, ro - W);
+  const H = pos(st.height, 3);
+  const auto = autoRiseGoing(H);
+  const treads = Math.max(2, Math.round(Number(st.steps) || auto.risers - 1));
+  const risers = treads + 1;
+  const riser = H / risers;
+  const rw = ri + (ro - ri) * 0.6; // garis jalan
+  const going = Math.min(0.32, Math.max(0.18, 0.63 - 2 * riser));
+  const alpha = going / rw; // rad per injakan
+  const dir: 1 | -1 = st.spin === 'CCW' ? -1 : 1;
+  const a0 = (normRot(st.rot) * Math.PI) / 180;
+  const c: Pt = [Number(st.x) || 0, Number(st.y) || 0];
+  const pt = (r: number, a: number): Pt => rnd([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+  const pieces: StairPiece[] = [];
+  const walk: Pt[] = [];
+  for (let i = 0; i < treads; i++) {
+    const t0 = a0 + dir * alpha * i;
+    const t1 = a0 + dir * alpha * (i + 1);
+    const tm = (t0 + t1) / 2;
+    pieces.push({ kind: 'STEP', poly: [pt(ri, t0), pt(ro, t0), pt(ro, tm), pt(ro, t1), pt(ri, t1)] });
+    walk.push(pt(rw, t0));
+  }
+  walk.push(pt(rw, a0 + dir * alpha * treads));
+  const circle: Pt[] = Array.from({ length: 36 }, (_, k) => pt(ro, (k * Math.PI * 2) / 36));
+  const sweep = (alpha * treads * 180) / Math.PI;
+  return {
+    pieces,
+    walk,
+    treads,
+    risers,
+    riser,
+    goings: [going],
+    rule: [2 * riser + going],
+    area: Math.PI * ro * ro,
+    footprint: [circle],
+    spiral: { c, ro, ri, sweep, a0: (a0 * 180) / Math.PI, dir },
+  };
+}
+
+export function stairGeometry(st: RabStair): StairGeometry {
+  return st.kind === 'PUTAR' ? spiralGeometry(st) : straightGeometry(st);
+}
+
+export function stairsOn(stairs: RabStair[] | undefined, floor: number): RabStair[] {
+  return (stairs || []).filter((s) => (s.floor ?? 1) === floor);
+}
+
+/** Pusat tapak (untuk label & cek ruangan berdak). */
+export function stairCenter(g: StairGeometry): Pt {
+  if (g.spiral) return g.spiral.c;
+  const pts = g.footprint.flat();
+  const s = pts.reduce((a, p) => [a[0] + p[0], a[1] + p[1]] as Pt, [0, 0] as Pt);
+  return [s[0] / (pts.length || 1), s[1] / (pts.length || 1)];
+}
+
+/** Titik di dalam tapak tangga? */
+export function stairHit(g: StairGeometry, x: number, y: number): boolean {
+  return g.footprint.some((p) => pointInPoly(p, x, y));
+}
+
+function polyLines(layer: Prim['layer'], poly: Pt[]): Prim[] {
+  return poly.map((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    return { k: 'L', layer, x1: p[0], y1: p[1], x2: q[0], y2: q[1] } as Prim;
+  });
+}
+
+function arrowPrims(layer: Prim['layer'], walk: Pt[]): Prim[] {
+  const out: Prim[] = [];
+  for (let i = 0; i + 1 < walk.length; i++) out.push({ k: 'L', layer, x1: walk[i][0], y1: walk[i][1], x2: walk[i + 1][0], y2: walk[i + 1][1] });
+  if (walk.length >= 2) {
+    const a = walk[walk.length - 2];
+    const b = walk[walk.length - 1];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const u: Pt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const n: Pt = [-u[1], u[0]];
+    const s = 0.14;
+    out.push({ k: 'L', layer, x1: b[0], y1: b[1], x2: r3(b[0] - u[0] * s + n[0] * s * 0.55), y2: r3(b[1] - u[1] * s + n[1] * s * 0.55) });
+    out.push({ k: 'L', layer, x1: b[0], y1: b[1], x2: r3(b[0] - u[0] * s - n[0] * s * 0.55), y2: r3(b[1] - u[1] * s - n[1] * s * 0.55) });
+  }
+  // Lingkaran kecil di titik naik.
+  if (walk.length) out.push({ k: 'A', layer, cx: walk[0][0], cy: walk[0][1], r: 0.06, a0: 0, a1: 359.9 });
+  return out;
+}
+
+const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+
+/** Gambar tangga di lantainya: injakan, bordes, winder, panah naik, label. */
+export function stairPrims(st: RabStair): Prim[] {
+  const g = stairGeometry(st);
+  const out: Prim[] = [];
+  const layer = 'TANGGA' as Prim['layer'];
+  if (g.spiral) {
+    const { c, ro, ri } = g.spiral;
+    out.push({ k: 'A', layer, cx: c[0], cy: c[1], r: r3(ro), a0: 0, a1: 359.9 });
+    out.push({ k: 'A', layer, cx: c[0], cy: c[1], r: r3(ri), a0: 0, a1: 359.9 });
+    for (const p of g.pieces) out.push({ k: 'L', layer, x1: p.poly[0][0], y1: p.poly[0][1], x2: p.poly[1][0], y2: p.poly[1][1] });
+    const last = g.pieces[g.pieces.length - 1];
+    if (last) out.push({ k: 'L', layer, x1: last.poly[4][0], y1: last.poly[4][1], x2: last.poly[3][0], y2: last.poly[3][1] });
+  } else {
+    for (const p of g.pieces) out.push(...polyLines(layer, p.poly));
+  }
+  out.push(...arrowPrims(layer, g.walk));
+  const [cx, cy] = stairCenter(g);
+  out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.16, text: `${st.name || 'Tangga'} · NAIK` });
+  out.push({
+    k: 'T',
+    layer: 'TEKS',
+    x: r3(cx),
+    y: r3(cy + 0.12),
+    h: 0.12,
+    text: `${g.risers} optrede ${fmt2(g.riser * 100)} cm · antrede ${fmt2((g.goings[0] || 0) * 100)} cm`,
+  });
+  return out;
+}
+
+/** Gambar void di lantai atas tangga: garis tapak + silang + teks VOID. */
+export function stairVoidPrims(st: RabStair): Prim[] {
+  const g = stairGeometry(st);
+  const layer = 'TANGGA' as Prim['layer'];
+  const out: Prim[] = [];
+  if (g.spiral) {
+    const { c, ro } = g.spiral;
+    out.push({ k: 'A', layer, cx: c[0], cy: c[1], r: r3(ro), a0: 0, a1: 359.9 });
+    const k = ro * Math.SQRT1_2;
+    out.push({ k: 'L', layer, x1: r3(c[0] - k), y1: r3(c[1] - k), x2: r3(c[0] + k), y2: r3(c[1] + k) });
+    out.push({ k: 'L', layer, x1: r3(c[0] + k), y1: r3(c[1] - k), x2: r3(c[0] - k), y2: r3(c[1] + k) });
+  } else {
+    // Garis tepi luar tapak saja: sisi yang dipakai bersama dua injakan dibuang.
+    const key = (a: Pt, b: Pt) => {
+      const ka = `${Math.round(a[0] * 100)},${Math.round(a[1] * 100)}`;
+      const kb = `${Math.round(b[0] * 100)},${Math.round(b[1] * 100)}`;
+      return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+    };
+    const count = new Map<string, number>();
+    const edges: [Pt, Pt, string][] = [];
+    for (const p of g.footprint) {
+      p.forEach((a, i) => {
+        const b = p[(i + 1) % p.length];
+        const k = key(a, b);
+        count.set(k, (count.get(k) || 0) + 1);
+        edges.push([a, b, k]);
+      });
+    }
+    for (const [a, b, k] of edges) if (count.get(k) === 1) out.push({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+  }
+  const [cx, cy] = stairCenter(g);
+  out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy), h: 0.16, text: `VOID ${st.name || 'Tangga'}` });
+  return out;
+}
+
+/** Titik-titik ekstrem tangga (untuk batas gambar). */
+export function stairBoundsPts(st: RabStair): Pt[] {
+  return stairGeometry(st).footprint.flat();
+}

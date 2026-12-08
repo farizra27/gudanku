@@ -11,6 +11,7 @@
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
+import { stairCenter, stairGeometry, stairsOn } from './rabStairs';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -143,6 +144,25 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   return out;
 }
 
+/**
+ * Tahap 4: luas void tangga di dak atas lantai `floor` (tapak tangga yang berdiri di lantai itu).
+ * Otomatis bila pusat tangga berada di ruangan berdak; bisa dipaksa lewat RabStair.void.
+ */
+export function stairVoidArea(site: RabSiteModel, floor: number, pos = layoutSite(site)): number {
+  let total = 0;
+  for (const st of stairsOn(site.stairs, floor)) {
+    if (st.void === false) continue;
+    const g = stairGeometry(st);
+    if (st.void !== true) {
+      const [cx, cy] = stairCenter(g);
+      const inSlab = roomsAt(site, floor, pos, cx, cy).some((r) => hasSlab(r, site));
+      if (!inSlab) continue;
+    }
+    total += g.area;
+  }
+  return total;
+}
+
 export interface FloorStructure {
   floor: number;
   k1: number;
@@ -152,6 +172,8 @@ export interface FloorStructure {
   /** Panjang as dinding (ring balok di lantai ini; sloof bila lantai terbawah). */
   wall_len: number;
   slab_area: number;
+  /** Tahap 4: luas void tangga yang sudah dikurangi dari dak lantai ini (m²). */
+  void_area?: number;
   /** Tinggi kolom induk yang dipakai (unik), untuk keterangan. */
   k1_heights: number[];
   columns: ColumnPoint[];
@@ -177,6 +199,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
     const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)), 0);
+    const voidArea = stairVoidArea(site, f, pos);
     return {
       floor: f,
       k1: k1.length,
@@ -184,7 +207,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       k1_len: r2(k1.reduce((a, c) => a + c.height, 0)),
       kp_len: r2(kp.reduce((a, c) => a + c.height, 0)),
       wall_len: r2(walls.reduce((a, w) => a + (w.b - w.a), 0)),
-      slab_area: r2(slab),
+      slab_area: voidArea > 0 ? r2(Math.max(0, slab - voidArea)) : r2(slab),
+      ...(voidArea > 0 ? { void_area: r2(Math.min(slab, voidArea)) } : {}),
       k1_heights: Array.from(new Set(k1.map((c) => c.height))).sort((a, b) => a - b),
       columns: cols,
     };

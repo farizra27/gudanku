@@ -53,6 +53,8 @@ import { structurePrims } from '@/lib/rab/rabStructure';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
+import { StairsSection } from './StairsPanel';
+import { stairGeometry, stairsOn } from '@/lib/rab/rabStairs';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
@@ -67,6 +69,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   PONDASI: '#64748b',
   DIMENSI: '#0284c7',
   CATATAN: '#64748b',
+  TANGGA: '#b45309',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -156,7 +159,8 @@ type DragState =
   | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'rotate'; startPointerAngle: number; baseAngle: number }
-  | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean };
+  | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
+  | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
 const SNAP_PT = 0.2;
@@ -286,7 +290,8 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types'>('rooms');
+  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'stairs'>('rooms');
+  const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [angle, setAngle] = useState(0);
@@ -314,6 +319,8 @@ export function PlanFullscreenEditor({
 
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
+  const stairsHere = useMemo(() => stairsOn(site.stairs, floor), [site.stairs, floor]);
+  const stairGeos = useMemo(() => new Map(stairsHere.map((st) => [st.id, stairGeometry(st)])), [stairsHere]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -409,6 +416,7 @@ export function PlanFullscreenEditor({
     }
     setSelectedOpKey(null);
     setSelectedRoomId(null);
+    setSelectedStairId(null);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
@@ -418,6 +426,7 @@ export function PlanFullscreenEditor({
     e.stopPropagation();
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
+    setSelectedStairId(null);
     if (readOnly) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -446,6 +455,21 @@ export function PlanFullscreenEditor({
       const rc = d.pos.get(o.id);
       return rc ? roomPolyOf(o, rc) : [];
     });
+
+  const beginStairDown = (e: React.PointerEvent, id: string) => {
+    if (e.ctrlKey || e.metaKey || placingNote) return;
+    e.stopPropagation();
+    setSelectedStairId(id);
+    setSelectedRoomId(null);
+    setSelectedOpKey(null);
+    setSidebarTab('stairs');
+    setSidebarOpen(true);
+    const st = stairsHere.find((x) => x.id === id);
+    if (readOnly || !st) return;
+    const p = toWorld(e.clientX, e.clientY);
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'stair', id, dx: p.x - st.x, dy: p.y - st.y, x: st.x, y: st.y, moved: false });
+  };
 
   const beginVertexDown = (e: React.PointerEvent, r: RabRoom, idx: number) => {
     if (e.ctrlKey || e.metaKey || placingNote || readOnly) return;
@@ -500,6 +524,13 @@ export function PlanFullscreenEditor({
       setPan({ x: drag.panX - wx, y: drag.panY - wy });
       return;
     }
+    if (drag.kind === 'stair') {
+      const p = toWorld(e.clientX, e.clientY);
+      const nx = snap(p.x - drag.dx);
+      const ny = snap(p.y - drag.dy);
+      setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.02 || Math.abs(ny - drag.y) > 0.02 });
+      return;
+    }
     if (drag.kind === 'vertex') {
       const p = toWorld(e.clientX, e.clientY);
       const sn = snapVertex([p.x, p.y], drag.idx, drag.world, otherVerts(drag.id));
@@ -551,6 +582,8 @@ export function PlanFullscreenEditor({
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
         onChange({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) });
       }
+    } else if (drag.kind === 'stair') {
+      if (drag.moved) onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === drag.id ? { ...x, x: drag.x, y: drag.y } : x)) });
     } else if (drag.kind === 'vertex') {
       if (drag.moved) commitWorldPoly(drag.id, drag.world);
     } else if (drag.kind === 'opening') {
@@ -729,10 +762,32 @@ export function PlanFullscreenEditor({
               >
                 Tipe Pintu & Jendela
               </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab('stairs')}
+                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
+                  sidebarTab === 'stairs' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Tangga ({stairsHere.length})
+              </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 flex flex-col gap-3">
               {sidebarTab === 'rooms' ? (
                 <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact />
+              ) : sidebarTab === 'stairs' ? (
+                <StairsSection
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  onSave={onChange}
+                  selectedId={selectedStairId}
+                  onSelect={(id) => {
+                    setSelectedStairId(id);
+                    if (id) setSelectedRoomId(null);
+                  }}
+                  anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
+                />
               ) : (
                 <OpeningTypesSection site={site} readOnly={readOnly} onSave={onChange} compact />
               )}
@@ -1044,6 +1099,36 @@ export function PlanFullscreenEditor({
               })}
 
               <g pointerEvents="none">{d.prims.map((p, i) => renderPrim(p, i))}</g>
+
+              {/* Tahap 4: tangga (klik pilih, drag geser) */}
+              {stairsHere.map((st) => {
+                const g = stairGeos.get(st.id);
+                if (!g) return null;
+                const dragging = drag?.kind === 'stair' && drag.id === st.id;
+                const off = dragging ? [drag.x - st.x, drag.y - st.y] : [0, 0];
+                const sel = selectedStairId === st.id;
+                return (
+                  <g
+                    key={st.id}
+                    transform={off[0] || off[1] ? `translate(${off[0]} ${off[1]})` : undefined}
+                    onPointerDown={(e) => beginStairDown(e, st.id)}
+                    className={readOnly ? 'cursor-pointer' : 'cursor-move'}
+                    data-testid="plan-stair"
+                    aria-label={st.name}
+                  >
+                    {g.footprint.map((poly, i) => (
+                      <polygon
+                        key={i}
+                        points={poly.map((q) => q.join(',')).join(' ')}
+                        fill={sel || dragging ? '#f59e0b' : '#fde68a'}
+                        fillOpacity={sel || dragging ? 0.3 : 0.12}
+                        stroke={sel || dragging ? '#b45309' : 'none'}
+                        strokeWidth={0.02}
+                      />
+                    ))}
+                  </g>
+                );
+              })}
 
               {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}
               {!readOnly &&
