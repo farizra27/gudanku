@@ -58,6 +58,7 @@ import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
+import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
 import { hasInnerSlab, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
@@ -102,6 +103,8 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   KENDARAAN: '#475569',
   PAGAR: '#92400e',
   GANTUNG: '#be185d',
+  PIPA: '#0284c7',
+  SANITASI: '#a21caf',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -393,7 +396,7 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs' | 'struct'>('rooms');
+  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'pipe'>('rooms');
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -419,6 +422,8 @@ export function PlanFullscreenEditor({
   };
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
+  const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
+  const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
   const [selectedSloofKey, setSelectedSloofKey] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
@@ -509,7 +514,7 @@ export function PlanFullscreenEditor({
   const showBersih = extraShow.includes('BERSIH');
   const dimOthers = beamView.length > 0 || extraShow.some((k) => k !== 'BERSIH');
   const hiLayers = useMemo(() => {
-    const h = new Set<Prim['layer']>(['TANGGA']);
+    const h = new Set<Prim['layer']>(['TANGGA', 'PIPA', 'SANITASI']);
     if (beamView.includes('SLOOF')) h.add('SLOOF');
     if (beamView.includes('BALOK')) h.add('BALOK');
     if (beamView.includes('RING')) h.add('RING');
@@ -643,7 +648,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const snapCm = (v: number) => Math.round(v * 100) / 100;
 
   const clearSelection = () => {
@@ -655,9 +660,33 @@ export function PlanFullscreenEditor({
   };
 
   /** Tahap 5: klik kanvas untuk alat struktur & overlay. true bila klik sudah ditangani. */
+  useEffect(() => {
+    if (sidebarTab !== 'pipe') {
+      setPlumbTool(null);
+      setPlumbDraft([]);
+    }
+  }, [sidebarTab]);
+
+  const finishPipe = () => {
+    if (plumbTool?.mode !== 'pipe' || plumbDraft.length < 2) return;
+    const pl = site.plumbing || { points: [], pipes: [] };
+    onChange({ ...site, plumbing: { ...pl, pipes: [...pl.pipes, { id: rabUid(), floor, kind: plumbTool.kind, dia: plumbTool.dia, pts: plumbDraft }] } });
+    setPlumbDraft([]);
+  };
+
   const handleStructClick = (e: React.PointerEvent): boolean => {
     if (readOnly) return false;
     const p = toWorld(e.clientX, e.clientY);
+    if (plumbTool) {
+      const q: Pt = [snapCm(Math.round(p.x * 20) / 20), snapCm(Math.round(p.y * 20) / 20)];
+      const pl = site.plumbing || { points: [], pipes: [] };
+      if (plumbTool.mode === 'point') {
+        onChange({ ...site, plumbing: { ...pl, points: [...pl.points, { id: rabUid(), floor, kind: plumbTool.kind, x: q[0], y: q[1] }] } });
+      } else {
+        setPlumbDraft((d0) => [...d0, q]);
+      }
+      return true;
+    }
     if (ovFloor != null && overlay.anchor === 'src') {
       const src = nearestPoint(
         floorSnapPoints(site, ovFloor, d.pos).map(([x, y]) => [x + overlay.dx, y + overlay.dy] as Pt),
@@ -1295,6 +1324,16 @@ export function PlanFullscreenEditor({
               </button>
               <button
                 type="button"
+                onClick={() => setSidebarTab('pipe')}
+                data-testid="tab-pipe"
+                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
+                  sidebarTab === 'pipe' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Pemipaan
+              </button>
+              <button
+                type="button"
                 onClick={() => setSidebarTab('stairs')}
                 className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
                   sidebarTab === 'stairs' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1324,6 +1363,25 @@ export function PlanFullscreenEditor({
                     if (id) setSelectedRoomId(null);
                   }}
                   anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
+                />
+              ) : sidebarTab === 'pipe' ? (
+                <PlumbingSection
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  tool={plumbTool}
+                  onTool={(t) => {
+                    setPlumbTool(t);
+                    setPlumbDraft([]);
+                    setStructTool(null);
+                  }}
+                  draftLen={plumbDraft.length}
+                  onFinish={finishPipe}
+                  onCancel={() => {
+                    setPlumbDraft([]);
+                    setPlumbTool(null);
+                  }}
+                  onSave={onChange}
                 />
               ) : sidebarTab === 'struct' ? (
                 <StructureSpecSection
@@ -1917,6 +1975,14 @@ export function PlanFullscreenEditor({
                     </g>
                   );
                 })}
+              {plumbDraft.length > 0 && (
+                <g pointerEvents="none" data-testid="plumb-draft">
+                  <polyline points={plumbDraft.map((q) => q.join(',')).join(' ')} fill="none" stroke="#0284c7" strokeWidth={0.05} strokeDasharray="0.1 0.06" />
+                  {plumbDraft.map((q, i) => (
+                    <circle key={i} cx={q[0]} cy={q[1]} r={0.07} fill="#0284c7" />
+                  ))}
+                </g>
+              )}
               {sloofEditing && structTool === 'addSloof' && sloofDraft && (
                 <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.12} fill="#0d9488" stroke="#ffffff" strokeWidth={0.03} pointerEvents="none" data-testid="sloof-draft" />
               )}

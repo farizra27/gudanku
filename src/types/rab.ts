@@ -297,6 +297,29 @@ export interface RabBeamAdded {
   y2: number;
 }
 
+/** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
+export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL';
+export type RabPipeKind = 'BERSIH' | 'KOTOR' | 'HUJAN';
+export interface RabPlumbPoint {
+  id: string;
+  floor: number;
+  kind: RabPlumbPointKind;
+  x: number;
+  y: number;
+}
+export interface RabPlumbPipe {
+  id: string;
+  floor: number;
+  kind: RabPipeKind;
+  /** diameter dalam mm */
+  dia: number;
+  pts: [number, number][];
+}
+export interface RabPlumbing {
+  points: RabPlumbPoint[];
+  pipes: RabPlumbPipe[];
+}
+
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
@@ -360,6 +383,8 @@ export interface RabSiteModel {
   sloof_added?: RabSloofSegment[];
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
+  /** T7: pemipaan & sanitasi. */
+  plumbing?: RabPlumbing;
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */
   beam_view?: ('SLOOF' | 'BALOK' | 'RING')[];
 }

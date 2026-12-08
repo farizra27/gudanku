@@ -17,6 +17,7 @@ import { autoVolumeFor, openingTypes, roomOpenings, roomQty, siteSummary } from 
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
+import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
@@ -253,15 +254,21 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
 
   // J. Sanitasi
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');
-  if (wet.length) {
-    rule(J, 'Kloset duduk', 'unit', wet.length, `${wet.length} kamar mandi`);
-    rule(J, 'Wastafel', 'unit', wet.length, `${wet.length} kamar mandi`);
-    rule(J, 'Kran air & shower', 'set', wet.length, `${wet.length} kamar mandi`);
-    rule(J, 'Floor drain', 'unit', wet.length, `${wet.length} kamar mandi`);
-  }
-  rule(J, 'Instalasi pipa air bersih', 'titik', wet.length * 3 + 2, '3 titik tiap kamar mandi + dapur & taman');
-  rule(J, 'Instalasi pipa air kotor & bekas', "m'", wet.length * 8 + 6, '± 8 m tiap kamar mandi + saluran dapur');
-  fixed(J, 'Septictank & resapan', 'unit', 1, '1 unit');
+  if (hasPlumbing(site)) {
+    // Tahap 7: dari gambar pemipaan di DWG Builder.
+    for (const [name, unit, vol, why] of plumbingRows(site)) rule(J, name, unit, vol, why);
+  } else {
+    if (wet.length) {
+      rule(J, 'Kloset duduk', 'unit', wet.length, `${wet.length} kamar mandi`);
+      rule(J, 'Wastafel', 'unit', wet.length, `${wet.length} kamar mandi`);
+      rule(J, 'Kran air & shower', 'set', wet.length, `${wet.length} kamar mandi`);
+      rule(J, 'Floor drain', 'unit', wet.length, `${wet.length} kamar mandi`);
+    }
+    rule(J, 'Instalasi pipa air bersih', 'titik', wet.length * 3 + 2, '3 titik tiap kamar mandi + dapur & taman');
+    rule(J, 'Instalasi pipa air kotor & bekas', "m'", wet.length * 8 + 6, '± 8 m tiap kamar mandi + saluran dapur');
+    fixed(J, 'Septictank & resapan', 'unit', 1, '1 unit');
+
+}
 
   // K. Listrik
   const K = sec('LISTRIK', 'Pekerjaan Listrik');
