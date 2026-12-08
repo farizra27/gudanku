@@ -21,6 +21,7 @@ import {
   groundAreaTotal,
 } from '@/lib/rab/rabExterior';
 import { fmt, SIDE_NAMES } from '@/lib/rab/rabRooms';
+import { areaOpts } from '@/lib/rab/rabAreaStruct';
 import { balkonArea, balkonPoly, defaultOuter, isAttachedBalkon } from '@/lib/rab/rabBalkon';
 import { floorKey } from '@/lib/rab/rabPlan';
 import { DraftNumber, DraftText } from './RabUi';
@@ -102,6 +103,7 @@ export function AreasSection({ site, readOnly, onSave, floor }: Props) {
               <DraftNumber value={a.h} decimals={2} disabled={readOnly} aria-label="Lebar area" onCommit={(v) => set(a.id, { h: v })} className={`${field} text-right`} />
             </label>
           </div>
+          <AreaStruct a={a} readOnly={readOnly} onSet={(p) => set(a.id, p)} />
           {a.kind === 'BALKON' && (
             <BalkonAttach site={site} a={a} readOnly={readOnly} onSet={(p) => set(a.id, p)} />
           )}
@@ -374,6 +376,95 @@ function BalkonAttach({ site, a, readOnly, onSet }: { site: RabSiteModel; a: Rab
               )}
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+const OPT_LABEL: { k: 'kolom' | 'sloof' | 'induk' | 'anak' | 'dak' | 'dinding'; label: string }[] = [
+  { k: 'kolom', label: 'Kolom' },
+  { k: 'sloof', label: 'Sloof' },
+  { k: 'induk', label: 'Balok induk' },
+  { k: 'anak', label: 'Balok anak' },
+  { k: 'dak', label: 'Dak lantai' },
+  { k: 'dinding', label: 'Dinding' },
+];
+
+/** Bentuk bebas (titik) + pilihan elemen struktur area, seperti ruangan. */
+function AreaStruct({ a, readOnly, onSet }: { a: RabArea; readOnly?: boolean; onSet: (p: Partial<RabArea>) => void }) {
+  const o = areaOpts(a);
+  const free = !a.attach && !!a.pts && a.pts.length >= 3;
+  const setOpt = (p: Partial<NonNullable<RabArea['opts']>>) => onSet({ opts: { ...o, ...p } });
+  /** Simpan titik: geser ke pojok kiri-atas agar x/y/w/h tetap kotak pembatas. */
+  const setPts = (pts: { x: number; y: number }[]) => {
+    const mx = Math.min(...pts.map((q) => q.x));
+    const my = Math.min(...pts.map((q) => q.y));
+    const norm = pts.map((q) => ({ x: Math.round((q.x - mx) * 1000) / 1000, y: Math.round((q.y - my) * 1000) / 1000 }));
+    onSet({ pts: norm, x: Math.round((a.x + mx) * 1000) / 1000, y: Math.round((a.y + my) * 1000) / 1000, w: Math.max(...norm.map((q) => q.x)), h: Math.max(...norm.map((q) => q.y)) });
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-dashed border-slate-300 bg-white p-2" data-testid="area-struct">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Struktur area</span>
+        {OPT_LABEL.map((it) => (
+          <label key={it.k} className="inline-flex min-h-[28px] items-center gap-1.5 text-xs font-semibold text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked })} />
+            {it.label}
+          </label>
+        ))}
+      </div>
+      {(o.anak || o.dinding || o.kolom) && (
+        <div className="flex flex-wrap items-end gap-2">
+          {o.anak && (
+            <label className={lbl}>
+              Panjang balok anak (m)
+              <DraftNumber value={o.anak_m ?? 0} decimals={2} disabled={readOnly} aria-label="Panjang balok anak area" onCommit={(v) => setOpt({ anak_m: Math.max(0, v) })} className={`${field} w-28 text-right`} />
+            </label>
+          )}
+          {(o.dinding || o.kolom) && (
+            <label className={lbl}>
+              Tinggi kolom/dinding (m)
+              <DraftNumber value={o.height ?? 3} decimals={2} disabled={readOnly} aria-label="Tinggi struktur area" onCommit={(v) => setOpt({ height: v > 0 ? v : 3 })} className={`${field} w-28 text-right`} />
+            </label>
+          )}
+        </div>
+      )}
+      {!a.attach && (
+        <div className="flex flex-col gap-1.5">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              disabled={readOnly}
+              checked={free}
+              aria-label="Bentuk bebas (titik)"
+              onChange={(e) => onSet(e.target.checked ? { pts: [{ x: 0, y: 0 }, { x: a.w, y: 0 }, { x: a.w, y: a.h }, { x: 0, y: a.h }] } : { pts: undefined })}
+            />
+            Bentuk bebas (titik)
+          </label>
+          {free &&
+            a.pts!.map((q, i) => (
+              <div key={i} className="flex items-center gap-1.5 text-xs" data-testid="area-pt">
+                <b className="w-6 text-center">{String.fromCharCode(65 + (i % 26))}</b>x
+                <DraftNumber value={q.x} decimals={2} disabled={readOnly} aria-label={`Titik area ${i + 1} x`} onCommit={(v) => setPts(a.pts!.map((p0, j) => (j === i ? { ...p0, x: v } : p0)))} className={`${field} w-20 text-right`} />
+                y
+                <DraftNumber value={q.y} decimals={2} disabled={readOnly} aria-label={`Titik area ${i + 1} y`} onCommit={(v) => setPts(a.pts!.map((p0, j) => (j === i ? { ...p0, y: v } : p0)))} className={`${field} w-20 text-right`} />
+                {!readOnly && (
+                  <>
+                    <button type="button" className={iconBtn} aria-label={`Tambah titik setelah ${i + 1}`} onClick={() => { const nx = a.pts![(i + 1) % a.pts!.length]; setPts([...a.pts!.slice(0, i + 1), { x: (q.x + nx.x) / 2, y: (q.y + nx.y) / 2 }, ...a.pts!.slice(i + 1)]); }}>
+                      <Plus className="h-4 w-4" />
+                    </button>
+                    {a.pts!.length > 3 && (
+                      <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setPts(a.pts!.filter((_, j) => j !== i))}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
         </div>
       )}
     </div>
