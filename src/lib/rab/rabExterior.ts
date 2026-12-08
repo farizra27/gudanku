@@ -8,6 +8,7 @@
 import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjectKind, RabSiteModel } from '@/types/rab';
 import { layoutSite, type Prim } from './rabPlan';
 import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
+import { areaStructTotals } from './rabAreaStruct';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -66,6 +67,15 @@ export function objectBox(o: RabObject): { w: number; h: number } {
 }
 
 export function areaSize(a: RabArea): number {
+  if (a.pts && a.pts.length >= 3 && !a.attach) {
+    let s2 = 0;
+    for (let i = 0; i < a.pts.length; i++) {
+      const p = a.pts[i];
+      const q = a.pts[(i + 1) % a.pts.length];
+      s2 += p.x * q.y - q.x * p.y;
+    }
+    return r2(Math.abs(s2) / 2);
+  }
   return r2(n(a.w) * n(a.h));
 }
 
@@ -87,7 +97,13 @@ function areaPrims(a: RabArea): Prim[] {
   const w = n(a.w);
   const h = n(a.h);
   if (!w || !h) return [];
-  const out: Prim[] = rectLines('AREA', a.x, a.y, w, h);
+  const free = !a.attach && a.pts && a.pts.length >= 3 ? a.pts : null;
+  const out: Prim[] = free
+    ? free.map((q, i) => {
+        const e = free[(i + 1) % free.length];
+        return { k: 'L', layer: 'AREA', x1: r3(a.x + q.x), y1: r3(a.y + q.y), x2: r3(a.x + e.x), y2: r3(a.y + e.y) } as Prim;
+      })
+    : rectLines('AREA', a.x, a.y, w, h);
   let sub = `${r2(w)} × ${r2(h)} m`;
   if (a.kind === 'GARASI') {
     const roof = a.roof ?? 'TERBUKA';
@@ -225,6 +241,12 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
   const sunlight = areas.filter((a) => a.kind === 'GARASI' && a.roof === 'KACA_SUNLIGHT');
   add('Atap kaca sunlight garasi', 'm2', sunlight.reduce((s, a) => s + (n(a.glass_w) || n(a.w) * 0.6) * (n(a.glass_h) || n(a.h) * 0.6), 0), sunlight.map((a) => `${f(n(a.glass_w) || n(a.w) * 0.6)} × ${f(n(a.glass_h) || n(a.h) * 0.6)} m`).join(' + '));
   add('Atap penutup garasi terbuka', 'm2', sum((a) => a.kind === 'GARASI' && a.roof === 'TERBUKA_ATAP'), 'luas garasi terbuka ber-atap');
+  const ao = areaStructTotals(site);
+  if (ao.dindingM2 > 0) {
+    add('Pasangan dinding bata area (1/2 bata)', 'm2', ao.dindingM2, `keliling dinding area ${f(ao.dindingM)} m' × tinggi`);
+    add('Plester dan aci dinding area (2 sisi)', 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
+    add('Cat dinding area', 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
+  }
   add('Lantai balkon', 'm2', sum((a) => a.kind === 'BALKON'), `luas balkon = ${f(sum((a) => a.kind === 'BALKON'))} m²`);
   add('Lantai rooftop', 'm2', sum((a) => a.kind === 'ROOFTOP'), `luas rooftop = ${f(sum((a) => a.kind === 'ROOFTOP'))} m²`);
   add('Penutup atap area tambahan', 'm2', sum((a) => a.kind === 'ATAP'), `luas atap area = ${f(sum((a) => a.kind === 'ATAP'))} m²`);

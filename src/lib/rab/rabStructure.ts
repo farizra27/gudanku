@@ -8,7 +8,7 @@
  * - Sloof = panjang as dinding lantai 1; ring balok = panjang as dinding tiap lantai.
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
-import { balkonBeamPrims, balkonTotals } from './rabBalkon';
+import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { WALL_T, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
@@ -354,7 +354,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const stairSloof = stairSloofList.reduce((a, t) => a + stairSloofLen(t), 0);
   const stairSloofM3 = stairSloofList.reduce((a, t) => a + stairSloofLen(t) * (t.sloof_w ?? st.sloof_w) * (t.sloof_h ?? st.sloof_h), 0);
   const sloofLen = (base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0) + r2(stairSloof);
-  const BT = balkonTotals(site); // balkon menempel: dak lantai + balok induk (0 bila tidak ada)
+  const AT = areaStructTotals(site); // Area dengan pilihan struktur (balkon menempel: induk + dak); nol bila tidak ada
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
   const ringLen = fs.reduce((a, f) => a + f.wall_len, 0);
@@ -370,14 +370,14 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
-      KOLOM: { n: k1Count, m: r2(k1Len), m3: r2(k1Len * st.col_size * st.col_size) },
+      KOLOM: { n: k1Count + AT.kolomN, m: r2(k1Len + AT.kolomM), m3: r2((k1Len + AT.kolomM) * st.col_size * st.col_size) },
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(kpLen * st.prac_size * st.prac_size) },
-      SLOOF: { m: r2(sloofLen), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3) },
+      SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
-        m: r2(ringLen + beamAddLen(site) + BT.beamM),
-        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site) + BT.beamM * st.beam_w * st.beam_h),
+        m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.anakM),
+        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
       },
-      DAK: { m2: r2(slabA + BT.area), m3: r2((slabA + BT.area) * st.slab_t) },
+      DAK: { m2: r2(slabA + AT.dakM2), m3: r2((slabA + AT.dakM2) * st.slab_t) },
     },
   };
 }
@@ -435,6 +435,7 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
     if (c.kind === 'K1' && floor === lowest) out.push(...square('PONDASI', c.x, c.y, st.foot_size, false));
     out.push(...square('KOLOM', c.x, c.y, c.kind === 'K1' ? st.col_size : st.prac_size, c.kind === 'K1'));
   }
+  out.push(...areaColumnPrims(site, floor, st.col_size));
   return out;
 }
 
@@ -497,7 +498,7 @@ export function beamFiltersFor(site: RabSiteModel, floor: number): BeamFilter[] 
 export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, pos = layoutSite(site)): Prim[] {
   const st = structureOf(site);
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
-  if (kind === 'SLOOF') return sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w));
+  if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];
   const src = kind === 'BALOK' ? floor - 1 : floor;
   const auto = wallLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
@@ -505,7 +506,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
     const [x2, y2] = linePoint(w.o, w.c, w.b, ang);
     return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
   });
-  const extra = manualBeamKind(site, floor) === kind ? [...manualBeamPrims(site, floor), ...balkonBeamPrims(site, floor, st.beam_w, kind === 'BALOK' ? 'BALOK' : 'RING')] : [];
+  const extra = manualBeamKind(site, floor) === kind ? [...manualBeamPrims(site, floor), ...areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', st.beam_w)] : [];
   return [...auto, ...extra];
 }
 

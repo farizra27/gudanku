@@ -202,6 +202,23 @@ export interface RabArea {
   attach?: { room_id: string; side: number; depth: number; from?: number; to?: number };
   /** Titik luar balkon (N sisi): u = 0..1 sepanjang sisi menempel, v = jarak keluar dinding (m). Kosong = persegi sedalam `depth`. */
   outer?: { u: number; v: number }[];
+  /** Bentuk bebas (titik), relatif x/y area (m). Kosong = kotak x/y/w/h. Tidak dipakai bila `attach`. */
+  pts?: { x: number; y: number }[];
+  /** Elemen struktur area (seperti ruangan). Kosong = tidak ada (balkon menempel: balok induk + dak). */
+  opts?: RabAreaOpts;
+}
+
+export interface RabAreaOpts {
+  kolom?: boolean;
+  sloof?: boolean;
+  induk?: boolean;
+  anak?: boolean;
+  /** panjang total balok anak (m) bila anak aktif */
+  anak_m?: number;
+  dak?: boolean;
+  dinding?: boolean;
+  /** tinggi kolom/dinding (m), bawaan 3 */
+  height?: number;
 }
 
 export type RabObjectKind = 'POHON_KECIL' | 'POHON_SEDANG' | 'POHON_BESAR' | 'TUMBUHAN_KECIL' | 'MOBIL' | 'MOTOR';
