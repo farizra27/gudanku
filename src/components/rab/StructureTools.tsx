@@ -11,7 +11,7 @@ import { Anchor, ChevronDown, Columns3, Layers, Minus, Move, Plus, RotateCcw, Sa
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
-export type StructTool = null | 'addKP' | 'sloof' | 'addSloof';
+export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'delBeam';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -148,6 +148,8 @@ export function StructToolbar({
           />
           {tool === 'addKP' && <span className="text-xs font-semibold text-primary">Klik di dinding…</span>}
           {tool === 'addSloof' && <span className="text-xs font-semibold text-primary">Klik 2 titik…</span>}
+          {(tool === 'addBeamInduk' || tool === 'addBeamAnak') && <span className="text-xs font-semibold text-primary">Klik 2 titik balok…</span>}
+          {tool === 'delBeam' && <span className="text-xs font-semibold text-primary">Klik balok manual untuk menghapus…</span>}
         </div>
       )}
       {!readOnly && !showStruct && <span className="text-xs text-slate-500">Nyalakan &quot;Kolom &amp; cakar ayam&quot; untuk alat struktur</span>}

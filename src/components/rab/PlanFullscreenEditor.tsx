@@ -58,10 +58,11 @@ import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
-import { hasInnerSlab, innerSlabWorld, roomCornerDots } from '@/lib/rab/rabRoomExtras';
+import { hasInnerSlab, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
   beamPrims,
+  manualBeamKind,
   columnsOf,
   setColumnKind,
   sloofSegments,
@@ -193,6 +194,7 @@ type DragState =
   | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean }
+  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
@@ -641,7 +643,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const snapCm = (v: number) => Math.round(v * 100) / 100;
 
   const clearSelection = () => {
@@ -719,6 +721,39 @@ export function PlanFullscreenEditor({
       setStructHint('');
       setStructTool('sloof');
       setSelectedSloofKey(`m:${id}`);
+      return true;
+    }
+    if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak') {
+      const pts = cols.map((c) => [c.x, c.y] as Pt);
+      const c = nearestPoint(pts, p.x, p.y, 0.4);
+      const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
+      const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
+      if (!sloofDraft) {
+        setSloofDraft(q);
+        setStructHint('Klik titik akhir balok.');
+        return true;
+      }
+      if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
+      const id = rabUid();
+      const kind = structTool === 'addBeamAnak' ? 'ANAK' : 'INDUK';
+      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
+      setSloofDraft(null);
+      setStructHint('');
+      return true;
+    }
+    if (structTool === 'delBeam') {
+      const hit = (site.beams_added || []).find((b) => {
+        if (b.floor !== floor) return false;
+        const dx = b.x2 - b.x1;
+        const dy = b.y2 - b.y1;
+        const L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
+        return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.25;
+      });
+      if (hit) {
+        const rest = (site.beams_added || []).filter((b) => b.id !== hit.id);
+        onChange({ ...site, beams_added: rest.length ? rest : undefined });
+      }
       return true;
     }
     return false;
@@ -849,6 +884,16 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'opening', op, grabDelta: coord - op.a, curOffset, moved: false });
   };
 
+  const startBeamTool = (t: 'addBeamInduk' | 'addBeamAnak' | 'delBeam') => {
+    const same = structTool === t;
+    setStructTool(same ? null : t);
+    setSloofDraft(null);
+    setStructHint('');
+    setPlacingNote(false);
+    const k = manualBeamKind(site, floor);
+    if (!same && k && !beamView.includes(k)) setBeamView([...beamView, k]);
+  };
+
   const onMove = (e: React.PointerEvent) => {
     if (!drag) return;
     if (drag.kind === 'rotate') {
@@ -889,6 +934,13 @@ export function PlanFullscreenEditor({
       const nx = snap(p.x - drag.dx);
       const ny = snap(p.y - drag.dy);
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.02 || Math.abs(ny - drag.y) > 0.02 });
+      return;
+    }
+    if (drag.kind === 'innerDot') {
+      const p = toWorld(e.clientX, e.clientY);
+      const nx = snapCm(p.x);
+      const ny = snapCm(p.y);
+      setDrag({ ...drag, x: nx, y: ny, moved: true });
       return;
     }
     if (drag.kind === 'vertex') {
@@ -968,6 +1020,18 @@ export function PlanFullscreenEditor({
       }
     } else if (drag.kind === 'stair') {
       if (drag.moved) onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === drag.id ? { ...x, x: drag.x, y: drag.y } : x)) });
+    } else if (drag.kind === 'innerDot') {
+      const rc = d.pos.get(drag.id);
+      if (drag.moved && rc) {
+        onChange({
+          ...site,
+          rooms: site.rooms.map((r) =>
+            r.id === drag.id && r.inner_slab_polygon
+              ? { ...r, inner_slab_polygon: r.inner_slab_polygon.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
+              : r,
+          ),
+        });
+      }
     } else if (drag.kind === 'vertex') {
       if (drag.moved) commitWorldPoly(drag.id, drag.world);
     } else if (drag.kind === 'opening') {
@@ -1169,6 +1233,9 @@ export function PlanFullscreenEditor({
           balokItems={[
             ...(beamFiltersFor(site, floor).includes('BALOK') ? [{ label: 'Balok struktur lantai', hint: beamView.includes('BALOK') ? 'tampil' : 'tersembunyi', on: beamView.includes('BALOK'), testId: 'balok-lantai', onClick: () => setBeamView(beamView.includes('BALOK') ? beamView.filter((x) => x !== 'BALOK') : [...beamView, 'BALOK']) }] : []),
             ...(beamFiltersFor(site, floor).includes('RING') ? [{ label: 'Ring balok atap', hint: beamView.includes('RING') ? 'tampil' : 'tersembunyi', on: beamView.includes('RING'), testId: 'balok-ring', onClick: () => setBeamView(beamView.includes('RING') ? beamView.filter((x) => x !== 'RING') : [...beamView, 'RING']) }] : []),
+            { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: structTool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => startBeamTool('addBeamInduk') },
+            { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: structTool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => startBeamTool('addBeamAnak') },
+            { label: 'Hapus balok manual', hint: 'Klik balok', on: structTool === 'delBeam', testId: 'tool-del-beam', onClick: () => startBeamTool('delBeam') },
             { label: 'Balok gantung', hint: extraShow.includes('GANTUNG') ? 'tampil' : 'tersembunyi', on: extraShow.includes('GANTUNG'), testId: 'balok-gantung', onClick: () => setExtraShow(extraShow.includes('GANTUNG') ? extraShow.filter((x) => x !== 'GANTUNG') : [...extraShow, 'GANTUNG']) },
           ]}
           onEditSizes={() => {
@@ -1944,6 +2011,57 @@ export function PlanFullscreenEditor({
                     </g>
                   );
                 })()}
+
+              {/* T6d: titik dak dalam ruangan terpilih bisa digeser; klik sisi menambah titik */}
+              {selectedRoom && selectedRc && !readOnly && !canvasMode && hasInnerSlab(selectedRoom) && (() => {
+                const base = innerSlabWorld(selectedRoom, selectedRc);
+                const pts = base.map((q, i) => (drag?.kind === 'innerDot' && drag.id === selectedRoom.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
+                return (
+                  <g data-testid="inner-dots-edit">
+                    {pts.map((a, i) => {
+                      const b = pts[(i + 1) % pts.length];
+                      return (
+                        <line
+                          key={`e${i}`}
+                          x1={a.x}
+                          y1={a.y}
+                          x2={b.x}
+                          y2={b.y}
+                          stroke="transparent"
+                          strokeWidth={0.22}
+                          className="cursor-copy"
+                          data-testid="inner-edge"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            const cur = selectedRoom.inner_slab_polygon!;
+                            onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: insertInnerDot(cur, i) } : r)) });
+                          }}
+                        />
+                      );
+                    })}
+                    {pts.map((q, i) => (
+                      <circle
+                        key={q.label}
+                        cx={q.x}
+                        cy={q.y}
+                        r={0.12}
+                        fill="#ffffff"
+                        stroke="#16a34a"
+                        strokeWidth={0.04}
+                        className="cursor-move"
+                        data-testid="inner-dot"
+                        aria-label={`Titik dak dalam ${q.label}`}
+                        onPointerDown={(e) => {
+                          if (e.ctrlKey || e.metaKey) return;
+                          e.stopPropagation();
+                          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                          setDrag({ kind: 'innerDot', id: selectedRoom.id, idx: i, x: q.x, y: q.y, moved: false });
+                        }}
+                      />
+                    ))}
+                  </g>
+                );
+              })()}
 
               {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
               <g pointerEvents="none" data-testid="plan-dots">
