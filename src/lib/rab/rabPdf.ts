@@ -82,13 +82,36 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
     const e = 0.04;
     return hiddenRects.some((rc) => pts.every(([x, y]) => x > rc.x + e && x < rc.x + rc.w - e && y > rc.y + e && y < rc.y + rc.h - e));
   };
-  // Dinding yang tertimpa tapak tangga (titik tengah di dalam tapak) dibersihkan.
-  const underStair = (p: Prim) => p.k === 'L' && p.layer === 'DINDING' && geos.some((g) => stairHit(g, (p.x1 + p.x2) / 2, (p.y1 + p.y2) / 2));
+  // Dinding yang tertimpa tapak tangga dibersihkan HANYA pada bagian yang benar-benar di dalam tapak
+  // (kedua sisi garis di dalam tapak). Dinding yang bersinggungan dengan tepi tangga tetap tercetak utuh.
+  const deep = (x: number, y: number, nx: number, ny: number) =>
+    geos.some((g) => stairHit(g, x + nx * 0.03, y + ny * 0.03) && stairHit(g, x - nx * 0.03, y - ny * 0.03));
+  const clipStair = (p: Prim): Prim[] => {
+    if (p.k !== 'L' || p.layer !== 'DINDING' || !geos.length) return [p];
+    const L = Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
+    if (L < 1e-6) return [p];
+    const nx = -(p.y2 - p.y1) / L;
+    const ny = (p.x2 - p.x1) / L;
+    const steps = Math.max(1, Math.ceil(L / 0.02));
+    const out: Extract<Prim, { k: 'L' }>[] = [];
+    let start: number | null = null;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const inside = deep(p.x1 + (p.x2 - p.x1) * t, p.y1 + (p.y2 - p.y1) * t, nx, ny);
+      if (!inside && start == null) start = t;
+      if ((inside || i === steps) && start != null) {
+        const end = inside ? (i - 1) / steps : t;
+        if (end > start) out.push({ ...p, x1: p.x1 + (p.x2 - p.x1) * start, y1: p.y1 + (p.y2 - p.y1) * start, x2: p.x1 + (p.x2 - p.x1) * end, y2: p.y1 + (p.y2 - p.y1) * end });
+        start = null;
+      }
+    }
+    return out.length === 1 && out[0].x1 === p.x1 && out[0].y1 === p.y1 && out[0].x2 === p.x2 && out[0].y2 === p.y2 ? [p] : out;
+  };
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
     .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'DINDING'))
     .filter((p) => !inHidden(p))
-    .filter((p) => !underStair(p))
+    .flatMap(clipStair)
     .map((p) => (o.extra.includes('BERSIH') && p.layer === 'AS' && p.k === 'L' ? ({ ...p, layer: 'DINDING' } as Prim) : p));
   return { prims, bounds };
 }
