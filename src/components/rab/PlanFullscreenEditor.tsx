@@ -2201,6 +2201,40 @@ export function PlanFullscreenEditor({
               })()}
 
               {/* Void (lubang di dak): abu-abu; tangga lantai bawah tetap terlihat di dalamnya; titik bisa digeser */}
+              {/* Void otomatis: bagian ruangan berdak yang tidak tertutup garis luar dak (abu-abu); tangga lantai bawah tetap terlihat */}
+              <g data-testid="plan-auto-voids" pointerEvents="none">
+                {rooms
+                  .filter((r) => hasInnerSlab(r))
+                  .map((r) => {
+                    const rc = d.pos.get(r.id);
+                    if (!rc) return null;
+                    const room = roomPolyOf(r, rc);
+                    const dak = (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid
+                      ? innerSlabWorld(r, rc).map((q, i) => (i === drag.idx ? { ...q, x: drag.x, y: drag.y } : q))
+                      : innerSlabWorld(r, rc)
+                    ).map((q) => [q.x, q.y] as [number, number]);
+                    const below = stairsOn(site.stairs, floor - 1).filter((st) => {
+                      const [cx, cy] = stairCenter(stairGeometry(st));
+                      return pointInPoly(room, cx, cy) && !pointInPoly(dak, cx, cy);
+                    });
+                    const mid = `autovoid-${r.id}`;
+                    return (
+                      <g key={mid} data-testid="auto-void-shape">
+                        <mask id={mid} maskUnits="userSpaceOnUse" x={rc.x - 50} y={rc.y - 50} width={rc.w + 100} height={rc.h + 100}>
+                          <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#ffffff" />
+                          <polygon points={dak.map((q) => q.join(',')).join(' ')} fill="#000000" />
+                        </mask>
+                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#94a3b8" fillOpacity={0.45} mask={`url(#${mid})`} />
+                        {below.map((st) => (
+                          <g key={st.id} opacity={0.85}>
+                            {stairPrims(st, Number(site.structure?.sloof_w) || 0.15).map((p0, i) => renderPrim(p0, i))}
+                          </g>
+                        ))}
+                      </g>
+                    );
+                  })}
+              </g>
+
               <g data-testid="plan-voids">
                 {rooms
                   .filter((r) => hasVoids(r))

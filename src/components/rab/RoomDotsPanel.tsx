@@ -12,15 +12,13 @@ import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
 import { hasSlab } from '@/lib/rab/rabStructure';
-import { polyArea, roomArea, type Pt } from '@/lib/rab/rabGeom';
-import { rabUid } from '@/lib/rab/rabStore';
+import { roomArea } from '@/lib/rab/rabGeom';
 import {
   defaultInnerPolygon,
   hasInnerSlab,
   innerSlabArea,
   insertInnerDot,
   roomVoidArea,
-  templateVoid,
   mergeParentOf,
   mergedChildren,
   mergedTotalArea,
@@ -51,6 +49,7 @@ export function RoomDotsPanel({
   const inner = r.inner_slab_polygon;
   const showSlab = hasSlab(r, site) || hasInnerSlab(r);
   const voids = r.voids || [];
+  const autoVoid = inner ? Math.max(0, Math.round((roomArea(r) - innerSlabArea(r)) * 100) / 100) : 0;
   const setVoids = (next: NonNullable<RabRoom['voids']>) => onPatch(r.id, { voids: next.length ? next : undefined });
   const setInner = (next: NonNullable<RabRoom['inner_slab_polygon']> | undefined) => onPatch(r.id, { inner_slab_polygon: next && next.length >= 3 ? next : undefined });
 
@@ -113,7 +112,7 @@ export function RoomDotsPanel({
             <span className={chip} data-testid="slab-total">
               Luas dak {fmt(Math.max(0, (inner ? innerSlabArea(r) : roomArea(r)) - roomVoidArea(r)))} m²
             </span>
-            <span className="text-slate-500">= garis luar dak (kuning) dikurangi void (abu-abu)</span>
+            <span className="text-slate-500">= garis luar dak (kuning); sisa ruangan otomatis void (abu-abu)</span>
           </div>
         <div className="flex flex-col gap-1.5" data-testid="inner-slab">
           <div className="flex flex-wrap items-center gap-2">
@@ -171,49 +170,22 @@ export function RoomDotsPanel({
         </div>
         <div className="flex flex-col gap-1.5" data-testid="room-voids">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-600">Void (lubang di dalam dak)</span>
-            {voids.length > 0 && <span className={chip}>Luas void {fmt(roomVoidArea(r))} m²</span>}
-            {!readOnly && (
-              <button type="button" data-testid="add-void" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setVoids([...voids, templateVoid(r, rc, rabUid())])}>
-                Tambah void ke ruangan ini
-              </button>
-            )}
+            <span className="font-semibold text-slate-600">Void otomatis</span>
+            <span className={chip} data-testid="auto-void">
+              {fmt(autoVoid)} m²{autoVoid > 0 ? ' (bagian ruangan yang tidak tertutup dak, abu-abu di denah)' : ' (dak menutup seluruh ruangan)'}
+            </span>
           </div>
-          {voids.map((v, vi) => (
-            <div key={v.id} className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-2" data-testid="void-card">
-              <div className="flex items-center gap-2">
-                <b>Void {vi + 1}</b>
-                <span className={chip}>{fmt(polyArea(v.pts.map((d) => [d.x, d.y] as Pt)))} m²</span>
-                {!readOnly && (
-                  <button type="button" aria-label={`Hapus void ${vi + 1}`} className="ml-auto grid h-6 w-6 place-items-center text-slate-400 hover:text-red-700" onClick={() => setVoids(voids.filter((_, j) => j !== vi))}>
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {v.pts.map((d, i) => (
-                  <div key={d.k} className="flex items-center gap-1.5">
-                    <b className="w-5 text-center">{d.k}</b>
-                    x
-                    <DraftNumber value={d.x} decimals={2} disabled={readOnly} aria-label={`Void ${vi + 1} titik ${d.k} x`} onCommit={(val) => setVoids(voids.map((w, wi) => (wi === vi ? { ...w, pts: w.pts.map((q, j) => (j === i ? { ...q, x: val } : q)) } : w)))} className="h-7 w-16 rounded border border-slate-200 px-1 text-right" />
-                    y
-                    <DraftNumber value={d.y} decimals={2} disabled={readOnly} aria-label={`Void ${vi + 1} titik ${d.k} y`} onCommit={(val) => setVoids(voids.map((w, wi) => (wi === vi ? { ...w, pts: w.pts.map((q, j) => (j === i ? { ...q, y: val } : q)) } : w)))} className="h-7 w-16 rounded border border-slate-200 px-1 text-right" />
-                    {!readOnly && (
-                      <button type="button" aria-label={`Tambah titik setelah ${d.k}`} className="grid h-5 w-5 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-primary/20" onClick={() => setVoids(voids.map((w, wi) => (wi === vi ? { ...w, pts: insertInnerDot(w.pts, i) } : w)))}>
-                        <Plus className="h-3 w-3" />
-                      </button>
-                    )}
-                    {!readOnly && v.pts.length > 3 && (
-                      <button type="button" aria-label={`Hapus titik ${d.k} void ${vi + 1}`} className="grid h-6 w-6 place-items-center text-slate-400 hover:text-red-700" onClick={() => setVoids(voids.map((w, wi) => (wi === vi ? { ...w, pts: w.pts.filter((_, j) => j !== i) } : w)))}>
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
+          {voids.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-control border border-amber-200 bg-amber-50 p-2" data-testid="legacy-voids">
+              <span className="text-amber-800">Void manual lama: {fmt(roomVoidArea(r))} m² (masih mengurangi dak). Sekarang void dibuat otomatis dari bentuk dak.</span>
+              {!readOnly && (
+                <button type="button" className="rounded-full border border-amber-300 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100" onClick={() => setVoids([])}>
+                  Hapus void manual
+                </button>
+              )}
             </div>
-          ))}
-          {voids.length === 0 && <p className="text-slate-500">Void mengurangi luas dak (mis. lubang tangga atau double height). Template awal seluas ruangan; ubah titiknya sesuai bentuk lubang. Bagian yang tidak didak di tepi cukup dengan mengubah garis luar dak.</p>}
+          )}
+          <p className="text-slate-500">Dak bawaan = seluas ruangan (P × L; dengan Ukuran gross sudah termasuk dinding), jadi tidak ada void. Ubah garis luar dak lewat &quot;Edit bentuk dak&quot;; sisa ruangan yang tidak tertutup otomatis jadi void.</p>
         </div>
         </div>
       )}
