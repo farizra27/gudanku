@@ -7,7 +7,7 @@
  * - Inspektor segmen sloof (hapus/pulihkan segmen otomatis, ubah/hapus segmen manual).
  */
 import React from 'react';
-import { Anchor, Columns3, Layers, Move, Plus, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Anchor, ChevronDown, Columns3, Layers, Minus, Move, Plus, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -58,7 +58,16 @@ export function StructToolbar({
   overlay,
   onOverlay,
   onSaveOverlay,
+  viewGroup,
+  showExtras,
+  balokItems,
+  onEditSizes,
 }: {
+  balokItems?: ToolMenuItem[];
+  onEditSizes?: () => void;
+  viewGroup?: React.ReactNode;
+  /** DWG Notulen 01 T6: chip tambahan di grup "Tampilkan" (Cakar Ayam, Kolom, Balok Gantung, Bersih, Normal). */
+  showExtras?: React.ReactNode;
   floor: number;
   floors: number[];
   readOnly: boolean;
@@ -77,7 +86,8 @@ export function StructToolbar({
   const shifted = Math.abs(overlay.dx) > 1e-6 || Math.abs(overlay.dy) > 1e-6;
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5" data-testid="struct-toolbar">
-      {filters.length > 0 && (
+      {viewGroup}
+      {(filters.length > 0 || showExtras) && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter balok">
           <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Tampilkan</span>
           {filters.map((f) => {
@@ -96,46 +106,51 @@ export function StructToolbar({
               </button>
             );
           })}
+          {showExtras}
         </div>
       )}
 
       {!readOnly && showStruct && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="floating-toolbars">
           <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Struktur</span>
-          <button
-            type="button"
-            className={tool === 'addKP' ? btnPrimary : btnGhostSm}
-            onClick={() => onTool(tool === 'addKP' ? null : 'addKP')}
-            title="Klik di dinding untuk menambah kolom praktis; drag untuk menggeser di sepanjang dinding"
-            data-testid="tool-add-kp"
-          >
-            <Plus /> {tool === 'addKP' ? 'Klik di dinding…' : 'Tambah KP'}
-          </button>
+          <ToolMenu
+            label="Kolom"
+            icon={<Columns3 />}
+            active={tool === 'addKP'}
+            testId="menu-kolom"
+            items={[
+              { label: 'Tambah kolom praktis', hint: 'Klik di dinding', on: tool === 'addKP', testId: 'tool-add-kp', onClick: () => onTool(tool === 'addKP' ? null : 'addKP') },
+              { label: 'Hapus / ubah kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-edit-col', onClick: () => onTool(null) },
+              { label: 'Geser kolom praktis', hint: 'Drag di sepanjang dinding', on: false, testId: 'tool-move-col', onClick: () => onTool(null) },
+            ]}
+          />
           {lowest && (
-            <>
-              <button
-                type="button"
-                className={tool === 'sloof' ? btnPrimary : btnGhostSm}
-                onClick={() => onTool(tool === 'sloof' ? null : 'sloof')}
-                title="Klik segmen sloof untuk menghapus / memulihkan / mengubah"
-                data-testid="tool-edit-sloof"
-              >
-                <Columns3 /> Edit sloof
-              </button>
-              <button
-                type="button"
-                className={tool === 'addSloof' ? btnPrimary : btnGhostSm}
-                onClick={() => onTool(tool === 'addSloof' ? null : 'addSloof')}
-                title="Klik titik awal lalu titik akhir sloof baru"
-                data-testid="tool-add-sloof"
-              >
-                <Plus /> {tool === 'addSloof' ? 'Klik 2 titik…' : 'Tambah sloof'}
-              </button>
-            </>
+            <ToolMenu
+              label="Sloof"
+              icon={<Layers />}
+              active={tool === 'sloof' || tool === 'addSloof'}
+              testId="menu-sloof"
+              items={[
+                { label: 'Tambah sloof', hint: 'Klik 2 titik', on: tool === 'addSloof', testId: 'tool-add-sloof', onClick: () => onTool(tool === 'addSloof' ? null : 'addSloof') },
+                { label: 'Edit / hapus sloof', hint: 'Klik segmen sloof', on: tool === 'sloof', testId: 'tool-edit-sloof', onClick: () => onTool(tool === 'sloof' ? null : 'sloof') },
+              ]}
+            />
           )}
-          {!showStruct && <span className="text-xs text-slate-500">Nyalakan &quot;Kolom &amp; cakar ayam&quot;</span>}
+          <ToolMenu
+            label="Balok"
+            icon={<Minus />}
+            active={false}
+            testId="menu-balok"
+            items={[
+              ...(balokItems || []),
+              ...(onEditSizes ? [{ label: 'Ubah ukuran balok…', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: onEditSizes }] : []),
+            ]}
+          />
+          {tool === 'addKP' && <span className="text-xs font-semibold text-primary">Klik di dinding…</span>}
+          {tool === 'addSloof' && <span className="text-xs font-semibold text-primary">Klik 2 titik…</span>}
         </div>
       )}
+      {!readOnly && !showStruct && <span className="text-xs text-slate-500">Nyalakan &quot;Kolom &amp; cakar ayam&quot; untuk alat struktur</span>}
 
       {others.length > 0 && (
         <div className="ml-auto flex flex-wrap items-center gap-1.5" data-testid="overlay-controls">
@@ -334,6 +349,122 @@ export function SloofInspector({
         </div>
       )}
       <div className="text-[0.6875rem] text-slate-500">Panjang sloof di RAB mengikuti segmen yang tampil.</div>
+    </div>
+  );
+}
+
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH';
+export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
+  CAKAR: 'Cakar Ayam',
+  KOLOM: 'Kolom Induk / Praktis',
+  GANTUNG: 'Balok Gantung',
+  BERSIH: 'Bersih',
+};
+
+/** Chip tambahan "Tampilkan" + tombol Normal (mematikan semua filter). */
+export function ShowExtraChips({
+  value,
+  onChange,
+  anyActive,
+  onNormal,
+}: {
+  value: ShowExtra[];
+  onChange: (v: ShowExtra[]) => void;
+  anyActive: boolean;
+  onNormal: () => void;
+}) {
+  return (
+    <>
+      {(Object.keys(SHOW_EXTRA_LABEL) as ShowExtra[]).map((k) => {
+        const on = value.includes(k);
+        return (
+          <button key={k} type="button" className={chip(on)} aria-pressed={on} data-testid={`show-${k}`} onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}>
+            {SHOW_EXTRA_LABEL[k]}
+          </button>
+        );
+      })}
+      <button type="button" className={chip(!anyActive)} aria-pressed={!anyActive} data-testid="show-NORMAL" onClick={onNormal} title="Denah standar lengkap dengan ketebalan dinding">
+        Normal
+      </button>
+    </>
+  );
+}
+
+/** Grup "Tampilan": View Tangga & View Ruangan (switch). */
+export function ViewSwitches({
+  viewStair,
+  viewRoom,
+  onViewStair,
+  onViewRoom,
+}: {
+  viewStair: boolean;
+  viewRoom: boolean;
+  onViewStair: (v: boolean) => void;
+  onViewRoom: (v: boolean) => void;
+}) {
+  const sw = (on: boolean, label: string, id: string, set: (v: boolean) => void, title: string) => (
+    <button type="button" role="switch" aria-checked={on} data-testid={id} title={title} onClick={() => set(!on)} className="inline-flex min-h-[30px] items-center gap-1.5 text-xs font-semibold text-slate-700">
+      <span className={`relative inline-block h-4 w-7 rounded-full ${on ? 'bg-primary' : 'bg-slate-300'}`}>
+        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
+      </span>
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="Tampilan">
+      <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Tampilan</span>
+      {sw(viewStair, 'View Tangga', 'view-stair', onViewStair, 'Ruangan yang tertutup penuh oleh tangga disembunyikan sehingga hanya tangga yang terlihat dan bisa diklik')}
+      {sw(viewRoom, 'View Ruangan', 'view-room', onViewRoom, 'Sembunyikan elemen di atas ruangan, termasuk tangga')}
+    </div>
+  );
+}
+
+export interface ToolMenuItem {
+  label: string;
+  hint?: string;
+  on: boolean;
+  testId?: string;
+  onClick: () => void;
+}
+
+/** Tombol toolbar dengan menu dropdown mengambang (Kolom / Sloof / Balok). */
+export function ToolMenu({ label, icon, items, active, testId }: { label: string; icon: React.ReactNode; items: ToolMenuItem[]; active: boolean; testId: string }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" className={active ? btnPrimary : btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId}>
+        {icon} {label} <ChevronDown />
+      </button>
+      {open && (
+        <ul role="menu" className="absolute left-0 top-full z-40 mt-1 min-w-[15rem] rounded-card border border-slate-200 bg-white py-1 shadow-lg">
+          {items.map((it, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid={it.testId}
+                onClick={() => {
+                  it.onClick();
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs hover:bg-slate-100 ${it.on ? 'font-bold text-primary' : 'font-semibold text-slate-800'}`}
+              >
+                <span>{it.label}</span>
+                {it.hint && <span className="font-normal text-slate-500">{it.hint}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

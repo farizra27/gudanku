@@ -10,7 +10,7 @@
  */
 import { hasInnerSlab, innerSlabArea } from './rabRoomExtras';
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
-import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { WALL_T, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
 import { stairCenter, stairGeometry, stairsOn } from './rabStairs';
 
@@ -432,6 +432,37 @@ function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2:
     { k: 'L', layer, x1: r3(x1 + nx), y1: r3(y1 + ny), x2: r3(x2 + nx), y2: r3(y2 + ny) },
     { k: 'L', layer, x1: r3(x1 - nx), y1: r3(y1 - ny), x2: r3(x2 - nx), y2: r3(y2 - ny) },
   ];
+}
+
+/**
+ * DWG Notulen 01 T6: balok gantung di atas kusen pintu/jendela, selebar tebal dinding.
+ * Panjang = lebar kusen + 2 × dudukan kiri/kanan (RabStructure.hang_seat, bawaan 15 cm).
+ */
+export function hangerPrims(site: RabSiteModel, openings: PlacedOpening[]): Prim[] {
+  const seat = Math.max(0, Number(structureOf(site).hang_seat ?? 0.15));
+  const t2 = WALL_T / 2;
+  const out: Prim[] = [];
+  for (const op of openings) {
+    const ang = op.ang ?? (op.o === 'V' ? 90 : 0);
+    const a = op.a - seat;
+    const b = op.b + seat;
+    const rect: [number, number][] = [
+      [a, -t2],
+      [b, -t2],
+      [b, t2],
+      [a, t2],
+    ];
+    const pts = rect.map(([u, v]) => {
+      const [px, py] = linePoint(op.o, op.c, u, ang, v);
+      return [r3(px), r3(py)] as [number, number];
+    });
+    for (let i = 0; i < 4; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % 4];
+      out.push({ k: 'L', layer: 'GANTUNG', x1: p[0], y1: p[1], x2: q[0], y2: q[1] });
+    }
+  }
+  return out;
 }
 
 export type BeamFilter = 'SLOOF' | 'BALOK' | 'RING';
