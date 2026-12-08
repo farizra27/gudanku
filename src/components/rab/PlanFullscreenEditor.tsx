@@ -49,7 +49,18 @@ import {
   type Rect,
 } from '@/lib/rab/rabPlan';
 import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf } from '@/lib/rab/rabPlanExtras';
-import { structurePrims } from '@/lib/rab/rabStructure';
+import {
+  beamFiltersFor,
+  beamPrims,
+  columnsOf,
+  setColumnKind,
+  sloofSegments,
+  snapToWall,
+  structurePrims,
+  type BeamFilter,
+} from '@/lib/rab/rabStructure';
+import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
+import { ColumnInspector, OVERLAY_INIT, SloofInspector, StructToolbar, type OverlayState, type StructTool } from './StructureTools';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
@@ -70,6 +81,9 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   DIMENSI: '#0284c7',
   CATATAN: '#64748b',
   TANGGA: '#b45309',
+  SLOOF: '#0d9488',
+  BALOK: '#7c3aed',
+  RING: '#ea580c',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -160,7 +174,9 @@ type DragState =
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'rotate'; startPointerAngle: number; baseAngle: number }
   | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
-  | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean };
+  | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
+  | { kind: 'column'; id: string; x: number; y: number; moved: boolean }
+  | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
 const SNAP_PT = 0.2;
@@ -302,6 +318,19 @@ export function PlanFullscreenEditor({
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  // Tahap 5: filter balok, alat struktur, kolom/sloof terpilih, overlay lantai lain.
+  const [localBeamView, setLocalBeamView] = useState<BeamFilter[]>([]);
+  const beamView: BeamFilter[] = site.beam_view ?? localBeamView;
+  const setBeamView = (v: BeamFilter[]) => {
+    setLocalBeamView(v);
+    if (!readOnly) onChange({ ...site, beam_view: v.length ? v : undefined });
+  };
+  const [structTool, setStructTool] = useState<StructTool>(null);
+  const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
+  const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
+  const [selectedSloofKey, setSelectedSloofKey] = useState<string | null>(null);
+  const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
+  const [structHint, setStructHint] = useState('');
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -311,11 +340,32 @@ export function PlanFullscreenEditor({
     const dr = drawFloor(site, floor);
     const prims = [
       ...(showStruct ? structurePrims(site, floor) : []),
+      ...beamFiltersFor(site, floor)
+        .filter((k) => beamView.includes(k))
+        .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
       ...dr.prims,
       ...(showDims ? dimensionPrims(site, floor, dimMode) : []),
     ];
     return { ...dr, prims };
-  }, [site, floor, showStruct, showDims, dimMode]);
+  }, [site, floor, showStruct, showDims, dimMode, beamView]);
+
+  // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
+  const lowestFloor = floors[0];
+  const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
+  const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
+  const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
+  const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
+  const selectedSloof = selectedSloofKey ? sloofSegs.find((g) => g.key === selectedSloofKey) || null : null;
+  const ovFloor = overlay.floor != null && overlay.floor !== floor && floors.includes(overlay.floor) ? overlay.floor : null;
+  const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(site, ovFloor) : null), [site, ovFloor]);
+  useEffect(() => {
+    // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
+    setSelectedCol(null);
+    setSelectedSloofKey(null);
+    setSloofDraft(null);
+    setStructHint('');
+    setStructTool((t) => (t === 'sloof' || t === 'addSloof' ? null : t));
+  }, [floor]);
 
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
@@ -398,6 +448,108 @@ export function PlanFullscreenEditor({
     return { ...s, rooms: s.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
   };
 
+  /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
+  const canvasMode =
+    placingNote || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+  const snapCm = (v: number) => Math.round(v * 100) / 100;
+
+  const clearSelection = () => {
+    setSelectedOpKey(null);
+    setSelectedRoomId(null);
+    setSelectedStairId(null);
+    setSelectedCol(null);
+    setSelectedSloofKey(null);
+  };
+
+  /** Tahap 5: klik kanvas untuk alat struktur & overlay. true bila klik sudah ditangani. */
+  const handleStructClick = (e: React.PointerEvent): boolean => {
+    if (readOnly) return false;
+    const p = toWorld(e.clientX, e.clientY);
+    if (ovFloor != null && overlay.anchor === 'src') {
+      const src = nearestPoint(
+        floorSnapPoints(site, ovFloor, d.pos).map(([x, y]) => [x + overlay.dx, y + overlay.dy] as Pt),
+        p.x,
+        p.y,
+        0.8
+      );
+      if (!src) {
+        setStructHint('Klik dekat sudut ruangan di overlay.');
+        return true;
+      }
+      setStructHint('');
+      setOverlay({ ...overlay, anchor: 'dst', src: [src[0], src[1]] });
+      return true;
+    }
+    if (ovFloor != null && overlay.anchor === 'dst' && overlay.src) {
+      const pts = [...floorSnapPoints(site, floor, d.pos), ...cols.map((c) => [c.x, c.y] as Pt)];
+      const corner = nearestPoint(pts, p.x, p.y, 0.8);
+      const wall = corner ? null : snapToWall(site, floor, p.x, p.y, 0.8);
+      const dst: Pt | null = corner || (wall ? [wall.x, wall.y] : null);
+      if (!dst) {
+        setStructHint('Klik dekat sudut atau dinding lantai ini.');
+        return true;
+      }
+      setStructHint('');
+      setOverlay({ ...overlay, anchor: null, src: null, dx: snapCm(overlay.dx + dst[0] - overlay.src[0]), dy: snapCm(overlay.dy + dst[1] - overlay.src[1]) });
+      return true;
+    }
+    if (ovFloor != null && overlay.moving) {
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      setDrag({ kind: 'overlay', sx: p.x, sy: p.y, dx0: overlay.dx, dy0: overlay.dy });
+      return true;
+    }
+    if (structTool === 'addKP') {
+      const w = snapToWall(site, floor, p.x, p.y, 0.6);
+      if (!w) {
+        setStructHint('KP harus menempel di dinding: klik lebih dekat ke garis dinding.');
+        return true;
+      }
+      const id = rabUid();
+      setStructHint('');
+      onChange({ ...site, manual_columns: [...(site.manual_columns || []), { id, floor, x: w.x, y: w.y }] });
+      setSelectedCol([w.x, w.y]);
+      setStructTool(null);
+      return true;
+    }
+    if (structTool === 'addSloof') {
+      const pts = cols.map((c) => [c.x, c.y] as Pt);
+      const c = nearestPoint(pts, p.x, p.y, 0.4);
+      const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
+      const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
+      if (!sloofDraft) {
+        setSloofDraft(q);
+        setStructHint('Klik titik akhir sloof.');
+        return true;
+      }
+      if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
+      const id = rabUid();
+      onChange({ ...site, sloof_added: [...(site.sloof_added || []), { id, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
+      setSloofDraft(null);
+      setStructHint('');
+      setStructTool('sloof');
+      setSelectedSloofKey(`m:${id}`);
+      return true;
+    }
+    return false;
+  };
+
+  const beginColumnDown = (e: React.PointerEvent, c: { x: number; y: number; manual_id?: string }) => {
+    if (e.ctrlKey || e.metaKey || canvasMode) return;
+    e.stopPropagation();
+    clearSelection();
+    setSelectedCol([c.x, c.y]);
+    if (readOnly || !c.manual_id) return;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'column', id: c.manual_id, x: c.x, y: c.y, moved: false });
+  };
+
+  const beginSloofDown = (e: React.PointerEvent, key: string) => {
+    if (e.ctrlKey || e.metaKey || canvasMode) return;
+    e.stopPropagation();
+    clearSelection();
+    setSelectedSloofKey(key);
+  };
+
   const beginCanvasDown = (e: React.PointerEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -414,15 +566,14 @@ export function PlanFullscreenEditor({
       setNoteText(created.text);
       return;
     }
-    setSelectedOpKey(null);
-    setSelectedRoomId(null);
-    setSelectedStairId(null);
+    if (handleStructClick(e)) return;
+    clearSelection();
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
 
   const beginRoomDown = (e: React.PointerEvent, r: RabRoom) => {
-    if (e.ctrlKey || e.metaKey || placingNote) return; // biarkan ditangani SVG (rotate / place note)
+    if (e.ctrlKey || e.metaKey || canvasMode) return; // biarkan ditangani SVG (rotate / place note / alat Tahap 5)
     e.stopPropagation();
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
@@ -457,7 +608,7 @@ export function PlanFullscreenEditor({
     });
 
   const beginStairDown = (e: React.PointerEvent, id: string) => {
-    if (e.ctrlKey || e.metaKey || placingNote) return;
+    if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
     setSelectedStairId(id);
     setSelectedRoomId(null);
@@ -472,7 +623,7 @@ export function PlanFullscreenEditor({
   };
 
   const beginVertexDown = (e: React.PointerEvent, r: RabRoom, idx: number) => {
-    if (e.ctrlKey || e.metaKey || placingNote || readOnly) return;
+    if (e.ctrlKey || e.metaKey || canvasMode || readOnly) return;
     e.stopPropagation();
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -493,7 +644,7 @@ export function PlanFullscreenEditor({
   };
 
   const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
-    if (e.ctrlKey || e.metaKey || placingNote) return;
+    if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
     setSelectedOpKey(opKey(op));
     if (readOnly) return;
@@ -522,6 +673,17 @@ export function PlanFullscreenEditor({
       const wx = dxM * Math.cos(rad) - dyM * Math.sin(rad);
       const wy = dxM * Math.sin(rad) + dyM * Math.cos(rad);
       setPan({ x: drag.panX - wx, y: drag.panY - wy });
+      return;
+    }
+    if (drag.kind === 'overlay') {
+      const p = toWorld(e.clientX, e.clientY);
+      setOverlay((o) => ({ ...o, dx: snapCm(drag.dx0 + p.x - drag.sx), dy: snapCm(drag.dy0 + p.y - drag.sy) }));
+      return;
+    }
+    if (drag.kind === 'column') {
+      const p = toWorld(e.clientX, e.clientY);
+      const w = snapToWall(site, floor, p.x, p.y, 0.8);
+      if (w) setDrag({ ...drag, x: w.x, y: w.y, moved: drag.moved || Math.hypot(w.x - drag.x, w.y - drag.y) > 0.005 });
       return;
     }
     if (drag.kind === 'stair') {
@@ -581,6 +743,11 @@ export function PlanFullscreenEditor({
       const orig = d.pos.get(drag.id);
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
         onChange({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) });
+      }
+    } else if (drag.kind === 'column') {
+      if (drag.moved) {
+        onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === drag.id ? { ...m, x: drag.x, y: drag.y } : m)) });
+        setSelectedCol([drag.x, drag.y]);
       }
     } else if (drag.kind === 'stair') {
       if (drag.moved) onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === drag.id ? { ...x, x: drag.x, y: drag.y } : x)) });
@@ -739,6 +906,37 @@ export function PlanFullscreenEditor({
         </div>
       </header>
 
+      {/* Tahap 5: filter balok, alat struktur, overlay lantai lain */}
+      {(beamFiltersFor(site, floor).length > 0 || floors.length > 1 || (showStruct && !readOnly)) && (
+        <StructToolbar
+          floor={floor}
+          floors={floors}
+          readOnly={readOnly}
+          showStruct={showStruct}
+          filters={beamFiltersFor(site, floor)}
+          beamView={beamView}
+          onBeamView={setBeamView}
+          tool={structTool}
+          onTool={(t) => {
+            setStructTool(t);
+            setSloofDraft(null);
+            setStructHint('');
+            setPlacingNote(false);
+            if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+          }}
+          overlay={overlay}
+          onOverlay={(o) => {
+            setOverlay(o);
+            setStructHint('');
+          }}
+          onSaveOverlay={() => {
+            if (ovFloor == null) return;
+            onChange(shiftFloor(site, ovFloor, overlay.dx, overlay.dy));
+            setOverlay({ ...overlay, dx: 0, dy: 0, moving: false, anchor: null, src: null });
+          }}
+        />
+      )}
+
       {/* Body: Panel Kiri + Kanvas DWG */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
@@ -802,7 +1000,7 @@ export function PlanFullscreenEditor({
             if (e.ctrlKey || drag?.kind === 'rotate') e.preventDefault();
           }}
           className={`relative flex-1 overflow-hidden bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
-            placingNote ? 'cursor-crosshair' : drag?.kind === 'pan' ? 'cursor-grabbing' : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
+            canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'pan' ? 'cursor-grabbing' : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
           }`}
         >
           {/* Kompas arah mata angin + input derajat */}
@@ -1016,6 +1214,49 @@ export function PlanFullscreenEditor({
               </div>
             )}
 
+            {structHint && (
+              <div className="pointer-events-auto rounded-control border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-xs text-amber-900 shadow-sm" data-testid="struct-hint">
+                {structHint}
+              </div>
+            )}
+
+            {selectedColumn && (
+              <ColumnInspector
+                col={selectedColumn}
+                lowest={floor === lowestFloor}
+                readOnly={readOnly}
+                onKind={(k) => onChange(setColumnKind(site, floor, selectedColumn.x, selectedColumn.y, k))}
+                onReset={() => onChange(setColumnKind(site, floor, selectedColumn.x, selectedColumn.y, selectedColumn.suggested || selectedColumn.kind))}
+                onDelete={() => {
+                  const rest = (site.manual_columns || []).filter((m) => m.id !== selectedColumn.manual_id);
+                  onChange({ ...site, manual_columns: rest.length ? rest : undefined });
+                  setSelectedCol(null);
+                }}
+                onClose={() => setSelectedCol(null)}
+              />
+            )}
+
+            {selectedSloof && (
+              <SloofInspector
+                seg={selectedSloof}
+                readOnly={readOnly}
+                onToggleRemoved={() => {
+                  const cur = site.sloof_removed || [];
+                  const next = cur.includes(selectedSloof.key) ? cur.filter((k) => k !== selectedSloof.key) : [...cur, selectedSloof.key];
+                  onChange({ ...site, sloof_removed: next.length ? next : undefined });
+                }}
+                onEdit={(g) => {
+                  onChange({ ...site, sloof_added: (site.sloof_added || []).map((m) => (m.id === selectedSloof.manual_id ? { ...m, ...g } : m)) });
+                }}
+                onDelete={() => {
+                  const rest = (site.sloof_added || []).filter((m) => m.id !== selectedSloof.manual_id);
+                  onChange({ ...site, sloof_added: rest.length ? rest : undefined });
+                  setSelectedSloofKey(null);
+                }}
+                onClose={() => setSelectedSloofKey(null)}
+              />
+            )}
+
             {selectedRoom && selectedRc && !selectedOp && (
               <RoomShapeInspector
                 room={selectedRoom}
@@ -1100,6 +1341,25 @@ export function PlanFullscreenEditor({
 
               <g pointerEvents="none">{d.prims.map((p, i) => renderPrim(p, i))}</g>
 
+              {/* Tahap 5: overlay lantai lain (di atas kanvas, tidak bisa diklik) */}
+              {ovDraw && ovFloor != null && (
+                <g
+                  transform={`translate(${overlay.dx} ${overlay.dy})`}
+                  opacity={overlay.opacity / 100}
+                  pointerEvents="none"
+                  data-testid="plan-overlay"
+                  style={{ filter: 'hue-rotate(250deg) saturate(2)' }}
+                >
+                  {site.rooms
+                    .filter((r) => floorKey(r) === ovFloor)
+                    .map((r) => {
+                      const rc = ovDraw.pos.get(r.id);
+                      return rc ? <polygon key={r.id} points={roomPolyOf(r, rc).map((q) => q.join(',')).join(' ')} fill="#c4b5fd" fillOpacity={0.35} stroke="none" /> : null;
+                    })}
+                  {ovDraw.prims.filter((p) => p.layer !== 'TEKS' && p.layer !== 'DIMENSI').map((p, i) => renderPrim(p, i))}
+                </g>
+              )}
+
               {/* Tahap 4: tangga (klik pilih, drag geser) */}
               {stairsHere.map((st) => {
                 const g = stairGeos.get(st.id);
@@ -1132,6 +1392,8 @@ export function PlanFullscreenEditor({
 
               {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}
               {!readOnly &&
+                !structTool &&
+                !canvasMode &&
                 wallSegments.map((seg, idx) => {
                   const inset = Math.min(0.14, (seg.b - seg.a) * 0.15);
                   const [x1, y1] = linePoint(seg.o, seg.c, seg.a + inset, seg.ang ?? (seg.o === 'V' ? 90 : 0));
@@ -1263,6 +1525,68 @@ export function PlanFullscreenEditor({
                   </g>
                 );
               })}
+
+              {/* Tahap 5: segmen sloof (mode Edit sloof) */}
+              {sloofEditing &&
+                sloofSegs.map((g) => {
+                  const sel = g.key === selectedSloofKey;
+                  return (
+                    <g key={g.key} onPointerDown={(e) => beginSloofDown(e, g.key)} className="cursor-pointer" data-testid="plan-sloof-seg" data-removed={g.removed ? '1' : '0'}>
+                      <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={0.3} />
+                      <line
+                        x1={g.x1}
+                        y1={g.y1}
+                        x2={g.x2}
+                        y2={g.y2}
+                        stroke={g.removed ? '#94a3b8' : sel ? '#0f766e' : '#0d9488'}
+                        strokeOpacity={g.removed ? 0.8 : sel ? 0.9 : 0.35}
+                        strokeWidth={sel ? 0.12 : 0.07}
+                        strokeDasharray={g.removed ? '0.12 0.08' : undefined}
+                        pointerEvents="none"
+                      />
+                    </g>
+                  );
+                })}
+              {sloofEditing && structTool === 'addSloof' && sloofDraft && (
+                <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.12} fill="#0d9488" stroke="#ffffff" strokeWidth={0.03} pointerEvents="none" data-testid="sloof-draft" />
+              )}
+
+              {/* Tahap 5: kolom (klik → inspektor; KP manual bisa di-drag sepanjang dinding) */}
+              {showStruct &&
+                cols.map((c) => {
+                  const dragging = drag?.kind === 'column' && c.manual_id === drag.id;
+                  const x = dragging ? drag.x : c.x;
+                  const y = dragging ? drag.y : c.y;
+                  const sel = !!selectedColumn && selectedColumn.x === c.x && selectedColumn.y === c.y;
+                  const hs = 0.18;
+                  return (
+                    <g
+                      key={`${c.x},${c.y}`}
+                      onPointerDown={(e) => beginColumnDown(e, c)}
+                      className={c.manual_id && !readOnly ? 'cursor-move' : 'cursor-pointer'}
+                      data-testid="plan-column"
+                      data-kind={c.kind}
+                      data-manual={c.manual_id ? '1' : '0'}
+                      data-changed={c.suggested ? '1' : '0'}
+                      aria-label={`${c.kind} di ${x}, ${y}`}
+                    >
+                      <rect x={x - hs} y={y - hs} width={hs * 2} height={hs * 2} fill="transparent" />
+                      {(sel || dragging || c.suggested || c.manual_id) && (
+                        <rect
+                          x={x - hs}
+                          y={y - hs}
+                          width={hs * 2}
+                          height={hs * 2}
+                          fill="none"
+                          stroke={sel || dragging ? '#c026d3' : c.manual_id ? '#0891b2' : '#f59e0b'}
+                          strokeWidth={sel || dragging ? 0.04 : 0.025}
+                          strokeDasharray={sel || dragging ? undefined : '0.06 0.04'}
+                          pointerEvents="none"
+                        />
+                      )}
+                    </g>
+                  );
+                })}
 
               {drag?.kind === 'room' &&
                 (() => {
