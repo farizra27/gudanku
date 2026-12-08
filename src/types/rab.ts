@@ -286,6 +286,17 @@ export interface RabSloofSegment {
   y2: number;
 }
 
+/** DWG Notulen 01 T6d: balok induk / anak tambahan manual (m), per lantai. */
+export interface RabBeamAdded {
+  id: string;
+  floor: number;
+  kind: 'INDUK' | 'ANAK';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
@@ -347,6 +358,8 @@ export interface RabSiteModel {
   sloof_removed?: string[];
   /** Tahap 5: segmen sloof tambahan manual. */
   sloof_added?: RabSloofSegment[];
+  /** T6d: balok induk/anak manual. */
+  beams_added?: RabBeamAdded[];
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */
   beam_view?: ('SLOOF' | 'BALOK' | 'RING')[];
 }

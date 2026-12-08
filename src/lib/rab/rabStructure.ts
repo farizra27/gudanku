@@ -371,10 +371,20 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       KOLOM: { n: k1Count, m: r2(k1Len), m3: r2(k1Len * st.col_size * st.col_size) },
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(kpLen * st.prac_size * st.prac_size) },
       SLOOF: { m: r2(sloofLen), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3) },
-      RING_BALOK: { m: r2(ringLen), m3: r2(ringLen * st.beam_w * st.beam_h) },
+      RING_BALOK: {
+        m: r2(ringLen + beamAddLen(site)),
+        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site)),
+      },
       DAK: { m2: r2(slabA), m3: r2(slabA * st.slab_t) },
     },
   };
+}
+
+function beamAddLen(site: RabSiteModel): number {
+  return (site.beams_added || []).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 0);
+}
+function beamAddM3(site: RabSiteModel): number {
+  return (site.beams_added || []).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * manualBeamW(site, b.kind) * manualBeamH(site, b.kind), 0);
 }
 
 /** Tebak jenis pekerjaan struktur dari uraian. */
@@ -487,10 +497,34 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
   if (kind === 'SLOOF') return sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w));
   const src = kind === 'BALOK' ? floor - 1 : floor;
-  return wallLines(site, src, pos).flatMap((w) => {
+  const auto = wallLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     const [x1, y1] = linePoint(w.o, w.c, w.a, ang);
     const [x2, y2] = linePoint(w.o, w.c, w.b, ang);
     return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
   });
+  return [...auto, ...(manualBeamKind(site, floor) === kind ? manualBeamPrims(site, floor) : [])];
+}
+
+/** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */
+export function manualBeamKind(site: RabSiteModel, floor: number): BeamFilter | null {
+  const f = beamFiltersFor(site, floor);
+  return f.includes('BALOK') ? 'BALOK' : f.includes('RING') ? 'RING' : null;
+}
+
+/** T6d: lebar balok manual — induk = lebar balok struktur, anak = anak_w (bawaan 12 cm). */
+export function manualBeamW(site: RabSiteModel, kind: 'INDUK' | 'ANAK'): number {
+  const st = structureOf(site);
+  return kind === 'ANAK' ? Number(st.anak_w ?? 0.12) : st.beam_w;
+}
+
+export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK'): number {
+  const st = structureOf(site);
+  return kind === 'ANAK' ? Number(st.anak_h ?? 0.2) : st.beam_h;
+}
+
+export function manualBeamPrims(site: RabSiteModel, floor: number): Prim[] {
+  return (site.beams_added || [])
+    .filter((b) => b.floor === floor)
+    .flatMap((b) => bandPrims(manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK', b.x1, b.y1, b.x2, b.y2, manualBeamW(site, b.kind)));
 }
