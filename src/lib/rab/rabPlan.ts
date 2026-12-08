@@ -7,6 +7,23 @@
  */
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
+import {
+  centroidOf,
+  crossParam,
+  freeRoomEdges,
+  inwardSign,
+  isFreeRoom,
+  lineKey,
+  linePoint,
+  relToWorld,
+  roomArea,
+  roomWorldPoly,
+  sameDir,
+  worldToRel,
+  type GEdge,
+  type LineO,
+  type Pt,
+} from './rabGeom';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 const EPS = 0.02;
@@ -86,6 +103,36 @@ export function edgesOf(rc: Rect): Edge[] {
 
 const OPP = [2, 3, 0, 1] as const;
 
+/** Sisi ruangan (umum): kotak lama → edgesOf, ruangan diputar / bersisi miring → geometri bebas (Tahap 3). */
+export function roomEdges(r: RabRoom, rc: Rect): GEdge[] {
+  if (isFreeRoom(r)) return freeRoomEdges(r, rc);
+  return edgesOf(rc).map((e) => ({
+    ...e,
+    ang: e.o === 'H' ? 0 : 90,
+    rev: false,
+    p0: linePoint(e.o, e.c, e.a),
+    p1: linePoint(e.o, e.c, e.b),
+  }));
+}
+
+/** Titik sudut ruangan di dunia (kotak: 4 pojok; bebas: poligon diputar). */
+export function roomPolyOf(r: RabRoom, rc: Rect): Pt[] {
+  if (isFreeRoom(r)) return roomWorldPoly(r, rc);
+  return [
+    [rc.x, rc.y + rc.h],
+    [rc.x + rc.w, rc.y + rc.h],
+    [rc.x + rc.w, rc.y],
+    [rc.x, rc.y],
+  ];
+}
+
+/** Dua sisi segaris (garis yang sama)? */
+function onSameLine(e1: { o: LineO; c: number; ang?: number }, e2: { o: LineO; c: number; ang?: number }, eps = EPS): boolean {
+  if (e1.o !== e2.o) return false;
+  if (e1.o === 'D' && !sameDir('D', e1.ang ?? 0, 'D', e2.ang ?? 0)) return false;
+  return Math.abs(e1.c - e2.c) <= eps;
+}
+
 export interface Contact {
   a: string;
   sa: 0 | 1 | 2 | 3;
@@ -108,13 +155,31 @@ export function contacts(site: RabSiteModel, pos = layoutSite(site)): Contact[] 
       const ra = pos.get(A.id);
       const rb = pos.get(B.id);
       if (!ra || !rb) continue;
-      for (const ea of edgesOf(ra)) {
-        const eb = edgesOf(rb)[OPP[ea.side]];
-        if (Math.abs(ea.c - eb.c) > EPS) continue;
-        const from = Math.max(ea.a, eb.a);
-        const to = Math.min(ea.b, eb.b);
-        if (to - from < MIN_OVERLAP) continue;
-        out.push({ a: A.id, sa: ea.side, b: B.id, sb: eb.side, from: r3(from), to: r3(to), len: r3(to - from) });
+      if (!isFreeRoom(A) && !isFreeRoom(B)) {
+        for (const ea of edgesOf(ra)) {
+          const eb = edgesOf(rb)[OPP[ea.side]];
+          if (Math.abs(ea.c - eb.c) > EPS) continue;
+          const from = Math.max(ea.a, eb.a);
+          const to = Math.min(ea.b, eb.b);
+          if (to - from < MIN_OVERLAP) continue;
+          out.push({ a: A.id, sa: ea.side, b: B.id, sb: eb.side, from: r3(from), to: r3(to), len: r3(to - from) });
+        }
+        continue;
+      }
+      // Tahap 3: ruangan diputar / bersisi miring → sisi segaris dengan arah dalam berlawanan.
+      const pa = roomPolyOf(A, ra);
+      const pb = roomPolyOf(B, rb);
+      const eas = roomEdges(A, ra);
+      const ebs = roomEdges(B, rb);
+      for (const ea of eas) {
+        for (const eb of ebs) {
+          if (!onSameLine(ea, eb)) continue;
+          if (inwardSign(ea, pa) === inwardSign(eb, pb)) continue;
+          const from = Math.max(ea.a, eb.a);
+          const to = Math.min(ea.b, eb.b);
+          if (to - from < MIN_OVERLAP) continue;
+          out.push({ a: A.id, sa: ea.side, b: B.id, sb: eb.side, from: r3(from), to: r3(to), len: r3(to - from) });
+        }
       }
     }
   }
@@ -158,7 +223,7 @@ export function sideFixes(site: RabSiteModel): SideFix[] {
     if (!rc) continue;
     const t = touched.get(r.id) || [0, 0, 0, 0];
     r.sides.forEach((s, i) => {
-      const len = i % 2 === 0 ? rc.w : rc.h;
+      const len = isFreeRoom(r) ? roomEdges(r, rc)[i].b - roomEdges(r, rc)[i].a : i % 2 === 0 ? rc.w : rc.h;
       const full = t[i] >= len - EPS * 2;
       let to: WallSide = s;
       if (full && s === 'LUAR') to = 'DEMPET_RUANG';
@@ -183,11 +248,13 @@ export function applySideFixes(site: RabSiteModel, fixes: SideFix[]): RabSiteMod
 }
 
 export interface ClickableWallSegment {
-  o: 'H' | 'V';
+  o: LineO;
   c: number;
   a: number;
   b: number;
   open: boolean;
+  /** Arah garis miring (derajat), hanya untuk o = 'D' (Tahap 3). */
+  ang?: number;
 }
 
 /**
@@ -196,17 +263,16 @@ export interface ClickableWallSegment {
  */
 export function wallClickableSegments(site: RabSiteModel, floor: number, pos = layoutSite(site)): ClickableWallSegment[] {
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
-  const allEdges: { r: RabRoom; e: Edge }[] = [];
+  const allEdges: { r: RabRoom; e: GEdge }[] = [];
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (!rc) continue;
-    for (const e of edgesOf(rc)) allEdges.push({ r, e });
+    for (const e of roomEdges(r, rc)) allEdges.push({ r, e });
   }
-  const buckets = new Map<string, { o: 'H' | 'V'; c: number; items: { r: RabRoom; e: Edge }[] }>();
-  const keyOf = (o: string, c: number) => `${o}:${Math.round(c * 100)}`;
+  const buckets = new Map<string, { o: LineO; c: number; ang: number; items: { r: RabRoom; e: GEdge }[] }>();
   for (const it of allEdges) {
-    const k = keyOf(it.e.o, it.e.c);
-    const B = buckets.get(k) || { o: it.e.o, c: it.e.c, items: [] };
+    const k = lineKey(it.e.o, it.e.c, it.e.ang);
+    const B = buckets.get(k) || { o: it.e.o, c: it.e.c, ang: it.e.ang, items: [] };
     B.items.push(it);
     buckets.set(k, B);
   }
@@ -219,11 +285,12 @@ export function wallClickableSegments(site: RabSiteModel, floor: number, pos = l
     for (const { r, e } of B.items) {
       splits.push(e.a, e.b);
       coveredRaw.push([e.a, e.b]);
-      for (const [oa, ob] of roomOpenIntervals(r, e.side, e.b - e.a)) openRaw.push([e.a + oa, e.a + ob]);
+      for (const iv of roomOpenIntervals(r, e.side, e.b - e.a)) openRaw.push(relToWorld(e, iv));
     }
     for (const { e: perp } of allEdges) {
-      if (perp.o === B.o) continue;
-      if (B.c >= perp.a - EPS && B.c <= perp.b + EPS) splits.push(perp.c);
+      if (sameDir(perp.o, perp.ang, B.o, B.ang)) continue;
+      const t = crossParam(B.o, B.c, B.ang, perp.p0, perp.p1, EPS);
+      if (t != null) splits.push(t);
     }
     splits.sort((p, q) => p - q);
     const pts: number[] = [];
@@ -238,7 +305,7 @@ export function wallClickableSegments(site: RabSiteModel, floor: number, pos = l
       const inCovered = covered.some(([ca, cb]) => Math.min(cb, b) - Math.max(ca, a) > MIN_OVERLAP);
       if (!inCovered) continue;
       const closedOv = closed.reduce((sum, [ca, cb]) => sum + Math.max(0, Math.min(cb, b) - Math.max(ca, a)), 0);
-      out.push({ o: B.o, c: B.c, a, b, open: closedOv < MIN_OVERLAP });
+      out.push({ o: B.o, c: B.c, a, b, open: closedOv < MIN_OVERLAP, ...(B.o === 'D' ? { ang: B.ang } : {}) });
     }
   }
   return out;
@@ -251,15 +318,17 @@ export function wallClickableSegments(site: RabSiteModel, floor: number, pos = l
 export function toggleWallSegment(
   site: RabSiteModel,
   floor: number,
-  o: 'H' | 'V',
+  o: LineO,
   c: number,
   segA: number,
-  segB: number
+  segB: number,
+  ang = o === 'V' ? 90 : 0
 ): RabSiteModel {
   const pos = layoutSite(site);
   const cs = contacts(site, pos);
+  const line = { o, c, ang };
   const current = wallClickableSegments(site, floor, pos).find(
-    (s) => s.o === o && Math.abs(s.c - c) < EPS && Math.abs(s.a - segA) < EPS && Math.abs(s.b - segB) < EPS
+    (s) => onSameLine(s, line) && Math.abs(s.a - segA) < EPS && Math.abs(s.b - segB) < EPS
   );
   const opening = current ? !current.open : true;
 
@@ -277,14 +346,15 @@ export function toggleWallSegment(
       const openSegs: Partial<Record<0 | 1 | 2 | 3, [number, number][]>> = { ...(r.open_segments || {}) };
       const removedWorldRanges: { side: 0 | 1 | 2 | 3; a: number; b: number }[] = [];
 
-      for (const e of edgesOf(rc)) {
-        if (e.o !== o || Math.abs(e.c - c) > EPS) continue;
+      for (const e of roomEdges(r, rc)) {
+        if (!onSameLine(e, line)) continue;
         const ovA = Math.max(e.a, segA);
         const ovB = Math.min(e.b, segB);
         if (ovB - ovA < MIN_OVERLAP) continue;
         changed = true;
         const edgeLen = e.b - e.a;
-        const rel: [number, number] = [r3(ovA - e.a), r3(ovB - e.a)];
+        const relRaw = worldToRel(e, [ovA, ovB]);
+        const rel: [number, number] = [r3(relRaw[0]), r3(relRaw[1])];
         const curOpen = roomOpenIntervals(r, e.side, edgeLen);
         const nextOpen = opening ? mergeIntervals([...curOpen, rel]) : subtractIntervals(curOpen, [rel]);
         const openLen = nextOpen.reduce((s, [a, b]) => s + (b - a), 0);
@@ -349,8 +419,8 @@ export function toggleWall(site: RabSiteModel, roomId: string, side: 0 | 1 | 2 |
   const room = site.rooms.find((r) => r.id === roomId);
   const rc = room ? pos.get(room.id) : undefined;
   if (!room || !rc) return site;
-  const e = edgesOf(rc)[side];
-  return toggleWallSegment(site, floorKey(room), e.o, e.c, e.a, e.b);
+  const e = roomEdges(room, rc)[side];
+  return toggleWallSegment(site, floorKey(room), e.o, e.c, e.a, e.b, e.ang);
 }
 
 /** Sisi bawaan bukaan: pintu di depan; jendela di sisi Luar pertama (atau depan). */
@@ -366,7 +436,7 @@ export interface PlacedOpening {
   unit_idx: number;
   type: RabOpeningType;
   side: 0 | 1 | 2 | 3;
-  o: 'H' | 'V';
+  o: LineO;
   c: number;
   wall_a: number;
   wall_b: number;
@@ -378,9 +448,20 @@ export interface PlacedOpening {
   is_auto: boolean;
   /** Ruangan di balik dinding (pintu/jendela milik 2 ruangan), bila ada. */
   through: string | null;
+  /** Tahap 3 (ruangan diputar / bersisi miring): arah garis, acuan jarak dari ujung b, dan sisi gambar setara. */
+  ang?: number;
+  rev?: boolean;
+  dside?: 0 | 1 | 2 | 3;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** Sisi kotak setara untuk arah gambar (dalam/luar): H → 0/2, V → 1/3, D (bingkai lokal mendatar) → 0/2. */
+function drawSideOf(e: GEdge, poly: Pt[]): 0 | 1 | 2 | 3 {
+  const inS = inwardSign(e, poly);
+  if (e.o === 'V') return inS < 0 ? 1 : 3;
+  return inS < 0 ? 0 : 2;
+}
 
 /** Letak setiap pintu/jendela: pakai offset manual (dari tepi luar kusen) bila ada, sisanya dibagi rata di sepanjang sisi. */
 export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): PlacedOpening[] {
@@ -409,7 +490,9 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         bySide[side].push({ opening_idx, unit_idx: k, type: t, side, placement: o.placements?.[k] });
       }
     });
-    const edges = edgesOf(rc);
+    const free = isFreeRoom(r);
+    const edges = roomEdges(r, rc);
+    const poly = free ? roomPolyOf(r, rc) : [];
     bySide.forEach((items, s) => {
       if (!items.length) return;
       const e = edges[s];
@@ -425,7 +508,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         let b: number;
         if (hasManual) {
           const off = clamp(Number(it.placement!.offset), 0, Math.max(0, len - w));
-          a = r3(e.a + off);
+          a = e.rev ? r3(e.b - off - w) : r3(e.a + off);
           b = r3(a + w);
         } else {
           const k = autoCursor++;
@@ -453,6 +536,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           dir,
           is_auto: !hasManual,
           through: c ? names.get(c.a === r.id ? c.b : c.a) || null : null,
+          ...(free ? { ang: e.ang, rev: e.rev, dside: drawSideOf(e, poly) } : {}),
         });
       });
     });
@@ -543,25 +627,55 @@ export type Prim =
 const line = (layer: Layer, o: 'H' | 'V', c: number, a: number, b: number): Prim =>
   o === 'H' ? { k: 'L', layer, x1: a, y1: c, x2: b, y2: c } : { k: 'L', layer, x1: c, y1: a, x2: c, y2: b };
 
+const normText = (deg: number) => {
+  let d = ((deg % 360) + 360) % 360;
+  if (d > 90 && d <= 270) d -= 180;
+  if (d > 180) d -= 360;
+  return Math.round(d * 10) / 10;
+};
+
+/**
+ * Tahap 3: pindahkan primitif yang digambar di bingkai lokal mendatar (x = sepanjang garis, y = tegak lurus, garis di y = 0)
+ * ke garis miring (c, ang) di dunia.
+ */
+export function mapPrimsToLine(prims: Prim[], c: number, ang: number): Prim[] {
+  const P = (x: number, y: number) => linePoint('D', c, x, ang, y);
+  return prims.map((p): Prim => {
+    if (p.k === 'L') {
+      const [x1, y1] = P(p.x1, p.y1);
+      const [x2, y2] = P(p.x2, p.y2);
+      return { ...p, x1: r3(x1), y1: r3(y1), x2: r3(x2), y2: r3(y2) };
+    }
+    if (p.k === 'A') {
+      const [cx, cy] = P(p.cx, p.cy);
+      return { ...p, cx: r3(cx), cy: r3(cy), a0: p.a0 + ang, a1: p.a1 + ang };
+    }
+    const [x, y] = P(p.x, p.y);
+    const rot = normText((p.rot || 0) + ang);
+    return { ...p, x: r3(x), y: r3(y), ...(rot ? { rot } : { rot: undefined }) };
+  });
+}
+
 export interface WallLine {
-  o: 'H' | 'V';
+  o: LineO;
   c: number;
   a: number;
   b: number;
+  /** Arah garis miring (derajat), hanya untuk o = 'D' (Tahap 3). */
+  ang?: number;
 }
 
 /** Garis as dinding satu lantai: sisi ruangan digabung (dinding bersama dihitung sekali), segmen yang dibuka dibuang. */
 export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(site)): WallLine[] {
-  const lines = new Map<string, { o: 'H' | 'V'; c: number; iv: [number, number][]; open: [number, number][] }>();
-  const keyOf = (o: string, c: number) => `${o}:${Math.round(c * 100)}`;
+  const lines = new Map<string, { o: LineO; c: number; ang: number; iv: [number, number][]; open: [number, number][] }>();
   for (const r of site.rooms) {
     if (floorKey(r) !== floor) continue;
     const rc = pos.get(r.id);
     if (!rc) continue;
-    edgesOf(rc).forEach((e) => {
-      const k = keyOf(e.o, e.c);
-      const L = lines.get(k) || { o: e.o, c: e.c, iv: [], open: [] };
-      const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map(([oa, ob]) => [e.a + oa, e.a + ob] as [number, number]);
+    roomEdges(r, rc).forEach((e) => {
+      const k = lineKey(e.o, e.c, e.ang);
+      const L = lines.get(k) || { o: e.o, c: e.c, ang: e.ang, iv: [], open: [] };
+      const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map((iv) => relToWorld(e, iv));
       const closedWorld = subtractIntervals([[e.a, e.b]], openWorld);
       L.iv.push(...closedWorld);
       L.open.push(...openWorld);
@@ -570,7 +684,8 @@ export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(si
   }
   const out: WallLine[] = [];
   for (const L of Array.from(lines.values())) {
-    for (const [a, b] of subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open))) out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b) });
+    for (const [a, b] of subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open)))
+      out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b), ...(L.o === 'D' ? { ang: L.ang } : {}) });
   }
   return out;
 }
@@ -650,6 +765,17 @@ function arrowHead(layer: Layer, tipX: number, tipY: number, dirX: number, dirY:
 }
 
 function openingPrims(op: PlacedOpening, t2: number): Prim[] {
+  if (op.dside == null) return openingPrimsHV(op as PlacedOpening & { o: 'H' | 'V' }, t2);
+  // Tahap 3: ruangan diputar / bersisi miring → arah dalam dari geometri, ayun kiri/kanan dihitung dari titik awal sisi.
+  const hand: SwingHand = op.rev ? (op.hand === 'LEFT' ? 'RIGHT' : 'LEFT') : op.hand;
+  if (op.o === 'D') {
+    const local = { ...op, o: 'H' as const, c: 0, side: op.dside, hand };
+    return mapPrimsToLine(openingPrimsHV(local, t2), op.c, op.ang ?? 0);
+  }
+  return openingPrimsHV({ ...op, o: op.o, side: op.dside, hand }, t2);
+}
+
+function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
   const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : 'JENDELA';
   const out: Prim[] = [];
   // Kusen (garis tegak lurus dinding di kedua ujung).
@@ -740,7 +866,17 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   const t2 = WALL_T / 2;
 
   for (const w of wallLines(site, floor, pos)) {
-    const holes = ops.filter((o) => o.o === w.o && Math.abs(o.c - w.c) < EPS).map((o) => [o.a, o.b] as [number, number]);
+    const holes = ops.filter((o) => onSameLine(o, w)).map((o) => [o.a, o.b] as [number, number]);
+    if (w.o === 'D') {
+      // Tahap 3: dinding miring digambar di bingkai lokal lalu diputar ke arah garisnya.
+      const loc: Prim[] = [line('AS', 'H', 0, w.a, w.b)];
+      for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes)) {
+        loc.push(line('DINDING', 'H', -t2, fa, fb));
+        loc.push(line('DINDING', 'H', t2, fa, fb));
+      }
+      prims.push(...mapPrimsToLine(loc, w.c, w.ang ?? 0));
+      continue;
+    }
     prims.push(line('AS', w.o, w.c, w.a, w.b));
     for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes)) {
       prims.push(line('DINDING', w.o, w.c - t2, fa, fb));
@@ -754,6 +890,13 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (!rc) continue;
+    if (isFreeRoom(r)) {
+      const [cx, cy] = centroidOf(roomPolyOf(r, rc));
+      const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
+      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.22, text: r.name });
+      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: label });
+      continue;
+    }
     const cx = rc.x + rc.w / 2;
     const cy = rc.y + rc.h / 2;
     prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy - 0.12, h: 0.22, text: r.name });
@@ -767,6 +910,15 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   rooms.forEach((r) => {
     const rc = pos.get(r.id);
     if (!rc) return;
+    if (isFreeRoom(r)) {
+      for (const [px, py] of roomPolyOf(r, rc)) {
+        x0 = Math.min(x0, px);
+        y0 = Math.min(y0, py);
+        x1 = Math.max(x1, px);
+        y1 = Math.max(y1, py);
+      }
+      return;
+    }
     x0 = Math.min(x0, rc.x);
     y0 = Math.min(y0, rc.y);
     x1 = Math.max(x1, rc.x + rc.w);

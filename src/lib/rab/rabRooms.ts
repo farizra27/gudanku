@@ -11,6 +11,7 @@
  */
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
+import { hasPoly, polySideLen, roomArea } from './rabGeom';
 import { floorOf } from './rabSheet';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
@@ -115,6 +116,7 @@ function unitCount(types: RabUnitType[], id: string | null): number {
 
 /** Panjang sisi ke-i: depan/belakang = lebar, kanan/kiri = panjang. */
 export function sideLen(room: RabRoom, i: number): number {
+  if (hasPoly(room)) return polySideLen(room, i);
   return i % 2 === 0 ? n(room.width) : n(room.length);
 }
 
@@ -170,7 +172,7 @@ const FACE_FACTOR: Record<WallSide, number> = { LUAR: 2, DEMPET_RUANG: 1, DEMPET
 /** Kuantitas satu ruangan untuk SATU unit (belum dikali jumlah unit). */
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
   const h = n(room.height);
-  const area = n(room.length) * n(room.width);
+  const area = roomArea(room);
   let bata = 0;
   let faces = 0;
   let keliling = 0;
