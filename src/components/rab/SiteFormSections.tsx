@@ -34,6 +34,7 @@ import type {
   WindowVariant,
 } from '@/types/rab';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
+import { RoomDotsPanel } from './RoomDotsPanel';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -496,6 +497,8 @@ export function RoomsListSection({
           )}
           <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring.</span>
         </div>
+
+        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} />
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">

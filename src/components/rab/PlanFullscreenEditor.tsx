@@ -50,6 +50,7 @@ import {
 } from '@/lib/rab/rabPlan';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
+import { hasInnerSlab, innerSlabWorld, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
   beamPrims,
@@ -1630,6 +1631,33 @@ export function PlanFullscreenEditor({
                     </g>
                   );
                 })()}
+
+              {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
+              <g pointerEvents="none" data-testid="plan-dots">
+                {rooms
+                  .filter((r) => hasInnerSlab(r))
+                  .map((r) => {
+                    const rc = d.pos.get(r.id);
+                    if (!rc) return null;
+                    const pts = innerSlabWorld(r, rc);
+                    return (
+                      <g key={`in-${r.id}`}>
+                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#22c55e" fillOpacity={0.12} stroke="#16a34a" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
+                        {pts.map((q) => (
+                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13} fontWeight={700} textAnchor="middle" fill="#15803d">
+                            {q.label}
+                          </text>
+                        ))}
+                      </g>
+                    );
+                  })}
+                {selectedRoom && selectedRc &&
+                  roomCornerDots(selectedRoom, selectedRc).map((q) => (
+                    <text key={q.label} x={q.x} y={q.y - 0.18} fontSize={0.16} fontWeight={800} textAnchor="middle" fill="#a16207" data-testid="plan-dot-label">
+                      {q.label}
+                    </text>
+                  ))}
+              </g>
             </g>
           </svg>
 

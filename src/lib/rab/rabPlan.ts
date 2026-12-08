@@ -24,6 +24,7 @@ import {
   type LineO,
   type Pt,
 } from './rabGeom';
+import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
@@ -900,14 +901,18 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
     if (isFreeRoom(r)) {
       const [cx, cy] = centroidOf(roomPolyOf(r, rc));
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
+      if (mergeParentOf(site, r)) continue; // DWG Notulen 01 T3: Ruang Ekstra yang digabung → namanya menyatu dengan induk
+      const kids = mergedChildren(site, r);
       prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.22, text: r.name });
-      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: label });
+      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
     const cx = rc.x + rc.w / 2;
     const cy = rc.y + rc.h / 2;
+    if (mergeParentOf(site, r)) continue;
+    const kids = mergedChildren(site, r);
     prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy - 0.12, h: 0.22, text: r.name });
-    prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
+    prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
   }
 
   let x0 = Infinity;
