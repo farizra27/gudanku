@@ -12,7 +12,7 @@ import { hasInnerSlab, innerSlabArea } from './rabRoomExtras';
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { WALL_T, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
-import { stairCenter, stairGeometry, stairsOn } from './rabStairs';
+import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -349,7 +349,10 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const base = fs.find((f) => f.floor === lowest);
   const foot = base ? base.k1 : 0;
   const edited = (site.sloof_removed && site.sloof_removed.length) || (site.sloof_added && site.sloof_added.length);
-  const sloofLen = base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0;
+  const stairSloofList = (site.stairs || []).filter((t) => t.sloof && (t.floor ?? 1) === lowest);
+  const stairSloof = stairSloofList.reduce((a, t) => a + stairSloofLen(t), 0);
+  const stairSloofM3 = stairSloofList.reduce((a, t) => a + stairSloofLen(t) * (t.sloof_w ?? st.sloof_w) * (t.sloof_h ?? st.sloof_h), 0);
+  const sloofLen = (base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0) + r2(stairSloof);
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
   const ringLen = fs.reduce((a, f) => a + f.wall_len, 0);
@@ -367,7 +370,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
       KOLOM: { n: k1Count, m: r2(k1Len), m3: r2(k1Len * st.col_size * st.col_size) },
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(kpLen * st.prac_size * st.prac_size) },
-      SLOOF: { m: r2(sloofLen), m3: r2(sloofLen * st.sloof_w * st.sloof_h) },
+      SLOOF: { m: r2(sloofLen), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3) },
       RING_BALOK: { m: r2(ringLen), m3: r2(ringLen * st.beam_w * st.beam_h) },
       DAK: { m2: r2(slabA), m3: r2(slabA * st.slab_t) },
     },

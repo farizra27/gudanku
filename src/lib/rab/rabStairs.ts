@@ -339,7 +339,7 @@ function arrowPrims(layer: Prim['layer'], walk: Pt[]): Prim[] {
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 /** Gambar tangga di lantainya: injakan, bordes, winder, panah naik, label. */
-export function stairPrims(st: RabStair): Prim[] {
+export function stairPrims(st: RabStair, sloofW = 0.15): Prim[] {
   const g = stairGeometry(st);
   const out: Prim[] = [];
   const layer = 'TANGGA' as Prim['layer'];
@@ -354,6 +354,7 @@ export function stairPrims(st: RabStair): Prim[] {
     for (const p of g.pieces) out.push(...polyLines(layer, p.poly));
   }
   out.push(...arrowPrims(layer, g.walk));
+  if (st.sloof) out.push(...stairSloofPrims(st, sloofW));
   const [cx, cy] = stairCenter(g);
   out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.16, text: `${st.name || 'Tangga'} · NAIK` });
   out.push({
@@ -405,4 +406,70 @@ export function stairVoidPrims(st: RabStair): Prim[] {
 /** Titik-titik ekstrem tangga (untuk batas gambar). */
 export function stairBoundsPts(st: RabStair): Pt[] {
   return stairGeometry(st).footprint.flat();
+}
+
+/** Tepi luar tapak (sisi yang dipakai bersama dua injakan dibuang). PUTAR: tidak dipakai (lingkaran). */
+function outerEdges(g: StairGeometry): [Pt, Pt][] {
+  const key = (a: Pt, b: Pt) => {
+    const ka = `${Math.round(a[0] * 100)},${Math.round(a[1] * 100)}`;
+    const kb = `${Math.round(b[0] * 100)},${Math.round(b[1] * 100)}`;
+    return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+  };
+  const count = new Map<string, number>();
+  const edges: [Pt, Pt, string][] = [];
+  for (const p of g.footprint) {
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length];
+      const k = key(a, b);
+      count.set(k, (count.get(k) || 0) + 1);
+      edges.push([a, b, k]);
+    });
+  }
+  return edges.filter(([, , k]) => count.get(k) === 1).map(([a, b]) => [a, b]);
+}
+
+/** DWG Notulen 01 T6b: garis sloof tangga (layer SLOOF) di sekeliling tapak, selebar sloof. */
+export function stairSloofPrims(st: RabStair, sloofW: number): Prim[] {
+  if (!st.sloof) return [];
+  const g = stairGeometry(st);
+  const w = pos(st.sloof_w, sloofW);
+  const layer = 'SLOOF' as Prim['layer'];
+  if (g.spiral) {
+    const { c, ro } = g.spiral;
+    return [
+      { k: 'A', layer, cx: c[0], cy: c[1], r: r3(ro + w / 2), a0: 0, a1: 359.9 },
+      { k: 'A', layer, cx: c[0], cy: c[1], r: r3(Math.max(0.01, ro - w / 2)), a0: 0, a1: 359.9 },
+    ];
+  }
+  return outerEdges(g).map(([a, b]) => ({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }) as Prim);
+}
+
+/** Panjang sloof tangga (m'). */
+export function stairSloofLen(st: RabStair): number {
+  if (!st.sloof) return 0;
+  const g = stairGeometry(st);
+  if (g.spiral) return r3(2 * Math.PI * g.spiral.ro);
+  return r3(outerEdges(g).reduce((a, [p, q]) => a + Math.hypot(q[0] - p[0], q[1] - p[1]), 0));
+}
+
+/**
+ * DWG Notulen 01 T6b: saran optimal mengikuti tinggi & layout yang digambar.
+ * Hijau (ok) bila tinggi optrede 15–19 cm dan 2R + G tiap rangkaian 60–65 cm.
+ */
+export function stairAdvice(st: RabStair): { ok: boolean; risers: number; riser: number; going: number; text: string } {
+  const g = stairGeometry(st);
+  const auto = autoRiseGoing(st.height);
+  const ruleOk = g.rule.every((r) => r >= STAIR_RULE_MIN - 1e-6 && r <= STAIR_RULE_MAX + 1e-6);
+  const riserOk = g.riser >= 0.15 - 1e-6 && g.riser <= 0.19 + 1e-6;
+  const ok = ruleOk && riserOk;
+  const cm = (v: number) => (Math.round(v * 1000) / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+  return {
+    ok,
+    risers: auto.risers,
+    riser: auto.riser,
+    going: auto.going,
+    text: ok
+      ? `Optimal: optrede ${cm(g.riser)} cm, 2R + G dalam 60–65 cm.`
+      : `Saran optimal: ${auto.risers} optrede × ${cm(auto.riser)} cm, antrede ${cm(auto.going)} cm.`,
+  };
 }

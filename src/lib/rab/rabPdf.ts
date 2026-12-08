@@ -1,0 +1,189 @@
+/**
+ * DWG Notulen 01 T6b: ekspor PDF denah (vektor, tanpa pustaka) dengan kombinasi filter Tampilan / Tampilkan.
+ * Satu halaman per lantai (A3 lanskap). Garis dinding yang tertimpa tapak tangga dibersihkan.
+ */
+import { EXTERIOR_LAYERS } from './rabExterior';
+import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopyPrims, type Prim } from './rabPlan';
+import { dimensionPrimsMulti } from './rabPlanExtras';
+import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter } from './rabStructure';
+import { stairGeometry, stairHit, stairsOn } from './rabStairs';
+import type { DimMode, RabSiteModel } from '@/types/rab';
+
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH';
+
+export interface PdfViewOpts {
+  showStruct: boolean;
+  beam: BeamFilter[];
+  extra: PdfExtra[];
+  viewStair: boolean;
+  viewRoom: boolean;
+  dims: boolean;
+  dimModes: DimMode[];
+}
+
+export const PDF_STROKE: Record<Prim['layer'], string> = {
+  AS: '#ef4444',
+  DINDING: '#0f172a',
+  PINTU: '#16a34a',
+  JENDELA: '#2563eb',
+  TEKS: '#334155',
+  KOLOM: '#c026d3',
+  PONDASI: '#64748b',
+  DIMENSI: '#0284c7',
+  CATATAN: '#64748b',
+  TANGGA: '#b45309',
+  SLOOF: '#0d9488',
+  BALOK: '#7c3aed',
+  RING: '#ea580c',
+  AREA: '#16a34a',
+  VEGETASI: '#15803d',
+  KENDARAAN: '#475569',
+  PAGAR: '#92400e',
+  GANTUNG: '#be185d',
+};
+
+type Bounds = { x0: number; y0: number; x1: number; y1: number };
+
+/** Primitif lantai sesuai kombinasi filter (sama dengan tampilan editor), tanpa catatan. */
+export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { prims: Prim[]; bounds: Bounds } {
+  const dr = drawFloor(site, floor);
+  const base = [
+    ...structurePrims(site, floor).filter((q) => o.showStruct || (q.layer === 'PONDASI' && o.extra.includes('CAKAR')) || (q.layer === 'KOLOM' && o.extra.includes('KOLOM'))),
+    ...(o.extra.includes('GANTUNG') ? hangerPrims(site, dr.openings) : []),
+    ...beamFiltersFor(site, floor)
+      .filter((k) => o.beam.includes(k))
+      .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
+    ...dr.prims,
+    ...(o.dims ? dimensionPrimsMulti(site, floor, o.dimModes) : []),
+  ];
+  const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
+  let prims = [...base, ...copies.prims];
+  const b = dr.bounds;
+  const bounds = { x0: Math.min(b.x0, copies.bounds.x0), y0: Math.min(b.y0, copies.bounds.y0), x1: Math.max(b.x1, copies.bounds.x1), y1: Math.max(b.y1, copies.bounds.y1) };
+
+  // Tampilan: View Tangga menyembunyikan ruangan yang tertutup penuh tangga; View Ruangan menyembunyikan tangga.
+  const stairs = stairsOn(site.stairs, floor);
+  const geos = stairs.map((s) => stairGeometry(s));
+  const rooms = site.rooms.filter((r) => floorKey(r) === floor);
+  const hiddenRects: { x: number; y: number; w: number; h: number }[] = [];
+  if (o.viewStair) {
+    for (const r of rooms) {
+      const rc = dr.pos.get(r.id);
+      if (!rc) continue;
+      const pts = roomPolyOf(r, rc);
+      if (geos.some((g) => pts.every((q) => stairHit(g, q[0], q[1])))) hiddenRects.push(rc);
+    }
+  }
+  const inHidden = (p: Prim) => {
+    if (!hiddenRects.length) return false;
+    const pts: [number, number][] = p.k === 'L' ? [[p.x1, p.y1], [p.x2, p.y2]] : p.k === 'A' ? [[p.cx, p.cy]] : [[p.x, p.y]];
+    const e = 0.04;
+    return hiddenRects.some((rc) => pts.every(([x, y]) => x > rc.x + e && x < rc.x + rc.w - e && y > rc.y + e && y < rc.y + rc.h - e));
+  };
+  // Dinding yang tertimpa tapak tangga (titik tengah di dalam tapak) dibersihkan.
+  const underStair = (p: Prim) => p.k === 'L' && p.layer === 'DINDING' && geos.some((g) => stairHit(g, (p.x1 + p.x2) / 2, (p.y1 + p.y2) / 2));
+  prims = prims
+    .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
+    .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'DINDING'))
+    .filter((p) => !inHidden(p))
+    .filter((p) => !underStair(p))
+    .map((p) => (o.extra.includes('BERSIH') && p.layer === 'AS' && p.k === 'L' ? ({ ...p, layer: 'DINDING' } as Prim) : p));
+  return { prims, bounds };
+}
+
+const hex = (c: string) => {
+  const n = parseInt(c.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => (v / 255).toFixed(3)).join(' ');
+};
+const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
+const latin1 = (s: string) => s.replace(/[\\()]/g, (m) => '\\' + m).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
+
+export interface PdfPage {
+  title: string;
+  prims: Prim[];
+  bounds: Bounds;
+}
+
+/** Bangun file PDF (A3 lanskap, satu halaman per lantai). */
+export function buildPdf(pages: PdfPage[], docTitle: string): Uint8Array {
+  const W = 1191;
+  const H = 842;
+  const M = 40;
+  const objs: string[] = [];
+  const add = (s: string) => objs.push(s) && objs.length;
+  // 1 katalog, 2 pages, 3 font; halaman mulai di 4
+  const pageIds: number[] = [];
+  objs.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objs.push('PAGES_PLACEHOLDER');
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  for (let pg of pages) {
+    const pad = 1.4; // ruang untuk garis dimensi di luar batas bangunan
+    pg = { ...pg, bounds: { x0: pg.bounds.x0 - pad, y0: pg.bounds.y0 - pad, x1: pg.bounds.x1 + pad, y1: pg.bounds.y1 + pad } };
+    const bw = Math.max(0.5, pg.bounds.x1 - pg.bounds.x0);
+    const bh = Math.max(0.5, pg.bounds.y1 - pg.bounds.y0);
+    const sc = Math.min((W - M * 2) / bw, (H - M * 2 - 24) / bh);
+    const ox = M + ((W - M * 2) - bw * sc) / 2 - pg.bounds.x0 * sc;
+    const oy = H - M - 24 - ((H - M * 2 - 24) - bh * sc) / 2; // y dunia ke bawah → PDF ke atas
+    const X = (x: number) => ox + x * sc;
+    const Y = (y: number) => oy - (y - pg.bounds.y0) * sc - 0; // baris atas = y0
+    const c: string[] = [];
+    c.push(`0 g BT /F1 12 Tf ${M} ${H - M + 4} Td (${latin1(pg.title)}) Tj ET`);
+    let cur = '';
+    for (const p of pg.prims) {
+      if (p.k !== 'T' && p.layer !== cur) {
+        cur = p.layer;
+        c.push(`${hex(PDF_STROKE[p.layer])} RG ${n2(Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
+      }
+      if (p.k === 'L') c.push(`${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S`);
+      else if (p.k === 'A') {
+        const steps = Math.max(8, Math.ceil(Math.abs(p.a1 - p.a0) / 10));
+        const pts: string[] = [];
+        for (let i = 0; i <= steps; i++) {
+          const a = ((p.a0 + ((p.a1 - p.a0) * i) / steps) * Math.PI) / 180;
+          pts.push(`${n2(X(p.cx + p.r * Math.cos(a)))} ${n2(Y(p.cy + p.r * Math.sin(a)))} ${i ? 'l' : 'm'}`);
+        }
+        c.push(pts.join(' ') + ' S');
+      } else {
+        const size = Math.max(2.5, p.h * sc);
+        const w = p.text.length * size * 0.5;
+        const rad = ((p.rot || 0) * Math.PI) / 180;
+        const cs = Math.cos(-rad);
+        const sn = Math.sin(-rad);
+        const tx = X(p.x) - (w / 2) * cs;
+        const ty = Y(p.y) - (w / 2) * sn - size * 0.35;
+        c.push(`${hex(PDF_STROKE[p.layer])} rg BT /F1 ${n2(size)} Tf ${n2(cs)} ${n2(sn)} ${n2(-sn)} ${n2(cs)} ${n2(tx)} ${n2(ty)} Tm (${latin1(p.text)}) Tj ET`);
+      }
+    }
+    const stream = c.join('\n');
+    const contentId = objs.length + 2; // halaman = objs.length+1, konten = +2
+    const pageId = add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`);
+    pageIds.push(pageId);
+    add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  }
+  objs[1] = `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] >>`;
+  let out = '%PDF-1.4\n';
+  const offs: number[] = [];
+  objs.forEach((o, i) => {
+    offs.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (${latin1(docTitle)}) >> >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return bytes;
+}
+
+/** PDF semua lantai atau satu lantai dengan filter terpilih. */
+export function planPdf(site: RabSiteModel, title: string, floors: number[], o: PdfViewOpts): Uint8Array {
+  const all = floorsOf(site);
+  const list = (floors.length ? floors : all).filter((f) => all.includes(f));
+  return buildPdf(
+    list.map((f) => {
+      const v = viewPrims(site, f, o);
+      return { title: `${title} · Lantai ${f}`, prims: v.prims, bounds: v.bounds };
+    }),
+    title,
+  );
+}
