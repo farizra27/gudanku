@@ -23,6 +23,7 @@ import {
 import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
+import { AutoRabPanel } from './AutoRabPanel';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, btnSecondary } from './RabUi';
@@ -118,6 +119,8 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
           )}
         </details>
       </section>
+
+      <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
 
       <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} />
 

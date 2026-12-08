@@ -1,0 +1,151 @@
+'use client';
+
+/**
+ * Tahap H: Saran RAB lengkap (di bawah Ringkasan bangunan, bukan di tabel utama).
+ * Pengguna memilih bagian yang dipakai, lalu "Pakai ke lembar RAB" menambahkan baris Bagian + item.
+ */
+import React, { useMemo, useState } from 'react';
+import { ClipboardList, Ruler, Sparkles, Zap } from 'lucide-react';
+import { useAppData } from '@/context/AppDataContext';
+import { useRabData } from '@/context/RabDataContext';
+import { formatRupiah } from '@/lib/inventoryEngine';
+import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
+import { fmt } from '@/lib/rab/rabRooms';
+import { appendDraftSections, applyAutoVolumes } from '@/lib/rab/rabStore';
+import type { RabHeader, RabWorkItem } from '@/types/rab';
+import { btnPrimary } from './RabUi';
+
+export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean }) {
+  const { activeUser } = useAppData();
+  const { rab, run } = useRabData();
+  const site = header.site;
+  const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
+  const sections = useMemo(() => (site ? buildAutoRab(site, priceOf) : []), [site, priceOf]);
+  const [off, setOff] = useState<Set<string>>(() => new Set());
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<number | null>(null);
+
+  if (!sections.length) return null;
+  const chosen = sections.filter((s) => !off.has(s.key));
+  const total = chosen.reduce((a, s) => a + sectionTotal(s), 0);
+  const items = chosen.reduce((a, s) => a + s.rows.length, 0);
+  const noPrice = chosen.reduce((a, s) => a + s.rows.filter((r) => !r.price).length, 0);
+  const existing = rows.filter((r) => (r.row_type || 'ITEM') === 'ITEM' && r.work_name.trim()).length;
+
+  const apply = () =>
+    run(async () => {
+      const n = await appendDraftSections(activeUser, header.id, chosen);
+      await applyAutoVolumes(header.id);
+      setDone(n);
+    }, `Saran RAB ditambahkan ke lembar (${chosen.length} bagian)`);
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border-2 border-primary/50 bg-white p-4 shadow-sm" data-testid="auto-rab">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Sparkles className="h-4 w-4 text-amber-500" /> Saran RAB lengkap
+          </h3>
+          <p className="text-xs text-slate-500">
+            Disusun otomatis dari ruangan, denah dan struktur: {chosen.length} bagian · {items} item · <b className="text-slate-800">{formatRupiah(total)}</b>
+            {noPrice > 0 && <span className="text-amber-700"> · {noPrice} item belum ada harganya</span>}
+          </p>
+        </div>
+        <button type="button" className="text-sm font-semibold text-sky-700 underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? 'Tutup rincian' : 'Lihat rincian'}
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {sections.map((s) => {
+          const on = !off.has(s.key);
+          return (
+            <button
+              key={s.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() =>
+                setOff((cur) => {
+                  const n = new Set(cur);
+                  if (n.has(s.key)) n.delete(s.key);
+                  else n.add(s.key);
+                  return n;
+                })
+              }
+              className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-400 line-through'}`}
+            >
+              {s.title.replace(/^Pekerjaan /, '')}
+            </button>
+          );
+        })}
+      </div>
+
+      {open && (
+        <div className="overflow-x-auto rounded-card border border-slate-200">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="bg-slate-50 text-left text-xs text-slate-500">
+              <tr>
+                <th className="px-2 py-1.5 font-semibold">Uraian</th>
+                <th className="px-2 py-1.5 text-right font-semibold">Volume</th>
+                <th className="px-2 py-1.5 font-semibold">Satuan</th>
+                <th className="px-2 py-1.5 text-right font-semibold">Harga satuan</th>
+                <th className="px-2 py-1.5 text-right font-semibold">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {chosen.map((s, si) => (
+                <React.Fragment key={s.key}>
+                  <tr className="border-t border-slate-200 bg-slate-100/70 font-bold text-slate-900">
+                    <td className="px-2 py-1.5" colSpan={4}>
+                      {String.fromCharCode(65 + si)}. {s.title}
+                    </td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{formatRupiah(sectionTotal(s))}</td>
+                  </tr>
+                  {s.rows.map((r, i) => (
+                    <tr key={i} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5">
+                        <span className="mr-1 text-slate-400">{i + 1}.</span>
+                        {r.name}
+                      </td>
+                      <td className="px-2 py-1.5 text-right tabular-nums" title={r.explain}>
+                        <span className="inline-flex items-center gap-1">
+                          {r.source === 'AUTO' ? <Zap className="h-3.5 w-3.5 text-amber-500" aria-label="otomatis" /> : r.source === 'RUMUS' ? <Ruler className="h-3.5 w-3.5 text-sky-600" aria-label="dari denah" /> : null}
+                          {fmt(r.volume)}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5">{r.unit}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums" title={r.priceFrom || 'Belum ada harga di Master Pekerjaan / RAB lama'}>
+                        {r.price ? formatRupiah(r.price) : <span className="text-amber-700">isi nanti</span>}
+                      </td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{r.price ? formatRupiah(r.price * r.volume) : '-'}</td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+              <tr className="border-t-2 border-slate-300 font-bold">
+                <td className="px-2 py-2" colSpan={4}>
+                  Jumlah
+                </td>
+                <td className="px-2 py-2 text-right tabular-nums">{formatRupiah(total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        {!readOnly && (
+          <button type="button" className={btnPrimary} onClick={apply} disabled={!chosen.length}>
+            <ClipboardList /> Pakai ke lembar RAB
+          </button>
+        )}
+        <p className="min-w-0 flex-1 text-xs text-slate-500">
+          <Zap className="inline h-3 w-3 text-amber-500" /> ikut berubah bila ruangan diubah · <Ruler className="inline h-3 w-3 text-sky-600" /> dihitung sekali dari denah (bisa diketik ulang).
+          Harga dari Master Pekerjaan / RAB lama yang uraiannya mirip.
+          {existing > 0 && ` Lembar sudah berisi ${existing} item; saran ditambahkan di bawahnya.`}
+        </p>
+      </div>
+      {done != null && <p className="text-sm font-semibold text-emerald-700">{done} baris ditambahkan ke lembar RAB. Buka Menu → Penawaran Klien untuk melihatnya.</p>}
+    </section>
+  );
+}

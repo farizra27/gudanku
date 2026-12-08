@@ -1,0 +1,253 @@
+/**
+ * RaB.Ku Tahap H: saran RAB lengkap otomatis dari Ruangan & Ukuran + denah + struktur.
+ *
+ * Susunan mengikuti format Excel pengguna (bangunan baru, per jenis pekerjaan):
+ * Persiapan · Tanah & Pondasi · Struktur Beton · Dinding · Kusen Pintu & Jendela · Atap · Plafon ·
+ * Lantai · Pengecatan · Sanitasi · Listrik.
+ *
+ * Volume:
+ * - ⚡ AUTO  : uraian dikenali Ruangan & Ukuran / Struktur (ikut berubah bila ruangan diubah).
+ * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
+ * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
+ */
+import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import { normalizeWorkName } from './rabCalc';
+import { normUnit } from './rabCoefficients';
+import { autoVolumeFor, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
+import { floorKey, floorsOf, layoutSite } from './rabPlan';
+import { hasSlab, structureOf, structureSummary } from './rabStructure';
+
+export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
+
+export interface DraftRow {
+  type: RabRowType;
+  name: string;
+  unit: string;
+  volume: number;
+  source: VolumeSource;
+  /** Keterangan asal volume (tooltip). */
+  explain: string;
+  price: number;
+  priceFrom: string | null;
+}
+
+export interface DraftSection {
+  key: string;
+  title: string;
+  rows: DraftRow[];
+}
+
+export interface PriceHint {
+  price: number;
+  from: string;
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const f = (v: number) => r2(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+
+function tokens(s: string): Set<string> {
+  return new Set(normalizeWorkName(s).split(' ').filter((x) => x.length > 1 && !/^\d+$/.test(x)));
+}
+function similarity(a: string, b: string): number {
+  const A = tokens(a);
+  const B = tokens(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  A.forEach((x) => B.has(x) && inter++);
+  return inter / (A.size + B.size - inter);
+}
+
+/**
+ * Pencari harga: Master Pekerjaan (tahun referensi terbaru) lalu baris RAB lain (terbaru).
+ * Uraian harus mirip (≥ 50%) dan satuan sama.
+ */
+export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], excludeRabId?: string) {
+  const ms = masters.filter((m) => Number(m.unit_price) > 0);
+  const its = items.filter((i) => Number(i.unit_price_rab) > 0 && (i.row_type || 'ITEM') === 'ITEM' && i.rab_id !== excludeRabId);
+  return (name: string, unit: string): PriceHint | null => {
+    const u = normUnit(unit);
+    let best: { s: number; year: string; hint: PriceHint } | null = null;
+    for (const m of ms) {
+      if (normUnit(m.unit) !== u) continue;
+      const s = similarity(name, m.work_name);
+      if (s < 0.5) continue;
+      const year = String(m.reference_year || 0);
+      if (!best || s > best.s + 0.05 || (Math.abs(s - best.s) <= 0.05 && year > best.year))
+        best = { s, year, hint: { price: Number(m.unit_price), from: `Master: ${m.work_name} (${m.reference_year})` } };
+    }
+    if (best) return best.hint;
+    let bi: { s: number; at: string; it: RabWorkItem } | null = null;
+    for (const it of its) {
+      if (normUnit(it.unit) !== u) continue;
+      const s = similarity(name, it.work_name);
+      if (s < 0.5) continue;
+      if (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at)) bi = { s, at: it.updated_at, it };
+    }
+    return bi ? { price: Number(bi.it.unit_price_rab), from: `RAB lain: ${bi.it.work_name}` } : null;
+  };
+}
+
+const isWet = (name: string) => /kamar mandi|\bkm\b|wc|toilet/i.test(name);
+const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
+
+/** Susun saran RAB lengkap. */
+export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
+  if (!site.rooms.length) return [];
+  const S = siteSummary(site);
+  const st = structureOf(site);
+  const SS = structureSummary(site);
+  const floors = floorsOf(site);
+  const lowest = floors[0];
+  const pos = layoutSite(site);
+  const groundRooms = site.rooms.filter((r) => floorKey(r) === lowest);
+  const ground = groundRooms.reduce((a, r) => a + roomQty(r, site).LANTAI, 0);
+  // Kotak luar lantai dasar (untuk bouwplank & pembersihan).
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  groundRooms.forEach((r) => {
+    const rc = pos.get(r.id);
+    if (!rc) return;
+    x0 = Math.min(x0, rc.x);
+    y0 = Math.min(y0, rc.y);
+    x1 = Math.max(x1, rc.x + rc.w);
+    y1 = Math.max(y1, rc.y + rc.h);
+  });
+  const bw = Number.isFinite(x0) ? x1 - x0 : Math.sqrt(ground);
+  const bh = Number.isFinite(y0) ? y1 - y0 : Math.sqrt(ground);
+  // Atap: ruangan tanpa dak di atasnya (kecuali balkon/teras terbuka), miring 30° + overstek 60 cm.
+  const roofRooms = site.rooms.filter((r) => !hasSlab(r, site) && !/balkon/i.test(r.name));
+  const roofPlan = roofRooms.reduce((a, r) => a + (Number(r.length) || 0) * (Number(r.width) || 0), 0);
+  const roofTop = site.rooms.filter((r) => floorKey(r) === floors[floors.length - 1]);
+  const roofPerim = roofTop.reduce((a, r) => a + roomQty(r, site).KELILING, 0) > 0 ? 2 * (bw + bh) + 4 * 0.6 * 2 : 0;
+  const roofArea = roofPlan > 0 ? (roofPlan + 2 * (bw + bh) * 0.6) / Math.cos(Math.PI / 6) : 0;
+  const wet = site.rooms.filter((r) => isWet(r.name));
+  const dryRooms = site.rooms.filter((r) => !isWet(r.name));
+  const sloofLen = SS.qty.SLOOF.m || 0;
+
+  const sections: DraftSection[] = [];
+  const sec = (key: string, title: string) => {
+    const s: DraftSection = { key, title, rows: [] };
+    sections.push(s);
+    return s;
+  };
+  /** Baris yang volumenya dikenali ⚡ (Ruangan/Struktur). Dilewati bila volumenya 0. */
+  const auto = (s: DraftSection, name: string, unit: string) => {
+    const a = autoVolumeFor({ work_name: name, unit }, s.title, site);
+    if (!a || a.value <= 0) return;
+    push(s, name, unit, a.value, 'AUTO', a.explain);
+  };
+  const rule = (s: DraftSection, name: string, unit: string, vol: number, explain: string) => {
+    if (!(vol > 0)) return;
+    push(s, name, unit, r2(vol), 'RUMUS', explain);
+  };
+  const fixed = (s: DraftSection, name: string, unit: string, vol: number, explain: string) => push(s, name, unit, vol, 'TETAP', explain);
+  const push = (s: DraftSection, name: string, unit: string, volume: number, source: VolumeSource, explain: string) => {
+    const p = priceOf(name, unit);
+    s.rows.push({ type: 'ITEM', name, unit, volume, source, explain, price: p?.price || 0, priceFrom: p?.from || null });
+  };
+
+  // A. Persiapan
+  const A = sec('PERSIAPAN', 'Pekerjaan Persiapan');
+  rule(A, 'Pembersihan lahan', 'm2', (bw + 2) * (bh + 2), `(${f(bw)} + 2) × (${f(bh)} + 2) m`);
+  rule(A, 'Pengukuran dan pasang bouwplank', "m'", 2 * (bw + bh) + 8, `keliling bangunan ${f(2 * (bw + bh))} m + 2 m tiap sisi`);
+  fixed(A, 'Direksi keet & gudang material', 'ls', 1, 'lumpsum');
+  fixed(A, 'Air & listrik kerja', 'ls', 1, 'lumpsum');
+
+  // B. Tanah & Pondasi
+  const B = sec('PONDASI', 'Pekerjaan Tanah & Pondasi');
+  const fs = st.foot_size + 0.4;
+  rule(B, 'Galian tanah pondasi setempat', 'm3', SS.foot_count * fs * fs * st.foot_depth, `${SS.foot_count} titik × (${f(fs)})² × ${f(st.foot_depth)} m`);
+  rule(B, 'Galian tanah pondasi menerus', 'm3', sloofLen * 0.8 * 0.8, `${f(sloofLen)} m' × 0,8 × 0,8`);
+  rule(B, 'Urugan pasir bawah pondasi t=5cm', 'm3', sloofLen * 0.8 * 0.05 + SS.foot_count * fs * fs * 0.05, 'dasar galian × 5 cm');
+  rule(B, 'Pasangan pondasi batu kali 1:5', 'm3', sloofLen * ((0.3 + 0.6) / 2) * 0.7, `${f(sloofLen)} m' × trapesium 30/60 × 70 cm`);
+  auto(B, 'Pondasi footplat 80x80', 'titik');
+  rule(B, 'Urugan tanah kembali', 'm3', (SS.foot_count * fs * fs * st.foot_depth + sloofLen * 0.64) / 3, '⅓ volume galian');
+  rule(B, 'Urugan pasir bawah lantai t=5cm', 'm3', ground * 0.05, `lantai dasar ${f(ground)} m² × 5 cm`);
+
+  // C. Struktur Beton
+  const C = sec('STRUKTUR', 'Pekerjaan Struktur Beton');
+  auto(C, `Beton sloof ${Math.round(st.sloof_w * 100)}/${Math.round(st.sloof_h * 100)}`, 'm3');
+  auto(C, `Beton kolom K1 ${Math.round(st.col_size * 100)}/${Math.round(st.col_size * 100)}`, 'm3');
+  auto(C, `Beton kolom praktis ${Math.round(st.prac_size * 100)}/${Math.round(st.prac_size * 100)}`, 'm3');
+  auto(C, `Beton ring balok ${Math.round(st.beam_w * 100)}/${Math.round(st.beam_h * 100)}`, 'm3');
+  auto(C, `Plat lantai dak beton t=${Math.round(st.slab_t * 100)}cm`, 'm3');
+
+  // D. Dinding
+  const D = sec('DINDING', 'Pekerjaan Dinding');
+  auto(D, 'Pasangan dinding bata ringan', 'm2');
+  auto(D, 'Plesteran 1:4', 'm2');
+  auto(D, 'Acian', 'm2');
+  if (wet.length) {
+    const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
+    rule(D, 'Pasang keramik dinding kamar mandi 25x40 (t=1,8m)', 'm2', kmWall, `keliling kamar mandi × 1,8 m`);
+  }
+
+  // E. Kusen pintu & jendela (per tipe)
+  const E = sec('KUSEN', 'Pekerjaan Kusen, Pintu & Jendela');
+  const counts = new Map<string, number>();
+  site.rooms.forEach((r) => {
+    const cnt = r.unit_type_id ? site.unit_types.find((u) => u.id === r.unit_type_id)?.count ?? 1 : 1;
+    roomOpenings(r, site).forEach((o) => counts.set(o.type.id, (counts.get(o.type.id) || 0) + o.count * cnt));
+  });
+  for (const t of openingTypes(site)) {
+    const n = counts.get(t.id) || 0;
+    if (!n) continue;
+    const label = t.kind === 'PINTU' ? 'Kusen & daun' : 'Kusen, daun & kaca';
+    // Uraian sengaja tanpa kata 'pintu'/'jendela' agar tidak tertimpa jumlah total semua tipe.
+    rule(E, `${label} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan`);
+  }
+  if ((counts.size && [...counts.values()].some((v) => v > 0))) {
+    const nDoor = openingTypes(site).filter((t) => t.kind === 'PINTU').reduce((a, t) => a + (counts.get(t.id) || 0), 0);
+    rule(E, 'Kunci & engsel pintu', 'set', nDoor, `${nDoor} pintu`);
+  }
+
+  // F. Atap
+  const F = sec('ATAP', 'Pekerjaan Atap');
+  rule(F, 'Rangka atap baja ringan', 'm2', roofArea, `(${f(roofPlan)} m² + overstek 60 cm) ÷ cos 30°`);
+  rule(F, 'Penutup atap genteng metal', 'm2', roofArea, 'sama dengan luas rangka');
+  rule(F, 'Lisplang GRC', "m'", roofPerim, 'keliling atap + overstek');
+  rule(F, 'Talang air', "m'", roofArea > 0 ? bw * 2 : 0, '2 sisi memanjang');
+
+  // G. Plafon
+  const G = sec('PLAFON', 'Pekerjaan Plafon');
+  auto(G, 'Rangka & plafon gypsum 9mm', 'm2');
+  rule(G, 'List profil plafon', "m'", S.KELILING, 'keliling ruangan');
+
+  // H. Lantai
+  const H = sec('LANTAI', 'Pekerjaan Lantai');
+  auto(H, 'Pasang keramik lantai 60x60', 'm2');
+  auto(H, 'Plint keramik', "m'");
+
+  // I. Pengecatan
+  const I = sec('CAT', 'Pekerjaan Pengecatan');
+  auto(I, 'Pengecatan dinding', 'm2');
+  auto(I, 'Pengecatan plafon', 'm2');
+
+  // J. Sanitasi
+  const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');
+  if (wet.length) {
+    rule(J, 'Kloset duduk', 'unit', wet.length, `${wet.length} kamar mandi`);
+    rule(J, 'Wastafel', 'unit', wet.length, `${wet.length} kamar mandi`);
+    rule(J, 'Kran air & shower', 'set', wet.length, `${wet.length} kamar mandi`);
+    rule(J, 'Floor drain', 'unit', wet.length, `${wet.length} kamar mandi`);
+  }
+  rule(J, 'Instalasi pipa air bersih', 'titik', wet.length * 3 + 2, '3 titik tiap kamar mandi + dapur & taman');
+  rule(J, 'Instalasi pipa air kotor & bekas', "m'", wet.length * 8 + 6, '± 8 m tiap kamar mandi + saluran dapur');
+  fixed(J, 'Septictank & resapan', 'unit', 1, '1 unit');
+
+  // K. Listrik
+  const K = sec('LISTRIK', 'Pekerjaan Listrik');
+  const lamps = site.rooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
+  rule(K, 'Instalasi titik lampu', 'titik', lamps, '1 titik tiap ± 9 m² (min. 1 per ruangan)');
+  rule(K, 'Instalasi saklar', 'titik', site.rooms.length, '1 per ruangan');
+  rule(K, 'Instalasi stop kontak', 'titik', dryRooms.filter((r) => !isOpen(r.name)).length * 2, '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
+  fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
+
+  return sections.filter((s) => s.rows.length > 0);
+}
+
+export function sectionTotal(s: DraftSection): number {
+  return s.rows.reduce((a, r) => a + r.volume * r.price, 0);
+}
