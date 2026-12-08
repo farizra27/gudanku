@@ -261,6 +261,15 @@ export interface RabSiteModel {
   notes?: RabPlanNote[];
   /** Mode ukur dimensi dinding di denah (Tahap 1). */
   dim_mode?: DimMode;
+  /** DWG Notulen 01 T1: filter dimensi multi-pilihan. Kosong/tidak ada = pakai dim_mode lama; [] = semua mati. */
+  dim_modes?: DimMode[];
+  /**
+   * DWG Notulen 01 T1: true = P × L ruangan adalah ukuran gross / out-to-out (sudah termasuk dinding).
+   * Ukuran dalam = P − 2×wall_t. Kosong/false = perilaku lama (tidak berubah).
+   */
+  gross_dims?: boolean;
+  /** Ketebalan dinding jadi (plester, acian, cat), m. Dipakai bila gross_dims. Bawaan 0,10. */
+  wall_t?: number;
   /** Tampilkan garis dimensi panjang dinding di denah. */
   show_dims?: boolean;
   /** Langkah geser pintu/jendela di kanvas (cm). Default 10 cm. */

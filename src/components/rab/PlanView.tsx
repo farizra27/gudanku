@@ -11,7 +11,8 @@ import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
 import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
-import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
+import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
+import { DimFilter } from './DimFilter';
 import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
@@ -48,6 +49,12 @@ export function PlanView({
     setLocalDimMode(m);
     if (!readOnly) onChange({ ...site, dim_mode: m });
   };
+  const [localModes, setLocalModes] = useState<DimMode[] | null>(null);
+  const dimModes: DimMode[] = site.dim_modes ?? localModes ?? [dimMode];
+  const setDimModes = (m: DimMode[]) => {
+    setLocalModes(m);
+    if (!readOnly) onChange({ ...site, dim_modes: m });
+  };
 
   /** Tahap 5: sloof / balok lantai / ring atap sesuai filter yang dinyalakan di Editor DWG. */
   const beamsOf = (f: number, pos: ReturnType<typeof drawFloor>['pos']) =>
@@ -61,7 +68,7 @@ export function PlanView({
         ...structurePrims(site, f),
         ...beamsOf(f, dr.pos),
         ...dr.prims,
-        ...(showDims ? dimensionPrims(site, f, dimMode) : []),
+        ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []),
         ...notePrims(site, f),
       ],
     };
@@ -73,10 +80,10 @@ export function PlanView({
       ...(showStruct ? structurePrims(site, floor) : []),
       ...beamsOf(floor, dr.pos),
       ...dr.prims,
-      ...(showDims ? dimensionPrims(site, floor, dimMode) : []),
+      ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
     return { ...dr, prims };
-  }, [site, floor, showStruct, showDims, dimMode]);
+  }, [site, floor, showStruct, showDims, dimModes.join(",")]);
 
   const fixes = useMemo(() => sideFixes(site), [site]);
   const cs = useMemo(() => contacts(site), [site]);
@@ -136,20 +143,7 @@ export function PlanView({
               <input type="checkbox" checked={showDims} onChange={(e) => setShowDims(e.target.checked)} className="h-4 w-4 accent-primary" />
               <Ruler className="h-3.5 w-3.5 text-sky-700" /> Dimensi
             </label>
-            {showDims && (
-              <select
-                aria-label="Mode ukur dimensi"
-                value={dimMode}
-                onChange={(e) => setDimMode(e.target.value as DimMode)}
-                className="ml-1 h-7 rounded border border-slate-200 bg-slate-50 px-1.5 text-xs font-medium text-slate-800"
-              >
-                {(Object.keys(DIM_MODE_LABEL) as DimMode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {DIM_MODE_LABEL[m]}
-                  </option>
-                ))}
-              </select>
-            )}
+            {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={setDimModes} />}
           </div>
           <button type="button" className={btnPrimary} onClick={() => setFullscreen(true)} data-testid="open-dwg-fullscreen">
             <Maximize2 /> Buka Editor DWG Fullscreen

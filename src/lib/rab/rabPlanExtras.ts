@@ -6,7 +6,7 @@
 import type { DimMode, RabPlanNote, RabSiteModel } from '@/types/rab';
 import { edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { crossParam, inwardSign, isFreeRoom, lineParam, linePoint, pointInPoly, relToWorld, sameDir, type LineO, type Pt } from './rabGeom';
-import { roomOpenIntervals, subtractIntervals } from './rabRooms';
+import { roomOpenIntervals, subtractIntervals, wallThickness } from './rabRooms';
 import { columnsOf, structureOf, type ColumnPoint } from './rabStructure';
 
 const EPS = 0.03;
@@ -93,7 +93,11 @@ function colOnWall(w: WallLine, c: ColumnPoint): boolean {
 }
 
 /** Hitung primitif dimensi panjang sisi dinding untuk lantai tertentu. */
-export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode): Prim[] {
+export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode, lane = 0): Prim[] {
+  // lane = jalur ke-n saat beberapa filter dimensi aktif bersamaan: garis digeser keluar agar tidak bertumpuk.
+  const laneOff = lane * 0.32;
+  // Ukuran gross (DWG Notulen 01 T1): ketebalan dinding jadi dikurangkan di muka dalam / titik pertemuan.
+  const gt = site.gross_dims ? wallThickness(site) : 0;
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const rectsOnly = rooms.map((r) => pos.get(r.id)).filter((rc): rc is Rect => Boolean(rc));
@@ -119,8 +123,14 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
         const closed = subtractIntervals([[e.a, e.b]], openWorld);
         if (!closed.length) continue;
         // Ditarik sedikit ke dalam masing-masing ruangan agar tiap ruangan tetap terbaca jelas walau dempet.
-        const inward = free ? inwardSign(e, poly) * 0.26 : e.side === 0 || e.side === 1 ? -0.26 : 0.26;
-        for (const [ca, cb] of closed) out.push(...dimSegmentPrims(e.o, e.c, ca, cb, inward, 0.06, e.ang));
+        const base = 0.26 + laneOff;
+        const inward = free ? inwardSign(e, poly) * base : e.side === 0 || e.side === 1 ? -base : base;
+        for (const [ca, cb] of closed) {
+          // Gross: ukur antar muka dalam dinding (kurangi t di ujung yang bertemu sudut ruangan).
+          const a = gt && ca <= e.a + EPS ? ca + gt : ca;
+          const b = gt && cb >= e.b - EPS ? cb - gt : cb;
+          out.push(...dimSegmentPrims(e.o, e.c, a, b, inward, 0.06, e.ang));
+        }
       }
     }
     return out;
@@ -168,9 +178,10 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
       }
       const pts = dedupSorted(splits);
       for (let i = 0; i + 1 < pts.length; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const off = smartOffset(rects, w.o, w.c, a, b, 0.34, w.ang);
+        // Gross: di titik pertemuan dinding bersama, irisan ketebalan dihitung sekali (t/2 tiap sisi).
+        const a = pts[i] + (gt && i > 0 ? gt / 2 : 0);
+        const b = pts[i + 1] - (gt && i + 2 < pts.length ? gt / 2 : 0);
+        const off = smartOffset(rects, w.o, w.c, a, b, 0.34 + laneOff, w.ang);
         out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
       }
     }
@@ -196,14 +207,15 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
       if (!prev || t - prevT > EPS) unique.push(c);
     }
     if (unique.length < 2) continue;
-    const half = (c: ColumnPoint) => (c.kind === 'K1' ? st.col_size : st.prac_size) / 2;
+    // Gross: ukuran ruangan sudah out-to-out, jadi sisi luar kolom rata dengan sisi luar bangunan (tidak ditambah).
+    const half = (c: ColumnPoint) => (gt ? 0 : (c.kind === 'K1' ? st.col_size : st.prac_size) / 2);
 
     for (let i = 0; i + 1 < unique.length; i++) {
       const cA = unique[i];
       const cB = unique[i + 1];
       const a = r3(posOf(cA) - half(cA));
       const b = r3(posOf(cB) + half(cB));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.36, w.ang);
+      const off = smartOffset(rects, w.o, w.c, a, b, 0.36 + laneOff, w.ang);
       out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
     }
     if (unique.length > 2) {
@@ -211,11 +223,23 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
       const cLast = unique[unique.length - 1];
       const a = r3(posOf(cFirst) - half(cFirst));
       const b = r3(posOf(cLast) + half(cLast));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.66, w.ang);
+      const off = smartOffset(rects, w.o, w.c, a, b, 0.66 + laneOff, w.ang);
       out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
     }
   }
   return out;
+}
+
+/** Filter dimensi aktif: dim_modes (multi) bila ada, kalau tidak dim_mode lama (satu pilihan). */
+export function activeDimModes(site: Pick<RabSiteModel, 'dim_modes' | 'dim_mode'>, fallback: DimMode = 'INTERSECTION'): DimMode[] {
+  if (site.dim_modes) return site.dim_modes;
+  return [site.dim_mode ?? fallback];
+}
+
+/** Gabungan dimensi untuk beberapa filter sekaligus (tiap filter mendapat jalurnya sendiri). */
+export function dimensionPrimsMulti(site: RabSiteModel, floor: number, modes: DimMode[]): Prim[] {
+  if (modes.length === 1) return dimensionPrims(site, floor, modes[0]);
+  return modes.flatMap((m, i) => dimensionPrims(site, floor, m, i));
 }
 
 export interface NoteBox {

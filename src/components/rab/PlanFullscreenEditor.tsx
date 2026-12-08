@@ -48,7 +48,8 @@ import {
   type Prim,
   type Rect,
 } from '@/lib/rab/rabPlan';
-import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf } from '@/lib/rab/rabPlanExtras';
+import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
+import { DimFilter } from './DimFilter';
 import {
   beamFiltersFor,
   beamPrims,
@@ -302,6 +303,7 @@ export function PlanFullscreenEditor({
   onClose: () => void;
 }) {
   const floors = floorsOf(site);
+  const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
@@ -344,10 +346,10 @@ export function PlanFullscreenEditor({
         .filter((k) => beamView.includes(k))
         .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
       ...dr.prims,
-      ...(showDims ? dimensionPrims(site, floor, dimMode) : []),
+      ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
     return { ...dr, prims };
-  }, [site, floor, showStruct, showDims, dimMode, beamView]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
@@ -863,20 +865,7 @@ export function PlanFullscreenEditor({
               <Ruler className="h-3.5 w-3.5 text-sky-700" />
               Dimensi
             </label>
-            {showDims && (
-              <select
-                aria-label="Mode ukur dimensi dinding"
-                value={dimMode}
-                onChange={(e) => onDimModeChange(e.target.value as DimMode)}
-                className="ml-1 h-7 rounded border border-slate-200 bg-slate-50 px-1.5 text-xs font-medium text-slate-800"
-              >
-                {(Object.keys(DIM_MODE_LABEL) as DimMode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {DIM_MODE_LABEL[m]}
-                  </option>
-                ))}
-              </select>
-            )}
+            {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={(m) => onChange({ ...site, dim_modes: m })} />}
           </div>
 
           {!readOnly && (
