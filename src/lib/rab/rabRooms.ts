@@ -13,6 +13,7 @@ import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, R
 import { normalizeWorkName } from './rabCalc';
 import { hasPoly, polySideLen, roomArea } from './rabGeom';
 import { floorOf } from './rabSheet';
+import { overlayDeduction } from './rabRoomExtras';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
@@ -185,7 +186,8 @@ export function innerArea(room: RabRoom, site: Pick<RabSiteModel, 'gross_dims' |
 /** Kuantitas satu ruangan untuk SATU unit (belum dikali jumlah unit). */
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
   const h = n(room.height);
-  const area = innerArea(room, site);
+  // DWG Notulen 01 T3: lantai/plafon dikurangi luas objek yang menimpanya (ruangan lebih kecil, tangga).
+  const area = Math.max(0, innerArea(room, site) - overlayDeduction(site, room));
   let bata = 0;
   let faces = 0;
   let keliling = 0;

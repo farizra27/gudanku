@@ -8,6 +8,7 @@
  * - Sloof = panjang as dinding lantai 1; ring balok = panjang as dinding tiap lantai.
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
+import { hasInnerSlab, innerSlabArea } from './rabRoomExtras';
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
@@ -274,6 +275,11 @@ export function stairVoidArea(site: RabSiteModel, floor: number, pos = layoutSit
   for (const st of stairsOn(site.stairs, floor)) {
     if (st.void === false) continue;
     const g = stairGeometry(st);
+    // DWG Notulen 01 T3: ruangan dengan Dak Ruangan Dalam sendiri sudah memuat void di bentuk poligonnya.
+    {
+      const [vx, vy] = stairCenter(g);
+      if (roomsAt(site, floor, pos, vx, vy).some(hasInnerSlab)) continue;
+    }
     if (st.void !== true) {
       const [cx, cy] = stairCenter(g);
       const inSlab = roomsAt(site, floor, pos, cx, cy).some((r) => hasSlab(r, site));
@@ -324,7 +330,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const walls = wallLines(site, f, pos);
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
-    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)), 0);
+    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)), 0);
     const voidArea = stairVoidArea(site, f, pos);
     return {
       floor: f,

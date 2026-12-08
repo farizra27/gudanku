@@ -98,6 +98,13 @@ export interface RabRoom {
    * Urutan P0 depan-kiri, P1 depan-kanan, P2 belakang-kanan, P3 belakang-kiri. Kosong = kotak lebar × panjang.
    */
   poly?: [number, number][];
+  /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
+  merged_into_id?: string | null;
+  /**
+   * DWG Notulen 01 T3: poligon Dak Ruangan Dalam terpisah dari dinding (titik berlabel, meter relatif x/y ruangan).
+   * Kosong = dak mengikuti kotak/poligon ruangan.
+   */
+  inner_slab_polygon?: { k: string; x: number; y: number }[];
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;
