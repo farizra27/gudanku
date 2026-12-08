@@ -40,6 +40,8 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   KENDARAAN: '#475569',
   PAGAR: '#92400e',
   GANTUNG: '#be185d',
+  PIPA: '#0284c7',
+  SANITASI: '#a21caf',
 };
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number };
