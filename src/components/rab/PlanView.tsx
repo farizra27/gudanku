@@ -9,7 +9,8 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
-import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
+import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
+import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
 import { structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
@@ -161,6 +162,17 @@ export function PlanView({
           {rooms.map((r) => {
             const rc = d.pos.get(r.id);
             if (!rc) return null;
+            if (isFreeRoom(r))
+              return (
+                <polygon
+                  key={r.id}
+                  points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                  fill="#fef9c3"
+                  fillOpacity={0.55}
+                  data-testid="plan-room"
+                  aria-label={r.name}
+                />
+              );
             return <rect key={r.id} x={rc.x} y={rc.y} width={rc.w} height={rc.h} fill="#fef9c3" fillOpacity={0.55} data-testid="plan-room" aria-label={r.name} />;
           })}
           <g pointerEvents="none">{d.prims.map((p, i) => renderPrim(p, i))}</g>

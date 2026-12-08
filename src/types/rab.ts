@@ -91,6 +91,13 @@ export interface RabRoom {
   open_segments?: Partial<Record<0 | 1 | 2 | 3, [number, number][]>>;
   /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
   slab?: boolean;
+  /** Putaran ruangan di denah (derajat, searah jarum jam, poros di tengah ruangan). Kosong/0 = tidak diputar (Tahap 3). */
+  rot?: number;
+  /**
+   * Bentuk bebas 4 titik sudut (m, relatif x/y, sebelum diputar) untuk sisi miring / tidak siku (Tahap 3).
+   * Urutan P0 depan-kiri, P1 depan-kanan, P2 belakang-kanan, P3 belakang-kiri. Kosong = kotak lebar × panjang.
+   */
+  poly?: [number, number][];
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;

@@ -12,12 +12,14 @@ import {
   PRESETS,
   roomOpenings,
   roomQty,
+  sideLen,
   SIDE_LABEL,
   SIDE_NAMES,
   sizeText,
   type RoomPreset,
 } from '@/lib/rab/rabRooms';
 import { defaultSide } from '@/lib/rab/rabPlan';
+import { hasPoly, normRot, roomArea } from '@/lib/rab/rabGeom';
 import { hasSlab } from '@/lib/rab/rabStructure';
 import type {
   DoorVariant,
@@ -314,6 +316,14 @@ export function RoomsListSection({
   const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
 
   const setRoom = (id: string, p: Partial<RabRoom>) => commit({ ...cur(), rooms: cur().rooms.map((r) => (r.id === id ? { ...r, ...p } : r)) });
+  /** Tahap 3: ubah P/L ruangan bersisi miring = skala titik sudutnya searah sumbu itu. */
+  const scalePoly = (r: RabRoom, key: 'width' | 'length', v: number): Partial<RabRoom> => {
+    if (!hasPoly(r) || !(v > 0)) return {};
+    const old = Number(r[key]) || 0;
+    if (!(old > 0)) return {};
+    const k = v / old;
+    return { poly: r.poly!.map(([x, y]) => (key === 'width' ? [Math.round(x * k * 1000) / 1000, y] : [x, Math.round(y * k * 1000) / 1000]) as [number, number]) };
+  };
   const setOpenings = (r: RabRoom, list: RabRoomOpening[]) => {
     const s = withTypes(cur());
     commit({ ...s, rooms: s.rooms.map((x) => (x.id === r.id ? { ...x, openings: list, doors: 0, windows: 0 } : x)) });
@@ -445,17 +455,46 @@ export function RoomsListSection({
           </label>
           <label className={lbl}>
             P (m)
-            <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v })} className={`${field} text-right`} aria-label="Panjang" />
+            <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v, ...scalePoly(r, 'length', v) })} className={`${field} text-right`} aria-label="Panjang" />
           </label>
           <label className={lbl}>
             L (m)
-            <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v })} className={`${field} text-right`} aria-label="Lebar" />
+            <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v, ...scalePoly(r, 'width', v) })} className={`${field} text-right`} aria-label="Lebar" />
           </label>
           <label className={lbl}>
             T (m)
             <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
           </label>
           {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit') || (!compact && <span className="hidden lg:block" />)}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
+          <span className="font-semibold text-slate-600">Bentuk:</span>
+          <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700">
+            {hasPoly(r) ? `Sisi miring · luas ${fmt(roomArea(r))} m²` : 'Kotak'}
+          </span>
+          <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
+            Putar
+            <DraftNumber
+              value={normRot(r.rot)}
+              decimals={1}
+              disabled={readOnly}
+              onCommit={(v) => setRoom(r.id, { rot: normRot(v) || undefined })}
+              className={`${field} h-8 w-20 text-right`}
+              aria-label="Putar ruangan (derajat)"
+            />
+            °
+          </label>
+          {hasPoly(r) && !readOnly && (
+            <button
+              type="button"
+              className="min-h-[32px] rounded-full border border-slate-200 bg-white px-3 font-semibold text-slate-600 hover:bg-slate-50"
+              onClick={() => setRoom(r.id, { poly: undefined })}
+            >
+              Kembalikan kotak
+            </button>
+          )}
+          <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring.</span>
         </div>
 
         <div className="flex flex-col gap-2">
@@ -497,12 +536,13 @@ export function RoomsListSection({
           <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
             {SIDE_NAMES.map((nm, i) => {
               const side = i as 0 | 1 | 2 | 3;
+              const sLen = sideLen(r, i);
               const partial = Boolean(r.open_segments?.[side]?.length);
               return (
                 <label key={nm} className={lbl}>
                   <span className="flex items-center justify-between gap-1">
                     <span>
-                      {nm} ({fmt(i % 2 === 0 ? r.width : r.length)} m)
+                      {nm} ({fmt(sLen)} m)
                     </span>
                     {partial && (
                       <button

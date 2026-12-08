@@ -4,7 +4,8 @@
  * - Geometri kotak catatan (outline abu-abu, background putih) untuk tampilan SVG & ekspor DXF.
  */
 import type { DimMode, RabPlanNote, RabSiteModel } from '@/types/rab';
-import { edgesOf, floorKey, layoutSite, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { crossParam, inwardSign, isFreeRoom, lineParam, linePoint, pointInPoly, relToWorld, sameDir, type LineO, type Pt } from './rabGeom';
 import { roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { columnsOf, structureOf, type ColumnPoint } from './rabStructure';
 
@@ -18,7 +19,12 @@ export const DIM_MODE_LABEL: Record<DimMode, string> = {
   COLUMN_OUTER: 'Kolom Luar – Kolom Luar',
 };
 
-function dimSegmentPrims(o: 'H' | 'V', c: number, a: number, b: number, offset: number, tickSpan = 0.08): Prim[] {
+function dimSegmentPrims(o: LineO, c: number, a: number, b: number, offset: number, tickSpan = 0.08, ang = 0): Prim[] {
+  if (o === 'D') return mapPrimsToLine(dimSegmentPrimsHV('H', 0, a, b, offset, tickSpan), c, ang);
+  return dimSegmentPrimsHV(o, c, a, b, offset, tickSpan);
+}
+
+function dimSegmentPrimsHV(o: 'H' | 'V', c: number, a: number, b: number, offset: number, tickSpan = 0.08): Prim[] {
   const len = b - a;
   if (len <= 0.05) return [];
   const lineC = r3(c + offset);
@@ -42,13 +48,25 @@ function dimSegmentPrims(o: 'H' | 'V', c: number, a: number, b: number, offset: 
   ];
 }
 
-function pointInAnyRoom(rooms: Rect[], x: number, y: number): boolean {
-  return rooms.some((rc) => x > rc.x + EPS && x < rc.x + rc.w - EPS && y > rc.y + EPS && y < rc.y + rc.h - EPS);
+/** Area ruangan untuk uji titik: kotak lama atau poligon (ruangan diputar / bersisi miring, Tahap 3). */
+type Area = Rect | Pt[];
+
+function pointInAnyRoom(rooms: Area[], x: number, y: number): boolean {
+  return rooms.some((rc) =>
+    Array.isArray(rc) ? pointInPoly(rc, x, y) : x > rc.x + EPS && x < rc.x + rc.w - EPS && y > rc.y + EPS && y < rc.y + rc.h - EPS
+  );
 }
 
 /** Pilih sisi offset garis dimensi agar sebisa mungkin menghadap ruang kosong (luar bangunan). */
-function smartOffset(rooms: Rect[], o: 'H' | 'V', c: number, a: number, b: number, dist: number): number {
+function smartOffset(rooms: Area[], o: LineO, c: number, a: number, b: number, dist: number, ang = 0): number {
   const mid = (a + b) / 2;
+  if (o === 'D') {
+    const posIn = pointInAnyRoom(rooms, ...linePoint('D', c, mid, ang, dist));
+    const negIn = pointInAnyRoom(rooms, ...linePoint('D', c, mid, ang, -dist));
+    if (!negIn && posIn) return -dist;
+    if (!posIn && negIn) return dist;
+    return -dist;
+  }
   const posIn = o === 'H' ? pointInAnyRoom(rooms, mid, c + dist) : pointInAnyRoom(rooms, c + dist, mid);
   const negIn = o === 'H' ? pointInAnyRoom(rooms, mid, c - dist) : pointInAnyRoom(rooms, c - dist, mid);
   if (!negIn && posIn) return -dist;
@@ -66,6 +84,10 @@ function dedupSorted(vals: number[]): number[] {
 }
 
 function colOnWall(w: WallLine, c: ColumnPoint): boolean {
+  if (w.o === 'D') {
+    const q = lineParam('D', w.c, c.x, c.y, w.ang);
+    return Math.abs(q.off) < EPS && q.t >= w.a - EPS && q.t <= w.b + EPS;
+  }
   const [coord, along] = w.o === 'H' ? [c.y, c.x] : [c.x, c.y];
   return Math.abs(coord - w.c) < EPS && along >= w.a - EPS && along <= w.b + EPS;
 }
@@ -74,21 +96,31 @@ function colOnWall(w: WallLine, c: ColumnPoint): boolean {
 export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode): Prim[] {
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
-  const rects = rooms.map((r) => pos.get(r.id)).filter((rc): rc is Rect => Boolean(rc));
-  if (!rects.length) return [];
+  const rectsOnly = rooms.map((r) => pos.get(r.id)).filter((rc): rc is Rect => Boolean(rc));
+  if (!rectsOnly.length) return [];
+  const anyFree = rooms.some(isFreeRoom);
+  const rects: Area[] = anyFree
+    ? rooms.flatMap((r) => {
+        const rc = pos.get(r.id);
+        if (!rc) return [];
+        return [isFreeRoom(r) ? roomPolyOf(r, rc) : rc];
+      })
+    : rectsOnly;
 
   if (mode === 'CORNER') {
     const out: Prim[] = [];
     for (const r of rooms) {
       const rc = pos.get(r.id);
       if (!rc) continue;
-      for (const e of edgesOf(rc)) {
-        const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map(([oa, ob]) => [e.a + oa, e.a + ob] as [number, number]);
+      const free = isFreeRoom(r);
+      const poly = free ? roomPolyOf(r, rc) : [];
+      for (const e of roomEdges(r, rc)) {
+        const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map((iv) => relToWorld(e, iv));
         const closed = subtractIntervals([[e.a, e.b]], openWorld);
         if (!closed.length) continue;
         // Ditarik sedikit ke dalam masing-masing ruangan agar tiap ruangan tetap terbaca jelas walau dempet.
-        const inward = e.side === 0 || e.side === 1 ? -0.26 : 0.26;
-        for (const [ca, cb] of closed) out.push(...dimSegmentPrims(e.o, e.c, ca, cb, inward, 0.06));
+        const inward = free ? inwardSign(e, poly) * 0.26 : e.side === 0 || e.side === 1 ? -0.26 : 0.26;
+        for (const [ca, cb] of closed) out.push(...dimSegmentPrims(e.o, e.c, ca, cb, inward, 0.06, e.ang));
       }
     }
     return out;
@@ -99,26 +131,47 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
     const out: Prim[] = [];
     for (const w of walls) {
       const splits: number[] = [w.a, w.b];
-      for (const p of walls) {
-        if (p.o === w.o) continue;
-        if (p.c > w.a + EPS && p.c < w.b - EPS && w.c >= p.a - EPS && w.c <= p.b + EPS) {
-          splits.push(p.c);
-        }
-      }
-      for (const rc of rects) {
-        for (const e of edgesOf(rc)) {
-          if (e.o === w.o) continue;
-          if (e.c > w.a + EPS && e.c < w.b - EPS && w.c >= e.a - EPS && w.c <= e.b + EPS) {
-            splits.push(e.c);
+      if (!anyFree && w.o !== 'D') {
+        for (const p of walls) {
+          if (p.o === w.o) continue;
+          if (p.c > w.a + EPS && p.c < w.b - EPS && w.c >= p.a - EPS && w.c <= p.b + EPS) {
+            splits.push(p.c);
           }
+        }
+        for (const rc of rectsOnly) {
+          for (const e of edgesOf(rc)) {
+            if (e.o === w.o) continue;
+            if (e.c > w.a + EPS && e.c < w.b - EPS && w.c >= e.a - EPS && w.c <= e.b + EPS) {
+              splits.push(e.c);
+            }
+          }
+        }
+      } else {
+        // Tahap 3: perpotongan umum (dinding & sisi ruangan miring / diputar).
+        const wAng = w.ang ?? (w.o === 'V' ? 90 : 0);
+        const segs: [Pt, Pt][] = walls.map((p) => [
+          linePoint(p.o, p.c, p.a, p.ang ?? (p.o === 'V' ? 90 : 0)),
+          linePoint(p.o, p.c, p.b, p.ang ?? (p.o === 'V' ? 90 : 0)),
+        ]);
+        for (const r of rooms) {
+          const rc = pos.get(r.id);
+          if (!rc) continue;
+          for (const e of roomEdges(r, rc)) if (!sameDir(e.o, e.ang, w.o, wAng)) segs.push([e.p0, e.p1]);
+        }
+        for (const [p0, p1] of segs) {
+          const pp = lineParam(w.o, w.c, p0[0], p0[1], wAng);
+          const pq = lineParam(w.o, w.c, p1[0], p1[1], wAng);
+          if (Math.abs(pp.off) < EPS && Math.abs(pq.off) < EPS) continue; // segaris
+          const t = crossParam(w.o, w.c, wAng, p0, p1, EPS);
+          if (t != null && t > w.a + EPS && t < w.b - EPS) splits.push(t);
         }
       }
       const pts = dedupSorted(splits);
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i];
         const b = pts[i + 1];
-        const off = smartOffset(rects, w.o, w.c, a, b, 0.34);
-        out.push(...dimSegmentPrims(w.o, w.c, a, b, off));
+        const off = smartOffset(rects, w.o, w.c, a, b, 0.34, w.ang);
+        out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
       }
     }
     return out;
@@ -133,33 +186,33 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode)
     const k1s = onW.filter((c) => c.kind === 'K1');
     const picked = k1s.length >= 2 ? k1s : onW;
     if (picked.length < 2) continue;
-    const sorted = [...picked].sort((p, q) => (w.o === 'H' ? p.x - q.x : p.y - q.y));
+    const posOf = (c: ColumnPoint) => (w.o === 'D' ? lineParam('D', w.c, c.x, c.y, w.ang).t : w.o === 'H' ? c.x : c.y);
+    const sorted = [...picked].sort((p, q) => posOf(p) - posOf(q));
     const unique: ColumnPoint[] = [];
     for (const c of sorted) {
-      const t = w.o === 'H' ? c.x : c.y;
+      const t = posOf(c);
       const prev = unique[unique.length - 1];
-      const prevT = prev ? (w.o === 'H' ? prev.x : prev.y) : -Infinity;
+      const prevT = prev ? posOf(prev) : -Infinity;
       if (!prev || t - prevT > EPS) unique.push(c);
     }
     if (unique.length < 2) continue;
     const half = (c: ColumnPoint) => (c.kind === 'K1' ? st.col_size : st.prac_size) / 2;
-    const posOf = (c: ColumnPoint) => (w.o === 'H' ? c.x : c.y);
 
     for (let i = 0; i + 1 < unique.length; i++) {
       const cA = unique[i];
       const cB = unique[i + 1];
       const a = r3(posOf(cA) - half(cA));
       const b = r3(posOf(cB) + half(cB));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.36);
-      out.push(...dimSegmentPrims(w.o, w.c, a, b, off));
+      const off = smartOffset(rects, w.o, w.c, a, b, 0.36, w.ang);
+      out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
     }
     if (unique.length > 2) {
       const cFirst = unique[0];
       const cLast = unique[unique.length - 1];
       const a = r3(posOf(cFirst) - half(cFirst));
       const b = r3(posOf(cLast) + half(cLast));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.66);
-      out.push(...dimSegmentPrims(w.o, w.c, a, b, off));
+      const off = smartOffset(rects, w.o, w.c, a, b, 0.66, w.ang);
+      out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
     }
   }
   return out;

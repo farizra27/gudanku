@@ -9,7 +9,8 @@
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
-import { floorKey, floorsOf, layoutSite, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -51,6 +52,10 @@ export interface ColumnPoint {
 }
 
 function onLine(w: WallLine, x: number, y: number): boolean {
+  if (w.o === 'D') {
+    const q = lineParam('D', w.c, x, y, w.ang);
+    return Math.abs(q.off) < EPS && q.t >= w.a - EPS && q.t <= w.b + EPS;
+  }
   const [c, t] = w.o === 'H' ? [y, x] : [x, y];
   return Math.abs(c - w.c) < EPS && t >= w.a - EPS && t <= w.b + EPS;
 }
@@ -59,6 +64,16 @@ function roomsAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: n
   return site.rooms.filter((r) => {
     if (floorKey(r) !== floor) return false;
     const rc = pos.get(r.id);
+    if (rc && isFreeRoom(r)) {
+      const poly = roomPolyOf(r, rc);
+      return pointInPoly(poly, x, y) || poly.some((p, i) => {
+        const q = poly[(i + 1) % poly.length];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const k = ((x - p[0]) * (q[0] - p[0]) + (y - p[1]) * (q[1] - p[1])) / (len * len);
+        const kk = Math.max(0, Math.min(1, k));
+        return Math.hypot(x - (p[0] + kk * (q[0] - p[0])), y - (p[1] + kk * (q[1] - p[1]))) <= EPS;
+      });
+    }
     return !!rc && x >= rc.x - EPS && x <= rc.x + rc.w + EPS && y >= rc.y - EPS && y <= rc.y + rc.h + EPS;
   });
 }
@@ -76,17 +91,23 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     if (floorKey(r) !== floor) continue;
     const rc = pos.get(r.id);
     if (!rc) continue;
-    for (const [x, y] of [
-      [rc.x, rc.y],
-      [rc.x + rc.w, rc.y],
-      [rc.x, rc.y + rc.h],
-      [rc.x + rc.w, rc.y + rc.h],
-    ]) {
+    const corners = isFreeRoom(r)
+      ? roomPolyOf(r, rc)
+      : [
+          [rc.x, rc.y],
+          [rc.x + rc.w, rc.y],
+          [rc.x, rc.y + rc.h],
+          [rc.x + rc.w, rc.y + rc.h],
+        ];
+    for (const [x, y] of corners) {
       if (walls.some((w) => onLine(w, x, y))) addPt(x, y);
     }
   }
   for (const w of walls) {
-    if (w.o === 'H') {
+    if (w.o === 'D') {
+      addPt(...linePoint('D', w.c, w.a, w.ang));
+      addPt(...linePoint('D', w.c, w.b, w.ang));
+    } else if (w.o === 'H') {
       addPt(w.a, w.c);
       addPt(w.b, w.c);
     } else {
@@ -107,14 +128,14 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   for (const w of walls) {
     const along = pts
       .filter((p) => onLine(w, p.x, p.y))
-      .map((p) => (w.o === 'H' ? p.x : p.y))
+      .map((p) => (w.o === 'D' ? lineParam('D', w.c, p.x, p.y, w.ang).t : w.o === 'H' ? p.x : p.y))
       .sort((a, b) => a - b);
     for (let i = 0; i + 1 < along.length; i++) {
       const gap = along[i + 1] - along[i];
       const n = Math.ceil(gap / span - 1e-6) - 1;
       for (let k = 1; k <= n; k++) {
         const t = r3(along[i] + (gap * k) / (n + 1));
-        const [x, y] = w.o === 'H' ? [t, w.c] : [w.c, t];
+        const [x, y] = w.o === 'D' ? linePoint('D', w.c, t, w.ang).map(r3) : w.o === 'H' ? [t, w.c] : [w.c, t];
         out.push({ x, y, kind: 'KP', floor, height: heightAt(x, y, 'KP') });
       }
     }
@@ -155,7 +176,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const walls = wallLines(site, f, pos);
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
-    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (Number(r.length) || 0) * (Number(r.width) || 0), 0);
+    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + (r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)), 0);
     return {
       floor: f,
       k1: k1.length,

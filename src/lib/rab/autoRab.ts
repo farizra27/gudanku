@@ -14,7 +14,8 @@ import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/typ
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { autoVolumeFor, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
-import { floorKey, floorsOf, layoutSite } from './rabPlan';
+import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
+import { isFreeRoom } from './rabGeom';
 import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
@@ -109,6 +110,16 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   groundRooms.forEach((r) => {
     const rc = pos.get(r.id);
     if (!rc) return;
+    if (isFreeRoom(r)) {
+      // Tahap 3: ruangan diputar / bersisi miring → kotak pembatas dari titik sudutnya.
+      for (const [px, py] of roomPolyOf(r, rc)) {
+        x0 = Math.min(x0, px);
+        y0 = Math.min(y0, py);
+        x1 = Math.max(x1, px);
+        y1 = Math.max(y1, py);
+      }
+      return;
+    }
     x0 = Math.min(x0, rc.x);
     y0 = Math.min(y0, rc.y);
     x1 = Math.max(x1, rc.x + rc.w);

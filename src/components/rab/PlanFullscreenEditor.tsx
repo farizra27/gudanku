@@ -7,6 +7,7 @@
  *   plus kompas arah mata angin + input derajat putaran.
  * - Panel kiri berisi section Ruangan & Tipe Pintu/Jendela beserta fitur editnya.
  * - Dimensi panjang dinding (3 mode ukur) & Tambah Catatan (kotak putih outline abu-abu).
+ * - Tahap 3: klik ruangan → putar 360° per ruangan, drag titik sudut (snap) & input panjang sisi / sudut untuk sisi miring.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -39,6 +40,7 @@ import {
   layoutFloor,
   moveOpeningToSide,
   patchOpeningPlacement,
+  roomPolyOf,
   sideFixes,
   toggleWallSegment,
   wallClickableSegments,
@@ -48,6 +50,7 @@ import {
 } from '@/lib/rab/rabPlan';
 import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { structurePrims } from '@/lib/rab/rabStructure';
+import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -152,7 +155,97 @@ type DragState =
   | { kind: 'note'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
-  | { kind: 'rotate'; startPointerAngle: number; baseAngle: number };
+  | { kind: 'rotate'; startPointerAngle: number; baseAngle: number }
+  | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean };
+
+/** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
+const SNAP_PT = 0.2;
+const SNAP_DEG = 3;
+
+/**
+ * Tahap 3: snap titik sudut saat di-drag.
+ * Prioritas: titik sudut ruangan lain → sejajar sumbu X/Y dengan titik tetangga → sudut istimewa (kelipatan 15°)
+ * atau sejajar sisi berlawanan → grid 5 cm.
+ */
+function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint: string } {
+  let best: Pt | null = null;
+  let bd = SNAP_PT;
+  for (const q of others) {
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  if (best) return { p: [best[0], best[1]], hint: 'Titik sudut ruangan lain' };
+  const prev = poly[(idx + 3) % 4];
+  const next = poly[(idx + 1) % 4];
+  let x = p[0];
+  let y = p[1];
+  const hints: string[] = [];
+  for (const nb of [prev, next]) {
+    if (Math.abs(x - nb[0]) < SNAP_PT * 0.6 && !hints.includes('X')) {
+      x = nb[0];
+      hints.push('X');
+    }
+    if (Math.abs(y - nb[1]) < SNAP_PT * 0.6 && !hints.includes('Y')) {
+      y = nb[1];
+      hints.push('Y');
+    }
+  }
+  if (hints.length) return { p: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000], hint: `Sejajar sumbu ${hints.join(' & ')}` };
+  // Sudut istimewa / sejajar sisi berlawanan, diukur dari titik tetangga sebelumnya.
+  const dx = p[0] - prev[0];
+  const dy = p[1] - prev[1];
+  const len = Math.hypot(dx, dy);
+  if (len > 0.3) {
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const opp = poly[(idx + 2) % 4];
+    const oppNext = poly[(idx + 3) % 4];
+    const oppAng = (Math.atan2(oppNext[1] - opp[1], oppNext[0] - opp[0]) * 180) / Math.PI;
+    const cands: { a: number; hint: string }[] = [
+      { a: Math.round(ang / 15) * 15, hint: `Sudut ${(((Math.round(ang / 15) * 15) % 360) + 360) % 360}°` },
+      { a: oppAng + 180, hint: 'Sejajar sisi berlawanan' },
+      { a: oppAng, hint: 'Sejajar sisi berlawanan' },
+    ];
+    for (const c of cands) {
+      const diff = Math.abs(((((ang - c.a) % 360) + 540) % 360) - 180);
+      if (diff < SNAP_DEG) {
+        const t = (c.a * Math.PI) / 180;
+        const L = Math.round(len / SNAP) * SNAP;
+        return { p: [Math.round((prev[0] + Math.cos(t) * L) * 1000) / 1000, Math.round((prev[1] + Math.sin(t) * L) * 1000) / 1000], hint: c.hint };
+      }
+    }
+  }
+  return { p: [snap(p[0]), snap(p[1])], hint: 'Grid 5 cm' };
+}
+
+/** Geser ruangan bebas: tempelkan titik sudutnya ke titik sudut ruangan lain bila dekat. */
+function stickFree(moving: Pt[], others: Pt[]): Pt {
+  let best: Pt = [0, 0];
+  let bd = STICK;
+  for (const m of moving) {
+    for (const q of others) {
+      const d = Math.hypot(q[0] - m[0], q[1] - m[1]);
+      if (d < bd) {
+        bd = d;
+        best = [q[0] - m[0], q[1] - m[1]];
+      }
+    }
+  }
+  return best;
+}
+
+/** Sudut dalam di titik ke-i (derajat). */
+function interiorAngle(poly: Pt[], i: number): number {
+  const p = poly[i];
+  const a = poly[(i + 3) % 4];
+  const b = poly[(i + 1) % 4];
+  const v1 = [a[0] - p[0], a[1] - p[1]];
+  const v2 = [b[0] - p[0], b[1] - p[1]];
+  const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) || 1) * (Math.hypot(v2[0], v2[1]) || 1));
+  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+}
 
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -202,6 +295,7 @@ export function PlanFullscreenEditor({
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
 
   const canvasBoxRef = useRef<HTMLDivElement>(null);
@@ -220,6 +314,8 @@ export function PlanFullscreenEditor({
 
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
+  const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
+  const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
   const stepM = stepCm / 100;
 
@@ -312,6 +408,7 @@ export function PlanFullscreenEditor({
       return;
     }
     setSelectedOpKey(null);
+    setSelectedRoomId(null);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
@@ -319,6 +416,8 @@ export function PlanFullscreenEditor({
   const beginRoomDown = (e: React.PointerEvent, r: RabRoom) => {
     if (e.ctrlKey || e.metaKey || placingNote) return; // biarkan ditangani SVG (rotate / place note)
     e.stopPropagation();
+    setSelectedRoomId(r.id);
+    setSelectedOpKey(null);
     if (readOnly) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -340,13 +439,42 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'note', id: n.id, dx: p.x - n.x, dy: p.y - n.y, x: n.x, y: n.y, moved: false });
   };
 
+  /** Titik sudut ruangan lain di lantai ini (untuk snap). */
+  const otherVerts = (exceptId: string): Pt[] =>
+    rooms.flatMap((o) => {
+      if (o.id === exceptId) return [];
+      const rc = d.pos.get(o.id);
+      return rc ? roomPolyOf(o, rc) : [];
+    });
+
+  const beginVertexDown = (e: React.PointerEvent, r: RabRoom, idx: number) => {
+    if (e.ctrlKey || e.metaKey || placingNote || readOnly) return;
+    e.stopPropagation();
+    const rc = d.pos.get(r.id);
+    if (!rc) return;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'vertex', id: r.id, idx, world: roomPolyOf(r, rc), hint: '', moved: false });
+  };
+
+  /** Simpan 4 titik sudut dunia ke ruangan (poligon lokal + posisi + P/L kotak pembatas). */
+  const commitWorldPoly = (roomId: string, world: Pt[]) => {
+    const room = site.rooms.find((x) => x.id === roomId);
+    if (!room) return;
+    const f = fromWorldPoly(world, normRot(room.rot));
+    const s = materialize(site);
+    onChange({
+      ...s,
+      rooms: s.rooms.map((x) => (x.id === roomId ? { ...x, poly: f.poly, x: f.x, y: f.y, width: f.width, length: f.length } : x)),
+    });
+  };
+
   const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
     if (e.ctrlKey || e.metaKey || placingNote) return;
     e.stopPropagation();
     setSelectedOpKey(opKey(op));
     if (readOnly) return;
     const p = toWorld(e.clientX, e.clientY);
-    const coord = op.o === 'H' ? p.x : p.y;
+    const coord = lineParam(op.o, op.c, p.x, p.y, op.ang ?? (op.o === 'V' ? 90 : 0)).t;
     const curOffset = Math.round((op.a - op.wall_a) * 1000) / 1000;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'opening', op, grabDelta: coord - op.a, curOffset, moved: false });
@@ -372,9 +500,16 @@ export function PlanFullscreenEditor({
       setPan({ x: drag.panX - wx, y: drag.panY - wy });
       return;
     }
+    if (drag.kind === 'vertex') {
+      const p = toWorld(e.clientX, e.clientY);
+      const sn = snapVertex([p.x, p.y], drag.idx, drag.world, otherVerts(drag.id));
+      const world = drag.world.map((q, i) => (i === drag.idx ? sn.p : q));
+      setDrag({ ...drag, world, hint: sn.hint, moved: true });
+      return;
+    }
     if (drag.kind === 'opening') {
       const p = toWorld(e.clientX, e.clientY);
-      const coord = drag.op.o === 'H' ? p.x : p.y;
+      const coord = lineParam(drag.op.o, drag.op.c, p.x, p.y, drag.op.ang ?? (drag.op.o === 'V' ? 90 : 0)).t;
       const w = drag.op.b - drag.op.a;
       const wallLen = drag.op.wall_b - drag.op.wall_a;
       const raw = coord - drag.grabDelta - drag.op.wall_a;
@@ -394,6 +529,13 @@ export function PlanFullscreenEditor({
     }
     const p = toWorld(e.clientX, e.clientY);
     const raw = { ...drag.rc, x: snap(p.x - drag.dx), y: snap(p.y - drag.dy) };
+    const movingRoom = rooms.find((r) => r.id === drag.id);
+    if (movingRoom && isFreeRoom(movingRoom)) {
+      // Tahap 3: ruangan diputar / bersisi miring menempel lewat titik sudutnya.
+      const [sx, sy] = stickFree(roomPolyOf(movingRoom, raw), otherVerts(drag.id));
+      setDrag({ ...drag, rc: { ...raw, x: Math.round((raw.x + sx) * 1000) / 1000, y: Math.round((raw.y + sy) * 1000) / 1000 } });
+      return;
+    }
     const others = rooms
       .filter((r) => r.id !== drag.id)
       .map((r) => d.pos.get(r.id)!)
@@ -409,9 +551,15 @@ export function PlanFullscreenEditor({
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
         onChange({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) });
       }
+    } else if (drag.kind === 'vertex') {
+      if (drag.moved) commitWorldPoly(drag.id, drag.world);
     } else if (drag.kind === 'opening') {
       if (drag.moved) {
-        onChange(patchOpeningPlacement(site, drag.op.room_id, drag.op.opening_idx, drag.op.unit_idx, { offset: drag.curOffset }));
+        // Offset disimpan relatif dari titik awal sisi; sisi ruangan diputar bisa berawal di ujung b (Tahap 3).
+        const w = drag.op.b - drag.op.a;
+        const wallLen = drag.op.wall_b - drag.op.wall_a;
+        const off = drag.op.rev ? Math.max(0, Math.round((wallLen - w - drag.curOffset) * 1000) / 1000) : drag.curOffset;
+        onChange(patchOpeningPlacement(site, drag.op.room_id, drag.op.opening_idx, drag.op.unit_idx, { offset: off }));
       }
     } else if (drag.kind === 'note') {
       const orig = notes.find((n) => n.id === drag.id);
@@ -693,8 +841,11 @@ export function PlanFullscreenEditor({
                 {(() => {
                   const wallLen = Math.max(0, selectedOp.wall_b - selectedOp.wall_a);
                   const w = Math.max(0.1, selectedOp.b - selectedOp.a);
-                  const dStart = Math.max(0, Math.round((selectedOp.a - selectedOp.wall_a) * 1000) / 1000);
-                  const dEnd = Math.max(0, Math.round((selectedOp.wall_b - selectedOp.b) * 1000) / 1000);
+                  const fromA = Math.max(0, Math.round((selectedOp.a - selectedOp.wall_a) * 1000) / 1000);
+                  const fromB = Math.max(0, Math.round((selectedOp.wall_b - selectedOp.b) * 1000) / 1000);
+                  // Sisi ruangan diputar bisa berawal di ujung b (Tahap 3): "awal" = titik awal sisi.
+                  const dStart = selectedOp.rev ? fromB : fromA;
+                  const dEnd = selectedOp.rev ? fromA : fromB;
                   const maxOff = Math.max(0, wallLen - w);
                   const roomObj = rooms.find((r) => r.id === selectedOp.room_id);
                   const setOff = (off: number) => {
@@ -810,6 +961,21 @@ export function PlanFullscreenEditor({
               </div>
             )}
 
+            {selectedRoom && selectedRc && !selectedOp && (
+              <RoomShapeInspector
+                room={selectedRoom}
+                world={roomPolyOf(selectedRoom, selectedRc)}
+                readOnly={readOnly}
+                onRotate={(deg) => {
+                  const s = materialize(site);
+                  onChange({ ...s, rooms: s.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, rot: normRot(deg) || undefined } : x)) });
+                }}
+                onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
+                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, poly: undefined } : x)) })}
+                onClose={() => setSelectedRoomId(null)}
+              />
+            )}
+
             {fixes.length > 0 && (
               <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-sm">
                 <span>
@@ -823,7 +989,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
             <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
-              <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip ·{' '}
+              <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
               <b>{floorContacts.length}</b> sisi menyatu
             </div>
           </div>
@@ -843,6 +1009,21 @@ export function PlanFullscreenEditor({
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
                 if (!rc) return null;
+                if (isFreeRoom(r))
+                  return (
+                    <polygon
+                      key={r.id}
+                      points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                      fill="#fef9c3"
+                      fillOpacity={0.55}
+                      stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
+                      strokeWidth={0.03}
+                      className={readOnly ? '' : 'cursor-move'}
+                      onPointerDown={(e) => beginRoomDown(e, r)}
+                      data-testid="plan-room"
+                      aria-label={r.name}
+                    />
+                  );
                 return (
                   <rect
                     key={r.id}
@@ -852,6 +1033,8 @@ export function PlanFullscreenEditor({
                     height={rc.h}
                     fill="#fef9c3"
                     fillOpacity={0.55}
+                    stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
+                    strokeWidth={0.03}
                     className={readOnly ? '' : 'cursor-move'}
                     onPointerDown={(e) => beginRoomDown(e, r)}
                     data-testid="plan-room"
@@ -866,8 +1049,8 @@ export function PlanFullscreenEditor({
               {!readOnly &&
                 wallSegments.map((seg, idx) => {
                   const inset = Math.min(0.14, (seg.b - seg.a) * 0.15);
-                  const [x1, y1, x2, y2] =
-                    seg.o === 'H' ? [seg.a + inset, seg.c, seg.b - inset, seg.c] : [seg.c, seg.a + inset, seg.c, seg.b - inset];
+                  const [x1, y1] = linePoint(seg.o, seg.c, seg.a + inset, seg.ang ?? (seg.o === 'V' ? 90 : 0));
+                  const [x2, y2] = linePoint(seg.o, seg.c, seg.b - inset, seg.ang ?? (seg.o === 'V' ? 90 : 0));
                   return (
                     <g key={`${seg.o}-${seg.c}-${seg.a}-${seg.b}-${idx}`}>
                       {seg.open && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#94a3b8" strokeWidth={0.02} strokeDasharray="0.1 0.08" pointerEvents="none" />}
@@ -882,7 +1065,7 @@ export function PlanFullscreenEditor({
                         onPointerDown={(ev) => ev.stopPropagation()}
                         onClick={(ev) => {
                           if (ev.ctrlKey || ev.metaKey || placingNote) return;
-                          onChange(toggleWallSegment(site, floor, seg.o, seg.c, seg.a, seg.b));
+                          onChange(toggleWallSegment(site, floor, seg.o, seg.c, seg.a, seg.b, seg.ang));
                         }}
                         data-testid="plan-wall"
                         aria-label={`${seg.open ? 'Pasang' : 'Hapus'} segmen dinding ${fmt2(seg.b - seg.a)} m`}
@@ -906,25 +1089,47 @@ export function PlanFullscreenEditor({
                 const hy = op.o === 'H' ? op.c - padHit : curA;
                 const hw = op.o === 'H' ? w : padHit * 2;
                 const hh = op.o === 'H' ? padHit * 2 : w;
-                const dStart = Math.max(0, curA - op.wall_a);
-                const dEnd = Math.max(0, op.wall_b - curB);
+                const dStart = Math.max(0, op.rev ? op.wall_b - curB : curA - op.wall_a);
+                const dEnd = Math.max(0, op.rev ? curA - op.wall_a : op.wall_b - curB);
+                const angOp = op.ang ?? (op.o === 'V' ? 90 : 0);
+                const hitPoly =
+                  op.o === 'D'
+                    ? [
+                        linePoint('D', op.c, curA, angOp, -padHit),
+                        linePoint('D', op.c, curB, angOp, -padHit),
+                        linePoint('D', op.c, curB, angOp, padHit),
+                        linePoint('D', op.c, curA, angOp, padHit),
+                      ]
+                    : null;
+                const labelPt: Pt =
+                  op.o === 'D' ? linePoint('D', op.c, (curA + curB) / 2, angOp, -0.28) : op.o === 'H' ? [(curA + curB) / 2, op.c - 0.28] : [op.c + 0.34, (curA + curB) / 2];
                 return (
                   <g key={k} onPointerDown={(e) => beginOpeningDown(e, op)} className={readOnly ? 'cursor-pointer' : 'cursor-ew-resize'} data-testid="plan-opening-hit">
-                    <rect
-                      x={hx}
-                      y={hy}
-                      width={hw}
-                      height={hh}
-                      rx={0.04}
-                      fill={isDragging || isSelected ? '#0ea5e9' : 'transparent'}
-                      fillOpacity={isDragging ? 0.28 : isSelected ? 0.18 : 0}
-                      stroke={isDragging || isSelected ? '#0284c7' : 'transparent'}
-                      strokeWidth={0.025}
-                    />
+                    {hitPoly ? (
+                      <polygon
+                        points={hitPoly.map((q) => q.join(',')).join(' ')}
+                        fill={isDragging || isSelected ? '#0ea5e9' : 'transparent'}
+                        fillOpacity={isDragging ? 0.28 : isSelected ? 0.18 : 0}
+                        stroke={isDragging || isSelected ? '#0284c7' : 'transparent'}
+                        strokeWidth={0.025}
+                      />
+                    ) : (
+                      <rect
+                        x={hx}
+                        y={hy}
+                        width={hw}
+                        height={hh}
+                        rx={0.04}
+                        fill={isDragging || isSelected ? '#0ea5e9' : 'transparent'}
+                        fillOpacity={isDragging ? 0.28 : isSelected ? 0.18 : 0}
+                        stroke={isDragging || isSelected ? '#0284c7' : 'transparent'}
+                        strokeWidth={0.025}
+                      />
+                    )}
                     {(isDragging || isSelected) && (
                       <text
-                        x={op.o === 'H' ? (curA + curB) / 2 : op.c + 0.34}
-                        y={op.o === 'H' ? op.c - 0.28 : (curA + curB) / 2}
+                        x={labelPt[0]}
+                        y={labelPt[1]}
                         fontSize={0.12}
                         fontWeight={700}
                         textAnchor="middle"
@@ -974,9 +1179,59 @@ export function PlanFullscreenEditor({
                 );
               })}
 
-              {drag?.kind === 'room' && (
-                <rect x={drag.rc.x} y={drag.rc.y} width={drag.rc.w} height={drag.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" />
-              )}
+              {drag?.kind === 'room' &&
+                (() => {
+                  const mr = rooms.find((r) => r.id === drag.id);
+                  if (mr && isFreeRoom(mr))
+                    return (
+                      <polygon
+                        points={roomPolyOf(mr, drag.rc).map((q) => q.join(',')).join(' ')}
+                        fill="#facc15"
+                        fillOpacity={0.35}
+                        stroke="#ca8a04"
+                        strokeWidth={0.03}
+                        pointerEvents="none"
+                      />
+                    );
+                  return <rect x={drag.rc.x} y={drag.rc.y} width={drag.rc.w} height={drag.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" />;
+                })()}
+
+              {/* Tahap 3: titik sudut ruangan terpilih (drag + snap) */}
+              {selectedRoom &&
+                selectedRc &&
+                !readOnly &&
+                (() => {
+                  const world = drag?.kind === 'vertex' && drag.id === selectedRoom.id ? drag.world : roomPolyOf(selectedRoom, selectedRc);
+                  return (
+                    <g data-testid="plan-vertex-handles">
+                      {drag?.kind === 'vertex' && drag.id === selectedRoom.id && (
+                        <>
+                          <polygon points={world.map((q) => q.join(',')).join(' ')} fill="#facc15" fillOpacity={0.25} stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.1 0.06" pointerEvents="none" />
+                          {drag.hint && (
+                            <text x={world[drag.idx][0]} y={world[drag.idx][1] - 0.3} fontSize={0.14} fontWeight={700} textAnchor="middle" fill="#a16207" pointerEvents="none">
+                              {drag.hint}
+                            </text>
+                          )}
+                        </>
+                      )}
+                      {world.map((q, i) => (
+                        <circle
+                          key={i}
+                          cx={q[0]}
+                          cy={q[1]}
+                          r={0.13}
+                          fill="#ffffff"
+                          stroke="#ca8a04"
+                          strokeWidth={0.04}
+                          className="cursor-crosshair"
+                          onPointerDown={(e) => beginVertexDown(e, selectedRoom, i)}
+                          data-testid="plan-vertex"
+                          aria-label={`Titik sudut ${i + 1} ${selectedRoom.name}`}
+                        />
+                      ))}
+                    </g>
+                  );
+                })()}
             </g>
           </svg>
 
@@ -1030,6 +1285,140 @@ export function PlanFullscreenEditor({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Tahap 3: panel putar ruangan & sisi miring (panjang sisi, sudut dalam) untuk ruangan terpilih. */
+function RoomShapeInspector({
+  room,
+  world,
+  readOnly,
+  onRotate,
+  onWorld,
+  onResetRect,
+  onClose,
+}: {
+  room: RabRoom;
+  world: Pt[];
+  readOnly: boolean;
+  onRotate: (deg: number) => void;
+  onWorld: (w: Pt[]) => void;
+  onResetRect: () => void;
+  onClose: () => void;
+}) {
+  const rot = normRot(room.rot);
+  const len = (k: number) => Math.hypot(world[(k + 1) % 4][0] - world[k][0], world[(k + 1) % 4][1] - world[k][1]);
+  const setLen = (k: number, L: number) => {
+    if (!(L > 0.05)) return;
+    const a = world[k];
+    const b = world[(k + 1) % 4];
+    const cur = len(k) || 1;
+    const nb: Pt = [Math.round((a[0] + ((b[0] - a[0]) * L) / cur) * 1000) / 1000, Math.round((a[1] + ((b[1] - a[1]) * L) / cur) * 1000) / 1000];
+    onWorld(world.map((q, i) => (i === (k + 1) % 4 ? nb : q)));
+  };
+  const setAngle = (k: number, A: number) => {
+    if (!(A > 1 && A < 359)) return;
+    const cur = interiorAngle(world, k);
+    const p = world[k];
+    const nIdx = (k + 1) % 4;
+    let best: Pt[] | null = null;
+    let bestErr = Infinity;
+    for (const sgn of [1, -1]) {
+      const q = world[nIdx];
+      const t = (sgn * (A - cur) * Math.PI) / 180;
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const nq: Pt = [Math.round((p[0] + dx * Math.cos(t) - dy * Math.sin(t)) * 1000) / 1000, Math.round((p[1] + dx * Math.sin(t) + dy * Math.cos(t)) * 1000) / 1000];
+      const cand = world.map((w, i) => (i === nIdx ? nq : w));
+      const err = Math.abs(interiorAngle(cand, k) - A) - polyArea(cand) * 1e-6;
+      if (err < bestErr) {
+        bestErr = err;
+        best = cand;
+      }
+    }
+    if (best) onWorld(best);
+  };
+  const area = polyArea(world);
+  return (
+    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-amber-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="room-shape-inspector">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span className="font-bold text-slate-900">{room.name}</span>
+          <span className="ml-1.5 text-slate-500">
+            ({hasPoly(room) ? 'sisi miring' : 'kotak'} · luas {fmt2(area)} m²)
+          </span>
+        </div>
+        <button type="button" aria-label="Tutup panel bentuk ruangan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold text-slate-600">Putar ruangan</span>
+        <DraftNumber
+          value={rot}
+          decimals={1}
+          disabled={readOnly}
+          aria-label="Putar ruangan (derajat)"
+          onCommit={(v) => onRotate(v)}
+          className="h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+        />
+        <span className="font-bold text-slate-600">°</span>
+        {!readOnly && (
+          <>
+            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot - 15)}>
+              −15°
+            </button>
+            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot + 15)}>
+              +15°
+            </button>
+            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot + 90)}>
+              +90°
+            </button>
+            {rot !== 0 && (
+              <button type="button" className={btnGhostSm} onClick={() => onRotate(0)}>
+                0°
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="grid grid-cols-[1fr_88px_88px] items-center gap-x-2 gap-y-1">
+        <span className="text-[0.6875rem] font-semibold text-slate-500">Sisi</span>
+        <span className="text-[0.6875rem] font-semibold text-slate-500">Panjang (m)</span>
+        <span className="text-[0.6875rem] font-semibold text-slate-500">Sudut di awal sisi</span>
+        {SIDE_NAMES.map((nm, k) => (
+          <React.Fragment key={nm}>
+            <span className="font-semibold text-slate-700">{nm}</span>
+            <DraftNumber
+              value={Math.round(len(k) * 1000) / 1000}
+              decimals={2}
+              disabled={readOnly}
+              aria-label={`Panjang sisi ${nm}`}
+              onCommit={(v) => setLen(k, v)}
+              className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+            />
+            <DraftNumber
+              value={Math.round(interiorAngle(world, k) * 10) / 10}
+              decimals={1}
+              disabled={readOnly}
+              aria-label={`Sudut dalam awal sisi ${nm}`}
+              onCommit={(v) => setAngle(k, v)}
+              className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
+            />
+          </React.Fragment>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {hasPoly(room) && !readOnly && (
+          <button type="button" className={btnGhostSm} onClick={onResetRect}>
+            Kembalikan kotak
+          </button>
+        )}
+        <span className="text-[0.6875rem] text-slate-500">
+          Drag titik sudut untuk sisi miring. Snap: titik ruangan lain, sejajar sumbu X/Y, sudut kelipatan 15°, sejajar sisi berlawanan, grid 5 cm. Ubah panjang menggeser titik ujung sisi; ubah sudut memutar sisi itu di titik awalnya.
+        </span>
+      </div>
     </div>
   );
 }
