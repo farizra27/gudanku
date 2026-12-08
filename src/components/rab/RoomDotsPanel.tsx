@@ -107,9 +107,17 @@ export function RoomDotsPanel({
       </div>
 
       {showSlab && (
+        <div className="flex flex-col gap-3 rounded-control border border-yellow-300 bg-yellow-50/40 p-2.5" data-testid="room-slab-editor">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-slate-800">Dak Ruangan</span>
+            <span className={chip} data-testid="slab-total">
+              Luas dak {fmt(Math.max(0, (inner ? innerSlabArea(r) : roomArea(r)) - roomVoidArea(r)))} m²
+            </span>
+            <span className="text-slate-500">= garis luar dak (kuning) dikurangi void (abu-abu)</span>
+          </div>
         <div className="flex flex-col gap-1.5" data-testid="inner-slab">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-600">Dak Ruangan Dalam</span>
+            <span className="font-semibold text-slate-600">Garis luar dak</span>
             {inner ? (
               <>
                 <span className={chip}>Luas dak {fmt(innerSlabArea(r))} m² (ruangan {fmt(roomArea(r))} m²)</span>
@@ -122,7 +130,7 @@ export function RoomDotsPanel({
             ) : (
               !readOnly && (
                 <button type="button" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setInner(defaultInnerPolygon(r, rc))}>
-                  Edit bentuk dak dalam
+                  Edit bentuk dak
                 </button>
               )
             )}
@@ -161,13 +169,10 @@ export function RoomDotsPanel({
             </>
           )}
         </div>
-      )}
-
-      {showSlab && (
         <div className="flex flex-col gap-1.5" data-testid="room-voids">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-600">Void (lubang di dak)</span>
-            {voids.length > 0 && <span className={chip}>Luas void {fmt(roomVoidArea(r))} m² · dak jadi {fmt(Math.max(0, (inner ? innerSlabArea(r) : roomArea(r)) - roomVoidArea(r)))} m²</span>}
+            <span className="font-semibold text-slate-600">Void (lubang di dalam dak)</span>
+            {voids.length > 0 && <span className={chip}>Luas void {fmt(roomVoidArea(r))} m²</span>}
             {!readOnly && (
               <button type="button" data-testid="add-void" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setVoids([...voids, templateVoid(r, rc, rabUid())])}>
                 Tambah void ke ruangan ini
@@ -208,7 +213,8 @@ export function RoomDotsPanel({
               </div>
             </div>
           ))}
-          {voids.length === 0 && <p className="text-slate-500">Void mengurangi luas dak (mis. lubang tangga atau double height). Template awal seluas ruangan; ubah titiknya sesuai bentuk lubang.</p>}
+          {voids.length === 0 && <p className="text-slate-500">Void mengurangi luas dak (mis. lubang tangga atau double height). Template awal seluas ruangan; ubah titiknya sesuai bentuk lubang. Bagian yang tidak didak di tepi cukup dengan mengubah garis luar dak.</p>}
+        </div>
         </div>
       )}
     </div>
