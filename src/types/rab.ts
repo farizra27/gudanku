@@ -253,6 +253,10 @@ export interface RabStair {
   spin?: 'CW' | 'CCW';
   /** Kurangi luas dak di atasnya sebagai void? Kosong = otomatis (bila tangga berada di ruangan berdak). */
   void?: boolean;
+  /** DWG Notulen 01 T6b: sloof tangga di sekeliling tapak (tangga lantai dasar). Ukuran m; kosong = ukuran sloof proyek. */
+  sloof?: boolean;
+  sloof_w?: number;
+  sloof_h?: number;
 }
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */

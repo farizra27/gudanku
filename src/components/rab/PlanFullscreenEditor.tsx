@@ -71,7 +71,8 @@ import {
   type BeamFilter,
 } from '@/lib/rab/rabStructure';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
-import { ColumnInspector, OVERLAY_INIT, ShowExtraChips, SloofInspector, StructToolbar, ViewSwitches, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { PdfDownloadModal } from './PdfDownloadModal';
+import { ColumnInspector, OVERLAY_INIT, ShowExtraChips, SloofInspector, StructToolbar, ToolMenu, ViewSwitches, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
@@ -382,6 +383,7 @@ export function PlanFullscreenEditor({
   const [viewStair, setViewStair] = useState(false);
   const [viewRoom, setViewRoom] = useState(false);
   const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const floors = floorsOf(site);
   const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
@@ -527,13 +529,14 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (editingNote) setEditingNote(null);
+      if (pdfOpen) setPdfOpen(false);
+      else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editingNote, placingNote, onClose]);
+  }, [pdfOpen, editingNote, placingNote, onClose]);
 
   // Ctrl + Scroll untuk zoom in/out kanvas DWG tanpa memicu zoom browser.
   useEffect(() => {
@@ -1022,9 +1025,16 @@ export function PlanFullscreenEditor({
             </div>
           )}
 
-          <button type="button" className={btnSecondary} onClick={onDownloadDxf}>
-            <Download /> Unduh DXF
-          </button>
+          <ToolMenu
+            label="Unduh"
+            icon={<Download />}
+            active={false}
+            testId="menu-unduh"
+            items={[
+              { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', onClick: onDownloadDxf },
+              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => setPdfOpen(true) },
+            ]}
+          />
 
           {!readOnly && (
             <button
@@ -1879,6 +1889,15 @@ export function PlanFullscreenEditor({
       </div>
 
       {/* Modal edit catatan */}
+      {pdfOpen && (
+        <PdfDownloadModal
+          site={site}
+          title={title}
+          floor={floor}
+          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes }}
+          onClose={() => setPdfOpen(false)}
+        />
+      )}
       {editingNote && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setEditingNote(null)}>
           <div className="flex w-full max-w-sm flex-col gap-3 rounded-sheet bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Edit Catatan Denah">

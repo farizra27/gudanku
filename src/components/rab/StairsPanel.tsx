@@ -9,13 +9,14 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
-import { floorKey } from '@/lib/rab/rabPlan';
+import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 import { structureOf } from '@/lib/rab/rabStructure';
 import {
   STAIR_PRESET_LABEL,
   STAIR_RULE_MAX,
   STAIR_RULE_MIN,
   autoSegments,
+  stairAdvice,
   stairGeometry,
   type StairPreset,
 } from '@/lib/rab/rabStairs';
@@ -108,6 +109,8 @@ export function StairsSection({
         const g = stairGeometry(st);
         const open = selectedId === st.id;
         const okRule = g.rule.every((r) => r >= STAIR_RULE_MIN - 1e-6 && r <= STAIR_RULE_MAX + 1e-6);
+        const advice = stairAdvice(st);
+        const onLowest = (st.floor ?? 1) === floorsOf(site)[0];
         return (
           <div
             key={st.id}
@@ -126,8 +129,58 @@ export function StairsSection({
               {g.spiral && ` · putaran ${fmt(g.spiral.sweep, 0)}°`}
             </div>
 
+            <div
+              className={`rounded-control border px-2 py-1 text-xs font-semibold ${advice.ok ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+              data-testid="stair-advice"
+              data-ok={advice.ok ? '1' : '0'}
+            >
+              {advice.ok ? '✓ ' : '⚠ '}
+              {advice.text}
+            </div>
+
             {open && (
               <>
+                {onLowest && (
+                  <div className="flex flex-wrap items-end gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-sloof">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={!!st.sloof}
+                        disabled={readOnly}
+                        onChange={(e) => patch(st.id, { sloof: e.target.checked || undefined })}
+                        className="h-4 w-4 accent-primary"
+                        aria-label="Sloof tangga"
+                      />
+                      Sloof tangga (lantai dasar)
+                    </label>
+                    {st.sloof && (
+                      <>
+                        <label className={lbl}>
+                          Lebar (cm)
+                          <DraftNumber
+                            value={Math.round((st.sloof_w ?? structureOf(site).sloof_w) * 1000) / 10}
+                            decimals={1}
+                            disabled={readOnly}
+                            onCommit={(v) => v > 0 && patch(st.id, { sloof_w: v / 100 })}
+                            className={`${field} w-20 text-right`}
+                            aria-label="Lebar sloof tangga"
+                          />
+                        </label>
+                        <label className={lbl}>
+                          Tinggi (cm)
+                          <DraftNumber
+                            value={Math.round((st.sloof_h ?? structureOf(site).sloof_h) * 1000) / 10}
+                            decimals={1}
+                            disabled={readOnly}
+                            onCommit={(v) => v > 0 && patch(st.id, { sloof_h: v / 100 })}
+                            className={`${field} w-20 text-right`}
+                            aria-label="Tinggi sloof tangga"
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <label className={`${lbl} col-span-2`}>
                     Nama

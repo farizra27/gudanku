@@ -898,6 +898,31 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
   return out;
 }
 
+/** DWG Notulen 01 T6b: nama ruangan; bila lebih lebar dari ruangannya dipecah 2 baris (nama pendek tidak berubah). */
+function roomSpanW(poly: [number, number][]): number {
+  const xs = poly.map((p) => p[0]);
+  return Math.max(...xs) - Math.min(...xs);
+}
+export function roomNamePrims(name: string, cx: number, cy: number, width: number): Prim[] {
+  const h = 0.22;
+  const est = (t: string) => t.length * h * 0.58;
+  if (est(name) <= width - 0.1 || !name.includes(' ')) return [{ k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12), h, text: name }];
+  const words = name.split(' ');
+  let best = 1;
+  let bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const diff = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = i;
+    }
+  }
+  return [
+    { k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12 - h * 0.55), h, text: words.slice(0, best).join(' ') },
+    { k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12 + h * 0.55), h, text: words.slice(best).join(' ') },
+  ];
+}
+
 /** Gambar satu lantai: dinding 3 garis (as + 2 muka), semua varian pintu/jendela, teks ruangan. */
 export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   const pos = layoutSite(site);
@@ -931,7 +956,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   // Tahap 4: tangga di lantai ini + void tangga dari lantai di bawahnya.
   const stairsHere = stairsOn(site.stairs, floor);
   const stairsBelow = stairsOn(site.stairs, floor - 1);
-  for (const st of stairsHere) prims.push(...stairPrims(st));
+  for (const st of stairsHere) prims.push(...stairPrims(st, Number(site.structure?.sloof_w) || 0.15));
   for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
 
   // Nama ruangan.
@@ -943,7 +968,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
       if (mergeParentOf(site, r)) continue; // DWG Notulen 01 T3: Ruang Ekstra yang digabung → namanya menyatu dengan induk
       const kids = mergedChildren(site, r);
-      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.22, text: r.name });
+      prims.push(...roomNamePrims(r.name, r3(cx), cy, roomSpanW(roomPolyOf(r, rc))));
       prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
@@ -951,7 +976,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
     const cy = rc.y + rc.h / 2;
     if (mergeParentOf(site, r)) continue;
     const kids = mergedChildren(site, r);
-    prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy - 0.12, h: 0.22, text: r.name });
+    prims.push(...roomNamePrims(r.name, cx, cy, rc.w));
     prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
   }
 
