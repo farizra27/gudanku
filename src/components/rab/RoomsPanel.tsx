@@ -126,7 +126,7 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
 
       <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
 
-      <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} />
+      <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />
 
       <OpeningTypesSection site={site} readOnly={readOnly} onSave={save} />
 

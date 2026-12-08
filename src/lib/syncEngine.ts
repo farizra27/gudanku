@@ -73,6 +73,8 @@ export const SYNC_TABLES = [
   'rab_companion_rules',
   'rab_addendums',
   'rab_addendum_items',
+  // DWG Notulen 01 T5
+  'master_structure_sizes',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

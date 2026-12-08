@@ -51,6 +51,7 @@ import {
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
+import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
@@ -317,7 +318,7 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs'>('rooms');
+  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs' | 'struct'>('rooms');
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -941,7 +942,7 @@ export function PlanFullscreenEditor({
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
           <aside className="absolute inset-y-0 left-0 z-20 flex w-[min(92vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none">
-            <div className="flex gap-1 border-b border-slate-200 bg-white p-2">
+            <div className="flex flex-wrap gap-1 border-b border-slate-200 bg-white p-2">
               <button
                 type="button"
                 onClick={() => setSidebarTab('rooms')}
@@ -968,6 +969,15 @@ export function PlanFullscreenEditor({
                 }`}
               >
                 Tipe Unit
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab('struct')}
+                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
+                  sidebarTab === 'struct' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Struktur
               </button>
               <button
                 type="button"
@@ -1000,6 +1010,12 @@ export function PlanFullscreenEditor({
                     if (id) setSelectedRoomId(null);
                   }}
                   anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
+                />
+              ) : sidebarTab === 'struct' ? (
+                <StructureSpecSection
+                  site={site}
+                  readOnly={readOnly}
+                  onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
                 />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />

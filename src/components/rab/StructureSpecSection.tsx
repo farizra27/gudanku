@@ -1,0 +1,171 @@
+'use client';
+
+/**
+ * DWG Notulen 01 Tahap 5: daftar komponen struktur (P × L × T) dengan Combobox template
+ * (pilih dari Master Ukuran Struktur atau ketik manual) + tombol "Simpan sebagai Template".
+ */
+import React, { useState } from 'react';
+import { BookmarkPlus, ChevronDown } from 'lucide-react';
+import { structureOf } from '@/lib/rab/rabStructure';
+import { wallThickness } from '@/lib/rab/rabRooms';
+import {
+  SPEC_COMPONENTS,
+  applyTemplate,
+  componentDims,
+  describeSize,
+  fieldValue,
+  saveStructureTemplate,
+  useStructureTemplates,
+  type SpecComponent,
+} from '@/lib/rab/structureTemplates';
+import type { MasterStructureSize, RabSiteModel, RabStructure } from '@/types/rab';
+import { DraftNumber } from './RabUi';
+
+const field =
+  'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+
+function TemplateCombo({ templates, disabled, onPick }: { templates: MasterStructureSize[]; disabled: boolean; onPick: (t: MasterStructureSize) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="truncate">{templates.length ? 'Pilih template…' : 'Belum ada template'}</span>
+        <ChevronDown className="h-4 w-4 shrink-0" />
+      </button>
+      {open && templates.length > 0 && (
+        <ul role="listbox" className="absolute z-30 mt-1 max-h-56 w-full min-w-[12rem] overflow-auto rounded-control border border-slate-200 bg-white py-1 shadow-lg">
+          {templates.map((t) => (
+            <li key={t.structure_size_id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                onClick={() => {
+                  onPick(t);
+                  setOpen(false);
+                }}
+                className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+              >
+                <span className="truncate font-semibold text-slate-800">{t.template_name}</span>
+                <span className="shrink-0 tabular-nums text-slate-500">{describeSize(t)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function StructureSpecSection({
+  site,
+  readOnly,
+  onChange,
+}: {
+  site: RabSiteModel;
+  readOnly: boolean;
+  onChange: (patch: { structure?: RabStructure; wall_t?: number }) => void;
+}) {
+  const st = structureOf(site);
+  const wallT = wallThickness(site);
+  const templates = useStructureTemplates();
+  const [msg, setMsg] = useState<Record<string, string>>({});
+
+  const setField = (c: SpecComponent, key: string, cmv: number, cm: boolean) => {
+    const val = cm ? cmv / 100 : cmv;
+    if (!(val >= 0)) return;
+    const rounded = Math.round(val * 1000) / 1000;
+    if (key === 'wall_t') {
+      if (rounded > 0) onChange({ wall_t: rounded });
+      return;
+    }
+    if (rounded <= 0 && !['tanam_h'].includes(key)) return;
+    onChange({ structure: { ...st, [key]: rounded } });
+    void c;
+  };
+
+  const pick = (c: SpecComponent, t: MasterStructureSize) => {
+    const patch = applyTemplate(c, t);
+    const nextSt: RabStructure = { ...st };
+    let nextWall: number | undefined;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v == null) continue;
+      if (k === 'wall_t') nextWall = v;
+      else (nextSt as unknown as Record<string, number>)[k] = v;
+    }
+    onChange({ structure: nextSt, ...(nextWall != null ? { wall_t: nextWall } : {}) });
+  };
+
+  const saveTpl = async (c: SpecComponent) => {
+    const { dims, extra } = componentDims(c, st, wallT);
+    try {
+      const { row, merged } = await saveStructureTemplate({
+        component_type: c.type,
+        template_name: `${c.label} ${describeSize({ component_type: c.type, length_cm: dims.l, width_cm: dims.w, height_cm: dims.h })}`,
+        dims,
+        extra,
+      });
+      setMsg((m) => ({
+        ...m,
+        [c.id]: merged ? `Ukuran sama sudah ada, digabung ke "${row.template_name}".` : `Tersimpan sebagai template "${row.template_name}".`,
+      }));
+    } catch (e) {
+      setMsg((m) => ({ ...m, [c.id]: e instanceof Error ? e.message : 'Gagal menyimpan template.' }));
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3" data-testid="structure-spec">
+      <p className="text-xs text-slate-500">
+        Isi ukuran manual, atau pilih dari template Master Ukuran Struktur. Simpan ukuran yang sering dipakai sebagai template (ukuran yang sama otomatis digabung).
+      </p>
+      {SPEC_COMPONENTS.map((c) => (
+        <div key={c.id} className="rounded-card border border-slate-200 bg-white p-3" data-testid={`spec-${c.id}`}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h4 className="text-sm font-bold text-slate-900">{c.label}</h4>
+            <button
+              type="button"
+              disabled={readOnly}
+              onClick={() => void saveTpl(c)}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-slate-200 px-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" /> Simpan sebagai Template
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="col-span-2 flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              Template
+              <TemplateCombo templates={templates.filter((t) => t.component_type === c.type)} disabled={readOnly} onPick={(t) => pick(c, t)} />
+            </label>
+            {c.fields.map((f) => (
+              <label key={String(f.key)} className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600">
+                {f.label}
+                <DraftNumber
+                  value={fieldValue(st, wallT, f)}
+                  decimals={f.cm ? 1 : 2}
+                  disabled={readOnly}
+                  onCommit={(v) => setField(c, String(f.key), v, f.cm)}
+                  className={field}
+                  aria-label={`${c.label} ${f.label}`}
+                />
+              </label>
+            ))}
+          </div>
+          {c.note && <p className="mt-1.5 text-xs text-slate-500">{c.note}</p>}
+          {msg[c.id] && (
+            <p className="mt-1 text-xs font-semibold text-emerald-700" role="status">
+              {msg[c.id]}
+            </p>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
