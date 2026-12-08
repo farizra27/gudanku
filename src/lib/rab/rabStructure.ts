@@ -50,6 +50,10 @@ export interface ColumnPoint {
   floor: number;
   /** Tinggi kolom (m). */
   height: number;
+  /** Tahap 5: saran awal sistem bila jenisnya diubah user (K1 ↔ KP). */
+  suggested?: 'K1' | 'KP';
+  /** Tahap 5: id kolom praktis manual. */
+  manual_id?: string;
 }
 
 function onLine(w: WallLine, x: number, y: number): boolean {
@@ -141,8 +145,125 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       }
     }
   }
+  // Tahap 5: ubahan user K1 ↔ KP (simpan saran awal) dan kolom praktis manual.
+  const ovs = (site.column_overrides || []).filter((o) => o.floor === floor);
+  const mans = (site.manual_columns || []).filter((m) => m.floor === floor);
+  if (!ovs.length && !mans.length) return out;
+  const res = out.map((c) => {
+    const ov = ovs.find((o) => Math.abs(o.x - c.x) < EPS && Math.abs(o.y - c.y) < EPS);
+    if (!ov || ov.kind === c.kind) return c;
+    return { ...c, kind: ov.kind, suggested: c.kind, height: heightAt(c.x, c.y, ov.kind) };
+  });
+  for (const m of mans) {
+    if (res.some((c) => Math.abs(c.x - m.x) < EPS && Math.abs(c.y - m.y) < EPS)) continue;
+    res.push({ x: r3(m.x), y: r3(m.y), kind: 'KP', floor, height: heightAt(m.x, m.y, 'KP'), manual_id: m.id });
+  }
+  return res;
+}
+
+/** Tahap 5: ubah jenis kolom di titik (x, y) — simpan saran sistem; kembali ke saran = hapus ubahan. */
+export function setColumnKind(site: RabSiteModel, floor: number, x: number, y: number, kind: 'K1' | 'KP'): RabSiteModel {
+  const base = columnsOf({ ...site, column_overrides: [], manual_columns: [] }, floor).find(
+    (c) => Math.abs(c.x - x) < EPS && Math.abs(c.y - y) < EPS
+  );
+  const rest = (site.column_overrides || []).filter((o) => !(o.floor === floor && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS));
+  if (!base || base.kind === kind) return { ...site, column_overrides: rest.length ? rest : undefined };
+  return { ...site, column_overrides: [...rest, { floor, x: r3(x), y: r3(y), kind, suggested: base.kind }] };
+}
+
+/** Tahap 5: titik terdekat di as dinding (untuk menempelkan KP manual), null bila > maxDist. */
+export function snapToWall(site: RabSiteModel, floor: number, x: number, y: number, maxDist = 0.4): { x: number; y: number } | null {
+  let best: { x: number; y: number; d: number } | null = null;
+  for (const w of wallLines(site, floor)) {
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    const q = lineParam(w.o, w.c, x, y, ang);
+    const t = Math.max(w.a, Math.min(w.b, q.t));
+    const [px, py] = linePoint(w.o, w.c, t, ang);
+    const d = Math.hypot(px - x, py - y);
+    if (d <= maxDist && (!best || d < best.d)) best = { x: r3(px), y: r3(py), d };
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+export interface SloofSeg {
+  key: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  len: number;
+  manual_id?: string;
+}
+
+/** Tahap 5: segmen sloof otomatis (as dinding lantai terbawah dipecah di titik K1) + tambahan manual, dikurangi yang dihapus. */
+export function sloofSegments(site: RabSiteModel, pos = layoutSite(site), withRemoved = false): (SloofSeg & { removed?: boolean })[] {
+  const fl = floorsOf(site)[0];
+  if (fl == null) return [];
+  const walls = wallLines(site, fl, pos);
+  const k1 = columnsOf(site, fl, pos).filter((c) => c.kind === 'K1');
+  const removed = new Set(site.sloof_removed || []);
+  const out: (SloofSeg & { removed?: boolean })[] = [];
+  for (const w of walls) {
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    const ts = [w.a, w.b, ...k1.filter((c) => onLine(w, c.x, c.y)).map((c) => lineParam(w.o, w.c, c.x, c.y, ang).t)].sort((a, b) => a - b);
+    const cuts: number[] = [];
+    for (const t of ts) if (!cuts.length || t - cuts[cuts.length - 1] > EPS) cuts.push(r3(t));
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [x1, y1] = linePoint(w.o, w.c, cuts[i], ang).map(r3);
+      const [x2, y2] = linePoint(w.o, w.c, cuts[i + 1], ang).map(r3);
+      const key = `${Math.round(x1 * 100)},${Math.round(y1 * 100)}-${Math.round(x2 * 100)},${Math.round(y2 * 100)}`;
+      const isRemoved = removed.has(key);
+      if (isRemoved && !withRemoved) continue;
+      out.push({ key, x1, y1, x2, y2, len: r3(cuts[i + 1] - cuts[i]), ...(isRemoved ? { removed: true } : {}) });
+    }
+  }
+  for (const m of site.sloof_added || []) {
+    const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1);
+    if (len > 0.01) out.push({ key: `m:${m.id}`, x1: m.x1, y1: m.y1, x2: m.x2, y2: m.y2, len: r3(len), manual_id: m.id });
+  }
   return out;
 }
+
+export interface BuildingDims {
+  floor: number | null;
+  /** Total panjang (arah P, sumbu y) & total lebar (arah L, sumbu x), as ke as dan sisi luar dinding (m). */
+  p_axis: number;
+  l_axis: number;
+  p_outer: number;
+  l_outer: number;
+}
+
+/** Tahap 5: total panjang & lebar bangunan dari denah (per lantai + keseluruhan). */
+export function buildingDims(site: RabSiteModel, pos = layoutSite(site)): { floors: BuildingDims[]; all: BuildingDims | null } {
+  const t = 0.15;
+  const ext = (rooms: RabRoom[]) => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const r of rooms) {
+      const rc = pos.get(r.id);
+      if (!rc) continue;
+      for (const [x, y] of roomPolyOf(r, rc)) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+    }
+    return Number.isFinite(x0) ? { l: x1 - x0, p: y1 - y0 } : null;
+  };
+  const mk = (floor: number | null, rooms: RabRoom[]): BuildingDims | null => {
+    const e = ext(rooms);
+    return e ? { floor, p_axis: r2(e.p), l_axis: r2(e.l), p_outer: r2(e.p + t), l_outer: r2(e.l + t) } : null;
+  };
+  const floors = floorsOf(site)
+    .map((f) => mk(f, site.rooms.filter((r) => floorKey(r) === f)))
+    .filter((x): x is BuildingDims => !!x);
+  // Keseluruhan: denah yang ditumpuk (koordinat tiap lantai sama).
+  return { floors, all: mk(null, site.rooms) };
+}
+
 
 /**
  * Tahap 4: luas void tangga di dak atas lantai `floor` (tapak tangga yang berdiri di lantai itu).
@@ -184,6 +305,11 @@ export type StructKind = 'FOOTPLAT' | 'KOLOM' | 'KOLOM_PRAKTIS' | 'SLOOF' | 'RIN
 export interface StructureSummary {
   floors: FloorStructure[];
   foot_count: number;
+  /**
+   * Tahap 5: pemisahan balok (bagian dari RING_BALOK): balok struktur lantai (di atas dinding lantai yang
+   * menopang lantai di atasnya) vs ring balok atap (di atas dinding lantai teratas).
+   */
+  beams: { floor_m: number; roof_m: number };
   /** Kuantitas per jenis: n = jumlah titik, m = panjang (m'), m2, m3. */
   qty: Record<StructKind, { n?: number; m?: number; m2?: number; m3: number }>;
 }
@@ -216,7 +342,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const lowest = all[0];
   const base = fs.find((f) => f.floor === lowest);
   const foot = base ? base.k1 : 0;
-  const sloofLen = base ? base.wall_len : 0;
+  const edited = (site.sloof_removed && site.sloof_removed.length) || (site.sloof_added && site.sloof_added.length);
+  const sloofLen = base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0;
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
   const ringLen = fs.reduce((a, f) => a + f.wall_len, 0);
@@ -226,6 +353,10 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   return {
     floors: fs,
     foot_count: foot,
+    beams: {
+      floor_m: r2(fs.filter((f) => f.floor !== all[all.length - 1]).reduce((a, f) => a + f.wall_len, 0)),
+      roof_m: r2(fs.filter((f) => f.floor === all[all.length - 1]).reduce((a, f) => a + f.wall_len, 0)),
+    },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
       KOLOM: { n: k1Count, m: r2(k1Len), m3: r2(k1Len * st.col_size * st.col_size) },
@@ -284,4 +415,42 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
     out.push(...square('KOLOM', c.x, c.y, c.kind === 'K1' ? st.col_size : st.prac_size, c.kind === 'K1'));
   }
   return out;
+}
+
+/** Dua garis sejajar selebar w di kiri-kanan ruas (x1,y1)–(x2,y2). */
+function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2: number, w: number): Prim[] {
+  const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = (-(y2 - y1) / L) * (w / 2);
+  const ny = ((x2 - x1) / L) * (w / 2);
+  return [
+    { k: 'L', layer, x1: r3(x1 + nx), y1: r3(y1 + ny), x2: r3(x2 + nx), y2: r3(y2 + ny) },
+    { k: 'L', layer, x1: r3(x1 - nx), y1: r3(y1 - ny), x2: r3(x2 - nx), y2: r3(y2 - ny) },
+  ];
+}
+
+export type BeamFilter = 'SLOOF' | 'BALOK' | 'RING';
+
+/** Filter mana yang berlaku di lantai ini: sloof (lantai terbawah), balok lantai (lantai 2+), ring balok atap (lantai teratas). */
+export function beamFiltersFor(site: RabSiteModel, floor: number): BeamFilter[] {
+  const fl = floorsOf(site);
+  if (!fl.length) return [];
+  const out: BeamFilter[] = [];
+  if (floor === fl[0]) out.push('SLOOF');
+  if (floor !== fl[0] && fl.includes(floor - 1)) out.push('BALOK');
+  if (floor === fl[fl.length - 1]) out.push('RING');
+  return out;
+}
+
+/** Tahap 5: gambar sloof / balok struktur lantai / ring balok atap dengan warna berbeda dari dinding. */
+export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, pos = layoutSite(site)): Prim[] {
+  const st = structureOf(site);
+  if (!beamFiltersFor(site, floor).includes(kind)) return [];
+  if (kind === 'SLOOF') return sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w));
+  const src = kind === 'BALOK' ? floor - 1 : floor;
+  return wallLines(site, src, pos).flatMap((w) => {
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    const [x1, y1] = linePoint(w.o, w.c, w.a, ang);
+    const [x2, y2] = linePoint(w.o, w.c, w.b, ang);
+    return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
+  });
 }

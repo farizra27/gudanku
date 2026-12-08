@@ -619,7 +619,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING';
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
@@ -952,7 +952,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -973,9 +973,10 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(2, 'TABLES');
   g(0, 'TABLE');
   g(2, 'LAYER');
-  // Layer TANGGA (Tahap 4) hanya ditulis bila ada tangga, agar DXF denah lama tetap sama.
-  const hasStair = drawings.some(({ d }) => d.prims.some((p) => p.layer === 'TANGGA'));
-  const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => l !== 'TANGGA' || hasStair);
+  // Layer tambahan (TANGGA Tahap 4; SLOOF, BALOK, RING Tahap 5) hanya ditulis bila dipakai, agar DXF denah lama tetap sama.
+  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING'];
+  const used = new Set(drawings.flatMap(({ d }) => d.prims.map((p) => p.layer)));
+  const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => !optional.includes(l) || used.has(l));
   g(70, layers.length);
   layers.forEach((l) => {
     g(0, 'LAYER');

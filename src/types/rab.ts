@@ -205,6 +205,33 @@ export interface RabStair {
   void?: boolean;
 }
 
+/** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
+export interface RabColumnOverride {
+  floor: number;
+  x: number;
+  y: number;
+  kind: 'K1' | 'KP';
+  /** Jenis yang disarankan sistem sebelum diubah user. */
+  suggested: 'K1' | 'KP';
+}
+
+/** Tahap 5: kolom praktis tambahan manual, menempel di as dinding (x/y di garis dinding). */
+export interface RabManualColumn {
+  id: string;
+  floor: number;
+  x: number;
+  y: number;
+}
+
+/** Tahap 5: segmen sloof tambahan manual (m). */
+export interface RabSloofSegment {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
@@ -240,6 +267,16 @@ export interface RabSiteModel {
   opening_step_cm?: number;
   /** Tangga (Tahap 4). */
   stairs?: RabStair[];
+  /** Tahap 5: kolom saran sistem yang diubah user (K1 ↔ KP). */
+  column_overrides?: RabColumnOverride[];
+  /** Tahap 5: kolom praktis manual. */
+  manual_columns?: RabManualColumn[];
+  /** Tahap 5: segmen sloof otomatis yang dihapus user (kunci segmen). */
+  sloof_removed?: string[];
+  /** Tahap 5: segmen sloof tambahan manual. */
+  sloof_added?: RabSloofSegment[];
+  /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */
+  beam_view?: ('SLOOF' | 'BALOK' | 'RING')[];
 }
 
 /** Ukuran struktur beton (m). */

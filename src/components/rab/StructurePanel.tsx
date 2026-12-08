@@ -4,7 +4,7 @@
 import React, { useMemo } from 'react';
 import { Columns3 } from 'lucide-react';
 import { fmt } from '@/lib/rab/rabRooms';
-import { structureOf, structureSummary } from '@/lib/rab/rabStructure';
+import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 
@@ -30,6 +30,7 @@ const INPUTS: { key: keyof RabStructure; label: string; cm: boolean }[] = [
 export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void }) {
   const st = structureOf(site);
   const sum = useMemo(() => structureSummary(site), [site]);
+  const dims = useMemo(() => buildingDims(site), [site]);
   if (!site.rooms.length) return null;
   const q = sum.qty;
   const set = (k: keyof RabStructure, v: number, cm: boolean) => {
@@ -42,7 +43,11 @@ export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteMode
     { label: 'Kolom induk K1', main: `${q.KOLOM.n} titik`, sub: `${fmt(q.KOLOM.m!)} m' · ${fmt(q.KOLOM.m3)} m³` },
     { label: 'Kolom praktis KP', main: `${q.KOLOM_PRAKTIS.n} titik`, sub: `${fmt(q.KOLOM_PRAKTIS.m!)} m' · ${fmt(q.KOLOM_PRAKTIS.m3)} m³` },
     { label: 'Sloof', main: `${fmt(q.SLOOF.m!)} m'`, sub: `${fmt(q.SLOOF.m3)} m³` },
-    { label: 'Ring balok / balok induk', main: `${fmt(q.RING_BALOK.m!)} m'`, sub: `${fmt(q.RING_BALOK.m3)} m³` },
+    {
+      label: 'Ring balok / balok induk',
+      main: `${fmt(q.RING_BALOK.m!)} m'`,
+      sub: sum.beams.floor_m > 0 ? `${fmt(q.RING_BALOK.m3)} m³ · balok lantai ${fmt(sum.beams.floor_m)} m' · ring atap ${fmt(sum.beams.roof_m)} m'` : `${fmt(q.RING_BALOK.m3)} m³`,
+    },
     { label: 'Dak beton', main: `${fmt(q.DAK.m2!)} m²`, sub: `${fmt(q.DAK.m3)} m³` },
   ];
   return (
@@ -50,6 +55,33 @@ export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteMode
       <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
         <Columns3 className="h-4 w-4" /> Struktur <span className="font-normal text-slate-500">(dihitung dari denah)</span>
       </h3>
+      {dims.all && (
+        <div className="flex flex-wrap items-stretch gap-2" data-testid="building-dims">
+          <div className="rounded-control border border-primary/40 bg-primary/5 px-3 py-2">
+            <div className="text-xs text-slate-500">Total Panjang bangunan (P)</div>
+            <div className="font-bold tabular-nums text-slate-900" data-testid="building-p">
+              {fmt(dims.all.p_outer)} m
+            </div>
+            <div className="text-xs tabular-nums text-slate-500">as ke as {fmt(dims.all.p_axis)} m</div>
+          </div>
+          <div className="rounded-control border border-primary/40 bg-primary/5 px-3 py-2">
+            <div className="text-xs text-slate-500">Total Lebar bangunan (L)</div>
+            <div className="font-bold tabular-nums text-slate-900" data-testid="building-l">
+              {fmt(dims.all.l_outer)} m
+            </div>
+            <div className="text-xs tabular-nums text-slate-500">as ke as {fmt(dims.all.l_axis)} m</div>
+          </div>
+          {dims.floors.length > 1 && (
+            <div className="rounded-control border border-slate-200 px-3 py-2 text-xs tabular-nums text-slate-600">
+              {dims.floors.map((f) => (
+                <div key={f.floor}>
+                  Lt. {f.floor}: {fmt(f.p_outer)} × {fmt(f.l_outer)} m
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {cards.map((c) => (
           <div key={c.label} className="rounded-control border border-slate-200 px-3 py-2">
@@ -93,6 +125,20 @@ export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteMode
         lantai di atasnya dan balkon dianggap tanpa dak; ubah di kartu ruangan. Baris RAB seperti &quot;Pondasi footplat&quot; (titik/m³), &quot;Kolom K1&quot; (m³/m&apos;), &quot;Kolom
         praktis&quot;, &quot;Sloof&quot;, &quot;Ring balok&quot; dan &quot;Plat lantai dak&quot; (m²/m³) terisi otomatis.
       </p>
+      {(() => {
+        const changed = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.suggested).length, 0);
+        const manual = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.manual_id).length, 0);
+        const sl = (site.sloof_removed?.length || 0) + (site.sloof_added?.length || 0);
+        if (!changed && !manual && !sl) return null;
+        return (
+          <p className="text-xs text-amber-800" data-testid="structure-edits">
+            Ubahan user di Editor DWG: {[changed ? `${changed} kolom diubah dari saran sistem` : '', manual ? `${manual} KP manual` : '', sl ? `${sl} segmen sloof diubah` : '']
+              .filter(Boolean)
+              .join(' · ')}
+            .
+          </p>
+        );
+      })()}
       <details>
         <summary className="cursor-pointer text-sm font-bold text-slate-900">Ukuran struktur</summary>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">

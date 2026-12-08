@@ -12,7 +12,7 @@ import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
 import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { DIM_MODE_LABEL, boundsWithNotes, dimensionPrims, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
-import { structurePrims } from '@/lib/rab/rabStructure';
+import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
 import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -49,12 +49,17 @@ export function PlanView({
     if (!readOnly) onChange({ ...site, dim_mode: m });
   };
 
+  /** Tahap 5: sloof / balok lantai / ring atap sesuai filter yang dinyalakan di Editor DWG. */
+  const beamsOf = (f: number, pos: ReturnType<typeof drawFloor>['pos']) =>
+    site.beam_view?.length ? beamFiltersFor(site, f).filter((k) => site.beam_view!.includes(k)).flatMap((k) => beamPrims(site, f, k, pos)) : [];
+
   const full = (f: number) => {
     const dr = drawFloor(site, f);
     return {
       ...dr,
       prims: [
         ...structurePrims(site, f),
+        ...beamsOf(f, dr.pos),
         ...dr.prims,
         ...(showDims ? dimensionPrims(site, f, dimMode) : []),
         ...notePrims(site, f),
@@ -66,6 +71,7 @@ export function PlanView({
     const dr = drawFloor(site, floor);
     const prims = [
       ...(showStruct ? structurePrims(site, floor) : []),
+      ...beamsOf(floor, dr.pos),
       ...dr.prims,
       ...(showDims ? dimensionPrims(site, floor, dimMode) : []),
     ];
