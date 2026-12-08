@@ -7,13 +7,15 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
 import { DraftNumber } from './RabUi';
+import { StructureSpecSection } from './StructureSpecSection';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 
 /** Isian dalam cm (kecuali yang bersatuan m). */
-const INPUTS: { key: keyof RabStructure; label: string; cm: boolean }[] = [
+type CoreKey = Exclude<keyof RabStructure, 'tanam_h' | 'hang_seat' | 'anak_w' | 'anak_h'>;
+const INPUTS: { key: CoreKey; label: string; cm: boolean }[] = [
   { key: 'col_size', label: 'Kolom induk K1 (cm)', cm: true },
   { key: 'prac_size', label: 'Kolom praktis KP (cm)', cm: true },
   { key: 'max_span', label: 'Jarak maks. kolom (m)', cm: false },
@@ -27,13 +29,13 @@ const INPUTS: { key: keyof RabStructure; label: string; cm: boolean }[] = [
   { key: 'sloof_h', label: 'Sloof tinggi (cm)', cm: true },
 ];
 
-export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void }) {
+export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
   const st = structureOf(site);
   const sum = useMemo(() => structureSummary(site), [site]);
   const dims = useMemo(() => buildingDims(site), [site]);
   if (!site.rooms.length) return null;
   const q = sum.qty;
-  const set = (k: keyof RabStructure, v: number, cm: boolean) => {
+  const set = (k: CoreKey, v: number, cm: boolean) => {
     const val = cm ? v / 100 : v;
     if (!(val > 0)) return;
     onChange({ ...st, [k]: Math.round(val * 1000) / 1000 });
@@ -155,6 +157,19 @@ export function StructurePanel({ site, readOnly, onChange }: { site: RabSiteMode
               />
             </label>
           ))}
+        </div>
+      </details>
+      <details>
+        <summary className="cursor-pointer text-sm font-bold text-slate-900">Template ukuran (Master Ukuran Struktur)</summary>
+        <div className="mt-2">
+          <StructureSpecSection
+            site={site}
+            readOnly={readOnly}
+            onChange={(p) => {
+              if (p.structure) onChange(p.structure);
+              if (p.wall_t != null && onWallT) onWallT(p.wall_t);
+            }}
+          />
         </div>
       </details>
     </section>

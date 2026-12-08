@@ -126,7 +126,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
     if (kind === 'KP') return r2(wall);
     const slab = rs.some((r) => hasSlab(r, site)) ? st.slab_t : 0;
-    return r2(wall + st.beam_h + slab);
+    return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0));
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
   // Kolom praktis di sepanjang dinding.

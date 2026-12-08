@@ -52,6 +52,7 @@ import type {
   RabAddendumItem,
   RabCompanionRule,
   RabHeader,
+  MasterStructureSize,
   RabHistoricalImport,
   RabRapBreakdown,
   RabWorkItem,
@@ -110,6 +111,7 @@ export class GudanKuDexieDB extends Dexie {
   project_rooms!: Table<ProjectRoom, string>;
   subtask_masters!: Table<SubtaskMaster, string>;
   floor_masters!: Table<FloorMaster, string>;
+  master_structure_sizes!: Table<MasterStructureSize, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -319,6 +321,11 @@ export class GudanKuDexieDB extends Dexie {
       rab_companion_rules: 'id, trigger_keyword',
       rab_addendums: 'id, rab_id, status',
       rab_addendum_items: 'id, addendum_id, work_item_id',
+    });
+
+    // DWG Notulen 01 Tahap 5: Master Ukuran Struktur. Hanya MENAMBAH tabel.
+    this.version(13).stores({
+      master_structure_sizes: 'structure_size_id, component_type',
     });
   }
 }

@@ -9,6 +9,8 @@ import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, 
 import { MasterItemsPanel } from '@/components/MasterItemsPanel';
 import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
+import { MasterStructureSizePanel } from '@/components/MasterStructureSizePanel';
+import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { SkuArchivePanel } from '@/components/SkuArchivePanel';
 import { AppSettingsPanel } from '@/components/AppSettingsPanel';
 import { MasterCategoryPanel } from '@/components/MasterCategoryPanel';
@@ -55,7 +57,8 @@ export default function SettingsPage() {
     window.addEventListener(APP_SWITCH_EVENT, on);
     return () => window.removeEventListener(APP_SWITCH_EVENT, on);
   }, []);
-  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses'>('items');
+  const structureCount = useStructureTemplates().length;
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses' | 'structure'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -91,10 +94,10 @@ export default function SettingsPage() {
 
   useEffect(() => {
     // Update 3 Des 2026: Daftar Pengguna, Master Data, Arsip SKU & Data Dummy QA khusus ADMIN
-    if (activeUser && !isAdminRole(activeUser.role) && (tab === 'users' || tab === 'dummy' || tab === 'archive' || tab === 'masterdata')) {
+    if (activeUser && !isAdminRole(activeUser.role) && (tab === 'users' || tab === 'dummy' || tab === 'archive' || (tab === 'masterdata' && !(activeUser.role === 'OWNER' && currentApp === 'rab')))) {
       setTab(null);
     }
-  }, [activeUser, tab]);
+  }, [activeUser, tab, currentApp]);
 
   // Update 3 Des 2026 12:03: breadcrumb "Dashboard › Settings › <menu>" + klik "Settings" di breadcrumb = kembali ke daftar
   useEffect(() => {
@@ -114,6 +117,8 @@ export default function SettingsPage() {
   // Update 3 Des 2026: OWNER & Staff Gudang hanya Pengaturan Akun + Pengaturan Aplikasi; menu lain khusus ADMIN
   const isAdmin = isAdminRole(activeUser.role);
   const canManageCategories = isAdminRole(activeUser.role);
+  // DWG Notulen 01 T5: Owner di app RaB.Ku hanya melihat Master Ukuran Struktur di Master Data.
+  const ownerRabMaster = !canManageCategories && activeUser.role === 'OWNER' && currentApp === 'rab';
   const menuItems: Array<{
     id: SettingsSection;
     label: string;
@@ -129,7 +134,7 @@ export default function SettingsPage() {
       label: 'Master Data',
       description: 'Kelola Master Barang, Master Skala Satuan, Master Kategori, Master Posisi Akurat, dan Gudang.',
       icon: Tags,
-      visible: canManageCategories,
+      visible: canManageCategories || ownerRabMaster,
     },
     {
       id: 'archive',
@@ -577,6 +582,7 @@ export default function SettingsPage() {
       )}
 
       {/* TAB 3: MASTER DATA (khusus ADMIN, Update 3 Des 2026) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
+      {tab === 'masterdata' && ownerRabMaster && <MasterStructureSizePanel />}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
           {/* Notulen 9: Master Data = Master Barang, Master Skala Satuan, Master Kategori, Posisi Akurat, Gudang */}
@@ -596,6 +602,7 @@ export default function SettingsPage() {
                 { id: 'positions', label: 'Master Posisi Akurat', icon: MapPin, count: (snapshot.accurate_positions || []).length },
                 { id: 'rooms', label: 'Master Ruangan & Area', icon: DoorOpen, count: (snapshot.room_masters || []).length },
                 { id: 'warehouses', label: 'Gudang', icon: Boxes, count: getWarehouses(snapshot).length },
+                { id: 'structure', label: 'Master Ukuran Struktur', icon: Ruler, count: structureCount },
               ] as const
             ).map((m) => (
               <button
@@ -617,6 +624,7 @@ export default function SettingsPage() {
           {masterSub === 'positions' && <MasterPositionPanel />}
           {masterSub === 'rooms' && <RoomMasterPanel />}
           {masterSub === 'warehouses' && <WarehousePanel />}
+          {masterSub === 'structure' && <MasterStructureSizePanel />}
         </div>
       )}
 

@@ -367,6 +367,40 @@ export interface RabStructure {
   /** Sloof lebar × tinggi. */
   sloof_w: number;
   sloof_h: number;
+  /** DWG Notulen 01 T5: tinggi kolom/balok tanam dari dasar tanah (m). Kosong/0 = perilaku lama. */
+  tanam_h?: number;
+  /** Lebar dudukan kiri/kanan balok gantung (m). Dipakai di Tahap 6. */
+  hang_seat?: number;
+  /** Balok anak lebar × tinggi (m). */
+  anak_w?: number;
+  anak_h?: number;
+}
+
+/** DWG Notulen 01 T5: jenis komponen di Master Ukuran Struktur. */
+export type StructureComponentType =
+  | 'CAKAR_AYAM'
+  | 'KOLOM_INDUK'
+  | 'KOLOM_TANAM'
+  | 'KOLOM_PRAKTIS'
+  | 'DAK'
+  | 'DINDING'
+  | 'BALOK_INDUK'
+  | 'BALOK_GANTUNG'
+  | 'RING_BALOK'
+  | 'BALOK_ANAK'
+  | 'SLOOF';
+
+/** Template ukuran struktur (Settings › Master Data › Master Ukuran Struktur). Ukuran dalam cm. */
+export interface MasterStructureSize {
+  structure_size_id: string;
+  component_type: StructureComponentType;
+  template_name: string;
+  length_cm: number;
+  width_cm: number;
+  height_cm: number;
+  extra_specs?: Record<string, number>;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface RabWorkItem {
