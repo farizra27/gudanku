@@ -169,10 +169,23 @@ export function roomClosedLength(room: RabRoom, side: 0 | 1 | 2 | 3, len = sideL
 const BATA_FACTOR: Record<WallSide, number> = { LUAR: 1, DEMPET_RUANG: 0.5, DEMPET_TETANGGA: 1, TERBUKA: 0 };
 const FACE_FACTOR: Record<WallSide, number> = { LUAR: 2, DEMPET_RUANG: 1, DEMPET_TETANGGA: 1, TERBUKA: 0 };
 
+/** DWG Notulen 01 T1: ketebalan dinding jadi (m) untuk ukuran gross. */
+export function wallThickness(site: Pick<RabSiteModel, 'wall_t'>): number {
+  const t = Number(site.wall_t);
+  return Number.isFinite(t) && t >= 0 && t < 1 ? t : 0.1;
+}
+
+/** Ukuran dalam (inner) ruangan kotak bila ukuran gross aktif: (P − 2t) × (L − 2t). Ruangan poligon bebas tidak diubah. */
+export function innerArea(room: RabRoom, site: Pick<RabSiteModel, 'gross_dims' | 'wall_t'>): number {
+  if (!site.gross_dims || hasPoly(room)) return roomArea(room);
+  const t = wallThickness(site);
+  return Math.max(0, n(room.length) - 2 * t) * Math.max(0, n(room.width) - 2 * t);
+}
+
 /** Kuantitas satu ruangan untuk SATU unit (belum dikali jumlah unit). */
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
   const h = n(room.height);
-  const area = roomArea(room);
+  const area = innerArea(room, site);
   let bata = 0;
   let faces = 0;
   let keliling = 0;
@@ -338,4 +351,21 @@ export function siteSummary(site: RabSiteModel): Record<QtyKind, number> {
   }
   (Object.keys(out) as QtyKind[]).forEach((k) => (out[k] = r2(out[k])));
   return out;
+}
+
+
+export interface BuildingSummary {
+  /** Total akumulasi luas seluruh ruangan (gross bila ukuran gross aktif), dikali jumlah unit. */
+  luasBangunan: number;
+  /** Luas Bangunan + total luas Area (Area baru ada di tahap berikutnya). */
+  luasTanah: number;
+  luasArea: number;
+}
+
+/** DWG Notulen 01 T1: isi card Ringkasan Bangunan. */
+export function buildingSummary(site: RabSiteModel): BuildingSummary {
+  let b = 0;
+  for (const r of site.rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
+  const luasArea = 0;
+  return { luasBangunan: r2(b), luasArea, luasTanah: r2(b + luasArea) };
 }

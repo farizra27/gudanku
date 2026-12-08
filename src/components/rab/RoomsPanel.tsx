@@ -24,6 +24,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
+import { BuildingSummaryCard } from './BuildingSummaryCard';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, btnSecondary } from './RabUi';
@@ -77,6 +78,7 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
         <h3 className="text-sm font-bold text-slate-900">
           Ringkasan bangunan {site.unit_types.length > 0 && <span className="font-normal text-slate-500">(sudah dikali jumlah unit)</span>}
         </h3>
+        <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {(['LANTAI', 'PLAFON', 'BATA', 'PLESTER', 'KELILING', 'PINTU', 'JENDELA'] as QtyKind[]).map((k) => (
             <div key={k} className="rounded-control border border-slate-200 px-3 py-2">
