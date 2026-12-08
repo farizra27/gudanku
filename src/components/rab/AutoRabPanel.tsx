@@ -5,15 +5,15 @@
  * Pengguna memilih bagian yang dipakai, lalu "Pakai ke lembar RAB" menambahkan baris Bagian + item.
  */
 import React, { useMemo, useState } from 'react';
-import { ClipboardList, Ruler, Sparkles, Zap } from 'lucide-react';
+import { CheckCircle2, ClipboardList, RefreshCw, Ruler, Sparkles, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
-import { appendDraftSections, applyAutoVolumes } from '@/lib/rab/rabStore';
+import { appendDraftSections, applyAutoVolumes, updateRabFromDwg } from '@/lib/rab/rabStore';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
-import { btnPrimary } from './RabUi';
+import { btnPrimary, btnSecondary } from './RabUi';
 
 export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean }) {
   const { activeUser } = useAppData();
@@ -25,7 +25,22 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<number | null>(null);
 
+  // DWG Notulen 01 T2: status sinkron tiap baris saran terhadap baris RAB yang sudah ditambahkan.
+  const inSheet = useMemo(() => {
+    const m = new Map<string, RabWorkItem>();
+    for (const it of rows) if (it.dwg_source_ref) m.set(it.dwg_source_ref, it);
+    return m;
+  }, [rows]);
+  const [updated, setUpdated] = useState<number | null>(null);
+
   if (!sections.length) return null;
+  const rowState = (ref?: string, volume?: number) => {
+    const it = ref ? inSheet.get(ref) : undefined;
+    if (!it) return null;
+    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 };
+  };
+  const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
+  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)?.outdated).length, 0);
   const chosen = sections.filter((s) => !off.has(s.key));
   const total = chosen.reduce((a, s) => a + sectionTotal(s), 0);
   const items = chosen.reduce((a, s) => a + s.rows.length, 0);
@@ -39,6 +54,11 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
       setDone(n);
     }, `Saran RAB ditambahkan ke lembar (${chosen.length} bagian)`);
 
+  const doUpdate = () =>
+    run(async () => {
+      setUpdated(await updateRabFromDwg(activeUser, header.id, sections));
+    }, 'Volume RAB diperbarui dari DWG');
+
   return (
     <section className="flex flex-col gap-3 rounded-card border-2 border-primary/50 bg-white p-4 shadow-sm" data-testid="auto-rab">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -50,6 +70,18 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
             Disusun otomatis dari ruangan, denah dan struktur: {chosen.length} bagian · {items} item · <b className="text-slate-800">{formatRupiah(total)}</b>
             {noPrice > 0 && <span className="text-amber-700"> · {noPrice} item belum ada harganya</span>}
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {syncedCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800" data-testid="sync-badge">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Sudah Masuk ke Penawaran Klien (RAB) · {syncedCount} item
+            </span>
+          )}
+          {outdatedCount > 0 && !readOnly && (
+            <button type="button" className={btnSecondary} onClick={doUpdate} data-testid="update-rab">
+              <RefreshCw /> Update RAB ({outdatedCount})
+            </button>
+          )}
         </div>
         <button type="button" className="text-sm font-semibold text-sky-700 underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? 'Tutup rincian' : 'Lihat rincian'}
@@ -106,6 +138,20 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
                       <td className="px-2 py-1.5">
                         <span className="mr-1 text-slate-400">{i + 1}.</span>
                         {r.name}
+                        {(() => {
+                          const st = rowState(r.ref, r.volume);
+                          return st ? (
+                            <span
+                              className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.outdated ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}
+                              title={st.outdated ? `Volume di RAB ${fmt(Number(st.it.volume))} ${r.unit}, hitungan DWG terbaru ${fmt(r.volume)} ${r.unit}. Tekan Update RAB.` : undefined}
+                            >
+                              {st.outdated ? 'Perlu Update RAB' : 'Sudah Masuk ke Penawaran Klien (RAB)'}
+                            </span>
+                          ) : null;
+                        })()}
+                        <div className="text-xs text-slate-500" data-testid="formula-text">
+                          Rumus: {r.explain}
+                        </div>
                       </td>
                       <td className="px-2 py-1.5 text-right tabular-nums" title={r.explain}>
                         <span className="inline-flex items-center gap-1">
@@ -145,6 +191,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
           {existing > 0 && ` Lembar sudah berisi ${existing} item; saran ditambahkan di bawahnya.`}
         </p>
       </div>
+      {updated != null && <p className="text-sm font-semibold text-emerald-700">{updated} baris RAB diperbarui volumenya (harga satuan tidak diubah).</p>}
       {done != null && <p className="text-sm font-semibold text-emerald-700">{done} baris ditambahkan ke lembar RAB. Buka Menu → Penawaran Klien untuk melihatnya.</p>}
     </section>
   );

@@ -204,13 +204,18 @@ export function SheetTable({
     const auto = autoById.get(item.id);
     const mode = volumeModeOf(item);
     const far = !!auto && mode === 'MANUAL' && isFarOff(Number(item.volume), auto.value);
-    const title = auto
+    const baseTitle = auto
       ? mode === 'AUTO'
         ? `⚡ Otomatis dari Ruangan & Ukuran. ${auto.explain}`
         : `✎ Ditimpa manual. Hitungan ruangan: ${fmtQty(auto.value)} (${auto.explain}). Kembalikan lewat menu baris.`
       : undefined;
+    // DWG Notulen 01 T2: perbandingan volume lama → baru + rumus asal (audit trail).
+    const updatedNote =
+      item.is_volume_updated && item.previous_volume != null ? `Volume Diperbarui: ${fmtQty(Number(item.previous_volume))} ${item.unit} → ${fmtQty(Number(item.volume))} ${item.unit}` : null;
+    const formula = item.volume_formula_text ? `Rumus: ${item.volume_formula_text}` : null;
+    const title = [updatedNote, baseTitle, formula && !(baseTitle && baseTitle.includes(item.volume_formula_text || '')) ? formula : null].filter(Boolean).join('\n') || undefined;
     return (
-      <div className={`relative ${far ? 'rounded-control bg-amber-100' : ''}`} title={title}>
+      <div className={`relative ${far || item.is_volume_updated ? 'rounded-control bg-amber-100' : ''}`} title={title} data-volume-updated={item.is_volume_updated ? '1' : undefined}>
         {auto && (
           <span
             className={`pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 ${mode === 'AUTO' ? 'text-amber-500' : far ? 'text-amber-700' : 'text-slate-400'}`}

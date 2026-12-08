@@ -338,6 +338,14 @@ export interface RabWorkItem {
    * Kosong = data lama: dianggap MANUAL bila volume sudah diisi (>1).
    */
   volume_mode?: 'AUTO' | 'MANUAL';
+  /** DWG Notulen 01 T2: asal baris dari Saran RAB Lengkap (`<bagian>|<uraian stabil>`). Kosong = bukan dari DWG. */
+  dwg_source_ref?: string | null;
+  /** DWG Notulen 01 T2: rumus asal volume hasil kalkulasi DWG Builder (audit trail). */
+  volume_formula_text?: string | null;
+  /** DWG Notulen 01 T2: volume sebelum pembaruan terakhir dari DWG. */
+  previous_volume?: number | null;
+  /** DWG Notulen 01 T2: true = volume baru saja diperbarui dari DWG (tooltip Volume Diperbarui). */
+  is_volume_updated?: boolean;
 }
 
 export interface RabRapBreakdown {

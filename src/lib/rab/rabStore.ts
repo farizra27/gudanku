@@ -476,6 +476,12 @@ export async function applyAutoVolumes(rabId: string): Promise<number> {
     if (!auto) continue;
     if (Math.abs(auto.value - Number(it.volume)) < 0.005 && it.volume_mode === 'AUTO') continue;
     const next: Partial<RabWorkItem> = { volume: auto.value, volume_mode: 'AUTO', updated_at: nowIso() };
+    if (it.dwg_source_ref && Math.abs(auto.value - Number(it.volume)) >= 0.005) {
+      // DWG Notulen 01 T2: catat volume lama + rumus baru untuk tooltip "Volume Diperbarui".
+      next.previous_volume = Number(it.volume);
+      next.is_volume_updated = true;
+      next.volume_formula_text = auto.explain;
+    }
     if (it.rap_mode === 'RINCI') {
       const bds = await T.breakdowns().where('work_item_id').equals(it.id).toArray();
       if (bds.length) next.unit_price_rap = rinciUnitPrice(auto.value, bds);
@@ -952,7 +958,7 @@ export async function deleteCompanionRule(user: UserRecord | null, id: string) {
 export async function appendDraftSections(
   user: UserRecord | null,
   rabId: string,
-  sections: { title: string; rows: { type: RabRowType; name: string; unit: string; volume: number; price: number }[] }[]
+  sections: { key?: string; title: string; rows: { ref?: string; explain?: string; type: RabRowType; name: string; unit: string; volume: number; price: number }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
@@ -987,11 +993,63 @@ export async function appendDraftSections(
       }
       const a = autoVolumeFor({ work_name: r.name, unit: r.unit }, s.title, h.site);
       const mode: 'AUTO' | 'MANUAL' = a && Math.abs(a.value - r.volume) < 0.005 ? 'AUTO' : 'MANUAL';
-      out.push(mk({ work_name: r.name, unit: r.unit, volume: r.volume, unit_price_rab: r.price, row_type: 'ITEM', volume_mode: mode }));
+      out.push(
+        mk({
+          work_name: r.name,
+          unit: r.unit,
+          volume: r.volume,
+          unit_price_rab: r.price,
+          row_type: 'ITEM',
+          volume_mode: mode,
+          ...(r.ref ? { dwg_source_ref: r.ref, volume_formula_text: r.explain || null, previous_volume: null, is_volume_updated: false } : {}),
+        })
+      );
     }
   }
   await db.transaction('rw', [T.items()], async () => {
     await renumber([...list, ...out]);
   });
   return out.length;
+}
+
+
+/**
+ * DWG Notulen 01 T2: perbarui volume baris RAB yang berasal dari Saran RAB Lengkap setelah denah/ruangan diubah.
+ * Hanya volume (+ rumus) yang diganti; harga satuan RAB/RAP yang sudah disesuaikan manual tidak disentuh.
+ * Mengembalikan jumlah baris yang berubah.
+ */
+export async function updateRabFromDwg(
+  user: UserRecord | null,
+  rabId: string,
+  sections: { rows: { ref?: string; explain?: string; volume: number }[] }[]
+): Promise<number> {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const draft = new Map<string, { explain?: string; volume: number }>();
+  for (const s of sections) for (const r of s.rows) if (r.ref) draft.set(r.ref, r);
+  const rows = await sheetItems(rabId);
+  let changed = 0;
+  for (const it of rows) {
+    if (rowTypeOf(it) !== 'ITEM' || !it.dwg_source_ref) continue;
+    const d = draft.get(it.dwg_source_ref);
+    if (!d) continue;
+    const vol = Math.round(d.volume * 100) / 100;
+    const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
+    if (!changedVol && it.volume_formula_text === (d.explain ?? it.volume_formula_text)) continue;
+    const next: Partial<RabWorkItem> = { volume_formula_text: d.explain ?? null, updated_at: nowIso() };
+    if (changedVol) {
+      next.previous_volume = Number(it.volume);
+      next.volume = vol;
+      next.is_volume_updated = true;
+      const a = autoVolumeFor(it, headingContextFor(rows, it.id), h.site);
+      next.volume_mode = a && Math.abs(a.value - vol) < 0.005 ? 'AUTO' : volumeModeOf(it);
+      if (it.rap_mode === 'RINCI') {
+        const bds = await T.breakdowns().where('work_item_id').equals(it.id).toArray();
+        if (bds.length) next.unit_price_rap = rinciUnitPrice(vol, bds);
+      }
+      changed++;
+    }
+    await T.items().update(it.id, next);
+  }
+  return changed;
 }
