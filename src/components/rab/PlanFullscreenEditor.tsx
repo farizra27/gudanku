@@ -59,7 +59,7 @@ import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type Area
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
-import { hasInnerSlab, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
+import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
   beamPrims,
@@ -79,7 +79,8 @@ import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, poly
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import { StairsSection } from './StairsPanel';
-import { stairGeometry, stairHit, stairsOn } from '@/lib/rab/rabStairs';
+import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
+import { pointInPoly } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
@@ -198,7 +199,7 @@ type DragState =
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean }
   | { kind: 'ext'; what: 'area' | 'wall' | 'object'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
-  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean }
+  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
@@ -1085,7 +1086,9 @@ export function PlanFullscreenEditor({
         onChange({
           ...site,
           rooms: site.rooms.map((r) =>
-            r.id === drag.id && r.inner_slab_polygon
+            r.id === drag.id && drag.vid && r.voids
+              ? { ...r, voids: r.voids.map((v) => (v.id === drag.vid ? { ...v, pts: v.pts.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) } : v)) }
+              : r.id === drag.id && r.inner_slab_polygon
               ? { ...r, inner_slab_polygon: r.inner_slab_polygon.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
               : r,
           ),
@@ -2180,7 +2183,7 @@ export function PlanFullscreenEditor({
                         cy={q.y}
                         r={0.12}
                         fill="#ffffff"
-                        stroke="#16a34a"
+                        stroke="#ca8a04"
                         strokeWidth={0.04}
                         className="cursor-move"
                         data-testid="inner-dot"
@@ -2197,6 +2200,61 @@ export function PlanFullscreenEditor({
                 );
               })()}
 
+              {/* Void (lubang di dak): abu-abu; tangga lantai bawah tetap terlihat di dalamnya; titik bisa digeser */}
+              <g data-testid="plan-voids">
+                {rooms
+                  .filter((r) => hasVoids(r))
+                  .map((r) => {
+                    const rc = d.pos.get(r.id);
+                    if (!rc) return null;
+                    const sel = selectedRoom?.id === r.id && !readOnly && !canvasMode;
+                    return (r.voids || []).map((v, vi) => {
+                      const base = voidWorld(v, rc);
+                      const pts = base.map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && drag.vid === v.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
+                      const poly = pts.map((q) => [q.x, q.y] as [number, number]);
+                      const below = stairsOn(site.stairs, floor - 1).filter((st) => {
+                        const g = stairGeometry(st);
+                        const [cx, cy] = stairCenter(g);
+                        return pointInPoly(poly, cx, cy);
+                      });
+                      return (
+                        <g key={v.id} data-testid="void-shape">
+                          <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#94a3b8" fillOpacity={0.4} stroke="#64748b" strokeWidth={0.03} pointerEvents="none" />
+                          {below.map((st) => (
+                            <g key={st.id} opacity={0.85} pointerEvents="none">
+                              {stairPrims(st, Number(site.structure?.sloof_w) || 0.15).map((p0, i) => renderPrim(p0, i))}
+                            </g>
+                          ))}
+                          <text x={pts.reduce((a, q) => a + q.x, 0) / pts.length} y={pts.reduce((a, q) => a + q.y, 0) / pts.length} fontSize={0.2} fontWeight={700} textAnchor="middle" fill="#475569" pointerEvents="none">
+                            {`VOID ${vi + 1}`}
+                          </text>
+                          {sel &&
+                            pts.map((q, i) => (
+                              <circle
+                                key={q.label}
+                                cx={q.x}
+                                cy={q.y}
+                                r={0.12}
+                                fill="#ffffff"
+                                stroke="#64748b"
+                                strokeWidth={0.04}
+                                className="cursor-move"
+                                data-testid="void-dot"
+                                aria-label={`Titik void ${vi + 1} ${q.label}`}
+                                onPointerDown={(e) => {
+                                  if (e.ctrlKey || e.metaKey) return;
+                                  e.stopPropagation();
+                                  (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                                  setDrag({ kind: 'innerDot', id: r.id, vid: v.id, idx: i, x: q.x, y: q.y, moved: false });
+                                }}
+                              />
+                            ))}
+                        </g>
+                      );
+                    });
+                  })}
+              </g>
+
               {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
               <g pointerEvents="none" data-testid="plan-dots">
                 {rooms
@@ -2207,9 +2265,9 @@ export function PlanFullscreenEditor({
                     const pts = innerSlabWorld(r, rc);
                     return (
                       <g key={`in-${r.id}`}>
-                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#22c55e" fillOpacity={0.12} stroke="#16a34a" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
+                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#facc15" fillOpacity={0.16} stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
                         {pts.map((q) => (
-                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13} fontWeight={700} textAnchor="middle" fill="#15803d">
+                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13} fontWeight={700} textAnchor="middle" fill="#a16207">
                             {q.label}
                           </text>
                         ))}

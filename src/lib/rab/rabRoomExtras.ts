@@ -7,7 +7,7 @@
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
-import { bboxOf, isFreeRoom, polyArea, polySideLen, type Pt } from './rabGeom';
+import { bboxOf, isFreeRoom, polyArea, pointInPoly, polySideLen, type Pt } from './rabGeom';
 import { stairGeometry, stairsOn } from './rabStairs';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -213,4 +213,35 @@ export function overlayDeduction(site: RabSiteModel, room: RabRoom): number {
     }
   }
   return m.get(room.id) || 0;
+}
+
+// ---------- Void (lubang di dak) ----------
+
+export interface RoomVoid {
+  id: string;
+  pts: InnerDot[];
+}
+
+/** Template void = seluas ruangan (A–D), relatif x/y ruangan. */
+export function templateVoid(r: RabRoom, rc: Rect, id: string): RoomVoid {
+  return { id, pts: defaultInnerPolygon(r, rc) };
+}
+
+export function hasVoids(r: Pick<RabRoom, 'voids'>): boolean {
+  return Array.isArray(r.voids) && r.voids.some((v) => v.pts.length >= 3);
+}
+
+export function voidWorld(v: RoomVoid, rc: Rect): LabeledPt[] {
+  return v.pts.map((d) => ({ label: d.k, x: r3(rc.x + d.x), y: r3(rc.y + d.y) }));
+}
+
+/** Total luas void ruangan (m2). */
+export function roomVoidArea(r: Pick<RabRoom, 'voids'>): number {
+  return (r.voids || []).reduce((a, v) => a + (v.pts.length >= 3 ? polyArea(v.pts.map((d) => [d.x, d.y] as Pt)) : 0), 0);
+}
+
+/** Titik (x,y) dunia ada di dalam salah satu void ruangan? */
+export function voidContains(r: Pick<RabRoom, 'voids'>, rc: Rect | undefined, x: number, y: number): boolean {
+  if (!rc || !hasVoids(r)) return false;
+  return (r.voids || []).some((v) => v.pts.length >= 3 && pointInPoly(voidWorld(v, rc).map((q) => [q.x, q.y] as Pt), x, y));
 }

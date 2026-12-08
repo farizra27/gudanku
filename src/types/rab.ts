@@ -105,6 +105,8 @@ export interface RabRoom {
    * Kosong = dak mengikuti kotak/poligon ruangan.
    */
   inner_slab_polygon?: { k: string; x: number; y: number }[];
+  /** Void (lubang di dak ruangan): poligon relatif x/y ruangan. Luas dak = dak ruangan - void. Kosong = perilaku lama. */
+  voids?: { id: string; pts: { k: string; x: number; y: number }[] }[];
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;
