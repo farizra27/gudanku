@@ -70,6 +70,10 @@ export interface RabUnitType {
 
 export interface RabRoom {
   id: string;
+  /** Toggle View: sembunyikan dari kanvas/pratinjau (dan ekspor). Hanya tampilan, hitungan tetap. */
+  view_hidden?: boolean;
+  /** Toggle View: sembunyikan dari ekspor PDF/DXF saja. */
+  export_hidden?: boolean;
   name: string;
   /** Nomor lantai (1, 2, ...) atau null bila satu lantai. */
   floor: number | null;

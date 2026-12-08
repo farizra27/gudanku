@@ -56,7 +56,7 @@ import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
-import { unitCopyPrims } from '@/lib/rab/rabPlan';
+import { unitCopyPrims, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
@@ -436,17 +436,18 @@ export function PlanFullscreenEditor({
   const worldRef = useRef<SVGGElement>(null);
 
   const d = useMemo(() => {
-    const dr = drawFloor(site, floor);
+    const vs = viewSite(site, 'canvas');
+    const dr = drawFloor(vs, floor);
     const prims = [
-      ...structurePrims(site, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
-      ...(extraShow.includes('GANTUNG') ? hangerPrims(site, dr.openings) : []),
-      ...beamFiltersFor(site, floor)
+      ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
+      ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
+      ...beamFiltersFor(vs, floor)
         .filter((k) => beamView.includes(k))
-        .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
+        .flatMap((k) => beamPrims(vs, floor, k, dr.pos)),
       ...dr.prims,
-      ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
+      ...(showDims ? dimensionPrimsMulti(vs, floor, dimModes) : []),
     ];
-    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
+    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, vs.unit_layout);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow]);
 
@@ -458,7 +459,7 @@ export function PlanFullscreenEditor({
   const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
   const selectedSloof = selectedSloofKey ? sloofSegs.find((g) => g.key === selectedSloofKey) || null : null;
   const ovFloor = overlay.floor != null && overlay.floor !== floor && floors.includes(overlay.floor) ? overlay.floor : null;
-  const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(site, ovFloor) : null), [site, ovFloor]);
+  const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(viewSite(site, 'canvas'), ovFloor) : null), [site, ovFloor]);
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
     setSelectedCol(null);
@@ -1749,7 +1750,7 @@ export function PlanFullscreenEditor({
             <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
-                if (!rc || hiddenRoomIds.has(r.id)) return null;
+                if (!rc || hiddenRoomIds.has(r.id) || r.view_hidden) return null;
                 if (isFreeRoom(r))
                   return (
                     <polygon

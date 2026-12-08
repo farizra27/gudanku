@@ -9,7 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
-import { applySideFixes, contacts, drawFloor, floorKey, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
+import { applySideFixes, contacts, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
@@ -59,33 +59,35 @@ export function PlanView({
   };
 
   /** Tahap 5: sloof / balok lantai / ring atap sesuai filter yang dinyalakan di Editor DWG. */
-  const beamsOf = (f: number, pos: ReturnType<typeof drawFloor>['pos']) =>
-    site.beam_view?.length ? beamFiltersFor(site, f).filter((k) => site.beam_view!.includes(k)).flatMap((k) => beamPrims(site, f, k, pos)) : [];
+  const beamsOf = (f: number, pos: ReturnType<typeof drawFloor>['pos'], vs: RabSiteModel = site) =>
+    vs.beam_view?.length ? beamFiltersFor(vs, f).filter((k) => vs.beam_view!.includes(k)).flatMap((k) => beamPrims(vs, f, k, pos)) : [];
 
   const full = (f: number) => {
-    const dr = drawFloor(site, f);
+    const es = viewSite(site, 'export');
+    const dr = drawFloor(es, f);
     return {
       ...dr,
       prims: [
-        ...structurePrims(site, f),
-        ...beamsOf(f, dr.pos),
+        ...structurePrims(es, f),
+        ...beamsOf(f, dr.pos, es),
         ...dr.prims,
         ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []),
-        ...notePrims(site, f),
-        ...unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout).prims,
+        ...notePrims(es, f),
+        ...unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, es.unit_layout).prims,
       ],
     };
   };
 
   const d = useMemo(() => {
-    const dr = drawFloor(site, floor);
+    const vs = viewSite(site, 'canvas');
+    const dr = drawFloor(vs, floor);
     const prims = [
-      ...(showStruct ? structurePrims(site, floor) : []),
-      ...beamsOf(floor, dr.pos),
+      ...(showStruct ? structurePrims(vs, floor) : []),
+      ...beamsOf(floor, dr.pos, vs),
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
-    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
+    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, vs.unit_layout);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
   }, [site, floor, showStruct, showDims, dimModes.join(",")]);
 

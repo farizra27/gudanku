@@ -924,6 +924,19 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   ];
 }
 
+/** Toggle View per ruangan: salinan site khusus gambar tanpa ruangan tersembunyi (posisi tetap). Hitungan selalu pakai site asli. */
+export function viewSite(site: RabSiteModel, mode: 'canvas' | 'export'): RabSiteModel {
+  const hide = (r: RabRoom) => !!r.view_hidden || (mode === 'export' && !!r.export_hidden);
+  if (!site.rooms.some(hide)) return site;
+  const pos = layoutSite(site);
+  const rooms = site.rooms.filter((r) => !hide(r)).map((r) => {
+    if (Number.isFinite(r.x) && Number.isFinite(r.y)) return r;
+    const p = pos.get(r.id);
+    return p ? { ...r, x: p.x, y: p.y } : r;
+  });
+  return { ...site, rooms };
+}
+
 /** Gambar satu lantai: dinding 3 garis (as + 2 muka), semua varian pintu/jendela, teks ruangan. */
 export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   const pos = layoutSite(site);

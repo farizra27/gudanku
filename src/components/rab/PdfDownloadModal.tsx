@@ -3,7 +3,7 @@
 /** DWG Notulen 01 T6b: modal pengaturan layer sebelum PDF denah dibuat (kombinasi filter Tampilan & Tampilkan). */
 import React, { useState } from 'react';
 import { Download, X } from 'lucide-react';
-import { floorsOf } from '@/lib/rab/rabPlan';
+import { floorsOf, viewSite } from '@/lib/rab/rabPlan';
 import { planPdf, type PdfExtra, type PdfViewOpts } from '@/lib/rab/rabPdf';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
 import type { RabSiteModel } from '@/types/rab';
@@ -43,11 +43,13 @@ export function PdfDownloadModal({
   const [o, setO] = useState<PdfViewOpts>(initial);
   const [scope, setScope] = useState<'THIS' | 'ALL'>('THIS');
   const [err, setErr] = useState('');
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(site.rooms.filter((r) => r.view_hidden || r.export_hidden).map((r) => r.id)));
+  const pdfSite = { ...site, rooms: site.rooms.map((r) => ({ ...r, export_hidden: hidden.has(r.id) || undefined, view_hidden: undefined })) };
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const run = () => {
     try {
-      const bytes = planPdf(site, title, scope === 'ALL' ? floors : [floor], o);
+      const bytes = planPdf(viewSite(pdfSite, 'export'), title, scope === 'ALL' ? floors : [floor], o);
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       const a = document.createElement('a');
       a.href = url;
@@ -106,6 +108,19 @@ export function PdfDownloadModal({
             <input type="checkbox" checked={o.dims} onChange={(e) => setO({ ...o, dims: e.target.checked })} className="h-4 w-4 accent-primary" /> Garis dimensi
           </label>
         </div>
+
+        {site.rooms.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Ruangan yang dicetak</span>
+            <div className="flex max-h-32 flex-wrap gap-1.5 overflow-auto" data-testid="pdf-rooms">
+              {site.rooms.filter((r) => scope === 'ALL' || (r.floor ?? 1) === floor).map((r) => (
+                <button key={r.id} type="button" className={chip(!hidden.has(r.id))} aria-pressed={!hidden.has(r.id)} onClick={() => setHidden((h) => { const n = new Set(h); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })}>
+                  {r.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {floors.length > 1 && (
           <div className="flex gap-1.5" role="radiogroup" aria-label="Lantai">
