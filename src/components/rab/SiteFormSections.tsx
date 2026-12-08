@@ -4,7 +4,7 @@
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
 import React, { useMemo, useState } from 'react';
-import { Building2, Check, ChevronDown, ChevronUp, DoorOpen, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -433,6 +433,12 @@ export function RoomsListSection({
           </div>
           {!readOnly && (
             <div className="flex">
+              <button type="button" aria-label={`Tampilkan ${r.name} di kanvas`} aria-pressed={!r.view_hidden} title={r.view_hidden ? 'Tersembunyi dari kanvas & ekspor (hitungan tetap)' : 'Tampil di kanvas'} data-testid="room-view-toggle" className={`${iconBtn} ${r.view_hidden ? 'text-slate-300' : ''}`} onClick={() => setRoom(r.id, { view_hidden: !r.view_hidden || undefined })}>
+                {r.view_hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+              <button type="button" aria-label={`Ikutkan ${r.name} di ekspor`} aria-pressed={!r.export_hidden && !r.view_hidden} disabled={!!r.view_hidden} title={r.export_hidden ? 'Tidak ikut ekspor PDF/DXF' : 'Ikut ekspor PDF/DXF'} data-testid="room-export-toggle" className={`${iconBtn} disabled:opacity-30 ${r.export_hidden ? 'text-slate-300 line-through' : ''}`} onClick={() => setRoom(r.id, { export_hidden: !r.export_hidden || undefined })}>
+                <Printer className="h-4 w-4" />
+              </button>
               <button type="button" aria-label={`Edit ${r.name}`} className={iconBtn} onClick={() => setOpenIds((s) => new Set(s).add(r.id))}>
                 <PencilLine className="h-4 w-4" />
               </button>
