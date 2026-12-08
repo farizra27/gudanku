@@ -9,7 +9,7 @@
  * - Dimensi panjang dinding (3 mode ukur) & Tambah Catatan (kotak putih outline abu-abu).
  * - Tahap 3: klik ruangan → putar 360° per ruangan, drag titik sudut (snap) & input panjang sisi / sudut untuk sisi miring.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Compass,
@@ -476,6 +476,34 @@ export function PlanFullscreenEditor({
     return out;
   }, [viewStair, rooms, d.pos, stairsHere, stairGeos]);
   const hiddenRects = useMemo(() => rooms.filter((r) => hiddenRoomIds.has(r.id)).map((r) => d.pos.get(r.id)).filter((x): x is Rect => !!x), [rooms, hiddenRoomIds, d.pos]);
+  // DWG Notulen 01 T6c: titik acuan snap magnetik (kolom lantai ini + proyeksi kolom lantai di bawahnya) & garis bantu.
+  const lowerCols = useMemo(() => (floor > lowestFloor && floors.includes(floor - 1) ? columnsOf(site, floor - 1) : []), [site, floor, floors, lowestFloor]);
+  const alignPts = useMemo<Pt[]>(() => [...cols.map((c) => [c.x, c.y] as Pt), ...lowerCols.map((c) => [c.x, c.y] as Pt)], [cols, lowerCols]);
+  const [guide, setGuide] = useState<{ x?: number; y?: number } | null>(null);
+  const alignOnWall = (x: number, y: number, skip?: Pt | null): { x: number; y: number; gx?: number; gy?: number } => {
+    let best = { x, y } as { x: number; y: number; gx?: number; gy?: number };
+    let bd = 0.1;
+    for (const c of alignPts) {
+      if (skip && Math.abs(c[0] - skip[0]) < 0.005 && Math.abs(c[1] - skip[1]) < 0.005) continue;
+      const dx = Math.abs(c[0] - x);
+      const dy = Math.abs(c[1] - y);
+      if (dx < bd) {
+        const w = snapToWall(site, floor, c[0], y, 0.1);
+        if (w && Math.abs(w.x - c[0]) < 0.01) {
+          best = { x: w.x, y: w.y, gx: c[0] };
+          bd = dx;
+        }
+      }
+      if (dy < bd) {
+        const w = snapToWall(site, floor, x, c[1], 0.1);
+        if (w && Math.abs(w.y - c[1]) < 0.01) {
+          best = { x: w.x, y: w.y, gy: c[1] };
+          bd = dy;
+        }
+      }
+    }
+    return best;
+  };
   const showBersih = extraShow.includes('BERSIH');
   const dimOthers = beamView.length > 0 || extraShow.some((k) => k !== 'BERSIH');
   const hiLayers = useMemo(() => {
@@ -519,6 +547,38 @@ export function PlanFullscreenEditor({
     const h = Math.max(4, b.y1 - b.y0 + pad * 2);
     return { x: x0, y: y0, w, h, cx: x0 + w / 2, cy: y0 + h / 2 };
   }, [d.bounds, notes]);
+
+  // T6c: popup pengaturan ruangan muncul di sebelah objek (berjarak), mengikuti zoom/pan/putar.
+  const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const box = canvasBoxRef.current;
+    const g = worldRef.current;
+    const svg = svgRef.current;
+    if (!selectedRc || !selectedRoom || !box || !g || !svg) {
+      setFloatPos(null);
+      return;
+    }
+    const ctm = g.getScreenCTM();
+    if (!ctm) return;
+    const pts = roomPolyOf(selectedRoom, selectedRc).map(([x, y]) => {
+      const pt = svg.createSVGPoint();
+      pt.x = x;
+      pt.y = y;
+      const q = pt.matrixTransform(ctm);
+      return [q.x, q.y] as Pt;
+    });
+    const br = box.getBoundingClientRect();
+    const minX = Math.min(...pts.map((q) => q[0])) - br.left;
+    const maxX = Math.max(...pts.map((q) => q[0])) - br.left;
+    const minY = Math.min(...pts.map((q) => q[1])) - br.top;
+    const W = Math.min(352, br.width * 0.7);
+    const GAP = 18;
+    let left = maxX + GAP;
+    if (left + W > br.width - 8) left = minX - GAP - W;
+    left = Math.max(8, Math.min(left, br.width - W - 8));
+    const top = Math.max(8, Math.min(minY, br.height - 300));
+    setFloatPos({ left, top });
+  }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, vb.x, vb.y, vb.w, vb.h]);
 
   // Sinkron input derajat saat angle berubah dari drag / tombol reset.
   useEffect(() => {
@@ -709,6 +769,9 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
     setSelectedStairId(null);
+    setSidebarTab('rooms');
+    setAreaSub('ruangan');
+    setSidebarOpen(true);
     if (readOnly) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -813,8 +876,12 @@ export function PlanFullscreenEditor({
     }
     if (drag.kind === 'column') {
       const p = toWorld(e.clientX, e.clientY);
-      const w = snapToWall(site, floor, p.x, p.y, 0.8);
-      if (w) setDrag({ ...drag, x: w.x, y: w.y, moved: drag.moved || Math.hypot(w.x - drag.x, w.y - drag.y) > 0.005 });
+      const w0 = snapToWall(site, floor, p.x, p.y, 0.8);
+      if (w0) {
+        const w = alignOnWall(w0.x, w0.y, [drag.x, drag.y]);
+        setGuide(w.gx != null || w.gy != null ? { x: w.gx, y: w.gy } : null);
+        setDrag({ ...drag, x: w.x, y: w.y, moved: drag.moved || Math.hypot(w.x - drag.x, w.y - drag.y) > 0.005 });
+      }
       return;
     }
     if (drag.kind === 'stair') {
@@ -838,7 +905,25 @@ export function PlanFullscreenEditor({
       const wallLen = drag.op.wall_b - drag.op.wall_a;
       const raw = coord - drag.grabDelta - drag.op.wall_a;
       const snapped = Math.round(raw / stepM) * stepM;
-      const curOffset = Math.max(0, Math.min(Math.max(0, wallLen - w), Math.round(snapped * 1000) / 1000));
+      let curOffset = Math.max(0, Math.min(Math.max(0, wallLen - w), Math.round(snapped * 1000) / 1000));
+      // T6c: pusat bukaan sejajar dengan kolom (lantai ini / proyeksi lantai bawah) → snap magnetik + garis bantu.
+      let g: { x?: number; y?: number } | null = null;
+      if (drag.op.o === 'H' || drag.op.o === 'V') {
+        let bd = 0.08;
+        for (const c of alignPts) {
+          const cv = drag.op.o === 'H' ? c[0] : c[1];
+          const center = drag.op.wall_a + curOffset + w / 2;
+          if (Math.abs(cv - center) < bd) {
+            const off = cv - w / 2 - drag.op.wall_a;
+            if (off >= 0 && off <= Math.max(0, wallLen - w)) {
+              bd = Math.abs(cv - center);
+              curOffset = Math.round(off * 1000) / 1000;
+              g = drag.op.o === 'H' ? { x: cv } : { y: cv };
+            }
+          }
+        }
+      }
+      setGuide(g);
       const moved = drag.moved || Math.abs(curOffset - (drag.op.a - drag.op.wall_a)) > 0.005;
       setDrag({ ...drag, curOffset, moved });
       return;
@@ -868,6 +953,7 @@ export function PlanFullscreenEditor({
   };
 
   const onUp = () => {
+    setGuide(null);
     if (!drag) return;
     if (drag.kind === 'room') {
       const s = materialize(site);
@@ -1427,6 +1513,27 @@ export function PlanFullscreenEditor({
                   setSelectedCol(null);
                 }}
                 onClose={() => setSelectedCol(null)}
+                onMove={(nx, ny) => {
+                  const w = snapToWall(site, floor, nx, ny, 0.5);
+                  if (!w) return;
+                  onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === selectedColumn.manual_id ? { ...m, x: w.x, y: w.y } : m)) });
+                  setSelectedCol([w.x, w.y]);
+                }}
+                onAttach={
+                  floor > lowestFloor && lowerCols.length && selectedColumn.manual_id
+                    ? () => {
+                        const near = lowerCols.map((c) => ({ c, d: Math.hypot(c.x - selectedColumn.x, c.y - selectedColumn.y) })).sort((a, b) => a.d - b.d)[0];
+                        const w = near && near.d <= 1.5 ? snapToWall(site, floor, near.c.x, near.c.y, 0.15) : null;
+                        if (!w) {
+                          setStructHint('Tidak ada kolom lantai bawah di dekat kolom ini yang berada di as dinding lantai ini.');
+                          return;
+                        }
+                        setStructHint('');
+                        onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === selectedColumn.manual_id ? { ...m, x: w.x, y: w.y } : m)) });
+                        setSelectedCol([w.x, w.y]);
+                      }
+                    : undefined
+                }
               />
             )}
 
@@ -1451,20 +1558,6 @@ export function PlanFullscreenEditor({
               />
             )}
 
-            {selectedRoom && selectedRc && !selectedOp && (
-              <RoomShapeInspector
-                room={selectedRoom}
-                world={roomPolyOf(selectedRoom, selectedRc)}
-                readOnly={readOnly}
-                onRotate={(deg) => {
-                  const s = materialize(site);
-                  onChange({ ...s, rooms: s.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, rot: normRot(deg) || undefined } : x)) });
-                }}
-                onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
-                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, poly: undefined } : x)) })}
-                onClose={() => setSelectedRoomId(null)}
-              />
-            )}
 
             {fixes.length > 0 && (
               <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-sm">
@@ -1543,6 +1636,13 @@ export function PlanFullscreenEditor({
                   visiblePrims.map((p, i) => renderPrim(p, i))
                 )}
               </g>
+
+              {guide && (
+                <g pointerEvents="none" data-testid="snap-guide">
+                  {guide.x != null && <line x1={guide.x} y1={vb.y} x2={guide.x} y2={vb.y + vb.h} stroke="#ec4899" strokeWidth={0.015} strokeDasharray="0.1 0.06" />}
+                  {guide.y != null && <line x1={vb.x} y1={guide.y} x2={vb.x + vb.w} y2={guide.y} stroke="#ec4899" strokeWidth={0.015} strokeDasharray="0.1 0.06" />}
+                </g>
+              )}
 
               {/* Tahap 5: overlay lantai lain (di atas kanvas, tidak bisa diklik) */}
               {ovDraw && ovFloor != null && (
@@ -1873,6 +1973,23 @@ export function PlanFullscreenEditor({
               </g>
             </g>
           </svg>
+
+            {selectedRoom && selectedRc && !selectedOp && floatPos && (
+              <div className="absolute z-20 w-[min(22rem,70%)]" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-popup">
+              <RoomShapeInspector
+                room={selectedRoom}
+                world={roomPolyOf(selectedRoom, selectedRc)}
+                readOnly={readOnly}
+                onRotate={(deg) => {
+                  const s = materialize(site);
+                  onChange({ ...s, rooms: s.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, rot: normRot(deg) || undefined } : x)) });
+                }}
+                onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
+                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, poly: undefined } : x)) })}
+                onClose={() => setSelectedRoomId(null)}
+              />
+              </div>
+            )}
 
           {/* Info pintu tembus */}
           {d.openings.some((o) => o.through) && (

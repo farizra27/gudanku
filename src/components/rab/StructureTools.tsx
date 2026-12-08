@@ -237,7 +237,12 @@ export function ColumnInspector({
   onReset,
   onDelete,
   onClose,
+  onMove,
+  onAttach,
 }: {
+  /** T6c: geser presisi lewat input X/Y (kolom praktis manual) & tempel ke kolom lantai di bawahnya. */
+  onMove?: (x: number, y: number) => void;
+  onAttach?: () => void;
   col: ColumnPoint;
   lowest: boolean;
   readOnly: boolean;
@@ -267,6 +272,18 @@ export function ColumnInspector({
           <span className="mt-0.5 block text-slate-500">{col.kind === 'K1' ? 'Di Lt. 1, K1 memakai cakar ayam.' : 'KP tidak memakai cakar ayam.'}</span>
         )}
       </div>
+      {!readOnly && col.manual_id && onMove && (
+        <div className="flex items-end gap-2" data-testid="column-position">
+          <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+            X (m)
+            <DraftNumber value={col.x} decimals={2} onCommit={(v) => onMove(v, col.y)} className="h-8 w-24 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900" aria-label="Posisi X kolom" />
+          </label>
+          <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+            Y (m)
+            <DraftNumber value={col.y} decimals={2} onCommit={(v) => onMove(col.x, v)} className="h-8 w-24 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900" aria-label="Posisi Y kolom" />
+          </label>
+        </div>
+      )}
       {!readOnly && (
         <div className="flex flex-wrap gap-1.5">
           {!col.manual_id && (
@@ -277,6 +294,11 @@ export function ColumnInspector({
           {col.suggested && (
             <button type="button" className={btnGhostSm} onClick={onReset} data-testid="column-reset">
               <Undo2 /> Kembalikan ke saran sistem
+            </button>
+          )}
+          {onAttach && (
+            <button type="button" className={btnGhostSm} onClick={onAttach} data-testid="column-attach" title="Tempel ke titik koordinat kolom lantai di bawahnya">
+              <Anchor /> Attach ke kolom lantai bawah
             </button>
           )}
           {col.manual_id && (
