@@ -21,7 +21,10 @@ import {
   MoveHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
+  Redo2,
   RotateCcw,
+  Save,
+  Undo2,
   Ruler,
   Trash2,
   Wand2,
@@ -64,15 +67,16 @@ import {
   sloofSegments,
   snapToWall,
   structurePrims,
+  hangerPrims,
   type BeamFilter,
 } from '@/lib/rab/rabStructure';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
-import { ColumnInspector, OVERLAY_INIT, SloofInspector, StructToolbar, type OverlayState, type StructTool } from './StructureTools';
+import { ColumnInspector, OVERLAY_INIT, ShowExtraChips, SloofInspector, StructToolbar, ViewSwitches, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import { StairsSection } from './StairsPanel';
-import { stairGeometry, stairsOn } from '@/lib/rab/rabStairs';
+import { stairGeometry, stairHit, stairsOn } from '@/lib/rab/rabStairs';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
@@ -95,6 +99,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   VEGETASI: '#15803d',
   KENDARAAN: '#475569',
   PAGAR: '#92400e',
+  GANTUNG: '#be185d',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -284,7 +289,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 export function PlanFullscreenEditor({
   site,
   readOnly,
-  onChange,
+  onChange: onChangeRaw,
   title,
   floor,
   onFloorChange,
@@ -312,6 +317,72 @@ export function PlanFullscreenEditor({
   onDownloadDxf: () => void;
   onClose: () => void;
 }) {
+  // DWG Notulen 01 T6: riwayat Undo / Redo untuk semua ubahan di editor ini (perubahan beruntun < 0,5 dtk digabung).
+  const siteRef = useRef(site);
+  siteRef.current = site;
+  const pastRef = useRef<RabSiteModel[]>([]);
+  const futureRef = useRef<RabSiteModel[]>([]);
+  const lastCommitRef = useRef(0);
+  const [, bumpHistory] = useState(0);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const onChange = (next: RabSiteModel) => {
+    if (next === siteRef.current) return;
+    const now = Date.now();
+    if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
+      pastRef.current.push(siteRef.current);
+      if (pastRef.current.length > 60) pastRef.current.shift();
+    }
+    lastCommitRef.current = now;
+    futureRef.current = [];
+    siteRef.current = next;
+    onChangeRaw(next);
+    bumpHistory((n) => n + 1);
+  };
+  const undo = () => {
+    const prev = pastRef.current.pop();
+    if (!prev || readOnly) return;
+    futureRef.current.push(siteRef.current);
+    siteRef.current = prev;
+    lastCommitRef.current = 0;
+    onChangeRaw(prev);
+    bumpHistory((n) => n + 1);
+  };
+  const redo = () => {
+    const nxt = futureRef.current.pop();
+    if (!nxt || readOnly) return;
+    pastRef.current.push(siteRef.current);
+    siteRef.current = nxt;
+    lastCommitRef.current = 0;
+    onChangeRaw(nxt);
+    bumpHistory((n) => n + 1);
+  };
+  const undoRef = useRef(undo);
+  const redoRef = useRef(redo);
+  undoRef.current = undo;
+  redoRef.current = redo;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoRef.current();
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        redoRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // DWG Notulen 01 T6: filter Tampilan / Tampilkan (hanya tampilan, tidak disimpan).
+  const [viewStair, setViewStair] = useState(false);
+  const [viewRoom, setViewRoom] = useState(false);
+  const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
+
   const floors = floorsOf(site);
   const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
@@ -336,7 +407,11 @@ export function PlanFullscreenEditor({
   const beamView: BeamFilter[] = site.beam_view ?? localBeamView;
   const setBeamView = (v: BeamFilter[]) => {
     setLocalBeamView(v);
-    if (!readOnly) onChange({ ...site, beam_view: v.length ? v : undefined });
+    if (!readOnly) {
+      const nx = { ...site, beam_view: v.length ? v : undefined };
+      siteRef.current = nx;
+      onChangeRaw(nx);
+    }
   };
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
@@ -352,7 +427,8 @@ export function PlanFullscreenEditor({
   const d = useMemo(() => {
     const dr = drawFloor(site, floor);
     const prims = [
-      ...(showStruct ? structurePrims(site, floor) : []),
+      ...structurePrims(site, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
+      ...(extraShow.includes('GANTUNG') ? hangerPrims(site, dr.openings) : []),
       ...beamFiltersFor(site, floor)
         .filter((k) => beamView.includes(k))
         .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
@@ -361,7 +437,7 @@ export function PlanFullscreenEditor({
     ];
     const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
@@ -385,6 +461,44 @@ export function PlanFullscreenEditor({
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
   const stairsHere = useMemo(() => stairsOn(site.stairs, floor), [site.stairs, floor]);
   const stairGeos = useMemo(() => new Map(stairsHere.map((st) => [st.id, stairGeometry(st)])), [stairsHere]);
+  // T6: View Tangga → ruangan yang tertutup penuh tangga disembunyikan; View Ruangan → tangga disembunyikan.
+  const hiddenRoomIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!viewStair) return out;
+    for (const r of rooms) {
+      const rc = d.pos.get(r.id);
+      if (!rc) continue;
+      const pts = roomPolyOf(r, rc);
+      if (stairsHere.some((st) => { const g = stairGeos.get(st.id); return g ? pts.every((q) => stairHit(g, q[0], q[1])) : false; })) out.add(r.id);
+    }
+    return out;
+  }, [viewStair, rooms, d.pos, stairsHere, stairGeos]);
+  const hiddenRects = useMemo(() => rooms.filter((r) => hiddenRoomIds.has(r.id)).map((r) => d.pos.get(r.id)).filter((x): x is Rect => !!x), [rooms, hiddenRoomIds, d.pos]);
+  const showBersih = extraShow.includes('BERSIH');
+  const dimOthers = beamView.length > 0 || extraShow.some((k) => k !== 'BERSIH');
+  const hiLayers = useMemo(() => {
+    const h = new Set<Prim['layer']>(['TANGGA']);
+    if (beamView.includes('SLOOF')) h.add('SLOOF');
+    if (beamView.includes('BALOK')) h.add('BALOK');
+    if (beamView.includes('RING')) h.add('RING');
+    if (extraShow.includes('CAKAR')) h.add('PONDASI');
+    if (extraShow.includes('KOLOM')) h.add('KOLOM');
+    if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
+    return h;
+  }, [beamView, extraShow]);
+  const visiblePrims = useMemo(() => {
+    const inHidden = (p: Prim) => {
+      if (!hiddenRects.length) return false;
+      const pts: [number, number][] = p.k === 'L' ? [[p.x1, p.y1], [p.x2, p.y2]] : p.k === 'A' ? [[p.cx, p.cy]] : [[p.x, p.y]];
+      const e = 0.04;
+      return hiddenRects.some((rc) => pts.every(([x, y]) => x > rc.x + e && x < rc.x + rc.w - e && y > rc.y + e && y < rc.y + rc.h - e));
+    };
+    return d.prims
+      .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
+      .filter((p) => !(showBersih && p.layer === 'DINDING'))
+      .filter((p) => !inHidden(p))
+      .map((p) => (showBersih && p.layer === 'AS' && p.k === 'L' ? ({ ...p, layer: 'DINDING' } as Prim) : p));
+  }, [d.prims, hiddenRects, viewRoom, showBersih]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -897,9 +1011,35 @@ export function PlanFullscreenEditor({
             </button>
           )}
 
+          {!readOnly && (
+            <div className="inline-flex items-center gap-1" role="group" aria-label="Riwayat">
+              <button type="button" className={btnGhostSm} onClick={undo} disabled={!pastRef.current.length} title="Undo (Ctrl+Z)" aria-label="Undo" data-testid="dwg-undo">
+                <Undo2 /> Undo
+              </button>
+              <button type="button" className={btnGhostSm} onClick={redo} disabled={!futureRef.current.length} title="Redo (Ctrl+Y)" aria-label="Redo" data-testid="dwg-redo">
+                <Redo2 /> Redo
+              </button>
+            </div>
+          )}
+
           <button type="button" className={btnSecondary} onClick={onDownloadDxf}>
             <Download /> Unduh DXF
           </button>
+
+          {!readOnly && (
+            <button
+              type="button"
+              className={btnSecondary}
+              onClick={() => {
+                setSavedAt(Date.now());
+                setTimeout(() => setSavedAt(null), 2500);
+              }}
+              title="Semua ubahan tersimpan otomatis; tombol ini mengonfirmasi"
+              data-testid="dwg-save"
+            >
+              <Save /> {savedAt ? 'Tersimpan' : 'Simpan'}
+            </button>
+          )}
 
           <button type="button" className={btnPrimary} onClick={onClose}>
             <X /> Selesai
@@ -908,7 +1048,7 @@ export function PlanFullscreenEditor({
       </header>
 
       {/* Tahap 5: filter balok, alat struktur, overlay lantai lain */}
-      {(beamFiltersFor(site, floor).length > 0 || floors.length > 1 || (showStruct && !readOnly)) && (
+      {(true || beamFiltersFor(site, floor).length > 0 || floors.length > 1 || (showStruct && !readOnly)) && (
         <StructToolbar
           floor={floor}
           floors={floors}
@@ -930,6 +1070,17 @@ export function PlanFullscreenEditor({
             setOverlay(o);
             setStructHint('');
           }}
+          balokItems={[
+            ...(beamFiltersFor(site, floor).includes('BALOK') ? [{ label: 'Balok struktur lantai', hint: beamView.includes('BALOK') ? 'tampil' : 'tersembunyi', on: beamView.includes('BALOK'), testId: 'balok-lantai', onClick: () => setBeamView(beamView.includes('BALOK') ? beamView.filter((x) => x !== 'BALOK') : [...beamView, 'BALOK']) }] : []),
+            ...(beamFiltersFor(site, floor).includes('RING') ? [{ label: 'Ring balok atap', hint: beamView.includes('RING') ? 'tampil' : 'tersembunyi', on: beamView.includes('RING'), testId: 'balok-ring', onClick: () => setBeamView(beamView.includes('RING') ? beamView.filter((x) => x !== 'RING') : [...beamView, 'RING']) }] : []),
+            { label: 'Balok gantung', hint: extraShow.includes('GANTUNG') ? 'tampil' : 'tersembunyi', on: extraShow.includes('GANTUNG'), testId: 'balok-gantung', onClick: () => setExtraShow(extraShow.includes('GANTUNG') ? extraShow.filter((x) => x !== 'GANTUNG') : [...extraShow, 'GANTUNG']) },
+          ]}
+          onEditSizes={() => {
+            setSidebarOpen(true);
+            setSidebarTab('struct');
+          }}
+          viewGroup={<ViewSwitches viewStair={viewStair} viewRoom={viewRoom} onViewStair={setViewStair} onViewRoom={setViewRoom} />}
+          showExtras={<ShowExtraChips value={extraShow} onChange={setExtraShow} anyActive={beamView.length > 0 || extraShow.length > 0} onNormal={() => { setExtraShow([]); setBeamView([]); }} />}
           onSaveOverlay={() => {
             if (ovFloor == null) return;
             onChange(shiftFloor(site, ovFloor, overlay.dx, overlay.dy));
@@ -1337,14 +1488,14 @@ export function PlanFullscreenEditor({
             <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
-                if (!rc) return null;
+                if (!rc || hiddenRoomIds.has(r.id)) return null;
                 if (isFreeRoom(r))
                   return (
                     <polygon
                       key={r.id}
                       points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
                       fill="#fef9c3"
-                      fillOpacity={0.55}
+                      fillOpacity={dimOthers ? 0.15 : 0.55}
                       stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                       strokeWidth={0.03}
                       className={readOnly ? '' : 'cursor-move'}
@@ -1361,7 +1512,7 @@ export function PlanFullscreenEditor({
                     width={rc.w}
                     height={rc.h}
                     fill="#fef9c3"
-                    fillOpacity={0.55}
+                    fillOpacity={dimOthers ? 0.15 : 0.55}
                     stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                     strokeWidth={0.03}
                     className={readOnly ? '' : 'cursor-move'}
@@ -1372,7 +1523,16 @@ export function PlanFullscreenEditor({
                 );
               })}
 
-              <g pointerEvents="none">{d.prims.map((p, i) => renderPrim(p, i))}</g>
+              <g pointerEvents="none">
+                {dimOthers ? (
+                  <>
+                    <g opacity={0.2}>{visiblePrims.filter((p) => !hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i))}</g>
+                    <g>{visiblePrims.filter((p) => hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i))}</g>
+                  </>
+                ) : (
+                  visiblePrims.map((p, i) => renderPrim(p, i))
+                )}
+              </g>
 
               {/* Tahap 5: overlay lantai lain (di atas kanvas, tidak bisa diklik) */}
               {ovDraw && ovFloor != null && (
@@ -1394,7 +1554,7 @@ export function PlanFullscreenEditor({
               )}
 
               {/* Tahap 4: tangga (klik pilih, drag geser) */}
-              {stairsHere.map((st) => {
+              {(viewRoom ? [] : stairsHere).map((st) => {
                 const g = stairGeos.get(st.id);
                 if (!g) return null;
                 const dragging = drag?.kind === 'stair' && drag.id === st.id;
