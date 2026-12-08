@@ -24,6 +24,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
+import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
@@ -127,6 +128,8 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
       <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} />
 
       <OpeningTypesSection site={site} readOnly={readOnly} onSave={save} />
+
+      <UnitLayoutSection site={site} readOnly={readOnly} onSave={save} />
 
       {/* Tipe unit */}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

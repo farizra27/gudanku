@@ -133,18 +133,23 @@ export function OpeningTypesSection({
           >
             <option value="SWING">Pintu Swing</option>
             <option value="SLIDING">Pintu Geser</option>
+            <option value="BARN">Barn Door (Sliding)</option>
+            <option value="DOUBLE_SWING">Double Swing Door</option>
+            <option value="PIVOT">Single Swing (Engsel Frame Atas-Bawah)</option>
           </select>
-          <select
-            aria-label={`Arah ${t.code}`}
-            disabled={readOnly}
-            value={hand}
-            onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
-            className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
-          >
-            <option value="LEFT">{variant === 'SLIDING' ? 'Geser Kiri' : 'Swing Kiri'}</option>
-            <option value="RIGHT">{variant === 'SLIDING' ? 'Geser Kanan' : 'Swing Kanan'}</option>
-          </select>
-          {variant === 'SWING' && (
+          {variant !== 'DOUBLE_SWING' && (
+            <select
+              aria-label={`Arah ${t.code}`}
+              disabled={readOnly}
+              value={hand}
+              onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
+              className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="LEFT">{variant === 'SLIDING' || variant === 'BARN' ? 'Geser Kiri' : 'Swing Kiri'}</option>
+              <option value="RIGHT">{variant === 'SLIDING' || variant === 'BARN' ? 'Geser Kanan' : 'Swing Kanan'}</option>
+            </select>
+          )}
+          {variant !== 'SLIDING' && (
             <select
               aria-label={`Buka ${t.code}`}
               disabled={readOnly}
@@ -152,8 +157,8 @@ export function OpeningTypesSection({
               onChange={(e) => setType(t.id, { swing_dir: e.target.value as SwingDir })}
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
             >
-              <option value="IN">Ke Dalam</option>
-              <option value="OUT">Ke Luar</option>
+              <option value="IN">{variant === 'BARN' ? 'Daun di Dalam Ruangan' : 'Ke Dalam'}</option>
+              <option value="OUT">{variant === 'BARN' ? 'Daun di Luar Ruangan' : 'Ke Luar'}</option>
             </select>
           )}
         </div>
@@ -172,6 +177,7 @@ export function OpeningTypesSection({
           <option value="STANDARD">Standar (3 Garis)</option>
           <option value="SWING_H">Swing Horizontal</option>
           <option value="SWING_V">Swing Vertikal (Top-Hung)</option>
+          <option value="DOUBLE_SWING">Double Swing (Engsel Samping)</option>
         </select>
         {wv === 'SWING_H' && (
           <>

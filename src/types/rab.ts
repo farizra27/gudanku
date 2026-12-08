@@ -112,8 +112,8 @@ export interface RabRoom {
 
 export type SwingHand = 'LEFT' | 'RIGHT';
 export type SwingDir = 'IN' | 'OUT';
-export type DoorVariant = 'SWING' | 'SLIDING';
-export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V';
+export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT';
+export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V' | 'DOUBLE_SWING';
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
 export interface RabOpeningPlacement {
@@ -144,9 +144,13 @@ export interface RabOpeningType {
   name: string;
   width: number;
   height: number;
-  /** Varian pintu: SWING (ayun) atau SLIDING (geser). Default SWING. */
+  /**
+   * Varian pintu: SWING (ayun) atau SLIDING (geser). Default SWING.
+   * DWG Notulen 01 T4: BARN (geser menggantung; posisi daun lewat swing_dir: IN = di dalam ruangan, OUT = di luar),
+   * DOUBLE_SWING (dua daun ayun), PIVOT (satu daun, engsel tertanam di frame atas-bawah).
+   */
   door_variant?: DoorVariant;
-  /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung). */
+  /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung), DOUBLE_SWING (dua daun, engsel di sisi samping; T4). */
   window_variant?: WindowVariant;
   /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */
   leaf_count?: number;
@@ -283,6 +287,11 @@ export interface RabSiteModel {
   opening_step_cm?: number;
   /** Tangga (Tahap 4). */
   stairs?: RabStair[];
+  /**
+   * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,
+   * MIRROR = tiap unit kedua dicerminkan. Hanya tampilan/DXF; anggaran RAB tetap dihitung PER UNIT.
+   */
+  unit_layout?: { count: number; mode: 'DUPLIKAT' | 'MIRROR' };
   /** Tahap 5: kolom saran sistem yang diubah user (K1 ↔ KP). */
   column_overrides?: RabColumnOverride[];
   /** Tahap 5: kolom praktis manual. */
