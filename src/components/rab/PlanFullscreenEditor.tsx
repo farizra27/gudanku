@@ -57,7 +57,7 @@ import { UnitLayoutSection } from './UnitLayoutSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
-import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
+import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
 import { hasInnerSlab, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
@@ -197,6 +197,7 @@ type DragState =
   | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean }
+  | { kind: 'ext'; what: 'area' | 'wall' | 'object'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
@@ -865,6 +866,21 @@ export function PlanFullscreenEditor({
       return rc ? roomPolyOf(o, rc) : [];
     });
 
+  /** Drag Area / Dinding tambahan / Vegetasi di kanvas (posisi x,y; objek = titik pusat). */
+  const beginExtDown = (e: React.PointerEvent, what: 'area' | 'wall' | 'object', id: string, x: number, y: number, tab: 'area' | 'dinding' | 'vegetasi') => {
+    if (e.ctrlKey || e.metaKey || canvasMode) return;
+    e.stopPropagation();
+    setSelectedRoomId(null);
+    setSelectedStairId(null);
+    setSelectedOpKey(null);
+    setSidebarTab('rooms');
+    setAreaSub(tab);
+    if (readOnly) return;
+    const p = toWorld(e.clientX, e.clientY);
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'ext', what, id, dx: p.x - x, dy: p.y - y, x, y, moved: false });
+  };
+
   const beginStairDown = (e: React.PointerEvent, id: string) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
@@ -965,6 +981,13 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.02 || Math.abs(ny - drag.y) > 0.02 });
       return;
     }
+    if (drag.kind === 'ext') {
+      const p = toWorld(e.clientX, e.clientY);
+      const nx = snapCm(Math.round((p.x - drag.dx) * 20) / 20);
+      const ny = snapCm(Math.round((p.y - drag.dy) * 20) / 20);
+      setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
+      return;
+    }
     if (drag.kind === 'innerDot') {
       const p = toWorld(e.clientX, e.clientY);
       const nx = snapCm(p.x);
@@ -1049,6 +1072,13 @@ export function PlanFullscreenEditor({
       }
     } else if (drag.kind === 'stair') {
       if (drag.moved) onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === drag.id ? { ...x, x: drag.x, y: drag.y } : x)) });
+    } else if (drag.kind === 'ext') {
+      if (drag.moved) {
+        const pos = { x: drag.x, y: drag.y };
+        if (drag.what === 'area') onChange({ ...site, areas: (site.areas || []).map((a) => (a.id === drag.id ? { ...a, ...pos } : a)) });
+        else if (drag.what === 'wall') onChange({ ...site, walls: (site.walls || []).map((w) => (w.id === drag.id ? { ...w, ...pos } : w)) });
+        else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
+      }
     } else if (drag.kind === 'innerDot') {
       const rc = d.pos.get(drag.id);
       if (drag.moved && rc) {
@@ -1817,6 +1847,44 @@ export function PlanFullscreenEditor({
                   </g>
                 );
               })}
+
+              {/* Area, Dinding Tambahan, Vegetasi/Kendaraan: drag untuk memindahkan */}
+              {!viewRoom && !canvasMode && (
+                <g data-testid="ext-drag-layer">
+                  {(site.areas || [])
+                    .filter((a) => (a.floor ?? 1) === floor && !a.attach)
+                    .map((a) => {
+                      const dg = drag?.kind === 'ext' && drag.what === 'area' && drag.id === a.id ? drag : null;
+                      const x = dg ? dg.x : a.x;
+                      const y = dg ? dg.y : a.y;
+                      const ground = a.kind === 'PARKIR' || a.kind === 'TAMAN' || a.kind === 'GARASI' || a.kind === 'LAINNYA';
+                      return (
+                        <g key={a.id}>
+                          <rect x={x} y={y} width={Number(a.w) || 0} height={Number(a.h) || 0} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg ? '#2563eb' : 'transparent'} strokeWidth={dg ? 0.04 : 0.3} strokeDasharray={dg ? '0.1 0.06' : undefined} pointerEvents={ground || dg ? 'all' : 'stroke'} className={readOnly ? undefined : 'cursor-move'} data-testid="ext-area" aria-label={`Area ${a.name}`} onPointerDown={(e) => beginExtDown(e, 'area', a.id, a.x, a.y, 'area')} />
+                        </g>
+                      );
+                    })}
+                  {(site.walls || [])
+                    .filter((w) => (w.floor ?? 1) === floor && w.kind && Number.isFinite(Number(w.x)) && Number.isFinite(Number(w.y)))
+                    .map((w) => {
+                      const dg = drag?.kind === 'ext' && drag.what === 'wall' && drag.id === w.id ? drag : null;
+                      const x = dg ? dg.x : Number(w.x);
+                      const y = dg ? dg.y : Number(w.y);
+                      const len = Number(w.length) || 0;
+                      const horiz = (w.dir ?? 'H') === 'H';
+                      return <line key={w.id} x1={x} y1={y} x2={horiz ? x + len : x} y2={horiz ? y : y + len} stroke={dg ? '#2563eb' : 'transparent'} strokeWidth={dg ? 0.12 : 0.35} strokeLinecap="round" pointerEvents="stroke" className={readOnly ? undefined : 'cursor-move'} data-testid="ext-wall" aria-label={`Dinding ${w.name}`} onPointerDown={(e) => beginExtDown(e, 'wall', w.id, Number(w.x), Number(w.y), 'dinding')} />;
+                    })}
+                  {(site.objects || [])
+                    .filter((o) => (o.floor ?? 1) === floor)
+                    .map((o) => {
+                      const dg = drag?.kind === 'ext' && drag.what === 'object' && drag.id === o.id ? drag : null;
+                      const b = objectBox(o);
+                      const cx = dg ? dg.x : o.x;
+                      const cy = dg ? dg.y : o.y;
+                      return <rect key={o.id} x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.15 : 0} stroke={dg ? '#2563eb' : 'none'} strokeWidth={0.04} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="ext-object" aria-label={`Objek ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'object', o.id, o.x, o.y, 'vegetasi')} />;
+                    })}
+                </g>
+              )}
 
               {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}
               {!readOnly &&

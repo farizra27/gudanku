@@ -57,6 +57,14 @@ export const WALL_KIND_LABEL: Record<NonNullable<RabFreeWall['kind']>, string> =
 
 const TREE_RADIUS: Partial<Record<RabObjectKind, number>> = { POHON_KECIL: 0.4, POHON_SEDANG: 0.8, POHON_BESAR: 1.4, TUMBUHAN_KECIL: 0.2 };
 
+/** Kotak sentuh objek (lebar × tinggi, m) untuk drag di kanvas. */
+export function objectBox(o: RabObject): { w: number; h: number } {
+  if (o.kind === 'MOBIL') return { w: 4.5, h: 1.8 };
+  if (o.kind === 'MOTOR') return { w: 1.8, h: 0.7 };
+  const r = TREE_RADIUS[o.kind] ?? 0.4;
+  return { w: Math.max(0.6, r * 2), h: Math.max(0.6, r * 2) };
+}
+
 export function areaSize(a: RabArea): number {
   return r2(n(a.w) * n(a.h));
 }
