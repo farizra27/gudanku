@@ -6,7 +6,8 @@
  * keluaran tambahan, sehingga denah lama tetap identik.
  */
 import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjectKind, RabSiteModel } from '@/types/rab';
-import type { Prim } from './rabPlan';
+import { layoutSite, type Prim } from './rabPlan';
+import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -152,6 +153,14 @@ export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[
   const pts: [number, number][] = [];
   for (const a of site.areas || []) {
     if ((a.floor ?? 1) !== floor) continue;
+    if (isAttachedBalkon(a)) {
+      const b = balkonPrims(site, a);
+      if (b) {
+        prims.push(...b.prims);
+        pts.push(...b.pts);
+      }
+      continue;
+    }
     const p = areaPrims(a);
     if (!p.length) continue;
     prims.push(...p);
@@ -195,7 +204,8 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
     if (vol > 0) rows.push({ name, unit, volume: r2(vol), explain });
   };
   const areas = site.areas || [];
-  const sum = (pred: (a: RabArea) => boolean) => areas.filter(pred).reduce((s, a) => s + areaSize(a), 0);
+  const bpos = areas.some(isAttachedBalkon) ? layoutSite(site) : undefined;
+  const sum = (pred: (a: RabArea) => boolean) => areas.filter(pred).reduce((s, a) => s + (isAttachedBalkon(a) ? balkonArea(site, a, bpos) : areaSize(a)), 0);
   const cnt = (pred: (a: RabArea) => boolean) => areas.filter(pred).length;
   const f = (v: number) => r2(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
   add('Pengerasan area parkir (paving block)', 'm2', sum((a) => a.kind === 'PARKIR'), `${cnt((a) => a.kind === 'PARKIR')} area parkir = ${f(sum((a) => a.kind === 'PARKIR'))} m²`);
