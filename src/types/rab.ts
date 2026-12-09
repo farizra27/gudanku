@@ -143,7 +143,8 @@ export interface RabRoomOpening {
   placements?: RabOpeningPlacement[];
 }
 
-export type OpeningKind = 'PINTU' | 'JENDELA';
+/** Notulen 02 (B): PAGAR (pagar besi/railing) & ROSTER dipasang di dinding ruangan seperti jendela. */
+export type OpeningKind = 'PINTU' | 'JENDELA' | 'PAGAR' | 'ROSTER';
 
 /** Tipe bukaan, mis. P1 Pintu utama 90×220, J1 Jendela 120×120. */
 export interface RabOpeningType {

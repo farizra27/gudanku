@@ -1,0 +1,43 @@
+'use client';
+
+/**
+ * Notulen 02 (B): tab "Bukaan & Pagar" dengan sub-menu Pintu, Jendela, Pagar, Roster.
+ * Pagar & Roster memakai pengaturan yang sama dengan pintu/jendela (kode, nama, lebar, tinggi) dan dipasang di dinding
+ * ruangan. Pagar/roster lama yang berdiri sendiri (sub-tab Dinding Tambahan yang dihapus) tetap ada di sub-menu masing-masing.
+ */
+import React from 'react';
+import type { OpeningKind, RabSiteModel } from '@/types/rab';
+import { openingTypes } from '@/lib/rab/rabRooms';
+import { OPENING_KIND_META, OpeningTypesSection } from './SiteFormSections';
+import { WallsExtraSection } from './ExteriorSections';
+
+const SUBS: OpeningKind[] = ['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'];
+
+export function BukaanPagarSection({ site, readOnly, onSave, floor }: { site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number }) {
+  const [sub, setSub] = React.useState<OpeningKind>('PINTU');
+  const types = openingTypes(site);
+  const count = (k: OpeningKind) =>
+    types.filter((t) => t.kind === k).length +
+    (k === 'PAGAR' ? site.walls.filter((w) => w.kind !== 'PAGAR_ROSTER').length : k === 'ROSTER' ? site.walls.filter((w) => w.kind === 'PAGAR_ROSTER').length : 0);
+  return (
+    <div className="flex flex-col gap-3" data-testid="bukaan-pagar">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Bukaan & Pagar">
+        {SUBS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={sub === k}
+            onClick={() => setSub(k)}
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${sub === k ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+          >
+            {OPENING_KIND_META[k].label} ({count(k)})
+          </button>
+        ))}
+      </div>
+      <OpeningTypesSection site={site} readOnly={readOnly} onSave={onSave} compact kinds={[sub]} />
+      {sub === 'PAGAR' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_DINDING', 'PAGAR_BESI', 'NONE']} title="Pagar & dinding berdiri sendiri" />}
+      {sub === 'ROSTER' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_ROSTER']} title="Pagar roster berdiri sendiri" />}
+    </div>
+  );
+}

@@ -54,7 +54,7 @@ import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPl
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { StructureSpecSection } from './StructureSpecSection';
-import { AreaSubTabs, AreasSection, ObjectsSection, WallsExtraSection, type AreaSubTab } from './ExteriorSections';
+import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopyPrims, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
@@ -77,7 +77,8 @@ import { ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMen
 import { DwgTopBar2, Switch, useDwgFontScale } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
-import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
+import { RoomsListSection } from './SiteFormSections';
+import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly } from '@/lib/rab/rabGeom';
@@ -462,6 +463,7 @@ export function PlanFullscreenEditor({
   const [fontRoom, setFontRoom] = useDwgFontScale('room');
   const [fontDot, setFontDot] = useDwgFontScale('dot');
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -965,8 +967,13 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(null);
     setSelectedStairId(null);
     setSelectedOpKey(null);
-    setSidebarTab('rooms');
-    setAreaSub(tab);
+    // Notulen 02 (B/D): pagar berdiri sendiri ada di tab Bukaan & Pagar; klik area membuka Edit Area-nya.
+    if (tab === 'dinding') setSidebarTab('types');
+    else {
+      setSidebarTab('rooms');
+      setAreaSub(tab);
+    }
+    setSelectedAreaId(what === 'area' ? id : null);
     if (readOnly) return;
     const p = toWorld(e.clientX, e.clientY);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -1538,8 +1545,7 @@ export function PlanFullscreenEditor({
                 <>
                   <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
                   {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} focusId={selectedRoomId} />}
-                  {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
-                  {areaSub === 'dinding' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
+                  {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} compact focusId={selectedAreaId} />}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                 </>
               ) : sidebarTab === 'stairs' ? (
@@ -1583,7 +1589,7 @@ export function PlanFullscreenEditor({
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
-                <OpeningTypesSection site={site} readOnly={readOnly} onSave={onChange} compact />
+                <BukaanPagarSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />
               )}
             </div>
           </aside>

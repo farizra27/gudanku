@@ -221,6 +221,12 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   for (const t of openingTypes(site)) {
     const n = counts.get(t.id) || 0;
     if (!n) continue;
+    if (t.kind === 'PAGAR' || t.kind === 'ROSTER') {
+      // Notulen 02 (B): pagar besi & roster di dinding ruangan dihitung per m².
+      const m2 = Math.round(n * (Number(t.width) || 0) * (Number(t.height) || 0) * 100) / 100;
+      rule(E, `${t.kind === 'PAGAR' ? 'Pagar besi' : 'Pasang roster'} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'm2', m2, `${n} buah × ${f(t.width)} × ${f(t.height)} m`);
+      continue;
+    }
     const label = t.kind === 'PINTU' ? 'Kusen & daun' : 'Kusen, daun & kaca';
     // Uraian sengaja tanpa kata 'pintu'/'jendela' agar tidak tertimpa jumlah total semua tipe.
     rule(E, `${label} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan`);
