@@ -383,6 +383,21 @@ export function OpeningTypesSection({
   );
 }
 
+/** Notulen 02 revisi: tutorial singkat menambah / menghapus titik (dots) ruangan di Editor DWG. */
+function RoomDotsTutorial() {
+  return (
+    <details className="w-full rounded-control border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900" data-testid="room-dots-tutorial">
+      <summary className="cursor-pointer font-semibold">Cara menambah titik (dots) ruangan</summary>
+      <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+        <li>Buka Editor DWG, lalu klik ruangan yang ingin diubah sampai titik sudutnya (A, B, C, …) muncul.</li>
+        <li>Tahan tombol <b>X</b> di keyboard, lalu <b>klik kiri</b> pada dinding ruangan itu. Titik baru muncul di posisi klik. Dinding tidak terhapus selama X ditahan.</li>
+        <li>Geser titik baru untuk membentuk sisi miring atau ruangan lebih dari 4 sisi. Panjang tiap sisi bisa diisi di form ini.</li>
+        <li>Untuk menghapus titik: tahan <b>X</b> lalu <b>klik kanan</b> pada titiknya.</li>
+      </ol>
+    </details>
+  );
+}
+
 export function RoomsListSection({
   site,
   readOnly,
@@ -621,6 +636,7 @@ export function RoomsListSection({
               <DraftNumber value={r.floor ?? 1} disabled={readOnly} onCommit={(v) => setRoom(r.id, { floor: v > 0 ? Math.round(v) : null })} className={`${field} text-right`} aria-label="Lantai" />
             </label>
             <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
+            <RoomDotsTutorial />
             <div className="grid grid-cols-2 gap-2">
               {naturalSideLens(r).map((L, i, arr) => (
                 <label key={i} className={lbl}>
@@ -705,6 +721,7 @@ export function RoomsListSection({
             </button>
           )}
           {!isMultiSide(r) && <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik.</span>}
+          {!isMultiSide(r) && <RoomDotsTutorial />}
         </div>
 
         <div className="flex flex-col gap-2" data-testid="wall-placement">

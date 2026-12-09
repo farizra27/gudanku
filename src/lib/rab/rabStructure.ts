@@ -11,7 +11,7 @@
 import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
-import { WALL_T, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
+import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 
@@ -653,7 +653,7 @@ function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2:
  */
 export function hangerPrims(site: RabSiteModel, openings: PlacedOpening[]): Prim[] {
   const seat = Math.max(0, Number(structureOf(site).hang_seat ?? 0.15));
-  const t2 = WALL_T / 2;
+  const t2 = drawWallT(site) / 2;
   const out: Prim[] = [];
   for (const op of openings) {
     const ang = op.ang ?? (op.o === 'V' ? 90 : 0);

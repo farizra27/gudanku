@@ -30,6 +30,12 @@ import { plumbingPrims } from './rabPlumbing';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
+
+/** Notulen 02 revisi: tebal dinding di gambar = tebal dinding proyek (site.wall_t) bila diisi; kosong = gambar lama 15 cm. */
+export function drawWallT(site: Pick<RabSiteModel, 'wall_t'>): number {
+  const t = Number(site.wall_t);
+  return Number.isFinite(t) && t > 0 && t < 1 ? t : WALL_T;
+}
 const EPS = 0.02;
 const MIN_OVERLAP = 0.05;
 
@@ -978,7 +984,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   const ids = new Set(rooms.map((r) => r.id));
   const ops = placeOpenings(site, pos).filter((o) => ids.has(o.room_id));
   const prims: Prim[] = [];
-  const t2 = WALL_T / 2;
+  const t2 = drawWallT(site) / 2;
 
   for (const w of wallLines(site, floor, pos)) {
     const holes = ops.filter((o) => onSameLine(o, w)).map((o) => [o.a, o.b] as [number, number]);

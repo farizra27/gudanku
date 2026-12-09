@@ -17,6 +17,8 @@ import {
   Layers,
   MessageSquarePlus,
   Minus,
+  Ruler,
+  X,
   Settings2,
   SlidersHorizontal,
   Wrench,
@@ -76,17 +78,9 @@ export function Switch({ on, label, onChange, testId, title }: { on: boolean; la
 
 /** Satu card di top bar 2: judul ber-ikon + isi (responsif horizontal); di layar kecil menjadi dropdown. */
 function BarCard({ icon, title, compact, testId, children }: { icon: React.ReactNode; title: string; compact: boolean; testId: string; children: React.ReactNode }) {
+  // Notulen 02 revisi: dropdown tetap terbuka (sticky) sampai ditutup lewat tombolnya atau ikon X.
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      if (ref.current && !ref.current.contains(t) && !t.closest?.('[role="menu"]')) setOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
   const head = (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-primary">
       {icon}
@@ -101,8 +95,11 @@ function BarCard({ icon, title, compact, testId, children }: { icon: React.React
           <ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
         {open && (
-          <div className="absolute left-0 top-full z-40 mt-1 flex w-max min-w-[16rem] max-w-[min(92vw,44rem)] flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-lg" role="dialog" aria-label={title}>
+          <div className="absolute left-0 top-full z-40 mt-1 flex w-max min-w-[16rem] max-w-[min(92vw,44rem)] flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 pr-9 shadow-lg" role="dialog" aria-label={title}>
             {children}
+            <button type="button" aria-label={`Tutup ${title}`} onClick={() => setOpen(false)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800" data-testid={`${testId}-close`}>
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
       </div>
@@ -139,6 +136,8 @@ export interface TopBar2Props {
   onNote: () => void;
   onRelayout: () => void;
   overlay: React.ReactNode;
+  /** Notulen 02 revisi: kontrol Dimensi (dipindah dari top bar 1). */
+  dims: React.ReactNode;
   fontRoom: number;
   onFontRoom: (v: number) => void;
   fontDot: number;
@@ -160,9 +159,34 @@ export function DwgTopBar2(p: TopBar2Props) {
   const toggleExtra = (k: ShowExtra) => p.onExtraShow(p.extraShow.includes(k) ? p.extraShow.filter((x) => x !== k) : [...p.extraShow, k]);
   const bersih = p.extraShow.includes('BERSIH');
   const normal = !bersih && p.beamView.length === 0 && p.extraShow.length === 0 && !p.viewRoom;
+  const setNormal = () => {
+    p.onExtraShow([]);
+    p.onBeamView([]);
+    p.onViewRoom(false);
+  };
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))) return;
+      if (e.key === 'n' || e.key === 'N') setNormal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <div className="flex flex-wrap items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 px-3 py-1.5" data-testid="struct-toolbar">
+      {/* Notulen 02 revisi: shortcut kembali ke mode tampilan Normal */}
+      <button
+        type="button"
+        className={`${chip(normal)} self-center`}
+        aria-pressed={normal}
+        data-testid="shortcut-normal"
+        title="Kembali ke tampilan Normal (tombol N)"
+        onClick={setNormal}
+      >
+        <Eye className="h-3.5 w-3.5" /> Normal
+      </button>
       {!p.readOnly && (
         <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} testId="bar-edit-struktur">
           {p.lowest && (
@@ -218,6 +242,7 @@ export function DwgTopBar2(p: TopBar2Props) {
               items={[
                 { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
                 { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
+                { label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok manual' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok manual di denah untuk mengubah P × L × T' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok manual di denah') },
                 { label: 'Hapus balok', hint: 'Klik balok manual', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
                 { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
                 { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
@@ -232,7 +257,7 @@ export function DwgTopBar2(p: TopBar2Props) {
             testId="menu-ring"
             items={[
               { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addBeamInduk', testId: 'tool-add-ring', onClick: () => toggleTool('addBeamInduk') },
-              { label: 'Edit ring balok', hint: 'Klik ring balok tambahan', on: false, testId: 'tool-edit-ring', onClick: hint('Klik ring balok tambahan di denah untuk mengubah P × L × T') },
+              { label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
               { label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
               { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
             ]}
@@ -247,22 +272,17 @@ export function DwgTopBar2(p: TopBar2Props) {
           aria-pressed={normal}
           data-testid="show-NORMAL"
           title="Denah standar lengkap dengan ketebalan dinding"
-          onClick={() => {
-            p.onExtraShow([]);
-            p.onBeamView([]);
-            p.onViewRoom(false);
-          }}
+          onClick={setNormal}
         >
           Normal
         </button>
-        <button type="button" className={chip(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding digambar sebagai garis as" onClick={() => toggleExtra('BERSIH')}>
+        <button type="button" className={chip(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding 2 garis tanpa garis as" onClick={() => toggleExtra('BERSIH')}>
           <Brush className="h-3.5 w-3.5" /> Bersih
         </button>
         <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />
       </BarCard>
 
       <BarCard icon={<Filter />} title="Tampilan" compact={compact} testId="bar-tampilan">
-        <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room-2" onChange={p.onViewRoom} />
         {p.lowest && (
           <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
             Cakar Ayam
@@ -289,6 +309,10 @@ export function DwgTopBar2(p: TopBar2Props) {
             <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.RING }} /> Ring Balok Atap
           </button>
         )}
+      </BarCard>
+
+      <BarCard icon={<Ruler />} title="Dimensi" compact={compact} testId="bar-dimensi">
+        {p.dims}
       </BarCard>
 
       <BarCard icon={<SlidersHorizontal />} title="Alat & Overlay" compact={compact} testId="bar-alat">
