@@ -63,7 +63,10 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     id: 'kolom_induk',
     type: 'KOLOM_INDUK',
     label: 'Kolom Induk',
-    fields: [{ key: 'col_size', label: 'Sisi P = L (cm)', cm: true, dims: ['l', 'w'] }],
+    fields: [
+      { key: 'col_size', label: 'Panjang P (cm)', cm: true, dims: ['l'] },
+      { key: 'col_l', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
+    ],
     note: 'Tinggi otomatis = tinggi dinding + tinggi balok induk + tebal dak + tinggi kolom/balok tanam.',
   },
   {
@@ -77,7 +80,10 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     id: 'kolom_praktis',
     type: 'KOLOM_PRAKTIS',
     label: 'Kolom Praktis',
-    fields: [{ key: 'prac_size', label: 'Sisi P = L (cm)', cm: true, dims: ['l', 'w'] }],
+    fields: [
+      { key: 'prac_size', label: 'Panjang P (cm)', cm: true, dims: ['l'] },
+      { key: 'prac_l', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
+    ],
     note: 'Tinggi otomatis = jarak sisi atas sloof sampai sisi bawah balok induk / ring balok / balok anak (setinggi dinding).',
   },
   { id: 'dak', type: 'DAK', label: 'Dak', fields: [{ key: 'slab_t', label: 'Tebal T (cm)', cm: true, dims: ['h'] }] },
@@ -126,7 +132,10 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function fieldValue(st: RabStructure, wallT: number, f: SpecField): number {
-  const raw = f.key === 'wall_t' ? wallT : Number((st as unknown as Record<string, number | undefined>)[f.key]);
+  const rec = st as unknown as Record<string, number | undefined>;
+  // Notulen 02 (F): lebar kolom kosong = sama dengan panjangnya.
+  const rawL = f.key === 'col_l' || f.key === 'prac_l' ? (Number(rec[f.key]) > 0 ? rec[f.key] : rec[f.key === 'col_l' ? 'col_size' : 'prac_size']) : rec[f.key as string];
+  const raw = f.key === 'wall_t' ? wallT : Number(rawL);
   const v = Number.isFinite(raw) && raw !== undefined ? raw : f.fallback ?? 0;
   return f.cm ? r2(v * 100) : v;
 }

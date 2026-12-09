@@ -164,7 +164,6 @@ export function AreasSection({ site, readOnly, onSave, floor, compact = false, f
         </div>
       )}
       <AreaStruct a={a} readOnly={readOnly} onSet={(p) => set(a.id, p)} />
-      {a.kind === 'BALKON' && <BalkonAttach site={site} a={a} readOnly={readOnly} onSet={(p) => set(a.id, p)} />}
       {a.kind === 'GARASI' && (
         <div className="flex flex-wrap items-end gap-2">
           <label className={lbl}>

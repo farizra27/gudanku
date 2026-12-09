@@ -30,7 +30,15 @@ export const DEFAULT_STRUCTURE: RabStructure = {
 };
 
 export function structureOf(site: RabSiteModel): RabStructure {
+  // Notulen 02 (F): col_l / prac_l kosong = sama dengan P (lihat columnDims).
   return { ...DEFAULT_STRUCTURE, ...(site.structure || {}) };
+}
+
+/** Notulen 02 (F): ukuran P × L (m) dan rotasi (derajat) satu kolom. */
+export function columnDims(st: RabStructure, c: Pick<ColumnPoint, 'kind' | 'w' | 'l'>): { w: number; l: number } {
+  const w = Number(c.w) > 0 ? Number(c.w) : c.kind === 'K1' ? st.col_size : st.prac_size;
+  const l = Number(c.l) > 0 ? Number(c.l) : c.kind === 'K1' ? Number(st.col_l) || st.col_size : Number(st.prac_l) || st.prac_size;
+  return { w, l };
 }
 
 const EPS = 0.03;
@@ -56,6 +64,12 @@ export interface ColumnPoint {
   suggested?: 'K1' | 'KP';
   /** Tahap 5: id kolom praktis manual. */
   manual_id?: string;
+  /** Notulen 02 (F): rotasi (derajat) & ukuran P × L sendiri (m). */
+  rot?: number;
+  w?: number;
+  l?: number;
+  /** Notulen 02 (F): posisi asal kolom saran sistem (kunci ubahan) bila sudah digeser. */
+  key?: { x: number; y: number };
 }
 
 function onLine(w: WallLine, x: number, y: number): boolean {
@@ -130,9 +144,9 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0));
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
-  // Kolom praktis di sepanjang dinding.
+  // Kolom praktis di sepanjang dinding (Notulen 02: bisa dimatikan; proyek baru bawaannya mati).
   const span = Math.max(1, Number(st.max_span) || 3);
-  for (const w of walls) {
+  for (const w of st.auto_kp === false ? [] : walls) {
     const along = pts
       .filter((p) => onLine(w, p.x, p.y))
       .map((p) => (w.o === 'D' ? lineParam('D', w.c, p.x, p.y, w.ang).t : w.o === 'H' ? p.x : p.y))
@@ -151,14 +165,36 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   const ovs = (site.column_overrides || []).filter((o) => o.floor === floor);
   const mans = (site.manual_columns || []).filter((m) => m.floor === floor);
   if (!ovs.length && !mans.length) return out;
-  const res = out.map((c) => {
-    const ov = ovs.find((o) => Math.abs(o.x - c.x) < EPS && Math.abs(o.y - c.y) < EPS);
-    if (!ov || ov.kind === c.kind) return c;
-    return { ...c, kind: ov.kind, suggested: c.kind, height: heightAt(c.x, c.y, ov.kind) };
-  });
+  const res: ColumnPoint[] = [];
+  for (const c0 of out) {
+    const ov = ovs.find((o) => Math.abs(o.x - c0.x) < EPS && Math.abs(o.y - c0.y) < EPS);
+    if (!ov) {
+      res.push(c0);
+      continue;
+    }
+    if (ov.removed) continue;
+    let c: ColumnPoint = c0;
+    if (ov.kind !== c.kind) c = { ...c, kind: ov.kind, suggested: c.kind, height: heightAt(c.x, c.y, ov.kind) };
+    if (ov.to) c = { ...c, key: { x: c0.x, y: c0.y }, x: r3(ov.to.x), y: r3(ov.to.y), height: heightAt(ov.to.x, ov.to.y, c.kind) };
+    if (ov.rot) c = { ...c, rot: ov.rot };
+    if (Number(ov.w) > 0) c = { ...c, w: ov.w };
+    if (Number(ov.l) > 0) c = { ...c, l: ov.l };
+    res.push(c);
+  }
   for (const m of mans) {
     if (res.some((c) => Math.abs(c.x - m.x) < EPS && Math.abs(c.y - m.y) < EPS)) continue;
-    res.push({ x: r3(m.x), y: r3(m.y), kind: 'KP', floor, height: heightAt(m.x, m.y, 'KP'), manual_id: m.id });
+    const kind = m.kind === 'K1' ? 'K1' : 'KP';
+    res.push({
+      x: r3(m.x),
+      y: r3(m.y),
+      kind,
+      floor,
+      height: heightAt(m.x, m.y, kind),
+      manual_id: m.id,
+      ...(m.rot ? { rot: m.rot } : {}),
+      ...(Number(m.w) > 0 ? { w: m.w } : {}),
+      ...(Number(m.l) > 0 ? { l: m.l } : {}),
+    });
   }
   return res;
 }
@@ -168,10 +204,82 @@ export function setColumnKind(site: RabSiteModel, floor: number, x: number, y: n
   const base = columnsOf({ ...site, column_overrides: [], manual_columns: [] }, floor).find(
     (c) => Math.abs(c.x - x) < EPS && Math.abs(c.y - y) < EPS
   );
-  const rest = (site.column_overrides || []).filter((o) => !(o.floor === floor && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS));
-  if (!base || base.kind === kind) return { ...site, column_overrides: rest.length ? rest : undefined };
-  return { ...site, column_overrides: [...rest, { floor, x: r3(x), y: r3(y), kind, suggested: base.kind }] };
+  const cur = (site.column_overrides || []).find((o) => o.floor === floor && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS);
+  const rest = (site.column_overrides || []).filter((o) => o !== cur);
+  const extra = cur ? { ...(cur.removed ? { removed: true } : {}), ...(cur.rot ? { rot: cur.rot } : {}), ...(cur.w ? { w: cur.w } : {}), ...(cur.l ? { l: cur.l } : {}), ...(cur.to ? { to: cur.to } : {}) } : {};
+  if (!base) return { ...site, column_overrides: rest.length ? rest : undefined };
+  if (base.kind === kind && !Object.keys(extra).length) return { ...site, column_overrides: rest.length ? rest : undefined };
+  return { ...site, column_overrides: [...rest, { floor, x: r3(x), y: r3(y), kind, suggested: base.kind, ...extra }] };
 }
+
+/**
+ * Notulen 02 (F): ubah satu kolom (rotasi, ukuran, posisi, jenis, hapus). Kolom manual diubah langsung;
+ * kolom saran sistem disimpan sebagai ubahan di titik asalnya. Sloof manual yang ujungnya di kolom ikut digeser.
+ */
+export function patchColumn(
+  site: RabSiteModel,
+  floor: number,
+  col: ColumnPoint,
+  p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean }
+): RabSiteModel {
+  let next: RabSiteModel = site;
+  const moved = p.x != null && p.y != null && (Math.abs(p.x - col.x) > 1e-4 || Math.abs(p.y - col.y) > 1e-4);
+  if (col.manual_id) {
+    if (p.removed) {
+      const rest = (site.manual_columns || []).filter((m) => m.id !== col.manual_id);
+      return { ...site, manual_columns: rest.length ? rest : undefined };
+    }
+    next = {
+      ...site,
+      manual_columns: (site.manual_columns || []).map((m) => {
+        if (m.id !== col.manual_id) return m;
+        const n = { ...m };
+        if (p.kind) n.kind = p.kind === 'K1' ? 'K1' : undefined;
+        if (p.rot != null) n.rot = norm360(p.rot) || undefined;
+        if (p.w != null) n.w = p.w > 0 ? p.w : undefined;
+        if (p.l != null) n.l = p.l > 0 ? p.l : undefined;
+        if (moved) {
+          n.x = r3(p.x!);
+          n.y = r3(p.y!);
+        }
+        return n;
+      }),
+    };
+  } else {
+    const k = col.key ?? { x: col.x, y: col.y };
+    const base = columnsOf({ ...site, column_overrides: [], manual_columns: [] }, floor).find((c) => Math.abs(c.x - k.x) < EPS && Math.abs(c.y - k.y) < EPS);
+    const cur = (site.column_overrides || []).find((o) => o.floor === floor && Math.abs(o.x - k.x) < EPS && Math.abs(o.y - k.y) < EPS);
+    const rest = (site.column_overrides || []).filter((o) => o !== cur);
+    const suggested = base?.kind ?? col.suggested ?? col.kind;
+    const o = { ...(cur || { floor, x: r3(k.x), y: r3(k.y), kind: col.kind, suggested }) };
+    if (p.kind) o.kind = p.kind;
+    if (p.removed) o.removed = true;
+    if (p.rot != null) o.rot = norm360(p.rot) || undefined;
+    if (p.w != null) o.w = p.w > 0 ? p.w : undefined;
+    if (p.l != null) o.l = p.l > 0 ? p.l : undefined;
+    if (moved) o.to = Math.abs(p.x! - k.x) < 1e-4 && Math.abs(p.y! - k.y) < 1e-4 ? undefined : { x: r3(p.x!), y: r3(p.y!) };
+    (Object.keys(o) as (keyof typeof o)[]).forEach((kk) => o[kk] === undefined && delete o[kk]);
+    const trivial = o.kind === suggested && !o.removed && !o.rot && !o.w && !o.l && !o.to;
+    next = { ...site, column_overrides: trivial ? (rest.length ? rest : undefined) : [...rest, o] };
+  }
+  if (moved && site.sloof_added?.length) {
+    const near = (x: number, y: number) => Math.abs(x - col.x) < EPS && Math.abs(y - col.y) < EPS;
+    next = {
+      ...next,
+      sloof_added: site.sloof_added.map((g) => ({
+        ...g,
+        ...(near(g.x1, g.y1) ? { x1: r3(p.x!), y1: r3(p.y!) } : {}),
+        ...(near(g.x2, g.y2) ? { x2: r3(p.x!), y2: r3(p.y!) } : {}),
+      })),
+    };
+  }
+  return next;
+}
+
+const norm360 = (d: number) => {
+  const v = ((Math.round(Number(d) || 0) % 360) + 360) % 360;
+  return v;
+};
 
 /** Tahap 5: titik terdekat di as dinding (untuk menempelkan KP manual), null bila > maxDist. */
 export function snapToWall(site: RabSiteModel, floor: number, x: number, y: number, maxDist = 0.4): { x: number; y: number } | null {
@@ -361,6 +469,12 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const slabA = fs.reduce((a, f) => a + f.slab_area, 0);
   const k1Count = fs.reduce((a, f) => a + f.k1, 0);
   const kpCount = fs.reduce((a, f) => a + f.kp, 0);
+  // Notulen 02 (F): volume kolom = Σ tinggi × P × L tiap kolom (ukuran sendiri bila diubah). Ukuran seragam = rumus lama.
+  const custom = fs.some((f) => f.columns.some((c) => Number(c.w) > 0 || Number(c.l) > 0));
+  const colM3 = (kind: 'K1' | 'KP') =>
+    custom
+      ? fs.reduce((a, f) => a + f.columns.filter((c) => c.kind === kind).reduce((b, c) => { const d = columnDims(st, c); return b + c.height * d.w * d.l; }, 0), 0)
+      : (kind === 'K1' ? k1Len * st.col_size * (Number(st.col_l) || st.col_size) : kpLen * st.prac_size * (Number(st.prac_l) || st.prac_size));
   return {
     floors: fs,
     foot_count: foot,
@@ -370,8 +484,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
-      KOLOM: { n: k1Count + AT.kolomN, m: r2(k1Len + AT.kolomM), m3: r2((k1Len + AT.kolomM) * st.col_size * st.col_size) },
-      KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(kpLen * st.prac_size * st.prac_size) },
+      KOLOM: { n: k1Count + AT.kolomN, m: r2(k1Len + AT.kolomM), m3: r2(colM3('K1') + AT.kolomM * st.col_size * (Number(st.col_l) || st.col_size)) },
+      KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(colM3('KP')) },
       SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
         m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.anakM),
@@ -412,6 +526,22 @@ export function structQtyForUnit(q: StructureSummary['qty'][StructKind], unit: s
   return null;
 }
 
+/** Notulen 02 (F): kotak P (sumbu x) × L (sumbu y) diputar rot derajat di titik (x, y). */
+function rectRot(layer: Prim['layer'], x: number, y: number, w: number, l: number, rot: number, cross: boolean): Prim[] {
+  const a = (rot * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const pts = [
+    [-w / 2, -l / 2],
+    [w / 2, -l / 2],
+    [w / 2, l / 2],
+    [-w / 2, l / 2],
+  ].map(([u, v]) => [r3(x + u * c - v * s), r3(y + u * s + v * c)]);
+  const out: Prim[] = pts.map((p, i) => ({ k: 'L', layer, x1: p[0], y1: p[1], x2: pts[(i + 1) % 4][0], y2: pts[(i + 1) % 4][1] }) as Prim);
+  if (cross) out.push({ k: 'L', layer, x1: pts[0][0], y1: pts[0][1], x2: pts[2][0], y2: pts[2][1] }, { k: 'L', layer, x1: pts[1][0], y1: pts[1][1], x2: pts[3][0], y2: pts[3][1] });
+  return out;
+}
+
 function square(layer: Prim['layer'], x: number, y: number, size: number, cross: boolean): Prim[] {
   const h = size / 2;
   const [x0, y0, x1, y1] = [x - h, y - h, x + h, y + h];
@@ -433,7 +563,8 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
   const out: Prim[] = [];
   for (const c of cols) {
     if (c.kind === 'K1' && floor === lowest) out.push(...square('PONDASI', c.x, c.y, st.foot_size, false));
-    out.push(...square('KOLOM', c.x, c.y, c.kind === 'K1' ? st.col_size : st.prac_size, c.kind === 'K1'));
+    const { w, l } = columnDims(st, c);
+    out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));
   }
   out.push(...areaColumnPrims(site, floor, st.col_size));
   return out;

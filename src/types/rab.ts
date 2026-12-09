@@ -298,6 +298,13 @@ export interface RabColumnOverride {
   kind: 'K1' | 'KP';
   /** Jenis yang disarankan sistem sebelum diubah user. */
   suggested: 'K1' | 'KP';
+  /** Notulen 02 (F): kolom saran sistem dihapus user. */
+  removed?: boolean;
+  /** Notulen 02 (F): rotasi (derajat), ukuran P × L sendiri (m), dan posisi baru bila digeser. */
+  rot?: number;
+  w?: number;
+  l?: number;
+  to?: { x: number; y: number };
 }
 
 /** Tahap 5: kolom praktis tambahan manual, menempel di as dinding (x/y di garis dinding). */
@@ -306,6 +313,11 @@ export interface RabManualColumn {
   floor: number;
   x: number;
   y: number;
+  /** Notulen 02 (F): kolom manual bisa praktis (bawaan) atau induk; rotasi & ukuran sendiri. */
+  kind?: 'K1' | 'KP';
+  rot?: number;
+  w?: number;
+  l?: number;
 }
 
 /** Tahap 5: segmen sloof tambahan manual (m). */
@@ -422,10 +434,18 @@ export interface RabSiteModel {
 
 /** Ukuran struktur beton (m). */
 export interface RabStructure {
-  /** Kolom induk (K1) sisi × sisi. */
+  /** Kolom induk (K1): panjang P (m). */
   col_size: number;
-  /** Kolom praktis (KP) sisi × sisi. */
+  /** Kolom praktis (KP): panjang P (m). */
   prac_size: number;
+  /** Notulen 02 (F): lebar L kolom induk / praktis (m). Kosong = sama dengan P (kolom bujur sangkar lama). */
+  col_l?: number;
+  prac_l?: number;
+  /**
+   * Notulen 02 (F): kolom praktis otomatis di tengah sisi dinding (tiap max_span). Kosong = ya (proyek lama tidak berubah);
+   * proyek baru dibuat dengan false.
+   */
+  auto_kp?: boolean;
   /** Jarak maksimum antar kolom di sepanjang dinding (m). */
   max_span: number;
   /** Tinggi balok induk / ring balok. */

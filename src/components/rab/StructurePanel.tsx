@@ -148,7 +148,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
             <label key={i.key} className={lbl}>
               {i.label}
               <DraftNumber
-                value={i.cm ? Math.round(st[i.key] * 1000) / 10 : st[i.key]}
+                value={i.cm ? Math.round(Number(st[i.key]) * 1000) / 10 : Number(st[i.key])}
                 decimals={i.cm ? 1 : 2}
                 disabled={readOnly}
                 onCommit={(v) => set(i.key, v, i.cm)}
