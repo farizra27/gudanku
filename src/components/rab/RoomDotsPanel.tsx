@@ -42,10 +42,8 @@ export function RoomDotsPanel({
 }) {
   const rc = layoutSite(site).get(r.id);
   if (!rc) return null;
-  const segs = roomSegmentLengths(r, rc);
   const parent = mergeParentOf(site, r);
   const kids = mergedChildren(site, r);
-  const candidates = site.rooms.filter((x) => x.id !== r.id && floorKey(x) === floorKey(r) && !x.merged_into_id && x.merged_into_id !== r.id && !(mergedChildren(site, r).length > 0));
   const inner = r.inner_slab_polygon;
   const showSlab = hasSlab(r, site) || hasInnerSlab(r);
   const voids = r.voids || [];
@@ -55,55 +53,28 @@ export function RoomDotsPanel({
 
   return (
     <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-3 text-xs" data-testid="room-dots-panel">
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-slate-600">Titik sudut &amp; panjang sisi</span>
-        <div className="flex flex-wrap gap-1.5" data-testid="room-segments">
-          {segs.map((s) => (
-            <span key={s.from + s.to} className={chip}>
-              Panjang {s.from}-{s.to}: {fmt(s.len)} (m)
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="font-semibold text-slate-600">Gabung ruangan (Merge)</span>
-        {parent ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={chip}>
-              Digabung ke {parent.name} · total {fmt(mergedTotalArea(site, parent, roomArea))} m²
-            </span>
-            {!readOnly && (
-              <button type="button" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => onPatch(r.id, { merged_into_id: undefined })}>
-                Unmerge
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {kids.length > 0 && (
+      {/* Notulen 02 (A.2): "Titik sudut & panjang sisi" dan "Gabung ruangan" diganti titik sudut tambahan (ruangan banyak sisi).
+          Ruangan lama yang sudah digabung tetap bisa dilepas. */}
+      {(parent || kids.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="legacy-merge">
+          {parent ? (
+            <>
               <span className={chip}>
-                Menggabung {kids.map((k) => k.name).join(', ')} · total {fmt(mergedTotalArea(site, r, roomArea))} m²
+                Digabung ke {parent.name} · total {fmt(mergedTotalArea(site, parent, roomArea))} m²
               </span>
-            )}
-            {!readOnly && candidates.length > 0 && kids.length === 0 && (
-              <select
-                aria-label="Gabungkan ke ruangan"
-                className="h-8 rounded-control border border-slate-200 bg-white px-2"
-                value=""
-                onChange={(e) => e.target.value && onPatch(r.id, { merged_into_id: e.target.value })}
-              >
-                <option value="">Gabungkan ke…</option>
-                {candidates.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        )}
-      </div>
+              {!readOnly && (
+                <button type="button" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => onPatch(r.id, { merged_into_id: undefined })}>
+                  Unmerge
+                </button>
+              )}
+            </>
+          ) : (
+            <span className={chip}>
+              Menggabung {kids.map((k) => k.name).join(', ')} · total {fmt(mergedTotalArea(site, r, roomArea))} m²
+            </span>
+          )}
+        </div>
+      )}
 
       <label className="inline-flex min-h-[32px] items-center gap-2 text-sm text-slate-700">
         <input

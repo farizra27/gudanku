@@ -1,0 +1,242 @@
+/**
+ * DWG Notulen 02 · Tahap 3b: ruangan banyak sisi (N titik sudut).
+ *
+ * Menggantikan "Gabung Ruangan": titik sudut ruangan bisa ditambah (klik dinding) dan dihapus, sehingga
+ * ruangan bisa punya lebih dari 4 sisi. Data:
+ *   - `poly` = N titik lokal (meter, relatif x/y, sebelum diputar). Sisi ke-i = Pi → P(i+1).
+ *   - `sides`, `open_segments`, `openings[].side` diindeks per sisi (N entri).
+ *
+ * Ruangan 4 titik tetap memakai acuan jarak lama (lihat rabGeom: sisi 1 & 2 diukur dari ujung akhirnya),
+ * jadi denah lama identik. Saat 4 → 5 titik (atau 5 → 4) data relatif sisi 1 & 2 dibalik arahnya.
+ */
+import type { RabOpeningType, RabRoom, RabRoomOpening } from '@/types/rab';
+import { fromWorldPoly, hasPoly, localPoly, normRot, roomWorldPoly, sideCount, type Pt, type RectLike } from './rabGeom';
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const dist = (a: Pt, b: Pt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** Label titik ke-i: A, B, C, ... Z, AA, AB, ... */
+export function dotName(i: number): string {
+  let s = '';
+  let k = i;
+  do {
+    s = String.fromCharCode(65 + (k % 26)) + s;
+    k = Math.floor(k / 26) - 1;
+  } while (k >= 0);
+  return s;
+}
+
+/** Label sisi ke-i untuk poligon N titik, mis. "A-B", "E-A". */
+export function sideName(i: number, N: number): string {
+  return `${dotName(i)}-${dotName((i + 1) % N)}`;
+}
+
+/** Ruangan bukan 4 sisi? */
+export function isMultiSide(r: Pick<RabRoom, 'poly'>): boolean {
+  return sideCount(r) !== 4;
+}
+
+/** Panjang sisi alami (Pi → P(i+1)) poligon lokal. */
+function natLens(lp: Pt[]): number[] {
+  return lp.map((p, i) => dist(p, lp[(i + 1) % lp.length]));
+}
+
+/** Buka tiap bukaan ber-count > 1 menjadi baris count 1 (tiap unit bisa pindah sisi sendiri). */
+function explodeOpenings(list: RabRoomOpening[]): RabRoomOpening[] {
+  const out: RabRoomOpening[] = [];
+  for (const o of list) {
+    const c = Math.max(0, Math.round(Number(o.count) || 0));
+    if (c <= 1) {
+      out.push({ ...o, placements: o.placements ? o.placements.map((p) => ({ ...p })) : undefined });
+      continue;
+    }
+    for (let k = 0; k < c; k++) {
+      const p = o.placements?.[k];
+      out.push({ ...o, count: 1, placements: p ? [{ ...p }] : undefined });
+    }
+  }
+  return out;
+}
+
+type WidthOf = (typeId: string) => number;
+
+/**
+ * Balik arah acuan jarak relatif sisi 1 & 2 ruangan 4 titik (lama: dari ujung akhir ↔ alami: dari Pi).
+ * Fungsi ini involusi: dipakai saat 4 → banyak sisi dan banyak sisi → 4.
+ */
+function flip12(r: RabRoom, lp: Pt[], widthOf: WidthOf): RabRoom {
+  const lens = natLens(lp);
+  const segs = { ...(r.open_segments || {}) };
+  for (const s of [1, 2]) {
+    const L = lens[s];
+    const iv = segs[s];
+    if (iv?.length) segs[s] = iv.map(([a, b]) => [r3(L - b), r3(L - a)] as [number, number]);
+  }
+  const openings = r.openings?.map((o) => {
+    if (o.side !== 1 && o.side !== 2) return o;
+    const L = lens[o.side];
+    const w = widthOf(o.type_id);
+    return { ...o, placements: o.placements?.map((p) => (p.offset != null && Number.isFinite(p.offset) ? { ...p, offset: r3(Math.max(0, L - Number(p.offset) - w)) } : p)) };
+  });
+  return { ...r, open_segments: Object.keys(segs).length ? segs : undefined, ...(openings ? { openings } : {}) };
+}
+
+function withLocalPoly(r: RabRoom): Pt[] {
+  return localPoly(r).map(([x, y]) => [r3(x), r3(y)] as Pt);
+}
+
+function baseSides(r: RabRoom, N: number): RabRoom['sides'] {
+  return Array.from({ length: N }, (_, i) => r.sides[i] ?? 'LUAR');
+}
+
+/**
+ * Tambah titik sudut di sisi ke-i pada posisi t (0..1 dari Pi ke P(i+1)).
+ * `openingsOf` memberi daftar bukaan ruangan saat ini (termasuk data lama doors/windows).
+ */
+export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
+  const widthOf: WidthOf = (id) => Number(types.find((x) => x.id === id)?.width) || 0.8;
+  let lp = withLocalPoly(r);
+  const N = lp.length;
+  if (i < 0 || i >= N) return r;
+  const tt = Math.max(0.02, Math.min(0.98, t));
+  let cur: RabRoom = { ...r, openings: explodeOpenings(openingsOf), doors: 0, windows: 0 };
+  if (N === 4) cur = flip12(cur, lp, widthOf);
+  const lens = natLens(lp);
+  const L = lens[i];
+  const sAt = L * tt;
+  const a = lp[i];
+  const b = lp[(i + 1) % N];
+  const q: Pt = [r3(a[0] + (b[0] - a[0]) * tt), r3(a[1] + (b[1] - a[1]) * tt)];
+  lp = [...lp.slice(0, i + 1), q, ...lp.slice(i + 1)];
+  const sides = baseSides(cur, N);
+  const nextSides = [...sides.slice(0, i + 1), sides[i], ...sides.slice(i + 1)];
+  const shift = (s: number) => (s > i ? s + 1 : s);
+  const segs: Partial<Record<number, [number, number][]>> = {};
+  for (const [k, iv] of Object.entries(cur.open_segments || {})) {
+    const s = Number(k);
+    if (!iv?.length) continue;
+    if (s !== i) {
+      segs[shift(s)] = iv;
+      continue;
+    }
+    const left = iv.map(([x0, x1]) => [Math.max(0, x0), Math.min(sAt, x1)] as [number, number]).filter(([x0, x1]) => x1 - x0 > 1e-3);
+    const right = iv.map(([x0, x1]) => [Math.max(0, x0 - sAt), Math.min(L - sAt, x1 - sAt)] as [number, number]).filter(([x0, x1]) => x1 - x0 > 1e-3);
+    if (left.length) segs[i] = left.map(([x0, x1]) => [r3(x0), r3(x1)]);
+    if (right.length) segs[i + 1] = right.map(([x0, x1]) => [r3(x0), r3(x1)]);
+  }
+  const openings = (cur.openings || []).map((o) => {
+    if (o.side == null) return o;
+    if (o.side !== i) return { ...o, side: shift(o.side) };
+    const off = o.placements?.[0]?.offset;
+    if (off != null && Number.isFinite(off) && Number(off) >= sAt) {
+      return { ...o, side: i + 1, placements: o.placements!.map((p, k) => (k === 0 ? { ...p, offset: r3(Number(off) - sAt) } : p)) };
+    }
+    return o;
+  });
+  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings };
+}
+
+/** Hapus titik sudut ke-j (minimal tersisa 3 titik). Dua sisi yang bertemu di titik itu menjadi satu sisi. */
+export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
+  const widthOf: WidthOf = (id) => Number(types.find((x) => x.id === id)?.width) || 0.8;
+  const lp0 = withLocalPoly(r);
+  const N = lp0.length;
+  if (N <= 3 || j < 0 || j >= N) return r;
+  let cur: RabRoom = { ...r, openings: explodeOpenings(openingsOf), doors: 0, windows: 0 };
+  if (N === 4) cur = flip12(cur, lp0, widthOf);
+  const lens = natLens(lp0);
+  const prev = (j - 1 + N) % N; // sisi P(j-1) → Pj
+  const next = j; // sisi Pj → P(j+1)
+  const La = lens[prev];
+  const Lb = lens[next];
+  const Lm = dist(lp0[prev], lp0[(j + 1) % N]);
+  const k = La + Lb > 1e-6 ? Lm / (La + Lb) : 1;
+  const lp = lp0.filter((_, idx) => idx !== j);
+  const M = lp.length;
+  // Indeks sisi baru untuk sisi lama s (selain prev & next).
+  const newIdx = (s: number) => (s < j ? s : s - 1);
+  const merged = j === 0 ? M - 1 : j - 1;
+  const mapSide = (s: number): number => (s === prev || s === next ? merged : newIdx(s));
+  const mapRel = (s: number, v: number) => r3(s === prev ? v * k : s === next ? (La + v) * k : v);
+  const sides0 = baseSides(cur, N);
+  const sides: RabRoom['sides'] = Array.from({ length: M }, () => 'LUAR');
+  sides0.forEach((sd, s) => {
+    if (s === next) return; // sisi gabungan memakai jenis sisi sebelumnya
+    sides[mapSide(s)] = sd;
+  });
+  const segs: Partial<Record<number, [number, number][]>> = {};
+  for (const [key, iv] of Object.entries(cur.open_segments || {})) {
+    const s = Number(key);
+    if (!iv?.length) continue;
+    const ns = mapSide(s);
+    segs[ns] = [...(segs[ns] || []), ...iv.map(([a, b]) => [mapRel(s, a), mapRel(s, b)] as [number, number])];
+  }
+  const openings = (cur.openings || []).map((o) => {
+    if (o.side == null) return o;
+    const s = o.side;
+    return { ...o, side: mapSide(s), placements: o.placements?.map((p) => (p.offset != null && Number.isFinite(p.offset) ? { ...p, offset: mapRel(s, Number(p.offset)) } : p)) };
+  });
+  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings };
+  if (M === 4) out = flip12(out, lp, widthOf);
+  return out;
+}
+
+/** Panjang sisi alami ke-i (Pi → P(i+1)) dalam meter. */
+export function naturalSideLens(r: RabRoom): number[] {
+  return natLens(withLocalPoly(r));
+}
+
+/**
+ * Ubah panjang sisi ke-i (Pi → P(i+1)) dengan menggeser P(i+1) searah sisi itu.
+ * Mengembalikan patch poly + posisi (koordinat dunia tetap untuk titik lain).
+ */
+export function setSideLength(r: RabRoom, rc: RectLike, i: number, L: number): Partial<RabRoom> {
+  if (!(L > 0.05) || !hasPoly(r)) return {};
+  const w = roomWorldPoly(r, rc);
+  const N = w.length;
+  const a = w[i];
+  const b = w[(i + 1) % N];
+  const cur = dist(a, b) || 1;
+  const nb: Pt = [a[0] + ((b[0] - a[0]) * L) / cur, a[1] + ((b[1] - a[1]) * L) / cur];
+  const world = w.map((q, k) => (k === (i + 1) % N ? nb : q));
+  const f = fromWorldPoly(world, normRot(r.rot));
+  return { poly: f.poly, x: f.x, y: f.y, width: f.width, length: f.length };
+}
+
+/** "Kembalikan kotak": hapus poligon. Ruangan banyak sisi dikembalikan ke 4 sisi (posisi bukaan diatur ulang). */
+export function resetToBox(r: RabRoom): Partial<RabRoom> {
+  if (!isMultiSide(r)) return { poly: undefined };
+  const sides = Array.from({ length: 4 }, (_, i) => r.sides[i] ?? 'LUAR') as RabRoom['sides'];
+  const openings = r.openings?.map((o) => ({ ...o, side: o.side != null && o.side > 3 ? undefined : o.side, placements: o.placements?.map((p) => ({ ...p, offset: undefined })) }));
+  return { poly: undefined, sides, open_segments: undefined, ...(openings ? { openings } : {}) };
+}
+
+const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;
+
+/**
+ * Notulen 02 (A.5): nama tiap sisi ruangan. 4 sisi → mata angin (Utara di atas denah; Depan = Selatan,
+ * Kanan = Timur, Belakang = Utara, Kiri = Barat; ikut putaran ruangan per 45°). Banyak sisi → "A-B", "B-C", ...
+ */
+export function roomSideLabels(r: Pick<RabRoom, 'poly' | 'rot'>): string[] {
+  const N = sideCount(r);
+  if (N !== 4) return Array.from({ length: N }, (_, i) => sideName(i, N));
+  const k = Math.round(normRot(r.rot) / 45);
+  return [4, 2, 0, 6].map((base) => COMPASS8[(((base + k) % 8) + 8) % 8]);
+}
+
+/**
+ * Setelah hapus titik: hitung ulang poly/x/y/P/L dari posisi dunia titik yang tersisa (posisi denah tidak bergeser),
+ * lalu bila hasilnya kotak lurus (4 titik di pojok kotak pembatas) kembalikan ke ruangan kotak biasa.
+ */
+export function settleAfterDelete(before: RabRoom, out: RabRoom, rc: RectLike, j: number): RabRoom {
+  const world = roomWorldPoly(before, rc).filter((_, k) => k !== j);
+  if (world.length < 3) return out;
+  const f = fromWorldPoly(world, normRot(before.rot));
+  let res: RabRoom = { ...out, poly: f.poly, x: f.x, y: f.y, width: f.width, length: f.length };
+  if (f.poly.length === 4) {
+    const box = localPoly({ width: f.width, length: f.length });
+    const same = box.every((p, k) => Math.abs(p[0] - f.poly[k][0]) < 1e-3 && Math.abs(p[1] - f.poly[k][1]) < 1e-3);
+    if (same) res = { ...res, poly: undefined };
+  }
+  return res;
+}

@@ -26,7 +26,7 @@ export interface RectLike {
 
 /** Sisi ruangan dalam koordinat dunia. o = H mendatar, V tegak, D miring (ang = arah garis 0..180°). */
 export interface GEdge {
-  side: 0 | 1 | 2 | 3;
+  side: number;
   o: LineO;
   /** H: y garis · V: x garis · D: jarak garis dari titik (0,0) sepanjang normal. */
   c: number;
@@ -55,7 +55,7 @@ export function normRot(v: unknown): number {
 
 /** Poligon bebas valid (4 titik angka)? */
 export function hasPoly(r: Pick<RabRoom, 'poly'>): boolean {
-  return Array.isArray(r.poly) && r.poly.length === 4 && r.poly.every((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
+  return Array.isArray(r.poly) && r.poly.length >= 3 && r.poly.every((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
 }
 
 /** Ruangan memakai geometri bebas (diputar atau bersisi miring)? */
@@ -169,10 +169,24 @@ const SIDE_FROM_TO: [number, number][] = [
   [3, 0],
 ];
 
+/**
+ * Titik awal & akhir sisi ke-i untuk poligon N titik. N = 4 memakai acuan lama (SIDE_FROM_TO);
+ * Notulen 02 T3b: N ≠ 4 (ruangan banyak sisi) → sisi i = Pi → P(i+1), diukur dari Pi.
+ */
+export function sideFromTo(N: number, i: number): [number, number] {
+  if (N === 4) return SIDE_FROM_TO[i] ?? [i, (i + 1) % 4];
+  return [i, (i + 1) % N];
+}
+
+/** Jumlah sisi ruangan (4 untuk kotak / poligon 4 titik). */
+export function sideCount(r: Pick<RabRoom, 'poly'>): number {
+  return hasPoly(r) ? r.poly!.length : 4;
+}
+
 /** Panjang sisi ke-i poligon lokal ruangan bebas. */
 export function polySideLen(r: Pick<RabRoom, 'poly' | 'width' | 'length'>, i: number): number {
   const lp = localPoly(r);
-  const [s, e] = SIDE_FROM_TO[i];
+  const [s, e] = sideFromTo(lp.length, i);
   return Math.hypot(lp[e][0] - lp[s][0], lp[e][1] - lp[s][1]);
 }
 
@@ -219,7 +233,7 @@ export function sameDir(o1: LineO, a1: number, o2: LineO, a2: number): boolean {
 }
 
 /** Garis dari titik S ke E. */
-export function edgeFromPts(side: 0 | 1 | 2 | 3, S: Pt, E: Pt): GEdge {
+export function edgeFromPts(side: number, S: Pt, E: Pt): GEdge {
   const ex = E[0] - S[0];
   const ey = E[1] - S[1];
   const len = Math.hypot(ex, ey) || 1;
@@ -243,7 +257,10 @@ export function edgeFromPts(side: 0 | 1 | 2 | 3, S: Pt, E: Pt): GEdge {
 /** Sisi-sisi ruangan bebas dalam koordinat dunia. */
 export function freeRoomEdges(r: Pick<RabRoom, 'poly' | 'rot' | 'width' | 'length'>, rc: RectLike): GEdge[] {
   const W = roomWorldPoly(r, rc);
-  return SIDE_FROM_TO.map(([s, e], i) => edgeFromPts(i as 0 | 1 | 2 | 3, W[s], W[e]));
+  return W.map((_, i) => {
+    const [s, e] = sideFromTo(W.length, i);
+    return edgeFromPts(i, W[s], W[e]);
+  });
 }
 
 /** Rentang relatif (dari titik awal sisi) → rentang parameter garis dunia. */

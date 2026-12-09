@@ -151,7 +151,7 @@ export function subtractIntervals(list: [number, number][], holes: [number, numb
 }
 
 /** Rentang terbuka (relatif 0..len) pada sisi ke-i ruangan (mendukung full TERBUKA maupun open_segments per intersection). */
-export function roomOpenIntervals(room: RabRoom, side: 0 | 1 | 2 | 3, len = sideLen(room, side)): [number, number][] {
+export function roomOpenIntervals(room: RabRoom, side: number, len = sideLen(room, side)): [number, number][] {
   if (len <= 0) return [];
   if (room.sides[side] === 'TERBUKA') return [[0, len]];
   const raw = room.open_segments?.[side];
@@ -163,7 +163,7 @@ export function roomOpenIntervals(room: RabRoom, side: 0 | 1 | 2 | 3, len = side
 }
 
 /** Panjang dinding aktif (tertutup) pada sisi ke-i setelah dikurangi segmen terbuka. */
-export function roomClosedLength(room: RabRoom, side: 0 | 1 | 2 | 3, len = sideLen(room, side)): number {
+export function roomClosedLength(room: RabRoom, side: number, len = sideLen(room, side)): number {
   const open = roomOpenIntervals(room, side, len).reduce((s, [a, b]) => s + (b - a), 0);
   return Math.max(0, len - open);
 }
@@ -193,7 +193,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   let faces = 0;
   let keliling = 0;
   room.sides.forEach((s, i) => {
-    const side = i as 0 | 1 | 2 | 3;
+    const side = i as number;
     const effLen = roomClosedLength(room, side);
     bata += effLen * h * BATA_FACTOR[s];
     faces += effLen * h * FACE_FACTOR[s];
@@ -281,7 +281,7 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
   if (kind !== 'BATA' && kind !== 'PLESTER' && kind !== 'ACI' && kind !== 'CAT') return null;
   const fac = kind === 'BATA' ? BATA_FACTOR : FACE_FACTOR;
   let lenF = 0;
-  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i as 0 | 1 | 2 | 3) * fac[sd]));
+  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i as number) * fac[sd]));
   const h = n(r.height);
   let txt = `${r.name}: (${fmt(r2(lenF))} m${kind === 'BATA' ? ' dinding efektif' : ' muka dinding'} × ${fmt(h)} m)`;
   if (site.deduct_openings) {

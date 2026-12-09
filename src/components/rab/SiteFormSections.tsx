@@ -19,7 +19,7 @@ import {
   type RoomPreset,
 } from '@/lib/rab/rabRooms';
 import { defaultSide } from '@/lib/rab/rabPlan';
-import { hasPoly, normRot, roomArea } from '@/lib/rab/rabGeom';
+import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
 import { hasSlab } from '@/lib/rab/rabStructure';
 import type {
   DoorVariant,
@@ -35,6 +35,8 @@ import type {
 } from '@/types/rab';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
+import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
+import { layoutSite } from '@/lib/rab/rabPlan';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -57,16 +59,7 @@ function presetOf(sides: RabRoom['sides']): RoomPreset | '' {
 
 const floorTitle = (f: number | null) => `Lantai ${f ?? 1}`;
 
-const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;
-/**
- * Notulen 02 (A.5): nama mata angin sisi ruangan (Utara di atas denah). Sisi 0 Depan = bawah (Selatan),
- * 1 Kanan = Timur, 2 Belakang = Utara, 3 Kiri = Barat; ikut putaran ruangan (per 45°).
- */
-export function sideCompassName(r: Pick<RabRoom, 'rot'>, i: number): string {
-  const base = [4, 2, 0, 6][i] ?? 0;
-  const k = Math.round(normRot(r.rot) / 45);
-  return COMPASS8[(((base + k) % 8) + 8) % 8];
-}
+/** Notulen 02 (A.5): nama sisi ruangan (mata angin / A-B) ada di rabRoomShape.roomSideLabels. */
 
 function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void) {
   const ref = React.useRef(site);
@@ -511,7 +504,7 @@ export function RoomsListSection({
             <DraftText value={r.name} disabled={readOnly} onCommit={(v) => setRoom(r.id, { name: v || r.name })} className={field} aria-label="Nama ruangan" />
           </label>
           <span className="mb-1.5 shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700" data-testid="room-shape-badge">
-            {hasPoly(r) ? `Sisi miring · ${fmt(roomArea(r))} m²` : 'Kotak'}
+            {isMultiSide(r) ? `${sideCount(r)} sisi · ${fmt(roomArea(r))} m²` : hasPoly(r) ? `Sisi miring · ${fmt(roomArea(r))} m²` : 'Kotak'}
           </span>
         </div>
 
@@ -540,6 +533,43 @@ export function RoomsListSection({
           </div>
         </div>
 
+        {isMultiSide(r) ? (
+          /* Notulen 02 (A.2): ruangan bukan 4 sisi → input panjang tiap sisi A-B, B-C, ... */
+          <div className="flex flex-col gap-2" data-testid="room-side-lengths">
+            <label className={lbl}>
+              Lantai
+              <DraftNumber value={r.floor ?? 1} disabled={readOnly} onCommit={(v) => setRoom(r.id, { floor: v > 0 ? Math.round(v) : null })} className={`${field} text-right`} aria-label="Lantai" />
+            </label>
+            <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
+            <div className="grid grid-cols-2 gap-2">
+              {naturalSideLens(r).map((L, i, arr) => (
+                <label key={i} className={lbl}>
+                  Panjang {sideName(i, arr.length)} (m)
+                  <DraftNumber
+                    value={Math.round(L * 1000) / 1000}
+                    decimals={2}
+                    disabled={readOnly}
+                    aria-label={`Panjang ${sideName(i, arr.length)}`}
+                    onCommit={(v) => {
+                      const rc = layoutSite(cur()).get(r.id);
+                      if (rc) setRoom(r.id, setSideLength(r, rc, i, v));
+                    }}
+                    className={`${field} text-right`}
+                  />
+                </label>
+              ))}
+            </div>
+            {!readOnly && (
+              <button type="button" className="min-h-[32px] self-start rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setRoom(r.id, resetToBox(r))} data-testid="room-reset-box">
+                Kembalikan kotak
+              </button>
+            )}
+            <label className={lbl}>
+              T (m)
+              <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
+            </label>
+          </div>
+        ) : (
         <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2' : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[80px_minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)]'}>
           <label className={compact ? `${lbl} col-span-3` : `${lbl} col-span-3 sm:col-span-1`}>
             Lantai
@@ -569,6 +599,7 @@ export function RoomsListSection({
             <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
           </label>
         </div>
+        )}
         {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit')}
 
         <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
@@ -584,7 +615,7 @@ export function RoomsListSection({
             />
             °
           </label>
-          {hasPoly(r) && !readOnly && (
+          {hasPoly(r) && !isMultiSide(r) && !readOnly && (
             <button
               type="button"
               className="min-h-[32px] rounded-full border border-slate-200 bg-white px-3 font-semibold text-slate-600 hover:bg-slate-50"
@@ -593,7 +624,7 @@ export function RoomsListSection({
               Kembalikan kotak
             </button>
           )}
-          <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring.</span>
+          {!isMultiSide(r) && <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik.</span>}
         </div>
 
         <div className="flex flex-col gap-2" data-testid="wall-placement">
@@ -609,15 +640,16 @@ export function RoomsListSection({
             </div>
           )}
           <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
-            {SIDE_NAMES.map((nm, i) => {
-              const side = i as 0 | 1 | 2 | 3;
+            {roomSideLabels(r).map((label, i) => {
+              const nm = SIDE_NAMES[i] ?? label;
+              const side = i as number;
               const sLen = sideLen(r, i);
               const partial = Boolean(r.open_segments?.[side]?.length);
               return (
                 <label key={nm} className={lbl}>
                   <span className="flex items-center justify-between gap-1">
                     <span>
-                      {sideCompassName(r, i)} ({fmt(sLen)} m)
+                      {label} ({fmt(sLen)} m)
                     </span>
                     {partial && (
                       <button
@@ -689,9 +721,9 @@ export function RoomsListSection({
                     className="h-7 rounded border border-slate-200 bg-white px-1"
                     title="Sisi dinding tempat pintu/jendela"
                   >
-                    {SIDE_NAMES.map((nm, i) => (
-                      <option key={nm} value={i} disabled={r.sides[i] === 'TERBUKA'}>
-                        {sideCompassName(r, i)}
+                    {roomSideLabels(r).map((nm, i) => (
+                      <option key={i} value={i} disabled={r.sides[i] === 'TERBUKA'}>
+                        {nm}
                       </option>
                     ))}
                   </select>
