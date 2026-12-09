@@ -334,7 +334,7 @@ export default function RabWorksheetPage() {
         </div>
       )}
 
-      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} />}
+      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} />}
 
       {page === 'BELANJA' && <ShoppingPanel header={header} items={sheetRows} breakdowns={breakdowns} />}
 

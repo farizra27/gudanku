@@ -3,7 +3,7 @@
 /**
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -74,11 +74,17 @@ export function OpeningTypesSection({
   readOnly,
   onSave,
   compact = false,
+  addNonce = 0,
+  addFloor,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
   compact?: boolean;
+  /** Notulen 02: tiap kali nilai ini naik, tambahkan ruangan baru (tombol "Tambah Ruangan" di rail Editor DWG). */
+  addNonce?: number;
+  /** Lantai untuk ruangan baru dari rail (kosong = ikut ruangan terakhir). */
+  addFloor?: number | null;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const types = openingTypes(site);
@@ -309,11 +315,17 @@ export function RoomsListSection({
   readOnly,
   onSave,
   compact = false,
+  addNonce = 0,
+  addFloor,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
   compact?: boolean;
+  /** Notulen 02: tiap kali nilai ini naik, tambahkan ruangan baru (tombol "Tambah Ruangan" di rail Editor DWG). */
+  addNonce?: number;
+  /** Lantai untuk ruangan baru dari rail (kosong = ikut ruangan terakhir). */
+  addFloor?: number | null;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
@@ -348,9 +360,9 @@ export function RoomsListSection({
       return n;
     });
 
-  const addRoom = () => {
+  const addRoom = (floorOverride?: number | null) => {
     const s = withTypes(cur());
-    const last = s.rooms[s.rooms.length - 1];
+    const last = floorOverride !== undefined ? s.rooms.filter((r) => (r.floor ?? 1) === (floorOverride ?? 1)).pop() ?? s.rooms[s.rooms.length - 1] : s.rooms[s.rooms.length - 1];
     const door = s.opening_types!.find((t) => t.kind === 'PINTU');
     const win = s.opening_types!.find((t) => t.kind === 'JENDELA');
     const id = rabUid();
@@ -361,7 +373,7 @@ export function RoomsListSection({
         {
           id,
           name: `Ruang ${s.rooms.length + 1}`,
-          floor: last?.floor ?? null,
+          floor: floorOverride !== undefined ? floorOverride : last?.floor ?? null,
           unit_type_id: last?.unit_type_id ?? null,
           length: 3,
           width: 3,
@@ -375,6 +387,13 @@ export function RoomsListSection({
     });
     setOpenIds(new Set([id]));
   };
+  const handledNonce = useRef(addNonce);
+  useEffect(() => {
+    if (addNonce === handledNonce.current) return;
+    handledNonce.current = addNonce;
+    if (!readOnly) addRoom(addFloor === undefined ? undefined : addFloor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addNonce]);
 
   const moveRoom = (id: string, dir: -1 | 1) => {
     const list = [...cur().rooms];
@@ -704,7 +723,7 @@ export function RoomsListSection({
           <Building2 className="h-4 w-4" /> Ruangan
         </h3>
         {!readOnly && (
-          <button type="button" className={btnSecondary} onClick={addRoom}>
+          <button type="button" className={btnSecondary} onClick={() => addRoom()}>
             <Plus /> Ruangan
           </button>
         )}

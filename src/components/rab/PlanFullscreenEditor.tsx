@@ -15,12 +15,9 @@ import {
   Compass,
   Download,
   FlipHorizontal2,
-  LayoutGrid,
   Maximize2,
-  MessageSquarePlus,
   MoveHorizontal,
   PanelLeftClose,
-  PanelLeftOpen,
   Redo2,
   RotateCcw,
   Save,
@@ -32,6 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { SIDE_NAMES } from '@/lib/rab/rabRooms';
 import {
@@ -74,7 +72,8 @@ import {
 } from '@/lib/rab/rabStructure';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { ColumnInspector, OVERLAY_INIT, ShowExtraChips, SloofInspector, StructToolbar, ToolMenu, ViewSwitches, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { DwgTopBar2, Switch, useDwgFontScale } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
@@ -120,7 +119,20 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 0 1 ${x1} ${y1}`;
 }
 
-export function renderPrim(p: Prim, i: number) {
+type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'pipe';
+/** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
+const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
+  { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
+  { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
+  { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
+  { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
+  { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
+  { id: 'pipe', label: 'Pemipaan', icon: <Droplets /> },
+  { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
+];
+
+/** `textScale`: skala huruf teks ruangan (layer TEKS) di kanvas, dari Settings top bar 2 (Notulen 02). */
+export function renderPrim(p: Prim, i: number, textScale = 1) {
   if (p.k === 'L') {
     return (
       <line
@@ -143,7 +155,7 @@ export function renderPrim(p: Prim, i: number) {
       key={i}
       x={p.x}
       y={p.y}
-      fontSize={p.h}
+      fontSize={p.layer === 'TEKS' ? p.h * textScale : p.h}
       textAnchor="middle"
       dominantBaseline="middle"
       fill={PLAN_STROKE[p.layer]}
@@ -299,6 +311,7 @@ export function PlanFullscreenEditor({
   readOnly,
   onChange: onChangeRaw,
   title,
+  projectName,
   floor,
   onFloorChange,
   showStruct,
@@ -314,6 +327,7 @@ export function PlanFullscreenEditor({
   readOnly: boolean;
   onChange: (next: RabSiteModel) => void;
   title: string;
+  projectName?: string;
   floor: number;
   onFloorChange: (f: number) => void;
   showStruct: boolean;
@@ -344,7 +358,13 @@ export function PlanFullscreenEditor({
     futureRef.current = [];
     siteRef.current = next;
     onChangeRaw(next);
+    setLastSaved(now);
     bumpHistory((n) => n + 1);
+  };
+  const markSaved = () => {
+    setLastSaved(Date.now());
+    setSavedAt(Date.now());
+    setTimeout(() => setSavedAt(null), 2500);
   };
   const undo = () => {
     const prev = pastRef.current.pop();
@@ -387,7 +407,8 @@ export function PlanFullscreenEditor({
   }, []);
 
   // DWG Notulen 01 T6: filter Tampilan / Tampilkan (hanya tampilan, tidak disimpan).
-  const [viewStair, setViewStair] = useState(false);
+  // Notulen 02: "View Tangga" dibuang dari toolbar (selalu mati).
+  const viewStair = false as boolean;
   const [viewRoom, setViewRoom] = useState(false);
   const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -398,7 +419,12 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'pipe'>('rooms');
+  const [sidebarTab, setSidebarTab] = useState<SideTab>('rooms');
+  const [addRoomNonce, setAddRoomNonce] = useState(0);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const [fontRoom, setFontRoom] = useDwgFontScale('room');
+  const [fontDot, setFontDot] = useDwgFontScale('dot');
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -1158,49 +1184,46 @@ export function PlanFullscreenEditor({
 
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
-      {/* Toolbar atas */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-sm">
-        <button
-          type="button"
-          className={btnSecondary}
-          onClick={() => setSidebarOpen((v) => !v)}
-          title={sidebarOpen ? 'Sembunyikan panel kiri' : 'Tampilkan panel kiri'}
-        >
-          {sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-          <span className="hidden sm:inline">{sidebarOpen ? 'Tutup Panel' : 'Ruangan & Bukaan'}</span>
-        </button>
-
-        <div className="flex items-center gap-2">
-          <Maximize2 className="h-4 w-4 text-primary" />
-          <span className="text-sm font-bold text-slate-900">Editor DWG</span>
-          <span className="hidden text-xs text-slate-500 md:inline">· {title}</span>
+      {/* Top bar 1 (Notulen 02): judul kecil, lantai, Tampilkan Struktur | nama proyek + waktu simpan | aksi */}
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-sm xl:flex-nowrap" data-testid="dwg-topbar-1">
+        <div className="flex flex-wrap items-center gap-2 xl:flex-1 xl:basis-0">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700" data-testid="dwg-title">
+            <Maximize2 className="h-3.5 w-3.5 text-primary" /> Editor DWG
+          </span>
+          {floors.length > 1 && (
+            <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
+              {floors.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="tab"
+                  aria-selected={f === floor}
+                  onClick={() => onFloorChange(f)}
+                  className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold ${
+                    f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Lt. {f}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="rounded-control border border-slate-200 bg-white px-2.5 py-1">
+            <Switch on={showStruct} label="Tampilkan Struktur" onChange={onShowStructChange} testId="show-struct" title="Tampilkan kolom, cakar ayam, sloof dan balok" />
+          </span>
         </div>
 
-        {floors.length > 1 && (
-          <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
-            {floors.map((f) => (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={f === floor}
-                onClick={() => onFloorChange(f)}
-                className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold ${
-                  f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'
-                }`}
-              >
-                Lt. {f}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="order-last flex w-full min-w-0 flex-col items-center px-2 leading-tight xl:order-none xl:w-auto xl:max-w-[22vw] xl:shrink" data-testid="dwg-project">
+          <span className="max-w-full truncate text-sm font-bold text-slate-900" title={title}>
+            {projectName || title}
+            {projectName && <span className="ml-1.5 text-xs font-medium text-slate-500">{title}</span>}
+          </span>
+          <span className="text-[0.6875rem] text-slate-500" data-testid="dwg-saved-at">
+            {lastSaved ? `Terakhir disimpan ${new Date(lastSaved).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : 'Belum ada perubahan'}
+          </span>
+        </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="inline-flex min-h-[34px] items-center gap-1.5 rounded-control border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700">
-            <input type="checkbox" checked={showStruct} onChange={(e) => onShowStructChange(e.target.checked)} className="h-4 w-4 accent-primary" />
-            Kolom & cakar ayam
-          </label>
-
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-1 xl:basis-0">
           <div className="inline-flex items-center gap-1 rounded-control border border-slate-200 bg-white px-2 py-1 text-xs">
             <label className="inline-flex items-center gap-1 font-semibold text-slate-700">
               <input type="checkbox" checked={showDims} onChange={(e) => onShowDimsChange(e.target.checked)} className="h-4 w-4 accent-primary" />
@@ -1209,23 +1232,6 @@ export function PlanFullscreenEditor({
             </label>
             {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={(m) => onChange({ ...site, dim_modes: m })} />}
           </div>
-
-          {!readOnly && (
-            <button
-              type="button"
-              className={placingNote ? btnPrimary : btnSecondary}
-              onClick={() => setPlacingNote((v) => !v)}
-              title="Klik lalu tap di kanvas untuk menaruh kotak catatan"
-            >
-              <MessageSquarePlus /> {placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
-            </button>
-          )}
-
-          {!readOnly && (
-            <button type="button" className={btnGhostSm} onClick={relayout} title="Susun ulang ruangan lantai ini berjajar">
-              <LayoutGrid /> Tata otomatis
-            </button>
-          )}
 
           {!readOnly && (
             <div className="inline-flex items-center gap-1" role="group" aria-label="Riwayat">
@@ -1252,11 +1258,8 @@ export function PlanFullscreenEditor({
           {!readOnly && (
             <button
               type="button"
-              className={btnSecondary}
-              onClick={() => {
-                setSavedAt(Date.now());
-                setTimeout(() => setSavedAt(null), 2500);
-              }}
+              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-control bg-action px-3.5 text-xs font-bold text-slate-900 shadow-sm hover:brightness-95 [&_svg]:h-4 [&_svg]:w-4"
+              onClick={markSaved}
               title="Semua ubahan tersimpan otomatis; tombol ini mengonfirmasi"
               data-testid="dwg-save"
             >
@@ -1264,123 +1267,158 @@ export function PlanFullscreenEditor({
             </button>
           )}
 
-          <button type="button" className={btnPrimary} onClick={onClose}>
-            <X /> Selesai
+          <button
+            type="button"
+            className="grid h-9 w-9 place-items-center rounded-control border-[1.5px] border-slate-300 bg-white text-slate-700 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white [&_svg]:h-4 [&_svg]:w-4"
+            onClick={() => (readOnly ? onClose() : setConfirmClose(true))}
+            title="Selesai"
+            aria-label="Selesai"
+            data-testid="dwg-close"
+          >
+            <X />
           </button>
         </div>
       </header>
 
-      {/* Tahap 5: filter balok, alat struktur, overlay lantai lain */}
-      {(true || beamFiltersFor(site, floor).length > 0 || floors.length > 1 || (showStruct && !readOnly)) && (
-        <StructToolbar
-          floor={floor}
-          floors={floors}
-          readOnly={readOnly}
-          showStruct={showStruct}
-          filters={beamFiltersFor(site, floor)}
-          beamView={beamView}
-          onBeamView={setBeamView}
-          tool={structTool}
-          onTool={(t) => {
-            setStructTool(t);
-            setSloofDraft(null);
-            setStructHint('');
-            setPlacingNote(false);
-            if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
-          }}
-          overlay={overlay}
-          onOverlay={(o) => {
-            setOverlay(o);
-            setStructHint('');
-          }}
-          balokItems={[
-            ...(beamFiltersFor(site, floor).includes('BALOK') ? [{ label: 'Balok struktur lantai', hint: beamView.includes('BALOK') ? 'tampil' : 'tersembunyi', on: beamView.includes('BALOK'), testId: 'balok-lantai', onClick: () => setBeamView(beamView.includes('BALOK') ? beamView.filter((x) => x !== 'BALOK') : [...beamView, 'BALOK']) }] : []),
-            ...(beamFiltersFor(site, floor).includes('RING') ? [{ label: 'Ring balok atap', hint: beamView.includes('RING') ? 'tampil' : 'tersembunyi', on: beamView.includes('RING'), testId: 'balok-ring', onClick: () => setBeamView(beamView.includes('RING') ? beamView.filter((x) => x !== 'RING') : [...beamView, 'RING']) }] : []),
-            { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: structTool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => startBeamTool('addBeamInduk') },
-            { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: structTool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => startBeamTool('addBeamAnak') },
-            { label: 'Hapus balok manual', hint: 'Klik balok', on: structTool === 'delBeam', testId: 'tool-del-beam', onClick: () => startBeamTool('delBeam') },
-            { label: 'Balok gantung', hint: extraShow.includes('GANTUNG') ? 'tampil' : 'tersembunyi', on: extraShow.includes('GANTUNG'), testId: 'balok-gantung', onClick: () => setExtraShow(extraShow.includes('GANTUNG') ? extraShow.filter((x) => x !== 'GANTUNG') : [...extraShow, 'GANTUNG']) },
-          ]}
-          onEditSizes={() => {
-            setSidebarOpen(true);
-            setSidebarTab('struct');
-          }}
-          viewGroup={<ViewSwitches viewStair={viewStair} viewRoom={viewRoom} onViewStair={setViewStair} onViewRoom={setViewRoom} />}
-          showExtras={<ShowExtraChips value={extraShow} onChange={setExtraShow} anyActive={beamView.length > 0 || extraShow.length > 0} onNormal={() => { setExtraShow([]); setBeamView([]); }} />}
-          onSaveOverlay={() => {
-            if (ovFloor == null) return;
-            onChange(shiftFloor(site, ovFloor, overlay.dx, overlay.dy));
-            setOverlay({ ...overlay, dx: 0, dy: 0, moving: false, anchor: null, src: null });
-          }}
-        />
+      {/* Top bar 2 (Notulen 02): card Edit Struktur, Mode Tampilan, Tampilan, Alat & Overlay, Settings */}
+      <DwgTopBar2
+        readOnly={readOnly}
+        floor={floor}
+        lowest={floors[0] === floor}
+        filters={beamFiltersFor(site, floor)}
+        beamView={beamView}
+        onBeamView={setBeamView}
+        extraShow={extraShow}
+        onExtraShow={setExtraShow}
+        viewRoom={viewRoom}
+        onViewRoom={setViewRoom}
+        tool={structTool}
+        onTool={(t) => {
+          setStructTool(t);
+          setSloofDraft(null);
+          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk', addBeamAnak: 'Klik 2 titik balok anak', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
+          setPlacingNote(false);
+          if (t && !showStruct) onShowStructChange(true);
+          if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+        }}
+        onEditSizes={() => {
+          setSidebarOpen(true);
+          setSidebarTab('struct');
+        }}
+        onHint={(s) => {
+          if (!showStruct) onShowStructChange(true);
+          setStructHint(s);
+        }}
+        placingNote={placingNote}
+        onNote={() => setPlacingNote((v) => !v)}
+        onRelayout={relayout}
+        overlay={
+          <OverlayControls
+            floor={floor}
+            floors={floors}
+            readOnly={readOnly}
+            overlay={overlay}
+            onOverlay={(o) => {
+              setOverlay(o);
+              setStructHint('');
+            }}
+            onSaveOverlay={() => {
+              if (ovFloor == null) return;
+              onChange(shiftFloor(site, ovFloor, overlay.dx, overlay.dy));
+              setOverlay({ ...overlay, dx: 0, dy: 0, moving: false, anchor: null, src: null });
+            }}
+          />
+        }
+        fontRoom={fontRoom}
+        onFontRoom={setFontRoom}
+        fontDot={fontDot}
+        onFontDot={setFontDot}
+      />
+
+      {confirmClose && (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Simpan dulu" data-testid="dwg-close-confirm">
+          <div className="flex w-full max-w-sm flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-xl">
+            <h3 className="text-sm font-bold text-slate-900">Simpan dulu sebelum keluar?</h3>
+            <p className="text-xs text-slate-600">Semua ubahan denah disimpan lalu editor ditutup.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={btnSecondary} onClick={() => setConfirmClose(false)} data-testid="dwg-close-cancel">
+                Batal
+              </button>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => {
+                  markSaved();
+                  setConfirmClose(false);
+                  onClose();
+                }}
+                data-testid="dwg-close-save"
+              >
+                <Save /> Simpan &amp; Keluar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Body: Panel Kiri + Kanvas DWG */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Sidebar (Notulen 02): rail tab vertikal ber-ikon; klik ikon = panel isi melebar ke kanan */}
+        <nav className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm" aria-label="Panel editor" data-testid="dwg-rail">
+          {SIDE_TABS.map((t) => {
+            const isAdd = t.id === 'add';
+            const on = !isAdd && sidebarOpen && sidebarTab === t.id;
+            if (isAdd && readOnly) return null;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                title={t.label}
+                aria-label={t.label}
+                aria-pressed={isAdd ? undefined : on}
+                data-testid={`rail-${t.id}`}
+                onClick={() => {
+                  if (isAdd) {
+                    setSidebarOpen(true);
+                    setSidebarTab('rooms');
+                    setAreaSub('ruangan');
+                    setAddRoomNonce((n) => n + 1);
+                    return;
+                  }
+                  if (on) setSidebarOpen(false);
+                  else {
+                    setSidebarOpen(true);
+                    setSidebarTab(t.id as SideTab);
+                  }
+                }}
+                className={`relative grid h-11 w-11 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
+                  isAdd ? 'bg-action text-slate-900 shadow-sm hover:brightness-95' : on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {t.icon}
+                {t.id === 'stairs' && stairsHere.length > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-slate-700 px-1 text-[0.625rem] font-bold text-white">{stairsHere.length}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
         {sidebarOpen && (
-          <aside className="absolute inset-y-0 left-0 z-20 flex w-[min(92vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none">
-            <div className="flex flex-wrap gap-1 border-b border-slate-200 bg-white p-2">
-              <button
-                type="button"
-                onClick={() => setSidebarTab('rooms')}
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'rooms' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Ruangan dan Area
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('types')}
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'types' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Tipe Pintu & Jendela
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('units')}
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'units' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Tipe Unit
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('struct')}
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'struct' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Struktur
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('pipe')}
-                data-testid="tab-pipe"
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'pipe' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Pemipaan
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidebarTab('stairs')}
-                className={`flex-1 rounded-control px-3 py-2 text-xs font-bold ${
-                  sidebarTab === 'stairs' ? 'bg-primary text-primary-fg' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                Tangga ({stairsHere.length})
+          <aside className="absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none" data-testid="dwg-side-panel">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-primary">
+                {SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
+                {SIDE_TABS.find((t) => t.id === sidebarTab)?.label}
+              </h2>
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100" onClick={() => setSidebarOpen(false)} aria-label="Tutup panel" title="Tutup panel">
+                <PanelLeftClose className="h-4 w-4" />
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 flex flex-col gap-3">
               {sidebarTab === 'rooms' ? (
                 <>
                   <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
-                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact />}
+                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} />}
                   {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                   {areaSub === 'dinding' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
@@ -1788,11 +1826,11 @@ export function PlanFullscreenEditor({
               <g pointerEvents="none">
                 {dimOthers ? (
                   <>
-                    <g opacity={0.2}>{visiblePrims.filter((p) => !hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i))}</g>
-                    <g>{visiblePrims.filter((p) => hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i))}</g>
+                    <g opacity={0.2}>{visiblePrims.filter((p) => !hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                    <g>{visiblePrims.filter((p) => hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
                   </>
                 ) : (
-                  visiblePrims.map((p, i) => renderPrim(p, i))
+                  visiblePrims.map((p, i) => renderPrim(p, i, fontRoom / 100))
                 )}
               </g>
 
@@ -2125,7 +2163,7 @@ export function PlanFullscreenEditor({
                         <>
                           <polygon points={world.map((q) => q.join(',')).join(' ')} fill="#facc15" fillOpacity={0.25} stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.1 0.06" pointerEvents="none" />
                           {drag.hint && (
-                            <text x={world[drag.idx][0]} y={world[drag.idx][1] - 0.3} fontSize={0.14} fontWeight={700} textAnchor="middle" fill="#a16207" pointerEvents="none">
+                            <text x={world[drag.idx][0]} y={world[drag.idx][1] - 0.3} fontSize={0.14 * (fontDot / 100)} fontWeight={700} textAnchor="middle" fill="#a16207" pointerEvents="none">
                               {drag.hint}
                             </text>
                           )}
@@ -2302,7 +2340,7 @@ export function PlanFullscreenEditor({
                       <g key={`in-${r.id}`}>
                         <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#facc15" fillOpacity={0.16} stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
                         {pts.map((q) => (
-                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13} fontWeight={700} textAnchor="middle" fill="#a16207">
+                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13 * (fontDot / 100)} fontWeight={700} textAnchor="middle" fill="#a16207">
                             {q.label}
                           </text>
                         ))}
@@ -2311,7 +2349,7 @@ export function PlanFullscreenEditor({
                   })}
                 {selectedRoom && selectedRc &&
                   roomCornerDots(selectedRoom, selectedRc).map((q) => (
-                    <text key={q.label} x={q.x} y={q.y - 0.18} fontSize={0.16} fontWeight={800} textAnchor="middle" fill="#a16207" data-testid="plan-dot-label">
+                    <text key={q.label} x={q.x} y={q.y - 0.18} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" fill="#a16207" data-testid="plan-dot-label">
                       {q.label}
                     </text>
                   ))}

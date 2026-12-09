@@ -1,0 +1,330 @@
+'use client';
+
+/**
+ * DWG Notulen 02 · Top bar 2 Editor DWG.
+ * Berisi card berjudul (ikon + judul) dari kiri: Edit Struktur, Mode Tampilan, Tampilan, Alat & Overlay, Settings.
+ * Layar ≤ 1920 px: tiap card menjadi tombol dropdown yang membuka isinya (tampilan extended).
+ */
+import React from 'react';
+import {
+  Brush,
+  ChevronDown,
+  Columns3,
+  Eye,
+  Filter,
+  Grid2x2,
+  LayoutGrid,
+  Layers,
+  MessageSquarePlus,
+  Minus,
+  Settings2,
+  SlidersHorizontal,
+  Wrench,
+} from 'lucide-react';
+import type { BeamFilter } from '@/lib/rab/rabStructure';
+import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
+
+/** true bila lebar jendela ≤ px (default 1920). */
+export function useMaxWidth(px = 1920): boolean {
+  const [m, setM] = React.useState(false);
+  React.useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${px}px)`);
+    const on = () => setM(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [px]);
+  return m;
+}
+
+/** Ukuran huruf denah (persen), disimpan per perangkat. */
+export function useDwgFontScale(key: 'room' | 'dot'): [number, (v: number) => void] {
+  const k = `rabku.dwg.font.${key}`;
+  const [v, setV] = React.useState(100);
+  React.useEffect(() => {
+    const raw = Number(window.localStorage.getItem(k));
+    if (raw >= 50 && raw <= 150) setV(raw);
+  }, [k]);
+  const set = (n: number) => {
+    const c = Math.max(50, Math.min(150, Math.round(n)));
+    setV(c);
+    try {
+      window.localStorage.setItem(k, String(c));
+    } catch {
+      /* abaikan */
+    }
+  };
+  return [v, set];
+}
+
+const chip = (on: boolean) =>
+  `inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${
+    on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+  }`;
+
+export function Switch({ on, label, onChange, testId, title }: { on: boolean; label: string; onChange: (v: boolean) => void; testId?: string; title?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} data-testid={testId} title={title} onClick={() => onChange(!on)} className="inline-flex min-h-[30px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
+      <span className={`relative inline-block h-4 w-7 shrink-0 rounded-full transition-colors ${on ? 'bg-primary' : 'bg-slate-300'}`}>
+        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
+/** Satu card di top bar 2: judul ber-ikon + isi (responsif horizontal); di layar kecil menjadi dropdown. */
+function BarCard({ icon, title, compact, testId, children }: { icon: React.ReactNode; title: string; compact: boolean; testId: string; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (ref.current && !ref.current.contains(t) && !t.closest?.('[role="menu"]')) setOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+  const head = (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-primary">
+      {icon}
+      {title}
+    </span>
+  );
+  if (compact) {
+    return (
+      <div className="relative" ref={ref} data-testid={testId}>
+        <button type="button" className={`${btnSecondary} !min-h-[34px] !px-3 !text-xs`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)} data-testid={`${testId}-toggle`}>
+          {head}
+          <ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && (
+          <div className="absolute left-0 top-full z-40 mt-1 flex w-max min-w-[16rem] max-w-[min(92vw,44rem)] flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 shadow-lg" role="dialog" aria-label={title}>
+            {children}
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5 rounded-card border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm" data-testid={testId} aria-label={title}>
+      {head}
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </section>
+  );
+}
+
+export interface TopBar2Props {
+  readOnly: boolean;
+  floor: number;
+  /** Lantai paling bawah (sloof, cakar ayam). */
+  lowest: boolean;
+  /** Filter balok yang ada di lantai ini (SLOOF/BALOK/RING). */
+  filters: BeamFilter[];
+  beamView: BeamFilter[];
+  onBeamView: (v: BeamFilter[]) => void;
+  extraShow: ShowExtra[];
+  onExtraShow: (v: ShowExtra[]) => void;
+  viewRoom: boolean;
+  onViewRoom: (v: boolean) => void;
+  tool: StructTool;
+  onTool: (t: StructTool) => void;
+  /** Buka tab Struktur di sidebar (ubah ukuran). */
+  onEditSizes: () => void;
+  /** Petunjuk klik di denah (mis. "Klik kolom di denah"). */
+  onHint: (s: string) => void;
+  placingNote: boolean;
+  onNote: () => void;
+  onRelayout: () => void;
+  overlay: React.ReactNode;
+  fontRoom: number;
+  onFontRoom: (v: number) => void;
+  fontDot: number;
+  onFontDot: (v: number) => void;
+}
+
+export function DwgTopBar2(p: TopBar2Props) {
+  const compact = useMaxWidth(1920);
+  const tool = p.tool;
+  const toggleTool = (t: StructTool) => p.onTool(tool === t ? null : t);
+  const hint = (s: string) => () => {
+    p.onTool(null);
+    p.onHint(s);
+  };
+  const soon: Pick<ToolMenuItem, 'hint' | 'disabled'> = { hint: 'Tahap 5', disabled: true };
+  const menuBtn = `${btnSecondary} !min-h-[32px] !px-2.5 !text-xs !font-semibold [&_svg]:!h-3.5 [&_svg]:!w-3.5`;
+  const hasBalok = p.filters.includes('BALOK');
+  const hasRing = p.filters.includes('RING');
+  const toggleBeam = (f: BeamFilter) => p.onBeamView(p.beamView.includes(f) ? p.beamView.filter((x) => x !== f) : [...p.beamView, f]);
+  const toggleExtra = (k: ShowExtra) => p.onExtraShow(p.extraShow.includes(k) ? p.extraShow.filter((x) => x !== k) : [...p.extraShow, k]);
+  const bersih = p.extraShow.includes('BERSIH');
+  const normal = !bersih && p.beamView.length === 0 && p.extraShow.length === 0 && !p.viewRoom;
+
+  return (
+    <div className="flex flex-wrap items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 px-3 py-1.5" data-testid="struct-toolbar">
+      {!p.readOnly && (
+        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} testId="bar-edit-struktur">
+          {p.lowest && (
+            <ToolMenu
+              label="Cakar Ayam"
+              icon={<Grid2x2 />}
+              active={false}
+              btnClass={menuBtn}
+              testId="menu-cakar"
+              items={[
+                { label: 'Edit posisi cakar ayam', on: false, testId: 'tool-cakar-pos', onClick: () => undefined, ...soon },
+                { label: 'Edit ukuran cakar ayam', hint: 'Tab Struktur', on: false, testId: 'tool-cakar-size', onClick: p.onEditSizes },
+              ]}
+            />
+          )}
+          <ToolMenu
+            label="Kolom"
+            icon={<Columns3 />}
+            active={tool === 'addKP'}
+            btnClass={menuBtn}
+            testId="menu-kolom"
+            items={[
+              { label: 'Tambah kolom', hint: 'Klik di dinding', on: tool === 'addKP', testId: 'tool-add-kp', onClick: () => toggleTool('addKP') },
+              { label: 'Edit kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-edit-col', onClick: hint('Klik kolom di denah untuk mengubahnya') },
+              { label: 'Hapus kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-del-col', onClick: hint('Klik kolom di denah, lalu pilih Hapus') },
+              { label: 'Geser kolom', hint: 'Drag di sepanjang dinding', on: false, testId: 'tool-move-col', onClick: hint('Drag kolom di sepanjang dinding') },
+              { label: 'Edit ukuran kolom induk', hint: 'Tab Struktur', on: false, testId: 'tool-k1-size', onClick: p.onEditSizes },
+              { label: 'Edit ukuran kolom praktis', hint: 'Tab Struktur', on: false, testId: 'tool-kp-size', onClick: p.onEditSizes },
+            ]}
+          />
+          {p.lowest && (
+            <ToolMenu
+              label="Sloof"
+              icon={<Layers />}
+              active={tool === 'sloof' || tool === 'addSloof'}
+              btnClass={menuBtn}
+              testId="menu-sloof"
+              items={[
+                { label: 'Tambah sloof', hint: 'Klik 2 titik', on: tool === 'addSloof', testId: 'tool-add-sloof', onClick: () => toggleTool('addSloof') },
+                { label: 'Edit sloof', hint: 'Klik segmen sloof', on: tool === 'sloof', testId: 'tool-edit-sloof', onClick: () => toggleTool('sloof') },
+                { label: 'Hapus sloof', hint: 'Klik segmen sloof', on: false, testId: 'tool-del-sloof', onClick: () => p.onTool('sloof') },
+                { label: 'Edit ukuran sloof', hint: 'Tab Struktur', on: false, testId: 'tool-sloof-size', onClick: p.onEditSizes },
+              ]}
+            />
+          )}
+          {!p.lowest && (
+            <ToolMenu
+              label="Balok Struktur Lantai"
+              icon={<Minus />}
+              active={tool === 'addBeamInduk' || tool === 'addBeamAnak' || tool === 'delBeam'}
+              btnClass={menuBtn}
+              testId="menu-balok"
+              items={[
+                { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
+                { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
+                { label: 'Hapus balok', hint: 'Klik balok manual', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
+                { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
+                { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
+              ]}
+            />
+          )}
+          <ToolMenu
+            label="Ring Balok Atap"
+            icon={<Minus />}
+            active={false}
+            btnClass={menuBtn}
+            testId="menu-ring"
+            items={[
+              { label: 'Tambah ring balok', on: false, testId: 'tool-add-ring', onClick: () => undefined, ...soon },
+              { label: 'Edit ring balok', on: false, testId: 'tool-edit-ring', onClick: () => undefined, ...soon },
+              { label: 'Hapus ring balok', on: false, testId: 'tool-del-ring', onClick: () => undefined, ...soon },
+              { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
+            ]}
+          />
+        </BarCard>
+      )}
+
+      <BarCard icon={<Eye />} title="Mode Tampilan" compact={compact} testId="bar-mode">
+        <button
+          type="button"
+          className={chip(normal)}
+          aria-pressed={normal}
+          data-testid="show-NORMAL"
+          title="Denah standar lengkap dengan ketebalan dinding"
+          onClick={() => {
+            p.onExtraShow([]);
+            p.onBeamView([]);
+            p.onViewRoom(false);
+          }}
+        >
+          Normal
+        </button>
+        <button type="button" className={chip(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding digambar sebagai garis as" onClick={() => toggleExtra('BERSIH')}>
+          <Brush className="h-3.5 w-3.5" /> Bersih
+        </button>
+        <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />
+      </BarCard>
+
+      <BarCard icon={<Filter />} title="Tampilan" compact={compact} testId="bar-tampilan">
+        <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room-2" onChange={p.onViewRoom} />
+        {p.lowest && (
+          <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
+            Cakar Ayam
+          </button>
+        )}
+        {p.filters.includes('SLOOF') && (
+          <button type="button" className={chip(p.beamView.includes('SLOOF'))} aria-pressed={p.beamView.includes('SLOOF')} data-testid="beam-filter-SLOOF" onClick={() => toggleBeam('SLOOF')}>
+            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.SLOOF }} /> Sloof
+          </button>
+        )}
+        <button type="button" className={chip(p.extraShow.includes('KOLOM'))} aria-pressed={p.extraShow.includes('KOLOM')} data-testid="show-KOLOM" onClick={() => toggleExtra('KOLOM')}>
+          Kolom Induk / Praktis
+        </button>
+        <button type="button" className={chip(p.extraShow.includes('GANTUNG'))} aria-pressed={p.extraShow.includes('GANTUNG')} data-testid="show-GANTUNG" onClick={() => toggleExtra('GANTUNG')}>
+          Balok Gantung
+        </button>
+        {hasBalok && (
+          <button type="button" className={chip(p.beamView.includes('BALOK'))} aria-pressed={p.beamView.includes('BALOK')} data-testid="beam-filter-BALOK" onClick={() => toggleBeam('BALOK')}>
+            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.BALOK }} /> Balok Struktur Lantai
+          </button>
+        )}
+        {hasRing && (
+          <button type="button" className={chip(p.beamView.includes('RING'))} aria-pressed={p.beamView.includes('RING')} data-testid="beam-filter-RING" onClick={() => toggleBeam('RING')}>
+            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.RING }} /> Ring Balok Atap
+          </button>
+        )}
+      </BarCard>
+
+      <BarCard icon={<SlidersHorizontal />} title="Alat & Overlay" compact={compact} testId="bar-alat">
+        {!p.readOnly && (
+          <button type="button" className={p.placingNote ? `${btnPrimary} !min-h-[32px] !px-2.5 !text-xs` : btnGhostSm} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
+            <MessageSquarePlus /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
+          </button>
+        )}
+        {!p.readOnly && (
+          <button type="button" className={btnGhostSm} onClick={p.onRelayout} title="Susun ulang ruangan lantai ini berjajar" data-testid="tool-relayout">
+            <LayoutGrid /> Tata Otomatis
+          </button>
+        )}
+        {p.overlay}
+      </BarCard>
+
+      <BarCard icon={<Settings2 />} title="Settings" compact={compact} testId="bar-settings">
+        <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
+        <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+      </BarCard>
+    </div>
+  );
+}
+
+function FontSlider({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
+  return (
+    <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
+      {label}
+      <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-24 accent-primary" aria-label={label} data-testid={testId} />
+      <span className="w-9 tabular-nums text-slate-500">{value}%</span>
+      {value !== 100 && (
+        <button type="button" className="text-[0.6875rem] font-semibold text-primary underline" onClick={() => onChange(100)}>
+          100%
+        </button>
+      )}
+    </label>
+  );
+}
