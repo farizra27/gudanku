@@ -36,7 +36,7 @@ const field =
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const iconBtn = 'grid h-9 w-9 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30';
 
-export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean }) {
+export function RoomsPanel({ header, rows, readOnly, projectName }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean; projectName?: string }) {
   const { activeUser } = useAppData();
   const { run } = useRabData();
   const site: RabSiteModel = header.site || emptySite();
@@ -91,7 +91,7 @@ export function RoomsPanel({ header, rows, readOnly }: { header: RabHeader; rows
             </div>
           ))}
         </div>
-        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} />
+        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (

@@ -25,11 +25,14 @@ export function PlanView({
   readOnly,
   onChange,
   title,
+  projectName,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
   onChange: (next: RabSiteModel) => void;
   title: string;
+  /** Notulen 02: nama proyek untuk top bar Editor DWG. */
+  projectName?: string;
 }) {
   const floors = floorsOf(site);
   const [floorSel, setFloorSel] = useState<number | null>(null);
@@ -242,6 +245,7 @@ export function PlanView({
           readOnly={readOnly}
           onChange={onChange}
           title={title}
+          projectName={projectName}
           floor={floor}
           onFloorChange={setFloorSel}
           showStruct={showStruct}
