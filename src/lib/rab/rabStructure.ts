@@ -388,7 +388,7 @@ export function buildingDims(site: RabSiteModel, pos = layoutSite(site)): { floo
 export function stairVoidArea(site: RabSiteModel, floor: number, pos = layoutSite(site)): number {
   let total = 0;
   for (const st of stairsOn(site.stairs, floor)) {
-    if (st.void === false) continue;
+    if (st.void === false || st.view_only) continue;
     const g = stairGeometry(st);
     // DWG Notulen 01 T3: ruangan dengan Dak Ruangan Dalam sendiri sudah memuat void di bentuk poligonnya.
     {
@@ -466,7 +466,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const base = fs.find((f) => f.floor === lowest);
   const foot = base ? base.k1 : 0;
   const edited = (site.sloof_removed && site.sloof_removed.length) || (site.sloof_added && site.sloof_added.length);
-  const stairSloofList = (site.stairs || []).filter((t) => t.sloof && (t.floor ?? 1) === lowest);
+  const stairSloofList = (site.stairs || []).filter((t) => t.sloof && !t.view_only && (t.floor ?? 1) === lowest);
   const stairSloof = stairSloofList.reduce((a, t) => a + stairSloofLen(t), 0);
   const stairSloofM3 = stairSloofList.reduce((a, t) => a + stairSloofLen(t) * (t.sloof_w ?? st.sloof_w) * (t.sloof_h ?? st.sloof_h), 0);
   const sloofLen = (base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0) + r2(stairSloof);

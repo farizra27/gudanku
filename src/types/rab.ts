@@ -290,6 +290,8 @@ export interface RabStair {
   sloof_h?: number;
   /** Notulen 02: panjang P sloof di bawah optrede terbawah (m). Kosong = lebar anak tangga pertama. */
   sloof_l?: number;
+  /** Notulen 02 revisi: salinan tampilan saja (copy-paste tampilan) — digambar & bisa diatur, tidak masuk hitungan RAB. */
+  view_only?: boolean;
 }
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
