@@ -13,6 +13,7 @@ import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRo
 import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
+import { depthAt, hasPeil } from './rabPeil';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
@@ -138,12 +139,25 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       addPt(w.c, w.b);
     }
   }
+  // Notulen 02 revisi 4: kolom di lantai terbawah yang menyentuh ruangan rendah bertambah panjang sedalam beda peil di titik itu.
+  const lowestFloor = floorsOf(site)[0];
+  const peilExtra = (rs: RabRoom[], x: number, y: number) => {
+    if (floor !== lowestFloor) return 0;
+    let d = 0;
+    for (const r of rs) {
+      const rc = pos.get(r.id);
+      if (!rc || !hasPeil(r)) continue;
+      d = Math.max(d, depthAt(r, roomPolyOf(r, rc), x, y));
+    }
+    return d;
+  };
   const heightAt = (x: number, y: number, kind: 'K1' | 'KP') => {
     const rs = roomsAt(site, floor, pos, x, y);
     const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
-    if (kind === 'KP') return r2(wall);
+    const ex = peilExtra(rs, x, y);
+    if (kind === 'KP') return r2(wall + ex);
     const slab = rs.some((r) => hasSlab(r, site)) ? st.slab_t : 0;
-    return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0));
+    return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0) + ex);
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
   // Kolom praktis di sepanjang dinding (Notulen 02: bawaannya mati untuk semua proyek; nyalakan lewat auto_kp).

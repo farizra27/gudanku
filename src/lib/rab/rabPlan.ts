@@ -10,6 +10,7 @@ import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } fr
 import {
   centroidOf,
   crossParam,
+  sideFromTo,
   freeRoomEdges,
   inwardSign,
   isFreeRoom,
@@ -27,6 +28,7 @@ import {
 import { exteriorPrims } from './rabExterior';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
+import { hasPeil, peilLabel } from './rabPeil';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
@@ -633,6 +635,70 @@ export function moveOpeningToSide(
 // ---------- Gambar ----------
 
 export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI';
+/** Notulen 02 revisi 4: gambar peil ruangan (label, arsir sisi penahan tanah di sisi tanah tinggi, panah miring). */
+export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
+  const out: Prim[] = [];
+  const [cx, cy] = centroidOf(poly);
+  out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.44), h: 0.14, text: peilLabel(r) });
+  const N = poly.length;
+  for (const ret of r.retain || []) {
+    const [ia, ib] = sideFromTo(N, ret.side);
+    const A = poly[ia];
+    const B = poly[ib];
+    if (!A || !B) continue;
+    const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    if (!(len > 0.05)) continue;
+    const ux = (B[0] - A[0]) / len;
+    const uy = (B[1] - A[1]) / len;
+    // Normal keluar poligon: arah dari ruangan ke tanah yang lebih tinggi.
+    const nxp = uy;
+    const nyp = -ux;
+    const mid: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    const inside = (cx - mid[0]) * nxp + (cy - mid[1]) * nyp > 0;
+    const nx = inside ? -nxp : nxp;
+    const ny = inside ? -nyp : nyp;
+    const off = 0.12;
+    const dep = 0.22;
+    const k = Math.max(1, Math.floor(len / 0.25));
+    out.push({ k: 'L', layer: 'CATATAN', x1: r3(A[0] + nx * off), y1: r3(A[1] + ny * off), x2: r3(B[0] + nx * off), y2: r3(B[1] + ny * off) });
+    for (let j = 0; j <= k; j++) {
+      const t = (j / k) * len;
+      const px = A[0] + ux * t + nx * off;
+      const py = A[1] + uy * t + ny * off;
+      out.push({ k: 'L', layer: 'CATATAN', x1: r3(px), y1: r3(py), x2: r3(px + nx * dep + ux * dep * 0.6), y2: r3(py + ny * dep + uy * dep * 0.6) });
+    }
+  }
+  const sl = r.peil_slope;
+  if (sl) {
+    const [ia, ib] = sideFromTo(N, sl.side);
+    const A = poly[ia];
+    const B = poly[ib];
+    if (A && B) {
+      const mid: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      let dx = mid[0] - cx;
+      let dy = mid[1] - cy;
+      const dl = Math.hypot(dx, dy) || 1;
+      dx /= dl;
+      dy /= dl;
+      const down = Number(sl.lip) <= Number(r.peil || 0);
+      // Panah di dekat bibir (tidak menimpa nama/label di tengah), menunjuk ke arah turun.
+      const L = Math.min(1, dl * 0.5);
+      const nearX = mid[0] - dx * 0.3;
+      const nearY = mid[1] - dy * 0.3;
+      const [sx, sy, ex, ey] = down ? [nearX - dx * L, nearY - dy * L, nearX, nearY] : [nearX, nearY, nearX - dx * L, nearY - dy * L];
+      const ux = (ex - sx) / L;
+      const uy = (ey - sy) / L;
+      out.push({ k: 'L', layer: 'CATATAN', x1: r3(sx), y1: r3(sy), x2: r3(ex), y2: r3(ey) });
+      const hx = -ux * 0.18;
+      const hy = -uy * 0.18;
+      out.push({ k: 'L', layer: 'CATATAN', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx - uy * 0.1), y2: r3(ey + hy + ux * 0.1) });
+      out.push({ k: 'L', layer: 'CATATAN', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx + uy * 0.1), y2: r3(ey + hy - ux * 0.1) });
+      out.push({ k: 'T', layer: 'TEKS', x: r3((sx + ex) / 2 - uy * 0.45), y: r3((sy + ey) / 2 + ux * 0.45), h: 0.12, text: 'miring' });
+    }
+  }
+  return out;
+}
+
 export type Prim =
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
@@ -1034,6 +1100,12 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
     const kids = mergedChildren(site, r);
     prims.push(...roomNamePrims(r.name, cx, cy, rc.w));
     prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
+  }
+
+  // Notulen 02 revisi 4: label peil, arsir penahan tanah dan panah kemiringan (hanya ruangan ber-peil).
+  for (const r of rooms) {
+    const rc = pos.get(r.id);
+    if (rc && hasPeil(r) && !mergeParentOf(site, r)) prims.push(...peilPrims(r, roomPolyOf(r, rc)));
   }
 
   let x0 = Infinity;

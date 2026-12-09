@@ -18,6 +18,7 @@ import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
+import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
@@ -189,6 +190,21 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   rule(B, 'Galian tanah pondasi menerus', 'm3', sloofLen * 0.8 * 0.8, `${f(sloofLen)} m' × 0,8 × 0,8`);
   rule(B, 'Urugan pasir bawah pondasi t=5cm', 'm3', sloofLen * 0.8 * 0.05 + SS.foot_count * fs * fs * 0.05, 'dasar galian × 5 cm');
   rule(B, 'Pasangan pondasi batu kali 1:5', 'm3', sloofLen * ((0.3 + 0.6) / 2) * 0.7, `${f(sloofLen)} m' × trapesium 30/60 × 70 cm`);
+  // Notulen 02 revisi 4: ruangan lebih rendah (beda peil) — galian & penahan tanah per sisi.
+  const low = site.rooms.filter((r) => floorKey(r) === lowest && hasPeil(r));
+  if (low.length) {
+    // Luas galian = luas lantai datar (sudah dikurangi objek yang menimpa), bukan luas miring.
+    const flat = (r: (typeof low)[number]) => roomQty(r, site).LANTAI / slopeFactor(r);
+    const gal = low.filter((r) => peilGalian(r, flat(r)) > 0);
+    rule(B, 'Galian tanah ruangan rendah (beda peil)', 'm3', gal.reduce((a, r) => a + peilGalian(r, flat(r)), 0), gal.map((r) => `${r.name}: ${f(flat(r))} m² × ${f(avgDepth(r))} m`).join(' + '));
+    const rows = low.flatMap((r) => retainRows(r, st).map((x) => ({ r, x })));
+    const byKind = (k: 'SLOOF' | 'BETON' | 'BATU_KALI') => rows.filter((q) => q.x.kind === k);
+    const why = (list: typeof rows) => list.map(({ r, x }) => `${r.name} ${peilSideName(r, x.side)}: ${f(x.len)} m × ${f(x.w)} × ${f(x.h)} m`).join(' + ');
+    const sum = (list: typeof rows) => list.reduce((a, q) => a + q.x.m3, 0);
+    rule(B, `${RETAIN_LABEL.SLOOF} penahan tanah (beda peil)`, 'm3', sum(byKind('SLOOF')), why(byKind('SLOOF')));
+    rule(B, `${RETAIN_LABEL.BETON} penahan tanah (beda peil)`, 'm3', sum(byKind('BETON')), why(byKind('BETON')));
+    rule(B, `Pasangan batu kali penahan tanah 1:5 (beda peil)`, 'm3', sum(byKind('BATU_KALI')), why(byKind('BATU_KALI')) + ' (lebar = rata-rata trapesium)');
+  }
   auto(B, 'Pondasi footplat 80x80', 'titik');
   rule(B, 'Urugan tanah kembali', 'm3', (SS.foot_count * fs * fs * st.foot_depth + sloofLen * 0.64) / 3, '⅓ volume galian');
   rule(B, 'Urugan pasir bawah lantai t=5cm', 'm3', ground * 0.05, `lantai dasar ${f(ground)} m² × 5 cm`);

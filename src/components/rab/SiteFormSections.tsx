@@ -18,7 +18,7 @@ import {
   sizeText,
   type RoomPreset,
 } from '@/lib/rab/rabRooms';
-import { defaultSide, patchOpeningPlacement, placeOpenings } from '@/lib/rab/rabPlan';
+import { defaultSide, floorKey, floorsOf, patchOpeningPlacement, placeOpenings } from '@/lib/rab/rabPlan';
 import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
 import { hasSlab } from '@/lib/rab/rabStructure';
 import type {
@@ -36,6 +36,7 @@ import type {
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
+import { RoomPeilSection } from './RoomPeilSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 
@@ -791,6 +792,8 @@ export function RoomsListSection({
             })}
           </div>
         </div>
+
+        {floorKey(r) === floorsOf(site)[0] && <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} />}
 
         <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} />
 
