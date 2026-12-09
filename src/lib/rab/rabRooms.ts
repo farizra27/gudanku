@@ -187,7 +187,7 @@ export function innerArea(room: RabRoom, site: Pick<RabSiteModel, 'gross_dims' |
 /** Kuantitas satu ruangan untuk SATU unit (belum dikali jumlah unit). */
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
   const h = n(room.height);
-  // DWG Notulen 01 T3: lantai/plafon dikurangi luas objek yang menimpanya (ruangan lebih kecil, tangga).
+  // DWG Notulen 01 T3: lantai/plafon dikurangi luas objek yang menimpanya (ruangan lebih kecil). Tangga tidak mengurangi (Notulen 02 E).
   const area = Math.max(0, innerArea(room, site) - overlayDeduction(site, room));
   let bata = 0;
   let faces = 0;
