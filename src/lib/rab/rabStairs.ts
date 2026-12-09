@@ -408,48 +408,51 @@ export function stairBoundsPts(st: RabStair): Pt[] {
   return stairGeometry(st).footprint.flat();
 }
 
-/** Tepi luar tapak (sisi yang dipakai bersama dua injakan dibuang). PUTAR: tidak dipakai (lingkaran). */
-function outerEdges(g: StairGeometry): [Pt, Pt][] {
-  const key = (a: Pt, b: Pt) => {
-    const ka = `${Math.round(a[0] * 100)},${Math.round(a[1] * 100)}`;
-    const kb = `${Math.round(b[0] * 100)},${Math.round(b[1] * 100)}`;
-    return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-  };
-  const count = new Map<string, number>();
-  const edges: [Pt, Pt, string][] = [];
-  for (const p of g.footprint) {
-    p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length];
-      const k = key(a, b);
-      count.set(k, (count.get(k) || 0) + 1);
-      edges.push([a, b, k]);
-    });
+
+/**
+ * Notulen 02 (Tangga): sloof tangga lantai dasar = satu balok P × L (× T) di bawah optrede paling bawah,
+ * bukan lagi mengelilingi tapak. P bawaan = lebar anak tangga pertama (PUTAR: tiang → tepi luar), L = lebar sloof.
+ */
+export function stairSloofRect(st: RabStair, sloofW: number): { poly: Pt[]; p: number; l: number } | null {
+  if (!st.sloof) return null;
+  const L = pos(st.sloof_w, sloofW);
+  let c: Pt;
+  let along: Pt; // arah panjang P
+  let P: number;
+  if (st.kind === 'PUTAR') {
+    const g = stairGeometry(st);
+    if (!g.spiral) return null;
+    const { ro, ri, a0 } = g.spiral;
+    along = dirOf(a0);
+    P = pos(st.sloof_l, ro - ri);
+    c = add([Number(st.x) || 0, Number(st.y) || 0], along, (ro + ri) / 2);
+  } else {
+    const W = pos(st.width, 1);
+    const w0 = pos(st.segments?.[0]?.width, W);
+    const d = dirOf(normRot(st.rot));
+    along = [-d[1], d[0]];
+    P = pos(st.sloof_l, w0);
+    c = [Number(st.x) || 0, Number(st.y) || 0];
   }
-  return edges.filter(([, , k]) => count.get(k) === 1).map(([a, b]) => [a, b]);
+  const across: Pt = [-along[1], along[0]];
+  const poly: Pt[] = [
+    rnd(add(add(c, along, -P / 2), across, -L / 2)),
+    rnd(add(add(c, along, P / 2), across, -L / 2)),
+    rnd(add(add(c, along, P / 2), across, L / 2)),
+    rnd(add(add(c, along, -P / 2), across, L / 2)),
+  ];
+  return { poly, p: r3(P), l: r3(L) };
 }
 
-/** DWG Notulen 01 T6b: garis sloof tangga (layer SLOOF) di sekeliling tapak, selebar sloof. */
 export function stairSloofPrims(st: RabStair, sloofW: number): Prim[] {
-  if (!st.sloof) return [];
-  const g = stairGeometry(st);
-  const w = pos(st.sloof_w, sloofW);
-  const layer = 'SLOOF' as Prim['layer'];
-  if (g.spiral) {
-    const { c, ro } = g.spiral;
-    return [
-      { k: 'A', layer, cx: c[0], cy: c[1], r: r3(ro + w / 2), a0: 0, a1: 359.9 },
-      { k: 'A', layer, cx: c[0], cy: c[1], r: r3(Math.max(0.01, ro - w / 2)), a0: 0, a1: 359.9 },
-    ];
-  }
-  return outerEdges(g).map(([a, b]) => ({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }) as Prim);
+  const r = stairSloofRect(st, sloofW);
+  return r ? polyLines('SLOOF' as Prim['layer'], r.poly) : [];
 }
 
-/** Panjang sloof tangga (m'). */
+/** Panjang sloof tangga (m') = P balok sloof di bawah optrede terbawah. */
 export function stairSloofLen(st: RabStair): number {
-  if (!st.sloof) return 0;
-  const g = stairGeometry(st);
-  if (g.spiral) return r3(2 * Math.PI * g.spiral.ro);
-  return r3(outerEdges(g).reduce((a, [p, q]) => a + Math.hypot(q[0] - p[0], q[1] - p[1]), 0));
+  const r = stairSloofRect(st, 0.15);
+  return r ? r.p : 0;
 }
 
 /**

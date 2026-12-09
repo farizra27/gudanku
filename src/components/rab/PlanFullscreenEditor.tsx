@@ -32,7 +32,7 @@ import {
 import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
-import { SIDE_NAMES, openingTypes, roomOpenings } from '@/lib/rab/rabRooms';
+import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
 import {
   applySideFixes,
   contacts,
@@ -58,6 +58,7 @@ import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './Ex
 import { unitCopyPrims, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
+import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
   beamFiltersFor,
@@ -498,6 +499,20 @@ export function PlanFullscreenEditor({
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
   const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
+  // Notulen 02: denah dibuat transparan saat menggambar pemipaan (opasitas diatur pengguna, disimpan lokal).
+  const [plumbFade, setPlumbFadeRaw] = useState(0.35);
+  useEffect(() => {
+    const v = Number(typeof window !== 'undefined' ? window.localStorage.getItem('rabku.dwg.pipe.fade') : NaN);
+    if (v >= 0.1 && v <= 1) setPlumbFadeRaw(v);
+  }, []);
+  const setPlumbFade = (v: number) => {
+    setPlumbFadeRaw(v);
+    try {
+      window.localStorage.setItem('rabku.dwg.pipe.fade', String(v));
+    } catch {
+      /* abaikan */
+    }
+  };
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
   const [selectedBeamId, setSelectedBeamId] = useState<string | null>(null);
   const structTemplates = useStructureTemplates();
@@ -590,6 +605,7 @@ export function PlanFullscreenEditor({
     return best;
   };
   const showBersih = extraShow.includes('BERSIH');
+  const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
   const dimOthers = beamView.length > 0 || extraShow.some((k) => k !== 'BERSIH');
   const hiLayers = useMemo(() => {
     const h = new Set<Prim['layer']>(['TANGGA', 'PIPA', 'SANITASI']);
@@ -783,11 +799,21 @@ export function PlanFullscreenEditor({
     if (readOnly) return false;
     const p = toWorld(e.clientX, e.clientY);
     if (plumbTool) {
-      const q: Pt = [snapCm(Math.round(p.x * 20) / 20), snapCm(Math.round(p.y * 20) / 20)];
+      let q: Pt = [snapCm(Math.round(p.x * 20) / 20), snapCm(Math.round(p.y * 20) / 20)];
       const pl = site.plumbing || { points: [], pipes: [] };
+      const polys = site.rooms.filter((r) => (r.floor ?? 1) === floor && d.pos.get(r.id)).map((r) => roomPolyOf(r, d.pos.get(r.id)!));
+      const wt = wallThickness(site);
       if (plumbTool.mode === 'point') {
+        q = snapPipeToInnerWall(polys, wt, q, null);
         onChange({ ...site, plumbing: { ...pl, points: [...pl.points, { id: rabUid(), floor, kind: plumbTool.kind, x: q[0], y: q[1] }] } });
+      } else if (plumbTool.vert) {
+        q = snapPipeToInnerWall(polys, wt, q, null);
+        onChange({ ...site, plumbing: { ...pl, pipes: [...pl.pipes, { id: rabUid(), floor, kind: plumbTool.kind, dia: plumbTool.dia, pts: [q], vert: { ...plumbTool.vert } }] } });
       } else {
+        const prev = plumbDraft.length ? (plumbDraft[plumbDraft.length - 1] as Pt) : null;
+        if (prev) q = snapPipe45(prev, q);
+        q = snapPipeToInnerWall(polys, wt, q, prev);
+        if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) < 0.02) return true;
         setPlumbDraft((d0) => [...d0, q]);
       }
       return true;
@@ -1597,6 +1623,8 @@ export function PlanFullscreenEditor({
                     setPlumbTool(null);
                   }}
                   onSave={onChange}
+                  fade={plumbFade}
+                  onFade={setPlumbFade}
                 />
               ) : sidebarTab === 'struct' ? (
                 <StructureSpecSection
@@ -1994,7 +2022,7 @@ export function PlanFullscreenEditor({
                         data-testid="plan-room"
                         aria-label={r.name}
                       />
-                      <polygon points={dak.join(' ')} fill="#fef9c3" fillOpacity={dimOthers ? 0.15 : 0.55} pointerEvents="none" data-testid="plan-room-dak-fill" />
+                      <polygon points={dak.join(' ')} fill="#fef9c3" fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)} pointerEvents="none" data-testid="plan-room-dak-fill" />
                     </g>
                   );
                 }
@@ -2004,7 +2032,7 @@ export function PlanFullscreenEditor({
                       key={r.id}
                       points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
                       fill="#fef9c3"
-                      fillOpacity={dimOthers ? 0.15 : 0.55}
+                      fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                       stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                       strokeWidth={0.03}
                       className={readOnly ? '' : 'cursor-move'}
@@ -2021,7 +2049,7 @@ export function PlanFullscreenEditor({
                     width={rc.w}
                     height={rc.h}
                     fill="#fef9c3"
-                    fillOpacity={dimOthers ? 0.15 : 0.55}
+                    fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                     stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                     strokeWidth={0.03}
                     className={readOnly ? '' : 'cursor-move'}
@@ -2033,7 +2061,12 @@ export function PlanFullscreenEditor({
               })}
 
               <g pointerEvents="none">
-                {dimOthers ? (
+                {pipeDraw ? (
+                  <>
+                    <g opacity={plumbFade} data-testid="plan-faded">{visiblePrims.filter((p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                    <g>{visiblePrims.filter((p) => p.layer === 'PIPA' || p.layer === 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                  </>
+                ) : dimOthers ? (
                   <>
                     <g opacity={0.2}>{visiblePrims.filter((p) => !hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
                     <g>{visiblePrims.filter((p) => hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>

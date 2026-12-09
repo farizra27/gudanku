@@ -5,7 +5,8 @@
  * Fungsi murni; tanpa data pemipaan, semua keluaran lama tetap sama.
  */
 import type { Prim } from './rabPlan';
-import type { RabPipeKind, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
+import type { Pt } from './rabGeom';
+import type { RabPipeKind, RabPlumbPipe, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -47,6 +48,74 @@ export function pipeLength(pts: [number, number][]): number {
   return L;
 }
 
+/** Panjang satu pipa: datar = panjang jalur; Pipa Tegak = tinggi naik/turun. */
+export function pipeLen(p: Pick<RabPlumbPipe, 'pts' | 'vert'>): number {
+  return p.vert ? Math.max(0, Number(p.vert.h) || 0) : pipeLength(p.pts);
+}
+
+/** Notulen 02: kunci arah pipa ke kelipatan 45° dari titik sebelumnya. */
+export function snapPipe45(prev: Pt, q: Pt): Pt {
+  const dx = q[0] - prev[0];
+  const dy = q[1] - prev[1];
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-6) return q;
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  const ux = Math.cos(a);
+  const uy = Math.sin(a);
+  const t = dx * ux + dy * uy;
+  return [r3(prev[0] + ux * t), r3(prev[1] + uy * t)];
+}
+
+/**
+ * Notulen 02: tempelkan titik pipa ke muka dalam dinding ruangan (as dinding digeser ke dalam ½ tebal dinding).
+ * Dengan prev, titik digeser sepanjang arah prev→q (sudut 45° tetap) sampai muka dinding; tanpa prev, diproyeksikan tegak lurus.
+ */
+export function snapPipeToInnerWall(rooms: Pt[][], wallT: number, q: Pt, prev: Pt | null, tol = 0.3): Pt {
+  let best: { p: Pt; d: number } | null = null;
+  for (const poly of rooms) {
+    if (poly.length < 3) continue;
+    // arah normal ke dalam bergantung orientasi poligon
+    const signed = poly.reduce((a, p, i) => {
+      const b = poly[(i + 1) % poly.length];
+      return a + (p[0] * b[1] - b[0] * p[1]);
+    }, 0);
+    const ccw = signed > 0;
+    for (let i = 0; i < poly.length; i++) {
+      const A = poly[i];
+      const B = poly[(i + 1) % poly.length];
+      const ex = B[0] - A[0];
+      const ey = B[1] - A[1];
+      const L = Math.hypot(ex, ey);
+      if (L < 1e-6) continue;
+      const ux = ex / L;
+      const uy = ey / L;
+      // normal kiri (-uy, ux) menunjuk ke dalam bila poligon CCW (sumbu y dunia ke bawah tetap konsisten dengan tanda luas)
+      const nx = ccw ? -uy : uy;
+      const ny = ccw ? ux : -ux;
+      const off = wallT / 2;
+      const A2: Pt = [A[0] + nx * off, A[1] + ny * off];
+      // jarak titik ke garis muka dalam
+      const s = (q[0] - A2[0]) * nx + (q[1] - A2[1]) * ny;
+      const t = (q[0] - A2[0]) * ux + (q[1] - A2[1]) * uy;
+      if (Math.abs(s) > tol || t < -off - 1e-6 || t > L + off + 1e-6) continue;
+      let p: Pt = [q[0] - nx * s, q[1] - ny * s];
+      if (prev) {
+        const dx = q[0] - prev[0];
+        const dy = q[1] - prev[1];
+        const den = dx * nx + dy * ny;
+        if (Math.abs(den) < 1e-9) continue; // sejajar muka dinding: jarak tidak bisa dikoreksi tanpa merusak sudut
+        const k = ((A2[0] - prev[0]) * nx + (A2[1] - prev[1]) * ny) / den;
+        if (k <= 0) continue;
+        p = [prev[0] + dx * k, prev[1] + dy * k];
+        if (Math.hypot(p[0] - q[0], p[1] - q[1]) > tol) continue;
+      }
+      const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (!best || d < best.d) best = { p: [r3(p[0]), r3(p[1])], d };
+    }
+  }
+  return best ? best.p : q;
+}
+
 /** Gambar titik (kotak kecil + kode) dan pipa (garis) di lantai ini. Layer SANITASI & PIPA. */
 export function plumbingPrims(site: RabSiteModel, floor: number): Prim[] {
   const pl = site.plumbing;
@@ -54,6 +123,16 @@ export function plumbingPrims(site: RabSiteModel, floor: number): Prim[] {
   const out: Prim[] = [];
   for (const p of pl.pipes) {
     if (p.floor !== floor) continue;
+    if (p.vert && p.pts.length) {
+      // Pipa Tegak: lingkaran + silang, keterangan arah & tinggi.
+      const [x, y] = p.pts[0];
+      const r = 0.09;
+      out.push({ k: 'A', layer: 'PIPA', cx: r3(x), cy: r3(y), r, a0: 0, a1: 359.9 });
+      out.push({ k: 'L', layer: 'PIPA', x1: r3(x - r * 0.7), y1: r3(y - r * 0.7), x2: r3(x + r * 0.7), y2: r3(y + r * 0.7) });
+      out.push({ k: 'L', layer: 'PIPA', x1: r3(x - r * 0.7), y1: r3(y + r * 0.7), x2: r3(x + r * 0.7), y2: r3(y - r * 0.7) });
+      out.push({ k: 'T', layer: 'PIPA', x: r3(x), y: r3(y + r + 0.12), h: 0.11, text: `PT ${p.vert.dir === 'NAIK' ? 'naik' : 'turun'} ${String(r2(p.vert.h)).replace('.', ',')} m \u00d8${p.dia}` });
+      continue;
+    }
     for (let i = 1; i < p.pts.length; i++) out.push({ k: 'L', layer: 'PIPA', x1: r3(p.pts[i - 1][0]), y1: r3(p.pts[i - 1][1]), x2: r3(p.pts[i][0]), y2: r3(p.pts[i][1]) });
     if (p.pts.length >= 2) {
       const a = p.pts[0];
@@ -83,7 +162,7 @@ export function plumbingSummary(site: RabSiteModel): PlumbSummary {
   const by = new Map<string, { kind: RabPipeKind; dia: number; m: number }>();
   for (const q of site.plumbing?.points || []) points[q.kind]++;
   for (const p of site.plumbing?.pipes || []) {
-    const L = pipeLength(p.pts);
+    const L = pipeLen(p);
     pipeTotal[p.kind] += L;
     const key = `${p.kind}|${p.dia}`;
     const e = by.get(key) || { kind: p.kind, dia: p.dia, m: 0 };

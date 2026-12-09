@@ -5,7 +5,7 @@
  * (pilih dari Master Ukuran Struktur atau ketik manual) + tombol "Simpan sebagai Template".
  */
 import React, { useState } from 'react';
-import { BookmarkPlus, ChevronDown } from 'lucide-react';
+import { BookmarkPlus, Check, ChevronDown, PencilLine } from 'lucide-react';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { wallThickness } from '@/lib/rab/rabRooms';
 import {
@@ -20,6 +20,7 @@ import {
 } from '@/lib/rab/structureTemplates';
 import type { MasterStructureSize, RabSiteModel, RabStructure } from '@/types/rab';
 import { DraftNumber } from './RabUi';
+import { CardActionRow, CardMenu, useCardActionsBelow } from './CardActions';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -77,6 +78,31 @@ export function StructureSpecSection({
   const wallT = wallThickness(site);
   const templates = useStructureTemplates();
   const [msg, setMsg] = useState<Record<string, string>>({});
+  // Notulen 02 (Struktur): tiap komponen tampil sebagai kartu seperti Ruangan; form ukuran dibuka lewat Edit.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const actionsBelow = useCardActionsBelow();
+  const setOpen = (id: string, on: boolean) =>
+    setOpenIds((prev) => {
+      const n = new Set(prev);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const sizeText = (c: SpecComponent) => {
+    const dimParts: string[] = [];
+    const extras: string[] = [];
+    const seen = new Set<string>();
+    for (const d of ['l', 'w', 'h'] as const) {
+      const f = c.fields.find((x) => x.dims.includes(d));
+      if (!f) continue;
+      seen.add(d);
+      const v = fieldValue(st, wallT, f);
+      dimParts.push(`${d === 'l' ? 'P' : d === 'w' ? 'L' : 'T'} ${String(v).replace('.', ',')}`);
+    }
+    for (const f of c.fields) if (!f.dims.length) extras.push(`${f.label.replace(/\s*\(.*\)/, '')} ${String(fieldValue(st, wallT, f)).replace('.', ',')}${f.cm ? ' cm' : ' m'}`);
+    const main = dimParts.length ? `${dimParts.join(' × ')} cm` : '';
+    return [main, ...extras].filter(Boolean).join(' · ');
+  };
 
   const setField = (c: SpecComponent, key: string, cmv: number, cm: boolean) => {
     const val = cm ? cmv / 100 : cmv;
@@ -126,8 +152,21 @@ export function StructureSpecSection({
       <p className="text-xs text-slate-500">
         Isi ukuran manual, atau pilih dari template Master Ukuran Struktur. Simpan ukuran yang sering dipakai sebagai template (ukuran yang sama otomatis digabung).
       </p>
-      {SPEC_COMPONENTS.map((c) => (
-        <div key={c.id} className="rounded-card border border-slate-200 bg-white p-3" data-testid={`spec-${c.id}`}>
+      {SPEC_COMPONENTS.map((c) =>
+        !openIds.has(c.id) ? (
+          <div key={c.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid={`spec-card-${c.id}`}>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{c.label}</div>
+              <div className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900" data-testid="spec-size">
+                {sizeText(c)}
+              </div>
+              {!readOnly && !actionsBelow && <CardMenu actions={[{ label: 'Edit', icon: <PencilLine />, aria: `Edit ${c.label}`, onClick: () => setOpen(c.id, true), testId: 'spec-edit' }]} title={c.label} />}
+            </div>
+            {c.id === 'kolom_praktis' && <div className="text-xs text-slate-500">Kolom praktis otomatis di tengah dinding: {st.auto_kp === true ? 'aktif' : 'mati'}</div>}
+            {!readOnly && actionsBelow && <CardActionRow actions={[{ label: 'Edit', icon: <PencilLine />, aria: `Edit ${c.label}`, onClick: () => setOpen(c.id, true), testId: 'spec-edit' }]} />}
+          </div>
+        ) : (
+        <div key={c.id} className="rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid={`spec-${c.id}`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-slate-900">{c.label}</h4>
             <button
@@ -173,8 +212,19 @@ export function StructureSpecSection({
               {msg[c.id]}
             </p>
           )}
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setOpen(c.id, false)}
+              data-testid="spec-done"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-control bg-primary px-3 text-xs font-bold text-slate-900 hover:brightness-95"
+            >
+              <Check className="h-3.5 w-3.5" /> Selesai
+            </button>
+          </div>
         </div>
-      ))}
+        ),
+      )}
     </section>
   );
 }

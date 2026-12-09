@@ -19,6 +19,8 @@ export interface PdfViewOpts {
   viewRoom: boolean;
   dims: boolean;
   dimModes: DimMode[];
+  /** Notulen 02: cetak hitam-putih (semua garis & teks hitam). */
+  mono?: boolean;
 }
 
 export const PDF_STROKE: Record<Prim['layer'], string> = {
@@ -130,7 +132,8 @@ export interface PdfPage {
 }
 
 /** Bangun file PDF (A3 lanskap, satu halaman per lantai). */
-export function buildPdf(pages: PdfPage[], docTitle: string): Uint8Array {
+export function buildPdf(pages: PdfPage[], docTitle: string, mono = false): Uint8Array {
+  const col = (l: Prim['layer']) => (mono ? '0 0 0' : hex(PDF_STROKE[l]));
   const W = 1191;
   const H = 842;
   const M = 40;
@@ -157,7 +160,7 @@ export function buildPdf(pages: PdfPage[], docTitle: string): Uint8Array {
     for (const p of pg.prims) {
       if (p.k !== 'T' && p.layer !== cur) {
         cur = p.layer;
-        c.push(`${hex(PDF_STROKE[p.layer])} RG ${n2(Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
+        c.push(`${col(p.layer)} RG ${n2(Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
       }
       if (p.k === 'L') c.push(`${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S`);
       else if (p.k === 'A') {
@@ -176,7 +179,7 @@ export function buildPdf(pages: PdfPage[], docTitle: string): Uint8Array {
         const sn = Math.sin(-rad);
         const tx = X(p.x) - (w / 2) * cs;
         const ty = Y(p.y) - (w / 2) * sn - size * 0.35;
-        c.push(`${hex(PDF_STROKE[p.layer])} rg BT /F1 ${n2(size)} Tf ${n2(cs)} ${n2(sn)} ${n2(-sn)} ${n2(cs)} ${n2(tx)} ${n2(ty)} Tm (${latin1(p.text)}) Tj ET`);
+        c.push(`${col(p.layer)} rg BT /F1 ${n2(size)} Tf ${n2(cs)} ${n2(sn)} ${n2(-sn)} ${n2(cs)} ${n2(tx)} ${n2(ty)} Tm (${latin1(p.text)}) Tj ET`);
       }
     }
     const stream = c.join('\n');
@@ -210,5 +213,6 @@ export function planPdf(site: RabSiteModel, title: string, floors: number[], o: 
       return { title: `${title} · Lantai ${f}`, prims: v.prims, bounds: v.bounds };
     }),
     title,
+    !!o.mono,
   );
 }

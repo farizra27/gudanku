@@ -288,6 +288,8 @@ export interface RabStair {
   sloof?: boolean;
   sloof_w?: number;
   sloof_h?: number;
+  /** Notulen 02: panjang P sloof di bawah optrede terbawah (m). Kosong = lebar anak tangga pertama. */
+  sloof_l?: number;
 }
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
@@ -363,6 +365,8 @@ export interface RabPlumbPipe {
   /** diameter dalam mm */
   dia: number;
   pts: [number, number][];
+  /** Notulen 02: Pipa Tegak (naik/turun) di satu titik (pts[0]); panjang = h (m). */
+  vert?: { dir: 'NAIK' | 'TURUN'; h: number };
 }
 export interface RabPlumbing {
   points: RabPlumbPoint[];
@@ -417,7 +421,7 @@ export interface RabSiteModel {
    * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,
    * MIRROR = tiap unit kedua dicerminkan. Hanya tampilan/DXF; anggaran RAB tetap dihitung PER UNIT.
    */
-  unit_layout?: { count: number; mode: 'DUPLIKAT' | 'MIRROR' };
+  unit_layout?: { count: number; mode: 'DUPLIKAT' | 'MIRROR'; /** Notulen 02: nama tiap unit (urut unit). */ names?: string[] };
   /** DWG Notulen 01 T4b: Area (parkir, taman, balkon, rooftop, atap, topian, garasi). */
   areas?: RabArea[];
   /** DWG Notulen 01 T4b: vegetasi, mobil, motor. */
