@@ -43,7 +43,11 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
   const cards: { label: string; main: string; sub: string }[] = [
     { label: 'Cakar ayam', main: `${sum.foot_count} titik`, sub: `${fmt(q.FOOTPLAT.m3)} m³ · galian ${fmt(sum.foot_count * st.foot_size * st.foot_size * st.foot_depth)} m³` },
     { label: 'Kolom induk K1', main: `${q.KOLOM.n} titik`, sub: `${fmt(q.KOLOM.m!)} m' · ${fmt(q.KOLOM.m3)} m³` },
-    { label: 'Kolom praktis KP', main: `${q.KOLOM_PRAKTIS.n} titik`, sub: `${fmt(q.KOLOM_PRAKTIS.m!)} m' · ${fmt(q.KOLOM_PRAKTIS.m3)} m³` },
+    {
+      label: 'Kolom praktis KP',
+      main: `${q.KOLOM_PRAKTIS.n} titik`,
+      sub: `${fmt(q.KOLOM_PRAKTIS.m!)} m' · ${fmt(q.KOLOM_PRAKTIS.m3)} m³${sum.kp_off > 0 ? ` · *) ${sum.kp_off} KP otomatis di tengah dinding tidak dihitung` : ''}`,
+    },
     { label: 'Sloof', main: `${fmt(q.SLOOF.m!)} m'`, sub: `${fmt(q.SLOOF.m3)} m³` },
     {
       label: 'Ring balok / balok induk',

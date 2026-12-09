@@ -305,6 +305,8 @@ export interface RabColumnOverride {
   w?: number;
   l?: number;
   to?: { x: number; y: number };
+  /** Notulen 02: letak kolom di cakar ayam, 0..8 (0 kiri-atas, 1 atas, 2 kanan-atas, 3 kiri, 4 tengah, … 8 kanan-bawah). Kosong = otomatis. */
+  foot_anchor?: number;
 }
 
 /** Tahap 5: kolom praktis tambahan manual, menempel di as dinding (x/y di garis dinding). */
@@ -318,6 +320,7 @@ export interface RabManualColumn {
   rot?: number;
   w?: number;
   l?: number;
+  foot_anchor?: number;
 }
 
 /** Tahap 5: segmen sloof tambahan manual (m). */
@@ -338,6 +341,9 @@ export interface RabBeamAdded {
   y1: number;
   x2: number;
   y2: number;
+  /** Notulen 02: ukuran L × T sendiri (m). Kosong = ukuran balok proyek. */
+  w?: number;
+  h?: number;
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */

@@ -161,10 +161,10 @@ export function StructureSpecSection({
           {c.note && <p className="mt-1.5 text-xs text-slate-500">{c.note}</p>}
           {c.id === 'kolom_praktis' && (
             <label className="mt-2 flex items-start gap-2 text-xs text-slate-700" data-testid="auto-kp">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" disabled={readOnly} checked={st.auto_kp !== false} onChange={(e) => onChange({ structure: { ...st, auto_kp: e.target.checked } })} />
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" disabled={readOnly} checked={st.auto_kp === true} onChange={(e) => onChange({ structure: { ...st, auto_kp: e.target.checked } })} />
               <span>
                 <b>Kolom praktis otomatis di tengah dinding</b>
-                <span className="block text-slate-500">Bila aktif, sistem menambah kolom praktis tiap {String(st.max_span).replace('.', ',')} m di sepanjang dinding. Matikan untuk menempatkan kolom praktis sendiri (Tambah Kolom).</span>
+                <span className="block text-slate-500">Bila aktif, sistem menambah kolom praktis tiap {String(st.max_span).replace('.', ',')} m di sepanjang dinding. Bawaannya mati: tempatkan kolom praktis sendiri lewat Tambah Kolom.</span>
               </span>
             </label>
           )}

@@ -70,6 +70,8 @@ export interface ColumnPoint {
   l?: number;
   /** Notulen 02 (F): posisi asal kolom saran sistem (kunci ubahan) bila sudah digeser. */
   key?: { x: number; y: number };
+  /** Notulen 02: letak kolom di cakar ayam 0..8 pilihan user (kosong = otomatis). */
+  foot_anchor?: number;
 }
 
 function onLine(w: WallLine, x: number, y: number): boolean {
@@ -144,9 +146,9 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0));
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
-  // Kolom praktis di sepanjang dinding (Notulen 02: bisa dimatikan; proyek baru bawaannya mati).
+  // Kolom praktis di sepanjang dinding (Notulen 02: bawaannya mati untuk semua proyek; nyalakan lewat auto_kp).
   const span = Math.max(1, Number(st.max_span) || 3);
-  for (const w of st.auto_kp === false ? [] : walls) {
+  for (const w of st.auto_kp === true ? walls : []) {
     const along = pts
       .filter((p) => onLine(w, p.x, p.y))
       .map((p) => (w.o === 'D' ? lineParam('D', w.c, p.x, p.y, w.ang).t : w.o === 'H' ? p.x : p.y))
@@ -179,6 +181,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     if (ov.rot) c = { ...c, rot: ov.rot };
     if (Number(ov.w) > 0) c = { ...c, w: ov.w };
     if (Number(ov.l) > 0) c = { ...c, l: ov.l };
+    if (ov.foot_anchor != null) c = { ...c, foot_anchor: ov.foot_anchor };
     res.push(c);
   }
   for (const m of mans) {
@@ -194,6 +197,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       ...(m.rot ? { rot: m.rot } : {}),
       ...(Number(m.w) > 0 ? { w: m.w } : {}),
       ...(Number(m.l) > 0 ? { l: m.l } : {}),
+      ...(m.foot_anchor != null ? { foot_anchor: m.foot_anchor } : {}),
     });
   }
   return res;
@@ -220,7 +224,7 @@ export function patchColumn(
   site: RabSiteModel,
   floor: number,
   col: ColumnPoint,
-  p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean }
+  p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }
 ): RabSiteModel {
   let next: RabSiteModel = site;
   const moved = p.x != null && p.y != null && (Math.abs(p.x - col.x) > 1e-4 || Math.abs(p.y - col.y) > 1e-4);
@@ -238,6 +242,7 @@ export function patchColumn(
         if (p.rot != null) n.rot = norm360(p.rot) || undefined;
         if (p.w != null) n.w = p.w > 0 ? p.w : undefined;
         if (p.l != null) n.l = p.l > 0 ? p.l : undefined;
+        if (p.foot_anchor !== undefined) n.foot_anchor = p.foot_anchor ?? undefined;
         if (moved) {
           n.x = r3(p.x!);
           n.y = r3(p.y!);
@@ -257,9 +262,10 @@ export function patchColumn(
     if (p.rot != null) o.rot = norm360(p.rot) || undefined;
     if (p.w != null) o.w = p.w > 0 ? p.w : undefined;
     if (p.l != null) o.l = p.l > 0 ? p.l : undefined;
+    if (p.foot_anchor !== undefined) o.foot_anchor = p.foot_anchor ?? undefined;
     if (moved) o.to = Math.abs(p.x! - k.x) < 1e-4 && Math.abs(p.y! - k.y) < 1e-4 ? undefined : { x: r3(p.x!), y: r3(p.y!) };
     (Object.keys(o) as (keyof typeof o)[]).forEach((kk) => o[kk] === undefined && delete o[kk]);
-    const trivial = o.kind === suggested && !o.removed && !o.rot && !o.w && !o.l && !o.to;
+    const trivial = o.kind === suggested && !o.removed && !o.rot && !o.w && !o.l && !o.to && o.foot_anchor == null;
     next = { ...site, column_overrides: trivial ? (rest.length ? rest : undefined) : [...rest, o] };
   }
   if (moved && site.sloof_added?.length) {
@@ -427,6 +433,8 @@ export interface StructureSummary {
   beams: { floor_m: number; roof_m: number };
   /** Kuantitas per jenis: n = jumlah titik, m = panjang (m'), m2, m3. */
   qty: Record<StructKind, { n?: number; m?: number; m2?: number; m3: number }>;
+  /** Notulen 02 (F): jumlah kolom praktis otomatis di tengah dinding yang tidak dihitung karena dimatikan. */
+  kp_off: number;
 }
 
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
@@ -475,7 +483,15 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     custom
       ? fs.reduce((a, f) => a + f.columns.filter((c) => c.kind === kind).reduce((b, c) => { const d = columnDims(st, c); return b + c.height * d.w * d.l; }, 0), 0)
       : (kind === 'K1' ? k1Len * st.col_size * (Number(st.col_l) || st.col_size) : kpLen * st.prac_size * (Number(st.prac_l) || st.prac_size));
+  // Notulen 02 (F): catatan kaki — berapa KP otomatis yang hilang karena fitur dimatikan (bawaan).
+  let kpOff = 0;
+  if (st.auto_kp !== true) {
+    const on = { ...site, structure: { ...st, auto_kp: true } };
+    const kpOn = floors.reduce((a, f) => a + columnsOf(on, f, pos).filter((c) => c.kind === 'KP').length, 0);
+    kpOff = Math.max(0, kpOn - kpCount);
+  }
   return {
+    kp_off: kpOff,
     floors: fs,
     foot_count: foot,
     beams: {
@@ -500,7 +516,10 @@ function beamAddLen(site: RabSiteModel): number {
   return (site.beams_added || []).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 0);
 }
 function beamAddM3(site: RabSiteModel): number {
-  return (site.beams_added || []).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * manualBeamW(site, b.kind) * manualBeamH(site, b.kind), 0);
+  return (site.beams_added || []).reduce(
+    (a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * (Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)) * (Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind)),
+    0
+  );
 }
 
 /** Tebak jenis pekerjaan struktur dari uraian. */
@@ -524,6 +543,35 @@ export function structQtyForUnit(q: StructureSummary['qty'][StructKind], unit: s
   if (['m', "m'", 'm1', 'ml', 'mlari', 'meter'].includes(u)) return q.m ?? null;
   if (['titik', 'bh', 'buah', 'unit', 'tt', 'pcs'].includes(u)) return q.n ?? null;
   return null;
+}
+
+/**
+ * Notulen 02: letak kolom di cakar ayam (0..8). Otomatis: kolom di tepi bangunan → cakar ayam dibuang ke dalam
+ * (kolom di sisi/sudut cakar ayam yang menghadap ke luar); kolom di dalam bangunan → tengah (4).
+ */
+export function footAnchor(site: RabSiteModel, st: RabStructure, c: ColumnPoint, pos = layoutSite(site)): number {
+  if (c.foot_anchor != null && c.foot_anchor >= 0 && c.foot_anchor <= 8) return Math.round(c.foot_anchor);
+  const d = Math.max(0.05, st.foot_size / 2);
+  const inside = (x: number, y: number) => roomsAt(site, c.floor, pos, x, y).length > 0;
+  const L = inside(c.x - d, c.y);
+  const R = inside(c.x + d, c.y);
+  const U = inside(c.x, c.y - d);
+  const D = inside(c.x, c.y + d);
+  const col = L === R ? 1 : L ? 2 : 0;
+  const row = U === D ? 1 : U ? 2 : 0;
+  return row * 3 + col;
+}
+
+/** Notulen 02: titik tengah cakar ayam dari letak kolom (anchor) — sisi kolom rata dengan tepi cakar ayam. */
+export function footCenter(site: RabSiteModel, st: RabStructure, c: ColumnPoint, pos = layoutSite(site)): { x: number; y: number; anchor: number } {
+  const a = footAnchor(site, st, c, pos);
+  const { w, l } = columnDims(st, c);
+  const F = st.foot_size;
+  const col = a % 3;
+  const row = Math.floor(a / 3);
+  const ox = col === 1 ? 0 : (col === 0 ? 1 : -1) * Math.max(0, F / 2 - w / 2);
+  const oy = row === 1 ? 0 : (row === 0 ? 1 : -1) * Math.max(0, F / 2 - l / 2);
+  return { x: r3(c.x + ox), y: r3(c.y + oy), anchor: a };
 }
 
 /** Notulen 02 (F): kotak P (sumbu x) × L (sumbu y) diputar rot derajat di titik (x, y). */
@@ -561,8 +609,12 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
   const cols = columnsOf(site, floor);
   const lowest = floorsOf(site)[0];
   const out: Prim[] = [];
+  const pos = layoutSite(site);
   for (const c of cols) {
-    if (c.kind === 'K1' && floor === lowest) out.push(...square('PONDASI', c.x, c.y, st.foot_size, false));
+    if (c.kind === 'K1' && floor === lowest) {
+      const f = footCenter(site, st, c, pos);
+      out.push(...square('PONDASI', f.x, f.y, st.foot_size, false));
+    }
     const { w, l } = columnDims(st, c);
     out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));
   }
@@ -570,14 +622,28 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
   return out;
 }
 
-/** Dua garis sejajar selebar w di kiri-kanan ruas (x1,y1)–(x2,y2). */
+/**
+ * Balok / sloof selebar w di ruas (x1,y1)–(x2,y2). Notulen 02: digambar sebagai persegi panjang penuh yang ujungnya
+ * diperpanjang w/2 melewati as, sehingga menutupi persilangan (intersection) dengan balok/sloof lain.
+ */
 function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2: number, w: number): Prim[] {
   const L = Math.hypot(x2 - x1, y2 - y1) || 1;
-  const nx = (-(y2 - y1) / L) * (w / 2);
-  const ny = ((x2 - x1) / L) * (w / 2);
+  const ux = (x2 - x1) / L;
+  const uy = (y2 - y1) / L;
+  const e = w / 2;
+  const ax = x1 - ux * e;
+  const ay = y1 - uy * e;
+  const bx = x2 + ux * e;
+  const by = y2 + uy * e;
+  const nx = -uy * (w / 2);
+  const ny = ux * (w / 2);
+  const P = (x: number, y: number) => [r3(x), r3(y)] as const;
+  const [p1, p2, p3, p4] = [P(ax + nx, ay + ny), P(bx + nx, by + ny), P(bx - nx, by - ny), P(ax - nx, ay - ny)];
   return [
-    { k: 'L', layer, x1: r3(x1 + nx), y1: r3(y1 + ny), x2: r3(x2 + nx), y2: r3(y2 + ny) },
-    { k: 'L', layer, x1: r3(x1 - nx), y1: r3(y1 - ny), x2: r3(x2 - nx), y2: r3(y2 - ny) },
+    { k: 'L', layer, x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] },
+    { k: 'L', layer, x1: p4[0], y1: p4[1], x2: p3[0], y2: p3[1] },
+    { k: 'L', layer, x1: p1[0], y1: p1[1], x2: p4[0], y2: p4[1] },
+    { k: 'L', layer, x1: p2[0], y1: p2[1], x2: p3[0], y2: p3[1] },
   ];
 }
 
@@ -661,5 +727,5 @@ export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK'): number 
 export function manualBeamPrims(site: RabSiteModel, floor: number): Prim[] {
   return (site.beams_added || [])
     .filter((b) => b.floor === floor)
-    .flatMap((b) => bandPrims(manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK', b.x1, b.y1, b.x2, b.y2, manualBeamW(site, b.kind)));
+    .flatMap((b) => bandPrims(manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK', b.x1, b.y1, b.x2, b.y2, Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)));
 }

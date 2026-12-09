@@ -153,7 +153,6 @@ export function DwgTopBar2(p: TopBar2Props) {
     p.onTool(null);
     p.onHint(s);
   };
-  const soon: Pick<ToolMenuItem, 'hint' | 'disabled'> = { hint: 'Tahap 5', disabled: true };
   const menuBtn = `${btnSecondary} !min-h-[32px] !px-2.5 !text-xs !font-semibold [&_svg]:!h-3.5 [&_svg]:!w-3.5`;
   const hasBalok = p.filters.includes('BALOK');
   const hasRing = p.filters.includes('RING');
@@ -174,7 +173,7 @@ export function DwgTopBar2(p: TopBar2Props) {
               btnClass={menuBtn}
               testId="menu-cakar"
               items={[
-                { label: 'Edit posisi cakar ayam', on: false, testId: 'tool-cakar-pos', onClick: () => undefined, ...soon },
+                { label: 'Edit posisi cakar ayam', hint: 'Klik kolom induk', on: false, testId: 'tool-cakar-pos', onClick: hint('Klik kolom induk di denah, lalu pilih posisi cakar ayam (9 titik) di panel kolom') },
                 { label: 'Edit ukuran cakar ayam', hint: 'Tab Struktur', on: false, testId: 'tool-cakar-size', onClick: p.onEditSizes },
               ]}
             />
@@ -232,9 +231,9 @@ export function DwgTopBar2(p: TopBar2Props) {
             btnClass={menuBtn}
             testId="menu-ring"
             items={[
-              { label: 'Tambah ring balok', on: false, testId: 'tool-add-ring', onClick: () => undefined, ...soon },
-              { label: 'Edit ring balok', on: false, testId: 'tool-edit-ring', onClick: () => undefined, ...soon },
-              { label: 'Hapus ring balok', on: false, testId: 'tool-del-ring', onClick: () => undefined, ...soon },
+              { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addBeamInduk', testId: 'tool-add-ring', onClick: () => toggleTool('addBeamInduk') },
+              { label: 'Edit ring balok', hint: 'Klik ring balok tambahan', on: false, testId: 'tool-edit-ring', onClick: hint('Klik ring balok tambahan di denah untuk mengubah P × L × T') },
+              { label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
               { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
             ]}
           />

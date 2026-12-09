@@ -9,7 +9,7 @@
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
-import type { MasterStructureSize } from '@/types/rab';
+import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'delBeam';
@@ -159,6 +159,7 @@ export function ColumnInspector({
   onReset,
   onClose,
   onAttach,
+  footAnchor,
 }: {
   col: ColumnPoint;
   lowest: boolean;
@@ -166,10 +167,12 @@ export function ColumnInspector({
   templates?: MasterStructureSize[];
   /** Ukuran proyek untuk jenis kolom ini (m). */
   defaults: { w: number; l: number };
-  onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean }) => void;
+  onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }) => void;
   onReset: () => void;
   onClose: () => void;
   onAttach?: () => void;
+  /** Notulen 02: letak kolom di cakar ayam saat ini (K1 lantai terbawah). */
+  footAnchor?: number;
 }) {
   const w = Number(col.w) > 0 ? Number(col.w) : defaults.w;
   const l = Number(col.l) > 0 ? Number(col.l) : defaults.l;
@@ -265,6 +268,37 @@ export function ColumnInspector({
               </button>
             ))}
           </div>
+          {lowest && col.kind === 'K1' && footAnchor != null && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="foot-anchor">
+              <span className="w-14 font-semibold text-slate-600">Cakar ayam</span>
+              <div className="grid grid-cols-3 gap-0.5 rounded-control border border-slate-300 bg-slate-100 p-0.5" role="radiogroup" aria-label="Letak kolom di cakar ayam">
+                {Array.from({ length: 9 }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="radio"
+                    aria-checked={footAnchor === i}
+                    aria-label={`Kolom di titik ${['kiri atas', 'atas', 'kanan atas', 'kiri', 'tengah', 'kanan', 'kiri bawah', 'bawah', 'kanan bawah'][i]} cakar ayam`}
+                    data-testid={`foot-anchor-${i}`}
+                    onClick={() => onPatch({ foot_anchor: i })}
+                    className={`grid h-6 w-6 place-items-center rounded-[4px] ${footAnchor === i ? 'bg-fuchsia-600' : 'bg-white hover:bg-fuchsia-50'}`}
+                  >
+                    <span className={`h-2 w-2 rounded-[2px] ${footAnchor === i ? 'bg-white' : 'bg-slate-300'}`} />
+                  </button>
+                ))}
+              </div>
+              <span className="text-slate-500">
+                Titik ungu = letak kolom di cakar ayam.
+                <br />
+                {col.foot_anchor == null ? 'Otomatis (tepi bangunan → dibuang ke dalam)' : 'Diatur manual'}
+              </span>
+              {col.foot_anchor != null && (
+                <button type="button" className={btnGhostSm} onClick={() => onPatch({ foot_anchor: null })}>
+                  Otomatis
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex items-end gap-2" data-testid="column-position">
             <span className="w-14 self-center font-semibold text-slate-600">Posisi</span>
             <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
@@ -416,6 +450,80 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass }: { lab
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Notulen 02: inspektor balok manual — ukuran P × L × T (P = panjang balok; mengubah P menggeser ujung kedua). */
+export function BeamInspector({
+  beam,
+  defaults,
+  readOnly,
+  onPatch,
+  onDelete,
+  onClose,
+}: {
+  beam: RabBeamAdded;
+  defaults: { w: number; h: number };
+  readOnly: boolean;
+  onPatch: (p: Partial<RabBeamAdded>) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const len = Math.hypot(beam.x2 - beam.x1, beam.y2 - beam.y1);
+  const w = Number(beam.w) > 0 ? Number(beam.w) : defaults.w;
+  const h = Number(beam.h) > 0 ? Number(beam.h) : defaults.h;
+  const inp = 'h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
+  const setLen = (L: number) => {
+    if (!(L > 0.05) || !(len > 0)) return;
+    const k = L / len;
+    onPatch({ x2: Math.round((beam.x1 + (beam.x2 - beam.x1) * k) * 1000) / 1000, y2: Math.round((beam.y1 + (beam.y2 - beam.y1) * k) * 1000) / 1000 });
+  };
+  return (
+    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold text-slate-900">
+          Balok {beam.kind === 'ANAK' ? 'Anak' : 'Induk'} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
+        </span>
+        <button type="button" aria-label="Tutup inspektor balok" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {!readOnly && (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              P (m)
+              <DraftNumber value={Math.round(len * 100) / 100} decimals={2} onCommit={setLen} className={inp} aria-label="Panjang balok" />
+            </label>
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              L (cm)
+              <DraftNumber value={Math.round(w * 1000) / 10} decimals={1} onCommit={(v) => onPatch({ w: v > 0 ? v / 100 : undefined })} className={inp} aria-label="Lebar balok" />
+            </label>
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              T (cm)
+              <DraftNumber value={Math.round(h * 1000) / 10} decimals={1} onCommit={(v) => onPatch({ h: v > 0 ? v / 100 : undefined })} className={inp} aria-label="Tinggi balok" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+              {(['INDUK', 'ANAK'] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={beam.kind === k} onClick={() => beam.kind !== k && onPatch({ kind: k })} className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${beam.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                  Balok {k === 'INDUK' ? 'Induk' : 'Anak'}
+                </button>
+              ))}
+            </div>
+            {(beam.w || beam.h) && (
+              <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: undefined, h: undefined })}>
+                Ikut ukuran proyek
+              </button>
+            )}
+            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="beam-delete">
+              <Trash2 /> Hapus balok
+            </button>
+          </div>
+        </>
       )}
     </div>
   );
