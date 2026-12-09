@@ -7,7 +7,7 @@
  * - Inspektor segmen sloof (hapus/pulihkan segmen otomatis, ubah/hapus segmen manual).
  */
 import React from 'react';
-import { Anchor, ChevronDown, Layers, Move, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -160,6 +160,8 @@ export function ColumnInspector({
   onClose,
   onAttach,
   footAnchor,
+  stepCm = 10,
+  onStepCm,
 }: {
   col: ColumnPoint;
   lowest: boolean;
@@ -173,6 +175,9 @@ export function ColumnInspector({
   onAttach?: () => void;
   /** Notulen 02: letak kolom di cakar ayam saat ini (K1 lantai terbawah). */
   footAnchor?: number;
+  /** Notulen 02 revisi: langkah geser (cm), sama dengan step geser pintu/jendela. */
+  stepCm?: number;
+  onStepCm?: (v: number) => void;
 }) {
   const w = Number(col.w) > 0 ? Number(col.w) : defaults.w;
   const l = Number(col.l) > 0 ? Number(col.l) : defaults.l;
@@ -309,6 +314,35 @@ export function ColumnInspector({
               Y (m)
               <DraftNumber value={col.y} decimals={2} onCommit={(v) => onPatch({ x: col.x, y: v })} className={`${inp} w-24`} aria-label="Posisi Y kolom" />
             </label>
+          </div>
+          {/* Notulen 02 revisi: geser kiri-kanan / atas-bawah per langkah (seperti pintu/jendela); kolom tetap di as dinding. */}
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="column-nudge">
+            <span className="w-14 font-semibold text-slate-600">Geser</span>
+            {(
+              [
+                ['Kiri', -1, 0],
+                ['Kanan', 1, 0],
+                ['Atas', 0, -1],
+                ['Bawah', 0, 1],
+              ] as const
+            ).map(([lbl, dx, dy]) => (
+              <button
+                key={lbl}
+                type="button"
+                className={btnGhostSm}
+                data-testid={`column-nudge-${lbl.toLowerCase()}`}
+                title={`Geser ${lbl.toLowerCase()} ${stepCm} cm`}
+                onClick={() => onPatch({ x: Math.round((col.x + (dx * stepCm) / 100) * 1000) / 1000, y: Math.round((col.y + (dy * stepCm) / 100) * 1000) / 1000 })}
+              >
+                <MoveHorizontal className={dy ? 'rotate-90' : ''} /> {lbl} {stepCm}cm
+              </button>
+            ))}
+            {onStepCm && (
+              <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                Step (cm)
+                <DraftNumber value={stepCm} onCommit={(v) => onStepCm(Math.max(1, Math.min(100, Math.round(v) || 10)))} className={`${inp} w-14`} aria-label="Step geser kolom (cm)" />
+              </label>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {(col.suggested || col.key) && !col.manual_id && (

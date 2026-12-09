@@ -458,7 +458,6 @@ export function PlanFullscreenEditor({
   const [viewRoom, setViewRoom] = useState(false);
   const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const [pdfMono, setPdfMono] = useState(false);
 
   const floors = floorsOf(site);
   const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
@@ -1412,8 +1411,7 @@ export function PlanFullscreenEditor({
             testId="menu-unduh"
             items={[
               { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', onClick: onDownloadDxf },
-              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => { setPdfMono(false); setPdfOpen(true); } },
-              { label: 'Unduh PDF hitam-putih', hint: 'pilih layer', on: false, testId: 'download-pdf-mono', onClick: () => { setPdfMono(true); setPdfOpen(true); } },
+              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => setPdfOpen(true) },
             ]}
           />
 
@@ -1893,6 +1891,8 @@ export function PlanFullscreenEditor({
                 templates={structTemplates}
                 defaults={columnDims(structureOf(site), { kind: selectedColumn.kind })}
                 footAnchor={floor === lowestFloor && selectedColumn.kind === 'K1' ? footCenter(site, structureOf(site), selectedColumn).anchor : undefined}
+                stepCm={stepCm}
+                onStepCm={(v) => onChange({ ...site, opening_step_cm: v })}
                 onPatch={(p) => {
                   if (p.x != null && p.y != null) {
                     const w = snapToWall(site, floor, p.x, p.y, 0.5);
@@ -2653,7 +2653,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes, mono: pdfMono }}
+          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes }}
           onClose={() => setPdfOpen(false)}
         />
       )}

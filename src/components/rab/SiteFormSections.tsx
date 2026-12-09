@@ -4,7 +4,7 @@
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -18,7 +18,7 @@ import {
   sizeText,
   type RoomPreset,
 } from '@/lib/rab/rabRooms';
-import { defaultSide } from '@/lib/rab/rabPlan';
+import { defaultSide, patchOpeningPlacement, placeOpenings } from '@/lib/rab/rabPlan';
 import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
 import { hasSlab } from '@/lib/rab/rabStructure';
 import type {
@@ -589,6 +589,8 @@ export function RoomsListSection({
 
   const openRoom = (r: RabRoom) => {
     const q = roomQty(r, site);
+    const placed = placeOpenings(site);
+    const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
     const preset = presetOf(r.sides);
     return (
       <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open" data-room-id={r.id}>
@@ -794,6 +796,7 @@ export function RoomsListSection({
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
+          <span className="text-xs text-slate-500">Angka = jarak dari awal sisi (m); ‹ › menggeser {stepCm} cm (step diatur di popup pintu/jendela pada kanvas).</span>
           <div className="flex flex-wrap items-center gap-2">
             {currentOpenings(r).map((o, idx) => {
               const t = types.find((x) => x.id === o.type_id);
@@ -824,6 +827,30 @@ export function RoomsListSection({
                       </option>
                     ))}
                   </select>
+                  {(() => {
+                    // Notulen 02 revisi: geser kiri-kanan + nominal jarak dari awal dinding (sama seperti di kanvas).
+                    const po = placed.find((x) => x.room_id === r.id && x.opening_idx === idx && x.unit_idx === 0);
+                    if (!po) return null;
+                    const w0 = Math.max(0.1, po.b - po.a);
+                    const fromA = Math.max(0, Math.round(((po.rev ? po.wall_b - po.b : po.a - po.wall_a)) * 1000) / 1000);
+                    const maxOff = Math.max(0, po.wall_b - po.wall_a - w0);
+                    const setOff = (off: number) => commit(patchOpeningPlacement(cur(), r.id, idx, 0, { offset: Math.max(0, Math.min(maxOff, Math.round(off * 1000) / 1000)) }));
+                    return (
+                      <span className="inline-flex items-center gap-0.5" data-testid="opening-nudge">
+                        {!readOnly && (
+                          <button type="button" aria-label={`Geser ${t.code} ke kiri ${stepCm} cm`} title={`Geser -${stepCm} cm`} className="grid h-6 w-6 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setOff(fromA - stepCm / 100)}>
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <DraftNumber value={fromA} decimals={2} disabled={readOnly} onCommit={(v) => setOff(v)} className="h-7 w-14 rounded border border-slate-200 bg-white px-1 text-right tabular-nums" aria-label={`Jarak ${t.code} dari awal sisi (m)`} title="Jarak dari awal sisi (m)" />
+                        {!readOnly && (
+                          <button type="button" aria-label={`Geser ${t.code} ke kanan ${stepCm} cm`} title={`Geser +${stepCm} cm`} className="grid h-6 w-6 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setOff(fromA + stepCm / 100)}>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })()}
                   {!readOnly && (
                     <button type="button" aria-label={`Hapus ${t.code}`} className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:text-red-700" onClick={() => setOpenings(r, currentOpenings(r).filter((_, j) => j !== idx))}>
                       <X className="h-3 w-3" />
