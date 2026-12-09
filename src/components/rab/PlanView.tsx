@@ -11,6 +11,7 @@ import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
 import { applySideFixes, contacts, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
+import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { unitCopyPrims } from '@/lib/rab/rabPlan';
@@ -97,6 +98,11 @@ export function PlanView({
   const fixes = useMemo(() => sideFixes(site), [site]);
   const cs = useMemo(() => contacts(site), [site]);
   const names = useMemo(() => new Map(site.rooms.map((r) => [r.id, r.name])), [site.rooms]);
+  // Notulen 02: ruangan banyak sisi punya indeks sisi > 3 (SIDE_NAMES hanya 4) → pakai label sisi per ruangan.
+  const sideLabel = (roomId: string, side: number) => {
+    const r = site.rooms.find((x) => x.id === roomId);
+    return ((r ? roomSideLabels(r)[side] : undefined) ?? SIDE_NAMES[side] ?? `sisi ${side + 1}`).toLowerCase();
+  };
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
@@ -207,7 +213,7 @@ export function PlanView({
           {floorContacts.length > 0 && ': '}
           {floorContacts
             .slice(0, 6)
-            .map((c) => `${names.get(c.a)} ${SIDE_NAMES[c.sa].toLowerCase()} ↔ ${names.get(c.b)} ${SIDE_NAMES[c.sb].toLowerCase()} (${c.len.toLocaleString('id-ID')} m)`)
+            .map((c) => `${names.get(c.a)} ${sideLabel(c.a, c.sa)} ↔ ${names.get(c.b)} ${sideLabel(c.b, c.sb)} (${c.len.toLocaleString('id-ID')} m)`)
             .join(' · ')}
           {floorContacts.length > 6 && ` · +${floorContacts.length - 6} lagi`}
         </span>
@@ -227,7 +233,7 @@ export function PlanView({
             {fixes.length} jenis sisi berbeda dengan denah:{' '}
             {fixes
               .slice(0, 4)
-              .map((f) => `${f.room} ${SIDE_NAMES[f.side].toLowerCase()} ${SIDE_LABEL[f.from]} → ${SIDE_LABEL[f.to]}`)
+              .map((f) => `${f.room} ${sideLabel(f.room_id, f.side)} ${SIDE_LABEL[f.from]} → ${SIDE_LABEL[f.to]}`)
               .join('; ')}
             {fixes.length > 4 && `; +${fixes.length - 4} lagi`}
           </span>
