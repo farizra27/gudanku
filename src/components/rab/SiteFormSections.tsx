@@ -4,7 +4,7 @@
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -33,6 +33,7 @@ import type {
   WallSide,
   WindowVariant,
 } from '@/types/rab';
+import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
@@ -73,33 +74,45 @@ function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void)
   return { cur: () => ref.current, commit };
 }
 
+/** Notulen 02 (B): label, kode awal & ukuran bawaan tiap jenis bukaan. */
+export const OPENING_KIND_META: Record<OpeningKind, { label: string; prefix: string; w: number; h: number }> = {
+  PINTU: { label: 'Pintu', prefix: 'P', w: 0.9, h: 2.2 },
+  JENDELA: { label: 'Jendela', prefix: 'J', w: 1.2, h: 1.2 },
+  PAGAR: { label: 'Pagar', prefix: 'PG', w: 2, h: 1.2 },
+  ROSTER: { label: 'Roster', prefix: 'R', w: 1, h: 0.6 },
+};
+
 export function OpeningTypesSection({
   site,
   readOnly,
   onSave,
   compact = false,
+  kinds,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
   compact?: boolean;
+  /** Notulen 02 (B): hanya tampilkan jenis ini (sub-menu Pintu / Jendela / Pagar / Roster). Kosong = semua. */
+  kinds?: OpeningKind[];
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
-  const types = openingTypes(site);
+  const types = openingTypes(site).filter((t) => !kinds || kinds.includes(t.kind));
+  const addKinds: OpeningKind[] = kinds ?? ['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'];
   const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
 
   const addType = (kind: OpeningKind) => {
     const s = withTypes(cur());
-    const prefix = kind === 'PINTU' ? 'P' : 'J';
+    const prefix = OPENING_KIND_META[kind].prefix;
     let k = 1;
     while (s.opening_types!.some((t) => t.code === `${prefix}${k}`)) k++;
     const t: RabOpeningType = {
       id: rabUid(),
       code: `${prefix}${k}`,
       kind,
-      name: kind === 'PINTU' ? 'Pintu' : 'Jendela',
-      width: kind === 'PINTU' ? 0.9 : 1.2,
-      height: kind === 'PINTU' ? 2.2 : 1.2,
+      name: OPENING_KIND_META[kind].label,
+      width: OPENING_KIND_META[kind].w,
+      height: OPENING_KIND_META[kind].h,
     };
     commit({ ...s, opening_types: [...s.opening_types!, t] });
   };
@@ -124,6 +137,7 @@ export function OpeningTypesSection({
   const renderVariantControls = (t: RabOpeningType) => {
     const hand: SwingHand = t.swing_hand || 'LEFT';
     const dir: SwingDir = t.swing_dir || 'IN';
+    if (t.kind === 'PAGAR' || t.kind === 'ROSTER') return null;
     if (t.kind === 'PINTU') {
       const variant: DoorVariant = t.door_variant || 'SWING';
       return (
@@ -227,29 +241,33 @@ export function OpeningTypesSection({
     <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <DoorOpen className="h-4 w-4" /> Tipe pintu & jendela
+          <DoorOpen className="h-4 w-4" /> {kinds && kinds.length === 1 ? `Tipe ${OPENING_KIND_META[kinds[0]].label}` : 'Bukaan & Pagar'}
         </h3>
         {!readOnly && (
-          <div className="flex gap-2">
-            <button type="button" className={btnSecondary} onClick={() => addType('PINTU')}>
-              <Plus /> Pintu
-            </button>
-            <button type="button" className={btnSecondary} onClick={() => addType('JENDELA')}>
-              <Plus /> Jendela
-            </button>
+          <div className="flex flex-wrap gap-2">
+            {addKinds.map((k) => (
+              <button key={k} type="button" className={btnSecondary} onClick={() => addType(k)} data-testid={`add-type-${k}`}>
+                <Plus /> {OPENING_KIND_META[k].label}
+              </button>
+            ))}
           </div>
         )}
       </div>
-      <div className="flex items-center gap-3">
-        <Toggle checked={site.deduct_openings} disabled={readOnly} label="Kurangi bukaan" onChange={(v) => commit({ ...cur(), deduct_openings: v })} />
-        <span className="text-xs sm:text-sm text-slate-700">Kurangi luas pintu & jendela dari bata, plester, acian dan cat</span>
+      {/* Notulen 02: judul toggle dipersingkat + deskripsi. */}
+      <div className="flex items-start gap-3">
+        <Toggle checked={site.deduct_openings} disabled={readOnly} label="Kurangi luas bukaan" onChange={(v) => commit({ ...cur(), deduct_openings: v })} />
+        <span className="flex flex-col">
+          <span className="text-xs font-semibold text-slate-800 sm:text-sm">Kurangi luas bukaan</span>
+          <span className="text-xs text-slate-500">Luas pintu, jendela, pagar dan roster dipotong dari volume bata, plester, acian dan cat dinding.</span>
+        </span>
       </div>
+      {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {kinds?.length === 1 ? OPENING_KIND_META[kinds[0]].label.toLowerCase() : 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
       {compact ? (
         <div className="flex flex-col gap-2">
           {types.map((t) => (
             <div key={t.id} className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50/70 p-2">
               <div className="flex items-center gap-1.5">
-                <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field} h-9 w-16 font-bold`} />
+                <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field.replace("w-full", "")} h-9 w-16 shrink-0 font-bold`} />
                 <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={`${field} h-9 flex-1`} />
                 <span className="shrink-0 text-xs text-slate-500">{typeUsed(t.id)} bh</span>
                 {!readOnly && (
@@ -329,6 +347,7 @@ export function RoomsListSection({
   focusId?: string | null;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
+  const actionsBelow = useCardActionsBelow();
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
   const [help, setHelp] = useState(false);
   // Notulen 02 (A.7): daftar per lantai bisa digulung (editor DWG: tergulung bawaan).
@@ -450,44 +469,48 @@ export function RoomsListSection({
 
   const collapsedRoom = (r: RabRoom, idx: number, count: number) => {
     const q = roomQty(r, site);
+    // Notulen 02 (C): Edit & Hapus di menu hamburger (layar lebar) atau di bawah data (≤ 1920 px); ikon Print dihapus
+    // (pengaturan ikut ekspor tetap ada di jendela Unduh PDF).
+    const actions: CardAction[] = [
+      { label: 'Edit', icon: <PencilLine />, aria: `Edit ${r.name}`, onClick: () => setOpenIds((s) => new Set(s).add(r.id)) },
+      { label: 'Hapus', icon: <Trash2 />, aria: `Hapus ${r.name}`, danger: true, onClick: () => removeRoom(r.id) },
+    ];
+    const eye = (
+      <button type="button" aria-label={`Tampilkan ${r.name} di kanvas`} aria-pressed={!r.view_hidden} title={r.view_hidden ? 'Tersembunyi dari kanvas & ekspor (hitungan tetap)' : 'Tampil di kanvas'} data-testid="room-view-toggle" className={`${iconBtn} ${r.view_hidden ? 'text-slate-300' : ''}`} onClick={() => setRoom(r.id, { view_hidden: !r.view_hidden || undefined })}>
+        {r.view_hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    );
     return (
-      <div key={r.id} className="flex items-center gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed" data-room-id={r.id}>
-        {!readOnly && (
-          <div className="flex flex-col">
-            <button type="button" aria-label={`Naikkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === 0} onClick={() => moveRoom(r.id, -1)}>
-              <ChevronUp className="h-4 w-4" />
-            </button>
-            <button type="button" aria-label={`Turunkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === count - 1} onClick={() => moveRoom(r.id, 1)}>
-              <ChevronDown className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
-          <div className="text-xs text-slate-500">{floorTitle(r.floor)}</div>
-        </div>
+      <div key={r.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed" data-room-id={r.id}>
         <div className="flex items-center gap-2">
-          <div className="text-right">
-            <div className="text-sm font-bold tabular-nums text-slate-900">{fmt(q.LANTAI)} m²</div>
-            <div className="text-xs tabular-nums text-slate-500">{sizeText(r)}</div>
-          </div>
           {!readOnly && (
-            <div className="flex">
-              <button type="button" aria-label={`Tampilkan ${r.name} di kanvas`} aria-pressed={!r.view_hidden} title={r.view_hidden ? 'Tersembunyi dari kanvas & ekspor (hitungan tetap)' : 'Tampil di kanvas'} data-testid="room-view-toggle" className={`${iconBtn} ${r.view_hidden ? 'text-slate-300' : ''}`} onClick={() => setRoom(r.id, { view_hidden: !r.view_hidden || undefined })}>
-                {r.view_hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            <div className="flex flex-col">
+              <button type="button" aria-label={`Naikkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === 0} onClick={() => moveRoom(r.id, -1)}>
+                <ChevronUp className="h-4 w-4" />
               </button>
-              <button type="button" aria-label={`Ikutkan ${r.name} di ekspor`} aria-pressed={!r.export_hidden && !r.view_hidden} disabled={!!r.view_hidden} title={r.export_hidden ? 'Tidak ikut ekspor PDF/DXF' : 'Ikut ekspor PDF/DXF'} data-testid="room-export-toggle" className={`${iconBtn} disabled:opacity-30 ${r.export_hidden ? 'text-slate-300 line-through' : ''}`} onClick={() => setRoom(r.id, { export_hidden: !r.export_hidden || undefined })}>
-                <Printer className="h-4 w-4" />
-              </button>
-              <button type="button" aria-label={`Edit ${r.name}`} className={iconBtn} onClick={() => setOpenIds((s) => new Set(s).add(r.id))}>
-                <PencilLine className="h-4 w-4" />
-              </button>
-              <button type="button" aria-label={`Hapus ${r.name}`} className={`${iconBtn} hover:bg-red-50 hover:text-red-700`} onClick={() => removeRoom(r.id)}>
-                <Trash2 className="h-4 w-4" />
+              <button type="button" aria-label={`Turunkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === count - 1} onClick={() => moveRoom(r.id, 1)}>
+                <ChevronDown className="h-4 w-4" />
               </button>
             </div>
           )}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
+            <div className="text-xs text-slate-500">{floorTitle(r.floor)}</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="text-right">
+              <div className="text-sm font-bold tabular-nums text-slate-900">{fmt(q.LANTAI)} m²</div>
+              <div className="text-xs tabular-nums text-slate-500">{sizeText(r)}</div>
+            </div>
+            {!readOnly && (
+              <div className="flex">
+                {eye}
+                {!actionsBelow && <CardMenu actions={actions} title={r.name} />}
+              </div>
+            )}
+          </div>
         </div>
+        {!readOnly && actionsBelow && <CardActionRow actions={actions} />}
       </div>
     );
   };

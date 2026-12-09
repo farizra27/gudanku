@@ -786,8 +786,9 @@ function openingPrims(op: PlacedOpening, t2: number): Prim[] {
 }
 
 function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
-  const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : 'JENDELA';
+  const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER' ? 'PAGAR' : 'JENDELA';
   const out: Prim[] = [];
+  if (op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER') return [...fenceOpeningPrims(op, t2, layer), ...openingLabel(op)];
   // Kusen (garis tegak lurus dinding di kedua ujung).
   for (const p of [op.a, op.b]) out.push(op.o === 'H' ? line(layer, 'V', p, op.c - t2, op.c + t2) : line(layer, 'H', p, op.c - t2, op.c + t2));
 
@@ -892,14 +893,43 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
     }
   }
 
+  out.push(...openingLabel(op));
+  return out;
+}
+
+function openingLabel(op: PlacedOpening & { o: 'H' | 'V' }): Prim[] {
   const mid = (op.a + op.b) / 2;
   const off = (op.side === 0 || op.side === 1 ? 1 : -1) * (WALL_T + 0.14);
   const codeLabel = op.type.kind === 'JENDELA' && op.type.window_variant === 'SWING_V' ? `${op.type.code} (TH)` : op.type.code;
-  out.push(
+  return [
     op.o === 'H'
       ? { k: 'T', layer: 'TEKS', x: mid, y: op.c + off, h: 0.14, text: codeLabel }
-      : { k: 'T', layer: 'TEKS', x: op.c + off, y: mid, h: 0.14, text: codeLabel }
-  );
+      : { k: 'T', layer: 'TEKS', x: op.c + off, y: mid, h: 0.14, text: codeLabel },
+  ];
+}
+
+/**
+ * Notulen 02 (B): gambar Pagar (besi) & Roster di dinding.
+ * Pagar: dua garis tipis di as dinding + jeruji tiap ±12 cm. Roster: kotak setebal dinding berisi kisi-kisi blok ±20 cm.
+ */
+function fenceOpeningPrims(op: PlacedOpening & { o: 'H' | 'V' }, t2: number, layer: Layer): Prim[] {
+  const out: Prim[] = [];
+  const span = op.b - op.a;
+  if (!(span > 0)) return out;
+  const cross = (p: number, c0: number, c1: number) => (op.o === 'H' ? line(layer, 'V', r3(p), r3(c0), r3(c1)) : line(layer, 'H', r3(p), r3(c0), r3(c1)));
+  const along = (c: number) => line(layer, op.o, r3(c), op.a, op.b);
+  for (const p of [op.a, op.b]) out.push(cross(p, op.c - t2, op.c + t2));
+  if (op.type.kind === 'PAGAR') {
+    const h = Math.min(0.03, t2 * 0.4);
+    out.push(along(op.c - h), along(op.c + h));
+    const n = Math.max(1, Math.round(span / 0.12));
+    for (let k = 1; k < n; k++) out.push(cross(op.a + (span * k) / n, op.c - h * 2, op.c + h * 2));
+    return out;
+  }
+  out.push(along(op.c - t2), along(op.c + t2));
+  const n = Math.max(1, Math.round(span / 0.2));
+  for (let k = 1; k < n; k++) out.push(cross(op.a + (span * k) / n, op.c - t2, op.c + t2));
+  out.push(along(op.c));
   return out;
 }
 

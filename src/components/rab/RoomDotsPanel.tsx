@@ -45,7 +45,7 @@ export function RoomDotsPanel({
   const parent = mergeParentOf(site, r);
   const kids = mergedChildren(site, r);
   const inner = r.inner_slab_polygon;
-  const showSlab = hasSlab(r, site) || hasInnerSlab(r);
+  const showSlab = hasSlab(r, site);
   const voids = r.voids || [];
   const autoVoid = inner ? Math.max(0, Math.round((roomArea(r) - innerSlabArea(r)) * 100) / 100) : 0;
   const setVoids = (next: NonNullable<RabRoom['voids']>) => onPatch(r.id, { voids: next.length ? next : undefined });
@@ -76,18 +76,31 @@ export function RoomDotsPanel({
         </div>
       )}
 
-      <label className="inline-flex min-h-[32px] items-center gap-2 text-sm text-slate-700">
-        <input
-          type="checkbox"
-          className="h-4 w-4 accent-primary"
-          checked={hasSlab(r, site)}
-          disabled={readOnly}
-          onChange={(e) => onPatch(r.id, { slab: e.target.checked })}
-          aria-label="Dak beton di atas ruangan"
-        />
-        Dak beton di atas ruangan
-        <span className="text-xs text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
-      </label>
+      {/* Notulen 02 (Fariz 9 Des): dua mode dak. "Menggunakan Dak" = room.slab true; switch void hanya muncul bila ruangan memakai dak. */}
+      <div className="flex flex-col gap-1.5" data-testid="room-dak-mode">
+        <span className="text-sm font-semibold text-slate-700">
+          Dak di atas ruangan <span className="text-xs font-normal text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
+        </span>
+        <div role="radiogroup" aria-label="Dak di atas ruangan" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
+          {([true, false] as const).map((on) => {
+            const active = hasSlab(r, site) === on;
+            return (
+              <button
+                key={String(on)}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={readOnly}
+                data-testid={on ? 'dak-mode-on' : 'dak-mode-off'}
+                onClick={() => onPatch(r.id, { slab: on })}
+                className={`min-h-[32px] rounded-[6px] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                {on ? 'Menggunakan Dak' : 'Tanpa Dak'}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Notulen 02 (A.1): saklar void di atas card Dak Ruangan. ON = garis luar dak bisa digeser di denah; sisa ruangan = void. */}
       {showSlab && (
