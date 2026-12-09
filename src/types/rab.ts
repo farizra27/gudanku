@@ -117,6 +117,30 @@ export interface RabRoom {
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;
+  /**
+   * Notulen 02 revisi 4: peil lantai ruangan terhadap ±0,00 (m, negatif = lebih rendah, mis. −0,50).
+   * Kosong/0 = sejajar ±0,00 (perilaku lama).
+   */
+  peil?: number;
+  /** Lantai miring (garasi): sisi bibir luar + peil di bibir itu (m). Peil berubah linear dari sisi dalam ke bibir. */
+  peil_slope?: { side: number; lip: number };
+  /** Penahan tanah per sisi untuk ruangan yang lebih rendah. */
+  retain?: RabRetainSide[];
+  /** Hitung galian tanah ruangan rendah (luas × kedalaman rata-rata). Kosong = ya. */
+  peil_galian?: boolean;
+}
+
+export type RetainKind = 'SLOOF' | 'BETON' | 'BATU_KALI';
+
+/** Penahan tanah di sisi ke-`side` ruangan rendah. Tinggi = beda peil rata-rata dua ujung sisi. */
+export interface RabRetainSide {
+  side: number;
+  kind: RetainKind;
+  /** Lebar (m) untuk SLOOF/BETON. Kosong = lebar sloof struktur / 0,20 m. */
+  w?: number;
+  /** Lebar atas & bawah batu kali (m). Kosong = 0,30 / 0,60. */
+  w_top?: number;
+  w_bot?: number;
 }
 
 export type SwingHand = 'LEFT' | 'RIGHT';

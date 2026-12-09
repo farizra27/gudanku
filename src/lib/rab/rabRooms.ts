@@ -15,6 +15,7 @@ import { hasPoly, polySideLen, roomArea } from './rabGeom';
 import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
+import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
@@ -199,12 +200,19 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += effLen * h * FACE_FACTOR[s];
     keliling += effLen;
   });
+  // Notulen 02 revisi 4: ruangan lebih rendah → dinding turun sampai lantainya (rata-rata dua ujung tiap sisi).
+  if (hasPeil(room)) {
+    const ex = peilWallExtra(room, (i) => roomClosedLength(room, i), (i) => BATA_FACTOR[room.sides[i]]);
+    bata += ex.bata;
+    faces += ex.face;
+  }
   const ops = roomOpenings(room, site);
   const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * n(o.type.width) * n(o.type.height), 0) : 0;
   const bataNet = Math.max(0, bata - opening);
   const faceNet = Math.max(0, faces - opening * 2);
   return {
-    LANTAI: area,
+    // Lantai miring (garasi): luas finishing = panjang miring × lebar.
+    LANTAI: hasPeil(room) ? area * slopeFactor(room) : area,
     PLAFON: area,
     BATA: bataNet,
     PLESTER: faceNet,
