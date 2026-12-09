@@ -8,7 +8,6 @@
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { bboxOf, isFreeRoom, polyArea, pointInPoly, polySideLen, type Pt } from './rabGeom';
-import { stairGeometry, stairsOn } from './rabStairs';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -135,33 +134,6 @@ export function mergedTotalArea(site: RabSiteModel, parent: RabRoom, areaOf: (r:
 
 // ---------- Pengurangan luas overlay ----------
 
-/** Potong poligon cembung/sembarang terhadap kotak (Sutherland–Hodgman). */
-function clipToRect(poly: Pt[], x0: number, y0: number, x1: number, y1: number): Pt[] {
-  const edges: ((p: Pt) => boolean)[] = [(p) => p[0] >= x0, (p) => p[0] <= x1, (p) => p[1] >= y0, (p) => p[1] <= y1];
-  const cut = (a: Pt, b: Pt, k: number): Pt => {
-    if (k === 0) return [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / (b[0] - a[0])];
-    if (k === 1) return [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / (b[0] - a[0])];
-    if (k === 2) return [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / (b[1] - a[1]), y0];
-    return [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / (b[1] - a[1]), y1];
-  };
-  let out = poly;
-  for (let k = 0; k < 4 && out.length; k++) {
-    const inp = out;
-    out = [];
-    for (let i = 0; i < inp.length; i++) {
-      const cur = inp[i];
-      const prev = inp[(i + inp.length - 1) % inp.length];
-      const ci = edges[k](cur);
-      const pi = edges[k](prev);
-      if (ci) {
-        if (!pi) out.push(cut(prev, cur, k));
-        out.push(cur);
-      } else if (pi) out.push(cut(prev, cur, k));
-    }
-  }
-  return out;
-}
-
 function boxOf(r: RabRoom, rc: Rect): { x0: number; y0: number; x1: number; y1: number } {
   if (isFreeRoom(r)) return bboxOf(roomPolyOf(r, rc));
   return { x0: rc.x, y0: rc.y, x1: rc.x + rc.w, y1: rc.y + rc.h };
@@ -171,7 +143,7 @@ const cache = new WeakMap<RabSiteModel, Map<string, number>>();
 
 /**
  * Luas (m²) yang dikurangkan dari lantai/plafon ruangan karena tertimpa ruangan lain di lantai yang sama
- * (ruangan yang lebih besar dikurangi) atau tertimpa tangga. Tidak berlaku untuk objek di lantai atasnya.
+ * (ruangan yang lebih besar dikurangi). Tangga tidak mengurangi luas (Notulen 02 E). Tidak berlaku untuk objek di lantai atasnya.
  * Pasangan yang sudah di-Merge tidak saling mengurangi. Aktif hanya bila `gross_dims` (mode Notulen 01).
  */
 export function overlayDeduction(site: RabSiteModel, room: RabRoom): number {
@@ -202,13 +174,8 @@ export function overlayDeduction(site: RabSiteModel, room: RabRoom): number {
         const h = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
         if (w > 0.01 && h > 0.01) ded += w * h;
       }
-      for (const st of stairsOn(site.stairs, floorKey(a))) {
-        const g = stairGeometry(st);
-        for (const fp of g.footprint) {
-          const c = clipToRect(fp, ba.x0, ba.y0, ba.x1, ba.y1);
-          if (c.length >= 3) ded += polyArea(c);
-        }
-      }
+      // DWG Notulen 02 (E): tangga TIDAK lagi mengurangi luas ruangan. Ruangan di bawah tangga
+      // (mis. KM bawah tangga) tetap punya lantai & luas penuh.
       m.set(a.id, r2(ded));
     }
   }
