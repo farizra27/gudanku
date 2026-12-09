@@ -111,10 +111,9 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
   };
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
-    .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'DINDING'))
+    .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'AS'))
     .filter((p) => !inHidden(p))
-    .flatMap(clipStair)
-    .map((p) => (o.extra.includes('BERSIH') && p.layer === 'AS' && p.k === 'L' ? ({ ...p, layer: 'DINDING' } as Prim) : p));
+    .flatMap(clipStair);
   return { prims, bounds };
 }
 

@@ -458,6 +458,7 @@ export function PlanFullscreenEditor({
   const [viewRoom, setViewRoom] = useState(false);
   const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfMono, setPdfMono] = useState(false);
 
   const floors = floorsOf(site);
   const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
@@ -543,7 +544,9 @@ export function PlanFullscreenEditor({
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
   const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
-  const selectedBeam = selectedBeamId ? (site.beams_added || []).find((b) => b.id === selectedBeamId) || null : null;
+  const selectedBeamKind = manualBeamKind(site, floor);
+  const selectedBeam =
+    selectedBeamId && selectedBeamKind && beamView.includes(selectedBeamKind) ? (site.beams_added || []).find((b) => b.id === selectedBeamId) || null : null;
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
   const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
   const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
@@ -626,9 +629,9 @@ export function PlanFullscreenEditor({
     };
     return d.prims
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
-      .filter((p) => !(showBersih && p.layer === 'DINDING'))
-      .filter((p) => !inHidden(p))
-      .map((p) => (showBersih && p.layer === 'AS' && p.k === 'L' ? ({ ...p, layer: 'DINDING' } as Prim) : p));
+      // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
+      .filter((p) => !(showBersih && p.layer === 'AS'))
+      .filter((p) => !inHidden(p));
   }, [d.prims, hiddenRects, viewRoom, showBersih]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
@@ -1390,14 +1393,6 @@ export function PlanFullscreenEditor({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-none">
-          <div className="inline-flex items-center gap-1 rounded-control border border-slate-200 bg-white px-2 py-1 text-xs">
-            <label className="inline-flex items-center gap-1 font-semibold text-slate-700">
-              <input type="checkbox" checked={showDims} onChange={(e) => onShowDimsChange(e.target.checked)} className="h-4 w-4 accent-primary" />
-              <Ruler className="h-3.5 w-3.5 text-sky-700" />
-              Dimensi
-            </label>
-            {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={(m) => onChange({ ...site, dim_modes: m })} />}
-          </div>
 
           {!readOnly && (
             <div className="inline-flex items-center gap-1" role="group" aria-label="Riwayat">
@@ -1417,7 +1412,8 @@ export function PlanFullscreenEditor({
             testId="menu-unduh"
             items={[
               { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', onClick: onDownloadDxf },
-              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => setPdfOpen(true) },
+              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => { setPdfMono(false); setPdfOpen(true); } },
+              { label: 'Unduh PDF hitam-putih', hint: 'pilih layer', on: false, testId: 'download-pdf-mono', onClick: () => { setPdfMono(true); setPdfOpen(true); } },
             ]}
           />
 
@@ -1498,6 +1494,12 @@ export function PlanFullscreenEditor({
               setOverlay({ ...overlay, dx: 0, dy: 0, moving: false, anchor: null, src: null });
             }}
           />
+        }
+        dims={
+          <>
+            <Switch on={showDims} label="Tampilkan dimensi" testId="dims-toggle" onChange={onShowDimsChange} />
+            {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={(m) => onChange({ ...site, dim_modes: m })} />}
+          </>
         }
         fontRoom={fontRoom}
         onFontRoom={setFontRoom}
@@ -1972,7 +1974,9 @@ export function PlanFullscreenEditor({
             className="block h-full w-full touch-none select-none"
             onPointerDownCapture={(e) => {
               // Notulen 02: klik balok manual (tanpa alat aktif) = buka inspektor balok P × L × T.
-              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct) {
+              // Notulen 02 revisi: balok/ring balok hanya bisa diedit bila filternya (Tampilan) aktif, seperti sloof.
+              const beamKind = manualBeamKind(site, floor);
+              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct && beamKind != null && beamView.includes(beamKind)) {
                 const p = toWorld(e.clientX, e.clientY);
                 const hit = (site.beams_added || []).find((b) => {
                   if (b.floor !== floor) return false;
@@ -2191,7 +2195,8 @@ export function PlanFullscreenEditor({
                         className={seg.open ? 'cursor-pointer hover:stroke-emerald-400/40' : 'cursor-pointer hover:stroke-red-400/40'}
                         onPointerDown={(ev) => ev.stopPropagation()}
                         onClick={(ev) => {
-                          if (ev.ctrlKey || ev.metaKey || placingNote) return;
+                          // Notulen 02 revisi: X ditahan = menambah titik ruangan, jangan hapus/pasang dinding.
+                          if (ev.ctrlKey || ev.metaKey || placingNote || xHeldRef.current) return;
                           onChange(toggleWallSegment(site, floor, seg.o, seg.c, seg.a, seg.b, seg.ang));
                         }}
                         data-testid="plan-wall"
@@ -2648,7 +2653,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes }}
+          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes, mono: pdfMono }}
           onClose={() => setPdfOpen(false)}
         />
       )}
