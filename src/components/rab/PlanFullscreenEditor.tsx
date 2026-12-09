@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus } from 'lucide-react';
+import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { SIDE_NAMES } from '@/lib/rab/rabRooms';
 import {
@@ -223,6 +223,40 @@ const SNAP_DEG = 3;
  * Prioritas: titik sudut ruangan lain → sejajar sumbu X/Y dengan titik tetangga → sudut istimewa (kelipatan 15°)
  * atau sejajar sisi berlawanan → grid 5 cm.
  */
+/**
+ * Notulen 02 (A.1): tempelkan titik p ke garis bersudut kelipatan 45° dari titik tetangga (toleransi 6°).
+ * Bila dua tetangga sama-sama cocok, titik diletakkan di perpotongan kedua garis.
+ */
+export function snapAngle45(p: Pt, nbs: Pt[], tol = 6): Pt {
+  const rays: { o: Pt; d: Pt }[] = [];
+  for (const nb of nbs) {
+    const dx = p[0] - nb[0];
+    const dy = p[1] - nb[1];
+    const L = Math.hypot(dx, dy);
+    if (L < 0.15) continue;
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const a45 = Math.round(ang / 45) * 45;
+    if (Math.abs(ang - a45) > tol) continue;
+    const r = (a45 * Math.PI) / 180;
+    rays.push({ o: nb, d: [Math.cos(r), Math.sin(r)] });
+  }
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  if (rays.length >= 2) {
+    const [a, b] = rays;
+    const den = a.d[0] * b.d[1] - a.d[1] * b.d[0];
+    if (Math.abs(den) > 1e-6) {
+      const t = ((b.o[0] - a.o[0]) * b.d[1] - (b.o[1] - a.o[1]) * b.d[0]) / den;
+      return [r3(a.o[0] + a.d[0] * t), r3(a.o[1] + a.d[1] * t)];
+    }
+  }
+  if (rays.length) {
+    const { o, d } = rays[0];
+    const t = (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1];
+    return [r3(o[0] + d[0] * t), r3(o[1] + d[1] * t)];
+  }
+  return p;
+}
+
 function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint: string } {
   let best: Pt | null = null;
   let bd = SNAP_PT;
@@ -586,6 +620,32 @@ export function PlanFullscreenEditor({
 
   // T6c: popup pengaturan ruangan muncul di sebelah objek (berjarak), mengikuti zoom/pan/putar.
   const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null);
+  // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
+  const [popupOpen, setPopupOpen] = useState(false);
+  useEffect(() => setPopupOpen(false), [selectedRoomId]);
+  // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
+  const xHeldRef = useRef(false);
+  useEffect(() => {
+    const isTyping = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if ((e.key === 'x' || e.key === 'X') && !isTyping(e.target)) xHeldRef.current = true;
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === 'x' || e.key === 'X') xHeldRef.current = false;
+    };
+    const blur = () => (xHeldRef.current = false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
   useLayoutEffect(() => {
     const box = canvasBoxRef.current;
     const g = worldRef.current;
@@ -1018,8 +1078,18 @@ export function PlanFullscreenEditor({
     }
     if (drag.kind === 'innerDot') {
       const p = toWorld(e.clientX, e.clientY);
-      const nx = snapCm(p.x);
-      const ny = snapCm(p.y);
+      let nx = snapCm(p.x);
+      let ny = snapCm(p.y);
+      // Notulen 02 (A.1): titik dak menempel sudut 45° / 90° / 135° / 180° / 270° terhadap titik tetangga.
+      const room = site.rooms.find((r) => r.id === drag.id);
+      const rc = d.pos.get(drag.id);
+      if (room && rc && !drag.vid && room.inner_slab_polygon) {
+        const pts = innerSlabWorld(room, rc).map((q) => [q.x, q.y] as Pt);
+        const n = pts.length;
+        const sn = snapAngle45([nx, ny], [pts[(drag.idx + n - 1) % n], pts[(drag.idx + 1) % n]]);
+        nx = sn[0];
+        ny = sn[1];
+      }
       setDrag({ ...drag, x: nx, y: ny, moved: true });
       return;
     }
@@ -1186,7 +1256,7 @@ export function PlanFullscreenEditor({
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
       {/* Top bar 1 (Notulen 02): judul kecil, lantai, Tampilkan Struktur | nama proyek + waktu simpan | aksi */}
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-sm xl:flex-nowrap" data-testid="dwg-topbar-1">
-        <div className="flex flex-wrap items-center gap-2 xl:flex-1 xl:basis-0">
+        <div className="flex flex-wrap items-center gap-2 xl:flex-none">
           <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700" data-testid="dwg-title">
             <Maximize2 className="h-3.5 w-3.5 text-primary" /> Editor DWG
           </span>
@@ -1213,7 +1283,7 @@ export function PlanFullscreenEditor({
           </span>
         </div>
 
-        <div className="order-last flex w-full min-w-0 flex-col items-center px-2 leading-tight xl:order-none xl:w-auto xl:max-w-[22vw] xl:shrink" data-testid="dwg-project">
+        <div className="order-last flex w-full min-w-0 flex-col items-center px-2 leading-tight xl:order-none xl:w-auto xl:min-w-0 xl:flex-1" data-testid="dwg-project">
           <span className="max-w-full truncate text-sm font-bold text-slate-900" title={title}>
             {projectName || title}
             {projectName && <span className="ml-1.5 text-xs font-medium text-slate-500">{title}</span>}
@@ -1223,7 +1293,7 @@ export function PlanFullscreenEditor({
           </span>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-1 xl:basis-0">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-none">
           <div className="inline-flex items-center gap-1 rounded-control border border-slate-200 bg-white px-2 py-1 text-xs">
             <label className="inline-flex items-center gap-1 font-semibold text-slate-700">
               <input type="checkbox" checked={showDims} onChange={(e) => onShowDimsChange(e.target.checked)} className="h-4 w-4 accent-primary" />
@@ -1418,7 +1488,7 @@ export function PlanFullscreenEditor({
               {sidebarTab === 'rooms' ? (
                 <>
                   <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
-                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} />}
+                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} focusId={selectedRoomId} />}
                   {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                   {areaSub === 'dinding' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
@@ -1789,6 +1859,28 @@ export function PlanFullscreenEditor({
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
                 if (!rc || hiddenRoomIds.has(r.id) || r.view_hidden) return null;
+                // Notulen 02 (A.1): ruangan ber-void → warna kuning ruangan = bentuk dak (ikut tergeser saat titik dak digeser).
+                if (hasInnerSlab(r)) {
+                  const dak = (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid
+                    ? innerSlabWorld(r, rc).map((q, i) => (i === drag.idx ? { ...q, x: drag.x, y: drag.y } : q))
+                    : innerSlabWorld(r, rc)
+                  ).map((q) => `${q.x},${q.y}`);
+                  return (
+                    <g key={r.id}>
+                      <polygon
+                        points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                        fill="transparent"
+                        stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
+                        strokeWidth={0.03}
+                        className={readOnly ? '' : 'cursor-move'}
+                        onPointerDown={(e) => beginRoomDown(e, r)}
+                        data-testid="plan-room"
+                        aria-label={r.name}
+                      />
+                      <polygon points={dak.join(' ')} fill="#fef9c3" fillOpacity={dimOthers ? 0.15 : 0.55} pointerEvents="none" data-testid="plan-room-dak-fill" />
+                    </g>
+                  );
+                }
                 if (isFreeRoom(r))
                   return (
                     <polygon
@@ -2170,11 +2262,11 @@ export function PlanFullscreenEditor({
                         </>
                       )}
                       {world.map((q, i) => (
+                        <g key={i}>
                         <circle
-                          key={i}
                           cx={q[0]}
                           cy={q[1]}
-                          r={0.13}
+                          r={0.17 * Math.max(1, fontDot / 100)}
                           fill="#ffffff"
                           stroke="#ca8a04"
                           strokeWidth={0.04}
@@ -2183,6 +2275,13 @@ export function PlanFullscreenEditor({
                           data-testid="plan-vertex"
                           aria-label={`Titik sudut ${i + 1} ${selectedRoom.name}`}
                         />
+                        {/* Notulen 02 (A.2): huruf titik di dalam lingkaran */}
+                        {!(hasInnerSlab(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
+                        <text x={q[0]} y={q[1]} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="plan-dot-label">
+                          {String.fromCharCode(65 + i)}
+                        </text>
+                        )}
+                        </g>
                       ))}
                     </g>
                   );
@@ -2216,24 +2315,34 @@ export function PlanFullscreenEditor({
                       );
                     })}
                     {pts.map((q, i) => (
-                      <circle
-                        key={q.label}
-                        cx={q.x}
-                        cy={q.y}
-                        r={0.12}
-                        fill="#ffffff"
-                        stroke="#ca8a04"
-                        strokeWidth={0.04}
-                        className="cursor-move"
-                        data-testid="inner-dot"
-                        aria-label={`Titik dak dalam ${q.label}`}
-                        onPointerDown={(e) => {
-                          if (e.ctrlKey || e.metaKey) return;
-                          e.stopPropagation();
-                          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-                          setDrag({ kind: 'innerDot', id: selectedRoom.id, idx: i, x: q.x, y: q.y, moved: false });
-                        }}
-                      />
+                      <g key={q.label}>
+                        <circle
+                          cx={q.x}
+                          cy={q.y}
+                          r={0.15 * Math.max(1, fontDot / 100)}
+                          fill="#ffffff"
+                          stroke="#ca8a04"
+                          strokeWidth={0.04}
+                          className="cursor-move"
+                          data-testid="inner-dot"
+                          aria-label={`Titik dak dalam ${q.label}`}
+                          onPointerDown={(e) => {
+                            if (e.ctrlKey || e.metaKey) return;
+                            e.stopPropagation();
+                            // Notulen 02 (A.1): X + klik kiri = hapus titik dak (minimal 3 titik).
+                            if (xHeldRef.current && e.button === 0) {
+                              const cur = selectedRoom.inner_slab_polygon!;
+                              if (cur.length > 3) onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: cur.filter((_, j) => j !== i) } : r)) });
+                              return;
+                            }
+                            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                            setDrag({ kind: 'innerDot', id: selectedRoom.id, idx: i, x: q.x, y: q.y, moved: false });
+                          }}
+                        />
+                        <text x={q.x} y={q.y} fontSize={0.13 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="inner-dot-label">
+                          {q.label}
+                        </text>
+                      </g>
                     ))}
                   </g>
                 );
@@ -2263,12 +2372,8 @@ export function PlanFullscreenEditor({
                           <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#ffffff" />
                           <polygon points={dak.map((q) => q.join(',')).join(' ')} fill="#000000" />
                         </mask>
-                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#94a3b8" fillOpacity={0.45} mask={`url(#${mid})`} />
-                        {below.map((st) => (
-                          <g key={st.id} opacity={0.85}>
-                            {stairPrims(st, Number(site.structure?.sloof_w) || 0.15).map((p0, i) => renderPrim(p0, i))}
-                          </g>
-                        ))}
+                        {/* Notulen 02 (A.1): void transparan; tangga di bawahnya tidak digambar */}
+                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="transparent" fillOpacity={0} mask={`url(#${mid})`} data-below-stairs={below.length} />
                       </g>
                     );
                   })}
@@ -2292,12 +2397,7 @@ export function PlanFullscreenEditor({
                       });
                       return (
                         <g key={v.id} data-testid="void-shape">
-                          <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#94a3b8" fillOpacity={0.4} stroke="#64748b" strokeWidth={0.03} pointerEvents="none" />
-                          {below.map((st) => (
-                            <g key={st.id} opacity={0.85} pointerEvents="none">
-                              {stairPrims(st, Number(site.structure?.sloof_w) || 0.15).map((p0, i) => renderPrim(p0, i))}
-                            </g>
-                          ))}
+                          <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="transparent" stroke="#64748b" strokeWidth={0.03} strokeDasharray="0.1 0.06" pointerEvents="none" data-below-stairs={below.length} />
                           <text x={pts.reduce((a, q) => a + q.x, 0) / pts.length} y={pts.reduce((a, q) => a + q.y, 0) / pts.length} fontSize={0.2} fontWeight={700} textAnchor="middle" fill="#475569" pointerEvents="none">
                             {`VOID ${vi + 1}`}
                           </text>
@@ -2338,26 +2438,17 @@ export function PlanFullscreenEditor({
                     const pts = innerSlabWorld(r, rc);
                     return (
                       <g key={`in-${r.id}`}>
-                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="#facc15" fillOpacity={0.16} stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
-                        {pts.map((q) => (
-                          <text key={q.label} x={q.x} y={q.y - 0.1} fontSize={0.13 * (fontDot / 100)} fontWeight={700} textAnchor="middle" fill="#a16207">
-                            {q.label}
-                          </text>
-                        ))}
+                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
                       </g>
                     );
                   })}
-                {selectedRoom && selectedRc &&
-                  roomCornerDots(selectedRoom, selectedRc).map((q) => (
-                    <text key={q.label} x={q.x} y={q.y - 0.18} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" fill="#a16207" data-testid="plan-dot-label">
-                      {q.label}
-                    </text>
-                  ))}
+
               </g>
             </g>
           </svg>
 
             {selectedRoom && selectedRc && !selectedOp && floatPos && (
+              popupOpen ? (
               <div className="absolute z-20 w-[min(22rem,70%)]" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-popup">
               <RoomShapeInspector
                 room={selectedRoom}
@@ -2369,9 +2460,22 @@ export function PlanFullscreenEditor({
                 }}
                 onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
                 onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, poly: undefined } : x)) })}
-                onClose={() => setSelectedRoomId(null)}
+                onClose={() => setPopupOpen(false)}
               />
               </div>
+              ) : (
+                <button
+                  type="button"
+                  className="absolute z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50"
+                  style={{ left: floatPos.left, top: floatPos.top }}
+                  onClick={() => setPopupOpen(true)}
+                  title={`Pengaturan bentuk ${selectedRoom.name}`}
+                  aria-label={`Buka pengaturan bentuk ${selectedRoom.name}`}
+                  data-testid="room-popup-icon"
+                >
+                  <Settings2 className="h-4 w-4" />
+                </button>
+              )
             )}
 
           {/* Info pintu tembus */}

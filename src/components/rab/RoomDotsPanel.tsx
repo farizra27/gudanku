@@ -105,6 +105,37 @@ export function RoomDotsPanel({
         )}
       </div>
 
+      <label className="inline-flex min-h-[32px] items-center gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={hasSlab(r, site)}
+          disabled={readOnly}
+          onChange={(e) => onPatch(r.id, { slab: e.target.checked })}
+          aria-label="Dak beton di atas ruangan"
+        />
+        Dak beton di atas ruangan
+        <span className="text-xs text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
+      </label>
+
+      {/* Notulen 02 (A.1): saklar void di atas card Dak Ruangan. ON = garis luar dak bisa digeser di denah; sisa ruangan = void. */}
+      {showSlab && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!!inner}
+          disabled={readOnly}
+          data-testid="room-void-switch"
+          onClick={() => setInner(inner ? undefined : defaultInnerPolygon(r, rc))}
+          className="inline-flex min-h-[32px] items-center gap-2 self-start text-sm font-semibold text-slate-800 disabled:opacity-50"
+        >
+          <span className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors ${inner ? 'bg-primary' : 'bg-slate-300'}`}>
+            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${inner ? 'left-[1.125rem]' : 'left-0.5'}`} />
+          </span>
+          Buat Void di Ruangan Ini
+        </button>
+      )}
+
       {showSlab && (
         <div className="flex flex-col gap-3 rounded-control border border-yellow-300 bg-yellow-50/40 p-2.5" data-testid="room-slab-editor">
           <div className="flex flex-wrap items-center gap-2">
@@ -120,18 +151,9 @@ export function RoomDotsPanel({
             {inner ? (
               <>
                 <span className={chip}>Luas dak {fmt(innerSlabArea(r))} m² (ruangan {fmt(roomArea(r))} m²)</span>
-                {!readOnly && (
-                  <button type="button" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setInner(undefined)}>
-                    Kembalikan ikut ruangan
-                  </button>
-                )}
               </>
             ) : (
-              !readOnly && (
-                <button type="button" className="rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setInner(defaultInnerPolygon(r, rc))}>
-                  Edit bentuk dak
-                </button>
-              )
+              <span className="text-slate-500">ikut bentuk ruangan (nyalakan &quot;Buat Void di Ruangan Ini&quot; untuk mengubah)</span>
             )}
           </div>
           {inner && (
@@ -185,7 +207,7 @@ export function RoomDotsPanel({
               )}
             </div>
           )}
-          <p className="text-slate-500">Dak bawaan = seluas ruangan (P × L; dengan Ukuran gross sudah termasuk dinding), jadi tidak ada void. Ubah garis luar dak lewat &quot;Edit bentuk dak&quot;; sisa ruangan yang tidak tertutup otomatis jadi void.</p>
+          <p className="text-slate-500">Dak bawaan = seluas ruangan (P × L; dengan Ukuran gross sudah termasuk dinding), jadi tidak ada void. Nyalakan &quot;Buat Void di Ruangan Ini&quot; lalu geser titik dak di denah (X + klik kiri titik = hapus titik); sisa ruangan yang tidak tertutup otomatis jadi void.</p>
         </div>
         </div>
       )}
