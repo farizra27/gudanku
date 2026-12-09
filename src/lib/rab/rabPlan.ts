@@ -89,7 +89,7 @@ export function floorsOf(site: RabSiteModel): number[] {
 
 /** Garis sisi ke-i: o = orientasi (H mendatar / V tegak), c = koordinat tetap, a..b = rentang. */
 export interface Edge {
-  side: 0 | 1 | 2 | 3;
+  side: number;
   o: 'H' | 'V';
   c: number;
   a: number;
@@ -139,9 +139,9 @@ function onSameLine(e1: { o: LineO; c: number; ang?: number }, e2: { o: LineO; c
 
 export interface Contact {
   a: string;
-  sa: 0 | 1 | 2 | 3;
+  sa: number;
   b: string;
-  sb: 0 | 1 | 2 | 3;
+  sb: number;
   from: number;
   to: number;
   len: number;
@@ -195,7 +195,7 @@ export function touchedLength(site: RabSiteModel, cs = contacts(site)): Map<stri
   const m = new Map<string, number[]>();
   const add = (id: string, s: number, l: number) => {
     const arr = m.get(id) || [0, 0, 0, 0];
-    arr[s] += l;
+    arr[s] = (arr[s] || 0) + l;
     m.set(id, arr);
   };
   for (const c of cs) {
@@ -208,7 +208,7 @@ export function touchedLength(site: RabSiteModel, cs = contacts(site)): Map<stri
 export interface SideFix {
   room_id: string;
   room: string;
-  side: 0 | 1 | 2 | 3;
+  side: number;
   from: WallSide;
   to: WallSide;
 }
@@ -227,12 +227,15 @@ export function sideFixes(site: RabSiteModel): SideFix[] {
     if (!rc) continue;
     const t = touched.get(r.id) || [0, 0, 0, 0];
     r.sides.forEach((s, i) => {
-      const len = isFreeRoom(r) ? roomEdges(r, rc)[i].b - roomEdges(r, rc)[i].a : i % 2 === 0 ? rc.w : rc.h;
-      const full = t[i] >= len - EPS * 2;
+      const ge = isFreeRoom(r) ? roomEdges(r, rc)[i] : null;
+      if (isFreeRoom(r) && !ge) return;
+      const len = ge ? ge.b - ge.a : i % 2 === 0 ? rc.w : rc.h;
+      const ti = t[i] || 0;
+      const full = ti >= len - EPS * 2;
       let to: WallSide = s;
       if (full && s === 'LUAR') to = 'DEMPET_RUANG';
-      if (t[i] < MIN_OVERLAP && (s === 'DEMPET_RUANG' || s === 'TERBUKA')) to = 'LUAR';
-      if (to !== s) out.push({ room_id: r.id, room: r.name, side: i as 0 | 1 | 2 | 3, from: s, to });
+      if (ti < MIN_OVERLAP && (s === 'DEMPET_RUANG' || s === 'TERBUKA')) to = 'LUAR';
+      if (to !== s) out.push({ room_id: r.id, room: r.name, side: i as number, from: s, to });
     });
   }
   return out;
@@ -347,8 +350,8 @@ export function toggleWallSegment(
       if (!rc) return r;
       let changed = false;
       const sides = [...r.sides] as RabRoom['sides'];
-      const openSegs: Partial<Record<0 | 1 | 2 | 3, [number, number][]>> = { ...(r.open_segments || {}) };
-      const removedWorldRanges: { side: 0 | 1 | 2 | 3; a: number; b: number }[] = [];
+      const openSegs: Partial<Record<number, [number, number][]>> = { ...(r.open_segments || {}) };
+      const removedWorldRanges: { side: number; a: number; b: number }[] = [];
 
       for (const e of roomEdges(r, rc)) {
         if (!onSameLine(e, line)) continue;
@@ -418,7 +421,7 @@ export function toggleWallSegment(
 /**
  * Hapus / pasang lagi dinding di sisi ruangan penuh (tetap dipertahankan untuk kompatibilitas).
  */
-export function toggleWall(site: RabSiteModel, roomId: string, side: 0 | 1 | 2 | 3): RabSiteModel {
+export function toggleWall(site: RabSiteModel, roomId: string, side: number): RabSiteModel {
   const pos = layoutSite(site);
   const room = site.rooms.find((r) => r.id === roomId);
   const rc = room ? pos.get(room.id) : undefined;
@@ -428,10 +431,10 @@ export function toggleWall(site: RabSiteModel, roomId: string, side: 0 | 1 | 2 |
 }
 
 /** Sisi bawaan bukaan: pintu di depan; jendela di sisi Luar pertama (atau depan). */
-export function defaultSide(room: RabRoom, kind: RabOpeningType['kind']): 0 | 1 | 2 | 3 {
-  if (kind === 'PINTU') return room.sides[0] === 'TERBUKA' ? ((room.sides.findIndex((s) => s !== 'TERBUKA') + 4) % 4 as 0 | 1 | 2 | 3) : 0;
+export function defaultSide(room: RabRoom, kind: RabOpeningType['kind']): number {
+  if (kind === 'PINTU') return room.sides[0] === 'TERBUKA' ? ((room.sides.findIndex((s) => s !== 'TERBUKA') + 4) % 4 as number) : 0;
   const i = room.sides.findIndex((s) => s === 'LUAR');
-  return (i >= 0 ? i : 0) as 0 | 1 | 2 | 3;
+  return (i >= 0 ? i : 0) as number;
 }
 
 export interface PlacedOpening {
@@ -439,7 +442,7 @@ export interface PlacedOpening {
   opening_idx: number;
   unit_idx: number;
   type: RabOpeningType;
-  side: 0 | 1 | 2 | 3;
+  side: number;
   o: LineO;
   c: number;
   wall_a: number;
@@ -455,13 +458,13 @@ export interface PlacedOpening {
   /** Tahap 3 (ruangan diputar / bersisi miring): arah garis, acuan jarak dari ujung b, dan sisi gambar setara. */
   ang?: number;
   rev?: boolean;
-  dside?: 0 | 1 | 2 | 3;
+  dside?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Sisi kotak setara untuk arah gambar (dalam/luar): H → 0/2, V → 1/3, D (bingkai lokal mendatar) → 0/2. */
-function drawSideOf(e: GEdge, poly: Pt[]): 0 | 1 | 2 | 3 {
+function drawSideOf(e: GEdge, poly: Pt[]): number {
   const inS = inwardSign(e, poly);
   if (e.o === 'V') return inS < 0 ? 1 : 3;
   return inS < 0 ? 0 : 2;
@@ -483,23 +486,24 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         ...(r.doors > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'PINTU') || { id: '' }).id, count: r.doors }] : []),
         ...(r.windows > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'JENDELA') || { id: '' }).id, count: r.windows }] : []),
       ];
-    type Slot = { opening_idx: number; unit_idx: number; type: RabOpeningType; side: 0 | 1 | 2 | 3; placement?: RabOpeningPlacement };
-    const bySide: Slot[][] = [[], [], [], []];
+    type Slot = { opening_idx: number; unit_idx: number; type: RabOpeningType; side: number; placement?: RabOpeningPlacement };
+    const free = isFreeRoom(r);
+    const edges = roomEdges(r, rc);
+    const bySide: Slot[][] = Array.from({ length: Math.max(4, edges.length) }, () => []);
     list.forEach((o, opening_idx) => {
       const t = types.get(o.type_id);
       if (!t) return;
       const side = o.side ?? defaultSide(r, t.kind);
       const cnt = Math.max(0, Math.round(Number(o.count) || 0));
       for (let k = 0; k < cnt; k++) {
-        bySide[side].push({ opening_idx, unit_idx: k, type: t, side, placement: o.placements?.[k] });
+        bySide[side]?.push({ opening_idx, unit_idx: k, type: t, side, placement: o.placements?.[k] });
       }
     });
-    const free = isFreeRoom(r);
-    const edges = roomEdges(r, rc);
     const poly = free ? roomPolyOf(r, rc) : [];
     bySide.forEach((items, s) => {
       if (!items.length) return;
       const e = edges[s];
+      if (!e) return;
       const len = e.b - e.a;
       const autoItems = items.filter((it) => !(it.placement?.offset != null && Number.isFinite(it.placement.offset)));
       let autoCursor = 0;
@@ -529,7 +533,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           opening_idx: it.opening_idx,
           unit_idx: it.unit_idx,
           type: it.type,
-          side: s as 0 | 1 | 2 | 3,
+          side: s as number,
           o: e.o,
           c: e.c,
           wall_a: e.a,
@@ -594,7 +598,7 @@ export function moveOpeningToSide(
   roomId: string,
   openingIdx: number,
   unitIdx: number,
-  newSide: 0 | 1 | 2 | 3
+  newSide: number
 ): RabSiteModel {
   const typesList = openingTypes(site);
   const withTypes = site.opening_types && site.opening_types.length ? site : { ...site, opening_types: typesList };
@@ -710,7 +714,7 @@ function swingPrims(
   c: number,
   a: number,
   b: number,
-  side: 0 | 1 | 2 | 3,
+  side: number,
   hand: SwingHand,
   dir: SwingDir,
   t2: number,

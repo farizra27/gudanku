@@ -31,7 +31,8 @@ import {
 } from 'lucide-react';
 import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
-import { SIDE_NAMES } from '@/lib/rab/rabRooms';
+import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
+import { SIDE_NAMES, openingTypes, roomOpenings } from '@/lib/rab/rabRooms';
 import {
   applySideFixes,
   contacts,
@@ -268,8 +269,9 @@ function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint
     }
   }
   if (best) return { p: [best[0], best[1]], hint: 'Titik sudut ruangan lain' };
-  const prev = poly[(idx + 3) % 4];
-  const next = poly[(idx + 1) % 4];
+  const N = poly.length;
+  const prev = poly[(idx + N - 1) % N];
+  const next = poly[(idx + 1) % N];
   let x = p[0];
   let y = p[1];
   const hints: string[] = [];
@@ -290,14 +292,13 @@ function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint
   const len = Math.hypot(dx, dy);
   if (len > 0.3) {
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const opp = poly[(idx + 2) % 4];
-    const oppNext = poly[(idx + 3) % 4];
-    const oppAng = (Math.atan2(oppNext[1] - opp[1], oppNext[0] - opp[0]) * 180) / Math.PI;
-    const cands: { a: number; hint: string }[] = [
-      { a: Math.round(ang / 15) * 15, hint: `Sudut ${(((Math.round(ang / 15) * 15) % 360) + 360) % 360}°` },
-      { a: oppAng + 180, hint: 'Sejajar sisi berlawanan' },
-      { a: oppAng, hint: 'Sejajar sisi berlawanan' },
-    ];
+    const cands: { a: number; hint: string }[] = [{ a: Math.round(ang / 15) * 15, hint: `Sudut ${(((Math.round(ang / 15) * 15) % 360) + 360) % 360}°` }];
+    if (N === 4) {
+      const opp = poly[(idx + 2) % 4];
+      const oppNext = poly[(idx + 3) % 4];
+      const oppAng = (Math.atan2(oppNext[1] - opp[1], oppNext[0] - opp[0]) * 180) / Math.PI;
+      cands.push({ a: oppAng + 180, hint: 'Sejajar sisi berlawanan' }, { a: oppAng, hint: 'Sejajar sisi berlawanan' });
+    }
     for (const c of cands) {
       const diff = Math.abs(((((ang - c.a) % 360) + 540) % 360) - 180);
       if (diff < SNAP_DEG) {
@@ -328,9 +329,10 @@ function stickFree(moving: Pt[], others: Pt[]): Pt {
 
 /** Sudut dalam di titik ke-i (derajat). */
 function interiorAngle(poly: Pt[], i: number): number {
+  const N = poly.length;
   const p = poly[i];
-  const a = poly[(i + 3) % 4];
-  const b = poly[(i + 1) % 4];
+  const a = poly[(i + N - 1) % N];
+  const b = poly[(i + 1) % N];
   const v1 = [a[0] - p[0], a[1] - p[1]];
   const v2 = [b[0] - p[0], b[1] - p[1]];
   const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) || 1) * (Math.hypot(v2[0], v2[1]) || 1));
@@ -901,6 +903,7 @@ export function PlanFullscreenEditor({
       setDrag({ kind: 'rotate', startPointerAngle: pointerAngleFromCenter(e.clientX, e.clientY), baseAngle: angle });
       return;
     }
+    if (!canvasMode && trySplitEdge(e)) return;
     if (placingNote && !readOnly) {
       const p = toWorld(e.clientX, e.clientY);
       const created: RabPlanNote = { id: rabUid(), floor, x: snap(p.x), y: snap(p.y), text: 'Catatan baru' };
@@ -918,6 +921,7 @@ export function PlanFullscreenEditor({
 
   const beginRoomDown = (e: React.PointerEvent, r: RabRoom) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return; // biarkan ditangani SVG (rotate / place note / alat Tahap 5)
+    if (trySplitEdge(e)) return;
     e.stopPropagation();
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
@@ -984,9 +988,54 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'stair', id, dx: p.x - st.x, dy: p.y - st.y, x: st.x, y: st.y, moved: false });
   };
 
+  /** Notulen 02 (A.2): X + klik kiri di dinding ruangan terpilih = tambah titik sudut di situ. */
+  const trySplitEdge = (e: React.PointerEvent): boolean => {
+    if (!xHeldRef.current || e.button !== 0 || readOnly || !selectedRoom || !selectedRc) return false;
+    const p = toWorld(e.clientX, e.clientY);
+    const w = roomPolyOf(selectedRoom, selectedRc);
+    const N = w.length;
+    let best = -1;
+    let bt = 0;
+    let bd = 0.25;
+    for (let i = 0; i < N; i++) {
+      const a = w[i];
+      const b = w[(i + 1) % N];
+      const vx = b[0] - a[0];
+      const vy = b[1] - a[1];
+      const L2 = vx * vx + vy * vy || 1;
+      const t = ((p.x - a[0]) * vx + (p.y - a[1]) * vy) / L2;
+      if (t <= 0.02 || t >= 0.98) continue;
+      const dd = Math.hypot(a[0] + vx * t - p.x, a[1] + vy * t - p.y);
+      if (dd < bd) {
+        bd = dd;
+        best = i;
+        bt = t;
+      }
+    }
+    if (best < 0) return false;
+    e.stopPropagation();
+    const s0 = materialize(site);
+    const room = s0.rooms.find((x) => x.id === selectedRoom.id);
+    if (!room) return true;
+    const next = insertRoomDot(room, best, bt, room.openings ?? roomOpenings(room, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0));
+    onChange({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === room.id ? next : x)) });
+    return true;
+  };
+
   const beginVertexDown = (e: React.PointerEvent, r: RabRoom, idx: number) => {
     if (e.ctrlKey || e.metaKey || canvasMode || readOnly) return;
     e.stopPropagation();
+    // Notulen 02 (A.2): X + klik kanan titik = hapus titik sudut (minimal 3).
+    if (xHeldRef.current && e.button === 2) {
+      e.preventDefault();
+      const s0 = materialize(site);
+      const room = s0.rooms.find((x) => x.id === r.id);
+      if (!room || roomPolyOf(room, d.pos.get(r.id)!).length <= 3) return;
+      const next = settleAfterDelete(room, deleteRoomDot(room, idx, room.openings ?? roomOpenings(room, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0)), d.pos.get(r.id)!, idx);
+      onChange({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === r.id ? next : x)) });
+      return;
+    }
+    if (e.button !== 0) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -1544,7 +1593,7 @@ export function PlanFullscreenEditor({
         <div
           ref={canvasBoxRef}
           onContextMenu={(e) => {
-            if (e.ctrlKey || drag?.kind === 'rotate') e.preventDefault();
+            if (e.ctrlKey || drag?.kind === 'rotate' || xHeldRef.current) e.preventDefault();
           }}
           className={`relative flex-1 overflow-hidden bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
             canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'pan' ? 'cursor-grabbing' : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
@@ -1630,7 +1679,7 @@ export function PlanFullscreenEditor({
                       {selectedOp.type.code} · {selectedOp.type.name}
                     </span>
                     <span className="ml-1.5 text-slate-500">
-                      ({names.get(selectedOp.room_id)} · {SIDE_NAMES[selectedOp.side]})
+                      ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
                     </span>
                   </div>
                   <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
@@ -1728,14 +1777,14 @@ export function PlanFullscreenEditor({
                               aria-label="Pindah sisi dinding bukaan"
                               value={selectedOp.side}
                               onChange={(e) => {
-                                const ns = Number(e.target.value) as 0 | 1 | 2 | 3;
+                                const ns = Number(e.target.value) as number;
                                 onChange(moveOpeningToSide(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, ns));
                                 setSelectedOpKey(null);
                               }}
                               className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
                             >
-                              {SIDE_NAMES.map((nm, i) => (
-                                <option key={nm} value={i} disabled={roomObj.sides[i] === 'TERBUKA'}>
+                              {roomSideLabels(roomObj).map((nm, i) => (
+                                <option key={i} value={i} disabled={roomObj.sides[i] === 'TERBUKA'}>
                                   {nm}
                                 </option>
                               ))}
@@ -1848,6 +1897,11 @@ export function PlanFullscreenEditor({
             ref={svgRef}
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
+            onPointerDownCapture={(e) => {
+              // Notulen 02 (A.2): X + klik kiri di dinding menang atas kolom/sloof/dinding di atasnya (kecuali titik).
+              const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
+              if (!canvasMode && tid !== 'plan-vertex' && tid !== 'inner-dot' && trySplitEdge(e)) e.preventDefault();
+            }}
             onPointerDown={beginCanvasDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
@@ -2278,7 +2332,7 @@ export function PlanFullscreenEditor({
                         {/* Notulen 02 (A.2): huruf titik di dalam lingkaran */}
                         {!(hasInnerSlab(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
                         <text x={q[0]} y={q[1]} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="plan-dot-label">
-                          {String.fromCharCode(65 + i)}
+                          {dotName(i)}
                         </text>
                         )}
                         </g>
@@ -2459,7 +2513,7 @@ export function PlanFullscreenEditor({
                   onChange({ ...s, rooms: s.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, rot: normRot(deg) || undefined } : x)) });
                 }}
                 onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
-                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, poly: undefined } : x)) })}
+                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, ...resetToBox(x) } : x)) })}
                 onClose={() => setPopupOpen(false)}
               />
               </div>
@@ -2560,20 +2614,21 @@ function RoomShapeInspector({
   onClose: () => void;
 }) {
   const rot = normRot(room.rot);
-  const len = (k: number) => Math.hypot(world[(k + 1) % 4][0] - world[k][0], world[(k + 1) % 4][1] - world[k][1]);
+  const N = world.length;
+  const len = (k: number) => Math.hypot(world[(k + 1) % N][0] - world[k][0], world[(k + 1) % N][1] - world[k][1]);
   const setLen = (k: number, L: number) => {
     if (!(L > 0.05)) return;
     const a = world[k];
-    const b = world[(k + 1) % 4];
+    const b = world[(k + 1) % N];
     const cur = len(k) || 1;
     const nb: Pt = [Math.round((a[0] + ((b[0] - a[0]) * L) / cur) * 1000) / 1000, Math.round((a[1] + ((b[1] - a[1]) * L) / cur) * 1000) / 1000];
-    onWorld(world.map((q, i) => (i === (k + 1) % 4 ? nb : q)));
+    onWorld(world.map((q, i) => (i === (k + 1) % N ? nb : q)));
   };
   const setAngle = (k: number, A: number) => {
     if (!(A > 1 && A < 359)) return;
     const cur = interiorAngle(world, k);
     const p = world[k];
-    const nIdx = (k + 1) % 4;
+    const nIdx = (k + 1) % N;
     let best: Pt[] | null = null;
     let bestErr = Infinity;
     for (const sgn of [1, -1]) {
@@ -2598,7 +2653,7 @@ function RoomShapeInspector({
         <div className="min-w-0">
           <span className="font-bold text-slate-900">{room.name}</span>
           <span className="ml-1.5 text-slate-500">
-            ({hasPoly(room) ? 'sisi miring' : 'kotak'} · luas {fmt2(area)} m²)
+            ({N !== 4 ? `${N} sisi` : hasPoly(room) ? 'sisi miring' : 'kotak'} · luas {fmt2(area)} m²)
           </span>
         </div>
         <button type="button" aria-label="Tutup panel bentuk ruangan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
@@ -2639,8 +2694,10 @@ function RoomShapeInspector({
         <span className="text-[0.6875rem] font-semibold text-slate-500">Sisi</span>
         <span className="text-[0.6875rem] font-semibold text-slate-500">Panjang (m)</span>
         <span className="text-[0.6875rem] font-semibold text-slate-500">Sudut di awal sisi</span>
-        {SIDE_NAMES.map((nm, k) => (
-          <React.Fragment key={nm}>
+        {world.map((_, k) => {
+          const nm = N === 4 ? SIDE_NAMES[k] : `Panjang ${sideName(k, N)}`;
+          return (
+          <React.Fragment key={k}>
             <span className="font-semibold text-slate-700">{nm}</span>
             <DraftNumber
               value={Math.round(len(k) * 1000) / 1000}
@@ -2659,7 +2716,8 @@ function RoomShapeInspector({
               className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
             />
           </React.Fragment>
-        ))}
+          );
+        })}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {hasPoly(room) && !readOnly && (
@@ -2668,7 +2726,7 @@ function RoomShapeInspector({
           </button>
         )}
         <span className="text-[0.6875rem] text-slate-500">
-          Drag titik sudut untuk sisi miring. Snap: titik ruangan lain, sejajar sumbu X/Y, sudut kelipatan 15°, sejajar sisi berlawanan, grid 5 cm. Ubah panjang menggeser titik ujung sisi; ubah sudut memutar sisi itu di titik awalnya.
+          Drag titik sudut untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik. Snap: titik ruangan lain, sejajar sumbu X/Y, sudut kelipatan 15°, sejajar sisi berlawanan, grid 5 cm. Ubah panjang menggeser titik ujung sisi; ubah sudut memutar sisi itu di titik awalnya.
         </span>
       </div>
     </div>

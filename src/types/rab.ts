@@ -84,15 +84,18 @@ export interface RabRoom {
   width: number;
   /** Tinggi dinding (m). */
   height: number;
-  /** Urutan: depan, kanan, belakang, kiri. */
-  sides: [WallSide, WallSide, WallSide, WallSide];
+  /**
+   * Urutan: depan, kanan, belakang, kiri (4 sisi). Notulen 02 T3b: ruangan banyak sisi (poly N titik, N ≠ 4)
+   * punya N sisi; sisi ke-i = Pi → P(i+1).
+   */
+  sides: WallSide[];
   /** Data lama: jumlah pintu/jendela ukuran bawaan. Diganti `openings` sejak tipe bukaan. */
   doors: number;
   windows: number;
   /** Bukaan per tipe (pintu/jendela dengan ukuran masing-masing). Kosong = pakai doors/windows lama. */
   openings?: RabRoomOpening[];
   /** Segmen dinding yang dihapus/dibuka di tiap sisi (rentang relatif 0..panjang sisi dalam m). */
-  open_segments?: Partial<Record<0 | 1 | 2 | 3, [number, number][]>>;
+  open_segments?: Partial<Record<number, [number, number][]>>;
   /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
   slab?: boolean;
   /** Putaran ruangan di denah (derajat, searah jarum jam, poros di tengah ruangan). Kosong/0 = tidak diputar (Tahap 3). */
@@ -135,7 +138,7 @@ export interface RabOpeningPlacement {
 export interface RabRoomOpening {
   type_id: string;
   count: number;
-  side?: 0 | 1 | 2 | 3;
+  side?: number;
   /** Penempatan & arah tiap unit bukaan (indeks 0..count-1). */
   placements?: RabOpeningPlacement[];
 }
