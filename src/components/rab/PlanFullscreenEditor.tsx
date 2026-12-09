@@ -64,13 +64,18 @@ import {
   beamPrims,
   manualBeamKind,
   columnsOf,
+  columnDims,
+  patchColumn,
+  structureOf,
   setColumnKind,
+  type ColumnPoint,
   sloofSegments,
   snapToWall,
   structurePrims,
   hangerPrims,
   type BeamFilter,
 } from '@/lib/rab/rabStructure';
+import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
@@ -211,7 +216,7 @@ type DragState =
   | { kind: 'rotate'; startPointerAngle: number; baseAngle: number }
   | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
-  | { kind: 'column'; id: string; x: number; y: number; moved: boolean }
+  | { kind: 'column'; id: string; x: number; y: number; moved: boolean; col: ColumnPoint }
   | { kind: 'ext'; what: 'area' | 'wall' | 'object'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
@@ -491,6 +496,7 @@ export function PlanFullscreenEditor({
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
   const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
+  const structTemplates = useStructureTemplates();
   const [selectedSloofKey, setSelectedSloofKey] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
   const [structHint, setStructHint] = useState('');
@@ -816,7 +822,7 @@ export function PlanFullscreenEditor({
     if (structTool === 'addKP') {
       const w = snapToWall(site, floor, p.x, p.y, 0.6);
       if (!w) {
-        setStructHint('KP harus menempel di dinding: klik lebih dekat ke garis dinding.');
+        setStructHint('Kolom harus menempel di dinding: klik lebih dekat ke garis dinding.');
         return true;
       }
       const id = rabUid();
@@ -881,14 +887,16 @@ export function PlanFullscreenEditor({
     return false;
   };
 
-  const beginColumnDown = (e: React.PointerEvent, c: { x: number; y: number; manual_id?: string }) => {
+  /** Notulen 02 (F): semua kolom (manual maupun saran sistem) bisa dipilih & digeser sejajar dinding. */
+  const colId = (c: ColumnPoint) => c.manual_id ?? `${c.key?.x ?? c.x},${c.key?.y ?? c.y}`;
+  const beginColumnDown = (e: React.PointerEvent, c: ColumnPoint) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
     clearSelection();
     setSelectedCol([c.x, c.y]);
-    if (readOnly || !c.manual_id) return;
+    if (readOnly) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    setDrag({ kind: 'column', id: c.manual_id, x: c.x, y: c.y, moved: false });
+    setDrag({ kind: 'column', id: colId(c), x: c.x, y: c.y, moved: false, col: c });
   };
 
   const beginSloofDown = (e: React.PointerEvent, key: string) => {
@@ -1221,7 +1229,7 @@ export function PlanFullscreenEditor({
       }
     } else if (drag.kind === 'column') {
       if (drag.moved) {
-        onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === drag.id ? { ...m, x: drag.x, y: drag.y } : m)) });
+        onChange(patchColumn(site, floor, drag.col, { x: drag.x, y: drag.y }));
         setSelectedCol([drag.x, drag.y]);
       }
     } else if (drag.kind === 'stair') {
@@ -1827,22 +1835,27 @@ export function PlanFullscreenEditor({
                 col={selectedColumn}
                 lowest={floor === lowestFloor}
                 readOnly={readOnly}
-                onKind={(k) => onChange(setColumnKind(site, floor, selectedColumn.x, selectedColumn.y, k))}
-                onReset={() => onChange(setColumnKind(site, floor, selectedColumn.x, selectedColumn.y, selectedColumn.suggested || selectedColumn.kind))}
-                onDelete={() => {
-                  const rest = (site.manual_columns || []).filter((m) => m.id !== selectedColumn.manual_id);
-                  onChange({ ...site, manual_columns: rest.length ? rest : undefined });
-                  setSelectedCol(null);
+                templates={structTemplates}
+                defaults={columnDims(structureOf(site), { kind: selectedColumn.kind })}
+                onPatch={(p) => {
+                  if (p.x != null && p.y != null) {
+                    const w = snapToWall(site, floor, p.x, p.y, 0.5);
+                    if (!w) {
+                      setStructHint('Kolom harus menempel di as dinding: geser lebih dekat ke dinding.');
+                      return;
+                    }
+                    setStructHint('');
+                    onChange(patchColumn(site, floor, selectedColumn, { ...p, x: w.x, y: w.y }));
+                    setSelectedCol([w.x, w.y]);
+                    return;
+                  }
+                  onChange(patchColumn(site, floor, selectedColumn, p));
+                  if (p.removed) setSelectedCol(null);
                 }}
+                onReset={() => onChange(setColumnKind(site, floor, selectedColumn.key?.x ?? selectedColumn.x, selectedColumn.key?.y ?? selectedColumn.y, selectedColumn.suggested || selectedColumn.kind))}
                 onClose={() => setSelectedCol(null)}
-                onMove={(nx, ny) => {
-                  const w = snapToWall(site, floor, nx, ny, 0.5);
-                  if (!w) return;
-                  onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === selectedColumn.manual_id ? { ...m, x: w.x, y: w.y } : m)) });
-                  setSelectedCol([w.x, w.y]);
-                }}
                 onAttach={
-                  floor > lowestFloor && lowerCols.length && selectedColumn.manual_id
+                  floor > lowestFloor && lowerCols.length
                     ? () => {
                         const near = lowerCols.map((c) => ({ c, d: Math.hypot(c.x - selectedColumn.x, c.y - selectedColumn.y) })).sort((a, b) => a.d - b.d)[0];
                         const w = near && near.d <= 1.5 ? snapToWall(site, floor, near.c.x, near.c.y, 0.15) : null;
@@ -1851,7 +1864,7 @@ export function PlanFullscreenEditor({
                           return;
                         }
                         setStructHint('');
-                        onChange({ ...site, manual_columns: (site.manual_columns || []).map((m) => (m.id === selectedColumn.manual_id ? { ...m, x: w.x, y: w.y } : m)) });
+                        onChange(patchColumn(site, floor, selectedColumn, { x: w.x, y: w.y }));
                         setSelectedCol([w.x, w.y]);
                       }
                     : undefined
@@ -2252,7 +2265,7 @@ export function PlanFullscreenEditor({
               {/* Tahap 5: kolom (klik → inspektor; KP manual bisa di-drag sepanjang dinding) */}
               {showStruct &&
                 cols.map((c) => {
-                  const dragging = drag?.kind === 'column' && c.manual_id === drag.id;
+                  const dragging = drag?.kind === 'column' && colId(c) === drag.id;
                   const x = dragging ? drag.x : c.x;
                   const y = dragging ? drag.y : c.y;
                   const sel = !!selectedColumn && selectedColumn.x === c.x && selectedColumn.y === c.y;
@@ -2261,7 +2274,7 @@ export function PlanFullscreenEditor({
                     <g
                       key={`${c.x},${c.y}`}
                       onPointerDown={(e) => beginColumnDown(e, c)}
-                      className={c.manual_id && !readOnly ? 'cursor-move' : 'cursor-pointer'}
+                      className={!readOnly ? 'cursor-move' : 'cursor-pointer'}
                       data-testid="plan-column"
                       data-kind={c.kind}
                       data-manual={c.manual_id ? '1' : '0'}

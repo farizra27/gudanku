@@ -9,6 +9,7 @@
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
+import type { MasterStructureSize } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'delBeam';
@@ -140,34 +141,47 @@ export function OverlayControls({
   );
 }
 
+const ROT_PRESETS = [0, 45, 90, 135, 180, 270];
+const cm = (m: number) => Math.round(m * 1000) / 10;
+
+/**
+ * Notulen 02 (F): inspektor kolom. Semua kolom (saran sistem maupun tambahan) bisa diubah jenisnya (Praktis ↔ Induk),
+ * diputar (input + template 0/45/90/135/180/270), diberi ukuran P × L sendiri atau dipilih dari ukuran Master,
+ * digeser (X/Y, menempel as dinding) dan dihapus.
+ */
 export function ColumnInspector({
   col,
   lowest,
   readOnly,
-  onKind,
+  templates = [],
+  defaults,
+  onPatch,
   onReset,
-  onDelete,
   onClose,
-  onMove,
   onAttach,
 }: {
-  /** T6c: geser presisi lewat input X/Y (kolom praktis manual) & tempel ke kolom lantai di bawahnya. */
-  onMove?: (x: number, y: number) => void;
-  onAttach?: () => void;
   col: ColumnPoint;
   lowest: boolean;
   readOnly: boolean;
-  onKind: (k: 'K1' | 'KP') => void;
+  templates?: MasterStructureSize[];
+  /** Ukuran proyek untuk jenis kolom ini (m). */
+  defaults: { w: number; l: number };
+  onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean }) => void;
   onReset: () => void;
-  onDelete: () => void;
   onClose: () => void;
+  onAttach?: () => void;
 }) {
-  const other = col.kind === 'K1' ? 'KP' : 'K1';
+  const w = Number(col.w) > 0 ? Number(col.w) : defaults.w;
+  const l = Number(col.l) > 0 ? Number(col.l) : defaults.l;
+  const own = Number(col.w) > 0 || Number(col.l) > 0;
+  const tpls = templates.filter((t) => t.component_type === (col.kind === 'K1' ? 'KOLOM_INDUK' : 'KOLOM_PRAKTIS'));
+  const rot = Number(col.rot) || 0;
+  const inp = 'h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
   return (
     <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="column-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
-          {KIND_NAME[col.kind]} · tinggi {col.height.toLocaleString('id-ID')} m
+          {KIND_NAME[col.kind]} · {cm(w)}×{cm(l)} cm · tinggi {col.height.toLocaleString('id-ID')} m
         </span>
         <button type="button" aria-label="Tutup inspektor kolom" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
           <X className="h-4 w-4" />
@@ -175,49 +189,109 @@ export function ColumnInspector({
       </div>
       <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-700" data-testid="column-history">
         {col.manual_id
-          ? 'Kolom praktis tambahan user (bukan saran sistem). Drag untuk menggeser di sepanjang dinding.'
+          ? 'Kolom tambahan user (bukan saran sistem). Drag untuk menggeser di sepanjang dinding.'
           : col.suggested
             ? `Sistem menyarankan ${KIND_NAME[col.suggested]}, diubah user menjadi ${KIND_NAME[col.kind]}.`
-            : `Saran sistem: ${KIND_NAME[col.kind]}.`}
-        {lowest && !col.manual_id && (
-          <span className="mt-0.5 block text-slate-500">{col.kind === 'K1' ? 'Di Lt. 1, K1 memakai cakar ayam.' : 'KP tidak memakai cakar ayam.'}</span>
-        )}
+            : `Saran sistem: ${KIND_NAME[col.kind]}. Drag untuk menggeser di sepanjang dinding.`}
+        {lowest && <span className="mt-0.5 block text-slate-500">{col.kind === 'K1' ? 'Di Lt. 1, K1 memakai cakar ayam.' : 'KP tidak memakai cakar ayam.'}</span>}
       </div>
-      {!readOnly && col.manual_id && onMove && (
-        <div className="flex items-end gap-2" data-testid="column-position">
-          <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-            X (m)
-            <DraftNumber value={col.x} decimals={2} onCommit={(v) => onMove(v, col.y)} className="h-8 w-24 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900" aria-label="Posisi X kolom" />
-          </label>
-          <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-            Y (m)
-            <DraftNumber value={col.y} decimals={2} onCommit={(v) => onMove(col.x, v)} className="h-8 w-24 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900" aria-label="Posisi Y kolom" />
-          </label>
-        </div>
-      )}
       {!readOnly && (
-        <div className="flex flex-wrap gap-1.5">
-          {!col.manual_id && (
-            <button type="button" className={btnGhostSm} onClick={() => onKind(other)} data-testid="column-switch">
-              Ubah jadi {KIND_NAME[other]}
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-14 font-semibold text-slate-600">Jenis</span>
+            <div role="radiogroup" aria-label="Jenis kolom" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+              {(['KP', 'K1'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={col.kind === k}
+                  data-testid={`column-kind-${k}`}
+                  onClick={() => col.kind !== k && onPatch({ kind: k })}
+                  className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${col.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                >
+                  {k === 'KP' ? 'Kolom Praktis' : 'Kolom Induk'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-2" data-testid="column-size">
+            <span className="w-14 self-center font-semibold text-slate-600">Ukuran</span>
+            {tpls.length > 1 && (
+              <select
+                aria-label="Pilih ukuran kolom"
+                value=""
+                onChange={(e) => {
+                  const t = tpls.find((x) => x.structure_size_id === e.target.value);
+                  if (t) onPatch({ w: t.length_cm / 100, l: (t.width_cm || t.length_cm) / 100 });
+                }}
+                className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs"
+              >
+                <option value="">Pilih ukuran…</option>
+                {tpls.map((t) => (
+                  <option key={t.structure_size_id} value={t.structure_size_id}>
+                    {t.template_name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              P (cm)
+              <DraftNumber value={cm(w)} decimals={1} onCommit={(v) => onPatch({ w: v > 0 ? v / 100 : 0, l })} className={inp} aria-label="Panjang kolom" />
+            </label>
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              L (cm)
+              <DraftNumber value={cm(l)} decimals={1} onCommit={(v) => onPatch({ l: v > 0 ? v / 100 : 0, w })} className={inp} aria-label="Lebar kolom" />
+            </label>
+            {own && (
+              <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: 0, l: 0 })} data-testid="column-size-reset">
+                Ikut ukuran proyek
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="column-rotation">
+            <span className="w-14 font-semibold text-slate-600">Rotasi</span>
+            <DraftNumber value={rot} decimals={0} onCommit={(v) => onPatch({ rot: v })} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums" aria-label="Rotasi kolom (derajat)" />
+            <span className="text-slate-500">°</span>
+            {ROT_PRESETS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={rot === d}
+                onClick={() => onPatch({ rot: d })}
+                className={`min-h-[28px] rounded-full border px-2 font-semibold ${rot === d ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                {d}°
+              </button>
+            ))}
+          </div>
+          <div className="flex items-end gap-2" data-testid="column-position">
+            <span className="w-14 self-center font-semibold text-slate-600">Posisi</span>
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              X (m)
+              <DraftNumber value={col.x} decimals={2} onCommit={(v) => onPatch({ x: v, y: col.y })} className={`${inp} w-24`} aria-label="Posisi X kolom" />
+            </label>
+            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+              Y (m)
+              <DraftNumber value={col.y} decimals={2} onCommit={(v) => onPatch({ x: col.x, y: v })} className={`${inp} w-24`} aria-label="Posisi Y kolom" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(col.suggested || col.key) && !col.manual_id && (
+              <button type="button" className={btnGhostSm} onClick={onReset} data-testid="column-reset">
+                <Undo2 /> Kembalikan jenis ke saran sistem
+              </button>
+            )}
+            {onAttach && (
+              <button type="button" className={btnGhostSm} onClick={onAttach} data-testid="column-attach" title="Tempel ke titik koordinat kolom lantai di bawahnya">
+                <Anchor /> Attach ke kolom lantai bawah
+              </button>
+            )}
+            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={() => onPatch({ removed: true })} data-testid="column-delete">
+              <Trash2 /> Hapus kolom
             </button>
-          )}
-          {col.suggested && (
-            <button type="button" className={btnGhostSm} onClick={onReset} data-testid="column-reset">
-              <Undo2 /> Kembalikan ke saran sistem
-            </button>
-          )}
-          {onAttach && (
-            <button type="button" className={btnGhostSm} onClick={onAttach} data-testid="column-attach" title="Tempel ke titik koordinat kolom lantai di bawahnya">
-              <Anchor /> Attach ke kolom lantai bawah
-            </button>
-          )}
-          {col.manual_id && (
-            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="column-delete">
-              <Trash2 /> Hapus KP
-            </button>
-          )}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
