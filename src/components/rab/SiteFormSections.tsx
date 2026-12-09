@@ -115,6 +115,7 @@ export function OpeningTypesSection({
       height: OPENING_KIND_META[kind].h,
     };
     commit({ ...s, opening_types: [...s.opening_types!, t] });
+    if (compact) startEdit(t);
   };
 
   const setType = (id: string, p: Partial<RabOpeningType>) => {
@@ -131,10 +132,32 @@ export function OpeningTypesSection({
     commit({ ...s, rooms, opening_types: s.opening_types!.filter((t) => t.id !== id) });
   };
 
+  // Notulen 02 (Bukaan & Pagar): kartu seperti Ruangan; Edit membuka form dengan Simpan / Batal.
+  const actionsBelow = useCardActionsBelow();
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<RabOpeningType | null>(null);
+  const startEdit = (t: RabOpeningType) => {
+    setEditId(t.id);
+    setDraft({ ...t });
+  };
+  const putDraft = (p: Partial<RabOpeningType>) => setDraft((d) => (d ? { ...d, ...p } : d));
+  const saveDraft = () => {
+    if (draft) {
+      const { id, ...rest } = draft;
+      setType(id, rest);
+    }
+    setEditId(null);
+    setDraft(null);
+  };
+  const cancelDraft = () => {
+    setEditId(null);
+    setDraft(null);
+  };
+
   const typeUsed = (id: string) =>
     site.rooms.reduce((a, r) => a + roomOpenings(r, site).filter((o) => o.type.id === id).reduce((b, o) => b + o.count, 0), 0);
 
-  const renderVariantControls = (t: RabOpeningType) => {
+  const renderVariantControls = (t: RabOpeningType, put: (p: Partial<RabOpeningType>) => void = (p) => setType(t.id, p)) => {
     const hand: SwingHand = t.swing_hand || 'LEFT';
     const dir: SwingDir = t.swing_dir || 'IN';
     if (t.kind === 'PAGAR' || t.kind === 'ROSTER') return null;
@@ -146,7 +169,7 @@ export function OpeningTypesSection({
             aria-label={`Model ${t.code}`}
             disabled={readOnly}
             value={variant}
-            onChange={(e) => setType(t.id, { door_variant: e.target.value as DoorVariant })}
+            onChange={(e) => put({ door_variant: e.target.value as DoorVariant })}
             className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
           >
             <option value="SWING">Pintu Swing</option>
@@ -160,7 +183,7 @@ export function OpeningTypesSection({
               aria-label={`Arah ${t.code}`}
               disabled={readOnly}
               value={hand}
-              onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
+              onChange={(e) => put({ swing_hand: e.target.value as SwingHand })}
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
             >
               <option value="LEFT">{variant === 'SLIDING' || variant === 'BARN' ? 'Geser Kiri' : 'Swing Kiri'}</option>
@@ -172,7 +195,7 @@ export function OpeningTypesSection({
               aria-label={`Buka ${t.code}`}
               disabled={readOnly}
               value={dir}
-              onChange={(e) => setType(t.id, { swing_dir: e.target.value as SwingDir })}
+              onChange={(e) => put({ swing_dir: e.target.value as SwingDir })}
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
             >
               <option value="IN">{variant === 'BARN' ? 'Daun di Dalam Ruangan' : 'Ke Dalam'}</option>
@@ -189,7 +212,7 @@ export function OpeningTypesSection({
           aria-label={`Model ${t.code}`}
           disabled={readOnly}
           value={wv}
-          onChange={(e) => setType(t.id, { window_variant: e.target.value as WindowVariant })}
+          onChange={(e) => put({ window_variant: e.target.value as WindowVariant })}
           className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
         >
           <option value="STANDARD">Standar (3 Garis)</option>
@@ -205,7 +228,7 @@ export function OpeningTypesSection({
                 value={t.leaf_count || 1}
                 disabled={readOnly}
                 aria-label={`Jumlah daun ${t.code}`}
-                onCommit={(v) => setType(t.id, { leaf_count: Math.max(1, Math.min(6, Math.round(v) || 1)) })}
+                onCommit={(v) => put({ leaf_count: Math.max(1, Math.min(6, Math.round(v) || 1)) })}
                 className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold"
               />
             </label>
@@ -213,7 +236,7 @@ export function OpeningTypesSection({
               aria-label={`Mirror ${t.code}`}
               disabled={readOnly}
               value={hand}
-              onChange={(e) => setType(t.id, { swing_hand: e.target.value as SwingHand })}
+              onChange={(e) => put({ swing_hand: e.target.value as SwingHand })}
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
             >
               <option value="LEFT">Swing Kiri</option>
@@ -226,7 +249,7 @@ export function OpeningTypesSection({
             aria-label={`Buka ${t.code}`}
             disabled={readOnly}
             value={dir}
-            onChange={(e) => setType(t.id, { swing_dir: e.target.value as SwingDir })}
+            onChange={(e) => put({ swing_dir: e.target.value as SwingDir })}
             className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
           >
             <option value="OUT">Ke Luar</option>
@@ -263,32 +286,66 @@ export function OpeningTypesSection({
       </div>
       {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {kinds?.length === 1 ? OPENING_KIND_META[kinds[0]].label.toLowerCase() : 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
       {compact ? (
-        <div className="flex flex-col gap-2">
-          {types.map((t) => (
-            <div key={t.id} className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50/70 p-2">
-              <div className="flex items-center gap-1.5">
-                <DraftText value={t.code} disabled={readOnly} aria-label="Kode" onCommit={(v) => setType(t.id, { code: v || t.code })} className={`${field.replace("w-full", "")} h-9 w-16 shrink-0 font-bold`} />
-                <DraftText value={t.name} disabled={readOnly} aria-label="Nama tipe" onCommit={(v) => setType(t.id, { name: v || t.name })} className={`${field} h-9 flex-1`} />
-                <span className="shrink-0 text-xs text-slate-500">{typeUsed(t.id)} bh</span>
-                {!readOnly && (
-                  <button type="button" aria-label={`Hapus tipe ${t.code}`} className={`${iconBtn} h-8 w-8 hover:bg-red-50 hover:text-red-700`} onClick={() => delType(t.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
+        <div className="flex flex-col gap-2" data-testid="opening-cards">
+          {types.map((t) => {
+            if (editId === t.id && draft) {
+              const d = draft;
+              return (
+                <div key={t.id} className="flex flex-col gap-2 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="opening-edit">
+                  <div className="flex items-end gap-2">
+                    <label className={`${lbl} w-20 shrink-0`}>
+                      Kode
+                      <DraftText value={d.code} aria-label="Kode" onCommit={(v) => putDraft({ code: v || d.code })} className={`${field} h-9 font-bold`} />
+                    </label>
+                    <label className={`${lbl} min-w-0 flex-1`}>
+                      Nama
+                      <DraftText value={d.name} aria-label="Nama tipe" onCommit={(v) => putDraft({ name: v || d.name })} className={`${field} h-9`} />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={lbl}>
+                      Lebar (m)
+                      <DraftNumber value={d.width} decimals={2} aria-label={`Lebar ${d.code}`} onCommit={(v) => v > 0 && putDraft({ width: v })} className={`${field} h-9 text-right`} />
+                    </label>
+                    <label className={lbl}>
+                      Tinggi (m)
+                      <DraftNumber value={d.height} decimals={2} aria-label={`Tinggi ${d.code}`} onCommit={(v) => v > 0 && putDraft({ height: v })} className={`${field} h-9 text-right`} />
+                    </label>
+                  </div>
+                  {renderVariantControls(d, putDraft)}
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
+                      Batal
+                    </button>
+                    <button type="button" className={btnPrimary} onClick={saveDraft} data-testid="opening-save">
+                      <Check /> Simpan
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+            const actions: CardAction[] = [
+              { label: 'Edit', icon: <PencilLine />, aria: `Edit ${t.code}`, onClick: () => startEdit(t), testId: 'opening-edit-btn' },
+              { label: 'Hapus', icon: <Trash2 />, aria: `Hapus tipe ${t.code}`, danger: true, onClick: () => delType(t.id), testId: 'opening-del-btn' },
+            ];
+            return (
+              <div key={t.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="opening-card">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-slate-900">
+                      <span className="font-bold">{t.code}</span> · {t.name}
+                    </div>
+                    <div className="text-xs text-slate-500">Dipakai {typeUsed(t.id)} bh</div>
+                  </div>
+                  <div className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900">
+                    {fmt(t.width)} × {fmt(t.height)} m
+                  </div>
+                  {!readOnly && !actionsBelow && <CardMenu actions={actions} title={t.code} />}
+                </div>
+                {!readOnly && actionsBelow && <CardActionRow actions={actions} />}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className={lbl}>
-                  Lebar (m)
-                  <DraftNumber value={t.width} decimals={2} disabled={readOnly} aria-label={`Lebar ${t.code}`} onCommit={(v) => setType(t.id, { width: v })} className={`${field} h-9 text-right`} />
-                </label>
-                <label className={lbl}>
-                  Tinggi (m)
-                  <DraftNumber value={t.height} decimals={2} disabled={readOnly} aria-label={`Tinggi ${t.code}`} onCommit={(v) => setType(t.id, { height: v })} className={`${field} h-9 text-right`} />
-                </label>
-              </div>
-              {renderVariantControls(t)}
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="flex flex-col gap-2 overflow-x-auto">

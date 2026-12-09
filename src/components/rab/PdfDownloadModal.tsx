@@ -73,6 +73,18 @@ export function PdfDownloadModal({
         </div>
 
         <div className="flex flex-col gap-1.5">
+          <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Warna cetak</span>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Warna cetak">
+            <button type="button" role="radio" aria-checked={!o.mono} className={chip(!o.mono)} data-testid="pdf-color" onClick={() => setO({ ...o, mono: false })}>
+              Berwarna
+            </button>
+            <button type="button" role="radio" aria-checked={!!o.mono} className={chip(!!o.mono)} data-testid="pdf-mono" onClick={() => setO({ ...o, mono: true })}>
+              Hitam-putih
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
           <span className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500">Tampilan</span>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={chip(o.viewStair)} aria-pressed={o.viewStair} data-testid="pdf-view-stair" onClick={() => setO({ ...o, viewStair: !o.viewStair })}>

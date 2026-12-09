@@ -18,6 +18,7 @@ import {
   autoSegments,
   stairAdvice,
   stairGeometry,
+  stairSloofLen,
   type StairPreset,
 } from '@/lib/rab/rabStairs';
 import type { RabSiteModel, RabStair, RabStairSegment } from '@/types/rab';
@@ -155,8 +156,20 @@ export function StairsSection({
                     </label>
                     {st.sloof && (
                       <>
+                        <span className="w-full text-xs text-slate-500">Balok sloof P × L × T di bawah optrede paling bawah.</span>
                         <label className={lbl}>
-                          Lebar (cm)
+                          Panjang P (m)
+                          <DraftNumber
+                            value={stairSloofLen(st)}
+                            decimals={2}
+                            disabled={readOnly}
+                            onCommit={(v) => v > 0 && patch(st.id, { sloof_l: v })}
+                            className={`${field} w-20 text-right`}
+                            aria-label="Panjang sloof tangga"
+                          />
+                        </label>
+                        <label className={lbl}>
+                          Lebar L (cm)
                           <DraftNumber
                             value={Math.round((st.sloof_w ?? structureOf(site).sloof_w) * 1000) / 10}
                             decimals={1}
@@ -167,7 +180,7 @@ export function StairsSection({
                           />
                         </label>
                         <label className={lbl}>
-                          Tinggi (cm)
+                          Tinggi T (cm)
                           <DraftNumber
                             value={Math.round((st.sloof_h ?? structureOf(site).sloof_h) * 1000) / 10}
                             decimals={1}

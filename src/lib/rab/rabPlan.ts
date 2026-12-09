@@ -1217,5 +1217,16 @@ export function unitCopyPrims(
       else out.push(shiftX(p, k * W));
     }
   }
-  return { prims: out, bounds: { ...bounds, x1: bounds.x1 + (count - 1) * W } };
+  // Notulen 02 (Tipe Unit): nama tiap unit di atas denahnya bila unit > 1.
+  const labelY = bounds.y0 - 0.7;
+  for (let k = 0; k < count; k++) {
+    out.push({ k: 'T', layer: 'TEKS', x: bounds.x0 + k * W + W / 2, y: labelY, h: 0.3, text: unitNameOf(layout, k) });
+  }
+  return { prims: out, bounds: { ...bounds, y0: Math.min(bounds.y0, labelY - 0.4), x1: bounds.x1 + (count - 1) * W } };
+}
+
+/** Notulen 02: nama unit ke-k (0-based); kosong = "Unit k+1". */
+export function unitNameOf(layout: RabSiteModel['unit_layout'], k: number): string {
+  const n = layout?.names?.[k]?.trim();
+  return n || `Unit ${k + 1}`;
 }
