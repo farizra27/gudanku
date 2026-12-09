@@ -15,7 +15,7 @@ import { hasPoly, polySideLen, roomArea } from './rabGeom';
 import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
-import { DEFAULT_STRUCTURE, structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
+import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -77,8 +77,6 @@ export function emptySite(): RabSiteModel {
       { id: 'J1', code: 'J1', kind: 'JENDELA', name: 'Jendela', width: 1.2, height: 1.2 },
       { id: 'BV1', code: 'BV1', kind: 'JENDELA', name: 'Bouvenlight', width: 0.6, height: 0.4 },
     ],
-    // Notulen 02 (F): proyek baru tanpa kolom praktis otomatis di tengah dinding.
-    structure: { ...DEFAULT_STRUCTURE, auto_kp: false },
   };
 }
 
@@ -317,7 +315,9 @@ export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, hea
     return {
       kind: sk,
       value: r2(v),
-      explain: `${STRUCT_LABEL[sk]} dari denah${fl != null ? ` lantai ${fl}` : ''}${n != null ? `: ${n} titik` : ''} = ${fmt(v)} ${item.unit}`,
+      explain:
+        `${STRUCT_LABEL[sk]} dari denah${fl != null ? ` lantai ${fl}` : ''}${n != null ? `: ${n} titik` : ''} = ${fmt(v)} ${item.unit}` +
+        (sk === 'KOLOM_PRAKTIS' && sum.kp_off > 0 ? ` *) ${sum.kp_off} kolom praktis otomatis di tengah dinding tidak dihitung (dimatikan; aktifkan di tab Struktur).` : ''),
       rooms: [],
     };
   }

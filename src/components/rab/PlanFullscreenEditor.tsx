@@ -63,8 +63,11 @@ import {
   beamFiltersFor,
   beamPrims,
   manualBeamKind,
+  manualBeamH,
+  manualBeamW,
   columnsOf,
   columnDims,
+  footCenter,
   patchColumn,
   structureOf,
   setColumnKind,
@@ -78,7 +81,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
@@ -496,6 +499,7 @@ export function PlanFullscreenEditor({
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
   const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
+  const [selectedBeamId, setSelectedBeamId] = useState<string | null>(null);
   const structTemplates = useStructureTemplates();
   const [selectedSloofKey, setSelectedSloofKey] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
@@ -524,6 +528,7 @@ export function PlanFullscreenEditor({
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
   const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
+  const selectedBeam = selectedBeamId ? (site.beams_added || []).find((b) => b.id === selectedBeamId) || null : null;
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
   const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
   const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
@@ -756,6 +761,7 @@ export function PlanFullscreenEditor({
     setSelectedStairId(null);
     setSelectedCol(null);
     setSelectedSloofKey(null);
+    setSelectedBeamId(null);
   };
 
   /** Tahap 5: klik kanvas untuk alat struktur & overlay. true bila klik sudah ditangani. */
@@ -1434,6 +1440,10 @@ export function PlanFullscreenEditor({
           setPlacingNote(false);
           if (t && !showStruct) onShowStructChange(true);
           if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+          if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
+            const k = manualBeamKind(site, floor);
+            if (k && !beamView.includes(k)) setBeamView([...beamView, k]);
+          }
         }}
         onEditSizes={() => {
           setSidebarOpen(true);
@@ -1830,6 +1840,21 @@ export function PlanFullscreenEditor({
               </div>
             )}
 
+            {selectedBeam && (
+              <BeamInspector
+                beam={selectedBeam}
+                defaults={{ w: manualBeamW(site, selectedBeam.kind), h: manualBeamH(site, selectedBeam.kind) }}
+                readOnly={readOnly}
+                onPatch={(p) => onChange({ ...site, beams_added: (site.beams_added || []).map((b) => (b.id === selectedBeam.id ? { ...b, ...p } : b)) })}
+                onDelete={() => {
+                  const rest = (site.beams_added || []).filter((b) => b.id !== selectedBeam.id);
+                  onChange({ ...site, beams_added: rest.length ? rest : undefined });
+                  setSelectedBeamId(null);
+                }}
+                onClose={() => setSelectedBeamId(null)}
+              />
+            )}
+
             {selectedColumn && (
               <ColumnInspector
                 col={selectedColumn}
@@ -1837,6 +1862,7 @@ export function PlanFullscreenEditor({
                 readOnly={readOnly}
                 templates={structTemplates}
                 defaults={columnDims(structureOf(site), { kind: selectedColumn.kind })}
+                footAnchor={floor === lowestFloor && selectedColumn.kind === 'K1' ? footCenter(site, structureOf(site), selectedColumn).anchor : undefined}
                 onPatch={(p) => {
                   if (p.x != null && p.y != null) {
                     const w = snapToWall(site, floor, p.x, p.y, 0.5);
@@ -1917,6 +1943,24 @@ export function PlanFullscreenEditor({
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
             onPointerDownCapture={(e) => {
+              // Notulen 02: klik balok manual (tanpa alat aktif) = buka inspektor balok P × L × T.
+              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct) {
+                const p = toWorld(e.clientX, e.clientY);
+                const hit = (site.beams_added || []).find((b) => {
+                  if (b.floor !== floor) return false;
+                  const dx = b.x2 - b.x1;
+                  const dy = b.y2 - b.y1;
+                  const L2 = dx * dx + dy * dy || 1;
+                  const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
+                  return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.12;
+                });
+                if (hit) {
+                  e.stopPropagation();
+                  clearSelection();
+                  setSelectedBeamId(hit.id);
+                  return;
+                }
+              }
               // Notulen 02 (A.2): X + klik kiri di dinding menang atas kolom/sloof/dinding di atasnya (kecuali titik).
               const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
               if (!canvasMode && tid !== 'plan-vertex' && tid !== 'inner-dot' && trySplitEdge(e)) e.preventDefault();
