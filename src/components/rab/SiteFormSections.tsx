@@ -4,7 +4,7 @@
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, Check, ChevronDown, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -57,6 +57,17 @@ function presetOf(sides: RabRoom['sides']): RoomPreset | '' {
 
 const floorTitle = (f: number | null) => `Lantai ${f ?? 1}`;
 
+const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;
+/**
+ * Notulen 02 (A.5): nama mata angin sisi ruangan (Utara di atas denah). Sisi 0 Depan = bawah (Selatan),
+ * 1 Kanan = Timur, 2 Belakang = Utara, 3 Kiri = Barat; ikut putaran ruangan (per 45°).
+ */
+export function sideCompassName(r: Pick<RabRoom, 'rot'>, i: number): string {
+  const base = [4, 2, 0, 6][i] ?? 0;
+  const k = Math.round(normRot(r.rot) / 45);
+  return COMPASS8[(((base + k) % 8) + 8) % 8];
+}
+
 function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void) {
   const ref = React.useRef(site);
   React.useEffect(() => {
@@ -74,17 +85,11 @@ export function OpeningTypesSection({
   readOnly,
   onSave,
   compact = false,
-  addNonce = 0,
-  addFloor,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
   compact?: boolean;
-  /** Notulen 02: tiap kali nilai ini naik, tambahkan ruangan baru (tombol "Tambah Ruangan" di rail Editor DWG). */
-  addNonce?: number;
-  /** Lantai untuk ruangan baru dari rail (kosong = ikut ruangan terakhir). */
-  addFloor?: number | null;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const types = openingTypes(site);
@@ -317,6 +322,7 @@ export function RoomsListSection({
   compact = false,
   addNonce = 0,
   addFloor,
+  focusId,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -326,10 +332,22 @@ export function RoomsListSection({
   addNonce?: number;
   /** Lantai untuk ruangan baru dari rail (kosong = ikut ruangan terakhir). */
   addFloor?: number | null;
+  /** Notulen 02 (A.7): ruangan yang diklik di kanvas → langsung dibuka Edit Ruangan-nya. */
+  focusId?: string | null;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
   const [help, setHelp] = useState(false);
+  // Notulen 02 (A.7): daftar per lantai bisa digulung (editor DWG: tergulung bawaan).
+  const [openFloors, setOpenFloors] = useState<Set<number>>(() => new Set());
+  const floorOpen = (fl: number) => !compact || openFloors.has(fl);
+  const toggleFloor = (fl: number) =>
+    setOpenFloors((s) => {
+      const n = new Set(s);
+      if (n.has(fl)) n.delete(fl);
+      else n.add(fl);
+      return n;
+    });
 
   const types = openingTypes(site);
   const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
@@ -386,6 +404,7 @@ export function RoomsListSection({
       ],
     });
     setOpenIds(new Set([id]));
+    setOpenFloors((f) => new Set(f).add((floorOverride !== undefined ? floorOverride : last?.floor) ?? 1));
   };
   const handledNonce = useRef(addNonce);
   useEffect(() => {
@@ -394,6 +413,15 @@ export function RoomsListSection({
     if (!readOnly) addRoom(addFloor === undefined ? undefined : addFloor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addNonce]);
+  useEffect(() => {
+    if (!focusId) return;
+    const r = cur().rooms.find((x) => x.id === focusId);
+    if (!r) return;
+    setOpenFloors((s) => new Set(s).add(r.floor ?? 1));
+    if (!readOnly) setOpenIds(new Set([focusId]));
+    setTimeout(() => document.querySelector(`[data-room-id="${focusId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId]);
 
   const moveRoom = (id: string, dir: -1 | 1) => {
     const list = [...cur().rooms];
@@ -430,7 +458,7 @@ export function RoomsListSection({
   const collapsedRoom = (r: RabRoom, idx: number, count: number) => {
     const q = roomQty(r, site);
     return (
-      <div key={r.id} className="flex items-center gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed">
+      <div key={r.id} className="flex items-center gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed" data-room-id={r.id}>
         {!readOnly && (
           <div className="flex flex-col">
             <button type="button" aria-label={`Naikkan ${r.name}`} className="grid h-6 w-7 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={idx === 0} onClick={() => moveRoom(r.id, -1)}>
@@ -475,13 +503,45 @@ export function RoomsListSection({
     const q = roomQty(r, site);
     const preset = presetOf(r.sides);
     return (
-      <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open">
-        <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-[minmax(0,2fr)_80px_repeat(3,90px)_minmax(0,1.2fr)]'}>
-          <label className={compact ? `${lbl} col-span-2` : `${lbl} col-span-2 sm:col-span-3 lg:col-span-1`}>
+      <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open" data-room-id={r.id}>
+        {/* Judul ruangan + badge Bentuk sejajar (Notulen 02 A.4) */}
+        <div className="flex items-end gap-2">
+          <label className={`${lbl} flex-1`}>
             Nama ruangan
             <DraftText value={r.name} disabled={readOnly} onCommit={(v) => setRoom(r.id, { name: v || r.name })} className={field} aria-label="Nama ruangan" />
           </label>
-          <label className={lbl}>
+          <span className="mb-1.5 shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700" data-testid="room-shape-badge">
+            {hasPoly(r) ? `Sisi miring · ${fmt(roomArea(r))} m²` : 'Kotak'}
+          </span>
+        </div>
+
+        {/* Posisi: teks di atas, radio di bawah (Notulen 02 A.3) */}
+        <div className="flex flex-col gap-1.5 text-xs" role="radiogroup" aria-label="Posisi ruangan" data-testid="room-position">
+          <div className="flex items-center gap-2 font-semibold text-slate-600">
+            Posisi
+            {!preset && <span className="font-normal text-slate-500">· atur sendiri</span>}
+            <button
+              type="button"
+              aria-label="Penjelasan sisi dinding"
+              aria-expanded={help}
+              onClick={() => setHelp((v) => !v)}
+              className="ml-auto inline-flex min-h-[28px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-semibold text-sky-800"
+            >
+              <Info className="h-3.5 w-3.5" /> Luar / Dempet?
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+            {(Object.keys(PRESETS) as RoomPreset[]).map((k) => (
+              <label key={k} title={PRESETS[k].hint} className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                <input type="radio" name={`pos-${r.id}`} className="h-4 w-4 accent-primary" disabled={readOnly} checked={preset === k} onChange={() => setRoom(r.id, { sides: [...PRESETS[k].sides] })} />
+                {PRESETS[k].label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2' : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[80px_minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)]'}>
+          <label className={compact ? `${lbl} col-span-3` : `${lbl} col-span-3 sm:col-span-1`}>
             Lantai
             <DraftNumber value={r.floor ?? 1} disabled={readOnly} onCommit={(v) => setRoom(r.id, { floor: v > 0 ? Math.round(v) : null })} className={`${field} text-right`} aria-label="Lantai" />
           </label>
@@ -489,22 +549,29 @@ export function RoomsListSection({
             P (m)
             <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v, ...scalePoly(r, 'length', v) })} className={`${field} text-right`} aria-label="Panjang" />
           </label>
+          <button
+            type="button"
+            disabled={readOnly}
+            title="Tukar Panjang dan Lebar"
+            aria-label="Tukar Panjang dan Lebar"
+            data-testid="room-swap-pl"
+            className="mb-0.5 grid h-10 w-9 place-items-center rounded-control border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            onClick={() => setRoom(r.id, { length: r.width, width: r.length, ...(hasPoly(r) ? { poly: undefined } : {}) })}
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+          </button>
           <label className={lbl}>
             L (m)
             <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v, ...scalePoly(r, 'width', v) })} className={`${field} text-right`} aria-label="Lebar" />
           </label>
-          <label className={lbl}>
+          <label className={compact ? `${lbl} col-span-3` : `${lbl} col-span-3 sm:col-span-1`}>
             T (m)
             <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
           </label>
-          {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit') || (!compact && <span className="hidden lg:block" />)}
         </div>
+        {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit')}
 
         <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
-          <span className="font-semibold text-slate-600">Bentuk:</span>
-          <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700">
-            {hasPoly(r) ? `Sisi miring · luas ${fmt(roomArea(r))} m²` : 'Kotak'}
-          </span>
           <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
             Putar
             <DraftNumber
@@ -529,34 +596,8 @@ export function RoomsListSection({
           <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring.</span>
         </div>
 
-        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} />
-
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="font-semibold text-slate-600">Posisi:</span>
-            {(Object.keys(PRESETS) as RoomPreset[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                disabled={readOnly}
-                title={PRESETS[k].hint}
-                onClick={() => setRoom(r.id, { sides: [...PRESETS[k].sides] })}
-                className={`min-h-[32px] rounded-full border px-3 font-semibold ${preset === k ? 'border-primary bg-primary/10 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
-              >
-                {PRESETS[k].label}
-              </button>
-            ))}
-            {!preset && <span className="text-slate-500">· atur sendiri</span>}
-            <button
-              type="button"
-              aria-label="Penjelasan sisi dinding"
-              aria-expanded={help}
-              onClick={() => setHelp((v) => !v)}
-              className="ml-auto inline-flex min-h-[32px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-semibold text-sky-800"
-            >
-              <Info className="h-3.5 w-3.5" /> Luar / Dempet?
-            </button>
-          </div>
+        <div className="flex flex-col gap-2" data-testid="wall-placement">
+          <span className="text-xs font-semibold text-slate-600">Penempatan Dinding</span>
           {help && (
             <div className={compact ? 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700' : 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-4'} role="note">
               {SIDES.map((s) => (
@@ -576,7 +617,7 @@ export function RoomsListSection({
                 <label key={nm} className={lbl}>
                   <span className="flex items-center justify-between gap-1">
                     <span>
-                      {nm} ({fmt(sLen)} m)
+                      {sideCompassName(r, i)} ({fmt(sLen)} m)
                     </span>
                     {partial && (
                       <button
@@ -620,18 +661,7 @@ export function RoomsListSection({
           </div>
         </div>
 
-        <label className="inline-flex min-h-[36px] items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-primary"
-            checked={hasSlab(r, site)}
-            disabled={readOnly}
-            onChange={(e) => setRoom(r.id, { slab: e.target.checked })}
-            aria-label="Dak beton di atas ruangan"
-          />
-          Dak beton di atas ruangan ini
-          <span className="text-xs text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis: ada lantai di atasnya, balkon tanpa dak)'}</span>
-        </label>
+        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} />
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
@@ -649,8 +679,8 @@ export function RoomsListSection({
                 );
               return (
                 <span key={`${o.type_id}-${idx}`} className="inline-flex flex-wrap items-center gap-1 rounded-full border border-slate-200 bg-white py-0.5 pl-2.5 pr-1 text-xs" data-testid="opening-chip">
-                  <b>{t.code}</b> {t.name} {fmt(t.width)}×{fmt(t.height)} ×
-                  <DraftNumber value={o.count} disabled={readOnly} aria-label={`Jumlah ${t.code}`} onCommit={(v) => patch({ count: Math.max(0, Math.round(v)) })} className="h-7 w-10 rounded border border-slate-200 px-1 text-right" />
+                  <b>{t.code}</b> {t.name} {fmt(t.width)}×{fmt(t.height)}
+                  {o.count > 1 && <span className="font-semibold text-slate-500" title="Data lama: beberapa unit dalam satu baris">×{o.count}</span>}
                   <select
                     aria-label={`Sisi ${t.code}`}
                     disabled={readOnly}
@@ -661,7 +691,7 @@ export function RoomsListSection({
                   >
                     {SIDE_NAMES.map((nm, i) => (
                       <option key={nm} value={i} disabled={r.sides[i] === 'TERBUKA'}>
-                        {nm}
+                        {sideCompassName(r, i)}
                       </option>
                     ))}
                   </select>
@@ -681,9 +711,8 @@ export function RoomsListSection({
                 onChange={(e) => {
                   const id = e.target.value;
                   if (!id) return;
-                  const cur = currentOpenings(r);
-                  const hit = cur.find((x) => x.type_id === id && x.side == null);
-                  setOpenings(r, hit ? cur.map((x) => (x === hit ? { ...x, count: x.count + 1 } : x)) : [...cur, { type_id: id, count: 1 }]);
+                  // Notulen 02 (A.6): tiap pintu/jendela = 1 baris; tipe sama ditambah lagi sebagai baris baru.
+                  setOpenings(r, [...currentOpenings(r), { type_id: id, count: 1 }]);
                 }}
               >
                 <option value="">+ pintu / jendela</option>
@@ -735,13 +764,29 @@ export function RoomsListSection({
       )}
       {floors.map(([fl, list]) => (
         <div key={fl} className="flex flex-col gap-2" data-testid="floor-group">
+          {compact ? (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded-control border border-slate-200 bg-slate-50 px-2.5 py-2 text-left hover:bg-slate-100"
+              aria-expanded={floorOpen(fl)}
+              onClick={() => toggleFloor(fl)}
+              data-testid="floor-toggle"
+            >
+              <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${floorOpen(fl) ? '' : '-rotate-90'}`} />
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">{floorTitle(fl)}</span>
+              <span className="ml-auto text-xs tabular-nums text-slate-500">
+                {list.length} ruangan · {fmt(list.reduce((a, r) => a + roomQty(r, site).LANTAI, 0))} m²
+              </span>
+            </button>
+          ) : (
           <div className="flex items-baseline justify-between border-b border-slate-200 pb-1">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{floorTitle(fl)}</span>
             <span className="text-xs tabular-nums text-slate-500">
               {list.length} ruangan · {fmt(list.reduce((a, r) => a + roomQty(r, site).LANTAI, 0))} m²
             </span>
           </div>
-          {list.map((r, i) => (openIds.has(r.id) && !readOnly ? openRoom(r) : collapsedRoom(r, i, list.length)))}
+          )}
+          {floorOpen(fl) && list.map((r, i) => (openIds.has(r.id) && !readOnly ? openRoom(r) : collapsedRoom(r, i, list.length)))}
         </div>
       ))}
     </section>
