@@ -7,7 +7,7 @@
  * - Tangga putar: tinggi, lebar & diameter → jumlah anak tangga otomatis.
  */
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 import { structureOf } from '@/lib/rab/rabStructure';
@@ -79,6 +79,25 @@ export function StairsSection({
     setStairs([...(site.stairs || []), st]);
     onSelect?.(st.id);
   };
+  // Notulen 02 revisi: copy-paste tangga. Tampilan = hanya gambar (tidak dihitung RAB); Struktur = duplikat penuh (ikut RAB).
+  const floors = floorsOf(site);
+  const [copyFloor, setCopyFloor] = React.useState<Record<string, number>>({});
+  const copyStair = (st: RabStair, mode: 'VIEW' | 'STRUCT') => {
+    const target = copyFloor[st.id] ?? st.floor ?? 1;
+    const same = target === (st.floor ?? 1);
+    const dup: RabStair = {
+      ...JSON.parse(JSON.stringify(st)),
+      id: rabUid(),
+      floor: target,
+      name: `${st.name} (${mode === 'VIEW' ? 'tampilan' : 'salinan'})`,
+      x: Math.round(((Number(st.x) || 0) + (same ? 0.5 : 0)) * 100) / 100,
+      y: Math.round(((Number(st.y) || 0) + (same ? 0.5 : 0)) * 100) / 100,
+      ...(mode === 'VIEW' ? { view_only: true } : { view_only: undefined }),
+    };
+    if (mode === 'VIEW') delete dup.sloof;
+    setStairs([...(site.stairs || []), dup]);
+    if (same) onSelect?.(dup.id);
+  };
   const setSeg = (st: RabStair, idx: number, p: Partial<RabStairSegment>) =>
     patch(st.id, { segments: (st.segments || []).map((g, i) => (i === idx ? { ...g, ...p } : g)) });
   const addSeg = (st: RabStair, kind: RabStairSegment['kind']) => {
@@ -121,9 +140,42 @@ export function StairsSection({
             <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => onSelect?.(open ? null : st.id)}>
               <span className="text-sm font-bold text-slate-900">{st.name}</span>
               <span className="text-xs text-slate-500">
-                {st.kind === 'PUTAR' ? 'Putar' : 'Lurus'} · {g.treads} anak tangga · void {fmt(g.area)} m²
+                {st.kind === 'PUTAR' ? 'Putar' : 'Lurus'} · {g.treads} anak tangga · {st.view_only ? 'tidak dihitung RAB' : `void ${fmt(g.area)} m²`}
               </span>
             </button>
+            {st.view_only && (
+              <div className="flex flex-wrap items-center gap-2 rounded-control border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800" data-testid="stair-view-only">
+                Salinan tampilan · tidak masuk hitungan RAB
+                {!readOnly && (
+                  <button type="button" className="underline" onClick={() => patch(st.id, { view_only: undefined })}>
+                    Jadikan struktur
+                  </button>
+                )}
+              </div>
+            )}
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="stair-copy">
+                <span className="font-semibold text-slate-600">Salin ke</span>
+                <select
+                  aria-label={`Lantai tujuan salinan ${st.name}`}
+                  value={copyFloor[st.id] ?? st.floor ?? 1}
+                  onChange={(e) => setCopyFloor((m) => ({ ...m, [st.id]: Number(e.target.value) }))}
+                  className="h-8 rounded-control border border-slate-200 bg-white px-2"
+                >
+                  {floors.map((f) => (
+                    <option key={f} value={f}>
+                      Lt. {f}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className={btnGhostSm} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view" title="Hanya gambar, bisa diatur, tidak dihitung di RAB">
+                  <Copy /> Tampilan
+                </button>
+                <button type="button" className={btnGhostSm} onClick={() => copyStair(st, 'STRUCT')} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
+                  <Copy /> Struktur
+                </button>
+              </div>
+            )}
             <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
               {g.risers} optrede × {fmt(g.riser * 100, 1)} cm · antrede {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} · 2R + G ={' '}
               {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} {okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}
