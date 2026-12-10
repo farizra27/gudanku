@@ -7,7 +7,7 @@
  * - Tangga putar: tinggi, lebar & diameter → jumlah anak tangga otomatis.
  */
 import React from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Copy, Plus, Trash2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 import { structureOf } from '@/lib/rab/rabStructure';
@@ -98,6 +98,10 @@ export function StairsSection({
     setStairs([...(site.stairs || []), dup]);
     if (same) onSelect?.(dup.id);
   };
+  // Revisi 10 Des malam: salin/tempel posisi X/Y antar tangga (mis. tangga induk → tangga tampilan).
+  const [xyClip, setXyClip] = React.useState<{ x: number; y: number } | null>(null);
+  // Revisi 10 Des malam: tangga Tampilan → Struktur perlu konfirmasi (ikut dihitung RAB).
+  const [confirmStruct, setConfirmStruct] = React.useState<{ id: string; act: 'MAKE' | 'COPY' } | null>(null);
   const setSeg = (st: RabStair, idx: number, p: Partial<RabStairSegment>) =>
     patch(st.id, { segments: (st.segments || []).map((g, i) => (i === idx ? { ...g, ...p } : g)) });
   const addSeg = (st: RabStair, kind: RabStairSegment['kind']) => {
@@ -131,6 +135,9 @@ export function StairsSection({
         const okRule = g.rule.every((r) => r >= STAIR_RULE_MIN - 1e-6 && r <= STAIR_RULE_MAX + 1e-6);
         const advice = stairAdvice(st);
         const onLowest = (st.floor ?? 1) === floorsOf(site)[0];
+        // Revisi 10 Des malam: tangga Tampilan hanya bisa diatur putaran, jumlah anak tangga & posisi X/Y.
+        const view = !!st.view_only;
+        const lock = readOnly || view;
         return (
           <div
             key={st.id}
@@ -147,10 +154,33 @@ export function StairsSection({
               <div className="flex flex-wrap items-center gap-2 rounded-control border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800" data-testid="stair-view-only">
                 Salinan tampilan · tidak masuk hitungan RAB
                 {!readOnly && (
-                  <button type="button" className="underline" onClick={() => patch(st.id, { view_only: undefined })}>
+                  <button type="button" className="underline" onClick={() => setConfirmStruct({ id: st.id, act: 'MAKE' })} data-testid="stair-make-struct">
                     Jadikan struktur
                   </button>
                 )}
+              </div>
+            )}
+            {confirmStruct?.id === st.id && (
+              <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900" role="alertdialog" data-testid="stair-struct-confirm">
+                <span className="font-bold">{confirmStruct.act === 'MAKE' ? 'Jadikan tangga ini Tangga Struktur?' : 'Salin tangga tampilan ini menjadi Tangga Struktur?'}</span>
+                <span>Tangga Struktur ikut dihitung di RAB (void dak, sloof, dan pekerjaan tangga).</span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    className={`${btnSecondary} !min-h-[32px] !text-xs`}
+                    data-testid="stair-struct-yes"
+                    onClick={() => {
+                      if (confirmStruct.act === 'MAKE') patch(st.id, { view_only: undefined });
+                      else copyStair(st, 'STRUCT');
+                      setConfirmStruct(null);
+                    }}
+                  >
+                    Ya, jadikan struktur
+                  </button>
+                  <button type="button" className={`${btnGhostSm}`} onClick={() => setConfirmStruct(null)}>
+                    Batal
+                  </button>
+                </div>
               </div>
             )}
             {!readOnly && (
@@ -179,13 +209,14 @@ export function StairsSection({
                   <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view" title="Hanya gambar, bisa diatur, tidak dihitung di RAB">
                     Copy Tampilan
                   </button>
-                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => copyStair(st, 'STRUCT')} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
+                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => (st.view_only ? setConfirmStruct({ id: st.id, act: 'COPY' }) : copyStair(st, 'STRUCT'))} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
                     Copy Struktur
                   </button>
                 </div>
                 <span className="text-[0.6875rem] text-slate-500">Tampilan = hanya gambar, tidak dihitung RAB. Struktur = duplikat penuh, ikut dihitung RAB.</span>
               </div>
             )}
+            {!view && (<>
             <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
               {g.risers} optrede × {fmt(g.riser * 100, 1)} cm · antrede {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} · 2R + G ={' '}
               {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} {okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}
@@ -200,10 +231,11 @@ export function StairsSection({
               {advice.ok ? '✓ ' : '⚠ '}
               {advice.text}
             </div>
+            </>)}
 
             {open && (
               <>
-                {onLowest && (
+                {onLowest && !view && (
                   <div className="flex flex-wrap items-end gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-sloof">
                     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <input
@@ -259,15 +291,15 @@ export function StairsSection({
                 <div className="grid grid-cols-2 gap-2">
                   <label className={`${lbl} col-span-2`}>
                     Nama
-                    <DraftText value={st.name} disabled={readOnly} onCommit={(v) => patch(st.id, { name: v || st.name })} className={field} aria-label="Nama tangga" />
+                    <DraftText value={st.name} disabled={lock} onCommit={(v) => patch(st.id, { name: v || st.name })} className={field} aria-label="Nama tangga" />
                   </label>
                   <label className={lbl}>
                     Tinggi lantai–lantai (m)
-                    <DraftNumber value={st.height} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi lantai ke lantai" />
+                    <DraftNumber value={st.height} decimals={2} disabled={lock} onCommit={(v) => v > 0 && patch(st.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi lantai ke lantai" />
                   </label>
                   <label className={lbl}>
                     {st.kind === 'PUTAR' ? 'Lebar anak tangga (m)' : 'Lebar tangga L (m)'}
-                    <DraftNumber value={st.width} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { width: v })} className={`${field} text-right`} aria-label="Lebar tangga" />
+                    <DraftNumber value={st.width} decimals={2} disabled={lock} onCommit={(v) => v > 0 && patch(st.id, { width: v })} className={`${field} text-right`} aria-label="Lebar tangga" />
                   </label>
                   <label className={lbl}>
                     Putar (°)
@@ -276,7 +308,7 @@ export function StairsSection({
                   <label className={lbl}>
                     Void dak atas
                     <select
-                      disabled={readOnly}
+                      disabled={lock}
                       value={st.void === true ? 'Y' : st.void === false ? 'N' : 'A'}
                       onChange={(e) => patch(st.id, { void: e.target.value === 'A' ? undefined : e.target.value === 'Y' })}
                       className={field}
@@ -295,13 +327,30 @@ export function StairsSection({
                     Y (m)
                     <DraftNumber value={st.y} decimals={2} disabled={readOnly} onCommit={(v) => patch(st.id, { y: v })} className={`${field} text-right`} aria-label="Posisi Y tangga" />
                   </label>
+                  {!readOnly && (
+                    <div className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="stair-xy-clip">
+                      <button type="button" className={btnGhostSm} onClick={() => setXyClip({ x: Number(st.x) || 0, y: Number(st.y) || 0 })} data-testid="stair-xy-copy">
+                        <Copy /> Salin X/Y
+                      </button>
+                      <button
+                        type="button"
+                        className={btnGhostSm}
+                        disabled={!xyClip}
+                        onClick={() => xyClip && patch(st.id, { x: xyClip.x, y: xyClip.y })}
+                        data-testid="stair-xy-paste"
+                        title={xyClip ? `Tempel X ${fmt(xyClip.x)} · Y ${fmt(xyClip.y)}` : 'Salin X/Y tangga lain dulu'}
+                      >
+                        <ClipboardPaste /> Tempel X/Y{xyClip ? ` (${fmt(xyClip.x)}; ${fmt(xyClip.y)})` : ''}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {st.kind === 'PUTAR' ? (
                   <div className="grid grid-cols-3 gap-2">
                     <label className={lbl}>
                       Diameter (m)
-                      <DraftNumber value={st.diameter ?? 1.9} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { diameter: v })} className={`${field} text-right`} aria-label="Diameter tangga putar" />
+                      <DraftNumber value={st.diameter ?? 1.9} decimals={2} disabled={lock} onCommit={(v) => v > 0 && patch(st.id, { diameter: v })} className={`${field} text-right`} aria-label="Diameter tangga putar" />
                     </label>
                     <label className={lbl}>
                       Anak tangga
@@ -315,7 +364,7 @@ export function StairsSection({
                     </label>
                     <label className={lbl}>
                       Arah naik
-                      <select disabled={readOnly} value={st.spin || 'CW'} onChange={(e) => patch(st.id, { spin: e.target.value as 'CW' | 'CCW' })} className={field} aria-label="Arah putar">
+                      <select disabled={lock} value={st.spin || 'CW'} onChange={(e) => patch(st.id, { spin: e.target.value as 'CW' | 'CCW' })} className={field} aria-label="Arah putar">
                         <option value="CW">Searah jarum jam</option>
                         <option value="CCW">Berlawanan</option>
                       </select>
@@ -323,7 +372,7 @@ export function StairsSection({
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    {!readOnly && (
+                    {!lock && (
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="font-semibold text-slate-600">Hitung otomatis:</span>
                         {(Object.keys(STAIR_PRESET_LABEL) as StairPreset[]).map((k) => (
@@ -343,7 +392,7 @@ export function StairsSection({
                       {(st.segments || []).map((sg, i) => (
                         <React.Fragment key={sg.id}>
                           <select
-                            disabled={readOnly}
+                            disabled={lock}
                             value={sg.kind}
                             onChange={(e) => setSeg(st, i, { kind: e.target.value as RabStairSegment['kind'] })}
                             className={`${field} text-xs`}
@@ -353,21 +402,21 @@ export function StairsSection({
                             <option value="BORDES">Bordes</option>
                           </select>
                           {sg.kind === 'FLIGHT' ? (
-                            <DraftNumber value={sg.steps ?? 1} disabled={readOnly} onCommit={(v) => setSeg(st, i, { steps: Math.max(1, Math.round(v)) })} className={`${field} text-right`} aria-label={`Jumlah anak tangga ${i + 1}`} />
+                            <DraftNumber value={sg.steps ?? 1} disabled={readOnly} onCommit={(v) => setSeg(st, i, { steps: Math.max(view ? 0 : 1, Math.round(v)) })} className={`${field} text-right`} aria-label={`Jumlah anak tangga ${i + 1}`} />
                           ) : (
                             <span className="text-center text-slate-400">–</span>
                           )}
                           <DraftNumber
                             value={sg.kind === 'FLIGHT' ? sg.tread ?? g.goings[0] ?? 0.28 : sg.length ?? sg.width ?? st.width}
                             decimals={2}
-                            disabled={readOnly}
+                            disabled={lock}
                             onCommit={(v) => setSeg(st, i, sg.kind === 'FLIGHT' ? { tread: v > 0 ? v : undefined } : { length: v > 0 ? v : undefined })}
                             className={`${field} text-right`}
                             aria-label={sg.kind === 'FLIGHT' ? `P anak tangga ${i + 1}` : `Panjang bordes ${i + 1}`}
                           />
-                          <DraftNumber value={sg.width ?? st.width} decimals={2} disabled={readOnly} onCommit={(v) => setSeg(st, i, { width: v > 0 && v !== st.width ? v : undefined })} className={`${field} text-right`} aria-label={`L rangkaian ${i + 1}`} />
-                          <DraftNumber value={sg.turn ?? 0} disabled={readOnly || i === (st.segments || []).length - 1} onCommit={(v) => setSeg(st, i, { turn: v ? Math.max(-180, Math.min(180, v)) : undefined })} className={`${field} text-right`} aria-label={`Belok setelah rangkaian ${i + 1}`} />
-                          {!readOnly ? (
+                          <DraftNumber value={sg.width ?? st.width} decimals={2} disabled={lock} onCommit={(v) => setSeg(st, i, { width: v > 0 && v !== st.width ? v : undefined })} className={`${field} text-right`} aria-label={`L rangkaian ${i + 1}`} />
+                          <DraftNumber value={sg.turn ?? 0} disabled={lock || i === (st.segments || []).length - 1} onCommit={(v) => setSeg(st, i, { turn: v ? Math.max(-180, Math.min(180, v)) : undefined })} className={`${field} text-right`} aria-label={`Belok setelah rangkaian ${i + 1}`} />
+                          {!lock ? (
                             <button type="button" aria-label={`Hapus rangkaian ${i + 1}`} className="grid h-9 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-red-600" onClick={() => delSeg(st, i)}>
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -377,7 +426,7 @@ export function StairsSection({
                         </React.Fragment>
                       ))}
                     </div>
-                    {!readOnly && (
+                    {!lock && (
                       <div className="flex flex-wrap gap-1.5">
                         <button type="button" className={btnGhostSm} onClick={() => addSeg(st, 'FLIGHT')}>
                           <Plus /> Anak tangga
@@ -387,6 +436,7 @@ export function StairsSection({
                         </button>
                       </div>
                     )}
+                    {view && <p className="text-[0.6875rem] font-semibold text-sky-800" data-testid="stair-view-hint">Tangga tampilan: hanya putaran, jumlah anak tangga (boleh 0, winder tetap) dan posisi X/Y yang bisa diubah.</p>}
                     <p className="text-[0.6875rem] text-slate-500">
                       Belok + = kanan, − = kiri. Dua rangkaian anak tangga yang langsung berbelok (tanpa bordes) otomatis disambung anak tangga diagonal (winder). Belok ±180° = tangga U.
                     </p>

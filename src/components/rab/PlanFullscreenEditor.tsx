@@ -586,7 +586,7 @@ export function PlanFullscreenEditor({
 
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
-    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND') });
+    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND'), stairLabel: selectedStairId });
     const prims = [
       ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
       ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
@@ -598,7 +598,7 @@ export function PlanFullscreenEditor({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
