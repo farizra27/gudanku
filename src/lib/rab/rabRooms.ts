@@ -16,6 +16,7 @@ import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
+import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
@@ -303,7 +304,28 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
   return `${txt} = ${fmt(value)} m²`;
 }
 
+/**
+ * Volume ⚡ dari denah. Update 10 Des: unit duplikat ber-RAB menambah (m − 1) × volume unit asli.
+ * Tanpa duplikat ber-RAB hasilnya sama persis dengan autoVolumeFor1.
+ */
 export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
+  const a = autoVolumeFor1(item, heading, site);
+  const m = rabUnitMultiplier(site);
+  if (!site || m === 1) return a;
+  const pa = autoVolumeFor1(item, heading, parentUnitSite(site));
+  if (!pa || !(pa.value > 0)) return a;
+  const extra = (m - 1) * pa.value;
+  const base = a ? a.value : 0;
+  return {
+    kind: (a ?? pa).kind,
+    value: r2(base + extra),
+    explain: `${(a ?? pa).explain} + ${m - 1} unit duplikat × ${fmt(pa.value)} = ${fmt(r2(base + extra))}`,
+    rooms: (a ?? pa).rooms,
+  };
+}
+
+/** Volume ⚡ untuk denah apa adanya (tanpa pengali unit duplikat). */
+export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
   const sk = site.rooms.length ? structKindOf(item.work_name) : null;
   if (sk) {

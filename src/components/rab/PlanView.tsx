@@ -14,7 +14,7 @@ import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
-import { unitCopyPrims } from '@/lib/rab/rabPlan';
+import { unitCopiesFor } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
 import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
@@ -77,7 +77,7 @@ export function PlanView({
         ...dr.prims,
         ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []),
         ...notePrims(es, f),
-        ...unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, es.unit_layout).prims,
+        ...unitCopiesFor(es, f, dr).prims,
       ],
     };
   };
@@ -91,7 +91,7 @@ export function PlanView({
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
-    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, vs.unit_layout);
+    const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
   }, [site, floor, showStruct, showDims, dimModes.join(",")]);
 

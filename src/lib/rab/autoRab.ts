@@ -13,11 +13,12 @@
 import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
-import { autoVolumeFor, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
+import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
+import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { hasSlab, structureOf, structureSummary } from './rabStructure';
 
@@ -110,6 +111,31 @@ const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
 
 /** Susun saran RAB lengkap. */
 export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
+  const base = buildAutoRab1(site, priceOf);
+  // Update 10 Des: unit duplikat ber-RAB → tambah (m − 1) × volume unit asli (baris lumpsum TETAP tidak dikali).
+  const m = rabUnitMultiplier(site);
+  if (m === 1) return base;
+  const par = buildAutoRab1(parentUnitSite(site), priceOf);
+  for (const s of base) {
+    const ps = par.find((q) => q.key === s.key);
+    if (!ps) continue;
+    for (const row of s.rows) {
+      if (row.type !== 'ITEM' || row.source === 'TETAP') continue;
+      const pr = ps.rows.find((q) => q.name === row.name && q.unit === row.unit);
+      if (!pr || !(pr.volume > 0)) continue;
+      row.volume = r2(row.volume + (m - 1) * pr.volume);
+      row.explain = `${row.explain} + ${m - 1} unit duplikat × ${f(pr.volume)}`;
+    }
+    // Baris yang hanya ada di unit asli (mis. denah unit berbeda tidak punya) tetap diikutkan.
+    for (const pr of ps.rows) {
+      if (pr.type !== 'ITEM' || pr.source === 'TETAP' || s.rows.some((q) => q.name === pr.name && q.unit === pr.unit)) continue;
+      s.rows.push({ ...pr, volume: r2((m - 1) * pr.volume), explain: `${m - 1} unit duplikat × ${f(pr.volume)}` });
+    }
+  }
+  return base;
+}
+
+function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
   if (!site.rooms.length) return [];
   const S = siteSummary(site);
   const st = structureOf(site);
@@ -162,7 +188,7 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   };
   /** Baris yang volumenya dikenali ⚡ (Ruangan/Struktur). Dilewati bila volumenya 0. */
   const auto = (s: DraftSection, name: string, unit: string) => {
-    const a = autoVolumeFor({ work_name: name, unit }, s.title, site);
+    const a = autoVolumeFor1({ work_name: name, unit }, s.title, site);
     if (!a || a.value <= 0) return;
     push(s, name, unit, a.value, 'AUTO', a.explain);
   };
