@@ -187,6 +187,23 @@ export interface RabRoomOpening {
   placements?: RabOpeningPlacement[];
 }
 
+/** Revisi 10 Des malam: furnitur bergambar & meja beton (berpusat di x,y; P = w, L = l). */
+export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA';
+export interface RabFurniture {
+  id: string;
+  kind: FurnitureKind;
+  floor: number | null;
+  x: number;
+  y: number;
+  rot?: number;
+  w?: number;
+  l?: number;
+  /** Meja beton: tebal pelat (m), bawaan 0,08. */
+  t?: number;
+  /** Dinding meja beton: tinggi (m), bawaan 0,85. */
+  h?: number;
+}
+
 /** Revisi 10 Des malam: finishing tepi terbuka/void. */
 export type EdgeFinishKind = 'GUARDRAIL' | 'PARAPET' | 'KACA';
 export interface RabEdgeFinish {
@@ -476,6 +493,8 @@ export interface RabPlanNote {
 export interface RabSiteModel {
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
   calc_area_rooms?: RabRoom[];
+  /** Revisi 10 Des malam: furnitur & meja beton. */
+  furniture?: RabFurniture[];
   /**
    * Revisi 10 Des malam: true = "Ruangan Dak Lantai" (RabRoom.slab / void = lantai ruangan itu sendiri).
    * Kosong = aturan lama (dak di atas ruangan). Proyek baru true; proyek lama bisa dipindah lewat tombol di Edit Ruangan.

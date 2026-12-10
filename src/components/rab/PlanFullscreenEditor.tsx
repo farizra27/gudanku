@@ -93,6 +93,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
 import { FinishingSection } from './FinishingPanel';
+import { furnBox, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -121,6 +122,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   PIPA: '#0284c7',
   SANITASI: '#a21caf',
   PEIL: '#b45309',
+  FURNITUR: '#57534e',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -227,7 +229,7 @@ type DragState =
   | { kind: 'vertex'; id: string; idx: number; world: Pt[]; hint: string; moved: boolean }
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean; col: ColumnPoint }
-  | { kind: 'ext'; what: 'area' | 'wall' | 'object'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
+  | { kind: 'ext'; what: 'area' | 'wall' | 'object' | 'furn'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
@@ -536,6 +538,7 @@ export function PlanFullscreenEditor({
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
+  const [finishSel, setFinishSel] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [angle, setAngle] = useState(0);
@@ -1109,7 +1112,7 @@ export function PlanFullscreenEditor({
     });
 
   /** Drag Area / Dinding tambahan / Vegetasi di kanvas (posisi x,y; objek = titik pusat). */
-  const beginExtDown = (e: React.PointerEvent, what: 'area' | 'wall' | 'object', id: string, x: number, y: number, tab: 'area' | 'dinding' | 'vegetasi') => {
+  const beginExtDown = (e: React.PointerEvent, what: 'area' | 'wall' | 'object' | 'furn', id: string, x: number, y: number, tab: 'area' | 'dinding' | 'vegetasi' | 'finish') => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
     setSelectedRoomId(null);
@@ -1117,7 +1120,10 @@ export function PlanFullscreenEditor({
     setSelectedOpKey(null);
     // Notulen 02 (B/D): pagar berdiri sendiri ada di tab Bukaan & Pagar; klik area membuka Edit Area-nya.
     if (tab === 'dinding') setSidebarTab('types');
-    else {
+    else if (tab === 'finish') {
+      setSidebarTab('finish');
+      setFinishSel(`F|${id}`);
+    } else {
       setSidebarTab('rooms');
       setAreaSub(tab);
     }
@@ -1440,6 +1446,7 @@ export function PlanFullscreenEditor({
         const pos = { x: drag.x, y: drag.y };
         if (drag.what === 'area') onChange({ ...site, areas: (site.areas || []).map((a) => (a.id === drag.id ? { ...a, ...pos } : a)) });
         else if (drag.what === 'wall') onChange({ ...site, walls: (site.walls || []).map((w) => (w.id === drag.id ? { ...w, ...pos } : w)) });
+        else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
       }
     } else if (drag.kind === 'innerDot') {
@@ -1877,7 +1884,7 @@ export function PlanFullscreenEditor({
                   onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
                 />
               ) : sidebarTab === 'finish' ? (
-                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} />
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
@@ -2557,6 +2564,21 @@ export function PlanFullscreenEditor({
                       const cx = dg ? dg.x : o.x;
                       const cy = dg ? dg.y : o.y;
                       return <rect key={o.id} x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.15 : 0} stroke={dg ? '#2563eb' : 'none'} strokeWidth={0.04} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="ext-object" aria-label={`Objek ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'object', o.id, o.x, o.y, 'vegetasi')} />;
+                    })}
+                  {(site.furniture || [])
+                    .filter((o) => (o.floor ?? 1) === floor)
+                    .map((o) => {
+                      const dg = drag?.kind === 'ext' && drag.what === 'furn' && drag.id === o.id ? drag : null;
+                      const b = furnBox(o);
+                      const cx = dg ? dg.x : o.x;
+                      const cy = dg ? dg.y : o.y;
+                      const sel = finishSel === `F|${o.id}` && sidebarTab === 'finish';
+                      return (
+                        <g key={o.id}>
+                          {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
+                          <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={`Furnitur ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')} />
+                        </g>
+                      );
                     })}
                 </g>
               )}

@@ -34,6 +34,7 @@ import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras'
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
 import { finishPrims } from './rabFinishing';
+import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 
@@ -641,7 +642,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1044,7 +1045,7 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', x: cx, y: r3(top + i * step), h, text }));
 }
 
-const NAME_OBSTACLE = new Set<Layer>(['PINTU', 'JENDELA', 'TANGGA', 'SANITASI', 'PIPA', 'VEGETASI', 'KENDARAAN', 'CATATAN', 'TEKS', 'PAGAR']);
+const NAME_OBSTACLE = new Set<Layer>(['FURNITUR', 'PINTU', 'JENDELA', 'TANGGA', 'SANITASI', 'PIPA', 'VEGETASI', 'KENDARAAN', 'CATATAN', 'TEKS', 'PAGAR']);
 
 /** Revisi 10 Des malam: apakah gambar menabrak kotak label nama ruangan. */
 function primHitsRect(p: Prim, r: { x0: number; y0: number; x1: number; y1: number }): boolean {
@@ -1166,6 +1167,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   prims.push(...neighborWallPrims(rooms, pos, t2));
   // Revisi 10 Des malam: railing/parapet/kaca di Sisi Terbuka & tepi void.
   prims.push(...finishPrims(site, floor, pos));
+  prims.push(...furniturePrims(site, floor));
 
   // Nama ruangan.
   // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).
@@ -1296,7 +1298,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
