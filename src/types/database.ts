@@ -582,6 +582,8 @@ export interface MaterialRecord {
   /** Update 5 Des 2026 (RaB.Ku Daftar Belanja): lama pesan sampai barang datang, dalam hari. Kosong = 1 hari. */
   lead_time_days?: number | null;
   import_info?: ImportInfo | null;
+  /** Update 10 Des 2026: konversi tidak pasti (hebel, kayu): stok dihitung di satuan terkecil, Masuk Suplier isi dua satuan. */
+  uncertain_conversion?: boolean | null;
 }
 
 /** Notulen 9: Master_Unit_Scales — templat satuan beli & konversi berjenjang (1–3 tingkat). */
@@ -599,6 +601,8 @@ export interface MasterUnitScale {
   created_at: string;
   // Notulen 10: daftar satuan bebas untuk skala "Manual" (Box, Sak, Pickup, Batang, Lembar, ...)
   custom_units?: string[] | null;
+  /** Update 10 Des 2026: "Konversi tidak pasti — hitung nyata saat datang" (hebel Kubik → Biji). */
+  uncertain_conversion?: boolean | null;
 }
 
 export interface MaterialStock {
@@ -622,6 +626,11 @@ export interface MaterialStock {
   // Notulen 6: jumlah yang masih "Dalam Perjalanan" (belum masuk qty_available sampai Cross-Check)
   qty_in_transit?: number;
   transit_batch_id?: string | null;
+  // Update 10 Des 2026 (Skala di Masuk Suplier): satuan & jumlah yang diketik di nota, plus jumlah
+  // satuan tingkat 1 nyata untuk barang "hitung nyata saat datang" (hebel: 10 Kubik = 832 Biji).
+  input_unit?: string | null;
+  input_qty?: number | null;
+  l1_qty?: number | null;
 }
 
 export type MaterialTrxType =
@@ -676,6 +685,14 @@ export interface MaterialTransaction {
   // Update 3 Des 2026: stok sebelum & sesudah opname (satuan dasar) — sorotan Riwayat Mutasi & Riwayat Opname
   qty_before?: number | null;
   qty_after?: number | null;
+  // Update 10 Des 2026 (Skala di Masuk Suplier): lihat MaterialStock.input_unit / input_qty / l1_qty
+  input_unit?: string | null;
+  input_qty?: number | null;
+  l1_qty?: number | null;
+  // Update 10 Des 2026: Edit Nama Task opname (nama lama, siapa & kapan diubah)
+  task_renamed_from?: string | null;
+  task_renamed_by?: string | null;
+  task_renamed_at?: string | null;
 }
 
 export interface SuratJalanBatch {

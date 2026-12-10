@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Edit3, Plus, Ruler, Trash2, X } from 'lucide-react';
+import { Edit3, Plus, Ruler, Scale, Trash2, X } from 'lucide-react';
+import { BaseConversionModal } from '@/components/BaseConversionModal';
 import { useAppData } from '@/context/AppDataContext';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { NumberInput } from '@/components/ui/number-input';
@@ -22,6 +23,8 @@ type Draft = {
   // Notulen 10: skala "Manual" = daftar satuan bebas
   is_manual?: boolean;
   custom_units?: string[];
+  // Update 10 Des 2026: konversi tidak pasti (hebel) — Masuk Suplier isi dua satuan
+  uncertain_conversion?: boolean;
 };
 
 const EMPTY: Draft = {
@@ -46,6 +49,7 @@ export function MasterUnitScalePanel() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [scope, setScope] = useState<UnitScaleScope>('MATERIAL');
   const [newUnit, setNewUnit] = useState('');
+  const [convertScaleId, setConvertScaleId] = useState<string | null>(null);
   if (!snapshot) return null;
   // Notulen 10: skala Manual selalu di urutan pertama
   const scales = (snapshot.master_unit_scales || [])
@@ -77,6 +81,7 @@ export function MasterUnitScalePanel() {
       notes: s.notes || '',
       is_manual: isManualScale(s),
       custom_units: cleanUnitList(s.custom_units || []),
+      uncertain_conversion: Boolean(s.uncertain_conversion),
     });
 
   return (
@@ -124,10 +129,22 @@ export function MasterUnitScalePanel() {
                 <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                   {s.scale_name}
                   {isManualScale(s) && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700">Satuan bebas</span>}
+                  {s.uncertain_conversion && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-medium text-amber-800">Hitung nyata</span>
+                  )}
                 </div>
                 <div className="font-semibold text-slate-700">{describeScale(s)}</div>
                 {s.notes && <div className="text-slate-500">{s.notes}</div>}
                 <div className="mt-0.5 text-slate-400">Dipakai {usage(s)} barang</div>
+                {s.uncertain_conversion && (
+                  <button
+                    type="button"
+                    onClick={() => setConvertScaleId(s.scale_id)}
+                    className="mt-1.5 inline-flex min-h-[32px] items-center gap-1 rounded-control border border-slate-300 bg-white px-2.5 text-[0.6875rem] font-bold text-slate-700"
+                  >
+                    <Scale className="h-3.5 w-3.5" /> Ubah stok barang lama ke skala ini
+                  </button>
+                )}
               </div>
               <div className="flex shrink-0 gap-1">
                 <button
@@ -188,6 +205,7 @@ export function MasterUnitScalePanel() {
                   default_l2_to_l3: draft.default_l2_to_l3,
                   notes: draft.notes || null,
                   custom_units: draft.is_manual ? cleanUnitList(draft.custom_units || []) : null,
+                  uncertain_conversion: !draft.is_manual && draft.item_scope === 'MATERIAL' && Boolean(draft.uncertain_conversion),
                 });
                 notify(`Skala ${draft.scale_name} ${draft.scale_id ? 'diperbarui' : 'ditambahkan'}.`, 'success');
                 setDraft(null);
@@ -336,6 +354,22 @@ export function MasterUnitScalePanel() {
                   Konversi bulat (52, 10, 5) dipakai menghitung stok di satuan terkecil. Konversi pecahan (0,5) disimpan sebagai catatan dan stok
                   dihitung per satuan tingkat 1.
                 </p>
+                {draft.level_2_unit && !draft.level_3_unit && (
+                  <label className="flex items-start gap-2 rounded-control border border-amber-200 bg-amber-50 p-2.5 text-[0.6875rem] text-amber-900">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={Boolean(draft.uncertain_conversion)}
+                      onChange={(e) => setDraft({ ...draft, uncertain_conversion: e.target.checked })}
+                    />
+                    <span>
+                      <strong>Konversi tidak pasti, hitung nyata saat datang</strong> (misal hebel: 1 Kubik ≈ 83 Biji). Stok dihitung per{' '}
+                      {draft.level_2_unit || 'tingkat 2'}, dan di Masuk Suplier diisi dua angka: jumlah {draft.level_1_unit || 'tingkat 1'} dan
+                      jumlah {draft.level_2_unit || 'tingkat 2'} yang benar-benar datang. Isi per {draft.level_1_unit || 'tingkat 1'} di atas
+                      menjadi saran otomatis.
+                    </span>
+                  </label>
+                )}
               </>
             )}
             </>
@@ -357,6 +391,7 @@ export function MasterUnitScalePanel() {
         </div>
       )}
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+      {convertScaleId && <BaseConversionModal scaleId={convertScaleId} onClose={() => setConvertScaleId(null)} />}
     </div>
   );
 }
