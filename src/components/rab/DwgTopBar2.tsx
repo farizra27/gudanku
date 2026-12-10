@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   Columns3,
-  Eye,
   Filter,
   Grid2x2,
   LayoutGrid,
@@ -85,6 +84,13 @@ function BarCard({ icon, title, compact, mobile, testId, children }: { icon: Rea
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const [top, setTop] = React.useState(0);
+  // Revisi 11 Des: klik di mana pun di luar dropdown (kanvas, dropdown lain, dsb.) menutupnya.
+  React.useEffect(() => {
+    if (!open) return;
+    const h = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('pointerdown', h, true);
+    return () => window.removeEventListener('pointerdown', h, true);
+  }, [open]);
   // Update 10 Des: ikon menu hitam (sama seperti tombol Unduh); di mobile hanya ikon.
   const head = (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-slate-900">
@@ -221,19 +227,6 @@ export function DwgTopBar2(p: TopBar2Props) {
 
   return (
     <div className={`flex items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'flex-wrap px-2 py-1' : 'flex-wrap px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      {/* Notulen 02 revisi: shortcut kembali ke mode tampilan Normal */}
-      <button
-        type="button"
-        className={mobile ? `grid h-9 w-9 place-items-center self-center rounded-control border-[1.5px] ${normal ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white'} text-slate-900` : `${chip(normal)} self-center`}
-        aria-pressed={normal}
-        aria-label="Normal"
-        data-testid="shortcut-normal"
-        title="Kembali ke tampilan Normal (tombol N)"
-        onClick={setNormal}
-      >
-        <Eye className={mobile ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
-        {!mobile && ' Normal'}
-      </button>
       {!p.readOnly && (
         <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur">
           {p.lowest && (

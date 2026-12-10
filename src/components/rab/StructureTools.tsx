@@ -465,7 +465,7 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass }: { lab
   }, [open]);
   return (
     <div className="relative" ref={ref}>
-      <button type="button" className={active ? btnPrimary : btnClass || btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId}>
+      <button type="button" className={active ? (btnClass ? `${btnClass} !border-primary !bg-primary/15 !text-slate-900 [&_svg]:!text-slate-900` : btnPrimary) : btnClass || btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId}>
         {icon} {label} <ChevronDown />
       </button>
       {open && (

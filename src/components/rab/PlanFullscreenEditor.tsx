@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -139,14 +139,16 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
 }
 
 type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
+/** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
+const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
 /** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
-  { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
   { id: 'finish', label: 'Finishing', icon: <Fence /> },
+  { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
   { id: 'pipe', label: 'Pemipaan', icon: <Droplets /> },
   { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
 ];
@@ -562,7 +564,10 @@ export function PlanFullscreenEditor({
       siteRef.current = nx;
       onChangeRaw(nx);
     }
-  };
+  };  // Revisi 11 Des: tombol mode Normal pindah ke top bar 1 (kiri Undo).
+  const normalMode = !extraShow.includes('BERSIH') && beamView.length === 0 && extraShow.length === 0 && !viewRoom;
+  const setNormalMode = () => { setExtraShow([]); setBeamView([]); setViewRoom(false); };
+
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
@@ -1559,6 +1564,9 @@ export function PlanFullscreenEditor({
             </div>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <button type="button" className={`grid h-9 w-9 place-items-center rounded-control border-[1.5px] text-slate-900 [&_svg]:h-4 [&_svg]:w-4 ${normalMode ? 'border-primary bg-primary/15' : 'border-transparent hover:bg-slate-100'}`} onClick={setNormalMode} aria-pressed={normalMode} aria-label="Normal" title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
+              <Eye />
+            </button>
             {!readOnly && (
               <>
                 <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={undo} disabled={!pastRef.current.length} aria-label="Undo" title="Undo" data-testid="dwg-undo">
@@ -1636,7 +1644,9 @@ export function PlanFullscreenEditor({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-none">
-
+          <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${normalMode ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} onClick={setNormalMode} aria-pressed={normalMode} title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
+            <Eye /> Normal
+          </button>
           {!readOnly && (
             <div className="inline-flex items-center gap-1" role="group" aria-label="Riwayat">
               <button type="button" className={btnGhostSm} onClick={undo} disabled={!pastRef.current.length} title="Undo (Ctrl+Z)" aria-label="Undo" data-testid="dwg-undo">
@@ -1789,8 +1799,9 @@ export function PlanFullscreenEditor({
             const on = !isAdd && sidebarOpen && sidebarTab === t.id;
             if (isAdd && readOnly) return null;
             return (
+              <React.Fragment key={t.id}>
+              {SIDE_SEP_BEFORE.has(t.id) && <span className="my-1 h-px w-8 shrink-0 bg-slate-300" role="separator" data-testid={`rail-sep-${t.id}`} />}
               <button
-                key={t.id}
                 type="button"
                 title={t.label}
                 aria-label={t.label}
@@ -1819,6 +1830,7 @@ export function PlanFullscreenEditor({
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-slate-700 px-1 text-[0.625rem] font-bold text-white">{stairsHere.length}</span>
                 )}
               </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -2007,13 +2019,14 @@ export function PlanFullscreenEditor({
           )}
           {/* Kontrol Zoom */}
           {mobile ? (
-            <div className="absolute bottom-3 right-3 z-10 flex flex-col items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
-              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.min(8, Math.round(z * 1.2 * 100) / 100))} title="Zoom In" aria-label="Zoom In">
-                <ZoomIn />
-              </button>
-              <span className="text-center text-[0.6875rem] font-bold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
+              {/* Revisi 11 Des: zoom mobile kembali horizontal */}
               <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out" aria-label="Zoom Out">
                 <ZoomOut />
+              </button>
+              <span className="min-w-[2.6rem] text-center text-[0.6875rem] font-bold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.min(8, Math.round(z * 1.2 * 100) / 100))} title="Zoom In" aria-label="Zoom In">
+                <ZoomIn />
               </button>
               <button type="button" className={btnGhostSm} onClick={resetView} title="Reset zoom, posisi & rotasi" aria-label="Reset">
                 <RotateCcw />

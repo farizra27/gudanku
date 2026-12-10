@@ -372,7 +372,7 @@ export function stairPrims(st: RabStair, sloofW = 0.15, label = true): Prim[] {
 }
 
 /** Gambar void di lantai atas tangga: garis tapak + silang + teks VOID. */
-export function stairVoidPrims(st: RabStair): Prim[] {
+export function stairVoidPrims(st: RabStair, label = true): Prim[] {
   const g = stairGeometry(st);
   const layer = 'TANGGA' as Prim['layer'];
   const out: Prim[] = [];
@@ -402,7 +402,7 @@ export function stairVoidPrims(st: RabStair): Prim[] {
     for (const [a, b, k] of edges) if (count.get(k) === 1) out.push({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
   }
   const [cx, cy] = stairCenter(g);
-  out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy), h: 0.16, text: `VOID ${st.name || 'Tangga'}` });
+  if (label) out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy), h: 0.16, text: `VOID ${st.name || 'Tangga'}` });
   return out;
 }
 
