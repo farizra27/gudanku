@@ -9,7 +9,7 @@ import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 
-export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH';
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND';
 
 export interface PdfViewOpts {
   showStruct: boolean;
@@ -44,13 +44,14 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   GANTUNG: '#be185d',
   PIPA: '#0284c7',
   SANITASI: '#a21caf',
+  PEIL: '#b45309',
 };
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number };
 
 /** Primitif lantai sesuai kombinasi filter (sama dengan tampilan editor), tanpa catatan. */
 export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { prims: Prim[]; bounds: Bounds } {
-  const dr = drawFloor(site, floor);
+  const dr = drawFloor(site, floor, { stairInd: !o.extra.includes('NO_STAIR_IND') });
   const base = [
     ...structurePrims(site, floor).filter((q) => o.showStruct || (q.layer === 'PONDASI' && o.extra.includes('CAKAR')) || (q.layer === 'KOLOM' && o.extra.includes('KOLOM'))),
     ...(o.extra.includes('GANTUNG') ? hangerPrims(site, dr.openings) : []),
@@ -112,6 +113,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
     .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'AS'))
+    .filter((p) => !(o.extra.includes('NO_PEIL') && p.layer === 'PEIL'))
     .filter((p) => !inHidden(p))
     .flatMap(clipStair);
   return { prims, bounds };

@@ -428,13 +428,18 @@ export function SloofInspector({
   );
 }
 
-export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH';
+/** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   CAKAR: 'Cakar Ayam',
   KOLOM: 'Kolom Induk / Praktis',
   GANTUNG: 'Balok Gantung',
   BERSIH: 'Bersih',
+  NO_PEIL: 'Sembunyikan Peil',
+  NO_STAIR_IND: 'Sembunyikan Indikator Tangga',
 };
+/** Pilihan Tampilan yang tidak meredupkan gambar lain. */
+export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND'];
 
 export interface ToolMenuItem {
   label: string;

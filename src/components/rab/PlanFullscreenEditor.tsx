@@ -82,7 +82,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, QUIET_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
@@ -116,6 +116,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   GANTUNG: '#be185d',
   PIPA: '#0284c7',
   SANITASI: '#a21caf',
+  PEIL: '#b45309',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -582,7 +583,7 @@ export function PlanFullscreenEditor({
 
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
-    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100 });
+    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND') });
     const prims = [
       ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
       ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
@@ -663,8 +664,9 @@ export function PlanFullscreenEditor({
     return best;
   };
   const showBersih = extraShow.includes('BERSIH');
+  const hidePeil = extraShow.includes('NO_PEIL');
   const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
-  const dimOthers = beamView.length > 0 || extraShow.some((k) => k !== 'BERSIH');
+  const dimOthers = beamView.length > 0 || extraShow.some((k) => !QUIET_EXTRA.includes(k));
   const hiLayers = useMemo(() => {
     const h = new Set<Prim['layer']>(['TANGGA', 'PIPA', 'SANITASI']);
     if (beamView.includes('SLOOF')) h.add('SLOOF');
@@ -686,8 +688,9 @@ export function PlanFullscreenEditor({
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
       .filter((p) => !(showBersih && p.layer === 'AS'))
+      .filter((p) => !(hidePeil && p.layer === 'PEIL'))
       .filter((p) => !inHidden(p));
-  }, [d.prims, hiddenRects, viewRoom, showBersih]);
+  }, [d.prims, hiddenRects, viewRoom, showBersih, hidePeil]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));

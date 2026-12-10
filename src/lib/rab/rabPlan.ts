@@ -635,12 +635,12 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI';
-/** Notulen 02 revisi 4: gambar peil ruangan (label, garis penahan tanah di sisi tanah tinggi, panah miring). */
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL';
+/** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
   const [cx, cy] = centroidOf(poly);
-  out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.44), h: 0.14, text: peilLabel(r) });
+  out.push({ k: 'T', layer: 'PEIL', x: r3(cx), y: r3(cy + 0.44), h: 0.14, text: peilLabel(r) });
   const N = poly.length;
   for (const ret of r.retain || []) {
     const [ia, ib] = sideFromTo(N, ret.side);
@@ -659,8 +659,16 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
     const nx = inside ? -nxp : nxp;
     const ny = inside ? -nyp : nyp;
     const off = 0.12;
-    // Revisi 10 Des malam: arsir miring dihapus (mengganggu ekspor); cukup satu garis penahan tanah di sisi tanah tinggi.
-    out.push({ k: 'L', layer: 'CATATAN', x1: r3(A[0] + nx * off), y1: r3(A[1] + ny * off), x2: r3(B[0] + nx * off), y2: r3(B[1] + ny * off) });
+    const dep = 0.22;
+    const k = Math.max(1, Math.floor(len / 0.25));
+    // Arsir tanah di LUAR ruangan peil (sisi tanah yang lebih tinggi). Revisi 10 Des malam: layer PEIL (filter Tampilan "Peil").
+    out.push({ k: 'L', layer: 'PEIL', x1: r3(A[0] + nx * off), y1: r3(A[1] + ny * off), x2: r3(B[0] + nx * off), y2: r3(B[1] + ny * off) });
+    for (let j = 0; j <= k; j++) {
+      const t = (j / k) * len;
+      const px = A[0] + ux * t + nx * off;
+      const py = A[1] + uy * t + ny * off;
+      out.push({ k: 'L', layer: 'PEIL', x1: r3(px), y1: r3(py), x2: r3(px + nx * dep + ux * dep * 0.6), y2: r3(py + ny * dep + uy * dep * 0.6) });
+    }
   }
   const sl = r.peil_slope;
   if (sl) {
@@ -682,12 +690,12 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
       const [sx, sy, ex, ey] = down ? [nearX - dx * L, nearY - dy * L, nearX, nearY] : [nearX, nearY, nearX - dx * L, nearY - dy * L];
       const ux = (ex - sx) / L;
       const uy = (ey - sy) / L;
-      out.push({ k: 'L', layer: 'CATATAN', x1: r3(sx), y1: r3(sy), x2: r3(ex), y2: r3(ey) });
+      out.push({ k: 'L', layer: 'PEIL', x1: r3(sx), y1: r3(sy), x2: r3(ex), y2: r3(ey) });
       const hx = -ux * 0.18;
       const hy = -uy * 0.18;
-      out.push({ k: 'L', layer: 'CATATAN', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx - uy * 0.1), y2: r3(ey + hy + ux * 0.1) });
-      out.push({ k: 'L', layer: 'CATATAN', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx + uy * 0.1), y2: r3(ey + hy - ux * 0.1) });
-      out.push({ k: 'T', layer: 'TEKS', x: r3((sx + ex) / 2 - uy * 0.45), y: r3((sy + ey) / 2 + ux * 0.45), h: 0.12, text: 'miring' });
+      out.push({ k: 'L', layer: 'PEIL', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx - uy * 0.1), y2: r3(ey + hy + ux * 0.1) });
+      out.push({ k: 'L', layer: 'PEIL', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx + uy * 0.1), y2: r3(ey + hy - ux * 0.1) });
+      out.push({ k: 'T', layer: 'PEIL', x: r3((sx + ex) / 2 - uy * 0.45), y: r3((sy + ey) / 2 + ux * 0.45), h: 0.12, text: 'miring' });
     }
   }
   return out;
@@ -1075,7 +1083,7 @@ export function neighborWallPrims(rooms: RabRoom[], pos: Map<string, Rect>, t2: 
 }
 
 /** Gambar satu lantai: dinding 3 garis (as + 2 muka), semua varian pintu/jendela, teks ruangan. */
-export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?: number } = {}): PlanDrawing {
+export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?: number; stairInd?: boolean } = {}): PlanDrawing {
   const nameScale = opts.nameScale ?? 1;
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
@@ -1109,7 +1117,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   const stairsHere = stairsOn(site.stairs, floor);
   const stairsBelow = stairsOn(site.stairs, floor - 1);
   for (const st of stairsHere) prims.push(...stairPrims(st, Number(site.structure?.sloof_w) || 0.15));
-  for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
+  // Revisi 10 Des malam: indikator tangga lantai bawah bisa disembunyikan (Tampilan → Sembunyikan Indikator Tangga).
+  if (opts.stairInd !== false) for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
   // Tahap 7: pemipaan & sanitasi (kosong bila belum digambar).
   prims.push(...plumbingPrims(site, floor));
   prims.push(...neighborWallPrims(rooms, pos, t2));
@@ -1195,7 +1204,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
