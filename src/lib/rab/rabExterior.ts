@@ -9,6 +9,7 @@ import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjec
 import { layoutSite, type Prim } from './rabPlan';
 import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
 import { areaStructTotals } from './rabAreaStruct';
+import { calcView } from './rabAreaRoom';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -80,7 +81,8 @@ export function areaSize(a: RabArea): number {
 }
 
 /** Total luas Area di tanah (m²). */
-export function groundAreaTotal(site: Pick<RabSiteModel, 'areas'>): number {
+export function groundAreaTotal(site: Pick<RabSiteModel, 'areas'> & Partial<RabSiteModel>): number {
+  if (site.rooms) site = calcView(site as RabSiteModel);
   return r2((site.areas || []).filter((a) => GROUND_AREA_KINDS.includes(a.kind)).reduce((s, a) => s + areaSize(a), 0));
 }
 
@@ -223,6 +225,7 @@ export interface ExteriorRow {
 
 /** Baris Pekerjaan Eksterior & Taman untuk Saran RAB Lengkap (hanya yang ada volumenya). */
 export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const rows: ExteriorRow[] = [];
   const add = (name: string, unit: string, vol: number, explain: string) => {
     if (vol > 0) rows.push({ name, unit, volume: r2(vol), explain });

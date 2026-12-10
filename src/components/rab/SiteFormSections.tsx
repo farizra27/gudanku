@@ -22,6 +22,7 @@ import { defaultSide, floorKey, floorsOf, patchOpeningPlacement, placeOpenings }
 import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
 import { hasSlab } from '@/lib/rab/rabStructure';
 import type {
+  RabAreaKind,
   DoorVariant,
   OpeningKind,
   RabOpeningType,
@@ -39,6 +40,8 @@ import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
+import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
+import { AreaSettings } from './ExteriorSections';
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -407,7 +410,10 @@ export function RoomsListSection({
   addNonce = 0,
   addFloor,
   focusId,
+  mode = 'rooms',
 }: {
+  /** Revisi 10 Des malam: 'areas' = sub-tab Area (ruangan ber-area, ditambah Pengaturan Area). */
+  mode?: 'rooms' | 'areas';
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
@@ -521,11 +527,41 @@ export function RoomsListSection({
     commit({ ...cur(), rooms: list });
   };
 
+  const isAreas = mode === 'areas';
+  const mine = useMemo(() => site.rooms.filter((r) => !!r.area === isAreas), [site.rooms, isAreas]);
+  const addArea = (kind: RabAreaKind) => {
+    const s = withTypes(cur());
+    const id = rabUid();
+    const fl = addFloor ?? 1;
+    const size = kind === 'GARASI' ? { w: 3, h: 5.5 } : kind === 'TOPIAN' ? { w: 3, h: 1.2 } : { w: 4, h: 3 };
+    // Letak bawaan: kanan bawah bangunan lantai ini.
+    const pos = layoutSite(s);
+    let x1 = 0;
+    let y1 = 0;
+    s.rooms.filter((r) => (r.floor ?? 1) === fl).forEach((r) => {
+      const rc = pos.get(r.id);
+      if (rc) {
+        x1 = Math.max(x1, rc.x + rc.w);
+        y1 = Math.max(y1, rc.y + rc.h);
+      }
+    });
+    const n = s.rooms.filter((r) => r.area?.kind === kind).length + 1;
+    commit({
+      ...s,
+      rooms: [
+        ...s.rooms,
+        { id, name: `${AREA_KIND_LABEL[kind]} ${n}`, floor: fl, unit_type_id: null, width: size.w, length: size.h, height: 3, sides: ['TERBUKA', 'TERBUKA', 'TERBUKA', 'TERBUKA'], doors: 0, windows: 0, slab: false, x: Math.round((x1 + 1) * 100) / 100, y: Math.round(y1 * 100) / 100, area: { kind } },
+      ],
+    });
+    setOpenIds(new Set([id]));
+    setOpenFloors((f) => new Set(f).add(fl));
+  };
+
   const floors = useMemo(() => {
     const m = new Map<number, RabRoom[]>();
-    site.rooms.forEach((r) => m.set(r.floor ?? 1, [...(m.get(r.floor ?? 1) || []), r]));
+    mine.forEach((r) => m.set(r.floor ?? 1, [...(m.get(r.floor ?? 1) || []), r]));
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
-  }, [site.rooms]);
+  }, [mine]);
 
   const unitSelect = (value: string | null, onChange: (v: string | null) => void, label: string) =>
     site.unit_types.length > 0 && (
@@ -600,7 +636,7 @@ export function RoomsListSection({
         {/* Judul ruangan + badge Bentuk sejajar (Notulen 02 A.4) */}
         <div className="flex items-end gap-2">
           <label className={`${lbl} flex-1`}>
-            Nama ruangan
+            {r.area ? "Nama area" : "Nama ruangan"}
             <DraftText value={r.name} disabled={readOnly} onCommit={(v) => setRoom(r.id, { name: v || r.name })} className={field} aria-label="Nama ruangan" />
           </label>
           <span className="mb-1.5 shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700" data-testid="room-shape-badge">
@@ -816,7 +852,8 @@ export function RoomsListSection({
 
         {floorKey(r) === floorsOf(site)[0] && <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} />}
 
-        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} />
+        {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} onChange={(a) => setRoom(r.id, { area: a })} />}
+        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} />
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
@@ -937,15 +974,30 @@ export function RoomsListSection({
     <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Building2 className="h-4 w-4" /> Ruangan
+          <Building2 className="h-4 w-4" /> {isAreas ? 'Area' : 'Ruangan'}
         </h3>
-        {!readOnly && (
+        {!readOnly && !isAreas && (
           <button type="button" className={btnSecondary} onClick={() => addRoom()}>
             <Plus /> Ruangan
           </button>
         )}
+        {!readOnly && isAreas && (
+          <select aria-label="Tambah area" value="" onChange={(e) => e.target.value && addArea(e.target.value as RabAreaKind)} className="rounded-control border border-slate-200 bg-white px-3 text-sm font-semibold" data-testid="area-add">
+            <option value="">+ Area…</option>
+            {(Object.keys(AREA_KIND_LABEL) as RabAreaKind[]).map((k) => (
+              <option key={k} value={k}>
+                {AREA_KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
-      {site.rooms.length === 0 && (
+      {isAreas && mine.length === 0 && (
+        <p className="rounded-card border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          Belum ada area. Tambahkan Parkir, Taman, Garasi, Balkon, Rooftop, Atap, atau Topian/Kanopi Beton. Area memakai form yang sama dengan Ruangan; sisi bawaannya Tanpa Dinding.
+        </p>
+      )}
+      {!isAreas && mine.length === 0 && (
         <p className="rounded-card border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           Belum ada ruangan. Tambahkan ruangan dengan panjang × lebar × tinggi, lalu tandai sisi yang menghadap luar.
         </p>
@@ -963,14 +1015,14 @@ export function RoomsListSection({
               <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${floorOpen(fl) ? '' : '-rotate-90'}`} />
               <span className="text-xs font-bold uppercase tracking-wide text-slate-700">{floorTitle(fl)}</span>
               <span className="ml-auto text-xs tabular-nums text-slate-500">
-                {list.length} ruangan · {fmt(list.reduce((a, r) => a + roomQty(r, site).LANTAI, 0))} m²
+                {list.length} {isAreas ? 'area' : 'ruangan'} · {fmt(list.reduce((a, r) => a + (isAreas ? roomArea(r) : roomQty(r, site).LANTAI), 0))} m²
               </span>
             </button>
           ) : (
           <div className="flex items-baseline justify-between border-b border-slate-200 pb-1">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{floorTitle(fl)}</span>
             <span className="text-xs tabular-nums text-slate-500">
-              {list.length} ruangan · {fmt(list.reduce((a, r) => a + roomQty(r, site).LANTAI, 0))} m²
+              {list.length} {isAreas ? 'area' : 'ruangan'} · {fmt(list.reduce((a, r) => a + (isAreas ? roomArea(r) : roomQty(r, site).LANTAI), 0))} m²
             </span>
           </div>
           )}

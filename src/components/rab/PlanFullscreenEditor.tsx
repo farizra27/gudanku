@@ -87,6 +87,7 @@ import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
+import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
@@ -712,6 +713,14 @@ export function PlanFullscreenEditor({
 
   // T6c: popup pengaturan ruangan muncul di sebelah objek (berjarak), mengikuti zoom/pan/putar.
   const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null);
+  // Revisi 10 Des malam: Area lama dipindah sekali ke format Ruangan (balkon menempel tetap). Hitungan RAB tetap.
+  const areaConvRef = useRef(false);
+  useEffect(() => {
+    if (areaConvRef.current || readOnly) return;
+    areaConvRef.current = true;
+    if (legacyAreas(site).length) onChange(convertLegacyAreas(site));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
   const [popupOpen, setPopupOpen] = useState(false);
   useEffect(() => setPopupOpen(false), [selectedRoomId]);
@@ -1813,7 +1822,12 @@ export function PlanFullscreenEditor({
                 <>
                   <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
                   {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} focusId={selectedRoomId} />}
-                  {areaSub === 'area' && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} compact focusId={selectedAreaId} />}
+                  {areaSub === 'area' && (
+                    <>
+                      <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addFloor={floor} focusId={selectedRoomId} mode="areas" />
+                      {(site.areas || []).length > 0 && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} compact focusId={selectedAreaId} />}
+                    </>
+                  )}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                 </>
               ) : sidebarTab === 'stairs' ? (
@@ -2336,7 +2350,7 @@ export function PlanFullscreenEditor({
                     <polygon
                       key={r.id}
                       points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
-                      fill="#fef9c3"
+                      fill={r.area ? "#dcfce7" : "#fef9c3"}
                       fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                       stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                       strokeWidth={0.03}
@@ -2353,7 +2367,7 @@ export function PlanFullscreenEditor({
                     y={rc.y}
                     width={rc.w}
                     height={rc.h}
-                    fill="#fef9c3"
+                    fill={r.area ? "#dcfce7" : "#fef9c3"}
                     fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                     stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
                     strokeWidth={0.03}
@@ -2928,14 +2942,14 @@ export function PlanFullscreenEditor({
                   style={{ left: floatPos.left, top: floatPos.top }}
                   onClick={() => {
                     setSidebarTab('rooms');
-                    setAreaSub('ruangan');
+                    setAreaSub(selectedRoom.area ? 'area' : 'ruangan');
                     setSidebarOpen(true);
                   }}
                   title={`Edit ${selectedRoom.name} di sidebar`}
                   aria-label={`Edit Ruangan ${selectedRoom.name}`}
                   data-testid="room-edit-float"
                 >
-                  <PencilLine className="h-4 w-4" /> Edit Ruangan
+                  <PencilLine className="h-4 w-4" /> {selectedRoom.area ? 'Edit Area' : 'Edit Ruangan'}
                 </button>
                 <button
                   type="button"

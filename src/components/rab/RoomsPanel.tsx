@@ -183,9 +183,12 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
 
       <RoomsListSection site={site} readOnly={readOnly} onSave={save} />
 
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <AreasSection site={site} readOnly={readOnly} onSave={save} />
-      </section>
+      <RoomsListSection site={site} readOnly={readOnly} onSave={save} mode="areas" />
+      {(site.areas || []).length > 0 && (
+        <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <AreasSection site={site} readOnly={readOnly} onSave={save} />
+        </section>
+      )}
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         <ObjectsSection site={site} readOnly={readOnly} onSave={save} />
       </section>

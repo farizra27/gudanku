@@ -12,6 +12,7 @@ import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
 import { hasSlab } from '@/lib/rab/rabStructure';
+import { previewDakLantai, type DakLantaiPreview } from '@/lib/rab/rabDakLantai';
 import { roomArea } from '@/lib/rab/rabGeom';
 import {
   defaultInnerPolygon,
@@ -33,12 +34,17 @@ export function RoomDotsPanel({
   room: r,
   readOnly,
   onPatch,
+  onSite,
 }: {
   site: RabSiteModel;
   room: RabRoom;
   readOnly: boolean;
   onPatch: (id: string, p: Partial<RabRoom>) => void;
+  /** Revisi 10 Des malam: simpan seluruh site (untuk pindah ke aturan Ruangan Dak Lantai). */
+  onSite?: (next: RabSiteModel) => void;
 }) {
+  const [dakPrev, setDakPrev] = React.useState<DakLantaiPreview | null>(null);
+  const legacy = !site.dak_lantai;
   const rc = layoutSite(site).get(r.id);
   if (!rc) return null;
   const parent = mergeParentOf(site, r);
@@ -77,8 +83,37 @@ export function RoomDotsPanel({
 
       {/* Notulen 02 (Fariz 9 Des): dua mode dak. "Menggunakan Dak" = room.slab true; switch void hanya muncul bila ruangan memakai dak. */}
       <div className="flex flex-col gap-1.5" data-testid="room-dak-mode">
+        {legacy && (
+          <div className="flex flex-col gap-1.5 rounded-control border border-amber-300 bg-amber-50 p-2 text-amber-900" data-testid="dak-legacy">
+            <span>
+              Proyek ini masih memakai <b>aturan lama</b>: dak &amp; void dihitung sebagai dak <b>di atas</b> ruangan. Aturan baru: dak = lantai ruangan itu sendiri, void dibuat di ruangan lantai atas.
+            </span>
+            {!readOnly && onSite && !dakPrev && (
+              <button type="button" className="self-start rounded-full border border-amber-400 bg-white px-3 py-1 font-semibold hover:bg-amber-100" data-testid="dak-legacy-preview" onClick={() => setDakPrev(previewDakLantai(site))}>
+                Pindah ke Ruangan Dak Lantai…
+              </button>
+            )}
+            {dakPrev && onSite && (
+              <div className="flex flex-col gap-1.5" data-testid="dak-legacy-confirm">
+                <span>
+                  Luas dak total: <b>{fmt(dakPrev.before)} m²</b> → <b>{fmt(dakPrev.after)} m²</b>
+                  {Math.abs(dakPrev.after - dakPrev.before) < 0.01 ? ' (sama)' : ' (berubah karena bentuk lantai atas berbeda dengan lantai bawah)'}. {dakPrev.moved} bentuk dak/void dipindah ke ruangan lantai atas.
+                  {dakPrev.dropped.length > 0 && ` Tidak punya ruangan di atasnya (dibuang): ${dakPrev.dropped.join(', ')}.`}
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded-full bg-primary px-3 py-1 font-semibold text-primary-fg" data-testid="dak-legacy-apply" onClick={() => { onSite(dakPrev.next); setDakPrev(null); }}>
+                    Pindahkan
+                  </button>
+                  <button type="button" className="rounded-full border border-slate-300 bg-white px-3 py-1 font-semibold" onClick={() => setDakPrev(null)}>
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <span className="text-sm font-semibold text-slate-700">
-          Ruangan Dak Lantai <span className="text-xs font-normal text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
+          {legacy ? 'Dak di atas ruangan (aturan lama)' : 'Ruangan Dak Lantai'} <span className="text-xs font-normal text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
         </span>
         <div role="radiogroup" aria-label="Ruangan Dak Lantai" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
           {([true, false] as const).map((on) => {
@@ -99,9 +134,9 @@ export function RoomDotsPanel({
             );
           })}
         </div>
-        <p className="text-xs text-slate-500" data-testid="dak-mode-help">
+        {!legacy && <p className="text-xs text-slate-500" data-testid="dak-mode-help">
           Apakah ruangan ini dibangun menggunakan dak lantai seperti lantai 2 ke atas? Jika Iya, anda bisa membuat Void di ruangan ini, jika Tidak maka sifat dari ruangan ini adalah seperti lantai dasar.
-        </p>
+        </p>}
       </div>
 
       {/* Notulen 02 (A.1): saklar void di atas card Dak Ruangan. ON = garis luar dak bisa digeser di denah; sisa ruangan = void. */}

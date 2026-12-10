@@ -26,11 +26,13 @@ import {
   type Pt,
 } from './rabGeom';
 import { EXTERIOR_LAYERS, exteriorPrims } from './rabExterior';
+import { roomToArea } from './rabAreaRoom';
 import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
+import { calcView } from './rabAreaRoom';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 
@@ -63,7 +65,7 @@ export function layoutFloor(rooms: RabRoom[]): Map<string, Rect> {
   for (const r of placed) {
     const rc = { x: Number(r.x), y: Number(r.y), w: num(r.width) || 1, h: num(r.length) || 1 };
     out.set(r.id, rc);
-    maxX = Math.max(maxX, rc.x + rc.w);
+    if (!r.area) maxX = Math.max(maxX, rc.x + rc.w); // Revisi 10 Des malam: Area tidak menggeser ruangan tanpa posisi
   }
   const totalArea = loose.reduce((a, r) => a + (num(r.width) || 1) * (num(r.length) || 1), 0);
   const rowW = Math.max(8, Math.ceil(Math.sqrt(totalArea) * 1.3));
@@ -228,6 +230,7 @@ export interface SideFix {
  * kecuali Tanpa dinding yang tidak menempel apa pun (→ Luar).
  */
 export function sideFixes(site: RabSiteModel): SideFix[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
   const touched = touchedLength(site, contacts(site, pos));
   const out: SideFix[] = [];
@@ -760,7 +763,8 @@ export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(si
       const openWorld = roomOpenIntervals(r, e.side, e.b - e.a).map((iv) => relToWorld(e, iv));
       const closedWorld = subtractIntervals([[e.a, e.b]], openWorld);
       L.iv.push(...closedWorld);
-      L.open.push(...openWorld);
+      // Revisi 10 Des malam: sisi Area tanpa dinding tidak menghapus dinding ruangan yang segaris.
+      if (!r.area) L.open.push(...openWorld);
       lines.set(k, L);
     });
   }
@@ -1126,7 +1130,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   // Nama ruangan.
   for (const r of rooms) {
     const rc = pos.get(r.id);
-    if (!rc) continue;
+    if (!rc || r.area) continue; // Area: label dari gambar Area
     if (isFreeRoom(r)) {
       const [cx, cy] = centroidOf(roomPolyOf(r, rc));
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
@@ -1156,7 +1160,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   let y1 = -Infinity;
   rooms.forEach((r) => {
     const rc = pos.get(r.id);
-    if (!rc) return;
+    if (!rc || r.area) return; // Area tidak termasuk batas bangunan (sama seperti Area lama)
     if (isFreeRoom(r)) {
       for (const [px, py] of roomPolyOf(r, rc)) {
         x0 = Math.min(x0, px);
@@ -1181,7 +1185,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   }
   const buildingBounds = { x0, y0, x1, y1 };
   // DWG Notulen 01 T4b: Area, pagar, vegetasi, mobil/motor (kosong = tidak ada tambahan; denah lama tidak berubah).
-  const ext = exteriorPrims(site, floor);
+  // Revisi 10 Des malam: Area berformat Ruangan digambar garis luar + label Area (seperti Area lama).
+  const ext = exteriorPrims(site.rooms.some((r) => r.area) ? { ...site, areas: [...(site.areas || []), ...site.rooms.filter((r) => r.area && floorKey(r) === floor).map(roomToArea)] } : site, floor);
   if (ext.prims.length) {
     prims.push(...ext.prims);
     for (const [px, py] of ext.pts) {

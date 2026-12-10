@@ -8,6 +8,7 @@ import { balkonPoly, isAttachedBalkon } from './rabBalkon';
 import { layoutSite } from './rabPlan';
 import type { Prim } from './rabPlan';
 import { polyArea, type Pt } from './rabGeom';
+import { calcView } from './rabAreaRoom';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -40,6 +41,8 @@ const len = (e: [Pt, Pt][]) => e.reduce((s, [p, q]) => s + Math.hypot(q[0] - p[0
 export interface AreaTotals {
   dakM2: number;
   indukM: number;
+  /** Revisi 10 Des malam: ring balok area (m). */
+  ringM: number;
   anakM: number;
   sloofM: number;
   kolomN: number;
@@ -50,11 +53,12 @@ export interface AreaTotals {
 }
 
 export function areaStructTotals(site: RabSiteModel): AreaTotals {
-  const t: AreaTotals = { dakM2: 0, indukM: 0, anakM: 0, sloofM: 0, kolomN: 0, kolomM: 0, dindingM: 0, dindingM2: 0, any: false };
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
+  const t: AreaTotals = { dakM2: 0, indukM: 0, ringM: 0, anakM: 0, sloofM: 0, kolomN: 0, kolomM: 0, dindingM: 0, dindingM2: 0, any: false };
   const pos = layoutSite(site);
   for (const a of site.areas || []) {
     const o = areaOpts(a);
-    if (!o.kolom && !o.sloof && !o.induk && !o.anak && !o.dak && !o.dinding) continue;
+    if (!o.kolom && !o.sloof && !o.induk && !o.anak && !o.dak && !o.dinding && !o.ring) continue;
     const poly = areaPoly(site, a, pos);
     if (!poly) continue;
     const edges = areaEdges(a, poly);
@@ -62,6 +66,7 @@ export function areaStructTotals(site: RabSiteModel): AreaTotals {
     t.any = true;
     if (o.dak) t.dakM2 += polyArea(poly);
     if (o.induk) t.indukM += len(edges);
+    if (o.ring) t.ringM += len(edges);
     if (o.anak) t.anakM += Math.max(0, n(o.anak_m));
     if (o.sloof) t.sloofM += len(edges);
     if (o.kolom) {
@@ -74,7 +79,7 @@ export function areaStructTotals(site: RabSiteModel): AreaTotals {
       t.dindingM2 += len(edges) * H;
     }
   }
-  return { ...t, dakM2: r2(t.dakM2), indukM: r2(t.indukM), anakM: r2(t.anakM), sloofM: r2(t.sloofM), kolomM: r2(t.kolomM), dindingM: r2(t.dindingM), dindingM2: r2(t.dindingM2) };
+  return { ...t, dakM2: r2(t.dakM2), indukM: r2(t.indukM), ringM: r2(t.ringM), anakM: r2(t.anakM), sloofM: r2(t.sloofM), kolomM: r2(t.kolomM), dindingM: r2(t.dindingM), dindingM2: r2(t.dindingM2) };
 }
 
 const band = (layer: Prim['layer'], s: Pt, e: Pt, w: number): Prim[] => {
@@ -89,12 +94,13 @@ const band = (layer: Prim['layer'], s: Pt, e: Pt, w: number): Prim[] => {
 
 /** Balok induk (layer BALOK/RING) atau sloof (layer SLOOF) di sisi area lantai ini. */
 export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' | 'RING' | 'SLOOF', width: number): Prim[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
   const out: Prim[] = [];
   for (const a of site.areas || []) {
     if ((a.floor ?? 1) !== floor) continue;
     const o = areaOpts(a);
-    if (layer === 'SLOOF' ? !o.sloof : !o.induk) continue;
+    if (layer === 'SLOOF' ? !o.sloof : layer === 'RING' ? !(o.induk || o.ring) : !o.induk) continue;
     const poly = areaPoly(site, a, pos);
     if (!poly) continue;
     for (const [s, e] of areaEdges(a, poly)) out.push(...band(layer, s, e, width));
@@ -104,6 +110,7 @@ export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' 
 
 /** Kolom area (kotak) di tiap titik sudut. */
 export function areaColumnPrims(site: RabSiteModel, floor: number, size: number): Prim[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
   const out: Prim[] = [];
   for (const a of site.areas || []) {
