@@ -66,7 +66,7 @@ export function OverlayControls({
     <>
       {others.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="overlay-controls">
-          <Layers className="h-4 w-4 text-slate-500" />
+          <Layers className="h-3.5 w-3.5 text-slate-700" />
           <select
             aria-label="Overlay lantai lain"
             value={overlay.floor ?? ''}
@@ -74,7 +74,7 @@ export function OverlayControls({
               const v = e.target.value === '' ? null : Number(e.target.value);
               onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity, floor: v });
             }}
-            className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
+            className="gk-xs rounded-control border border-slate-200 bg-white px-2 font-semibold text-slate-700"
           >
             <option value="">Overlay: tidak ada</option>
             {others.map((f) => (

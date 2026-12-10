@@ -423,6 +423,8 @@ export function RoomsListSection({
   const actionsBelow = useCardActionsBelow();
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
   const [help, setHelp] = useState(false);
+  /** Revisi 10 Des malam: titik yang bergeser saat panjang sisi diubah ("roomId:i" → start/end; bawaan end). */
+  const [sideMove, setSideMove] = useState<Record<string, 'start' | 'end'>>({});
   // Notulen 02 (A.7): daftar per lantai bisa digulung (editor DWG: tergulung bawaan).
   const [openFloors, setOpenFloors] = useState<Set<number>>(() => new Set());
   const floorOpen = (fl: number) => !compact || openFloors.has(fl);
@@ -641,9 +643,27 @@ export function RoomsListSection({
             <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
             <RoomDotsTutorial />
             <div className="grid grid-cols-2 gap-2">
-              {naturalSideLens(r).map((L, i, arr) => (
+              {naturalSideLens(r).map((L, i, arr) => {
+                const nm = sideName(i, arr.length);
+                const [d0, d1] = nm.split('-');
+                const movStart = sideMove[`${r.id}:${i}`] === 'start';
+                return (
                 <label key={i} className={lbl}>
-                  Panjang {sideName(i, arr.length)} (m)
+                  <span className="flex items-center gap-1">
+                    <span className="flex-1">Panjang {nm} (m)</span>
+                    {!readOnly && (
+                      <span className="inline-flex overflow-hidden rounded-full border border-slate-200 text-[0.625rem]" role="radiogroup" aria-label={`Titik yang bergeser saat ${nm} diubah`} title="Titik yang bergeser saat panjang diubah" data-testid="side-move">
+                        {[d0, d1].map((dl, k) => {
+                          const on = k === 0 ? movStart : !movStart;
+                          return (
+                            <button key={dl} type="button" role="radio" aria-checked={on} className={`px-1.5 py-0.5 font-bold ${on ? 'bg-primary text-primary-fg' : 'bg-white text-slate-500 hover:bg-slate-50'}`} onClick={(e) => { e.preventDefault(); setSideMove((m) => ({ ...m, [`${r.id}:${i}`]: k === 0 ? 'start' : 'end' })); }}>
+                              {dl}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    )}
+                  </span>
                   <DraftNumber
                     value={Math.round(L * 1000) / 1000}
                     decimals={2}
@@ -651,12 +671,13 @@ export function RoomsListSection({
                     aria-label={`Panjang ${sideName(i, arr.length)}`}
                     onCommit={(v) => {
                       const rc = layoutSite(cur()).get(r.id);
-                      if (rc) setRoom(r.id, setSideLength(r, rc, i, v));
+                      if (rc) setRoom(r.id, setSideLength(r, rc, i, v, movStart));
                     }}
                     className={`${field} text-right`}
                   />
                 </label>
-              ))}
+                );
+              })}
             </div>
             {!readOnly && (
               <button type="button" className="min-h-[32px] self-start rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setRoom(r.id, resetToBox(r))} data-testid="room-reset-box">

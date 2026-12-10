@@ -190,15 +190,17 @@ export function naturalSideLens(r: RabRoom): number[] {
  * Ubah panjang sisi ke-i (Pi → P(i+1)) dengan menggeser P(i+1) searah sisi itu.
  * Mengembalikan patch poly + posisi (koordinat dunia tetap untuk titik lain).
  */
-export function setSideLength(r: RabRoom, rc: RectLike, i: number, L: number): Partial<RabRoom> {
+export function setSideLength(r: RabRoom, rc: RectLike, i: number, L: number, moveStart = false): Partial<RabRoom> {
   if (!(L > 0.05) || !hasPoly(r)) return {};
   const w = roomWorldPoly(r, rc);
   const N = w.length;
   const a = w[i];
   const b = w[(i + 1) % N];
   const cur = dist(a, b) || 1;
-  const nb: Pt = [a[0] + ((b[0] - a[0]) * L) / cur, a[1] + ((b[1] - a[1]) * L) / cur];
-  const world = w.map((q, k) => (k === (i + 1) % N ? nb : q));
+  // Revisi 10 Des malam: pilih titik yang bergeser. Bawaan = titik akhir (B-C → C); moveStart = titik awal (B).
+  const [fix, mov, k0] = moveStart ? [b, a, i] : [a, b, (i + 1) % N];
+  const nb: Pt = [fix[0] + ((mov[0] - fix[0]) * L) / cur, fix[1] + ((mov[1] - fix[1]) * L) / cur];
+  const world = w.map((q, k) => (k === k0 ? nb : q));
   const f = fromWorldPoly(world, normRot(r.rot));
   return { poly: f.poly, x: f.x, y: f.y, width: f.width, length: f.length };
 }

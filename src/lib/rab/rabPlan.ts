@@ -636,7 +636,7 @@ export function moveOpeningToSide(
 // ---------- Gambar ----------
 
 export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI';
-/** Notulen 02 revisi 4: gambar peil ruangan (label, arsir sisi penahan tanah di sisi tanah tinggi, panah miring). */
+/** Notulen 02 revisi 4: gambar peil ruangan (label, garis penahan tanah di sisi tanah tinggi, panah miring). */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
   const [cx, cy] = centroidOf(poly);
@@ -659,15 +659,8 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
     const nx = inside ? -nxp : nxp;
     const ny = inside ? -nyp : nyp;
     const off = 0.12;
-    const dep = 0.22;
-    const k = Math.max(1, Math.floor(len / 0.25));
+    // Revisi 10 Des malam: arsir miring dihapus (mengganggu ekspor); cukup satu garis penahan tanah di sisi tanah tinggi.
     out.push({ k: 'L', layer: 'CATATAN', x1: r3(A[0] + nx * off), y1: r3(A[1] + ny * off), x2: r3(B[0] + nx * off), y2: r3(B[1] + ny * off) });
-    for (let j = 0; j <= k; j++) {
-      const t = (j / k) * len;
-      const px = A[0] + ux * t + nx * off;
-      const py = A[1] + uy * t + ny * off;
-      out.push({ k: 'L', layer: 'CATATAN', x1: r3(px), y1: r3(py), x2: r3(px + nx * dep + ux * dep * 0.6), y2: r3(py + ny * dep + uy * dep * 0.6) });
-    }
   }
   const sl = r.peil_slope;
   if (sl) {

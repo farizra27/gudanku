@@ -128,6 +128,17 @@ input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='
   font-size: 0.875rem !important;
   line-height: 1.25rem;
 }
+/* Revisi 10 Des malam: dropdown kecil di top bar Editor DWG (mis. Overlay) = ukuran teks tombol bar (text-xs). */
+select.gk-xs:not([multiple]):not([size]) {
+  font-size: 0.75rem !important;
+  min-height: 2rem;
+  height: 2rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 1.75rem;
+  background-position: right 0.5rem center;
+  background-size: 0.875rem 0.875rem;
+}
 select,
 textarea,
 input {

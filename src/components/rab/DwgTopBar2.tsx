@@ -394,7 +394,7 @@ function FontSlider({ label, value, onChange, testId }: { label: string; value: 
     <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
       {label}
       <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-24 accent-primary" aria-label={label} data-testid={testId} />
-      <span className="w-9 tabular-nums text-slate-500">{value}%</span>
+      <span className="w-9 font-semibold tabular-nums text-slate-900">{value}%</span>
       {value !== 100 && (
         <button type="button" className="text-[0.6875rem] font-semibold text-primary underline" onClick={() => onChange(100)}>
           100%

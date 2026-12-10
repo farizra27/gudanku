@@ -785,12 +785,29 @@ export function PlanFullscreenEditor({
     return () => window.removeEventListener('keydown', onKey);
   }, [pdfOpen, editingNote, placingNote, onClose]);
 
+  // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
+  const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
+  panByScreenRef.current = (dx: number, dy: number) => {
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const scaleFit = Math.min(box.width / vb.w, box.height / vb.h);
+    const dxM = dx / (scaleFit * zoom);
+    const dyM = dy / (scaleFit * zoom);
+    const rad = (-angle * Math.PI) / 180;
+    setPan((p) => ({ x: p.x + dxM * Math.cos(rad) - dyM * Math.sin(rad), y: p.y + dxM * Math.sin(rad) + dyM * Math.cos(rad) }));
+  };
+
   // Ctrl + Scroll untuk zoom in/out kanvas DWG tanpa memicu zoom browser.
   useEffect(() => {
     const el = canvasBoxRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (!e.ctrlKey && !e.metaKey) {
+        // Revisi 10 Des malam: scroll tanpa Ctrl (touchpad 2 jari / roda) = geser denah.
+        e.preventDefault();
+        panByScreenRef.current(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY);
+        return;
+      }
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       setZoom((z) => Math.max(0.25, Math.min(8, Math.round(z * factor * 1000) / 1000)));
@@ -1019,6 +1036,8 @@ export function PlanFullscreenEditor({
     }
     if (handleStructClick(e)) return;
     clearSelection();
+    // Revisi 10 Des malam: klik kiri/kanan mouse tidak lagi menggeser denah (pakai klik roda atau scroll 2 jari).
+    if (e.pointerType === 'mouse') return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
@@ -2148,7 +2167,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
             {!mobile && <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
-              <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
+              <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
               <b>{floorContacts.length}</b> sisi menyatu
             </div>}
           </div>
