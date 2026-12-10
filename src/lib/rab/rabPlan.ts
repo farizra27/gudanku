@@ -33,6 +33,7 @@ import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
+import { finishPrims } from './rabFinishing';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 
@@ -1163,6 +1164,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   // Tahap 7: pemipaan & sanitasi (kosong bila belum digambar).
   prims.push(...plumbingPrims(site, floor));
   prims.push(...neighborWallPrims(rooms, pos, t2));
+  // Revisi 10 Des malam: railing/parapet/kaca di Sisi Terbuka & tepi void.
+  prims.push(...finishPrims(site, floor, pos));
 
   // Nama ruangan.
   // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).
