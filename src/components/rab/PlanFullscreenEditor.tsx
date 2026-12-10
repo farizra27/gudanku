@@ -478,6 +478,27 @@ export function PlanFullscreenEditor({
   const [kebabOpen, setKebabOpen] = useState(false);
   /** Tap-hold di layar sentuh: jangan buka panel pengaturan (hanya tap singkat yang membukanya). */
   const touchTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  /**
+   * Mobile 10 Des (anti miss-touch): di layar sentuh, jari yang mendarat di objek (ruangan, pintu, kolom, dll.) menggeser
+   * denah dulu. Objek baru "terangkat" bila jari ditahan diam ±0,4 dtk; tap singkat = pilih objek seperti biasa.
+   */
+  const holdRef = useRef<{ id: number; x: number; y: number; target: Element; timer: number; lifted: boolean } | null>(null);
+  const replayRef = useRef(false);
+  const [liftHint, setLiftHint] = useState(false);
+  const HOLD_MS = 400;
+  const replayPointer = (type: 'pointerdown' | 'pointerup', h: { id: number; x: number; y: number; target: Element }) => {
+    replayRef.current = true;
+    try {
+      h.target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: h.x, clientY: h.y, pointerId: h.id, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0 }));
+    } finally {
+      replayRef.current = false;
+    }
+  };
+  const endHold = () => {
+    const h = holdRef.current;
+    if (h) window.clearTimeout(h.timer);
+    holdRef.current = null;
+  };
   const openSidebarOnTap = (e: React.PointerEvent) => {
     if (e.pointerType === 'touch') touchTapRef.current = { t: Date.now(), x: e.clientX, y: e.clientY };
     else setSidebarOpen(true);
@@ -1137,6 +1158,8 @@ export function PlanFullscreenEditor({
   };
 
   const onMove = (e: React.PointerEvent) => {
+    const hold = holdRef.current;
+    if (hold && !hold.lifted && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold(); // jari bergeser → tetap geser denah
     if (!drag) return;
     if (drag.kind === 'rotate') {
       const cur = pointerAngleFromCenter(e.clientX, e.clientY);
@@ -1264,6 +1287,17 @@ export function PlanFullscreenEditor({
   };
 
   const onUp = (e?: React.PointerEvent) => {
+    const hold = holdRef.current;
+    if (hold && e && e.pointerId === hold.id && !replayRef.current) {
+      endHold();
+      if (!hold.lifted) {
+        // Tap singkat di objek: putar ulang sebagai tap (pilih objek / buka panel).
+        setDrag(null);
+        replayPointer('pointerdown', hold);
+        window.setTimeout(() => replayPointer('pointerup', hold), 30);
+        return;
+      }
+    }
     setGuide(null);
     const tap = touchTapRef.current;
     touchTapRef.current = null;
@@ -1789,6 +1823,11 @@ export function PlanFullscreenEditor({
             </div>
           </div>
 
+          {liftHint && (
+            <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="lift-hint">
+              Objek diangkat, geser untuk memindahkan
+            </div>
+          )}
           {/* Kontrol Zoom */}
           {mobile ? (
             <div className="absolute bottom-3 right-3 z-10 flex flex-col items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
@@ -2073,6 +2112,39 @@ export function PlanFullscreenEditor({
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
             onPointerDownCapture={(e) => {
+              // Mobile 10 Des: sentuhan di objek → geser denah dulu; tahan ±0,4 dtk untuk mengangkat objek.
+              if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
+                const obj = (e.target as Element).closest?.('[data-testid]');
+                if (obj && obj !== e.currentTarget && e.currentTarget.contains(obj)) {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  endHold();
+                  const svg = e.currentTarget as Element;
+                  try {
+                    svg.setPointerCapture?.(e.pointerId);
+                  } catch {
+                    /* abaikan */
+                  }
+                  setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
+                  const h = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target as Element, lifted: false, timer: 0 };
+                  h.timer = window.setTimeout(() => {
+                    if (holdRef.current !== h) return;
+                    h.lifted = true;
+                    setDrag(null);
+                    try {
+                      navigator.vibrate?.(15);
+                    } catch {
+                      /* abaikan */
+                    }
+                    setLiftHint(true);
+                    window.setTimeout(() => setLiftHint(false), 1200);
+                    replayPointer('pointerdown', h);
+                    touchTapRef.current = null; // tap-hold tidak membuka panel pengaturan
+                  }, HOLD_MS);
+                  holdRef.current = h;
+                  return;
+                }
+              }
               // Notulen 02: klik balok manual (tanpa alat aktif) = buka inspektor balok P × L × T.
               // Notulen 02 revisi: balok/ring balok hanya bisa diedit bila filternya (Tampilan) aktif, seperti sloof.
               const beamKind = manualBeamKind(site, floor);
@@ -2100,7 +2172,10 @@ export function PlanFullscreenEditor({
             onPointerDown={beginCanvasDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={() => {
+              endHold();
+              setDrag(null);
+            }}
             role="img"
             aria-label={`Editor DWG lantai ${floor}`}
           >
