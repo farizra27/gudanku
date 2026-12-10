@@ -88,6 +88,7 @@ import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, poly
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
+import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
@@ -1538,7 +1539,7 @@ export function PlanFullscreenEditor({
                   onClick={() => onFloorChange(f)}
                   className={`min-h-[32px] rounded-full border px-2.5 text-xs font-semibold ${f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
                 >
-                  Lt. {f}
+                  {site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f))}
                 </button>
               ))}
             </div>
@@ -1600,7 +1601,7 @@ export function PlanFullscreenEditor({
                     f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'
                   }`}
                 >
-                  Lt. {f}
+                  {site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f))}
                 </button>
               ))}
             </div>

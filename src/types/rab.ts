@@ -456,6 +456,11 @@ export interface RabSiteModel {
    * Kosong = aturan lama (dak di atas ruangan). Proyek baru true; proyek lama bisa dipindah lewat tombol di Edit Ruangan.
    */
   dak_lantai?: boolean;
+  /**
+   * Revisi 10 Des malam: nama lantai (kunci = nomor lantai). Nomor kecil = lantai lebih bawah (0 = Basement).
+   * Kunci tanpa ruangan tetap muncul di pilihan Lantai (lantai kosong yang baru ditambahkan).
+   */
+  floor_names?: Record<string, string>;
   rooms: RabRoom[];
   walls: RabFreeWall[];
   unit_types: RabUnitType[];

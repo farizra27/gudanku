@@ -45,12 +45,14 @@ export function RoomDotsPanel({
 }) {
   const [dakPrev, setDakPrev] = React.useState<DakLantaiPreview | null>(null);
   const legacy = !site.dak_lantai;
+  // Revisi 10 Des malam: lantai paling bawah (urutan Kelola Lantai) tidak punya lantai di bawahnya → tanpa dak lantai/void.
+  const lowest = !legacy && floorKey(r) === Math.min(...site.rooms.map(floorKey));
   const rc = layoutSite(site).get(r.id);
   if (!rc) return null;
   const parent = mergeParentOf(site, r);
   const kids = mergedChildren(site, r);
   const inner = r.inner_slab_polygon;
-  const showSlab = hasSlab(r, site);
+  const showSlab = hasSlab(r, site) && !lowest;
   const voids = r.voids || [];
   const autoVoid = inner ? Math.max(0, Math.round((roomArea(r) - innerSlabArea(r)) * 100) / 100) : 0;
   const setVoids = (next: NonNullable<RabRoom['voids']>) => onPatch(r.id, { voids: next.length ? next : undefined });
@@ -117,14 +119,14 @@ export function RoomDotsPanel({
         </span>
         <div role="radiogroup" aria-label="Ruangan Dak Lantai" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
           {([true, false] as const).map((on) => {
-            const active = hasSlab(r, site) === on;
+            const active = hasSlab(r, site) === on && !(lowest && on);
             return (
               <button
                 key={String(on)}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                disabled={readOnly}
+                disabled={readOnly || (lowest && on)}
                 data-testid={on ? 'dak-mode-on' : 'dak-mode-off'}
                 onClick={() => onPatch(r.id, { slab: on })}
                 className={`min-h-[32px] rounded-[6px] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
@@ -136,6 +138,7 @@ export function RoomDotsPanel({
         </div>
         {!legacy && <p className="text-xs text-slate-500" data-testid="dak-mode-help">
           Apakah ruangan ini dibangun menggunakan dak lantai seperti lantai 2 ke atas? Jika Iya, anda bisa membuat Void di ruangan ini, jika Tidak maka sifat dari ruangan ini adalah seperti lantai dasar.
+          {lowest && <b className="mt-1 block text-amber-700">Ruangan ini ada di lantai paling bawah, jadi tidak bisa memakai dak lantai atau void. Naikkan lantai lain (mis. Basement) ke urutan pertama di Kelola Lantai bila perlu.</b>}
         </p>}
       </div>
 
