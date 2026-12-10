@@ -187,6 +187,25 @@ export interface RabRoomOpening {
   placements?: RabOpeningPlacement[];
 }
 
+/** Revisi 10 Des malam: furnitur bergambar & meja beton (berpusat di x,y; P = w, L = l). */
+export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET';
+export interface RabFurniture {
+  id: string;
+  kind: FurnitureKind;
+  floor: number | null;
+  x: number;
+  y: number;
+  rot?: number;
+  w?: number;
+  l?: number;
+  /** Meja beton: tebal pelat (m), bawaan 0,08. */
+  t?: number;
+  /** Dinding meja beton: tinggi (m), bawaan 0,85. */
+  h?: number;
+  /** Jenis ASET: id aset Master Finishing. */
+  asset_id?: string;
+}
+
 /** Revisi 10 Des malam: finishing tepi terbuka/void. */
 export type EdgeFinishKind = 'GUARDRAIL' | 'PARAPET' | 'KACA';
 export interface RabEdgeFinish {
@@ -476,6 +495,8 @@ export interface RabPlanNote {
 export interface RabSiteModel {
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
   calc_area_rooms?: RabRoom[];
+  /** Revisi 10 Des malam: furnitur & meja beton. */
+  furniture?: RabFurniture[];
   /**
    * Revisi 10 Des malam: true = "Ruangan Dak Lantai" (RabRoom.slab / void = lantai ruangan itu sendiri).
    * Kosong = aturan lama (dak di atas ruangan). Proyek baru true; proyek lama bisa dipindah lewat tombol di Edit Ruangan.
@@ -606,6 +627,28 @@ export type StructureComponentType =
   | 'SLOOF';
 
 /** Template ukuran struktur (Settings › Master Data › Master Ukuran Struktur). Ukuran dalam cm. */
+/**
+ * Revisi 10 Des malam (Grup 6): Master Finishing — simbol gambar furnitur/sanitasi/pemipaan yang bisa diganti
+ * dengan file impor (DXF, SVG, PNG/JPG). Garis disimpan ternormalisasi ke kotak 0..1 (y ke bawah).
+ */
+export interface MasterFinishingAsset {
+  asset_id: string;
+  name: string;
+  /** Simbol bawaan yang diganti (jenis furnitur / titik sanitasi). Kosong = aset bebas (bisa ditaruh sebagai furnitur "Aset"). */
+  target?: string;
+  format: 'DXF' | 'SVG' | 'IMG';
+  /** Ukuran bawaan (m): lebar P × dalam L. */
+  w_m: number;
+  l_m: number;
+  lines?: [number, number, number, number][];
+  /** Lingkaran/busur: cx, cy, r (relatif lebar), a0, a1 (derajat), r relatif tinggi. */
+  arcs?: [number, number, number, number, number, number?][];
+  /** Gambar raster (data URL, maks ±300 KB). */
+  image?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface MasterStructureSize {
   structure_size_id: string;
   component_type: StructureComponentType;

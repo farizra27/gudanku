@@ -1,0 +1,226 @@
+/**
+ * Revisi 10 Des malam (Grup 6): furnitur bergambar (bukan kotak polos) + meja beton & dinding meja beton.
+ * Semua objek berpusat di (x, y), bisa diputar (rot°) dan digeser seperti kolom.
+ * Meja beton & dinding meja beton masuk RAB; furnitur lain hanya gambar.
+ */
+import type { FurnitureKind, RabFurniture, RabSiteModel } from '@/types/rab';
+import type { Prim } from './rabPlan';
+import { assetById, assetFor, assetPrims } from './rabAssets';
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+
+export const FURNITURE_LABEL: Record<FurnitureKind, string> = {
+  KASUR_110: 'Kasur 110',
+  KASUR_120: 'Kasur 120',
+  KASUR_180: 'Kasur 180',
+  SOFA_1: 'Sofa single',
+  SOFA_PANJANG: 'Sofa panjang',
+  MEJA_BUNDAR: 'Meja bundar',
+  MEJA_PANJANG: 'Meja persegi panjang',
+  MEJA_KOTAK: 'Meja kotak',
+  WC: 'WC / closet',
+  KOMPOR: 'Kompor',
+  SINK_DAPUR: 'Sink dapur',
+  MEJA_BETON: 'Meja beton',
+  DINDING_MEJA: 'Dinding meja beton',
+  ASET: 'Aset Master Finishing',
+};
+
+/** Ukuran bawaan P (lebar, sumbu x lokal) × L (dalam, sumbu y lokal) dalam meter. */
+export const FURNITURE_SIZE: Record<FurnitureKind, [number, number]> = {
+  KASUR_110: [1.1, 2.0],
+  KASUR_120: [1.2, 2.0],
+  KASUR_180: [1.8, 2.0],
+  SOFA_1: [0.9, 0.85],
+  SOFA_PANJANG: [2.1, 0.85],
+  MEJA_BUNDAR: [1.0, 1.0],
+  MEJA_PANJANG: [1.6, 0.8],
+  MEJA_KOTAK: [0.9, 0.9],
+  WC: [0.4, 0.68],
+  KOMPOR: [0.7, 0.5],
+  SINK_DAPUR: [0.8, 0.5],
+  MEJA_BETON: [2.0, 0.6],
+  DINDING_MEJA: [0.6, 0.1],
+  ASET: [1, 1],
+};
+
+export const FURNITURE_KINDS = (Object.keys(FURNITURE_LABEL) as FurnitureKind[]).filter((k) => k !== 'ASET');
+
+/** Aset gambar yang dipakai furnitur ini (aset bebas, atau pengganti simbol bawaan). */
+export const furnAsset = (f: RabFurniture) => (f.kind === 'ASET' ? (f.asset_id ? assetById(f.asset_id) : undefined) : assetFor(f.kind));
+
+export function furnSize(f: RabFurniture): { w: number; l: number } {
+  const as = f.kind === 'ASET' ? furnAsset(f) : undefined;
+  const [dw, dl] = as ? [as.w_m, as.l_m] : FURNITURE_SIZE[f.kind] || [1, 1];
+  return { w: pos(f.w, dw), l: pos(f.l, dl) };
+}
+
+/** Gambar satu furnitur (layer FURNITUR). */
+export function furniturePrims1(f: RabFurniture): Prim[] {
+  const { w, l } = furnSize(f);
+  const asset = furnAsset(f);
+  if (asset) {
+    // Master Finishing: simbol diganti aset impor (DXF/SVG/gambar).
+    const out = assetPrims(asset, f.x, f.y, w, l, Number(f.rot) || 0);
+    if (f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA') out.push({ k: 'T', layer: 'TEKS', x: Math.round(f.x * 1000) / 1000, y: Math.round((f.y + l / 2 + 0.18) * 1000) / 1000, h: 0.1, text: FURNITURE_LABEL[f.kind] });
+    return out;
+  }
+  const a = ((Number(f.rot) || 0) * Math.PI) / 180;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const W = (u: number, v: number): [number, number] => [r3(f.x + u * ca - v * sa), r3(f.y + u * sa + v * ca)];
+  const out: Prim[] = [];
+  const seg = (u1: number, v1: number, u2: number, v2: number, wt?: number) => {
+    const [x1, y1] = W(u1, v1);
+    const [x2, y2] = W(u2, v2);
+    out.push({ k: 'L', layer: 'FURNITUR', x1, y1, x2, y2, ...(wt ? { w: wt } : {}) });
+  };
+  const rect = (u0: number, v0: number, u1: number, v1: number, wt?: number) => {
+    seg(u0, v0, u1, v0, wt);
+    seg(u1, v0, u1, v1, wt);
+    seg(u1, v1, u0, v1, wt);
+    seg(u0, v1, u0, v0, wt);
+  };
+  const circ = (cu: number, cv: number, r: number) => {
+    const [cx, cy] = W(cu, cv);
+    out.push({ k: 'A', layer: 'FURNITUR', cx, cy, r: r3(r), a0: 0, a1: 359.9 });
+  };
+  const ell = (cu: number, cv: number, ru: number, rv: number) => {
+    const n = 20;
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2;
+      const t1 = ((i + 1) / n) * Math.PI * 2;
+      seg(cu + ru * Math.cos(t0), cv + rv * Math.sin(t0), cu + ru * Math.cos(t1), cv + rv * Math.sin(t1));
+    }
+  };
+  const hw = w / 2;
+  const hl = l / 2;
+  const chair = (cu: number, cv: number) => rect(cu - 0.2, cv - 0.2, cu + 0.2, cv + 0.2);
+  switch (f.kind) {
+    case 'KASUR_110':
+    case 'KASUR_120':
+    case 'KASUR_180': {
+      rect(-hw, -hl, hw, hl, 1.4);
+      const nP = w >= 1.5 ? 2 : 1;
+      const pw = (w - 0.2 - (nP - 1) * 0.1) / nP;
+      for (let i = 0; i < nP; i++) {
+        const u0 = -hw + 0.1 + i * (pw + 0.1);
+        rect(u0, -hl + 0.08, u0 + pw, -hl + 0.4);
+      }
+      seg(-hw, -hl + 0.6, hw, -hl + 0.6); // lipatan selimut
+      seg(-hw, -hl + 0.6, -hw + 0.3, -hl + 0.9);
+      break;
+    }
+    case 'SOFA_1':
+    case 'SOFA_PANJANG': {
+      rect(-hw, -hl, hw, hl, 1.4);
+      seg(-hw, -hl + 0.2, hw, -hl + 0.2); // sandaran
+      seg(-hw + 0.15, -hl + 0.2, -hw + 0.15, hl);
+      seg(hw - 0.15, -hl + 0.2, hw - 0.15, hl);
+      const n = f.kind === 'SOFA_PANJANG' ? Math.max(2, Math.round((w - 0.3) / 0.6)) : 1;
+      for (let i = 1; i < n; i++) {
+        const u = -hw + 0.15 + ((w - 0.3) * i) / n;
+        seg(u, -hl + 0.2, u, hl);
+      }
+      break;
+    }
+    case 'MEJA_BUNDAR': {
+      const r = Math.min(hw, hl) * 0.6;
+      circ(0, 0, r);
+      chair(0, -r - 0.25);
+      chair(0, r + 0.25);
+      chair(-r - 0.25, 0);
+      chair(r + 0.25, 0);
+      break;
+    }
+    case 'MEJA_PANJANG':
+    case 'MEJA_KOTAK': {
+      const tw = hw * (f.kind === 'MEJA_KOTAK' ? 0.7 : 0.85);
+      const tl = hl * 0.6;
+      rect(-tw, -tl, tw, tl, 1.4);
+      const n = f.kind === 'MEJA_KOTAK' ? 1 : Math.max(2, Math.round((tw * 2) / 0.6));
+      for (let i = 0; i < n; i++) {
+        const u = n === 1 ? 0 : -tw + ((2 * tw) * (i + 0.5)) / n;
+        chair(u, -tl - 0.25);
+        chair(u, tl + 0.25);
+      }
+      if (f.kind === 'MEJA_KOTAK') {
+        chair(-tw - 0.25, 0);
+        chair(tw + 0.25, 0);
+      }
+      break;
+    }
+    case 'WC': {
+      rect(-hw, -hl, hw, -hl + 0.2, 1.4); // tangki
+      ell(0, -hl + 0.2 + (l - 0.2) / 2, hw * 0.9, (l - 0.2) / 2);
+      ell(0, -hl + 0.2 + (l - 0.2) / 2 + 0.03, hw * 0.55, (l - 0.2) / 2 - 0.08);
+      break;
+    }
+    case 'KOMPOR': {
+      rect(-hw, -hl, hw, hl, 1.4);
+      const r = Math.min(hw / 2, hl) * 0.55;
+      circ(-hw / 2, 0, r);
+      circ(hw / 2, 0, r);
+      circ(-hw / 2, 0, r * 0.4);
+      circ(hw / 2, 0, r * 0.4);
+      break;
+    }
+    case 'SINK_DAPUR': {
+      rect(-hw, -hl, hw, hl, 1.4);
+      rect(-hw + 0.08, -hl + 0.12, hw * 0.35, hl - 0.06);
+      circ((-hw + 0.08 + hw * 0.35) / 2, 0.03, 0.03);
+      circ(hw * 0.68, -hl + 0.08, 0.025); // kran
+      break;
+    }
+    case 'MEJA_BETON': {
+      rect(-hw, -hl, hw, hl, 1.8);
+      for (let u = -hw + 0.15; u < hw; u += 0.3) seg(u, -hl, Math.min(hw, u + 0.25), hl);
+      break;
+    }
+    case 'DINDING_MEJA': {
+      rect(-hw, -hl, hw, hl, 1.6);
+      for (let u = -hw; u < hw - 0.02; u += 0.08) seg(u, hl, Math.min(hw, u + 0.08), -hl);
+      break;
+    }
+  }
+  const label = f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA' ? FURNITURE_LABEL[f.kind] : '';
+  if (label) out.push({ k: 'T', layer: 'TEKS', x: r3(f.x), y: r3(f.y + hl + 0.18), h: 0.1, text: label });
+  return out;
+}
+
+export function furniturePrims(site: RabSiteModel, floor: number): Prim[] {
+  return (site.furniture || []).filter((f) => (f.floor ?? 1) === floor).flatMap(furniturePrims1);
+}
+
+/** Kotak pembatas di dunia (untuk drag di kanvas). */
+export function furnBox(f: RabFurniture): { w: number; h: number } {
+  const { w, l } = furnSize(f);
+  const a = ((Number(f.rot) || 0) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  const extra = f.kind.startsWith('MEJA_') && f.kind !== 'MEJA_BETON' ? 0.4 : 0;
+  return { w: (w * c + l * s) + extra, h: (w * s + l * c) + extra };
+}
+
+/** RAB: meja beton (m³) & dinding meja beton (m² bata, tinggi = tinggi meja). */
+export function furnitureRab(site: RabSiteModel): { betonM3: number; betonParts: string[]; bataM2: number; bataParts: string[] } {
+  const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
+  let betonM3 = 0;
+  let bataM2 = 0;
+  const betonParts: string[] = [];
+  const bataParts: string[] = [];
+  for (const f of site.furniture || []) {
+    const { w, l } = furnSize(f);
+    if (f.kind === 'MEJA_BETON') {
+      const t = pos(f.t, 0.08);
+      betonM3 += w * l * t;
+      betonParts.push(`${f2(w)} × ${f2(l)} × ${f2(t)} m`);
+    } else if (f.kind === 'DINDING_MEJA') {
+      const h = pos(f.h, 0.85);
+      bataM2 += w * h;
+      bataParts.push(`${f2(w)} m × ${f2(h)} m`);
+    }
+  }
+  return { betonM3, betonParts, bataM2, bataParts };
+}
