@@ -85,7 +85,7 @@ export function UnitLayoutSection({ site, readOnly, onSave }: { site: RabSiteMod
                 ) : isDet ? (
                   <div className="flex flex-col gap-1.5 text-[0.6875rem] text-slate-600">
                     <span className="inline-flex w-fit rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800" data-testid="unit-detached">Unit berbeda · RAB dari denahnya sendiri</span>
-                    <span>Ruangan unit ini muncul di daftar ruangan dengan akhiran ({unitNameOf(site.unit_layout, k)}) dan bisa diedit penuh.</span>
+                    <span>Semua isi unit (ruangan, tangga, area, dinding tambahan, pemipaan, kolom/sloof/balok manual) sudah disalin dengan akhiran ({unitNameOf(site.unit_layout, k)}) dan bisa diedit penuh.</span>
                     {!readOnly &&
                       (confirmK === k ? (
                         <div className="flex flex-wrap items-center gap-1.5">
