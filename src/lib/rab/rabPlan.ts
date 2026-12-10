@@ -9,7 +9,9 @@ import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabS
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import {
   centroidOf,
+  bboxOf,
   crossParam,
+  pointInPoly,
   sideFromTo,
   freeRoomEdges,
   inwardSign,
@@ -783,6 +785,10 @@ export interface PlanDrawing {
   pos: Map<string, Rect>;
   /** DWG Notulen 01 T4b: batas bangunan tanpa Area/pagar/vegetasi (dasar penggandaan layout unit). */
   buildingBounds?: { x0: number; y0: number; x1: number; y1: number };
+  /** Revisi 10 Des malam (tampilan Bersih): pita dinding tanpa bukaan + titik pertemuan as dinding. */
+  bands?: Pt[][];
+  junctions?: Pt[];
+  wallT?: number;
 }
 
 /** Gambar daun ayun (untuk pintu swing maupun jendela swing horizontal) lengkap dengan busur 90° / 60°. */
@@ -1037,6 +1043,31 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', x: cx, y: r3(top + i * step), h, text }));
 }
 
+const NAME_OBSTACLE = new Set<Layer>(['PINTU', 'JENDELA', 'TANGGA', 'SANITASI', 'PIPA', 'VEGETASI', 'KENDARAAN', 'CATATAN', 'TEKS', 'PAGAR']);
+
+/** Revisi 10 Des malam: apakah gambar menabrak kotak label nama ruangan. */
+function primHitsRect(p: Prim, r: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  const inR = (x: number, y: number) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+  if (p.k === 'T') return inR(p.x, p.y);
+  if (p.k === 'A') return p.cx + p.r >= r.x0 && p.cx - p.r <= r.x1 && p.cy + p.r >= r.y0 && p.cy - p.r <= r.y1;
+  // Garis: Liang-Barsky.
+  let t0 = 0;
+  let t1 = 1;
+  const dx = p.x2 - p.x1;
+  const dy = p.y2 - p.y1;
+  for (const [q, d] of [[p.x1 - r.x0, -dx], [r.x1 - p.x1, dx], [p.y1 - r.y0, -dy], [r.y1 - p.y1, dy]] as const) {
+    if (d === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / d;
+    if (d < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
 /** Toggle View per ruangan: salinan site khusus gambar tanpa ruangan tersembunyi (posisi tetap). Hitungan selalu pakai site asli. */
 export function viewSite(site: RabSiteModel, mode: 'canvas' | 'export'): RabSiteModel {
   const hide = (r: RabRoom) => !!r.view_hidden || (mode === 'export' && !!r.export_hidden);
@@ -1096,8 +1127,14 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   const prims: Prim[] = [];
   const t2 = drawWallT(site) / 2;
 
-  for (const w of wallLines(site, floor, pos)) {
+  const WL = wallLines(site, floor, pos);
+  const bands: Pt[][] = [];
+  for (const w of WL) {
     const holes = ops.filter((o) => onSameLine(o, w)).map((o) => [o.a, o.b] as [number, number]);
+    // Revisi 10 Des malam: pita dinding (tanpa bukaan) untuk tampilan Bersih (arsir miring) di kanvas.
+    const ang0 = w.ang ?? (w.o === 'V' ? 90 : 0);
+    for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes))
+      bands.push([linePoint(w.o, w.c, fa, ang0, -t2), linePoint(w.o, w.c, fb, ang0, -t2), linePoint(w.o, w.c, fb, ang0, t2), linePoint(w.o, w.c, fa, ang0, t2)]);
     if (w.o === 'D') {
       // Tahap 3: dinding miring digambar di bingkai lokal lalu diputar ke arah garisnya.
       const loc: Prim[] = [line('AS', 'H', 0, w.a, w.b)];
@@ -1128,6 +1165,32 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   prims.push(...neighborWallPrims(rooms, pos, t2));
 
   // Nama ruangan.
+  // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).
+  const ext = exteriorPrims(site.rooms.some((r) => r.area) ? { ...site, areas: [...(site.areas || []), ...site.rooms.filter((r) => r.area && floorKey(r) === floor).map(roomToArea)] } : site, floor);
+  const obstacles = [...prims, ...ext.prims].filter((p) => NAME_OBSTACLE.has(p.layer));
+  const placeName = (cx: number, cy: number, name: string, width: number, inside: (x: number, y: number) => boolean, box: { x0: number; y0: number; x1: number; y1: number }) => {
+    const np = roomNamePrims(name, cx, cy, width, nameScale);
+    const hw = Math.max(...np.map((t) => (t.k === 'T' ? t.text.length : 0)), 8) * 0.22 * nameScale * 0.29 + 0.05;
+    const top = Math.min(...np.map((t) => (t.k === 'T' ? t.y : cy))) - 0.22 * nameScale;
+    const bot = cy + 0.3;
+    const up = cy - top;
+    const free = (x: number, y: number) => {
+      const r = { x0: x - hw, y0: y - up, x1: x + hw, y1: y + (bot - cy) };
+      if (r.x0 < box.x0 + 0.1 || r.x1 > box.x1 - 0.1 || r.y0 < box.y0 + 0.1 || r.y1 > box.y1 - 0.1) return false;
+      if (![[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].every(([a, b]) => inside(a, b))) return false;
+      return !obstacles.some((o) => primHitsRect(o, r));
+    };
+    if (free(cx, cy)) return [cx, cy] as const;
+    const sx = (box.x1 - box.x0) / 2;
+    const sy = (box.y1 - box.y0) / 2;
+    for (const f of [0.25, 0.45, 0.65])
+      for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const x = r3(cx + dx * f * sx);
+        const y = r3(cy + dy * f * sy);
+        if (free(x, y)) return [x, y] as const;
+      }
+    return [cx, cy] as const;
+  };
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (!rc || r.area) continue; // Area: label dari gambar Area
@@ -1136,16 +1199,19 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
       if (mergeParentOf(site, r)) continue; // DWG Notulen 01 T3: Ruang Ekstra yang digabung → namanya menyatu dengan induk
       const kids = mergedChildren(site, r);
-      prims.push(...roomNamePrims(r.name, r3(cx), cy, roomSpanW(roomPolyOf(r, rc)), nameScale));
-      prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
+      const poly = roomPolyOf(r, rc);
+      const [nx, ny] = placeName(r3(cx), cy, r.name, roomSpanW(poly), (x, y) => pointInPoly(poly, x, y), bboxOf(poly));
+      prims.push(...roomNamePrims(r.name, nx, ny, roomSpanW(poly), nameScale));
+      prims.push({ k: 'T', layer: 'TEKS', x: nx, y: r3(ny + 0.22), h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
     const cx = rc.x + rc.w / 2;
     const cy = rc.y + rc.h / 2;
     if (mergeParentOf(site, r)) continue;
     const kids = mergedChildren(site, r);
-    prims.push(...roomNamePrims(r.name, cx, cy, rc.w, nameScale));
-    prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
+    const [nx, ny] = placeName(cx, cy, r.name, rc.w, () => true, { x0: rc.x, y0: rc.y, x1: rc.x + rc.w, y1: rc.y + rc.h });
+    prims.push(...roomNamePrims(r.name, nx, ny, rc.w, nameScale));
+    prims.push({ k: 'T', layer: 'TEKS', x: nx, y: ny + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
   }
 
   // Notulen 02 revisi 4: label peil, arsir penahan tanah dan panah kemiringan (hanya ruangan ber-peil).
@@ -1186,7 +1252,6 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   const buildingBounds = { x0, y0, x1, y1 };
   // DWG Notulen 01 T4b: Area, pagar, vegetasi, mobil/motor (kosong = tidak ada tambahan; denah lama tidak berubah).
   // Revisi 10 Des malam: Area berformat Ruangan digambar garis luar + label Area (seperti Area lama).
-  const ext = exteriorPrims(site.rooms.some((r) => r.area) ? { ...site, areas: [...(site.areas || []), ...site.rooms.filter((r) => r.area && floorKey(r) === floor).map(roomToArea)] } : site, floor);
   if (ext.prims.length) {
     prims.push(...ext.prims);
     for (const [px, py] of ext.pts) {
@@ -1202,7 +1267,26 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     x1 = 4;
     y1 = 4;
   }
-  return { prims, bounds: { x0, y0, x1, y1 }, openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined };
+  // Titik pertemuan as dinding (ujung garis dinding yang menyentuh garis dinding lain).
+  const segs = WL.map((w) => {
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    return [linePoint(w.o, w.c, w.a, ang), linePoint(w.o, w.c, w.b, ang)] as [Pt, Pt];
+  });
+  const junctions: Pt[] = [];
+  segs.forEach(([p, q], i) =>
+    [p, q].forEach((e) => {
+      const hit = segs.some(([a, b], j) => {
+        if (j === i) return false;
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((e[0] - a[0]) * dx + (e[1] - a[1]) * dy) / L2));
+        return Math.hypot(e[0] - (a[0] + t * dx), e[1] - (a[1] + t * dy)) < 0.02;
+      });
+      if (hit && !junctions.some((k) => Math.hypot(k[0] - e[0], k[1] - e[1]) < 0.02)) junctions.push(e);
+    })
+  );
+  return { prims, bounds: { x0, y0, x1, y1 }, openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
 }
 
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });

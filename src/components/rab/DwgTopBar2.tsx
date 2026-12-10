@@ -303,7 +303,7 @@ export function DwgTopBar2(p: TopBar2Props) {
             btnClass={menuBtn}
             testId="menu-ring"
             items={[
-              { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addBeamInduk', testId: 'tool-add-ring', onClick: () => toggleTool('addBeamInduk') },
+              { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addRing', testId: 'tool-add-ring', onClick: () => toggleTool('addRing') },
               { label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
               { label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
               { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },

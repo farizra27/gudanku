@@ -396,7 +396,8 @@ export interface RabSloofSegment {
 export interface RabBeamAdded {
   id: string;
   floor: number;
-  kind: 'INDUK' | 'ANAK';
+  /** Revisi 10 Des malam: RING = ring balok atap tambahan (merah), terpisah dari balok induk/anak. */
+  kind: 'INDUK' | 'ANAK' | 'RING';
   x1: number;
   y1: number;
   x2: number;
