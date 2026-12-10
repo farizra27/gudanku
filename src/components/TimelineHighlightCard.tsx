@@ -1,9 +1,12 @@
 'use client';
 
 /** Update 3 Des 2026: card sorotan di atas data riwayat (Opname / Suplier / Sopir / Status). */
-import React from 'react';
-import { PenLine, SlidersHorizontal, Store, Truck, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Pencil, PenLine, SlidersHorizontal, Store, Truck, RefreshCw } from 'lucide-react';
 import type { OpnameEntryInfo, TimelineHighlight } from '@/lib/notulen9Engine';
+import { useAppData } from '@/context/AppDataContext';
+import { isOwnerLike } from '@/lib/roles';
+import { EditOpnameTaskModal } from '@/components/EditOpnameTaskModal';
 
 const KIND_STYLE: Record<TimelineHighlight['kind'], { label: string; box: string; icon: React.ReactNode }> = {
   OPNAME: {
@@ -59,21 +62,38 @@ export function TimelineHighlightCard({ highlight }: { highlight: TimelineHighli
  */
 export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
   const manual = info.phase === 'Input Manual';
+  const { activeUser } = useAppData();
+  const [editing, setEditing] = useState(false);
+  // Update 10 Des 2026: Edit Nama Task (ADMIN & OWNER) — hanya opname proyek, jumlah tidak berubah
+  const canRename = Boolean(info.canRenameTask && info.trxId && isOwnerLike(activeUser?.role));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col items-start gap-1 rounded-control border border-slate-200 px-3 py-2.5 text-sm text-slate-700">
-        {manual ? (
-          <span className="inline-flex items-center gap-1 text-[0.6875rem] text-slate-500">
-            <PenLine className="h-3 w-3 shrink-0" /> Input Manual
-          </span>
-        ) : (
-          <span className="inline-flex max-w-full items-center rounded-full bg-primary/10 px-2 py-0.5 text-[0.6875rem] font-bold text-primary-ink">
-            <span className="truncate">{info.phase}</span>
-          </span>
-        )}
+        <div className="flex w-full items-center justify-between gap-2">
+          {manual ? (
+            <span className="inline-flex items-center gap-1 text-[0.6875rem] text-slate-500">
+              <PenLine className="h-3 w-3 shrink-0" /> Input Manual
+            </span>
+          ) : (
+            <span className="inline-flex min-w-0 max-w-full items-center rounded-full bg-primary/10 px-2 py-0.5 text-[0.6875rem] font-bold text-primary-ink">
+              <span className="truncate">{info.phase}</span>
+            </span>
+          )}
+          {canRename && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-3 w-3" /> Edit Nama Task
+            </button>
+          )}
+        </div>
         {info.task && <strong className="text-slate-900">{info.task}</strong>}
         {info.usageNote && <p className="text-xs text-slate-600 sm:text-sm">{info.usageNote}</p>}
+        {info.renamedNote && <p className="text-[0.6875rem] italic text-slate-500">{info.renamedNote}</p>}
       </div>
+      {editing && info.trxId && <EditOpnameTaskModal trxId={info.trxId} onClose={() => setEditing(false)} />}
       {(info.mutation || info.remain) && (
         <div className="flex flex-col overflow-hidden rounded-control border border-slate-200 text-sm">
           {info.mutation && (

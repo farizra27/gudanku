@@ -16,6 +16,7 @@ import {
   assertRole,
   formatPcsBreakdown,
   formatRupiah,
+  formatShortDate,
   getActiveUser,
   getBaseUnitLabel,
   getBatchRoute,
@@ -165,6 +166,10 @@ export interface OpnameEntryInfo {
   usageNote: string | null;
   mutation: string | null; // "10 Batang → 9 Batang"
   remain: string | null; // sisa stok sesudah opname
+  /** Update 10 Des 2026: id transaksi (untuk Edit Nama Task) + jejak perubahan nama. */
+  trxId?: string;
+  canRenameTask?: boolean;
+  renamedNote?: string | null;
 }
 
 /** Fase proyek asal task opname, atau "Input Manual" (task diketik manual / opname gudang). */
@@ -185,6 +190,13 @@ export function getOpnameEntryInfo(snapshot: AppDatabaseSnapshot, mat: MaterialR
     usageNote: t.usage_note || null,
     mutation: ba ? `${formatPcsBreakdown(mat, ba.before)} → ${formatPcsBreakdown(mat, ba.after)}` : null,
     remain: ba ? formatPcsBreakdown(mat, ba.after) : null,
+    trxId: t.trx_id,
+    canRenameTask: t.trx_type === 'OPNAME_PROYEK',
+    renamedNote: t.task_renamed_from
+      ? `Nama task diubah dari "${t.task_renamed_from}"${t.task_renamed_by ? ` oleh ${getUserName(snapshot, t.task_renamed_by)}` : ''}${
+          t.task_renamed_at ? `, ${formatShortDate(t.task_renamed_at)}` : ''
+        }`
+      : null,
   };
 }
 

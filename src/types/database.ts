@@ -689,6 +689,10 @@ export interface MaterialTransaction {
   input_unit?: string | null;
   input_qty?: number | null;
   l1_qty?: number | null;
+  // Update 10 Des 2026: Edit Nama Task opname (nama lama, siapa & kapan diubah)
+  task_renamed_from?: string | null;
+  task_renamed_by?: string | null;
+  task_renamed_at?: string | null;
 }
 
 export interface SuratJalanBatch {
