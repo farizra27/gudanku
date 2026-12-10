@@ -3,6 +3,7 @@
  * Master Barang (deteksi duplikat + Merge) dan Master Skala Satuan.
  * Semua perubahan memakai Dexie (offline-first) sehingga ikut sinkron lewat sync_records.
  */
+import { storedQtyLabel } from './supplierUnitInput';
 import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import { buildAssetSkuId, normalizeText } from './categoryEngine';
@@ -430,7 +431,11 @@ export function getMaterialTimeline(snapshot: AppDatabaseSnapshot, mat: Material
         // Update 3 Des 2026: tanda +/− untuk penambahan / pengurangan jumlah ("Opname Proyek · -1 Batang")
         // Update 3 Des 2026 22:44: judul = jenis mutasi saja, jumlah bertanda tampil terpisah (merah/hijau)
         title: MATERIAL_TRX_LABEL[t.trx_type] || t.trx_type,
-        qty: { text: `${sign}${formatPcsBreakdown(mat, qty)}`, tone: sign === '-' ? 'down' : sign === '+' ? 'up' : null },
+        // Update 10 Des 2026: Masuk Suplier tampil sesuai satuan nota ("+10 Kubik (832 Biji)" / "+5 Pack (0,5 Box)")
+        qty: {
+          text: `${sign}${(t.trx_type === 'MASUK_SUPPLIER' && storedQtyLabel(mat, t, qty)) || formatPcsBreakdown(mat, qty)}`,
+          tone: sign === '-' ? 'down' : sign === '+' ? 'up' : null,
+        },
         price: getMaterialTrxPrice(snapshot, mat, t, qty),
         from: route.from,
         to: route.to,
@@ -459,7 +464,10 @@ function getMaterialTrxPrice(snapshot: AppDatabaseSnapshot, mat: MaterialRecord,
   const src = st?.entry_source || batch?.entry_source || null;
   return {
     source: store || (src ? ENTRY_SOURCE_LABEL[src] : 'Suplier'),
-    unitPrice: `${formatRupiah(unitPrice)} / ${getBaseUnitLabel(mat)}`,
+    unitPrice:
+      Number(t.l1_qty || 0) > 0 && typeof st?.purchase_price === 'number'
+        ? `${formatRupiah(st.purchase_price)} / ${mat.purchase_unit} · ${formatRupiah(unitPrice)} / ${getBaseUnitLabel(mat)}`
+        : `${formatRupiah(unitPrice)} / ${getBaseUnitLabel(mat)}`,
     total: formatRupiah(Math.round(unitPrice * qty)),
   };
 }
@@ -589,10 +597,27 @@ export async function saveUnitScale(
     notes: payload.notes?.trim() || null,
     created_at: existing?.created_at || new Date().toISOString(),
     custom_units: existing?.custom_units ?? null,
+    uncertain_conversion: Boolean(payload.uncertain_conversion),
   };
+  if (rec.uncertain_conversion && (!rec.level_2_unit || rec.level_3_unit)) {
+    throw new Error('"Konversi tidak pasti" hanya untuk skala 2 tingkat (misal Kubik → Biji).');
+  }
   if (rec.level_2_unit && !rec.default_l1_to_l2) throw new Error(`Isi konversi 1 ${rec.level_1_unit} = ? ${rec.level_2_unit}.`);
   if (rec.level_3_unit && !rec.default_l2_to_l3) throw new Error(`Isi konversi 1 ${rec.level_2_unit} = ? ${rec.level_3_unit}.`);
-  await db.master_unit_scales.put(rec);
+  await db.transaction('rw', [db.master_unit_scales, db.materials], async () => {
+    await db.master_unit_scales.put(rec);
+    // Update 10 Des 2026: tanda "konversi tidak pasti" ikut ke material yang memakai skala ini
+    // (hanya material yang stoknya sudah dihitung di satuan tingkat 2; sisanya lewat alat Ubah Stok ke Satuan Terkecil).
+    if (rec.item_scope === 'MATERIAL' && Boolean(existing?.uncertain_conversion) !== rec.uncertain_conversion) {
+      const now = new Date().toISOString();
+      for (const m of snapshot.materials.filter((x) => x.unit_scale_id === rec.scale_id)) {
+        const inBase = Boolean(m.level_2_unit) && Number(m.packs_per_box || 1) > 1;
+        if (rec.uncertain_conversion && !inBase) continue;
+        if (Boolean(m.uncertain_conversion) === rec.uncertain_conversion) continue;
+        await db.materials.update(m.material_id, { uncertain_conversion: rec.uncertain_conversion, updated_at: now });
+      }
+    }
+  });
   return rec;
 }
 

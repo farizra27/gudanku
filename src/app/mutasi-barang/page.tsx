@@ -85,9 +85,17 @@ import {
   reviewAssetDisposal,
   submitSupplierBatch,
   type SourceOption,
-  getPendingRepairs, formatProjectWithOwner } from '@/lib/inventoryEngine';
+  getPendingRepairs, formatProjectWithOwner, getBaseUnitLabel } from '@/lib/inventoryEngine';
 import type { MutationDirection, ProjectRecord, SuratJalanBatch } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { BaseConversionModal } from '@/components/BaseConversionModal';
+import {
+  basePerUnit,
+  getUncertainScale,
+  isUncertainMaterial,
+  needsBaseConversion,
+  supplierQtyLabel,
+} from '@/lib/supplierUnitInput';
 import { RepairHistoryRow } from '@/components/AssetUnitModals';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import type { MediaRef } from '@/lib/mediaRetention';
@@ -181,8 +189,23 @@ function MutasiBarangContent() {
   const [supAssetQty, setSupAssetQty] = useState(1);
   const [supAssetPrice, setSupAssetPrice] = useState(0);
   const [supMatLines, setSupMatLines] = useState<
-    Array<{ material_id: string; qty: number; price_per_unit: number; is_fifo: boolean; po_item_id?: string | null }>
+    Array<{
+      material_id: string;
+      qty: number;
+      price_per_unit: number;
+      is_fifo: boolean;
+      po_item_id?: string | null;
+      // Update 10 Des 2026: skala di Masuk Suplier (satuan input / isi Kubik & Biji)
+      base_qty?: number | null;
+      input_unit?: string | null;
+      input_qty?: number | null;
+      l1_qty?: number | null;
+    }>
   >([]);
+  // Update 10 Des 2026: satuan input material + jumlah satuan kecil nyata (hebel: Biji)
+  const [supUnit, setSupUnit] = useState('');
+  const [supBaseQty, setSupBaseQty] = useState<number | null>(null);
+  const [convertFor, setConvertFor] = useState<{ materialId: string; scaleId: string } | null>(null);
   const [supAssetLines, setSupAssetLines] = useState<
     Array<{ asset_id: string; color: string; qty: number; price_per_unit: number; po_item_id?: string | null }>
   >([]);
@@ -472,11 +495,59 @@ function MutasiBarangContent() {
   ].sort((a, b) => a.name.localeCompare(b.name));
   const pickSupMaterial = (id: string) => {
     setSupMatId(id);
+    setSupBaseQty(null);
     const m = snapshot.materials.find((x) => x.material_id === id);
+    setSupUnit(m?.purchase_unit || '');
     if (m) {
       setSupPrice(m.harga_beli_terakhir);
       setSupFifo(Boolean(m.is_fifo));
     }
+  };
+  // Update 10 Des 2026: mode input material di nota
+  const supUncertain = isUncertainMaterial(selectedSupMat, snapshot.master_unit_scales);
+  const supNeedsConvert = needsBaseConversion(selectedSupMat, snapshot.master_unit_scales);
+  const supUnitOptions = selectedSupMat && !supUncertain ? getSelectableUnits(selectedSupMat) : [];
+  const supInputUnit = selectedSupMat && supUnitOptions.includes(supUnit) ? supUnit : selectedSupMat?.purchase_unit || '';
+  const supBaseLabel = selectedSupMat ? getBaseUnitLabel(selectedSupMat) : 'Biji';
+  const supBaseSuggest = selectedSupMat ? Math.round(Number(supQty || 0) * Math.max(1, Number(selectedSupMat.packs_per_box || 1))) : 0;
+  const supBaseValue = supBaseQty ?? supBaseSuggest;
+  const changeSupUnit = (u: string) => {
+    if (!selectedSupMat) return;
+    const factor = basePerUnit(selectedSupMat, selectedSupMat.purchase_unit);
+    setSupUnit(u);
+    // harga ikut satuan input: harga per Satuan Beli × isi satuan input ÷ isi Satuan Beli
+    setSupPrice(Math.round((Number(selectedSupMat.harga_beli_terakhir || 0) * basePerUnit(selectedSupMat, u)) / factor));
+  };
+  const buildSupMatLine = () => {
+    const m = selectedSupMat!;
+    const pu = m.purchase_unit;
+    if (supUncertain) {
+      return {
+        material_id: supMatId,
+        qty: supQty,
+        price_per_unit: supPrice,
+        is_fifo: supFifo,
+        base_qty: Math.round(supBaseValue),
+        l1_qty: supQty,
+        input_unit: pu,
+        input_qty: supQty,
+      };
+    }
+    if (supInputUnit && supInputUnit !== pu) {
+      const factor = basePerUnit(m, pu);
+      const bpu = basePerUnit(m, supInputUnit);
+      const base = Math.round(supQty * bpu);
+      return {
+        material_id: supMatId,
+        qty: base / factor,
+        price_per_unit: (supPrice * factor) / bpu,
+        is_fifo: supFifo,
+        base_qty: base,
+        input_unit: supInputUnit,
+        input_qty: supQty,
+      };
+    }
+    return { material_id: supMatId, qty: supQty, price_per_unit: supPrice, is_fifo: supFifo };
   };
   const pickSupAsset = (id: string) => {
     setSupAssetId(id);
@@ -992,19 +1063,84 @@ function MutasiBarangContent() {
               <div className="text-xs font-bold text-slate-700">
                 Material: <span className="text-slate-900">{selectedSupMat?.material_name || supMatId}</span>
               </div>
+              {supNeedsConvert && selectedSupMat && (
+                <div className="flex flex-col gap-2 rounded-control border border-amber-300 bg-amber-50 p-2.5 text-[0.6875rem] text-amber-900">
+                  <span>
+                    Skala <strong>{getUncertainScale(selectedSupMat, snapshot.master_unit_scales)?.scale_name}</strong> dihitung nyata per{' '}
+                    {getUncertainScale(selectedSupMat, snapshot.master_unit_scales)?.level_2_unit}, tetapi stok material ini masih per{' '}
+                    {selectedSupMat.purchase_unit}. Ubah stoknya dulu agar bisa mengisi dua satuan.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConvertFor({
+                        materialId: selectedSupMat.material_id,
+                        scaleId: getUncertainScale(selectedSupMat, snapshot.master_unit_scales)?.scale_id || '',
+                      })
+                    }
+                    className="min-h-[36px] self-start rounded-control border border-amber-400 bg-white px-3 font-bold text-amber-900"
+                  >
+                    Ubah Stok ke Satuan Terkecil
+                  </button>
+                </div>
+              )}
+              {supUncertain && selectedSupMat ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
+                    Jumlah {selectedSupMat.purchase_unit}
+                    <NumberInput decimals={3}
+                      min={0}
+                      value={supQty}
+                      onChange={(e) => setSupQty(Number(e.target.value))}
+                      className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
+                    Jumlah {supBaseLabel} nyata
+                    <NumberInput
+                      min={0}
+                      value={supBaseValue}
+                      onChange={(e) => setSupBaseQty(Number(e.target.value))}
+                      className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
+                    />
+                  </label>
+                  <p className="col-span-2 text-[0.6875rem] text-slate-500">
+                    Saran otomatis ±{selectedSupMat.packs_per_box} {supBaseLabel} per {selectedSupMat.purchase_unit}; ubah sesuai hitungan saat
+                    bongkar. Stok bertambah {supBaseValue.toLocaleString('id-ID')} {supBaseLabel}.
+                  </p>
+                </div>
+              ) : null}
               <div className={`grid gap-2 ${showPrices ? 'grid-cols-[1fr_1.4fr]' : 'grid-cols-1'}`}>
+                {!supUncertain && (
                 <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
-                  Jumlah ({selectedSupMat?.purchase_unit || 'satuan'})
-                  <NumberInput decimals={2}
-                    min={0}
-                    value={supQty}
-                    onChange={(e) => setSupQty(Number(e.target.value))}
-                    className="min-h-[40px] rounded-control border border-slate-300 bg-white px-2.5 text-sm"
-                  />
+                  Jumlah{supUnitOptions.length > 1 ? '' : ` (${selectedSupMat?.purchase_unit || 'satuan'})`}
+                  <div className="flex gap-1">
+                    <NumberInput decimals={2}
+                      min={0}
+                      value={supQty}
+                      onChange={(e) => setSupQty(Number(e.target.value))}
+                      className="min-h-[40px] w-full min-w-0 rounded-control border border-slate-300 bg-white px-2.5 text-sm"
+                    />
+                    {supUnitOptions.length > 1 && (
+                      <select
+                        aria-label="Satuan input"
+                        value={supInputUnit}
+                        onChange={(e) => changeSupUnit(e.target.value)}
+                        className="min-h-[40px] shrink-0 rounded-control border border-slate-300 bg-white px-1.5 text-sm"
+                      >
+                        {supUnitOptions.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                 </label>
+                )}
                 {showPrices && (
                   <label className="flex flex-col gap-1 text-[0.6875rem] font-bold text-slate-600">
-                    Harga Beli / {selectedSupMat?.purchase_unit || 'satuan'} (Rp)
+                    Harga Beli / {supUncertain ? selectedSupMat?.purchase_unit : supInputUnit || 'satuan'} (Rp)
                     <NumberInput
                       min={0}
                       value={supPrice}
@@ -1021,14 +1157,14 @@ function MutasiBarangContent() {
                 </label>
                 <button
                   type="button"
-                  disabled={!supMatId || supQty <= 0}
+                  disabled={!supMatId || !selectedSupMat || supQty <= 0 || (supUncertain && supBaseValue < 1)}
                   onClick={() => {
-                    setSupMatLines((prev) => [
-                      ...prev,
-                      { material_id: supMatId, qty: supQty, price_per_unit: supPrice, is_fifo: supFifo },
-                    ]);
+                    const line = buildSupMatLine();
+                    setSupMatLines((prev) => [...prev, line]);
                     setSupMatId('');
                     setSupQty(1);
+                    setSupBaseQty(null);
+                    setSupUnit('');
                   }}
                   className="inline-flex min-h-[38px] items-center gap-1 rounded-control border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
                 >
@@ -1151,10 +1287,28 @@ function MutasiBarangContent() {
                             )}
                           </div>
                           <div className="text-sm font-bold text-slate-900">
-                            {m?.material_name} — {l.qty} {m?.purchase_unit}
+                            {m?.material_name} — {supplierQtyLabel(m, l)}
                           </div>
+                          {/* Update 10 Des 2026: baris hebel dari PO / Buat Barang Cepat — isi jumlah Biji nyata di sini */}
+                          {m && isUncertainMaterial(m, snapshot.master_unit_scales) && (
+                            <label className="mt-1 flex items-center gap-1.5 text-[0.6875rem] font-bold text-slate-600">
+                              {getBaseUnitLabel(m)} nyata
+                              <NumberInput
+                                min={1}
+                                value={l.base_qty ?? Math.round(l.qty * Math.max(1, Number(m.packs_per_box || 1)))}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Math.round(Number(e.target.value)));
+                                  setSupMatLines((prev) =>
+                                    prev.map((x, i) => (i === idx ? { ...x, base_qty: v, l1_qty: x.qty, input_unit: m.purchase_unit, input_qty: x.qty } : x))
+                                  );
+                                }}
+                                className="min-h-[32px] w-24 rounded-lg border border-slate-300 px-2 text-sm"
+                              />
+                            </label>
+                          )}
                           <div className="text-xs text-slate-500">
-                            @ {formatRupiah(l.price_per_unit)} = {formatRupiah(l.qty * l.price_per_unit)}
+                            @ {formatRupiah(l.price_per_unit)}/{m?.purchase_unit} = {formatRupiah(l.qty * l.price_per_unit)}
+                            {l.base_qty && m && l.base_qty !== l.qty ? ` · ${formatRupiah((l.qty * l.price_per_unit) / l.base_qty)}/${getBaseUnitLabel(m)}` : ''}
                           </div>
                         </div>
                         <button
@@ -1320,6 +1474,14 @@ function MutasiBarangContent() {
 
 
       {/* Notulen 10: pop-up Buat Barang Cepat (di luar <form> Masuk Suplier agar tidak bersarang) */}
+      {convertFor && (
+        <BaseConversionModal
+          materialId={convertFor.materialId}
+          scaleId={convertFor.scaleId}
+          onClose={() => setConvertFor(null)}
+          onDone={() => setSupBaseQty(null)}
+        />
+      )}
       {quickCreate && (
         <QuickCreateItemModal
           kind={quickCreate.kind}

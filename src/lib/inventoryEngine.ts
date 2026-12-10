@@ -1470,6 +1470,10 @@ export function formatPcsBreakdown(mat: MaterialRecord, totalBase: number): stri
   const pcs = Math.max(1, Number(mat.pcs_per_pack || 1));
   const perPurchase = packs * pcs;
   if (perPurchase <= 1) return `${total} ${baseLabel}`;
+  // Update 10 Des 2026: konversi tidak pasti (hebel) — stok tetap dibaca per Biji, Kubik hanya perkiraan
+  if (mat.uncertain_conversion) {
+    return `${total.toLocaleString('id-ID')} ${baseLabel} (±${(Math.round((total / perPurchase) * 100) / 100).toLocaleString('id-ID')} ${mat.purchase_unit})`;
+  }
 
   const boxes = Math.floor(total / perPurchase);
   const remAfterBox = total % perPurchase;
@@ -3930,13 +3934,31 @@ function makeMaterialBatchRows(
     location: string;
     position_detail: string | null;
     project_id: string | null;
+    // Update 10 Des 2026 (Skala di Masuk Suplier): jumlah satuan dasar persis + satuan yang diketik
+    base_qty?: number | null;
+    input_unit?: string | null;
+    input_qty?: number | null;
+    l1_qty?: number | null;
   },
   ctx: { batchId: string; now: string; userId: string }
 ) {
   const qtyPurchased = Math.max(0, Number(input.qty_purchase_unit || 0));
-  const addedBase = convertToBasePcs(mat, qtyPurchased, mat.purchase_unit);
+  const baseOverride = Number(input.base_qty || 0) > 0 ? Math.round(Number(input.base_qty)) : 0;
+  const addedBase = baseOverride || convertToBasePcs(mat, qtyPurchased, mat.purchase_unit);
   const price = Math.max(0, Number(input.price_per_purchase_unit || 0));
-  const perBase = Math.round((price / (Math.max(1, mat.packs_per_box) * Math.max(1, mat.pcs_per_pack))) * 100) / 100;
+  const perBase =
+    baseOverride > 0
+      ? Math.round(((qtyPurchased * price) / baseOverride) * 100) / 100
+      : Math.round((price / (Math.max(1, mat.packs_per_box) * Math.max(1, mat.pcs_per_pack))) * 100) / 100;
+  const l1Qty = Number(input.l1_qty || 0) > 0 ? Number(input.l1_qty) : null;
+  const inputUnit = input.input_unit?.trim() || null;
+  const inputQty = inputUnit && Number(input.input_qty || 0) > 0 ? Number(input.input_qty) : null;
+  const fmtN = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+  const qtyText = l1Qty
+    ? `${fmtN(l1Qty)} ${mat.purchase_unit} (${fmtN(addedBase)} ${getBaseUnitLabel(mat)})`
+    : inputUnit && inputQty && inputUnit !== mat.purchase_unit
+    ? `${fmtN(inputQty)} ${inputUnit}`
+    : `${fmtN(qtyPurchased)} ${mat.purchase_unit}`;
   const position = input.position_detail?.trim() || null;
   const stock: MaterialStock = {
     stock_id: uuid(),
@@ -3953,6 +3975,9 @@ function makeMaterialBatchRows(
     position_detail: position,
     qty_received: addedBase,
     received_at: ctx.now,
+    input_unit: inputUnit,
+    input_qty: inputQty,
+    l1_qty: l1Qty,
   };
   const trx: MaterialTransaction = {
     trx_id: uuid(),
@@ -3968,12 +3993,15 @@ function makeMaterialBatchRows(
     confirmation_status: 'TERKONFIRMASI',
     document_photo_url: null,
     signature_url: null,
-    notes: `Batch masuk ${stock.entry_date}: ${qtyPurchased} ${mat.purchase_unit} @ ${formatRupiah(price)}${
+    notes: `Batch masuk ${stock.entry_date}: ${qtyText} @ ${formatRupiah(price)}/${mat.purchase_unit}${
       stock.supplier_name ? ` dari ${stock.supplier_name}` : ''
     } → ${stock.location_name}${position ? ` (${position})` : ''}`,
     created_at: ctx.now,
+    input_unit: inputUnit,
+    input_qty: inputQty,
+    l1_qty: l1Qty,
   };
-  return { stock, trx, addedBase, qtyPurchased, price };
+  return { stock, trx, addedBase, qtyPurchased, price, qtyText };
 }
 
 /**
@@ -4011,6 +4039,11 @@ export async function submitSupplierBatch(
       is_fifo: boolean;
       position_detail?: string;
       po_item_id?: string | null; // Notulen 6: baris PO yang dikirim
+      // Update 10 Des 2026: skala di Masuk Suplier (lihat src/lib/supplierUnitInput.ts)
+      base_qty?: number | null;
+      input_unit?: string | null;
+      input_qty?: number | null;
+      l1_qty?: number | null;
     }>;
     assetItems: Array<{
       asset_id: string;
@@ -4049,6 +4082,9 @@ export async function submitSupplierBatch(
     const mat = snapshot.materials.find((m) => m.material_id === it.material_id);
     if (!mat) throw new Error(`Material ${it.material_id} tidak ditemukan.`);
     if (Number(it.qty) <= 0) throw new Error(`Jumlah ${mat.material_name} harus > 0.`);
+    if (it.base_qty !== undefined && it.base_qty !== null && Number(it.base_qty) < 1) {
+      throw new Error(`Jumlah ${getBaseUnitLabel(mat)} ${mat.material_name} minimal 1.`);
+    }
     const rows = makeMaterialBatchRows(
       mat,
       {
@@ -4059,6 +4095,10 @@ export async function submitSupplierBatch(
         location: targetProj ? targetProj.project_name : targetLoc,
         position_detail: it.position_detail || null,
         project_id: targetProj ? targetProj.project_id : null,
+        base_qty: it.base_qty ?? null,
+        input_unit: it.input_unit ?? null,
+        input_qty: it.input_qty ?? null,
+        l1_qty: it.l1_qty ?? null,
       },
       { batchId, now, userId: user!.user_id }
     );
@@ -4136,7 +4176,7 @@ export async function submitSupplierBatch(
         };
         await db.materials.put(updatedMat);
         totalUnits += rows.addedBase;
-        summaryParts.push(`${mat.material_name} (${rows.qtyPurchased} ${mat.purchase_unit})`);
+        summaryParts.push(`${mat.material_name} (${rows.qtyText})`);
         syncOps.push(
           { table: 'material_stocks', method: 'UPSERT', payload: rows.stock },
           { table: 'materials', method: 'UPSERT', payload: updatedMat },
@@ -4311,6 +4351,12 @@ export async function saveMaterialRecord(
     level_3_unit: level3,
     conv_2_to_3: level3 ? pcs : null,
     custom_conversion_note: payload.custom_conversion_note?.trim() || null,
+    // Update 10 Des 2026: skala "konversi tidak pasti" (hebel) → Masuk Suplier isi dua satuan
+    uncertain_conversion: Boolean(
+      level2 &&
+        payload.unit_scale_id &&
+        (snapshot.master_unit_scales || []).find((sc) => sc.scale_id === payload.unit_scale_id)?.uncertain_conversion
+    ),
   };
   const now = new Date().toISOString();
   const cat = resolveCategory(snapshot, payload.category);
@@ -4321,6 +4367,16 @@ export async function saveMaterialRecord(
   if (!isNew) {
     const existing = snapshot.materials.find((m) => m.material_id === payload.material_id);
     if (!existing) throw new Error('Material tidak ditemukan.');
+    // Update 10 Des 2026: stok lama per satuan besar (misal hebel per Kubik) jangan langsung dibaca sebagai Biji
+    const oldFactor = Math.max(1, Number(existing.packs_per_box || 1)) * Math.max(1, Number(existing.pcs_per_pack || 1));
+    const hasStock = snapshot.material_stocks.some(
+      (st) => st.material_id === existing.material_id && Number(st.qty_available || 0) + Number(st.qty_in_transit || 0) > 0
+    );
+    if (oldFactor === 1 && packs * pcs > 1 && hasStock) {
+      throw new Error(
+        `Stok ${existing.material_name} masih dihitung per ${existing.purchase_unit}. Pakai tombol "Ubah stok barang lama ke skala ini" di Master Skala Satuan agar stoknya ikut dikonversi.`
+      );
+    }
     await db.materials.put({
       ...existing,
       material_name: payload.material_name.trim(),
@@ -4790,13 +4846,25 @@ export function getBatchItemLines(snapshot: AppDatabaseSnapshot, batch: SuratJal
         return st ? `${formatShortDate(getStockEntryDate(st))} · ${describeStockLocation(st)}` : null;
       })
       .filter((x): x is string => Boolean(x));
+    // Update 10 Des 2026: nota Masuk Suplier menampilkan satuan yang diketik ("10 Kubik (832 Biji)" / "5 Pack (0,5 Box)")
+    const l1Sum = arr.reduce((s, t) => s + Number(t.l1_qty || 0), 0);
+    const inputUnits = Array.from(new Set(arr.map((t) => t.input_unit || '')));
+    const inputSum = arr.reduce((s, t) => s + Number(t.input_qty || 0), 0);
+    const fmtN = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+    const typedLabel = !mat
+      ? null
+      : l1Sum > 0 && arr.every((t) => Number(t.l1_qty || 0) > 0)
+      ? `${fmtN(l1Sum)} ${mat.purchase_unit} (${fmtN(qty)} ${getBaseUnitLabel(mat)})`
+      : inputUnits.length === 1 && inputUnits[0] && inputUnits[0] !== mat.purchase_unit && inputSum > 0
+      ? `${fmtN(inputSum)} ${inputUnits[0]} (${formatPcsBreakdown(mat, qty)})`
+      : null;
     lines.push({
       key: `M:${matId}`,
       kind: 'Material',
       code: matId,
       name: mat?.material_name || matId,
       spec: mat ? `${mat.size}${mat.color_motif ? ` · ${mat.color_motif}` : ''}` : '-',
-      qtyLabel: mat ? formatPcsBreakdown(mat, qty) : `${qty}`,
+      qtyLabel: typedLabel || (mat ? formatPcsBreakdown(mat, qty) : `${qty}`),
       qtyNumber: qty,
       unitIds: [],
       detail:
@@ -4884,7 +4952,20 @@ export function getPriceHistory(
           ? st.purchase_price
           : Math.round(Number(t.unit_price || 0) * factor);
       const date = (st?.received_at && st.entry_date ? st.entry_date : t.created_at).slice(0, 10);
-      const qtyPurchase = Math.round((Number(t.quantity) / factor) * 100) / 100;
+      // Update 10 Des 2026: batch hebel = Kubik nyata dari nota (bukan jumlah Biji ÷ isi perkiraan)
+      const l1 = Number(t.l1_qty ?? st?.l1_qty ?? 0);
+      const qtyPurchase = l1 > 0 ? l1 : Math.round((Number(t.quantity) / factor) * 100) / 100;
+      const fmtN = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+      const inUnit = t.input_unit ?? st?.input_unit ?? null;
+      const inQty = Number(t.input_qty ?? st?.input_qty ?? 0);
+      const qtyLabel =
+        l1 > 0
+          ? `${fmtN(l1)} ${mat.purchase_unit} (${fmtN(Number(t.quantity))} ${getBaseUnitLabel(mat)} · ${formatRupiah(
+              Math.round((l1 * price) / Math.max(1, Number(t.quantity)))
+            )}/${getBaseUnitLabel(mat)})`
+          : inUnit && inQty > 0 && inUnit !== mat.purchase_unit
+          ? `${fmtN(qtyPurchase)} ${mat.purchase_unit} (${fmtN(inQty)} ${inUnit})`
+          : `${fmtN(qtyPurchase)} ${mat.purchase_unit}`;
       return {
         id: t.trx_id,
         date,
@@ -4892,7 +4973,7 @@ export function getPriceHistory(
         price,
         supplier: st?.supplier_name || (b && b.batch_type === 'MASUK_SUPPLIER' ? b.handed_by : '') || '-',
         qty: qtyPurchase,
-        qtyLabel: `${qtyPurchase} ${mat.purchase_unit}`,
+        qtyLabel,
       };
     })
     .sort((a, b) => (a.date === b.date ? a.ts.localeCompare(b.ts) : a.date.localeCompare(b.date)));

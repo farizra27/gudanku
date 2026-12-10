@@ -108,7 +108,7 @@ export function formatConv(n: number | null | undefined): string {
 /** Ringkasan rantai satuan: "1 Box = 10 Pack · 1 Pack = 10 Biji". */
 export function describeScale(
   s: Pick<MasterUnitScale, 'level_1_unit' | 'level_2_unit' | 'default_l1_to_l2' | 'level_3_unit' | 'default_l2_to_l3'> &
-    Partial<Pick<MasterUnitScale, 'scale_id' | 'scale_name' | 'custom_units'>>
+    Partial<Pick<MasterUnitScale, 'scale_id' | 'scale_name' | 'custom_units' | 'uncertain_conversion'>>
 ): string {
   if (s.scale_id && s.scale_name !== undefined && isManualScale({ scale_id: s.scale_id, scale_name: s.scale_name })) {
     const list = cleanUnitList(s.custom_units || []);
@@ -117,6 +117,7 @@ export function describeScale(
   const parts: string[] = [];
   if (s.level_2_unit) parts.push(`1 ${s.level_1_unit} = ${formatConv(s.default_l1_to_l2)} ${s.level_2_unit}`);
   if (s.level_2_unit && s.level_3_unit) parts.push(`1 ${s.level_2_unit} = ${formatConv(s.default_l2_to_l3)} ${s.level_3_unit}`);
+  if (parts.length > 0 && s.uncertain_conversion) parts[0] = `1 ${s.level_1_unit} ≈ ${formatConv(s.default_l1_to_l2)} ${s.level_2_unit} (hitung nyata saat datang)`;
   return parts.length > 0 ? parts.join(' · ') : `Satuan tunggal: ${s.level_1_unit}`;
 }
 
@@ -137,6 +138,18 @@ export function materialFieldsFromScale(s: MasterUnitScale): {
   let level3: string | null = null;
   let packs = 1;
   let pcs = 1;
+  // Update 10 Des 2026: skala "konversi tidak pasti" (hebel Kubik → Biji) — stok SELALU di satuan tingkat 2,
+  // konversi dibulatkan sebagai perkiraan; jumlah nyata diisi saat Masuk Suplier.
+  if (s.uncertain_conversion && s.level_2_unit && !s.level_3_unit && Number(s.default_l1_to_l2) > 0) {
+    return {
+      purchase_unit: s.level_1_unit,
+      level_2_unit: s.level_2_unit,
+      level_3_unit: null,
+      packs_per_box: Math.max(1, Math.round(Number(s.default_l1_to_l2))),
+      pcs_per_pack: 1,
+      custom_conversion_note: `±${formatConv(s.default_l1_to_l2)} ${s.level_2_unit} per ${s.level_1_unit} (hitung nyata saat datang)`,
+    };
+  }
   if (s.level_2_unit) {
     if (isWholeConversion(s.default_l1_to_l2)) {
       level2 = s.level_2_unit;
