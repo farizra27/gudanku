@@ -137,7 +137,7 @@ function RailingTypesSection({ site, readOnly, onSave }: { site: RabSiteModel; r
                   <button type="button" className="h-8 rounded-full border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => { setEditId(null); setDraft(null); }}>
                     Batal
                   </button>
-                  <button type="button" className="h-8 rounded-full bg-primary px-3 text-xs font-semibold text-white hover:brightness-95" data-testid="railing-save" onClick={() => { saveList(types.map((x) => (x.id === draft.id ? { ...draft, code: draft.code.trim() || x.code, name: draft.name.trim() || x.name } : x))); setEditId(null); setDraft(null); }}>
+                  <button type="button" className="h-8 rounded-full bg-primary px-3 text-xs font-semibold text-slate-900 hover:brightness-95" data-testid="railing-save" onClick={() => { saveList(types.map((x) => (x.id === draft.id ? { ...draft, code: draft.code.trim() || x.code, name: draft.name.trim() || x.name } : x))); setEditId(null); setDraft(null); }}>
                     Simpan
                   </button>
                 </div>
