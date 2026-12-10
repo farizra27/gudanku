@@ -87,7 +87,7 @@ export function PlanView({
   const finishAssets = useFinishAssets();
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
-    const dr = drawFloor(vs, floor);
+    const dr = drawFloor(vs, floor, { stairLabel: null }); // Revisi 11 Des: nama & info tangga hanya saat diklik (preview tanpa label)
     const prims = [
       ...(showStruct ? structurePrims(vs, floor) : []),
       ...beamsOf(floor, dr.pos, vs),

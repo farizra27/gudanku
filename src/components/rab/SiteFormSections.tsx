@@ -3,7 +3,8 @@
 /**
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
-import { defaultFinish } from '@/lib/rab/rabFinishing';
+import { finishFromType, railingTypes } from '@/lib/rab/rabFinishing';
+import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
@@ -41,7 +42,7 @@ import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
-import { addFloor as addFloorTo, floorList, floorName, moveFloor, removeEmptyFloor, renameFloor } from '@/lib/rab/rabFloors';
+import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
 import { AreaSettings } from './ExteriorSections';
 
@@ -409,43 +410,79 @@ function RoomDotsTutorial() {
  * Lantai paling bawah tidak memakai dak lantai (tidak bisa diberi void).
  */
 function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
-  const list = floorList(site);
-  const count = (f: number) => site.rooms.filter((r) => (r.floor ?? 1) === f).length;
+  // Revisi 11 Des: perubahan Kelola Lantai ditampung dulu (draft), baru diterapkan lewat tombol Simpan.
+  const [draft, setDraft] = useState<RabSiteModel | null>(null);
+  const [confirmDel, setConfirmDel] = useState<number | null>(null);
+  const cur = draft ?? site;
+  const edit = (n: RabSiteModel) => setDraft(n);
+  const list = floorList(cur);
+  const count = (f: number) => cur.rooms.filter((r) => (r.floor ?? 1) === f).length;
+  const delInfo = (f: number) => {
+    const c = floorContents(cur, f);
+    const parts = [c.rooms ? `${c.rooms} ruangan` : '', c.stairs ? `${c.stairs} tangga` : '', c.other ? `${c.other} objek lain (area, kolom, balok, pipa, catatan ...)` : ''].filter(Boolean);
+    return parts.length ? parts.join(', ') : 'tidak ada isi';
+  };
   return (
     <details className="rounded-control border border-slate-200 bg-white px-3 py-2 text-xs" data-testid="floor-manager">
-      <summary className="cursor-pointer font-semibold text-slate-700">Kelola Lantai ({list.length})</summary>
+      <summary className="cursor-pointer font-semibold text-slate-700">
+        Kelola Lantai ({list.length}){draft && <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[0.625rem] font-bold text-amber-800">belum disimpan</span>}
+      </summary>
       <p className="mt-1 text-slate-500">Urutan dari bawah ke atas: baris paling atas = lantai paling bawah (tanpa dak lantai, tidak bisa diberi void).</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {list.map((f, i) => (
-          <div key={f} className="flex items-center gap-1.5" data-testid="floor-row">
-            <span className="w-5 text-right font-bold tabular-nums text-slate-500">{i + 1}.</span>
-            <DraftText value={floorName(site, f)} disabled={readOnly} onCommit={(v) => onSave(renameFloor(site, f, v))} className="h-8 min-w-0 flex-1 rounded-control border border-slate-200 bg-white px-2" aria-label={`Nama lantai ${i + 1}`} />
-            <span className="w-16 shrink-0 text-slate-500">{count(f)} ruang</span>
-            {!readOnly && (
-              <>
-                <button type="button" className={iconBtn} disabled={i === 0} aria-label={`Pindah ${floorName(site, f)} ke atas daftar`} title="Ke atas daftar (lebih bawah)" onClick={() => onSave(moveFloor(site, f, -1))}>
-                  <ArrowUp className="h-4 w-4" />
-                </button>
-                <button type="button" className={iconBtn} disabled={i === list.length - 1} aria-label={`Pindah ${floorName(site, f)} ke bawah daftar`} title="Ke bawah daftar (lebih atas)" onClick={() => onSave(moveFloor(site, f, 1))}>
-                  <ArrowDown className="h-4 w-4" />
-                </button>
-                {count(f) === 0 && list.length > 1 && (
-                  <button type="button" className={iconBtn} aria-label={`Hapus ${floorName(site, f)}`} onClick={() => onSave(removeEmptyFloor(site, f))}>
+          <div key={f} className="flex flex-col gap-1" data-testid="floor-row">
+            <div className="flex items-center gap-1.5">
+              <span className="w-5 text-right font-bold tabular-nums text-slate-500">{i + 1}.</span>
+              <DraftText value={floorName(cur, f)} disabled={readOnly} onCommit={(v) => edit(renameFloor(cur, f, v))} className="h-8 min-w-0 flex-1 rounded-control border border-slate-200 bg-white px-2" aria-label={`Nama lantai ${i + 1}`} />
+              <span className="w-14 shrink-0 text-slate-500">{count(f)} ruang</span>
+              {!readOnly && (
+                <>
+                  <button type="button" className={iconBtn} disabled={i === 0} aria-label={`Pindah ${floorName(cur, f)} ke atas daftar`} title="Ke atas daftar (lebih bawah)" onClick={() => edit(moveFloor(cur, f, -1))}>
+                    <ArrowUp className="h-4 w-4" />
+                  </button>
+                  <button type="button" className={iconBtn} disabled={i === list.length - 1} aria-label={`Pindah ${floorName(cur, f)} ke bawah daftar`} title="Ke bawah daftar (lebih atas)" onClick={() => edit(moveFloor(cur, f, 1))}>
+                    <ArrowDown className="h-4 w-4" />
+                  </button>
+                  <button type="button" className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} disabled={list.length <= 1} aria-label={`Hapus ${floorName(cur, f)}`} title={list.length <= 1 ? 'Minimal harus ada 1 lantai' : 'Hapus lantai ini'} onClick={() => setConfirmDel(f)} data-testid="floor-del">
                     <Trash2 className="h-4 w-4" />
                   </button>
-                )}
-              </>
+                </>
+              )}
+            </div>
+            {confirmDel === f && (
+              <div className="ml-6 flex flex-col gap-1.5 rounded-control border border-red-200 bg-red-50 p-2 text-red-800" role="alertdialog" data-testid="floor-del-confirm">
+                <span>
+                  Hapus <b>{floorName(cur, f)}</b> beserta seluruh isinya ({delInfo(f)})? Lantai di atasnya akan turun satu nomor.
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded-full bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700" data-testid="floor-del-yes" onClick={() => { edit(deleteFloor(cur, f)); setConfirmDel(null); }}>
+                    Ya, hapus
+                  </button>
+                  <button type="button" className="rounded-full border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setConfirmDel(null)}>
+                    Batal
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         ))}
       </div>
       {!readOnly && (
-        <div className="mt-2 flex gap-2">
-          <button type="button" className="rounded-full border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50" data-testid="floor-add-basement" onClick={() => onSave(addFloorTo(site, 'bottom').site)}>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" className="rounded-full border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50" data-testid="floor-add-basement" onClick={() => edit(addFloorTo(cur, 'bottom').site)}>
             + Basement
           </button>
-          <button type="button" className="rounded-full border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50" data-testid="floor-add-top" onClick={() => onSave(addFloorTo(site, 'top').site)}>
+          <button type="button" className="rounded-full border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50" data-testid="floor-add-top" onClick={() => edit(addFloorTo(cur, 'top').site)}>
             + Lantai
+          </button>
+          <span className="flex-1" />
+          {draft && (
+            <button type="button" className="rounded-full border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50" data-testid="floor-cancel" onClick={() => { setDraft(null); setConfirmDel(null); }}>
+              Batal
+            </button>
+          )}
+          <button type="button" className={`${btnPrimary} !min-h-[30px] !px-3 !text-xs`} disabled={!draft} data-testid="floor-save" onClick={() => { if (draft) onSave(draft); setDraft(null); setConfirmDel(null); }}>
+            Simpan
           </button>
         </div>
       )}
@@ -905,7 +942,7 @@ export function RoomsListSection({
                       const nextSegs = { ...(r.open_segments || {}) };
                       if (sides[i] === 'TERBUKA') delete nextSegs[side];
                       const oe = { ...(r.open_edges || {}) };
-                      if (v === 'SISI_TERBUKA') oe[side] = oe[side] || defaultFinish('GUARDRAIL');
+                      if (v === 'SISI_TERBUKA') oe[side] = oe[side] || finishFromType(railingTypes(cur())[0]);
                       else delete oe[side];
                       setRoom(r.id, { sides, open_segments: Object.keys(nextSegs).length ? nextSegs : undefined, open_edges: Object.keys(oe).length ? oe : undefined });
                     }}
@@ -927,6 +964,8 @@ export function RoomsListSection({
 
         {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} onChange={(a) => setRoom(r.id, { area: a })} />}
         <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} />
+
+        <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} />
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>

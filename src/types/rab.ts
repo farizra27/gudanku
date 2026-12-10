@@ -219,6 +219,22 @@ export interface RabEdgeFinish {
   /** Geser dari awal tepi (m) & panjang (m). Kosong = sepanjang tepi. */
   from?: number;
   len?: number;
+  /** Revisi 11 Des: tipe railing (site.railing_types). Ada = jenis & ukuran diambil dari tipe. Kosong = data lama (pakai field sendiri). */
+  type_id?: string;
+}
+
+/** Revisi 11 Des: tipe railing (data di tab Finishing, dipilih per tepi di Edit Ruangan seperti tipe pintu/jendela). */
+export interface RabRailingType {
+  id: string;
+  code: string;
+  name: string;
+  kind: EdgeFinishKind;
+  /** Tinggi (m). Parapet = T. */
+  h?: number;
+  /** Parapet: lebar L (m). */
+  w?: number;
+  /** Kaca: tebal (mm). */
+  mm?: number;
 }
 
 /** Notulen 02 (B): PAGAR (pagar besi/railing) & ROSTER dipasang di dinding ruangan seperti jendela. */
@@ -518,6 +534,8 @@ export interface RabSiteModel {
   window_h: number;
   /** Daftar tipe pintu & jendela. Kosong = dibuat dari door_w/h & window_w/h (P1, J1). */
   opening_types?: RabOpeningType[];
+  /** Revisi 11 Des: tipe railing tepi void & Sisi Terbuka. Kosong = tipe bawaan (railingTypes). */
+  railing_types?: RabRailingType[];
   /** Ukuran struktur (Tahap G). Kosong = ukuran bawaan. */
   structure?: RabStructure;
   /** Catatan bebas di denah (Tahap 1). */

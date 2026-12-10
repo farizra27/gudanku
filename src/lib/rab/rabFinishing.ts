@@ -5,7 +5,7 @@
  * - Tepi garis luar dak yang menghadap void: RabRoom.dak_rail[i].
  * Jenis: guardrail (tinggi), parapet (L × T), kaca (tebal mm, tinggi). Bisa digeser (from) dan dipendekkan (len) seperti pintu.
  */
-import type { EdgeFinishKind, RabEdgeFinish, RabRoom, RabSiteModel } from '@/types/rab';
+import type { EdgeFinishKind, RabEdgeFinish, RabRailingType, RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { sideFromTo, type Pt } from './rabGeom';
 
@@ -33,6 +33,40 @@ export interface FinishEdge {
   B: Pt;
   L: number;
   fin?: RabEdgeFinish;
+}
+
+/** Revisi 11 Des: tipe railing bawaan (dipakai sampai pengguna mengubah daftar tipe). */
+export const DEFAULT_RAILING_TYPES: RabRailingType[] = [
+  { id: 'RL-GUARD', code: 'R1', name: 'Railing besi', kind: 'GUARDRAIL', h: 1 },
+  { id: 'RL-PARAPET', code: 'R2', name: 'Parapet bata', kind: 'PARAPET', w: 0.15, h: 1 },
+  { id: 'RL-KACA', code: 'R3', name: 'Railing kaca', kind: 'KACA', mm: 10, h: 1 },
+];
+
+export function railingTypes(site: Pick<RabSiteModel, 'railing_types'>): RabRailingType[] {
+  return site.railing_types && site.railing_types.length ? site.railing_types : DEFAULT_RAILING_TYPES;
+}
+
+/** Ukuran efektif: dari tipe (bila type_id masih ada), selain itu field tepi itu sendiri (data lama). */
+export function resolveFinish(site: Pick<RabSiteModel, 'railing_types'>, f: RabEdgeFinish | undefined): RabEdgeFinish | undefined {
+  if (!f || !f.type_id) return f;
+  const t = railingTypes(site).find((x) => x.id === f.type_id);
+  if (!t) return f;
+  return { ...f, kind: t.kind, h: t.h, w: t.w, mm: t.mm };
+}
+
+/** Tepi baru memakai tipe ini (geser & panjang dipertahankan). */
+export const finishFromType = (t: RabRailingType, keep?: RabEdgeFinish): RabEdgeFinish => ({ kind: t.kind, type_id: t.id, ...(keep?.from != null ? { from: keep.from } : {}), ...(keep?.len != null ? { len: keep.len } : {}) });
+
+/** Berapa tepi yang memakai tipe ini (untuk mencegah hapus tipe yang dipakai). */
+export function railingTypeUse(site: RabSiteModel, id: string): number {
+  let n = 0;
+  const cnt = (rec?: Record<number, RabEdgeFinish>) => Object.values(rec || {}).forEach((f) => f?.type_id === id && n++);
+  for (const r of site.rooms) {
+    cnt(r.open_edges);
+    cnt(r.dak_rail);
+    (r.voids || []).forEach((v) => cnt(v.rail));
+  }
+  return n;
 }
 
 export const defaultFinish = (kind: EdgeFinishKind = 'GUARDRAIL'): RabEdgeFinish =>
@@ -90,7 +124,7 @@ export function finishEdges(site: RabSiteModel, floor: number, pos: Map<string, 
       const [ia, ib] = sideFromTo(N, i);
       const A = poly[ia];
       const B = poly[ib];
-      if (A && B) out.push({ ref: { room_id: r.id, src: 'SIDE', idx: i }, room: r, label: `${r.name} · Sisi Terbuka ${i + 1}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: f });
+      if (A && B) out.push({ ref: { room_id: r.id, src: 'SIDE', idx: i }, room: r, label: `${r.name} · Sisi Terbuka ${i + 1}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: resolveFinish(site, f) });
     });
     (r.voids || []).forEach((v, vi) => {
       const pts = v.pts.map((q) => [rc.x + q.x, rc.y + q.y] as Pt);
@@ -99,7 +133,7 @@ export function finishEdges(site: RabSiteModel, floor: number, pos: Map<string, 
         const B = pts[(i + 1) % pts.length];
         const f = v.rail?.[i];
         if (onlySet && !f) return;
-        out.push({ ref: { room_id: r.id, src: 'VOID', idx: i, vid: v.id }, room: r, label: `${r.name} · Void ${vi + 1} tepi ${v.pts[i].k}–${v.pts[(i + 1) % v.pts.length].k}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: f });
+        out.push({ ref: { room_id: r.id, src: 'VOID', idx: i, vid: v.id }, room: r, label: `${r.name} · Void ${vi + 1} tepi ${v.pts[i].k}–${v.pts[(i + 1) % v.pts.length].k}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: resolveFinish(site, f) });
       });
     });
     const dak = r.inner_slab_polygon || [];
@@ -111,7 +145,7 @@ export function finishEdges(site: RabSiteModel, floor: number, pos: Map<string, 
         if (distToPoly(mid, poly) < 0.05) return; // tepi dak menempel dinding ruangan, bukan tepi void
         const f = r.dak_rail?.[i];
         if (onlySet && !f) return;
-        out.push({ ref: { room_id: r.id, src: 'DAK', idx: i }, room: r, label: `${r.name} · Tepi dak ${dak[i].k}–${dak[(i + 1) % dak.length].k}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: f });
+        out.push({ ref: { room_id: r.id, src: 'DAK', idx: i }, room: r, label: `${r.name} · Tepi dak ${dak[i].k}–${dak[(i + 1) % dak.length].k}`, A, B, L: Math.hypot(B[0] - A[0], B[1] - A[1]), fin: resolveFinish(site, f) });
       });
     }
   }

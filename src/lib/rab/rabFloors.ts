@@ -33,6 +33,14 @@ export function remapFloors(site: RabSiteModel, map: Map<number, number>): RabSi
     if (!Array.isArray(val)) continue;
     out[key] = val.map((it) => (it && typeof it === 'object' && 'floor' in it ? { ...it, floor: mapF((it as { floor: unknown }).floor) } : it));
   }
+  if (site.plumbing) {
+    const pl = site.plumbing;
+    out.plumbing = {
+      ...pl,
+      points: pl.points.map((it) => ({ ...it, floor: mapF(it.floor) as number })),
+      pipes: pl.pipes.map((it) => ({ ...it, floor: mapF(it.floor) as number })),
+    };
+  }
   return out as unknown as RabSiteModel;
 }
 
@@ -68,4 +76,71 @@ export function removeEmptyFloor(site: RabSiteModel, f: number): RabSiteModel {
   const names = { ...(site.floor_names || {}) };
   delete names[String(f)];
   return { ...site, floor_names: names };
+}
+
+const floorOfItem = (it: unknown): number | undefined => {
+  if (!it || typeof it !== 'object' || !('floor' in it)) return undefined;
+  const v = (it as { floor: unknown }).floor;
+  return v == null ? 1 : Number(v);
+};
+
+/** Isi sebuah lantai (untuk teks konfirmasi hapus). */
+export function floorContents(site: RabSiteModel, f: number): { rooms: number; stairs: number; other: number } {
+  let other = 0;
+  for (const [key, val] of Object.entries(site)) {
+    if (!Array.isArray(val) || key === 'rooms' || key === 'stairs') continue;
+    other += val.filter((it) => floorOfItem(it) === f).length;
+  }
+  if (site.plumbing) other += [...site.plumbing.points, ...site.plumbing.pipes].filter((it) => floorOfItem(it) === f).length;
+  return {
+    rooms: site.rooms.filter((r) => floorOfItem(r) === f).length,
+    stairs: (site.stairs || []).filter((r) => floorOfItem(r) === f).length,
+    other,
+  };
+}
+
+/**
+ * Revisi 11 Des: hapus satu lantai beserta SELURUH isinya (ruangan, tangga, area, objek, kolom manual, balok, pipa, catatan ...).
+ * Lantai di atasnya turun satu nomor (atau basement di bawahnya naik satu) supaya nomor lantai tetap berurutan.
+ */
+export function deleteFloor(site: RabSiteModel, f: number): RabSiteModel {
+  const list = floorList(site);
+  if (list.length <= 1 || !list.includes(f)) return site;
+  const out: Record<string, unknown> = { ...site };
+  for (const [key, val] of Object.entries(site)) {
+    if (!Array.isArray(val)) continue;
+    out[key] = val.filter((it) => floorOfItem(it) !== f);
+  }
+  if (site.plumbing) {
+    const gone = new Set(site.plumbing.points.filter((it) => floorOfItem(it) === f).map((p) => p.id));
+    out.plumbing = {
+      ...site.plumbing,
+      points: site.plumbing.points.filter((it) => !gone.has(it.id)),
+      pipes: site.plumbing.pipes.filter((it) => floorOfItem(it) !== f),
+    };
+  }
+  const names = { ...(site.floor_names || {}) };
+  delete names[String(f)];
+  let next: RabSiteModel = { ...(out as unknown as RabSiteModel), floor_names: names };
+  // Rapatkan nomor: lantai >= 1 di atas f turun; basement di bawah f (f <= 0) naik.
+  const rest = list.filter((g) => g !== f);
+  const shift = new Map<number, number>();
+  for (const g of rest) {
+    if (f >= 1 && g > f) shift.set(g, g - 1);
+    if (f <= 0 && g < f) shift.set(g, g + 1);
+  }
+  if (shift.size) {
+    const order = [...shift.keys()].sort((a, b) => (f >= 1 ? a - b : b - a));
+    const nn: Record<string, string> = { ...next.floor_names };
+    for (const g of order) {
+      const to = shift.get(g)!;
+      const custom = site.floor_names?.[String(g)];
+      delete nn[String(g)];
+      if (custom && custom !== defaultFloorName(g)) nn[String(to)] = custom;
+      else delete nn[String(to)];
+    }
+    next = { ...remapFloors(next, shift), floor_names: nn };
+  }
+  if (next.floor_names && !Object.keys(next.floor_names).length) next = { ...next, floor_names: undefined };
+  return next;
 }
