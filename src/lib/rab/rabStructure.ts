@@ -10,7 +10,7 @@
  */
 import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
-import type { RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
+import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
@@ -761,7 +761,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
     const [x2, y2] = linePoint(w.o, w.c, w.b, ang);
     return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
   });
-  const extra = manualBeamKind(site, floor) === kind ? [...manualBeamPrims(site, floor), ...areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', st.beam_w)] : [];
+  const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', st.beam_w) : [])];
   return [...auto, ...extra];
 }
 
@@ -772,18 +772,24 @@ export function manualBeamKind(site: RabSiteModel, floor: number): BeamFilter | 
 }
 
 /** T6d: lebar balok manual — induk = lebar balok struktur, anak = anak_w (bawaan 12 cm). */
-export function manualBeamW(site: RabSiteModel, kind: 'INDUK' | 'ANAK'): number {
+export function manualBeamW(site: RabSiteModel, kind: 'INDUK' | 'ANAK' | 'RING'): number {
   const st = structureOf(site);
   return kind === 'ANAK' ? Number(st.anak_w ?? 0.12) : st.beam_w;
 }
 
-export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK'): number {
+export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK' | 'RING'): number {
   const st = structureOf(site);
   return kind === 'ANAK' ? Number(st.anak_h ?? 0.2) : st.beam_h;
+}
+
+/** Lapisan gambar balok manual: ring balok tambahan = RING; balok induk/anak = BALOK (lantai teratas tanpa BALOK = RING, data lama). */
+export function manualBeamLayer(site: RabSiteModel, floor: number, b: Pick<RabBeamAdded, 'kind'>): 'RING' | 'BALOK' {
+  if (b.kind === 'RING') return 'RING';
+  return manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK';
 }
 
 export function manualBeamPrims(site: RabSiteModel, floor: number): Prim[] {
   return (site.beams_added || [])
     .filter((b) => b.floor === floor)
-    .flatMap((b) => bandPrims(manualBeamKind(site, floor) === 'RING' ? 'RING' : 'BALOK', b.x1, b.y1, b.x2, b.y2, Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)));
+    .flatMap((b) => bandPrims(manualBeamLayer(site, floor, b), b.x1, b.y1, b.x2, b.y2, Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)));
 }

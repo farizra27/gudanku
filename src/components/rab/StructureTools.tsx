@@ -12,7 +12,7 @@ import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
-export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'delBeam';
+export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -523,7 +523,7 @@ export function BeamInspector({
     <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
-          Balok {beam.kind === 'ANAK' ? 'Anak' : 'Induk'} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
+          {beam.kind === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
         </span>
         <button type="button" aria-label="Tutup inspektor balok" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
           <X className="h-4 w-4" />
@@ -546,13 +546,13 @@ export function BeamInspector({
             </label>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+            {beam.kind !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
               {(['INDUK', 'ANAK'] as const).map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={beam.kind === k} onClick={() => beam.kind !== k && onPatch({ kind: k })} className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${beam.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                   Balok {k === 'INDUK' ? 'Induk' : 'Anak'}
                 </button>
               ))}
-            </div>
+            </div>}
             {(beam.w || beam.h) && (
               <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: undefined, h: undefined })}>
                 Ikut ukuran proyek

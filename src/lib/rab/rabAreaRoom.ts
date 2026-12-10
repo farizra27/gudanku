@@ -8,6 +8,8 @@ import type { RabArea, RabFreeWall, RabRoom, RabSiteModel, WallSide } from '@/ty
 import { isAttachedBalkon } from './rabBalkon';
 import { roomPolyOf } from './rabPlan';
 import { bboxOf, sideFromTo, type Pt } from './rabGeom';
+import { roomOpenings } from './rabRooms';
+import { peilWallExtra } from './rabPeil';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -77,20 +79,45 @@ export function roomToArea(r: RabRoom): RabArea {
 }
 
 /** Sisi area yang berdinding → dinding tambahan (bata/plester dihitung seperti dinding ruangan sisi itu). */
-function areaSideWalls(r: RabRoom): RabFreeWall[] {
+function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
   const rc = { x: num(r.x), y: num(r.y), w: num(r.width) || 1, h: num(r.length) || 1 };
   const poly = roomPolyOf(r, rc);
   const N = poly.length;
   const out: RabFreeWall[] = [];
-  r.sides.forEach((s, i) => {
-    if (s === 'TERBUKA') return;
+  const lenOf = (i: number) => {
     const [ia, ib] = sideFromTo(N, i);
     const A = poly[ia];
     const B = poly[ib];
-    if (!A || !B) return;
-    const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-    if (!(L > 0.01)) return;
-    out.push({ id: `${r.id}-s${i}`, name: `${r.name} sisi ${i + 1}`, floor: r.floor, unit_type_id: r.unit_type_id, length: r3(L), height: num(r.height) || 3, side: s === 'DEMPET_RUANG' ? 'DEMPET_RUANG' : s });
+    return A && B ? Math.hypot(B[0] - A[0], B[1] - A[1]) : 0;
+  };
+  // Revisi 10 Des malam (Fariz): bukaan di Area ikut RAB → dipotong dari dinding sisinya bila "potong bukaan" aktif.
+  const walled = r.sides.map((s, i) => s !== 'TERBUKA' && lenOf(i) > 0.01);
+  const firstWalled = walled.indexOf(true);
+  const deduct = new Map<number, number>();
+  if (site.deduct_openings)
+    for (const o of r.openings || []) {
+      const t = roomOpenings({ ...r, openings: [o] }, site)[0];
+      if (!t) continue;
+      const side = o.side != null && walled[o.side] ? o.side : firstWalled;
+      if (side < 0) continue;
+      deduct.set(side, (deduct.get(side) || 0) + t.count * num(t.type.width) * num(t.type.height));
+    }
+  r.sides.forEach((s, i) => {
+    if (!walled[i]) return;
+    const L = lenOf(i);
+    // Beda peil Area: dinding sisi ini turun sampai lantai Area (aturan sama dengan ruangan).
+    const ex = peilWallExtra({ ...r, sides: r.sides.map((q, j) => (j === i ? q : 'TERBUKA')) as RabRoom['sides'] }, () => L, () => 1);
+    out.push({
+      id: `${r.id}-s${i}`,
+      name: `${r.name} sisi ${i + 1}`,
+      floor: r.floor,
+      unit_type_id: r.unit_type_id,
+      length: r3(L),
+      height: num(r.height) || 3,
+      side: s === 'DEMPET_RUANG' ? 'DEMPET_RUANG' : s,
+      ...(deduct.get(i) ? { calc_deduct: deduct.get(i) } : {}),
+      ...(ex.bata > 0 || ex.face > 0 ? { calc_extra: ex } : {}),
+    });
   });
   return out;
 }
@@ -110,7 +137,8 @@ export function calcView(site: RabSiteModel): RabSiteModel {
     ...site,
     rooms: site.rooms.filter((r) => !isAreaRoom(r)),
     areas: [...(site.areas || []), ...ar.map(roomToArea)],
-    walls: [...site.walls, ...ar.flatMap(areaSideWalls)],
+    walls: [...site.walls, ...ar.flatMap((r) => areaSideWalls(r, site))],
+    calc_area_rooms: ar,
   };
   cache.set(site, out);
   return out;

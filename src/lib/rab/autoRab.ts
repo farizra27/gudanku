@@ -219,7 +219,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(B, 'Urugan pasir bawah pondasi t=5cm', 'm3', sloofLen * 0.8 * 0.05 + SS.foot_count * fs * fs * 0.05, 'dasar galian × 5 cm');
   rule(B, 'Pasangan pondasi batu kali 1:5', 'm3', sloofLen * ((0.3 + 0.6) / 2) * 0.7, `${f(sloofLen)} m' × trapesium 30/60 × 70 cm`);
   // Notulen 02 revisi 4: ruangan lebih rendah (beda peil) — galian & penahan tanah per sisi.
-  const low = site.rooms.filter((r) => floorKey(r) === lowest && hasPeil(r));
+  // Revisi 10 Des malam (Fariz): beda peil di Area (mis. garasi turun) ikut galian & penahan tanah.
+  const low = [...site.rooms, ...(site.calc_area_rooms || [])].filter((r) => floorKey(r) === lowest && hasPeil(r));
   if (low.length) {
     // Luas galian = luas lantai datar (sudah dikurangi objek yang menimpa), bukan luas miring.
     const flat = (r: (typeof low)[number]) => roomQty(r, site).LANTAI / slopeFactor(r);
@@ -258,7 +259,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   // E. Kusen pintu & jendela (per tipe)
   const E = sec('KUSEN', 'Pekerjaan Kusen, Pintu & Jendela');
   const counts = new Map<string, number>();
-  site.rooms.forEach((r) => {
+  // Revisi 10 Des malam (Fariz): bukaan yang dipasang di Area ikut dihitung.
+  [...site.rooms, ...(site.calc_area_rooms || [])].forEach((r) => {
     const cnt = r.unit_type_id ? site.unit_types.find((u) => u.id === r.unit_type_id)?.count ?? 1 : 1;
     roomOpenings(r, site).forEach((o) => counts.set(o.type.id, (counts.get(o.type.id) || 0) + o.count * cnt));
   });

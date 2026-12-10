@@ -229,7 +229,12 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
 
 export function freeWallQty(w: RabFreeWall): Partial<Record<QtyKind, number>> {
   const a = n(w.length) * n(w.height);
-  return { BATA: a, PLESTER: a * FACE_FACTOR[w.side], ACI: a * FACE_FACTOR[w.side], CAT: a * FACE_FACTOR[w.side] };
+  if (w.calc_deduct == null && w.calc_extra == null) return { BATA: a, PLESTER: a * FACE_FACTOR[w.side], ACI: a * FACE_FACTOR[w.side], CAT: a * FACE_FACTOR[w.side] };
+  // Revisi 10 Des malam: dinding sisi Area — tambahan beda peil & potongan bukaan.
+  const d = n(w.calc_deduct);
+  const bata = Math.max(0, a + (w.calc_extra?.bata || 0) - d);
+  const face = Math.max(0, (a + (w.calc_extra?.face || 0)) * FACE_FACTOR[w.side] - d * FACE_FACTOR[w.side]);
+  return { BATA: bata, PLESTER: face, ACI: face, CAT: face };
 }
 
 /** Tebak jenis kuantitas dari uraian. null = tidak dihitung otomatis. */
@@ -359,7 +364,7 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
   const rooms = pickRooms(site.rooms, item.work_name, heading);
   const wallKinds: QtyKind[] = ['BATA', 'PLESTER', 'ACI', 'CAT'];
   const walls = wallKinds.includes(kind) ? pickRooms(site.walls, item.work_name, heading) : [];
-  if (!rooms.length && !walls.length) return null;
+  if (!rooms.length && !walls.length && !(kind === 'PINTU' || kind === 'JENDELA')) return null;
   const parts: string[] = [];
   let total = 0;
   for (const r of rooms) {
@@ -375,6 +380,15 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
     if (v <= 0) continue;
     total += v;
     parts.push(`${w.name}: ${fmt(v / cnt)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
+  }
+  // Revisi 10 Des malam: pintu/jendela di Area ikut dihitung.
+  const areaOps = kind === 'PINTU' || kind === 'JENDELA' ? pickRooms(site.calc_area_rooms || [], item.work_name, heading) : [];
+  for (const r of areaOps) {
+    const cnt = unitCount(site.unit_types, r.unit_type_id);
+    const v1 = roomOpenings(r, site).filter((o) => o.type.kind === kind).reduce((a, o) => a + o.count, 0);
+    if (v1 <= 0) continue;
+    total += v1 * cnt;
+    parts.push(`${r.name}: ${fmt(v1)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
   }
   if (total <= 0) return null;
   return { kind, value: r2(total), explain: `${QTY_LABEL[kind]} = ${parts.join(' + ')}`, rooms: rooms.map((r) => r.name) };
@@ -409,6 +423,11 @@ export function siteSummary(site: RabSiteModel): Record<QtyKind, number> {
     const q = freeWallQty(w);
     const c = unitCount(site.unit_types, w.unit_type_id);
     (Object.keys(q) as QtyKind[]).forEach((k) => (out[k] += (q[k] || 0) * c));
+  }
+  // Revisi 10 Des malam: pintu/jendela di Area ikut dijumlah.
+  for (const r of site.calc_area_rooms || []) {
+    const c = unitCount(site.unit_types, r.unit_type_id);
+    for (const o of roomOpenings(r, site)) if (o.type.kind === 'PINTU' || o.type.kind === 'JENDELA') out[o.type.kind] += o.count * c;
   }
   (Object.keys(out) as QtyKind[]).forEach((k) => (out[k] = r2(out[k])));
   return out;

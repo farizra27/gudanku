@@ -65,6 +65,7 @@ import {
   beamPrims,
   manualBeamKind,
   manualBeamH,
+  manualBeamLayer,
   manualBeamW,
   columnsOf,
   columnDims,
@@ -602,9 +603,10 @@ export function PlanFullscreenEditor({
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
   const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
-  const selectedBeamKind = manualBeamKind(site, floor);
-  const selectedBeam =
-    selectedBeamId && selectedBeamKind && beamView.includes(selectedBeamKind) ? (site.beams_added || []).find((b) => b.id === selectedBeamId) || null : null;
+  const selectedBeam = (() => {
+    const b = selectedBeamId ? (site.beams_added || []).find((x) => x.id === selectedBeamId) : null;
+    return b && beamView.includes(manualBeamLayer(site, floor, b)) ? b : null;
+  })();
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
   const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
   const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
@@ -870,7 +872,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const snapCm = (v: number) => Math.round(v * 100) / 100;
   // Desktop 10 Des: kursor tangan menggenggam saat geser denah; + / sampah saat X ditahan di atas dinding / titik.
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
@@ -987,7 +989,7 @@ export function PlanFullscreenEditor({
       setSelectedSloofKey(`m:${id}`);
       return true;
     }
-    if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak') {
+    if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
       const pts = cols.map((c) => [c.x, c.y] as Pt);
       const c = nearestPoint(pts, p.x, p.y, 0.4);
       const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
@@ -999,7 +1001,7 @@ export function PlanFullscreenEditor({
       }
       if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
       const id = rabUid();
-      const kind = structTool === 'addBeamAnak' ? 'ANAK' : 'INDUK';
+      const kind = structTool === 'addBeamAnak' ? 'ANAK' : structTool === 'addRing' ? 'RING' : 'INDUK';
       onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
       setSloofDraft(null);
       setStructHint('');
@@ -1686,11 +1688,12 @@ export function PlanFullscreenEditor({
         onTool={(t) => {
           setStructTool(t);
           setSloofDraft(null);
-          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk', addBeamAnak: 'Klik 2 titik balok anak', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
+          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk', addBeamAnak: 'Klik 2 titik balok anak', addRing: 'Klik 2 titik ring balok', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
           setPlacingNote(false);
           if (t && !showStruct) onShowStructChange(true);
           if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
-          if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
+          if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
+          else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
             const k = manualBeamKind(site, floor);
             if (k && !beamView.includes(k)) setBeamView([...beamView, k]);
           }
@@ -1896,6 +1899,40 @@ export function PlanFullscreenEditor({
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
+          {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
+          {structTool && !readOnly && (() => {
+            const T: Record<string, [string, string]> = {
+              addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
+              sloof: ['Edit Sloof', 'Klik segmen sloof yang ingin diedit atau dihapus'],
+              addSloof: ['Tambah Sloof', 'Pilih 2 titik lokasi yang ingin diberi Sloof'],
+              addBeamInduk: ['Tambah Balok Induk', 'Pilih 2 titik lokasi yang ingin diberi Balok Induk'],
+              addBeamAnak: ['Tambah Balok Anak', 'Pilih 2 titik lokasi yang ingin diberi Balok Anak'],
+              addRing: ['Tambah Ring Balok', 'Pilih 2 titik lokasi yang ingin diberi Ring Balok'],
+              delBeam: ['Hapus Balok', 'Klik balok tambahan yang ingin dihapus'],
+            };
+            const [name, how] = T[structTool] || [structTool, ''];
+            return (
+              <div className="absolute left-1/2 top-3 z-30 flex max-w-[min(36rem,90%)] -translate-x-1/2 items-center gap-3 rounded-card border border-yellow-400 bg-white px-3 py-2 text-xs text-slate-800 shadow-md" data-testid="struct-tool-notif">
+                <span>
+                  Fitur <b>{name}</b> sedang aktif. {sloofDraft ? 'Titik awal sudah dipilih, klik titik akhir.' : `${how}.`}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Nonaktifkan ${name}`}
+                  title="Nonaktifkan fitur"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  onClick={() => {
+                    setStructTool(null);
+                    setSloofDraft(null);
+                    setStructHint('');
+                  }}
+                  data-testid="struct-tool-off"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })()}
           {/* Kompas arah mata angin + input derajat */}
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
             <button
@@ -2127,7 +2164,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
 
-            {structHint && (
+            {structHint && !structTool && (
               <div className="pointer-events-auto rounded-control border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-xs text-amber-900 shadow-sm" data-testid="struct-hint">
                 {structHint}
               </div>
@@ -2285,11 +2322,10 @@ export function PlanFullscreenEditor({
               }
               // Notulen 02: klik balok manual (tanpa alat aktif) = buka inspektor balok P × L × T.
               // Notulen 02 revisi: balok/ring balok hanya bisa diedit bila filternya (Tampilan) aktif, seperti sloof.
-              const beamKind = manualBeamKind(site, floor);
-              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct && beamKind != null && beamView.includes(beamKind)) {
+              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct && (site.beams_added || []).length > 0) {
                 const p = toWorld(e.clientX, e.clientY);
                 const hit = (site.beams_added || []).find((b) => {
-                  if (b.floor !== floor) return false;
+                  if (b.floor !== floor || !beamView.includes(manualBeamLayer(site, floor, b))) return false;
                   const dx = b.x2 - b.x1;
                   const dy = b.y2 - b.y1;
                   const L2 = dx * dx + dy * dy || 1;
@@ -2379,6 +2415,37 @@ export function PlanFullscreenEditor({
                   />
                 );
               })}
+
+              {showBersih && d.bands && d.bands.length > 0 && (
+                // Revisi 10 Des malam: Bersih = dinding diarsir miring + tepi tebal ke dalam,
+                // titik pertemuan dinding tetap putih. Hanya tampilan.
+                <g pointerEvents="none" data-testid="bersih-walls">
+                  <defs>
+                    <pattern id="bersih-hatch" patternUnits="userSpaceOnUse" width={0.06} height={0.06} patternTransform="rotate(45)">
+                      <line x1={0} y1={0} x2={0} y2={0.06} stroke="#334155" strokeWidth={0.012} />
+                    </pattern>
+                    {d.bands.map((b, i) => (
+                      <clipPath id={`bersih-clip-${i}`} key={i}>
+                        <polygon points={b.map((p) => `${p[0]},${p[1]}`).join(' ')} />
+                      </clipPath>
+                    ))}
+                  </defs>
+                  {d.bands.map((b, i) => (
+                    <polygon
+                      key={i}
+                      points={b.map((p) => `${p[0]},${p[1]}`).join(' ')}
+                      fill="url(#bersih-hatch)"
+                      stroke="#0f172a"
+                      strokeWidth={0.05}
+                      clipPath={`url(#bersih-clip-${i})`}
+                    />
+                  ))}
+                  {(d.junctions || []).map((j, i) => {
+                    const s = (d.wallT || 0.15) * 1.02;
+                    return <rect key={`j${i}`} x={j[0] - s / 2} y={j[1] - s / 2} width={s} height={s} fill="#ffffff" />;
+                  })}
+                </g>
+              )}
 
               <g pointerEvents="none">
                 {pipeDraw ? (
