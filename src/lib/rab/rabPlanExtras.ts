@@ -3,11 +3,10 @@
  * - Dimensi panjang dinding dengan 3 mode ukur (CORNER, INTERSECTION, COLUMN_OUTER).
  * - Geometri kotak catatan (outline abu-abu, background putih) untuk tampilan SVG & ekspor DXF.
  */
-import type { DimMode, RabPlanNote, RabSiteModel } from '@/types/rab';
+import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { crossParam, inwardSign, isFreeRoom, lineParam, linePoint, pointInPoly, relToWorld, sameDir, type LineO, type Pt } from './rabGeom';
 import { roomOpenIntervals, subtractIntervals, wallThickness } from './rabRooms';
-import { columnsOf, structureOf, type ColumnPoint } from './rabStructure';
 
 const EPS = 0.03;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -17,6 +16,7 @@ export const DIM_MODE_LABEL: Record<DimMode, string> = {
   CORNER: 'Sudut – Sudut Ruangan',
   INTERSECTION: 'Intersection – Intersection',
   COLUMN_OUTER: 'Kolom Luar – Kolom Luar',
+  BUILDING: 'Keliling Bangunan',
 };
 
 function dimSegmentPrims(o: LineO, c: number, a: number, b: number, offset: number, tickSpan = 0.08, ang = 0): Prim[] {
@@ -81,15 +81,6 @@ function dedupSorted(vals: number[]): number[] {
     if (!out.length || v - out[out.length - 1] > EPS) out.push(r3(v));
   }
   return out;
-}
-
-function colOnWall(w: WallLine, c: ColumnPoint): boolean {
-  if (w.o === 'D') {
-    const q = lineParam('D', w.c, c.x, c.y, w.ang);
-    return Math.abs(q.off) < EPS && q.t >= w.a - EPS && q.t <= w.b + EPS;
-  }
-  const [coord, along] = w.o === 'H' ? [c.y, c.x] : [c.x, c.y];
-  return Math.abs(coord - w.c) < EPS && along >= w.a - EPS && along <= w.b + EPS;
 }
 
 /** Hitung primitif dimensi panjang sisi dinding untuk lantai tertentu. */
@@ -178,9 +169,9 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode,
       }
       const pts = dedupSorted(splits);
       for (let i = 0; i + 1 < pts.length; i++) {
-        // Gross: di titik pertemuan dinding bersama, irisan ketebalan dihitung sekali (t/2 tiap sisi).
-        const a = pts[i] + (gt && i > 0 ? gt / 2 : 0);
-        const b = pts[i + 1] - (gt && i + 2 < pts.length ? gt / 2 : 0);
+        // Revisi 10 Des malam: selalu as dinding ke as dinding (juga dinding bersama & mode gross).
+        const a = pts[i];
+        const b = pts[i + 1];
         const off = smartOffset(rects, w.o, w.c, a, b, 0.34 + laneOff, w.ang);
         out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
       }
@@ -188,46 +179,96 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode,
     return out;
   }
 
-  // COLUMN_OUTER: dari sisi terluar kolom ke sisi terluar kolom.
-  const st = structureOf(site);
-  const cols = columnsOf(site, floor, pos);
-  const out: Prim[] = [];
-  for (const w of walls) {
-    const onW = cols.filter((c) => colOnWall(w, c));
-    const k1s = onW.filter((c) => c.kind === 'K1');
-    const picked = k1s.length >= 2 ? k1s : onW;
-    if (picked.length < 2) continue;
-    const posOf = (c: ColumnPoint) => (w.o === 'D' ? lineParam('D', w.c, c.x, c.y, w.ang).t : w.o === 'H' ? c.x : c.y);
-    const sorted = [...picked].sort((p, q) => posOf(p) - posOf(q));
-    const unique: ColumnPoint[] = [];
-    for (const c of sorted) {
-      const t = posOf(c);
-      const prev = unique[unique.length - 1];
-      const prevT = prev ? posOf(prev) : -Infinity;
-      if (!prev || t - prevT > EPS) unique.push(c);
-    }
-    if (unique.length < 2) continue;
-    // Gross: ukuran ruangan sudah out-to-out, jadi sisi luar kolom rata dengan sisi luar bangunan (tidak ditambah).
-    const half = (c: ColumnPoint) => (gt ? 0 : (c.kind === 'K1' ? st.col_size : st.prac_size) / 2);
+  if (mode === 'BUILDING') return buildingOutlineDims(rooms.filter((r) => !r.area), pos, laneOff);
 
-    for (let i = 0; i + 1 < unique.length; i++) {
-      const cA = unique[i];
-      const cB = unique[i + 1];
-      const a = r3(posOf(cA) - half(cA));
-      const b = r3(posOf(cB) + half(cB));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.36 + laneOff, w.ang);
-      out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
+  // Revisi 10 Des malam: Kolom Luar = titik terluar ke titik terluar tiap ruangan (ruangan 5×5 → 5,00 & 5,00).
+  // Garis ditaruh di sisi yang menghadap luar; bila dinding dipakai bersama, sisi terluar yang dipilih.
+  const out: Prim[] = [];
+  const polys: Pt[][] = rooms.flatMap((r) => {
+    const rc = pos.get(r.id);
+    return rc ? [roomPolyOf(r, rc)] : [];
+  });
+  for (const r of rooms) {
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    const poly = roomPolyOf(r, rc);
+    const edges = roomEdges(r, rc);
+    const outSide = (e: (typeof edges)[number]) => -inwardSign(e, poly);
+    const isFree = (e: (typeof edges)[number]) => !pointInPolys(polys, linePoint(e.o, e.c, (e.a + e.b) / 2, e.ang, outSide(e) * 0.3));
+    let pick = edges;
+    if (!isFreeRoom(r)) {
+      const choose = (o: 'H' | 'V') => {
+        const es = edges.filter((e) => e.o === o).sort((p, q) => p.c - q.c);
+        return es.find(isFree) ?? es[0];
+      };
+      pick = [choose('H'), choose('V')].filter(Boolean);
     }
-    if (unique.length > 2) {
-      const cFirst = unique[0];
-      const cLast = unique[unique.length - 1];
-      const a = r3(posOf(cFirst) - half(cFirst));
-      const b = r3(posOf(cLast) + half(cLast));
-      const off = smartOffset(rects, w.o, w.c, a, b, 0.66 + laneOff, w.ang);
-      out.push(...dimSegmentPrims(w.o, w.c, a, b, off, 0.08, w.ang));
-    }
+    for (const e of pick) out.push(...dimSegmentPrims(e.o, e.c, e.a, e.b, outSide(e) * (0.36 + laneOff), 0.08, e.ang));
   }
   return out;
+}
+
+function pointInPolys(polys: Pt[][], [x, y]: Pt): boolean {
+  return polys.some((p) => pointInPoly(p, x, y));
+}
+
+/**
+ * Revisi 10 Des malam: Keliling Bangunan = ukuran garis luar gabungan semua ruangan di lantai itu
+ * (tidak berhenti di as dinding). Bangunan persegi → 2 ukuran (atas & kiri); lebih dari 4 sisi → semua sisi.
+ */
+function buildingOutlineDims(rooms: RabRoom[], pos: Map<string, Rect>, laneOff: number): Prim[] {
+  const items = rooms.flatMap((r) => {
+    const rc = pos.get(r.id);
+    return rc ? [{ r, rc, poly: roomPolyOf(r, rc) }] : [];
+  });
+  const polys = items.map((q) => q.poly);
+  const verts = polys.flat();
+  type Piece = { o: LineO; c: number; ang: number; a: number; b: number; out: 1 | -1 };
+  const pieces: Piece[] = [];
+  for (const { r, rc, poly } of items) {
+    for (const e of roomEdges(r, rc)) {
+      const out = (-inwardSign(e, poly)) as 1 | -1;
+      const ts = [e.a, e.b];
+      for (const v of verts) {
+        const q = lineParam(e.o, e.c, v[0], v[1], e.ang);
+        if (Math.abs(q.off) < EPS && q.t > e.a + EPS && q.t < e.b - EPS) ts.push(q.t);
+      }
+      for (const p of polys)
+        for (let i = 0; i < p.length; i++) {
+          const t = crossParam(e.o, e.c, e.ang, p[i], p[(i + 1) % p.length], EPS);
+          if (t != null && t > e.a + EPS && t < e.b - EPS) ts.push(t);
+        }
+      const s = dedupSorted(ts);
+      for (let i = 0; i + 1 < s.length; i++) {
+        const mid = (s[i] + s[i + 1]) / 2;
+        if (pointInPolys(polys, linePoint(e.o, e.c, mid, e.ang, out * 0.05))) continue;
+        pieces.push({ o: e.o, c: e.c, ang: e.ang, a: s[i], b: s[i + 1], out });
+      }
+    }
+  }
+  const groups = new Map<string, Piece[]>();
+  for (const p of pieces) {
+    const k = `${p.o}|${r3(p.c)}|${Math.round(p.ang * 10)}|${p.out}`;
+    (groups.get(k) || groups.set(k, []).get(k)!).push(p);
+  }
+  const merged: Piece[] = [];
+  for (const list of groups.values()) {
+    list.sort((p, q) => p.a - q.a);
+    let cur = { ...list[0] };
+    for (const p of list.slice(1)) {
+      if (p.a <= cur.b + EPS) cur.b = Math.max(cur.b, p.b);
+      else {
+        merged.push(cur);
+        cur = { ...p };
+      }
+    }
+    merged.push(cur);
+  }
+  let show = merged;
+  if (merged.length === 4 && merged.every((p) => p.o !== 'D')) {
+    show = [merged.find((p) => p.o === 'H' && p.out === -1), merged.find((p) => p.o === 'V' && p.out === -1)].filter((p): p is Piece => !!p);
+  }
+  return show.flatMap((p) => dimSegmentPrims(p.o, p.c, p.a, p.b, p.out * (0.95 + laneOff), 0.1, p.ang));
 }
 
 /** Filter dimensi aktif: dim_modes (multi) bila ada, kalau tidak dim_mode lama (satu pilihan). */

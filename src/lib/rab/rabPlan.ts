@@ -33,6 +33,7 @@ import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
+import { finishPrims } from './rabFinishing';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 
@@ -1118,7 +1119,7 @@ export function neighborWallPrims(rooms: RabRoom[], pos: Map<string, Rect>, t2: 
 }
 
 /** Gambar satu lantai: dinding 3 garis (as + 2 muka), semua varian pintu/jendela, teks ruangan. */
-export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?: number; stairInd?: boolean } = {}): PlanDrawing {
+export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?: number; stairInd?: boolean; /** Kanvas: label tangga hanya untuk id ini (null = tidak ada). Kosong = semua (ekspor). */ stairLabel?: string | null } = {}): PlanDrawing {
   const nameScale = opts.nameScale ?? 1;
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
@@ -1157,12 +1158,14 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   // Tahap 4: tangga di lantai ini + void tangga dari lantai di bawahnya.
   const stairsHere = stairsOn(site.stairs, floor);
   const stairsBelow = stairsOn(site.stairs, floor - 1);
-  for (const st of stairsHere) prims.push(...stairPrims(st, Number(site.structure?.sloof_w) || 0.15));
+  for (const st of stairsHere) prims.push(...stairPrims(st, Number(site.structure?.sloof_w) || 0.15, opts.stairLabel === undefined || opts.stairLabel === st.id));
   // Revisi 10 Des malam: indikator tangga lantai bawah bisa disembunyikan (Tampilan → Sembunyikan Indikator Tangga).
   if (opts.stairInd !== false) for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
   // Tahap 7: pemipaan & sanitasi (kosong bila belum digambar).
   prims.push(...plumbingPrims(site, floor));
   prims.push(...neighborWallPrims(rooms, pos, t2));
+  // Revisi 10 Des malam: railing/parapet/kaca di Sisi Terbuka & tepi void.
+  prims.push(...finishPrims(site, floor, pos));
 
   // Nama ruangan.
   // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).

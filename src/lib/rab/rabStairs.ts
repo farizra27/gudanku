@@ -206,7 +206,8 @@ function straightGeometry(st: RabStair): StairGeometry {
     }
     const d = dirOf(h);
     if (sg.kind === 'FLIGHT') {
-      const n = Math.max(1, Math.round(Number(sg.steps) || 1));
+      // Revisi 10 Des malam: tangga Tampilan boleh 0 anak tangga di rangkaian (winder tetap digambar).
+      const n = st.view_only ? Math.max(0, Math.round(sg.steps == null ? 1 : Number(sg.steps) || 0)) : Math.max(1, Math.round(Number(sg.steps) || 1));
       const g = pos(sg.tread, autoG);
       goings.push(g);
       for (let i = 0; i < n; i++) pieces.push({ kind: 'STEP', poly: band(add(S, d, i * g), d, g, w) });
@@ -339,7 +340,7 @@ function arrowPrims(layer: Prim['layer'], walk: Pt[]): Prim[] {
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 /** Gambar tangga di lantainya: injakan, bordes, winder, panah naik, label. */
-export function stairPrims(st: RabStair, sloofW = 0.15): Prim[] {
+export function stairPrims(st: RabStair, sloofW = 0.15, label = true): Prim[] {
   const g = stairGeometry(st);
   const out: Prim[] = [];
   const layer = 'TANGGA' as Prim['layer'];
@@ -355,6 +356,8 @@ export function stairPrims(st: RabStair, sloofW = 0.15): Prim[] {
   }
   out.push(...arrowPrims(layer, g.walk));
   if (st.sloof) out.push(...stairSloofPrims(st, sloofW));
+  // Revisi 10 Des malam: di kanvas nama & info tangga hanya tampil saat tangga dipilih.
+  if (!label) return out;
   const [cx, cy] = stairCenter(g);
   out.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.12), h: 0.16, text: `${st.name || 'Tangga'} · NAIK` });
   out.push({

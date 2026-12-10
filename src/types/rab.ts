@@ -127,7 +127,11 @@ export interface RabRoom {
    */
   inner_slab_polygon?: { k: string; x: number; y: number }[];
   /** Void (lubang di dak ruangan): poligon relatif x/y ruangan. Luas dak = dak ruangan - void. Kosong = perilaku lama. */
-  voids?: { id: string; pts: { k: string; x: number; y: number }[] }[];
+  voids?: { id: string; pts: { k: string; x: number; y: number }[]; /** Revisi 10 Des malam: railing per tepi void (indeks tepi i = titik i → i+1). */ rail?: Record<number, RabEdgeFinish> }[];
+  /** Revisi 10 Des malam: "Sisi Terbuka" (sisi tetap TERBUKA untuk hitungan dinding) + railing/parapet/kaca. */
+  open_edges?: Record<number, RabEdgeFinish>;
+  /** Revisi 10 Des malam: railing di tepi garis luar dak (inner_slab_polygon) yang menghadap void. */
+  dak_rail?: Record<number, RabEdgeFinish>;
   /** Posisi di denah (m): pojok kiri-belakang. Kosong = ditata otomatis. */
   x?: number;
   y?: number;
@@ -181,6 +185,21 @@ export interface RabRoomOpening {
   side?: number;
   /** Penempatan & arah tiap unit bukaan (indeks 0..count-1). */
   placements?: RabOpeningPlacement[];
+}
+
+/** Revisi 10 Des malam: finishing tepi terbuka/void. */
+export type EdgeFinishKind = 'GUARDRAIL' | 'PARAPET' | 'KACA';
+export interface RabEdgeFinish {
+  kind: EdgeFinishKind;
+  /** Tinggi (m): guardrail & kaca (bawaan 1,0) · parapet = T. */
+  h?: number;
+  /** Parapet: lebar L (m), bawaan 0,15. */
+  w?: number;
+  /** Kaca: tebal (mm), bawaan 10. */
+  mm?: number;
+  /** Geser dari awal tepi (m) & panjang (m). Kosong = sepanjang tepi. */
+  from?: number;
+  len?: number;
 }
 
 /** Notulen 02 (B): PAGAR (pagar besi/railing) & ROSTER dipasang di dinding ruangan seperti jendela. */
@@ -441,7 +460,7 @@ export interface RabPlumbing {
   pipes: RabPlumbPipe[];
 }
 
-export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
+export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER' | 'BUILDING';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
 export interface RabPlanNote {

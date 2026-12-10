@@ -3,6 +3,7 @@
 /**
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
+import { defaultFinish } from '@/lib/rab/rabFinishing';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
@@ -856,6 +857,10 @@ export function RoomsListSection({
                   <p>{SIDE_HELP[s]}</p>
                 </div>
               ))}
+              <div>
+                <div className="font-bold text-slate-900">Sisi Terbuka</div>
+                <p>Sisi tanpa dinding bata (mis. balkon/teras), diberi railing guardrail, parapet atau kaca. Atur di tab Finishing.</p>
+              </div>
             </div>
           )}
           <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
@@ -890,14 +895,19 @@ export function RoomsListSection({
                   <select
                     className={field}
                     disabled={readOnly}
-                    value={r.sides[i]}
+                    value={r.sides[i] === 'TERBUKA' && r.open_edges?.[side] ? 'SISI_TERBUKA' : r.sides[i]}
                     aria-label={`Sisi ${nm}`}
                     onChange={(e) => {
+                      // Revisi 10 Des malam: "Sisi Terbuka" = sisi TERBUKA (tanpa bata) + railing/parapet/kaca.
+                      const v = e.target.value;
                       const sides = [...r.sides] as RabRoom['sides'];
-                      sides[i] = e.target.value as WallSide;
+                      sides[i] = (v === 'SISI_TERBUKA' ? 'TERBUKA' : v) as WallSide;
                       const nextSegs = { ...(r.open_segments || {}) };
-                      if (e.target.value === 'TERBUKA') delete nextSegs[side];
-                      setRoom(r.id, { sides, open_segments: Object.keys(nextSegs).length ? nextSegs : undefined });
+                      if (sides[i] === 'TERBUKA') delete nextSegs[side];
+                      const oe = { ...(r.open_edges || {}) };
+                      if (v === 'SISI_TERBUKA') oe[side] = oe[side] || defaultFinish('GUARDRAIL');
+                      else delete oe[side];
+                      setRoom(r.id, { sides, open_segments: Object.keys(nextSegs).length ? nextSegs : undefined, open_edges: Object.keys(oe).length ? oe : undefined });
                     }}
                   >
                     {SIDES.map((s) => (
@@ -905,6 +915,7 @@ export function RoomsListSection({
                         {SIDE_LABEL[s]}
                       </option>
                     ))}
+                    <option value="SISI_TERBUKA">Sisi Terbuka (railing/parapet/kaca)</option>
                   </select>
                 </label>
               );

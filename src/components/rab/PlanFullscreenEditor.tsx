@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ArrowLeft, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -92,6 +92,7 @@ import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
+import { FinishingSection } from './FinishingPanel';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -134,7 +135,7 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 0 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'pipe';
+type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
 /** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
@@ -142,6 +143,7 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
   { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
+  { id: 'finish', label: 'Finishing', icon: <Fence /> },
   { id: 'pipe', label: 'Pemipaan', icon: <Droplets /> },
   { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
 ];
@@ -586,7 +588,7 @@ export function PlanFullscreenEditor({
 
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
-    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND') });
+    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND'), stairLabel: selectedStairId });
     const prims = [
       ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
       ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
@@ -598,7 +600,7 @@ export function PlanFullscreenEditor({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
@@ -1874,6 +1876,8 @@ export function PlanFullscreenEditor({
                   readOnly={readOnly}
                   onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
                 />
+              ) : sidebarTab === 'finish' ? (
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (

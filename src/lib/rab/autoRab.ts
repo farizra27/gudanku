@@ -22,6 +22,7 @@ import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
+import { finishTotals } from './rabFinishing';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
 
@@ -331,6 +332,13 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
 
   // L. Eksterior & Taman (DWG Notulen 01 T4b): Area, garasi, pagar, vegetasi dari denah.
+  // Revisi 10 Des malam: finishing tepi terbuka & void (kosong = tidak ada baris).
+  const FN = sec('FINISHING', 'Pekerjaan Railing, Parapet & Kaca');
+  const fin = finishTotals(site, site.calc_area_rooms || []);
+  rule(FN, 'Railing / guardrail besi', "m'", fin.guard, fin.guardParts.join(' + '));
+  rule(FN, 'Beton parapet', 'm3', fin.parapet.m3, fin.parapet.parts.join(' + '));
+  rule(FN, 'Plester & acian parapet (2 muka)', 'm2', fin.parapet.m2 * 2, `${f(fin.parapet.m2)} m² × 2 muka`);
+  for (const [mm, m2] of [...fin.kaca.entries()].sort((a, b) => a[0] - b[0])) rule(FN, `Railing kaca tempered ${mm} mm`, 'm2', m2, fin.kacaParts.filter((x) => x.endsWith(`(${mm} mm)`)).join(' + '));
   const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
   for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);
 
