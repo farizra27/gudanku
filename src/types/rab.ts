@@ -441,7 +441,7 @@ export interface RabPlumbing {
   pipes: RabPlumbPipe[];
 }
 
-export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER';
+export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER' | 'BUILDING';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
 export interface RabPlanNote {
