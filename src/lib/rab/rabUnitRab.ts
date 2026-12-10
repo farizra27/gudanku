@@ -24,9 +24,22 @@ export function rabUnitMultiplier(site: Pick<RabSiteModel, 'unit_layout'> | unde
   return m;
 }
 
-/** Site berisi unit asli saja (tanpa ruangan/tangga unit berbeda). Tanpa unit berbeda = objek yang sama. */
+/** Site berisi unit asli saja (tanpa semua objek unit berbeda). Tanpa unit berbeda = objek yang sama. */
 export function parentUnitSite<T extends RabSiteModel>(site: T): T {
-  const hasK = site.rooms.some((r) => r.unit_k != null) || (site.stairs || []).some((t) => t.unit_k != null);
-  if (!hasK) return site;
-  return { ...site, rooms: site.rooms.filter((r) => r.unit_k == null), stairs: site.stairs ? site.stairs.filter((t) => t.unit_k == null) : site.stairs };
+  if (!detachedUnits(site).length && !site.rooms.some((r) => r.unit_k != null)) return site;
+  const keep = <X extends { unit_k?: number }>(a: X[] | undefined) => (a ? a.filter((x) => x.unit_k == null) : a);
+  return {
+    ...site,
+    rooms: site.rooms.filter((r) => r.unit_k == null),
+    stairs: keep(site.stairs),
+    walls: site.walls.filter((w) => w.unit_k == null),
+    areas: keep(site.areas),
+    objects: keep(site.objects),
+    notes: keep(site.notes),
+    column_overrides: keep(site.column_overrides),
+    manual_columns: keep(site.manual_columns),
+    sloof_added: keep(site.sloof_added),
+    beams_added: keep(site.beams_added),
+    ...(site.plumbing ? { plumbing: { points: site.plumbing.points.filter((x) => x.unit_k == null), pipes: site.plumbing.pipes.filter((x) => x.unit_k == null) } } : {}),
+  };
 }
