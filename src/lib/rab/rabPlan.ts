@@ -694,7 +694,7 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
 }
 
 export type Prim =
-  | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number }
+  | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
   | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number };
 
@@ -1004,24 +1004,25 @@ function roomSpanW(poly: [number, number][]): number {
   const xs = poly.map((p) => p[0]);
   return Math.max(...xs) - Math.min(...xs);
 }
-export function roomNamePrims(name: string, cx: number, cy: number, width: number): Prim[] {
+export function roomNamePrims(name: string, cx: number, cy: number, width: number, scale = 1): Prim[] {
   const h = 0.22;
-  const est = (t: string) => t.length * h * 0.58;
-  if (est(name) <= width - 0.1 || !name.includes(' ')) return [{ k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12), h, text: name }];
-  const words = name.split(' ');
-  let best = 1;
-  let bestDiff = Infinity;
-  for (let i = 1; i < words.length; i++) {
-    const diff = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = i;
-    }
+  // Revisi 10 Des malam: nama dibungkus ke baris sebanyak yang perlu agar muat selebar ruangan (ikut skala Font Ruangan).
+  const est = (t: string) => t.length * h * scale * 0.58;
+  const room = Math.max(0.3, width - 0.4);
+  if (est(name) <= room || !name.includes(' ')) return [{ k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12), h, text: name }];
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of name.split(' ').filter(Boolean)) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && est(next) > room) {
+      lines.push(cur);
+      cur = w;
+    } else cur = next;
   }
-  return [
-    { k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12 - h * 0.55), h, text: words.slice(0, best).join(' ') },
-    { k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12 + h * 0.55), h, text: words.slice(best).join(' ') },
-  ];
+  if (cur) lines.push(cur);
+  const step = h * 1.1 * scale;
+  const top = cy - 0.12 - ((lines.length - 1) * step) / 2;
+  return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', x: cx, y: r3(top + i * step), h, text }));
 }
 
 /** Toggle View per ruangan: salinan site khusus gambar tanpa ruangan tersembunyi (posisi tetap). Hitungan selalu pakai site asli. */
@@ -1037,8 +1038,45 @@ export function viewSite(site: RabSiteModel, mode: 'canvas' | 'export'): RabSite
   return { ...site, rooms };
 }
 
+/**
+ * Revisi 10 Des malam: sisi Dempet Tetangga digambar tebal di muka dinding yang menempel tetangga (muka luar).
+ * Hanya tampilan; hitungan RAB tidak berubah.
+ */
+export function neighborWallPrims(rooms: RabRoom[], pos: Map<string, Rect>, t2: number): Prim[] {
+  const out: Prim[] = [];
+  for (const r of rooms) {
+    const rc = pos.get(r.id);
+    if (!rc || !r.sides?.includes('DEMPET_TETANGGA')) continue;
+    const poly = roomPolyOf(r, rc);
+    const N = poly.length;
+    const [cx, cy] = centroidOf(poly);
+    r.sides.forEach((sd, side) => {
+      if (sd !== 'DEMPET_TETANGGA') return;
+      const [ia, ib] = sideFromTo(N, side);
+      const A = poly[ia];
+      const B = poly[ib];
+      if (!A || !B) return;
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (!(len > 0.05)) return;
+      const ux = (B[0] - A[0]) / len;
+      const uy = (B[1] - A[1]) / len;
+      let nx = uy;
+      let ny = -ux;
+      const mid: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      if ((cx - mid[0]) * nx + (cy - mid[1]) * ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const o = t2;
+      out.push({ k: 'L', layer: 'DINDING', x1: r3(A[0] + nx * o - ux * t2), y1: r3(A[1] + ny * o - uy * t2), x2: r3(B[0] + nx * o + ux * t2), y2: r3(B[1] + ny * o + uy * t2), w: 3 });
+    });
+  }
+  return out;
+}
+
 /** Gambar satu lantai: dinding 3 garis (as + 2 muka), semua varian pintu/jendela, teks ruangan. */
-export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
+export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?: number } = {}): PlanDrawing {
+  const nameScale = opts.nameScale ?? 1;
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const ids = new Set(rooms.map((r) => r.id));
@@ -1074,6 +1112,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
   for (const st of stairsBelow) prims.push(...stairVoidPrims(st));
   // Tahap 7: pemipaan & sanitasi (kosong bila belum digambar).
   prims.push(...plumbingPrims(site, floor));
+  prims.push(...neighborWallPrims(rooms, pos, t2));
 
   // Nama ruangan.
   for (const r of rooms) {
@@ -1084,7 +1123,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
       if (mergeParentOf(site, r)) continue; // DWG Notulen 01 T3: Ruang Ekstra yang digabung → namanya menyatu dengan induk
       const kids = mergedChildren(site, r);
-      prims.push(...roomNamePrims(r.name, r3(cx), cy, roomSpanW(roomPolyOf(r, rc))));
+      prims.push(...roomNamePrims(r.name, r3(cx), cy, roomSpanW(roomPolyOf(r, rc)), nameScale));
       prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.22), h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
@@ -1092,7 +1131,7 @@ export function drawFloor(site: RabSiteModel, floor: number): PlanDrawing {
     const cy = rc.y + rc.h / 2;
     if (mergeParentOf(site, r)) continue;
     const kids = mergedChildren(site, r);
-    prims.push(...roomNamePrims(r.name, cx, cy, rc.w));
+    prims.push(...roomNamePrims(r.name, cx, cy, rc.w, nameScale));
     prims.push({ k: 'T', layer: 'TEKS', x: cx, y: cy + 0.22, h: 0.15, text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
   }
 

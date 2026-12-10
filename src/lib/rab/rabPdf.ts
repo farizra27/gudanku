@@ -161,7 +161,11 @@ export function buildPdf(pages: PdfPage[], docTitle: string, mono = false): Uint
         cur = p.layer;
         c.push(`${col(p.layer)} RG ${n2(Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
       }
-      if (p.k === 'L') c.push(`${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S`);
+      if (p.k === 'L' && p.w && p.w !== 1) {
+        // Revisi 10 Des malam: garis tebal (mis. Dempet Tetangga) → tebal sementara lalu kembali ke tebal lapisan.
+        const base = Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc);
+        c.push(`${n2(base * p.w)} w ${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S ${n2(base)} w`);
+      } else if (p.k === 'L') c.push(`${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S`);
       else if (p.k === 'A') {
         const steps = Math.max(8, Math.ceil(Math.abs(p.a1 - p.a0) / 10));
         const pts: string[] = [];

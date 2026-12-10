@@ -7,7 +7,7 @@
  *  - Dak Ruangan Dalam terpisah (Vector Dots: tambah titik di sisi, edit koordinat).
  */
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
@@ -25,7 +25,6 @@ import {
   roomSegmentLengths,
   segmentLengths,
 } from '@/lib/rab/rabRoomExtras';
-import { DraftNumber } from './RabUi';
 
 const chip = 'rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700';
 
@@ -79,9 +78,9 @@ export function RoomDotsPanel({
       {/* Notulen 02 (Fariz 9 Des): dua mode dak. "Menggunakan Dak" = room.slab true; switch void hanya muncul bila ruangan memakai dak. */}
       <div className="flex flex-col gap-1.5" data-testid="room-dak-mode">
         <span className="text-sm font-semibold text-slate-700">
-          Dak di atas ruangan <span className="text-xs font-normal text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
+          Ruangan Dak Lantai <span className="text-xs font-normal text-slate-500">{typeof r.slab === 'boolean' ? '(diatur manual)' : '(otomatis)'}</span>
         </span>
-        <div role="radiogroup" aria-label="Dak di atas ruangan" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
+        <div role="radiogroup" aria-label="Ruangan Dak Lantai" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
           {([true, false] as const).map((on) => {
             const active = hasSlab(r, site) === on;
             return (
@@ -95,11 +94,14 @@ export function RoomDotsPanel({
                 onClick={() => onPatch(r.id, { slab: on })}
                 className={`min-h-[32px] rounded-[6px] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
               >
-                {on ? 'Menggunakan Dak' : 'Tanpa Dak'}
+                {on ? 'Dengan Dak' : 'Tanpa Dak'}
               </button>
             );
           })}
         </div>
+        <p className="text-xs text-slate-500" data-testid="dak-mode-help">
+          Apakah ruangan ini dibangun menggunakan dak lantai seperti lantai 2 ke atas? Jika Iya, anda bisa membuat Void di ruangan ini, jika Tidak maka sifat dari ruangan ini adalah seperti lantai dasar.
+        </p>
       </div>
 
       {/* Notulen 02 (A.1): saklar void di atas card Dak Ruangan. ON = garis luar dak bisa digeser di denah; sisa ruangan = void. */}
@@ -142,22 +144,6 @@ export function RoomDotsPanel({
           </div>
           {inner && (
             <>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {inner.map((d, i) => (
-                  <div key={d.k} className="flex items-center gap-1.5">
-                    <b className="w-5 text-center">{d.k}</b>
-                    x
-                    <DraftNumber value={d.x} decimals={2} disabled={readOnly} aria-label={`Titik ${d.k} x`} onCommit={(v) => setInner(inner.map((q, j) => (j === i ? { ...q, x: v } : q)))} className="h-7 w-16 rounded border border-slate-200 px-1 text-right" />
-                    y
-                    <DraftNumber value={d.y} decimals={2} disabled={readOnly} aria-label={`Titik ${d.k} y`} onCommit={(v) => setInner(inner.map((q, j) => (j === i ? { ...q, y: v } : q)))} className="h-7 w-16 rounded border border-slate-200 px-1 text-right" />
-                    {!readOnly && inner.length > 3 && (
-                      <button type="button" aria-label={`Hapus titik ${d.k}`} className="grid h-6 w-6 place-items-center text-slate-400 hover:text-red-700" onClick={() => setInner(inner.filter((_, j) => j !== i))}>
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
               <div className="flex flex-wrap gap-1.5" data-testid="inner-segments">
                 {segmentLengths(inner.map((d) => ({ label: d.k, x: d.x, y: d.y }))).map((s, i) => (
                   <span key={s.from + s.to} className={`${chip} inline-flex items-center gap-1`}>
@@ -178,7 +164,7 @@ export function RoomDotsPanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-600">Void otomatis</span>
             <span className={chip} data-testid="auto-void">
-              {fmt(autoVoid)} m²{autoVoid > 0 ? ' (bagian ruangan yang tidak tertutup dak, abu-abu di denah)' : ' (dak menutup seluruh ruangan)'}
+              {fmt(autoVoid)} m²{autoVoid > 0 ? ' (bagian ruangan yang menjadi void)' : ' (dak menutup seluruh ruangan)'}
             </span>
           </div>
           {voids.length > 0 && (

@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ArrowLeft, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, Plus, Settings2 } from 'lucide-react';
+import { ArrowLeft, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -153,7 +153,7 @@ export function renderPrim(p: Prim, i: number, textScale = 1) {
         x2={p.x2}
         y2={p.y2}
         stroke={PLAN_STROKE[p.layer]}
-        strokeWidth={p.layer === 'AS' ? 0.012 : p.layer === 'DIMENSI' ? 0.016 : 0.025}
+        strokeWidth={(p.layer === 'AS' ? 0.012 : p.layer === 'DIMENSI' ? 0.016 : 0.025) * (p.w ?? 1)}
         strokeDasharray={p.layer === 'AS' ? '0.15 0.06 0.03 0.06' : p.layer === 'PONDASI' ? '0.08 0.05' : undefined}
       />
     );
@@ -268,7 +268,7 @@ export function snapAngle45(p: Pt, nbs: Pt[], tol = 6): Pt {
   return p;
 }
 
-function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint: string } {
+function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint: string; gx?: number; gy?: number } {
   let best: Pt | null = null;
   let bd = SNAP_PT;
   for (const q of others) {
@@ -285,17 +285,28 @@ function snapVertex(p: Pt, idx: number, poly: Pt[], others: Pt[]): { p: Pt; hint
   let x = p[0];
   let y = p[1];
   const hints: string[] = [];
-  for (const nb of [prev, next]) {
-    if (Math.abs(x - nb[0]) < SNAP_PT * 0.6 && !hints.includes('X')) {
+  // Revisi 10 Des malam: sejajar mendatar/tegak dengan titik dinding mana pun (ruangan ini, ruangan lain, seberang),
+  // seperti kolom. Titik tetangga diutamakan, lalu titik terdekat sumbunya.
+  const cands = [prev, next, ...poly.filter((_, k) => k !== idx), ...others];
+  let bx = SNAP_PT * 0.6;
+  let by = SNAP_PT * 0.6;
+  let gx: number | undefined;
+  let gy: number | undefined;
+  for (const nb of cands) {
+    if (Math.abs(p[0] - nb[0]) < bx) {
+      bx = Math.abs(p[0] - nb[0]) - 1e-9;
       x = nb[0];
-      hints.push('X');
+      gx = nb[0];
     }
-    if (Math.abs(y - nb[1]) < SNAP_PT * 0.6 && !hints.includes('Y')) {
+    if (Math.abs(p[1] - nb[1]) < by) {
+      by = Math.abs(p[1] - nb[1]) - 1e-9;
       y = nb[1];
-      hints.push('Y');
+      gy = nb[1];
     }
   }
-  if (hints.length) return { p: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000], hint: `Sejajar sumbu ${hints.join(' & ')}` };
+  if (gx != null) hints.push('X');
+  if (gy != null) hints.push('Y');
+  if (hints.length) return { p: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000], hint: `Sejajar sumbu ${hints.join(' & ')}`, gx, gy };
   // Sudut istimewa / sejajar sisi berlawanan, diukur dari titik tetangga sebelumnya.
   const dx = p[0] - prev[0];
   const dy = p[1] - prev[1];
@@ -476,7 +487,8 @@ export function PlanFullscreenEditor({
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Revisi 10 Des malam: sidebar tertutup bila tidak dipakai (dibuka lewat rail kiri atau tombol Edit Ruangan).
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SideTab>('rooms');
   const [addRoomNonce, setAddRoomNonce] = useState(0);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -570,7 +582,7 @@ export function PlanFullscreenEditor({
 
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
-    const dr = drawFloor(vs, floor);
+    const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100 });
     const prims = [
       ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
       ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
@@ -582,7 +594,7 @@ export function PlanFullscreenEditor({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
@@ -1049,9 +1061,7 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
     setSelectedStairId(null);
-    setSidebarTab('rooms');
-    setAreaSub('ruangan');
-    openSidebarOnTap(e);
+    // Revisi 10 Des malam: klik ruangan tidak lagi membuka sidebar; muncul tombol floating "Edit Ruangan".
     if (readOnly) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -1161,8 +1171,8 @@ export function PlanFullscreenEditor({
   const beginVertexDown = (e: React.PointerEvent, r: RabRoom, idx: number) => {
     if (e.ctrlKey || e.metaKey || canvasMode || readOnly) return;
     e.stopPropagation();
-    // Notulen 02 (A.2): X + klik kanan titik = hapus titik sudut (minimal 3).
-    if (xHeldRef.current && e.button === 2) {
+    // Notulen 02 (A.2): X + klik titik = hapus titik sudut (minimal 3). Revisi 10 Des malam: klik kiri atau kanan.
+    if (xHeldRef.current && (e.button === 0 || e.button === 2)) {
       e.preventDefault();
       const s0 = materialize(site);
       const room = s0.rooms.find((x) => x.id === r.id);
@@ -1202,6 +1212,36 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'opening', op, grabDelta: coord - op.a, curOffset, moved: false });
   };
 
+  /**
+   * Revisi 10 Des malam: tutorial singkat di dekat kursor saat hover titik ruangan/dak atau dinding ruangan terpilih.
+   * Diperbarui langsung di DOM (tanpa state) agar kanvas tidak digambar ulang tiap gerakan mouse.
+   */
+  const dotTipRef = useRef<HTMLDivElement>(null);
+  const updateDotTip = (e: React.PointerEvent) => {
+    const el = dotTipRef.current;
+    if (!el) return;
+    let text = '';
+    if (!drag && e.pointerType === 'mouse' && !readOnly && !canvasMode) {
+      const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
+      const x = xHeldRef.current;
+      if (tid === 'plan-vertex' || tid === 'inner-dot') {
+        const what = tid === 'inner-dot' ? 'titik dak' : 'titik ruangan';
+        text = x ? `Klik kiri: hapus ${what} ini` : `Drag: geser ${what} · Tahan X + klik: hapus`;
+      } else if (selectedRoom && edgeHitAt(e.clientX, e.clientY)) {
+        text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik kiri: tambah titik di dinding ini';
+      }
+    }
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    if (!text || !box) {
+      el.style.display = 'none';
+      return;
+    }
+    el.textContent = text;
+    el.style.display = 'block';
+    el.style.left = `${e.clientX - box.left + 16}px`;
+    el.style.top = `${e.clientY - box.top + 18}px`;
+  };
+
   const startBeamTool = (t: 'addBeamInduk' | 'addBeamAnak' | 'delBeam') => {
     const same = structTool === t;
     setStructTool(same ? null : t);
@@ -1218,6 +1258,7 @@ export function PlanFullscreenEditor({
       const next = tid === 'plan-vertex' || tid === 'inner-dot' ? 'del' : edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
+    updateDotTip(e);
     const hold = holdRef.current;
     if (hold && !hold.lifted && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold(); // jari bergeser → tetap geser denah
     if (!drag) return;
@@ -1287,7 +1328,8 @@ export function PlanFullscreenEditor({
     }
     if (drag.kind === 'vertex') {
       const p = toWorld(e.clientX, e.clientY);
-      const sn = snapVertex([p.x, p.y], drag.idx, drag.world, otherVerts(drag.id));
+      const sn = snapVertex([p.x, p.y], drag.idx, drag.world, [...otherVerts(drag.id), ...alignPts]);
+      setGuide(sn.gx != null || sn.gy != null ? { x: sn.gx, y: sn.gy } : null);
       const world = drag.world.map((q, i) => (i === drag.idx ? sn.p : q));
       setDrag({ ...drag, world, hint: sn.hint, moved: true });
       return;
@@ -1835,6 +1877,7 @@ export function PlanFullscreenEditor({
           }`}
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
+          <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
           {/* Kompas arah mata angin + input derajat */}
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
             <button
@@ -2252,6 +2295,9 @@ export function PlanFullscreenEditor({
             onPointerCancel={() => {
               endHold();
               setDrag(null);
+            }}
+            onPointerLeave={() => {
+              if (dotTipRef.current) dotTipRef.current.style.display = 'none';
             }}
             role="img"
             aria-label={`Editor DWG lantai ${floor}`}
@@ -2736,8 +2782,9 @@ export function PlanFullscreenEditor({
                           onPointerDown={(e) => {
                             if (e.ctrlKey || e.metaKey) return;
                             e.stopPropagation();
-                            // Notulen 02 (A.1): X + klik kiri = hapus titik dak (minimal 3 titik).
-                            if (xHeldRef.current && e.button === 0) {
+                            // Notulen 02 (A.1): X + klik kiri (atau kanan) = hapus titik dak (minimal 3 titik), sama seperti titik ruangan.
+                            if (xHeldRef.current && (e.button === 0 || e.button === 2)) {
+                              e.preventDefault();
                               const cur = selectedRoom.inner_slab_polygon!;
                               if (cur.length > 3) onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: cur.filter((_, j) => j !== i) } : r)) });
                               return;
@@ -2871,10 +2918,26 @@ export function PlanFullscreenEditor({
               />
               </div>
               ) : (
+                <>
+                <button
+                  type="button"
+                  className="absolute z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-slate-50"
+                  style={{ left: floatPos.left, top: floatPos.top }}
+                  onClick={() => {
+                    setSidebarTab('rooms');
+                    setAreaSub('ruangan');
+                    setSidebarOpen(true);
+                  }}
+                  title={`Edit ${selectedRoom.name} di sidebar`}
+                  aria-label={`Edit Ruangan ${selectedRoom.name}`}
+                  data-testid="room-edit-float"
+                >
+                  <PencilLine className="h-4 w-4" /> Edit Ruangan
+                </button>
                 <button
                   type="button"
                   className="absolute z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50"
-                  style={{ left: floatPos.left, top: floatPos.top }}
+                  style={{ left: floatPos.left, top: floatPos.top + 44 }}
                   onClick={() => setPopupOpen(true)}
                   title={`Pengaturan bentuk ${selectedRoom.name}`}
                   aria-label={`Buka pengaturan bentuk ${selectedRoom.name}`}
@@ -2882,6 +2945,7 @@ export function PlanFullscreenEditor({
                 >
                   <Settings2 className="h-4 w-4" />
                 </button>
+                </>
               )
             )}
 
