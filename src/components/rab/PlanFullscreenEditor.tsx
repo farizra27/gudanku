@@ -352,6 +352,18 @@ function interiorAngle(poly: Pt[], i: number): number {
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const svgCursor = (svg: string, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, ${fallback}`;
+/** Kursor X + dinding: ikon plus (tambah titik). */
+const CURSOR_ADD = svgCursor(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#16a34a" stroke="white" stroke-width="2"/><path d="M12 7v10M7 12h10" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  'copy'
+);
+/** Kursor X + titik: ikon tempat sampah (hapus titik). */
+const CURSOR_DEL = svgCursor(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#dc2626" stroke="white" stroke-width="1.5"/><path d="M7.5 8.5h9M10 8.5V7h4v1.5M8.5 8.5l.7 8.5h5.6l.7-8.5M11 11v4M13 11v4" stroke="white" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  'not-allowed'
+);
+
 export function PlanFullscreenEditor({
   site,
   readOnly,
@@ -690,18 +702,32 @@ export function PlanFullscreenEditor({
   useEffect(() => setPopupOpen(false), [selectedRoomId]);
   // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
   const xHeldRef = useRef(false);
+  // Desktop 10 Des: state X (untuk kursor + / sampah) dan arah kursor saat hover.
+  const [xHeld, setXHeld] = useState(false);
+  const [xHover, setXHover] = useState<'add' | 'del' | null>(null);
   useEffect(() => {
     const isTyping = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
       return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
     };
     const down = (e: KeyboardEvent) => {
-      if ((e.key === 'x' || e.key === 'X') && !isTyping(e.target)) xHeldRef.current = true;
+      if ((e.key === 'x' || e.key === 'X') && !isTyping(e.target)) {
+        xHeldRef.current = true;
+        setXHeld(true);
+      }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.key === 'x' || e.key === 'X') xHeldRef.current = false;
+      if (e.key === 'x' || e.key === 'X') {
+        xHeldRef.current = false;
+        setXHeld(false);
+        setXHover(null);
+      }
     };
-    const blur = () => (xHeldRef.current = false);
+    const blur = () => {
+      xHeldRef.current = false;
+      setXHeld(false);
+      setXHover(null);
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
@@ -804,6 +830,8 @@ export function PlanFullscreenEditor({
   const canvasMode =
     placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const snapCm = (v: number) => Math.round(v * 100) / 100;
+  // Desktop 10 Des: kursor tangan menggenggam saat geser denah; + / sampah saat X ditahan di atas dinding / titik.
+  const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
 
   const clearSelection = () => {
     setSelectedOpKey(null);
@@ -1070,9 +1098,10 @@ export function PlanFullscreenEditor({
   };
 
   /** Notulen 02 (A.2): X + klik kiri di dinding ruangan terpilih = tambah titik sudut di situ. */
-  const trySplitEdge = (e: React.PointerEvent): boolean => {
-    if (!xHeldRef.current || e.button !== 0 || readOnly || !selectedRoom || !selectedRc) return false;
-    const p = toWorld(e.clientX, e.clientY);
+  /** Sisi ruangan terpilih di bawah kursor (untuk X + klik = tambah titik). */
+  const edgeHitAt = (clientX: number, clientY: number): { best: number; bt: number } | null => {
+    if (readOnly || !selectedRoom || !selectedRc) return null;
+    const p = toWorld(clientX, clientY);
     const w = roomPolyOf(selectedRoom, selectedRc);
     const N = w.length;
     let best = -1;
@@ -1093,7 +1122,14 @@ export function PlanFullscreenEditor({
         bt = t;
       }
     }
-    if (best < 0) return false;
+    return best < 0 ? null : { best, bt };
+  };
+
+  const trySplitEdge = (e: React.PointerEvent): boolean => {
+    if (!xHeldRef.current || e.button !== 0 || readOnly || !selectedRoom || !selectedRc) return false;
+    const hit = edgeHitAt(e.clientX, e.clientY);
+    if (!hit) return false;
+    const { best, bt } = hit;
     e.stopPropagation();
     const s0 = materialize(site);
     const room = s0.rooms.find((x) => x.id === selectedRoom.id);
@@ -1158,6 +1194,11 @@ export function PlanFullscreenEditor({
   };
 
   const onMove = (e: React.PointerEvent) => {
+    if (xHeldRef.current && !drag && e.pointerType === 'mouse') {
+      const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
+      const next = tid === 'plan-vertex' || tid === 'inner-dot' ? 'del' : edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
+      if (next !== xHover) setXHover(next);
+    } else if (xHover) setXHover(null);
     const hold = holdRef.current;
     if (hold && !hold.lifted && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold(); // jari bergeser → tetap geser denah
     if (!drag) return;
@@ -1766,9 +1807,14 @@ export function PlanFullscreenEditor({
           onContextMenu={(e) => {
             if (e.ctrlKey || drag?.kind === 'rotate' || xHeldRef.current) e.preventDefault();
           }}
+          onMouseDown={(e) => {
+            if (e.button === 1) e.preventDefault(); // cegah auto-scroll browser saat klik roda
+          }}
+          style={cursorOverride ? { cursor: cursorOverride } : undefined}
           className={`relative flex-1 overflow-hidden bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
-            canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'pan' ? 'cursor-grabbing' : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
+            cursorOverride ? '[&_*]:![cursor:inherit]' : canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
           }`}
+          data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           {/* Kompas arah mata angin + input derajat */}
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
@@ -2112,6 +2158,18 @@ export function PlanFullscreenEditor({
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
             onPointerDownCapture={(e) => {
+              // Desktop 10 Des: klik & tahan roda scroll (tombol tengah) = geser denah, di atas objek apa pun.
+              if (e.pointerType === 'mouse' && e.button === 1) {
+                e.stopPropagation();
+                e.preventDefault();
+                try {
+                  (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                } catch {
+                  /* abaikan */
+                }
+                setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
+                return;
+              }
               // Mobile 10 Des: sentuhan di objek → geser denah dulu; tahan ±0,4 dtk untuk mengangkat objek.
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
