@@ -9,6 +9,7 @@ import React from 'react';
 import {
   Brush,
   ChevronDown,
+  ChevronUp,
   Columns3,
   Eye,
   Filter,
@@ -16,6 +17,7 @@ import {
   LayoutGrid,
   Layers,
   MessageSquarePlus,
+  Monitor,
   Minus,
   Ruler,
   X,
@@ -41,7 +43,7 @@ export function useMaxWidth(px = 1920): boolean {
 }
 
 /** Ukuran huruf denah (persen), disimpan per perangkat. */
-export function useDwgFontScale(key: 'room' | 'dot'): [number, (v: number) => void] {
+export function useDwgFontScale(key: 'room' | 'dot' | 'ui'): [number, (v: number) => void] {
   const k = `rabku.dwg.font.${key}`;
   const [v, setV] = React.useState(100);
   React.useEffect(() => {
@@ -77,25 +79,50 @@ export function Switch({ on, label, onChange, testId, title }: { on: boolean; la
 }
 
 /** Satu card di top bar 2: judul ber-ikon + isi (responsif horizontal); di layar kecil menjadi dropdown. */
-function BarCard({ icon, title, compact, testId, children }: { icon: React.ReactNode; title: string; compact: boolean; testId: string; children: React.ReactNode }) {
+function BarCard({ icon, title, compact, mobile, testId, children }: { icon: React.ReactNode; title: string; compact: boolean; mobile?: boolean; testId: string; children: React.ReactNode }) {
   // Notulen 02 revisi: dropdown tetap terbuka (sticky) sampai ditutup lewat tombolnya atau ikon X.
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+  const [top, setTop] = React.useState(0);
+  // Update 10 Des: ikon menu hitam (sama seperti tombol Unduh); di mobile hanya ikon.
   const head = (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-primary">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-slate-900">
       {icon}
-      {title}
+      {!mobile && title}
     </span>
   );
   if (compact) {
     return (
-      <div className="relative" ref={ref} data-testid={testId}>
-        <button type="button" className={`${btnSecondary} !min-h-[34px] !px-3 !text-xs`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)} data-testid={`${testId}-toggle`}>
+      <div className={mobile ? '' : 'relative'} ref={ref} data-testid={testId}>
+        <button
+          type="button"
+          className={mobile ? `grid h-9 w-9 place-items-center rounded-control border-[1.5px] [&_svg]:!h-4 [&_svg]:!w-4 ${open ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white'}` : `${btnSecondary} !min-h-[34px] !px-3 !text-xs`}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={title}
+          title={title}
+          onClick={() => {
+            if (mobile && ref.current) {
+              // Skala UI (CSS zoom) memengaruhi koordinat fixed: bagi dengan skala efektif.
+              const r = ref.current.getBoundingClientRect();
+              const z = ref.current.offsetHeight ? r.height / ref.current.offsetHeight : 1;
+              setTop((r.bottom + 4) / (z || 1));
+            }
+            setOpen((o) => !o);
+          }}
+          data-testid={`${testId}-toggle`}
+        >
           {head}
-          <ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          {!mobile && <ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />}
         </button>
         {open && (
-          <div className="absolute left-0 top-full z-40 mt-1 flex w-max min-w-[16rem] max-w-[min(92vw,44rem)] flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 pr-9 shadow-lg" role="dialog" aria-label={title}>
+          <div
+            className={`${mobile ? 'fixed inset-x-2' : 'absolute left-0 top-full mt-1 w-max min-w-[16rem] max-w-[min(92vw,44rem)]'} z-40 flex flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 pr-9 shadow-lg`}
+            style={mobile ? { top } : undefined}
+            role="dialog"
+            aria-label={title}
+          >
+            {mobile && <span className="w-full text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600">{title}</span>}
             {children}
             <button type="button" aria-label={`Tutup ${title}`} onClick={() => setOpen(false)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800" data-testid={`${testId}-close`}>
               <X className="h-3.5 w-3.5" />
@@ -142,10 +169,17 @@ export interface TopBar2Props {
   onFontRoom: (v: number) => void;
   fontDot: number;
   onFontDot: (v: number) => void;
+  /** Update 10 Des: tampilan mobile (ikon saja, bisa digulung, slider Skala UI). */
+  mobile?: boolean;
+  uiScale?: number;
+  onUiScale?: (v: number) => void;
+  style?: React.CSSProperties;
 }
 
 export function DwgTopBar2(p: TopBar2Props) {
   const compact = useMaxWidth(1920);
+  const mobile = !!p.mobile;
+  const [rolled, setRolled] = React.useState(false);
   const tool = p.tool;
   const toggleTool = (t: StructTool) => p.onTool(tool === t ? null : t);
   const hint = (s: string) => () => {
@@ -174,21 +208,33 @@ export function DwgTopBar2(p: TopBar2Props) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  if (mobile && rolled) {
+    return (
+      <div className="flex justify-center border-b border-slate-200 bg-slate-50/95" style={p.style} data-testid="struct-toolbar">
+        <button type="button" className="flex h-5 w-16 items-center justify-center rounded-b-control text-slate-700 hover:bg-slate-200" aria-label="Tampilkan top bar 2" onClick={() => setRolled(false)} data-testid="bar2-unroll">
+          <ChevronDown className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-wrap items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 px-3 py-1.5" data-testid="struct-toolbar">
+    <div className={`flex items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'flex-wrap px-2 py-1' : 'flex-wrap px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
       {/* Notulen 02 revisi: shortcut kembali ke mode tampilan Normal */}
       <button
         type="button"
-        className={`${chip(normal)} self-center`}
+        className={mobile ? `grid h-9 w-9 place-items-center self-center rounded-control border-[1.5px] ${normal ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white'} text-slate-900` : `${chip(normal)} self-center`}
         aria-pressed={normal}
+        aria-label="Normal"
         data-testid="shortcut-normal"
         title="Kembali ke tampilan Normal (tombol N)"
         onClick={setNormal}
       >
-        <Eye className="h-3.5 w-3.5" /> Normal
+        <Eye className={mobile ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
+        {!mobile && ' Normal'}
       </button>
       {!p.readOnly && (
-        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} testId="bar-edit-struktur">
+        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur">
           {p.lowest && (
             <ToolMenu
               label="Cakar Ayam"
@@ -265,7 +311,7 @@ export function DwgTopBar2(p: TopBar2Props) {
         </BarCard>
       )}
 
-      <BarCard icon={<Eye />} title="Mode Tampilan" compact={compact} testId="bar-mode">
+      <BarCard icon={<Monitor />} title="Mode Tampilan" compact={compact} mobile={mobile} testId="bar-mode">
         <button
           type="button"
           className={chip(normal)}
@@ -282,7 +328,7 @@ export function DwgTopBar2(p: TopBar2Props) {
         <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />
       </BarCard>
 
-      <BarCard icon={<Filter />} title="Tampilan" compact={compact} testId="bar-tampilan">
+      <BarCard icon={<Filter />} title="Tampilan" compact={compact} mobile={mobile} testId="bar-tampilan">
         {p.lowest && (
           <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
             Cakar Ayam
@@ -311,11 +357,11 @@ export function DwgTopBar2(p: TopBar2Props) {
         )}
       </BarCard>
 
-      <BarCard icon={<Ruler />} title="Dimensi" compact={compact} testId="bar-dimensi">
+      <BarCard icon={<Ruler />} title="Dimensi" compact={compact} mobile={mobile} testId="bar-dimensi">
         {p.dims}
       </BarCard>
 
-      <BarCard icon={<SlidersHorizontal />} title="Alat & Overlay" compact={compact} testId="bar-alat">
+      <BarCard icon={<SlidersHorizontal />} title="Alat & Overlay" compact={compact} mobile={mobile} testId="bar-alat">
         {!p.readOnly && (
           <button type="button" className={p.placingNote ? `${btnPrimary} !min-h-[32px] !px-2.5 !text-xs` : btnGhostSm} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
             <MessageSquarePlus /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
@@ -329,10 +375,16 @@ export function DwgTopBar2(p: TopBar2Props) {
         {p.overlay}
       </BarCard>
 
-      <BarCard icon={<Settings2 />} title="Settings" compact={compact} testId="bar-settings">
+      <BarCard icon={<Settings2 />} title="Settings" compact={compact} mobile={mobile} testId="bar-settings">
         <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
         <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+        {mobile && p.onUiScale && <FontSlider label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
       </BarCard>
+      {mobile && (
+        <button type="button" className="ml-auto grid h-9 w-7 place-items-center self-center rounded-control text-slate-700 hover:bg-slate-200" aria-label="Gulung top bar 2" title="Gulung" onClick={() => setRolled(true)} data-testid="bar2-roll">
+          <ChevronUp className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }
