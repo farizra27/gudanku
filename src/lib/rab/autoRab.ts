@@ -20,7 +20,8 @@ import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
-import { hasSlab, structureOf, structureSummary } from './rabStructure';
+import { roofless, structureOf, structureSummary } from './rabStructure';
+import { calcView } from './rabAreaRoom';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
 
@@ -111,6 +112,7 @@ const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
 
 /** Susun saran RAB lengkap. */
 export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const base = buildAutoRab1(site, priceOf);
   // Update 10 Des: unit duplikat ber-RAB → tambah (m − 1) × volume unit asli (baris lumpsum TETAP tidak dikali).
   const m = rabUnitMultiplier(site);
@@ -171,7 +173,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const bw = Number.isFinite(x0) ? x1 - x0 : Math.sqrt(ground);
   const bh = Number.isFinite(y0) ? y1 - y0 : Math.sqrt(ground);
   // Atap: ruangan tanpa dak di atasnya (kecuali balkon/teras terbuka), miring 30° + overstek 60 cm.
-  const roofRooms = site.rooms.filter((r) => !hasSlab(r, site) && !/balkon/i.test(r.name));
+  const roofRooms = site.rooms.filter((r) => roofless(site, r, pos) && !/balkon/i.test(r.name));
   const roofPlan = roofRooms.reduce((a, r) => a + (Number(r.length) || 0) * (Number(r.width) || 0), 0);
   const roofTop = site.rooms.filter((r) => floorKey(r) === floors[floors.length - 1]);
   const roofPerim = roofTop.reduce((a, r) => a + roomQty(r, site).KELILING, 0) > 0 ? 2 * (bw + bh) + 4 * 0.6 * 2 : 0;

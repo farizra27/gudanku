@@ -68,8 +68,22 @@ export interface RabUnitType {
   count: number;
 }
 
+/**
+ * Revisi 10 Des malam: Area yang memakai tampilan, fitur & pengaturan Ruangan (Area = ruangan + setting Area).
+ * Hitungan RAB Area tetap lewat pekerjaan Area (rabExterior/rabAreaStruct) + dinding sisi yang tidak Tanpa Dinding.
+ */
+export interface RabRoomArea {
+  kind: RabAreaKind;
+  roof?: GarageRoof;
+  glass_w?: number;
+  glass_h?: number;
+  opts?: RabAreaOpts;
+}
+
 export interface RabRoom {
   id: string;
+  /** Revisi 10 Des malam: diisi = ruangan ini adalah Area (sub-tab Area). Kosong = ruangan biasa. */
+  area?: RabRoomArea;
   /** Toggle View: sembunyikan dari kanvas/pratinjau (dan ekspor). Hanya tampilan, hitungan tetap. */
   view_hidden?: boolean;
   /** Toggle View: sembunyikan dari ekspor PDF/DXF saja. */
@@ -255,6 +269,8 @@ export interface RabAreaOpts {
   anak_m?: number;
   dak?: boolean;
   dinding?: boolean;
+  /** Revisi 10 Des malam: ring balok di sisi area (bawaan mati). */
+  ring?: boolean;
   /** tinggi kolom/dinding (m), bawaan 3 */
   height?: number;
 }
@@ -435,6 +451,16 @@ export interface RabPlanNote {
 }
 
 export interface RabSiteModel {
+  /**
+   * Revisi 10 Des malam: true = "Ruangan Dak Lantai" (RabRoom.slab / void = lantai ruangan itu sendiri).
+   * Kosong = aturan lama (dak di atas ruangan). Proyek baru true; proyek lama bisa dipindah lewat tombol di Edit Ruangan.
+   */
+  dak_lantai?: boolean;
+  /**
+   * Revisi 10 Des malam: nama lantai (kunci = nomor lantai). Nomor kecil = lantai lebih bawah (0 = Basement).
+   * Kunci tanpa ruangan tetap muncul di pilihan Lantai (lantai kosong yang baru ditambahkan).
+   */
+  floor_names?: Record<string, string>;
   rooms: RabRoom[];
   walls: RabFreeWall[];
   unit_types: RabUnitType[];

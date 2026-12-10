@@ -15,6 +15,7 @@ import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type 
 import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
+import { calcView } from './rabAreaRoom';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -46,12 +47,43 @@ const EPS = 0.03;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** Ruangan berdak? Default: ada lantai di atasnya dan bukan balkon. */
+/**
+ * Ruangan berdak?
+ * - Aturan lama (site.dak_lantai kosong): dak DI ATAS ruangan. Default: ada lantai di atasnya dan bukan balkon.
+ * - Revisi 10 Des malam (site.dak_lantai = true): "Ruangan Dak Lantai" = lantai ruangan ini sendiri dari dak beton
+ *   (seperti lantai 2 ke atas). Default: bukan lantai terbawah. Void dibuat di ruangan ini (lantainya bolong).
+ */
 export function hasSlab(room: RabRoom, site: RabSiteModel): boolean {
   if (typeof room.slab === 'boolean') return room.slab;
+  if (site.dak_lantai) {
+    const low = Math.min(...site.rooms.map(floorKey));
+    return floorKey(room) > low;
+  }
   if (/balkon|balcony/i.test(room.name)) return false;
   const top = Math.max(...site.rooms.map(floorKey));
   return floorKey(room) < top;
+}
+
+/**
+ * Lantai tempat ruangan pemilik dak yang menumpu di atas dinding lantai `floor`.
+ * Aturan lama = lantai itu sendiri (dak di atas ruangan); dak_lantai = lantai berikutnya di atasnya (lantai ruangan atas).
+ * null = tidak ada lantai di atasnya.
+ */
+export function roofless(site: RabSiteModel, room: RabRoom, pos = layoutSite(site)): boolean {
+  // Ruangan tanpa dak di atasnya (butuh atap). Aturan lama: !hasSlab. dak_lantai: tidak ada ruangan berdak lantai di atas pusatnya.
+  if (!site.dak_lantai) return !hasSlab(room, site);
+  const of = slabOwnerFloor(site, floorKey(room));
+  const rc = pos.get(room.id);
+  if (of == null || !rc) return true;
+  const [cx, cy] = centroid(roomPolyOf(room, rc));
+  return !roomsAt(site, of, pos, cx, cy).some((r) => hasSlab(r, site));
+}
+const centroid = (p: [number, number][]): [number, number] => [p.reduce((a, q) => a + q[0], 0) / p.length, p.reduce((a, q) => a + q[1], 0) / p.length];
+
+export function slabOwnerFloor(site: RabSiteModel, floor: number): number | null {
+  if (!site.dak_lantai) return floor;
+  const above = floorsOf(site).filter((f) => f > floor);
+  return above.length ? above[0] : null;
 }
 
 export interface ColumnPoint {
@@ -104,6 +136,7 @@ function roomsAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: n
 
 /** Titik kolom satu lantai. */
 export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(site)): ColumnPoint[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const walls = wallLines(site, floor, pos);
   const pts: { x: number; y: number }[] = [];
@@ -156,7 +189,8 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
     const ex = peilExtra(rs, x, y);
     if (kind === 'KP') return r2(wall + ex);
-    const slab = rs.some((r) => hasSlab(r, site)) ? st.slab_t : 0;
+    const of = slabOwnerFloor(site, floor);
+    const slab = (of === floor ? rs : of == null ? [] : roomsAt(site, of, pos, x, y)).some((r) => hasSlab(r, site)) ? st.slab_t : 0;
     return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0) + ex);
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
@@ -327,6 +361,7 @@ export interface SloofSeg {
 
 /** Tahap 5: segmen sloof otomatis (as dinding lantai terbawah dipecah di titik K1) + tambahan manual, dikurangi yang dihapus. */
 export function sloofSegments(site: RabSiteModel, pos = layoutSite(site), withRemoved = false): (SloofSeg & { removed?: boolean })[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const fl = floorsOf(site)[0];
   if (fl == null) return [];
   const walls = wallLines(site, fl, pos);
@@ -365,6 +400,7 @@ export interface BuildingDims {
 
 /** Tahap 5: total panjang & lebar bangunan dari denah (per lantai + keseluruhan). */
 export function buildingDims(site: RabSiteModel, pos = layoutSite(site)): { floors: BuildingDims[]; all: BuildingDims | null } {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const t = 0.15;
   const ext = (rooms: RabRoom[]) => {
     let x0 = Infinity;
@@ -401,17 +437,20 @@ export function buildingDims(site: RabSiteModel, pos = layoutSite(site)): { floo
  */
 export function stairVoidArea(site: RabSiteModel, floor: number, pos = layoutSite(site)): number {
   let total = 0;
+  // Revisi 10 Des malam: dengan dak_lantai, dak yang dibolongi tangga lantai ini = lantai ruangan di atasnya.
+  const of = slabOwnerFloor(site, floor);
+  if (of == null) return 0;
   for (const st of stairsOn(site.stairs, floor)) {
     if (st.void === false || st.view_only) continue;
     const g = stairGeometry(st);
     // DWG Notulen 01 T3: ruangan dengan Dak Ruangan Dalam sendiri sudah memuat void di bentuk poligonnya.
     {
       const [vx, vy] = stairCenter(g);
-      if (roomsAt(site, floor, pos, vx, vy).some((r) => hasInnerSlab(r) || voidContains(r, pos.get(r.id), vx, vy))) continue;
+      if (roomsAt(site, of, pos, vx, vy).some((r) => hasInnerSlab(r) || voidContains(r, pos.get(r.id), vx, vy))) continue;
     }
     if (st.void !== true) {
       const [cx, cy] = stairCenter(g);
-      const inSlab = roomsAt(site, floor, pos, cx, cy).some((r) => hasSlab(r, site));
+      const inSlab = roomsAt(site, of, pos, cx, cy).some((r) => hasSlab(r, site));
       if (!inSlab) continue;
     }
     total += g.area;
@@ -452,6 +491,7 @@ export interface StructureSummary {
 }
 
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const pos = layoutSite(site);
   const all = floorsOf(site);
@@ -461,7 +501,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const walls = wallLines(site, f, pos);
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
-    const slab = site.rooms.filter((r) => floorKey(r) === f && hasSlab(r, site)).reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0);
+    const of = slabOwnerFloor(site, f);
+    const slab = site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site)).reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0);
     const voidArea = stairVoidArea(site, f, pos);
     return {
       floor: f,
@@ -518,8 +559,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(colM3('KP')) },
       SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
-        m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.anakM),
-        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
+        m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
+        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site) + (AT.indukM + AT.ringM) * st.beam_w * st.beam_h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
       },
       DAK: { m2: r2(slabA + AT.dakM2), m3: r2((slabA + AT.dakM2) * st.slab_t) },
     },
@@ -619,6 +660,7 @@ function square(layer: Prim['layer'], x: number, y: number, size: number, cross:
 
 /** Gambar kolom (K1 bersilang, KP kotak) dan cakar ayam (lantai terbawah) untuk denah & DXF. */
 export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const cols = columnsOf(site, floor);
   const lowest = floorsOf(site)[0];
@@ -696,6 +738,7 @@ export type BeamFilter = 'SLOOF' | 'BALOK' | 'RING';
 
 /** Filter mana yang berlaku di lantai ini: sloof (lantai terbawah), balok lantai (lantai 2+), ring balok atap (lantai teratas). */
 export function beamFiltersFor(site: RabSiteModel, floor: number): BeamFilter[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const fl = floorsOf(site);
   if (!fl.length) return [];
   const out: BeamFilter[] = [];
@@ -707,6 +750,7 @@ export function beamFiltersFor(site: RabSiteModel, floor: number): BeamFilter[] 
 
 /** Tahap 5: gambar sloof / balok struktur lantai / ring balok atap dengan warna berbeda dari dinding. */
 export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, pos = layoutSite(site)): Prim[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
   if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];

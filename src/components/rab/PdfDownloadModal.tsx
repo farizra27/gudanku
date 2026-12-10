@@ -24,6 +24,8 @@ const EXTRA: { k: PdfExtra; label: string }[] = [
   { k: 'KOLOM', label: 'Kolom Induk / Praktis' },
   { k: 'GANTUNG', label: 'Balok Gantung' },
   { k: 'BERSIH', label: 'Bersih' },
+  { k: 'NO_PEIL', label: 'Sembunyikan Peil' },
+  { k: 'NO_STAIR_IND', label: 'Sembunyikan Indikator Tangga' },
 ];
 
 export function PdfDownloadModal({

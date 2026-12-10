@@ -7,7 +7,7 @@
 import React from 'react';
 import { ArrowLeftRight, BrickWall, Car, ChevronDown, ChevronUp, PencilLine, Plus, Trees, Trash2 } from 'lucide-react';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
-import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjectKind, RabSiteModel } from '@/types/rab';
+import type { GarageRoof, RabArea, RabAreaKind, RabAreaOpts, RabFreeWall, RabObject, RabObjectKind, RabRoomArea, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabStore';
 import { drawFloor, floorsOf } from '@/lib/rab/rabPlan';
 import {
@@ -372,8 +372,8 @@ export function ObjectsSection({ site, readOnly, onSave, floor }: Props) {
 export type AreaSubTab = 'ruangan' | 'area' | 'vegetasi';
 export function AreaSubTabs({ value, onChange, site }: { value: AreaSubTab; onChange: (v: AreaSubTab) => void; site: RabSiteModel }) {
   const items: [AreaSubTab, string][] = [
-    ['ruangan', `Ruangan (${site.rooms.length})`],
-    ['area', `Area (${(site.areas || []).length})`],
+    ['ruangan', `Ruangan (${site.rooms.filter((r) => !r.area).length})`],
+    ['area', `Area (${site.rooms.filter((r) => r.area).length + (site.areas || []).length})`],
     ['vegetasi', `Vegetasi (${(site.objects || []).length})`],
   ];
   return (
@@ -489,14 +489,93 @@ function BalkonAttach({ site, a, readOnly, onSet }: { site: RabSiteModel; a: Rab
 }
 
 
-const OPT_LABEL: { k: 'kolom' | 'sloof' | 'induk' | 'anak' | 'dak' | 'dinding'; label: string }[] = [
+const OPT_LABEL: { k: 'kolom' | 'sloof' | 'induk' | 'ring' | 'anak' | 'dak' | 'dinding'; label: string }[] = [
   { k: 'kolom', label: 'Kolom' },
   { k: 'sloof', label: 'Sloof' },
   { k: 'induk', label: 'Balok induk' },
+  { k: 'ring', label: 'Ring balok' },
   { k: 'anak', label: 'Balok anak' },
   { k: 'dak', label: 'Dak lantai' },
   { k: 'dinding', label: 'Dinding' },
 ];
+
+/**
+ * Revisi 10 Des malam: Pengaturan Area di form Ruangan (sub-tab Area): jenis area, struktur area
+ * (kolom, sloof, balok induk, ring balok, balok anak, dak, dinding: bisa dinonaktifkan) dan atap garasi.
+ */
+export function AreaSettings({ value, readOnly, onChange, w = 0, h = 0 }: { value: RabRoomArea; readOnly?: boolean; onChange: (v: RabRoomArea) => void; w?: number; h?: number }) {
+  const o = value.opts || {};
+  const setOpt = (p: Partial<RabAreaOpts>) => onChange({ ...value, opts: { ...o, ...p } });
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-emerald-300 bg-emerald-50/40 p-2.5" data-testid="area-settings">
+      <span className="text-sm font-bold text-slate-800">Pengaturan Area</span>
+      <label className={lbl}>
+        Jenis area
+        <select aria-label="Jenis area" disabled={readOnly} value={value.kind} onChange={(e) => onChange({ ...value, kind: e.target.value as RabAreaKind })} className={field}>
+          {(Object.keys(AREA_KIND_LABEL) as RabAreaKind[]).map((k) => (
+            <option key={k} value={k}>
+              {AREA_KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-semibold text-slate-600">Struktur area (centang = aktif, kosong = non-aktif)</span>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          {OPT_LABEL.map((it) => (
+            <label key={it.k} className="inline-flex min-h-[28px] items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked })} />
+              {it.label}
+            </label>
+          ))}
+        </div>
+      </div>
+      {(o.anak || o.dinding || o.kolom) && (
+        <div className="flex flex-wrap items-end gap-2">
+          {o.anak && (
+            <label className={lbl}>
+              Panjang balok anak (m)
+              <DraftNumber value={o.anak_m ?? 0} decimals={2} disabled={readOnly} aria-label="Panjang balok anak area" onCommit={(v) => setOpt({ anak_m: Math.max(0, v) })} className={`${field} w-28 text-right`} />
+            </label>
+          )}
+          {(o.dinding || o.kolom) && (
+            <label className={lbl}>
+              Tinggi kolom/dinding (m)
+              <DraftNumber value={o.height ?? 3} decimals={2} disabled={readOnly} aria-label="Tinggi struktur area" onCommit={(v) => setOpt({ height: v > 0 ? v : 3 })} className={`${field} w-28 text-right`} />
+            </label>
+          )}
+        </div>
+      )}
+      {value.kind === 'GARASI' && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className={lbl}>
+            Jenis atap garasi
+            <select aria-label="Jenis atap garasi" disabled={readOnly} value={value.roof ?? 'TERBUKA'} onChange={(e) => onChange({ ...value, roof: e.target.value as GarageRoof })} className={field}>
+              {(Object.keys(GARAGE_ROOF_LABEL) as GarageRoof[]).map((r) => (
+                <option key={r} value={r}>
+                  {GARAGE_ROOF_LABEL[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {value.roof === 'KACA_SUNLIGHT' && (
+            <>
+              <label className={lbl}>
+                Kaca P (m)
+                <DraftNumber value={value.glass_w ?? Math.round(w * 60) / 100} decimals={2} disabled={readOnly} aria-label="Panjang kaca" onCommit={(v) => onChange({ ...value, glass_w: v })} className={`${field} w-20 text-right`} />
+              </label>
+              <label className={lbl}>
+                Kaca L (m)
+                <DraftNumber value={value.glass_h ?? Math.round(h * 60) / 100} decimals={2} disabled={readOnly} aria-label="Lebar kaca" onCommit={(v) => onChange({ ...value, glass_h: v })} className={`${field} w-20 text-right`} />
+              </label>
+            </>
+          )}
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Hitungan RAB area = pekerjaan area (lantai/atap area sesuai jenisnya) + struktur yang dicentang + dinding di sisi yang tidak &quot;Tanpa dinding&quot;.</p>
+    </div>
+  );
+}
 
 /** Bentuk bebas (titik) + pilihan elemen struktur area, seperti ruangan. */
 function AreaStruct({ a, readOnly, onSet }: { a: RabArea; readOnly?: boolean; onSet: (p: Partial<RabArea>) => void }) {

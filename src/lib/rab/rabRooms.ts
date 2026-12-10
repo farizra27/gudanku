@@ -18,6 +18,7 @@ import { overlayDeduction } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
+import { calcView } from './rabAreaRoom';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -64,6 +65,7 @@ export const PRESETS: Record<RoomPreset, { label: string; hint: string; sides: R
 
 export function emptySite(): RabSiteModel {
   return {
+    dak_lantai: true,
     rooms: [],
     walls: [],
     unit_types: [],
@@ -327,6 +329,7 @@ export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, hea
 /** Volume ⚡ untuk denah apa adanya (tanpa pengali unit duplikat). */
 export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const sk = site.rooms.length ? structKindOf(item.work_name) : null;
   if (sk) {
     const fl = floorOf(item.work_name) ?? floorOf(heading);
@@ -395,6 +398,7 @@ export function isFarOff(manual: number, auto: number): boolean {
 
 /** Ringkasan seluruh bangunan (dikali jumlah unit) untuk panel Ruangan. */
 export function siteSummary(site: RabSiteModel): Record<QtyKind, number> {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const out = { LANTAI: 0, PLAFON: 0, BATA: 0, PLESTER: 0, ACI: 0, CAT: 0, KELILING: 0, PINTU: 0, JENDELA: 0 } as Record<QtyKind, number>;
   for (const r of site.rooms) {
     const q = roomQty(r, site);
@@ -421,6 +425,7 @@ export interface BuildingSummary {
 
 /** DWG Notulen 01 T1: isi card Ringkasan Bangunan. */
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   let b = 0;
   for (const r of site.rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
   const luasArea = groundAreaTotal(site);

@@ -26,6 +26,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
+import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
 
@@ -331,30 +332,34 @@ export function DwgTopBar2(p: TopBar2Props) {
       <BarCard icon={<Filter />} title="Tampilan" compact={compact} mobile={mobile} testId="bar-tampilan">
         {p.lowest && (
           <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
-            Cakar Ayam
+            <Swatch c={PDF_STROKE.PONDASI} /> Cakar Ayam
           </button>
         )}
         {p.filters.includes('SLOOF') && (
           <button type="button" className={chip(p.beamView.includes('SLOOF'))} aria-pressed={p.beamView.includes('SLOOF')} data-testid="beam-filter-SLOOF" onClick={() => toggleBeam('SLOOF')}>
-            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.SLOOF }} /> Sloof
+            <Swatch c={BEAM_COLOR.SLOOF} /> Sloof
           </button>
         )}
         <button type="button" className={chip(p.extraShow.includes('KOLOM'))} aria-pressed={p.extraShow.includes('KOLOM')} data-testid="show-KOLOM" onClick={() => toggleExtra('KOLOM')}>
-          Kolom Induk / Praktis
+          <Swatch c={PDF_STROKE.KOLOM} /> Kolom Induk / Praktis
         </button>
         <button type="button" className={chip(p.extraShow.includes('GANTUNG'))} aria-pressed={p.extraShow.includes('GANTUNG')} data-testid="show-GANTUNG" onClick={() => toggleExtra('GANTUNG')}>
-          Balok Gantung
+          <Swatch c={PDF_STROKE.GANTUNG} /> Balok Gantung
         </button>
         {hasBalok && (
           <button type="button" className={chip(p.beamView.includes('BALOK'))} aria-pressed={p.beamView.includes('BALOK')} data-testid="beam-filter-BALOK" onClick={() => toggleBeam('BALOK')}>
-            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.BALOK }} /> Balok Struktur Lantai
+            <Swatch c={BEAM_COLOR.BALOK} /> Balok Struktur Lantai
           </button>
         )}
         {hasRing && (
           <button type="button" className={chip(p.beamView.includes('RING'))} aria-pressed={p.beamView.includes('RING')} data-testid="beam-filter-RING" onClick={() => toggleBeam('RING')}>
-            <span className="inline-block h-2.5 w-4 rounded-sm" style={{ background: BEAM_COLOR.RING }} /> Ring Balok Atap
+            <Swatch c={BEAM_COLOR.RING} /> Ring Balok Atap
           </button>
         )}
+        <button type="button" className={chip(!p.extraShow.includes('NO_PEIL'))} aria-pressed={!p.extraShow.includes('NO_PEIL')} data-testid="show-PEIL" title="Label peil, arsir penahan tanah & panah miring (juga di ekspor PDF)" onClick={() => toggleExtra('NO_PEIL')}>
+          <Swatch c={PDF_STROKE.PEIL} /> Peil
+        </button>
+        <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
       </BarCard>
 
       <BarCard icon={<Ruler />} title="Dimensi" compact={compact} mobile={mobile} testId="bar-dimensi">
@@ -389,12 +394,17 @@ export function DwgTopBar2(p: TopBar2Props) {
   );
 }
 
+/** Revisi 10 Des malam: kotak warna yang sama di setiap filter Tampilan. */
+function Swatch({ c }: { c: string }) {
+  return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/10" style={{ background: c }} aria-hidden />;
+}
+
 function FontSlider({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
   return (
     <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
       {label}
       <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-24 accent-primary" aria-label={label} data-testid={testId} />
-      <span className="w-9 tabular-nums text-slate-500">{value}%</span>
+      <span className="w-9 font-semibold tabular-nums text-slate-900">{value}%</span>
       {value !== 100 && (
         <button type="button" className="text-[0.6875rem] font-semibold text-primary underline" onClick={() => onChange(100)}>
           100%
