@@ -226,6 +226,9 @@ export interface RabFreeWall {
   dir?: 'H' | 'V';
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
+  /** Revisi 10 Des malam (hanya pandangan hitungan, tidak disimpan): luas bukaan yang dipotong (m²) & tambahan dinding beda peil sisi Area. */
+  calc_deduct?: number;
+  calc_extra?: { bata: number; face: number };
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
@@ -452,6 +455,8 @@ export interface RabPlanNote {
 }
 
 export interface RabSiteModel {
+  /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
+  calc_area_rooms?: RabRoom[];
   /**
    * Revisi 10 Des malam: true = "Ruangan Dak Lantai" (RabRoom.slab / void = lantai ruangan itu sendiri).
    * Kosong = aturan lama (dak di atas ruangan). Proyek baru true; proyek lama bisa dipindah lewat tombol di Edit Ruangan.
