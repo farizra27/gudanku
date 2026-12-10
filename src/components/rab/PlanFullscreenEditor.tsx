@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, Footprints, Plus, Settings2 } from 'lucide-react';
+import { ArrowLeft, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Footprints, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -55,7 +55,7 @@ import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
-import { unitCopyPrims, viewSite } from '@/lib/rab/rabPlan';
+import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
 import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
@@ -83,7 +83,7 @@ import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
-import { DwgTopBar2, Switch, useDwgFontScale } from './DwgTopBar2';
+import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
@@ -471,6 +471,17 @@ export function PlanFullscreenEditor({
   const [lastSaved, setLastSaved] = useState<number | null>(null);
   const [fontRoom, setFontRoom] = useDwgFontScale('room');
   const [fontDot, setFontDot] = useDwgFontScale('dot');
+  // Update 10 Des: tampilan mobile (≤ 767 px) — top bar ikon saja, skala UI, tanpa kartu bantuan di kanvas.
+  const mobile = useMaxWidth(767);
+  const [uiScale, setUiScale] = useDwgFontScale('ui');
+  const uiZoom: React.CSSProperties | undefined = mobile && uiScale !== 100 ? { zoom: uiScale / 100 } : undefined;
+  const [kebabOpen, setKebabOpen] = useState(false);
+  /** Tap-hold di layar sentuh: jangan buka panel pengaturan (hanya tap singkat yang membukanya). */
+  const touchTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  const openSidebarOnTap = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch') touchTapRef.current = { t: Date.now(), x: e.clientX, y: e.clientY };
+    else setSidebarOpen(true);
+  };
   const [areaSub, setAreaSub] = useState<AreaSubTab>('ruangan');
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
@@ -536,7 +547,7 @@ export function PlanFullscreenEditor({
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(vs, floor, dimModes) : []),
     ];
-    const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, vs.unit_layout);
+    const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow]);
 
@@ -972,7 +983,7 @@ export function PlanFullscreenEditor({
     setSelectedStairId(null);
     setSidebarTab('rooms');
     setAreaSub('ruangan');
-    setSidebarOpen(true);
+    openSidebarOnTap(e);
     if (readOnly) return;
     const rc = d.pos.get(r.id);
     if (!rc) return;
@@ -1029,7 +1040,7 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(null);
     setSelectedOpKey(null);
     setSidebarTab('stairs');
-    setSidebarOpen(true);
+    openSidebarOnTap(e);
     const st = stairsHere.find((x) => x.id === id);
     if (readOnly || !st) return;
     const p = toWorld(e.clientX, e.clientY);
@@ -1252,8 +1263,11 @@ export function PlanFullscreenEditor({
     setDrag({ ...drag, rc: stick(raw, others) });
   };
 
-  const onUp = () => {
+  const onUp = (e?: React.PointerEvent) => {
     setGuide(null);
+    const tap = touchTapRef.current;
+    touchTapRef.current = null;
+    if (tap && e && Date.now() - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) setSidebarOpen(true);
     if (!drag) return;
     if (drag.kind === 'room') {
       const s = materialize(site);
@@ -1352,8 +1366,75 @@ export function PlanFullscreenEditor({
 
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
+      {/* Update 10 Des (mobile): kiri [kembali][Lt. 1][Lt. 2], kanan [undo][redo][simpan][menu kebab: Tampilkan Struktur, Unduh] */}
+      {mobile && (
+        <header className="flex items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-1.5 shadow-sm" style={uiZoom} data-testid="dwg-topbar-1">
+          <button
+            type="button"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-control border-[1.5px] border-slate-300 bg-white text-slate-900 [&_svg]:h-4 [&_svg]:w-4"
+            onClick={() => (readOnly ? onClose() : setConfirmClose(true))}
+            title="Selesai"
+            aria-label="Kembali"
+            data-testid="dwg-close"
+          >
+            <ArrowLeft />
+          </button>
+          {floors.length > 1 && (
+            <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
+              {floors.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="tab"
+                  aria-selected={f === floor}
+                  onClick={() => onFloorChange(f)}
+                  className={`min-h-[32px] rounded-full border px-2.5 text-xs font-semibold ${f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
+                >
+                  Lt. {f}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            {!readOnly && (
+              <>
+                <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={undo} disabled={!pastRef.current.length} aria-label="Undo" title="Undo" data-testid="dwg-undo">
+                  <Undo2 />
+                </button>
+                <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={redo} disabled={!futureRef.current.length} aria-label="Redo" title="Redo" data-testid="dwg-redo">
+                  <Redo2 />
+                </button>
+                <button type="button" className="grid h-9 w-9 place-items-center rounded-control bg-action text-slate-900 shadow-sm hover:brightness-95 [&_svg]:h-4 [&_svg]:w-4" onClick={markSaved} aria-label={savedAt ? 'Tersimpan' : 'Simpan'} title={savedAt ? 'Tersimpan' : 'Simpan'} data-testid="dwg-save">
+                  <Save />
+                </button>
+              </>
+            )}
+            <div className="relative">
+              <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 [&_svg]:h-5 [&_svg]:w-5" aria-label="Menu lainnya" aria-expanded={kebabOpen} onClick={() => setKebabOpen((o) => !o)} data-testid="dwg-kebab">
+                <EllipsisVertical />
+              </button>
+              {kebabOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setKebabOpen(false)} aria-hidden />
+                  <div className="absolute right-0 top-full z-50 mt-1 flex w-56 flex-col gap-1 rounded-card border border-slate-200 bg-white p-2 shadow-lg" role="menu" data-testid="dwg-kebab-menu">
+                    <span className="px-2 py-1.5">
+                      <Switch on={showStruct} label="Tampilkan Struktur" onChange={onShowStructChange} testId="show-struct" title="Tampilkan kolom, cakar ayam, sloof dan balok" />
+                    </span>
+                    <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-dxf" onClick={() => { setKebabOpen(false); onDownloadDxf(); }}>
+                      <Download /> Unduh DXF
+                    </button>
+                    <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-pdf" onClick={() => { setKebabOpen(false); setPdfOpen(true); }}>
+                      <Download /> Unduh PDF
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
       {/* Top bar 1 (Notulen 02): judul kecil, lantai, Tampilkan Struktur | nama proyek + waktu simpan | aksi */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-sm xl:flex-nowrap" data-testid="dwg-topbar-1">
+      {!mobile && <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-sm xl:flex-nowrap" data-testid="dwg-topbar-1">
         <div className="flex flex-wrap items-center gap-2 xl:flex-none">
           <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700" data-testid="dwg-title">
             <Maximize2 className="h-3.5 w-3.5 text-primary" /> Editor DWG
@@ -1438,7 +1519,7 @@ export function PlanFullscreenEditor({
             <X />
           </button>
         </div>
-      </header>
+      </header>}
 
       {/* Top bar 2 (Notulen 02): card Edit Struktur, Mode Tampilan, Tampilan, Alat & Overlay, Settings */}
       <DwgTopBar2
@@ -1503,6 +1584,10 @@ export function PlanFullscreenEditor({
         onFontRoom={setFontRoom}
         fontDot={fontDot}
         onFontDot={setFontDot}
+        mobile={mobile}
+        uiScale={uiScale}
+        onUiScale={setUiScale}
+        style={uiZoom}
       />
 
       {confirmClose && (
@@ -1534,7 +1619,7 @@ export function PlanFullscreenEditor({
       {/* Body: Panel Kiri + Kanvas DWG */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Sidebar (Notulen 02): rail tab vertikal ber-ikon; klik ikon = panel isi melebar ke kanan */}
-        <nav className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm" aria-label="Panel editor" data-testid="dwg-rail">
+        <nav className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm" aria-label="Panel editor" data-testid="dwg-rail" style={uiZoom}>
           {SIDE_TABS.map((t) => {
             const isAdd = t.id === 'add';
             const on = !isAdd && sidebarOpen && sidebarTab === t.id;
@@ -1574,7 +1659,7 @@ export function PlanFullscreenEditor({
           })}
         </nav>
         {sidebarOpen && (
-          <aside className="absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none" data-testid="dwg-side-panel">
+          <aside className="absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none" data-testid="dwg-side-panel" style={uiZoom}>
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-primary">
                 {SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
@@ -1705,18 +1790,33 @@ export function PlanFullscreenEditor({
           </div>
 
           {/* Kontrol Zoom */}
-          <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
-            <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out">
-              <ZoomOut />
-            </button>
-            <span className="min-w-[3.2rem] text-center text-xs font-bold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
-            <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.min(8, Math.round(z * 1.2 * 100) / 100))} title="Zoom In">
-              <ZoomIn />
-            </button>
-            <button type="button" className={btnGhostSm} onClick={resetView} title="Reset zoom, posisi & rotasi">
-              <RotateCcw /> Reset
-            </button>
-          </div>
+          {mobile ? (
+            <div className="absolute bottom-3 right-3 z-10 flex flex-col items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
+              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.min(8, Math.round(z * 1.2 * 100) / 100))} title="Zoom In" aria-label="Zoom In">
+                <ZoomIn />
+              </button>
+              <span className="text-center text-[0.6875rem] font-bold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out" aria-label="Zoom Out">
+                <ZoomOut />
+              </button>
+              <button type="button" className={btnGhostSm} onClick={resetView} title="Reset zoom, posisi & rotasi" aria-label="Reset">
+                <RotateCcw />
+              </button>
+            </div>
+          ) : (
+          <div data-testid="zoom-card" className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out">
+                <ZoomOut />
+              </button>
+              <span className="min-w-[3.2rem] text-center text-xs font-bold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+              <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.min(8, Math.round(z * 1.2 * 100) / 100))} title="Zoom In">
+                <ZoomIn />
+              </button>
+              <button type="button" className={btnGhostSm} onClick={resetView} title="Reset zoom, posisi & rotasi">
+                <RotateCcw /> Reset
+              </button>
+            </div>
+          )}
 
           {/* Banner info & Inspektor Bukaan bawah-kiri */}
           <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1.5">
@@ -1950,7 +2050,7 @@ export function PlanFullscreenEditor({
             )}
 
 
-            {fixes.length > 0 && (
+            {fixes.length > 0 && !mobile && (
               <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-sm">
                 <span>
                   <b>{fixes.length}</b> sisi berbeda dengan denah
@@ -1962,10 +2062,10 @@ export function PlanFullscreenEditor({
                 )}
               </div>
             )}
-            <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
+            {!mobile && <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
               <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
               <b>{floorContacts.length}</b> sisi menyatu
-            </div>
+            </div>}
           </div>
 
           <svg
@@ -2634,7 +2734,7 @@ export function PlanFullscreenEditor({
             )}
 
           {/* Info pintu tembus */}
-          {d.openings.some((o) => o.through) && (
+          {!mobile && d.openings.some((o) => o.through) && (
             <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-md rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm">
               Pintu/jendela tembus:{' '}
               {d.openings

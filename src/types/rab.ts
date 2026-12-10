@@ -128,6 +128,8 @@ export interface RabRoom {
   retain?: RabRetainSide[];
   /** Hitung galian tanah ruangan rendah (luas × kedalaman rata-rata). Kosong = ya. */
   peil_galian?: boolean;
+  /** Update 10 Des: milik unit berbeda ke-k (hasil "Jadikan Unit Berbeda"). Kosong = unit asli. */
+  unit_k?: number;
 }
 
 export type RetainKind = 'SLOOF' | 'BETON' | 'BATU_KALI';
@@ -208,6 +210,8 @@ export interface RabFreeWall {
   x?: number;
   y?: number;
   dir?: 'H' | 'V';
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
@@ -238,6 +242,8 @@ export interface RabArea {
   pts?: { x: number; y: number }[];
   /** Elemen struktur area (seperti ruangan). Kosong = tidak ada (balkon menempel: balok induk + dak). */
   opts?: RabAreaOpts;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 export interface RabAreaOpts {
@@ -262,6 +268,8 @@ export interface RabObject {
   floor: number | null;
   x: number;
   y: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** Tahap 4: segmen tangga lurus/modular (rangkaian anak tangga atau bordes), disusun berurutan dari titik naik. */
@@ -316,6 +324,8 @@ export interface RabStair {
   sloof_l?: number;
   /** Notulen 02 revisi: salinan tampilan saja (copy-paste tampilan) — digambar & bisa diatur, tidak masuk hitungan RAB. */
   view_only?: boolean;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
@@ -335,6 +345,8 @@ export interface RabColumnOverride {
   to?: { x: number; y: number };
   /** Notulen 02: letak kolom di cakar ayam, 0..8 (0 kiri-atas, 1 atas, 2 kanan-atas, 3 kiri, 4 tengah, … 8 kanan-bawah). Kosong = otomatis. */
   foot_anchor?: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** Tahap 5: kolom praktis tambahan manual, menempel di as dinding (x/y di garis dinding). */
@@ -349,6 +361,8 @@ export interface RabManualColumn {
   w?: number;
   l?: number;
   foot_anchor?: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** Tahap 5: segmen sloof tambahan manual (m). */
@@ -358,6 +372,8 @@ export interface RabSloofSegment {
   y1: number;
   x2: number;
   y2: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** DWG Notulen 01 T6d: balok induk / anak tambahan manual (m), per lantai. */
@@ -372,6 +388,8 @@ export interface RabBeamAdded {
   /** Notulen 02: ukuran L × T sendiri (m). Kosong = ukuran balok proyek. */
   w?: number;
   h?: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
@@ -383,6 +401,8 @@ export interface RabPlumbPoint {
   kind: RabPlumbPointKind;
   x: number;
   y: number;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 export interface RabPlumbPipe {
   id: string;
@@ -393,6 +413,8 @@ export interface RabPlumbPipe {
   pts: [number, number][];
   /** Notulen 02: Pipa Tegak (naik/turun) di satu titik (pts[0]); panjang = h (m). */
   vert?: { dir: 'NAIK' | 'TURUN'; h: number };
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 export interface RabPlumbing {
   points: RabPlumbPoint[];
@@ -408,6 +430,8 @@ export interface RabPlanNote {
   x: number;
   y: number;
   text: string;
+  /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
+  unit_k?: number;
 }
 
 export interface RabSiteModel {
@@ -447,7 +471,18 @@ export interface RabSiteModel {
    * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,
    * MIRROR = tiap unit kedua dicerminkan. Hanya tampilan/DXF; anggaran RAB tetap dihitung PER UNIT.
    */
-  unit_layout?: { count: number; mode: 'DUPLIKAT' | 'MIRROR'; /** Notulen 02: nama tiap unit (urut unit). */ names?: string[] };
+  unit_layout?: {
+    count: number;
+    mode: 'DUPLIKAT' | 'MIRROR';
+    /** Notulen 02: nama tiap unit (urut unit). */
+    names?: string[];
+    /** Update 10 Des: unit duplikat ke-k (indeks 1..) ikut dihitung RAB (volume unit asli ditambahkan). Kosong = tidak. */
+    rab?: boolean[];
+    /** Update 10 Des: unit ke-k yang sudah dijadikan unit berbeda (ruangan & tangga nyata dengan unit_k = k). */
+    detached?: number[];
+    /** Update 10 Des: kunci sloof dihapus yang ikut disalin ke unit berbeda ke-k (dibuang saat dikembalikan). */
+    sloof_keys?: Record<number, string[]>;
+  };
   /** DWG Notulen 01 T4b: Area (parkir, taman, balkon, rooftop, atap, topian, garasi). */
   areas?: RabArea[];
   /** DWG Notulen 01 T4b: vegetasi, mobil, motor. */

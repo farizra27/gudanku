@@ -3,7 +3,7 @@
  * Satu halaman per lantai (A3 lanskap). Garis dinding yang tertimpa tapak tangga dibersihkan.
  */
 import { EXTERIOR_LAYERS } from './rabExterior';
-import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopyPrims, type Prim } from './rabPlan';
+import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } from './rabPlan';
 import { dimensionPrimsMulti } from './rabPlanExtras';
 import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter } from './rabStructure';
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
@@ -60,7 +60,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
     ...dr.prims,
     ...(o.dims ? dimensionPrimsMulti(site, floor, o.dimModes) : []),
   ];
-  const copies = unitCopyPrims(dr.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dr.buildingBounds ?? dr.bounds, site.unit_layout);
+  const copies = unitCopiesFor(site, floor, dr);
   let prims = [...base, ...copies.prims];
   const b = dr.bounds;
   const bounds = { x0: Math.min(b.x0, copies.bounds.x0), y0: Math.min(b.y0, copies.bounds.y0), x1: Math.max(b.x1, copies.bounds.x1), y1: Math.max(b.y1, copies.bounds.y1) };

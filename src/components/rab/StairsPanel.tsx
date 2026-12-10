@@ -154,26 +154,36 @@ export function StairsSection({
               </div>
             )}
             {!readOnly && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="stair-copy">
-                <span className="font-semibold text-slate-600">Salin ke</span>
-                <select
-                  aria-label={`Lantai tujuan salinan ${st.name}`}
-                  value={copyFloor[st.id] ?? st.floor ?? 1}
-                  onChange={(e) => setCopyFloor((m) => ({ ...m, [st.id]: Number(e.target.value) }))}
-                  className="h-8 rounded-control border border-slate-200 bg-white px-2"
-                >
-                  {floors.map((f) => (
-                    <option key={f} value={f}>
-                      Lt. {f}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className={btnGhostSm} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view" title="Hanya gambar, bisa diatur, tidak dihitung di RAB">
-                  <Copy /> Tampilan
-                </button>
-                <button type="button" className={btnGhostSm} onClick={() => copyStair(st, 'STRUCT')} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
-                  <Copy /> Struktur
-                </button>
+              <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-slate-300 bg-white p-2.5 text-xs" data-testid="stair-copy">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-800 [&_svg]:h-3.5 [&_svg]:w-3.5">
+                    <Copy /> Salin Tangga
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                    ke
+                    <select
+                      aria-label={`Lantai tujuan salinan ${st.name}`}
+                      value={copyFloor[st.id] ?? st.floor ?? 1}
+                      onChange={(e) => setCopyFloor((m) => ({ ...m, [st.id]: Number(e.target.value) }))}
+                      className="h-8 rounded-control border border-slate-200 bg-white px-2"
+                    >
+                      {floors.map((f) => (
+                        <option key={f} value={f}>
+                          Lt. {f}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view" title="Hanya gambar, bisa diatur, tidak dihitung di RAB">
+                    Copy Tampilan
+                  </button>
+                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => copyStair(st, 'STRUCT')} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
+                    Copy Struktur
+                  </button>
+                </div>
+                <span className="text-[0.6875rem] text-slate-500">Tampilan = hanya gambar, tidak dihitung RAB. Struktur = duplikat penuh, ikut dihitung RAB.</span>
               </div>
             )}
             <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>

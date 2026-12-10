@@ -25,7 +25,8 @@ import {
   type LineO,
   type Pt,
 } from './rabGeom';
-import { exteriorPrims } from './rabExterior';
+import { EXTERIOR_LAYERS, exteriorPrims } from './rabExterior';
+import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
@@ -1288,7 +1289,9 @@ export function unitCopyPrims(
   if (count <= 1) return { prims: [], bounds };
   const W = bounds.x1 - bounds.x0;
   const out: Prim[] = [];
+  const detached = new Set(layout?.detached || []);
   for (let k = 1; k < count; k++) {
+    if (detached.has(k)) continue; // Update 10 Des: unit berbeda digambar dari ruangannya sendiri
     const mirror = layout!.mode === 'MIRROR' && k % 2 === 1;
     for (const p of prims) {
       if (mirror) out.push(shiftX(flipX(p, bounds.x0 + W / 2), k * W));
@@ -1301,6 +1304,16 @@ export function unitCopyPrims(
     out.push({ k: 'T', layer: 'TEKS', x: bounds.x0 + k * W + W / 2, y: labelY, h: 0.3, text: unitNameOf(layout, k) });
   }
   return { prims: out, bounds: { ...bounds, y0: Math.min(bounds.y0, labelY - 0.4), x1: bounds.x1 + (count - 1) * W } };
+}
+
+/**
+ * Update 10 Des: salinan unit dari denah unit asli saja (ruangan unit berbeda tidak ikut disalin).
+ * `dr` = hasil drawFloor(site, floor); tanpa unit berbeda dipakai langsung (sama seperti sebelumnya).
+ */
+export function unitCopiesFor(site: RabSiteModel, floor: number, dr: ReturnType<typeof drawFloor>) {
+  const ps = parentUnitSite(site);
+  const dp = ps === site ? dr : drawFloor(ps, floor);
+  return unitCopyPrims(dp.prims.filter((q) => !EXTERIOR_LAYERS.includes(q.layer)), dp.buildingBounds ?? dp.bounds, site.unit_layout);
 }
 
 /** Notulen 02: nama unit ke-k (0-based); kosong = "Unit k+1". */
