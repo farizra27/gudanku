@@ -93,7 +93,8 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection } from './StairsPanel';
 import { FinishingSection } from './FinishingPanel';
-import { furnBox, furniturePrims1 } from '@/lib/rab/rabFurniture';
+import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
+import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -539,6 +540,8 @@ export function PlanFullscreenEditor({
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [finishSel, setFinishSel] = useState<string | null>(null);
+  // Master Finishing: aset pengganti simbol (registri gambar) + versi untuk menggambar ulang.
+  const finishAssets = useFinishAssets();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [angle, setAngle] = useState(0);
@@ -603,7 +606,7 @@ export function PlanFullscreenEditor({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId, finishAssets.version]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
@@ -1884,7 +1887,7 @@ export function PlanFullscreenEditor({
                   onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
                 />
               ) : sidebarTab === 'finish' ? (
-                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
@@ -2573,8 +2576,13 @@ export function PlanFullscreenEditor({
                       const cx = dg ? dg.x : o.x;
                       const cy = dg ? dg.y : o.y;
                       const sel = finishSel === `F|${o.id}` && sidebarTab === 'finish';
+                      const img = furnAsset(o)?.image;
+                      const sz = img ? furnSize(o) : null;
                       return (
                         <g key={o.id}>
+                          {img && sz && (
+                            <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
+                          )}
                           {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
                           <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={`Furnitur ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')} />
                         </g>

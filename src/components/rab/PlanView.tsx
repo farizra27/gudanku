@@ -6,6 +6,7 @@
  * - Klik "Buka Editor DWG Fullscreen" untuk masuk ke mode edit layar penuh (zoom, putar 360°, panel kiri, catatan, dimensi).
  * - Unduh DXF menyertakan dinding, struktur, dimensi panjang dinding, dan catatan.
  */
+import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
 import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
@@ -82,6 +83,8 @@ export function PlanView({
     };
   };
 
+  // Master Finishing: isi registri simbol pengganti (dipakai drawFloor).
+  const finishAssets = useFinishAssets();
   const d = useMemo(() => {
     const vs = viewSite(site, 'canvas');
     const dr = drawFloor(vs, floor);
@@ -93,7 +96,7 @@ export function PlanView({
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
-  }, [site, floor, showStruct, showDims, dimModes.join(",")]);
+  }, [site, floor, showStruct, showDims, dimModes.join(","), finishAssets.version]);
 
   const fixes = useMemo(() => sideFixes(site), [site]);
   const cs = useMemo(() => contacts(site), [site]);

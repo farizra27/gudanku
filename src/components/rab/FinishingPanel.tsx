@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Plus, RotateCw, Trash2 } from 'lucide-react'
 import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, defaultFinish, finishEdges, finishSpan, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
-import type { EdgeFinishKind, FurnitureKind, RabEdgeFinish, RabFurniture, RabSiteModel } from '@/types/rab';
+import type { EdgeFinishKind, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 
 const field =
@@ -17,7 +17,7 @@ const field =
 const lbl = 'flex min-w-0 flex-col gap-1 text-[0.6875rem] font-semibold text-slate-600';
 const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
-export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number } }) {
+export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [] }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number }; assets?: MasterFinishingAsset[] }) {
   const edges = finishEdges(site, floor);
   const step = Math.max(1, Math.round(Number(site.opening_step_cm) || 10)) / 100;
   const put = (e: FinishEdge, f: RabEdgeFinish | undefined) => onSave({ ...site, rooms: site.rooms.map((r) => (r.id === e.room.id ? setFinish(r, e.ref, f) : r)) });
@@ -28,13 +28,14 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
   ];
   const furn = (site.furniture || []).filter((f) => (f.floor ?? 1) === floor);
   const setF = (id: string, p: Partial<RabFurniture>) => onSave({ ...site, furniture: (site.furniture || []).map((f) => (f.id === id ? { ...f, ...p } : f)) });
-  const addF = (kind: FurnitureKind) => {
+  const addF = (kindRaw: string) => {
     const n = furn.length;
-    const f: RabFurniture = { id: rabUid(), kind, floor, x: Math.round(((anchor?.x ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100, y: Math.round(((anchor?.y ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100 };
+    const [kind, asset_id] = kindRaw.startsWith('ASET:') ? (['ASET', kindRaw.slice(5)] as const) : ([kindRaw as FurnitureKind, undefined] as const);
+    const f: RabFurniture = { id: rabUid(), kind, ...(asset_id ? { asset_id } : {}), floor, x: Math.round(((anchor?.x ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100, y: Math.round(((anchor?.y ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100 };
     onSave({ ...site, furniture: [...(site.furniture || []), f] });
     onSel?.(`F|${f.id}`);
   };
-  const [addKind, setAddKind] = React.useState<FurnitureKind>('MEJA_BETON');
+  const [addKind, setAddKind] = React.useState<string>('MEJA_BETON');
   return (
     <div className="flex flex-col gap-3" data-testid="finishing-section">
       <p className="text-xs text-slate-500">
@@ -134,10 +135,15 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
         <p className="text-xs text-slate-500">Geser di kanvas atau isi X/Y. Meja beton dan dinding meja beton ikut RAB; furnitur lain hanya gambar.</p>
         {!readOnly && (
           <div className="flex gap-1.5">
-            <select className={field} value={addKind} onChange={(e) => setAddKind(e.target.value as FurnitureKind)} aria-label="Jenis furnitur" data-testid="furn-kind">
+            <select className={field} value={addKind} onChange={(e) => setAddKind(e.target.value)} aria-label="Jenis furnitur" data-testid="furn-kind">
               {FURNITURE_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {FURNITURE_LABEL[k]}
+                </option>
+              ))}
+              {assets.map((a) => (
+                <option key={a.asset_id} value={`ASET:${a.asset_id}`}>
+                  Aset: {a.name}
                 </option>
               ))}
             </select>
@@ -157,7 +163,7 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
           return (
             <div key={f.id} className={`flex flex-col gap-2 rounded-card border-[1.5px] p-2.5 ${selKey === k ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`} data-testid="furn-card" onClick={() => onSel?.(k)}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900">{FURNITURE_LABEL[f.kind]}</span>
+                <span className="text-xs font-bold text-slate-900">{f.kind === 'ASET' ? `Aset: ${assets.find((a) => a.asset_id === f.asset_id)?.name || '(terhapus)'}` : FURNITURE_LABEL[f.kind]}</span>
                 {!readOnly && (
                   <span className="flex gap-1">
                     <button type="button" className="grid h-7 w-7 place-items-center rounded-control border border-slate-200 text-slate-600" aria-label="Putar 90°" onClick={() => setF(f.id, { rot: (((Number(f.rot) || 0) + 90) % 360) || undefined })}>

@@ -5,6 +5,7 @@
  */
 import type { FurnitureKind, RabFurniture, RabSiteModel } from '@/types/rab';
 import type { Prim } from './rabPlan';
+import { assetById, assetFor, assetPrims } from './rabAssets';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -23,6 +24,7 @@ export const FURNITURE_LABEL: Record<FurnitureKind, string> = {
   SINK_DAPUR: 'Sink dapur',
   MEJA_BETON: 'Meja beton',
   DINDING_MEJA: 'Dinding meja beton',
+  ASET: 'Aset Master Finishing',
 };
 
 /** Ukuran bawaan P (lebar, sumbu x lokal) × L (dalam, sumbu y lokal) dalam meter. */
@@ -40,18 +42,30 @@ export const FURNITURE_SIZE: Record<FurnitureKind, [number, number]> = {
   SINK_DAPUR: [0.8, 0.5],
   MEJA_BETON: [2.0, 0.6],
   DINDING_MEJA: [0.6, 0.1],
+  ASET: [1, 1],
 };
 
-export const FURNITURE_KINDS = Object.keys(FURNITURE_LABEL) as FurnitureKind[];
+export const FURNITURE_KINDS = (Object.keys(FURNITURE_LABEL) as FurnitureKind[]).filter((k) => k !== 'ASET');
+
+/** Aset gambar yang dipakai furnitur ini (aset bebas, atau pengganti simbol bawaan). */
+export const furnAsset = (f: RabFurniture) => (f.kind === 'ASET' ? (f.asset_id ? assetById(f.asset_id) : undefined) : assetFor(f.kind));
 
 export function furnSize(f: RabFurniture): { w: number; l: number } {
-  const [dw, dl] = FURNITURE_SIZE[f.kind] || [1, 1];
+  const as = f.kind === 'ASET' ? furnAsset(f) : undefined;
+  const [dw, dl] = as ? [as.w_m, as.l_m] : FURNITURE_SIZE[f.kind] || [1, 1];
   return { w: pos(f.w, dw), l: pos(f.l, dl) };
 }
 
 /** Gambar satu furnitur (layer FURNITUR). */
 export function furniturePrims1(f: RabFurniture): Prim[] {
   const { w, l } = furnSize(f);
+  const asset = furnAsset(f);
+  if (asset) {
+    // Master Finishing: simbol diganti aset impor (DXF/SVG/gambar).
+    const out = assetPrims(asset, f.x, f.y, w, l, Number(f.rot) || 0);
+    if (f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA') out.push({ k: 'T', layer: 'TEKS', x: Math.round(f.x * 1000) / 1000, y: Math.round((f.y + l / 2 + 0.18) * 1000) / 1000, h: 0.1, text: FURNITURE_LABEL[f.kind] });
+    return out;
+  }
   const a = ((Number(f.rot) || 0) * Math.PI) / 180;
   const ca = Math.cos(a);
   const sa = Math.sin(a);

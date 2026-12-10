@@ -53,6 +53,7 @@ import type {
   RabCompanionRule,
   RabHeader,
   MasterStructureSize,
+  MasterFinishingAsset,
   RabHistoricalImport,
   RabRapBreakdown,
   RabWorkItem,
@@ -112,6 +113,7 @@ export class GudanKuDexieDB extends Dexie {
   subtask_masters!: Table<SubtaskMaster, string>;
   floor_masters!: Table<FloorMaster, string>;
   master_structure_sizes!: Table<MasterStructureSize, string>;
+  master_finishing_assets!: Table<MasterFinishingAsset, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -326,6 +328,11 @@ export class GudanKuDexieDB extends Dexie {
     // DWG Notulen 01 Tahap 5: Master Ukuran Struktur. Hanya MENAMBAH tabel.
     this.version(13).stores({
       master_structure_sizes: 'structure_size_id, component_type',
+    });
+
+    // Revisi DWG 10 Des malam: Master Finishing (aset gambar furnitur/sanitasi). Hanya MENAMBAH tabel.
+    this.version(14).stores({
+      master_finishing_assets: 'asset_id, target',
     });
   }
 }

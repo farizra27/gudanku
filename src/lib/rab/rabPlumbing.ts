@@ -4,6 +4,7 @@
  * dihitung otomatis dan menggantikan taksiran kasar di Saran RAB bila gambar pemipaan sudah ada.
  * Fungsi murni; tanpa data pemipaan, semua keluaran lama tetap sama.
  */
+import { assetFor, assetPrims } from './rabAssets';
 import type { Prim } from './rabPlan';
 import type { Pt } from './rabGeom';
 import type { RabPipeKind, RabPlumbPipe, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
@@ -143,6 +144,13 @@ export function plumbingPrims(site: RabSiteModel, floor: number): Prim[] {
   const h = 0.1;
   for (const q of pl.points) {
     if (q.floor !== floor) continue;
+    const as = assetFor(q.kind);
+    if (as) {
+      // Master Finishing: simbol titik sanitasi diganti aset impor.
+      out.push(...assetPrims(as, q.x, q.y, as.w_m, as.l_m, 0, 'SANITASI'));
+      out.push({ k: 'T', layer: 'SANITASI', x: r3(q.x), y: r3(q.y - as.l_m / 2 - 0.06), h: 0.12, text: POINT_SHORT[q.kind] });
+      continue;
+    }
     const c: [number, number][] = [[q.x - h, q.y - h], [q.x + h, q.y - h], [q.x + h, q.y + h], [q.x - h, q.y + h]];
     for (let i = 0; i < 4; i++) out.push({ k: 'L', layer: 'SANITASI', x1: r3(c[i][0]), y1: r3(c[i][1]), x2: r3(c[(i + 1) % 4][0]), y2: r3(c[(i + 1) % 4][1]) });
     out.push({ k: 'T', layer: 'SANITASI', x: r3(q.x), y: r3(q.y - h - 0.06), h: 0.12, text: POINT_SHORT[q.kind] });
