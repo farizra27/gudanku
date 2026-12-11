@@ -3,7 +3,7 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, ArrowUpDown, Calculator, FilePlus2, FileSpreadsheet, Library, Lightbulb, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, Calculator, FilePlus2, FileSpreadsheet, Layers, Library, Lightbulb, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -12,25 +12,24 @@ import { NewRabModal } from '@/components/rab/NewRabModal';
 import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
 import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
 import { StatTile, btnPrimary, btnSecondary, pct, rp } from '@/components/rab/RabUi';
+import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
 import type { ProjectRecord } from '@/types/database';
 import type { RabHeader } from '@/types/rab';
 
-type RabStatusLabel = 'Belum Ada RAB' | 'Draft' | 'Locked' | 'Ada Addendum';
+type RabStatusLabel = 'Belum Ada RAB' | 'Sedang Dikerjakan' | 'Disetujui' | 'Ada Addendum';
 
 interface Row {
   project: ProjectRecord;
   header: RabHeader | null;
   status: RabStatusLabel;
   grandTotal: number;
-  totalRap: number;
-  profit: number;
-  profitPct: number;
+  versionCount: number;
   perM2: number | null;
   addendumNet: number;
   itemCount: number;
 }
 
-type SortKey = 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'PROFIT' | 'MULAI';
+type SortKey = 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'MULAI';
 const SORT_LABEL: Record<SortKey, string> = {
   STATUS: 'Status proyek (berjalan dulu)',
   NAMA_AZ: 'Nama proyek A–Z',
@@ -38,14 +37,13 @@ const SORT_LABEL: Record<SortKey, string> = {
   TERBARU: 'RAB terakhir diubah',
   RAB_BESAR: 'Total RAB terbesar',
   RAB_KECIL: 'Total RAB terkecil',
-  PROFIT: 'Profit tertinggi',
   MULAI: 'Tanggal mulai terbaru',
 };
 
 const STATUS_CLS: Record<RabStatusLabel, string> = {
   'Belum Ada RAB': 'bg-slate-100 text-slate-700',
-  Draft: 'bg-amber-50 text-amber-700',
-  Locked: 'bg-emerald-50 text-emerald-700',
+  'Sedang Dikerjakan': 'bg-amber-50 text-amber-700',
+  Disetujui: 'bg-emerald-50 text-emerald-700',
   'Ada Addendum': 'bg-blue-50 text-blue-700',
 };
 
@@ -65,9 +63,11 @@ function RabHome() {
   const rows: Row[] = useMemo(() => {
     if (!snapshot || !rab) return [];
     return snapshot.projects.map((project) => {
-      const header = rab.rab_headers.find((h) => h.project_id === project.project_id && h.is_active_revision) || null;
+      // QA 11 Des 2026: kartu berisi versi disetujui (beserta biaya) atau versi yang sedang dikerjakan
+      const versions = projectVersions(rab.rab_headers, project.project_id);
+      const { header } = primaryVersion(versions);
       if (!header) {
-        return { project, header, status: 'Belum Ada RAB' as const, grandTotal: 0, totalRap: 0, profit: 0, profitPct: 0, perM2: null, addendumNet: 0, itemCount: 0 };
+        return { project, header, status: 'Belum Ada RAB' as const, grandTotal: 0, versionCount: 0, perM2: null, addendumNet: 0, itemCount: 0 };
       }
       const items = rab.rab_work_items.filter((i) => i.rab_id === header.id && isItemRow(i));
       const t = computeTotals(header, items);
@@ -75,15 +75,13 @@ function RabHome() {
       const addendumNet = rab.rab_addendum_items
         .filter((ai) => adds.some((a) => a.id === ai.addendum_id && a.status === 'APPROVED'))
         .reduce((s, ai) => s + Number(ai.volume_delta) * Number(ai.unit_price_rab), 0);
-      const status: RabStatusLabel = header.status === 'LOCKED' ? (adds.length > 0 ? 'Ada Addendum' : 'Locked') : 'Draft';
+      const status: RabStatusLabel = isApproved(header) ? (adds.length > 0 ? 'Ada Addendum' : 'Disetujui') : 'Sedang Dikerjakan';
       return {
         project,
         header,
         status,
         grandTotal: t.grandTotal,
-        totalRap: t.totalRap,
-        profit: t.netProfit,
-        profitPct: t.netProfitPct,
+        versionCount: versions.length,
         perM2: project.land_area_m2 && t.subtotalRabNet > 0 ? t.subtotalRabNet / Number(project.land_area_m2) : null,
         addendumNet,
         itemCount: items.length,
@@ -115,7 +113,6 @@ function RabHome() {
     TERBARU: (a, b) => (b.header?.updated_at || '').localeCompare(a.header?.updated_at || '') || byName(a, b),
     RAB_BESAR: (a, b) => b.grandTotal - a.grandTotal || byName(a, b),
     RAB_KECIL: (a, b) => (a.header ? 0 : 1) - (b.header ? 0 : 1) || a.grandTotal - b.grandTotal || byName(a, b),
-    PROFIT: (a, b) => b.profit - a.profit || byName(a, b),
     MULAI: (a, b) => (b.project.start_date || '').localeCompare(a.project.start_date || '') || byName(a, b),
   };
   const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r)).sort(sorters[sortBy]);
@@ -123,10 +120,8 @@ function RabHome() {
   const withRab = rows.filter((r) => r.header);
   const kpi = {
     total: withRab.reduce((s, r) => s + r.grandTotal, 0),
-    rap: withRab.reduce((s, r) => s + r.totalRap, 0),
-    profit: withRab.reduce((s, r) => s + r.profit, 0),
-    draft: rows.filter((r) => r.status === 'Draft').length,
-    locked: rows.filter((r) => r.status === 'Locked' || r.status === 'Ada Addendum').length,
+    draft: rows.filter((r) => r.status === 'Sedang Dikerjakan').length,
+    locked: rows.filter((r) => r.status === 'Disetujui' || r.status === 'Ada Addendum').length,
     none: rows.filter((r) => r.status === 'Belum Ada RAB').length,
   };
   const masters = rab?.rab_work_masters.length || 0;
@@ -145,7 +140,7 @@ function RabHome() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">RaB.Ku</h1>
-            <p className="text-sm text-slate-500">Rencana Anggaran Biaya · Penawaran Klien (RAB) & Modal Internal (RAP)</p>
+            <p className="text-sm text-slate-500">Rencana Anggaran Biaya proyek</p>
           </div>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:flex">
@@ -162,11 +157,10 @@ function RabHome() {
       </section>
 
       {/* KPI */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* QA 11 Des 2026: RAP & profit tidak ditampilkan */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="Total RAB (Klien)" value={rp(kpi.total)} hint={`${withRab.length} proyek ber-RAB`} tone="rab" />
-        <StatTile label="Total RAP (Modal + Contingency)" value={rp(kpi.rap)} hint="Internal, tidak tampil ke klien" tone="rap" />
-        <StatTile label="Estimasi Profit Bersih" value={rp(kpi.profit)} hint={kpi.total > 0 ? pct((kpi.profit / kpi.total) * 100) + ' dari RAB' : '-'} tone={kpi.profit >= 0 ? 'ok' : 'bad'} />
-        <StatTile label="Status RAB" value={`${kpi.locked} Locked · ${kpi.draft} Draft`} hint={`${kpi.none} proyek belum ada RAB`} />
+        <StatTile label="Status RAB" value={`${kpi.locked} Disetujui · ${kpi.draft} Dikerjakan`} hint={`${kpi.none} proyek belum ada RAB`} />
         <StatTile
           label="Pustaka Harga"
           value={`${masters} harga`}
@@ -216,7 +210,7 @@ function RabHome() {
 
       {/* Filter status */}
       <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
-        {(['SEMUA', 'Belum Ada RAB', 'Draft', 'Locked', 'Ada Addendum'] as const).map((f) => (
+        {(['SEMUA', 'Belum Ada RAB', 'Sedang Dikerjakan', 'Disetujui', 'Ada Addendum'] as const).map((f) => (
           <button
             key={f}
             type="button"
@@ -230,44 +224,15 @@ function RabHome() {
         ))}
       </div>
 
-      {/* Tabel laptop */}
-      <section className="hidden overflow-x-auto rounded-card border border-slate-200 bg-white shadow-sm lg:block">
-        <table className="w-full text-sm">
-          <thead className="text-xs font-semibold text-slate-600">
-            <tr className="border-b border-slate-200 bg-slate-50">
-              <th className="px-3 py-2.5 text-left">Proyek</th>
-              <th className="px-3 py-2.5 text-left">Status RAB</th>
-              <th className="bg-sky-50 px-3 py-2.5 text-right text-sky-700">Total RAB (Klien)</th>
-              <th className="bg-violet-50 px-3 py-2.5 text-right text-violet-700">Total RAP (Modal + Contingency)</th>
-              <th className="px-3 py-2.5 text-right">Estimasi Profit Bersih</th>
-              <th className="px-3 py-2.5 text-right">Biaya / m²</th>
-              <th className="px-3 py-2.5 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <ProjectRowDesktop key={r.project.project_id} r={r} avg={avgOf(r)} />
-            ))}
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-500">
-                  {query ? `Tidak ada proyek yang cocok dengan "${query}".` : 'Tidak ada proyek pada filter ini.'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </section>
-
-      {/* Kartu HP / tablet (Mobile Monitor) */}
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+      {/* QA 11 Des 2026: semua resolusi memakai kartu; grid mengikuti lebar layar */}
+      <section data-testid="rab-cards" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
         {shown.length === 0 && (
-          <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500 md:col-span-2">
+          <p className="col-span-full rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
             {query ? `Tidak ada proyek yang cocok dengan "${query}".` : 'Tidak ada proyek pada filter ini.'}
           </p>
         )}
         {shown.map((r) => (
-          <ProjectCardMobile key={r.project.project_id} r={r} avg={avgOf(r)} />
+          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} />
         ))}
       </section>
 
@@ -305,102 +270,65 @@ function M2Indicator({ perM2, avg }: { perM2: number | null; avg: number | null 
 }
 
 function ProjectAction({ r }: { r: Row }) {
+  // Teks & ikon tetap; lebar minimal = muat teks+ikon, maksimal mengikuti lebar kartu
+  const cls = 'inline-flex min-h-[44px] w-full min-w-fit items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-4 text-sm font-semibold';
   if (r.header) {
     return (
-      <Link
-        href={`/rab/${r.header.id}`}
-        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-xs font-semibold text-brand-fg hover:bg-brand/90"
-      >
-        Buka RAB <ArrowRight className="h-3.5 w-3.5" />
+      <Link href={`/rab/${r.header.id}`} data-testid="open-rab" className={`${cls} bg-brand text-brand-fg hover:bg-brand/90`}>
+        Buka RAB <ArrowRight className="h-4 w-4 shrink-0" />
       </Link>
     );
   }
   if (r.project.status === 'SELESAI') return <span className="text-xs text-slate-400">Proyek selesai</span>;
   return (
-    <Link
-      href={`/rab?aksi=baru&proyek=${encodeURIComponent(r.project.project_id)}`}
-      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-control bg-primary px-3 text-xs font-semibold text-primary-fg hover:bg-primary-hover"
-    >
-      <FilePlus2 className="h-3.5 w-3.5" /> Buat RAB
+    <Link href={`/rab?aksi=baru&proyek=${encodeURIComponent(r.project.project_id)}`} className={`${cls} bg-primary text-primary-fg hover:bg-primary-hover`}>
+      <FilePlus2 className="h-4 w-4 shrink-0" /> Buat RAB
     </Link>
   );
 }
 
-function ProjectRowDesktop({ r, avg }: { r: Row; avg: number | null }) {
+function ProjectCard({ r, avg }: { r: Row; avg: number | null }) {
+  const approved = r.status === 'Disetujui' || r.status === 'Ada Addendum';
   return (
-    <tr className="border-b border-slate-100 align-top last:border-0 hover:bg-slate-50">
-      <td className="px-3 py-3">
-        <div className="font-semibold text-slate-900">{r.project.project_name}</div>
-        <div className="text-xs text-slate-500">
-          {r.project.owner_name || '-'} · {r.project.status === 'BERJALAN' ? 'Berjalan' : r.project.status === 'TERJADWAL' ? 'Terjadwal' : 'Selesai'}
-          {r.project.land_area_m2 ? ` · ${r.project.land_area_m2} m²` : ''}
-        </div>
-        {r.header && <div className="mt-0.5 text-xs text-slate-400">{r.header.rab_code} · {r.header.revision_label || `Revisi ${r.header.revision_no}`} · {r.itemCount} baris</div>}
-      </td>
-      <td className="px-3 py-3">
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{r.status}</span>
-      </td>
-      <td className="bg-sky-50 px-3 py-3 text-right tabular-nums font-semibold text-slate-900">
-        {r.header ? rp(r.grandTotal) : '-'}
-        {r.addendumNet !== 0 && <div className="text-xs font-medium text-blue-700">Addendum {r.addendumNet > 0 ? '+' : ''}{rp(r.addendumNet)}</div>}
-      </td>
-      <td className="bg-violet-50 px-3 py-3 text-right tabular-nums text-slate-900">{r.header ? rp(r.totalRap) : '-'}</td>
-      <td className={`px-3 py-3 text-right tabular-nums font-semibold ${r.profit < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-        {r.header ? (
-          <>
-            {rp(r.profit)}
-            <div className="text-xs font-medium">{pct(r.profitPct)}</div>
-          </>
-        ) : (
-          '-'
-        )}
-      </td>
-      <td className="px-3 py-3 text-right">
-        <M2Indicator perM2={r.perM2} avg={avg} />
-      </td>
-      <td className="px-3 py-3 text-right">
-        <ProjectAction r={r} />
-      </td>
-    </tr>
-  );
-}
-
-function ProjectCardMobile({ r, avg }: { r: Row; avg: number | null }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+    <div data-testid="rab-card" className="flex min-w-0 flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-base font-bold text-slate-900">{r.project.project_name}</div>
+          <div className="truncate text-base font-bold text-slate-900" title={r.project.project_name}>{r.project.project_name}</div>
           <div className="truncate text-xs text-slate-500">
-            {r.project.owner_name || '-'}
+            {r.project.owner_name || '-'} · {r.project.status === 'BERJALAN' ? 'Berjalan' : r.project.status === 'TERJADWAL' ? 'Terjadwal' : 'Selesai'}
             {r.project.land_area_m2 ? ` · ${r.project.land_area_m2} m²` : ''}
           </div>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{r.status}</span>
       </div>
-      {r.header && (
-        <div className="grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-control bg-sky-50 p-2">
-            <div className="text-xs font-semibold text-sky-700">RAB (Klien)</div>
-            <div className="truncate font-bold tabular-nums text-slate-900">{rp(r.grandTotal)}</div>
+      {r.header ? (
+        <div className={`flex flex-col gap-1 rounded-control border p-3 ${approved ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+          <div className={`flex items-center gap-1.5 text-xs font-semibold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}>
+            {approved ? <BadgeCheck className="h-3.5 w-3.5 shrink-0" /> : <PencilRuler className="h-3.5 w-3.5 shrink-0" />}
+            {approved ? 'RAB disetujui' : 'RAB sedang dikerjakan'}
           </div>
-          <div className="rounded-control bg-violet-50 p-2">
-            <div className="text-xs font-semibold text-violet-700">RAP (Modal)</div>
-            <div className="truncate font-bold tabular-nums text-slate-900">{rp(r.totalRap)}</div>
+          <div className="truncate text-sm font-semibold text-slate-900" title={rabDisplayName(r.header, r.project)}>
+            {rabDisplayName(r.header, r.project)}
           </div>
-          <div className="col-span-2 flex items-center justify-between rounded-control bg-slate-50 p-2">
-            <span className="text-xs font-semibold text-slate-600">Profit Bersih</span>
-            <span className={`font-bold tabular-nums ${r.profit < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-              {rp(r.profit)} · {pct(r.profitPct)}
+          <div className="text-lg font-bold tabular-nums text-slate-900">{rp(r.grandTotal)}</div>
+          {r.addendumNet !== 0 && <div className="text-xs font-medium text-blue-700">Addendum {r.addendumNet > 0 ? '+' : ''}{rp(r.addendumNet)}</div>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600">
+            <span>{r.itemCount} item</span>
+            <span className="inline-flex items-center gap-1">
+              <Layers className="h-3 w-3" /> {r.versionCount} versi
             </span>
           </div>
-          <div className="col-span-2 flex items-start justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-600">Biaya / m²</span>
-            <M2Indicator perM2={r.perM2} avg={avg} />
-          </div>
+        </div>
+      ) : (
+        <div className="rounded-control border border-dashed border-slate-300 p-3 text-xs text-slate-500">Belum ada RAB untuk proyek ini.</div>
+      )}
+      {r.header && (
+        <div className="flex items-start justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-600">Biaya / m²</span>
+          <M2Indicator perM2={r.perM2} avg={avg} />
         </div>
       )}
-      <div className="[&>*]:w-full">
+      <div className="mt-auto">
         <ProjectAction r={r} />
       </div>
     </div>

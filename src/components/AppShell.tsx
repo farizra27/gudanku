@@ -18,9 +18,6 @@ import {
   Plus,
   Menu,
   X,
-  Wifi,
-  WifiOff,
-  RefreshCw,
   LogOut,
   ShoppingCart,
   Sun,
@@ -29,6 +26,7 @@ import {
   FileSpreadsheet,
   Lightbulb,
   FilePlus2,
+  PanelLeft,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -37,7 +35,9 @@ import { APP_SWITCH_EVENT, getLastApp, isSharedPath, setLastApp, type AppKind } 
 import { SecurityQuestionGate } from '@/components/SecurityQuestionGate';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { DeviceInitScreen, OnlineLoginScreen } from '@/components/OnlineAuthScreens';
-import { NotificationBell, PendingSyncPanel } from '@/components/TopBarPanels';
+import { NotificationBell } from '@/components/TopBarPanels';
+import { OnlineStatusChip } from '@/components/OnlineStatusChip';
+import { ShellProvider } from '@/context/ShellContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
 
@@ -92,21 +92,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     snapshot,
     activeUser,
-    online,
     loading,
     changeActiveUser,
-    toggleOfflineMode,
-    triggerSyncNow,
     onlineMode,
     authStatus,
-    outboxCount,
-    lastSyncError,
     logout,
     reload,
   } = useAppData();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // Update 3 Des 2026: panel daftar data Belum Online
-  const [pendingOpen, setPendingOpen] = useState(false);
   const { resolved: resolvedTheme, themeMode, toggleQuick } = useTheme();
   const isDark = resolvedTheme === 'DARK';
   const headerRef = useRef<HTMLElement | null>(null);
@@ -137,6 +130,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return !v;
     });
 
+  // QA 11 Des 2026: sidebar RaB.Ku = rail ikon. Layar < 1920px: tertutup otomatis (default) dan
+  // dibuka lewat tombol sidebar di kiri top bar (melayang di atas konten, tutup saat pindah menu).
+  // Layar >= 1920px: rail menempel di kiri (tetap bisa disembunyikan).
+  const [railDocked, setRailDocked] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1920px)');
+    const apply = () => {
+      setRailDocked(mq.matches);
+      setRailOpen(mq.matches);
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+  const toggleRail = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setDrawerOpen(true);
+      return;
+    }
+    setRailOpen((v) => !v);
+  };
+
   // Notulen 8.1: tinggi top-bar → CSS var untuk posisi sticky breadcrumbs
   useEffect(() => {
     const el = headerRef.current;
@@ -151,11 +167,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Pop-up feedback CRUD di web: tandai bahwa sidebar aplikasi tampil, supaya pop-up ikut
   // margin area konten (tidak menimpa sidebar / top-bar). Lihat .gk-feedback-* di globals.css.
   // Nilai 'top' = mode ultrawide (tanpa sidebar kiri).
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-gk-shell', ultrawide ? 'top' : '1');
-    return () => root.removeAttribute('data-gk-shell');
-  }, [ultrawide]);
 
   const ownerDevice = isOwnerLike(activeUser?.role);
   // Notulen 8.1: pembersihan media non-produk yang sudah lewat 24 jam (saat aplikasi dibuka + tiap 30 menit)
@@ -187,15 +198,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(APP_SWITCH_EVENT, onSwitch);
   }, [pathname, onRabPath]);
   const isRab = onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
+  // RaB.Ku tidak memakai bar menu ultrawide: menu = rail ikon (QA 11 Des 2026)
+  const wide = ultrawide && !isRab;
+  const railShown = isRab && railOpen;
+  const railPush = railShown && railDocked;
+  // Lembar Kerja RAB (/rab/[id]) punya top bar sendiri; breadcrumbs dihapus di halaman ini.
+  // (aktif di Batch 2 bersama top bar baru Lembar Kerja RAB)
+  const ownTopBar = false && /^\/rab\/[^/]+$/.test(pathname);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-gk-shell', isRab ? (railPush ? 'rail' : 'top') : wide ? 'top' : '1');
+    return () => root.removeAttribute('data-gk-shell');
+  }, [wide, isRab, railPush]);
+  // Rail melayang (layar < 1920px) ditutup saat pindah halaman
+  useEffect(() => {
+    if (!railDocked) setRailOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
     if (href === '/') return pathname === '/';
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const pendingSyncCount = onlineMode
-    ? outboxCount
-    : snapshot?.offline_sync_queue.filter((q) => q.status === 'PENDING' || q.status === 'ERROR').length || 0;
   const pendingApprovalCount =
     (snapshot?.asset_disposal_requests.filter((r) => r.approval_status === 'PENDING').length || 0) +
     // Notulen 8: ACC Servis menunggu Owner
@@ -341,6 +366,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
 
+  /** QA 11 Des 2026: rail RaB.Ku — tombol ikon saja (judul di tooltip). */
+  const railBtn = (active: boolean) =>
+    `relative grid h-11 w-11 place-items-center rounded-control transition-colors ${
+      active ? 'bg-white/10 text-primary' : 'text-white/75 hover:bg-white/10 hover:text-white'
+    }`;
+  const renderRail = (onNavigate: () => void) => (
+    <div className="flex h-full flex-col items-center gap-1 overflow-y-auto">
+      <Link href="/rab" onClick={onNavigate} title="RaB.Ku" aria-label="RaB.Ku - Daftar RAB" className="mb-2 grid h-10 w-10 place-items-center rounded-control bg-primary text-xs font-bold text-primary-fg">
+        RB
+      </Link>
+      <Link href="/rab?aksi=baru" onClick={onNavigate} title="Buat RAB Baru" aria-label="Buat RAB Baru" className="mb-1 grid h-11 w-11 place-items-center rounded-control bg-primary text-primary-fg shadow-sm hover:bg-primary-hover">
+        <Plus className="h-5 w-5" />
+      </Link>
+      {RAB_MENU.map((item) => {
+        const Icon = item.icon;
+        const active = item.href.includes('?') ? false : pathname === item.href;
+        return (
+          <Link key={item.href} href={item.href} onClick={onNavigate} title={item.label} aria-label={item.label} aria-current={active ? 'page' : undefined} className={railBtn(active)}>
+            <Icon className="h-5 w-5" />
+          </Link>
+        );
+      })}
+      <span className="flex-1" />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isDark}
+        title={isDark ? 'Mode Malam (ketuk untuk Mode Siang)' : 'Mode Siang (ketuk untuk Mode Malam)'}
+        aria-label={isDark ? 'Mode Malam aktif. Ketuk untuk Mode Siang' : 'Mode Siang aktif. Ketuk untuk Mode Malam'}
+        onClick={() => void toggleQuick()}
+        className={railBtn(false)}
+      >
+        {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+      </button>
+      <Link href="/settings" onClick={onNavigate} title="Settings" aria-label="Settings" className={railBtn(isActivePath('/settings'))}>
+        <Settings className="h-5 w-5" />
+      </Link>
+      {onlineMode && (
+        <button
+          type="button"
+          title="Keluar"
+          aria-label="Keluar"
+          onClick={() => {
+            onNavigate();
+            void logout();
+          }}
+          className={railBtn(false)}
+        >
+          <LogOut className="h-5 w-5" />
+        </button>
+      )}
+    </div>
+  );
+
   /** Ultrawide: item bar menu — aktif = ikon + judul, lainnya ikon saja (judul di tooltip). */
   const renderWideItem = (item: NavItem) => {
     const Icon = item.icon;
@@ -388,15 +467,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (onlineMode && authStatus === 'needs_init') return <DeviceInitScreen />;
 
   return (
+    <ShellProvider value={{ railOpen: railShown, toggleRail }}>
     <div className="min-h-screen bg-app md:flex">
-      {/* Desktop / Tablet Fixed Sidebar */}
-      <aside
-        className={`hidden ${
-          ultrawide ? '' : 'md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4'
-        }`}
-      >
-        {renderNavContent()}
-      </aside>
+      {/* Desktop / Tablet Fixed Sidebar (GudanKu) */}
+      {!isRab && (
+        <aside
+          className={`hidden ${
+            wide ? '' : 'md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4'
+          }`}
+        >
+          {renderNavContent()}
+        </aside>
+      )}
+      {/* RaB.Ku: rail ikon auto-hide (QA 11 Des 2026) */}
+      {isRab && railShown && !railDocked && (
+        <button type="button" aria-label="Tutup sidebar" className="fixed inset-0 z-40 hidden cursor-default bg-brand/30 md:block" onClick={() => setRailOpen(false)} />
+      )}
+      {isRab && railShown && (
+        <aside data-testid="rab-rail" aria-label="Menu RaB.Ku" className="fixed inset-y-0 left-0 z-50 hidden w-16 flex-col border-r border-white/5 bg-brand py-3 shadow-xl md:flex">
+          {renderRail(() => {
+            if (!railDocked) setRailOpen(false);
+          })}
+        </aside>
+      )}
 
       {/* Mobile Slide-Over Drawer */}
       {drawerOpen && (
@@ -425,12 +518,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className={`flex min-w-0 flex-1 flex-col pb-20 md:pb-8 ${ultrawide ? '' : 'md:pl-64'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col pb-20 md:pb-8 ${isRab ? (railPush ? 'md:pl-16' : '') : wide ? '' : 'md:pl-64'}`}>
         {/* Top Header — isi dibatasi container yang sama dengan <main> (margin kiri-kanan sejajar konten) */}
+        {!ownTopBar && (
         <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
             <div className="flex items-center gap-2">
-              {ultrawide && (
+              {isRab && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="rail-toggle"
+                    aria-label={railShown ? 'Sembunyikan sidebar' : 'Tampilkan sidebar'}
+                    aria-expanded={railShown}
+                    onClick={toggleRail}
+                    className="hidden h-11 w-11 place-items-center rounded-control border border-slate-200 bg-white text-brand md:grid"
+                  >
+                    <PanelLeft className="h-5 w-5" />
+                  </button>
+                  <Link href="/rab" className="mr-2 hidden items-center gap-2 md:flex" aria-label="RaB.Ku - Daftar RAB">
+                    <span className="grid h-9 w-9 place-items-center rounded-control bg-primary text-xs font-bold text-primary-fg">RB</span>
+                    <span className="text-base font-bold text-brand">RaB.Ku</span>
+                  </Link>
+                </>
+              )}
+              {wide && (
                 <>
                   <button
                     type="button"
@@ -472,50 +584,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  pendingSyncCount > 0
-                    ? setPendingOpen(true)
-                    : onlineMode
-                    ? void triggerSyncNow()
-                    : void toggleOfflineMode()
-                }
-                title={
-                  pendingSyncCount > 0
-                    ? 'Lihat data yang belum online'
-                    : onlineMode
-                    ? lastSyncError
-                      ? `Sinkron terakhir gagal: ${lastSyncError}. Klik untuk coba lagi.`
-                      : 'Klik untuk sinkron sekarang'
-                    : 'Klik untuk toggle Simulasi Offline / Online'
-                }
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  online
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-red-300 bg-red-50 text-red-700'
-                }`}
-              >
-                {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-                <span>{online ? 'Online' : 'Offline'}</span>
-                {pendingSyncCount > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-fg">
-                    {pendingSyncCount} {onlineMode ? 'Belum terkirim' : 'Antrean'}
-                  </span>
-                )}
-              </button>
-
-              {pendingSyncCount > 0 && online && !onlineMode && (
-                <button
-                  type="button"
-                  onClick={() => void triggerSyncNow()}
-                  aria-label="Sinkronkan antrean sekarang"
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-control border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sync</span>
-                </button>
-              )}
+              <OnlineStatusChip />
 
               {/* Update 3 Des 2026: Notifikasi di tempat tombol Keluar (Keluar pindah ke bawah Settings) */}
               <NotificationBell />
@@ -544,7 +613,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           {/* Ultrawide: bar menu kedua (warna sidebar), isi sejajar margin konten */}
-          {ultrawide && wideNavOpen && (
+          {wide && wideNavOpen && (
             <nav aria-label="Menu utama" className="bg-brand">
               <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
                 {isRab ? (
@@ -596,13 +665,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           )}
         </header>
-
-        {pendingOpen && <PendingSyncPanel onClose={() => setPendingOpen(false)} />}
+        )}
 
         {/* Page Container */}
-        <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
-          {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
-          <Breadcrumbs snapshot={snapshot} />
+        <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none' : 'max-w-[1680px]') : 'max-w-6xl'}`}>
+          {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali Lembar Kerja RAB) */}
+          {!ownTopBar && <Breadcrumbs snapshot={snapshot} />}
           {loading || !snapshot ? (
             <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
               Menyiapkan database offline Dexie & data proyek...
@@ -654,5 +722,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
     </div>
+    </ShellProvider>
   );
 }

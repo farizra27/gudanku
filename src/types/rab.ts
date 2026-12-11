@@ -55,6 +55,21 @@ export interface RabHeader {
    * aplikasi keuangan nanti.
    */
   shopping_checked?: Record<string, { at: string; by: string | null; qty: number; unit: string; cost: number }>;
+  /**
+   * QA 11 Des 2026 (lokal): versi/draft. Semua header satu proyek = versi yang bisa diedit (Kunci RAB &
+   * Simpan Revisi Baru dihapus). `revision_label` = nama versi inputan user. `approved_at` = versi
+   * ditandai disetujui (tampil di kartu Dashboard; Addendum aktif). RAB LOCKED lama dianggap disetujui.
+   */
+  approved_at?: string | null;
+  /** QA 11 Des 2026: waktu terakhir tombol Simpan ditekan (badge Tersimpan / Belum disimpan). */
+  saved_at?: string | null;
+  /** QA 11 Des 2026: tab lembar (Tab 1 = default, id 'main'). Baris memakai RabWorkItem.tab_id. */
+  tabs?: RabSheetTab[];
+}
+
+export interface RabSheetTab {
+  id: string;
+  name: string;
 }
 
 /** Sisi dinding ruangan: Luar (2 muka), Dempet ruang (bata dibagi 2), Dempet tetangga (1 muka). */
@@ -715,6 +730,8 @@ export interface RabWorkItem {
   previous_volume?: number | null;
   /** DWG Notulen 01 T2: true = volume baru saja diperbarui dari DWG (tooltip Volume Diperbarui). */
   is_volume_updated?: boolean;
+  /** QA 11 Des 2026: tab lembar (RabHeader.tabs). Kosong / 'main' = Tab 1. */
+  tab_id?: string | null;
 }
 
 export interface RabRapBreakdown {

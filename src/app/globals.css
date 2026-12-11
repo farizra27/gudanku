@@ -524,3 +524,18 @@ input.gk-search::-webkit-search-decoration {
 .gk-outline-grad:hover {
   filter: brightness(1.1);
 }
+
+/* QA 11 Des 2026: RaB.Ku rail ikon menempel (layar >= 1920px) = 4rem */
+@media (min-width: 768px) {
+  html[data-gk-shell='rail'] .gk-feedback-overlay {
+    padding-left: 4rem;
+    padding-top: calc(var(--gk-topbar-h, 56px) + 1rem);
+    padding-bottom: 1.5rem;
+  }
+  html[data-gk-shell='rail'] .gk-feedback-bar {
+    padding-left: 4rem;
+  }
+  html[data-gk-shell='rail'] .gk-feedback-stack {
+    right: 1.5rem;
+  }
+}
