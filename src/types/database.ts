@@ -25,6 +25,8 @@ export interface UserRecord {
   font_scale_by_device?: Partial<Record<DeviceClass, FontScale>> | null;
   // Notulen 8.1: preferensi tema per user (Users.theme_mode)
   theme_mode?: ThemeMode;
+  // QA 11 Des 2026: kontras per jenis perangkat (HP / Tablet / PC). Kosong = Normal.
+  contrast_by_device?: Partial<Record<DeviceClass, ContrastLevel>> | null;
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
@@ -32,6 +34,8 @@ export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
 export type DeviceClass = 'MOBILE' | 'TABLET' | 'DESKTOP';
 /** Notulen 8.1: Mode Siang / Mode Malam / Otomatis mengikuti matahari terbit & terbenam. */
 export type ThemeMode = 'LIGHT' | 'DARK' | 'AUTO_SUNRISE_SUNSET';
+/** QA 11 Des 2026: tingkat kontras tampilan (Normal = bawaan). */
+export type ContrastLevel = 'NORMAL' | 'HIGH' | 'MAX';
 
 // Notulen 5: Multi-Gudang
 export interface WarehouseRecord {

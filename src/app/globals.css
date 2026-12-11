@@ -67,6 +67,70 @@
   color-scheme: dark;
 }
 
+/* QA 11 Des 2026: Setting Kontras (Pengaturan > Aplikasi), per user & per perangkat.
+   Monitor tua tidak membedakan abu-abu muda dari putih → garis tepi, latar panel & teks abu dibuat lebih gelap.
+   Normal = tanpa atribut data-contrast (tidak berubah). */
+html[data-contrast='HIGH'] {
+  --gk-bg: 226 231 238;
+  --gk-surface-2: 226 230 236;
+  --gk-slate-50: 236 240 245;
+  --gk-slate-100: 224 230 238;
+  --gk-slate-200: 168 179 195; /* garis tepi */
+  --gk-slate-300: 132 145 165;
+  --gk-slate-400: 92 106 128;
+  --gk-slate-500: 66 80 100;
+  --gk-slate-600: 48 60 80;
+  --gk-slate-700: 32 42 60;
+  --gk-slate-800: 18 26 42;
+  --gk-slate-900: 6 10 24;
+  --gk-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+html[data-contrast='MAX'] {
+  --gk-bg: 208 214 224;
+  --gk-surface-2: 214 220 229;
+  --gk-slate-50: 226 231 239;
+  --gk-slate-100: 208 216 227;
+  --gk-slate-200: 108 120 140; /* garis tepi tegas */
+  --gk-slate-300: 82 95 116;
+  --gk-slate-400: 52 64 84;
+  --gk-slate-500: 34 44 60;
+  --gk-slate-600: 24 32 46;
+  --gk-slate-700: 14 20 32;
+  --gk-slate-800: 6 10 18;
+  --gk-slate-900: 0 0 0;
+  --gk-primary-ink: 92 74 0;
+  --gk-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+html.dark[data-contrast='HIGH'] {
+  --gk-bg: 10 10 10;
+  --gk-surface-2: 46 46 46;
+  --gk-slate-50: 46 46 46;
+  --gk-slate-100: 56 56 56;
+  --gk-slate-200: 92 92 92;
+  --gk-slate-300: 120 120 120;
+  --gk-slate-400: 160 156 156;
+  --gk-slate-500: 200 196 196;
+  --gk-slate-600: 218 214 214;
+  --gk-slate-700: 232 229 229;
+  --gk-slate-800: 242 240 240;
+  --gk-slate-900: 250 250 250;
+}
+html.dark[data-contrast='MAX'] {
+  --gk-bg: 0 0 0;
+  --gk-surface: 22 22 22;
+  --gk-surface-2: 50 50 50;
+  --gk-slate-50: 50 50 50;
+  --gk-slate-100: 64 64 64;
+  --gk-slate-200: 128 128 128;
+  --gk-slate-300: 156 156 156;
+  --gk-slate-400: 196 196 196;
+  --gk-slate-500: 224 224 224;
+  --gk-slate-600: 236 236 236;
+  --gk-slate-700: 245 245 245;
+  --gk-slate-800: 250 250 250;
+  --gk-slate-900: 255 255 255;
+}
+
 @layer base {
   html,
   body {

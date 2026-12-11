@@ -6,6 +6,7 @@ import { useAppData } from '@/context/AppDataContext';
 import { useFontScale } from '@/context/FontScaleContext';
 import { DEVICE_CLASS_OPTIONS, FONT_SCALE_OPTIONS, type DeviceClass, type FontScale } from '@/lib/fontScale';
 import { ThemeSettingsSection } from '@/components/ThemeSettingsSection';
+import { ContrastSettingsSection } from '@/components/ContrastSettingsSection';
 
 /** Notulen 7/8/8.1: Tab Pengaturan Aplikasi — Tema + Ukuran Font Aplikasi per user + Pratinjau Teks langsung. */
 export function AppSettingsPanel() {
@@ -66,6 +67,8 @@ export function AppSettingsPanel() {
     <div className="flex flex-col gap-4">
       {/* Notulen 8.1: Tema Mode Siang / Malam / Otomatis */}
       <ThemeSettingsSection />
+      {/* QA 11 Des 2026: kontras per user & perangkat (monitor tua) */}
+      <ContrastSettingsSection />
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:max-w-3xl">
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
