@@ -27,7 +27,8 @@ import { AutoRabPanel } from './AutoRabPanel';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
-import { OpeningTypesSection, RoomsListSection } from './SiteFormSections';
+import { RoomsListSection } from './SiteFormSections';
+import { BukaanPagarSection } from './BukaanPagarSection';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
 import { DraftNumber, DraftText, btnSecondary } from './RabUi';
 
@@ -56,6 +57,19 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
   const summary = useMemo(() => siteSummary(site), [site]);
+  // QA 11 Des 2026: bagian bawah jadi tab
+  type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
+  const [tab, setTab] = React.useState<TabKey>('STRUKTUR');
+  const areaRooms = site.rooms.filter((r) => !!r.area).length + (site.areas || []).length;
+  const TABS: { key: TabKey; label: string; n?: number }[] = [
+    { key: 'STRUKTUR', label: 'Struktur' },
+    { key: 'RUANGAN', label: 'Ruangan', n: site.rooms.filter((r) => !r.area).length },
+    { key: 'BUKAAN', label: 'Bukaan & Pagar' },
+    { key: 'AREA', label: 'Area', n: areaRooms },
+    { key: 'UNIT', label: 'Tipe Unit' },
+    { key: 'OBJEK', label: 'Vegetasi & Objek', n: (site.objects || []).length },
+    { key: 'DINDING', label: 'Dinding Tambahan', n: site.walls.length },
+  ];
   const linked = useMemo(
     () =>
       rows
@@ -68,10 +82,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-          <Ruler className="h-4 w-4" /> Ruangan & Ukuran
-          <span className="text-sm font-normal text-slate-500">· {site.rooms.length} ruangan</span>
-        </h2>
+        <span className="text-sm text-slate-500">{site.rooms.length} ruangan</span>
         <p className="text-xs text-slate-500">Volume baris ⚡ di lembar RAB dihitung dari sini. Baris yang diketik manual (✎) tidak ditimpa.</p>
       </div>
 
@@ -126,13 +137,50 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
 
       <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
 
-      <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />
+      <div data-testid="ruangan-tabs" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Bagian Ruangan & Ukuran">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-sm ${
+              tab === t.key ? 'border-primary bg-primary-soft font-semibold text-slate-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+            {t.n !== undefined && <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{t.n}</span>}
+          </button>
+        ))}
+      </div>
 
-      <OpeningTypesSection site={site} readOnly={readOnly} onSave={save} />
+      {tab === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />}
 
-      <UnitLayoutSection site={site} readOnly={readOnly} onSave={save} />
+      {tab === 'RUANGAN' && <RoomsListSection site={site} readOnly={readOnly} onSave={save} />}
 
-      {/* Tipe unit */}
+      {tab === 'BUKAAN' && (
+        <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+          <BukaanPagarSection site={site} readOnly={readOnly} onSave={save} />
+        </section>
+      )}
+
+      {tab === 'AREA' && (
+        <>
+          <RoomsListSection site={site} readOnly={readOnly} onSave={save} mode="areas" />
+          {(site.areas || []).length > 0 && (
+            <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+              <AreasSection site={site} readOnly={readOnly} onSave={save} />
+            </section>
+          )}
+        </>
+      )}
+
+      {tab === 'UNIT' && (
+        <>
+          <UnitLayoutSection site={site} readOnly={readOnly} onSave={save} />
+          {/* Tipe unit lama (pengali jumlah unit) hanya tampil untuk data lama yang sudah memakainya */}
+          {site.unit_types.length > 0 && (
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -180,20 +228,17 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
           </div>
         )}
       </section>
+          )}
+        </>
+      )}
 
-      <RoomsListSection site={site} readOnly={readOnly} onSave={save} />
-
-      <RoomsListSection site={site} readOnly={readOnly} onSave={save} mode="areas" />
-      {(site.areas || []).length > 0 && (
+      {tab === 'OBJEK' && (
         <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-          <AreasSection site={site} readOnly={readOnly} onSave={save} />
+          <ObjectsSection site={site} readOnly={readOnly} onSave={save} />
         </section>
       )}
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <ObjectsSection site={site} readOnly={readOnly} onSave={save} />
-      </section>
 
-      {/* Dinding bebas */}
+      {tab === 'DINDING' && (
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -239,6 +284,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
           </div>
         ))}
       </section>
+      )}
     </div>
   );
 }

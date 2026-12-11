@@ -77,15 +77,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
             </div>
             <div className="text-xs tabular-nums text-slate-500">as ke as {fmt(dims.all.l_axis)} m</div>
           </div>
-          {dims.floors.length > 1 && (
-            <div className="rounded-control border border-slate-200 px-3 py-2 text-xs tabular-nums text-slate-600">
-              {dims.floors.map((f) => (
-                <div key={f.floor}>
-                  Lt. {f.floor}: {fmt(f.p_outer)} × {fmt(f.l_outer)} m
-                </div>
-              ))}
-            </div>
-          )}
+          {/* QA 11 Des 2026: P×L per lantai pindah ke deskripsi lantai di Denah */}
         </div>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">

@@ -20,24 +20,23 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
   if (!site.rooms.length) return null;
   return (
     <div className="flex flex-col gap-2" data-testid="building-summary">
-      <div className="flex items-start justify-between gap-4 rounded-card border border-slate-200 bg-slate-50/80 p-3">
-        <div className="flex flex-col gap-1">
-          <div>
-            <div className="text-xs text-slate-500">Luas Bangunan</div>
-            <div className="font-bold tabular-nums text-slate-900" data-testid="sum-luas-bangunan">
-              {fmt(sum.luasBangunan)} <span className="text-xs font-normal text-slate-500">m²</span>
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-500">Panjang × Lebar (Kolom Luar – Kolom Luar)</div>
-            <div className="font-bold tabular-nums text-slate-900" data-testid="sum-pxl">
-              {dims ? `${fmt(p)} m × ${fmt(l)} m` : '-'}
-            </div>
+      {/* QA 11 Des 2026: 3 kartu terpisah */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="rounded-card border border-slate-200 bg-white p-3">
+          <div className="text-xs text-slate-500">Luas Bangunan</div>
+          <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-luas-bangunan">
+            {fmt(sum.luasBangunan)} <span className="text-xs font-normal text-slate-500">m²</span>
           </div>
         </div>
-        <div className="text-right">
+        <div className="rounded-card border border-slate-200 bg-white p-3">
+          <div className="text-xs text-slate-500">Panjang × Lebar (Kolom Luar – Kolom Luar)</div>
+          <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-pxl">
+            {dims ? `${fmt(p)} m × ${fmt(l)} m` : '-'}
+          </div>
+        </div>
+        <div className="rounded-card border border-slate-200 bg-white p-3">
           <div className="text-xs text-slate-500">Luas Tanah</div>
-          <div className="font-bold tabular-nums text-slate-900" data-testid="sum-luas-tanah">
+          <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-luas-tanah">
             {fmt(sum.luasTanah)} <span className="text-xs font-normal text-slate-500">m²</span>
           </div>
           <div className="text-xs text-slate-500">Bangunan + Area</div>
