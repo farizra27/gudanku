@@ -26,6 +26,7 @@ import type {
   AreaBasis,
   OpnameRoomEntry,
   ThemeMode,
+  ContrastLevel,
   AccuratePosition,
   AppDatabaseSnapshot,
   DiscountStatus,
@@ -4694,6 +4695,15 @@ export async function saveOwnFontScale(snapshot: AppDatabaseSnapshot, scale: Fon
   }
   await db.users.update(user.user_id, { font_scale: scale });
   if (isOnlineMode()) await saveMyFontScaleOnline(scale);
+}
+
+/** QA 11 Des 2026: simpan kontras untuk satu jenis perangkat milik user aktif sendiri. */
+export async function saveOwnContrast(snapshot: AppDatabaseSnapshot, level: ContrastLevel, device: DeviceClass) {
+  const user = getActiveUser(snapshot);
+  if (!user) throw new Error('Tidak ada pengguna aktif.');
+  const fresh = await db.users.get(user.user_id);
+  const map = { ...(fresh?.contrast_by_device || user.contrast_by_device || {}), [device]: level };
+  await db.users.update(user.user_id, { contrast_by_device: map });
 }
 
 /** Notulen 8.1: simpan preferensi tema (Siang/Malam/Otomatis) milik user aktif sendiri. */

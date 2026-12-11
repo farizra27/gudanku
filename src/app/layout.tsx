@@ -5,6 +5,8 @@ import { AppDataProvider } from '@/context/AppDataContext';
 import { AppShell } from '@/components/AppShell';
 import { FontScaleProvider } from '@/context/FontScaleContext';
 import { FONT_SCALE_INLINE_SCRIPT } from '@/lib/fontScale';
+import { ContrastProvider } from '@/context/ContrastContext';
+import { CONTRAST_INLINE_SCRIPT } from '@/lib/contrast';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { THEME_INLINE_SCRIPT } from '@/lib/themeMode';
 
@@ -44,6 +46,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INLINE_SCRIPT }} />
         {/* Notulen 8.1: pasang Mode Malam sebelum render pertama (tanpa kedip putih) */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INLINE_SCRIPT }} />
+        {/* QA 11 Des 2026: kontras per perangkat sebelum render pertama */}
+        <script dangerouslySetInnerHTML={{ __html: CONTRAST_INLINE_SCRIPT }} />
         {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):
             hapus SW & cache lalu muat ulang sekali. */}
         <script
@@ -56,7 +60,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AppDataProvider>
           <FontScaleProvider>
             <ThemeProvider>
-              <AppShell>{children}</AppShell>
+              <ContrastProvider>
+                <AppShell>{children}</AppShell>
+              </ContrastProvider>
             </ThemeProvider>
           </FontScaleProvider>
         </AppDataProvider>
