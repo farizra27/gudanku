@@ -135,7 +135,8 @@ function sheetSections(rows: RabWorkItem[], totals: RabTotals): ClientOfferSecti
       letterIdx += 1;
       subIdx = 0;
       itemNo = 0;
-      cur = { title: `${sectionLetter(letterIdx)}. ${r.work_name.trim() || 'Pekerjaan'}`, lines: [], subtotal: 0 };
+      // QA 11 Des 2026: judul Bagian (H1) selalu huruf kapital
+      cur = { title: `${sectionLetter(letterIdx)}. ${(r.work_name.trim() || 'Pekerjaan').toUpperCase()}`, lines: [], subtotal: 0 };
       sections.push(cur);
     } else if (k === 'SUB') {
       subIdx += 1;
@@ -254,35 +255,76 @@ export function printClientOffer(doc: ClientOfferDoc) {
   w.document.close();
 }
 
-export function exportClientOfferXlsx(doc: ClientOfferDoc) {
+/**
+ * QA 11 Des 2026: layout Excel mengikuti contoh estimator.
+ *   Kolom: A = huruf Bagian (A.), B = no item / sub (1, B.1), C = ITEM WORK, D Volume, E Satuan,
+ *   F Harga Satuan, G Jumlah Harga. Kepala tabel gelap + baris oranye di bawahnya.
+ *   Spasi: 1 baris kosong sesudah judul Bagian (H1) sebelum Sub/Item, sebelum Sub-pekerjaan berikutnya,
+ *   dan sebelum Bagian berikutnya; Sub-pekerjaan → Item tanpa baris kosong. Angka tanpa "Rp.".
+ * Satu sheet per tab lembar RAB.
+ */
+function offerSheetRows(doc: ClientOfferDoc): { rows: XRow[]; merges: string[] } {
+  const merges: string[] = ['A1:G1', 'A2:G2', 'A4:B4', 'A5:B5'];
   const rows: XRow[] = [
     [{ v: doc.docTitle, s: 'title' }],
-    [{ v: `${doc.rabCode} · ${doc.revisionLabel} · ${doc.dateLabel}` }],
+    [{ v: `${doc.revisionLabel} · ${doc.dateLabel}` }],
     [],
-    [{ v: 'Nama Proyek', s: 'bold' }, { v: doc.project.name }, { v: '' }, { v: 'Pemilik / Klien', s: 'bold' }, { v: doc.project.client }],
-    [{ v: 'Lokasi', s: 'bold' }, { v: doc.project.address }, { v: '' }, { v: 'Luas Tanah', s: 'bold' }, { v: doc.project.landArea }],
+    [{ v: 'Nama Proyek', s: 'bold' }, { v: '' }, { v: doc.project.name }, { v: '' }, { v: 'Pemilik', s: 'bold' }, { v: doc.project.client }],
+    [{ v: 'Lokasi', s: 'bold' }, { v: '' }, { v: doc.project.address }, { v: '' }, { v: 'Luas Tanah', s: 'bold' }, { v: doc.project.landArea }],
     [],
-    ['No', 'Uraian Pekerjaan', 'Volume', 'Satuan', 'Harga Satuan', 'Jumlah Harga'].map((v) => ({ v, s: 'header' as const })),
   ];
-  for (const s of doc.sections) {
-    rows.push([{ v: '' }, { v: s.title, s: 'bold' }]);
+  const headRow = rows.length + 1;
+  rows.push(['NO', '', 'ITEM WORK', 'VOLUME', 'SATUAN', 'HARGA SATUAN', 'JUMLAH HARGA'].map((v) => ({ v, s: 'headDark' as const })));
+  merges.push(`A${headRow}:B${headRow}`);
+  rows.push(Array.from({ length: 7 }, () => ({ v: '', s: 'band' as const })));
+  const blank = () => rows.push([]);
+  doc.sections.forEach((s, si) => {
+    const m = /^([A-Z]+)\.\s+(.*)$/.exec(s.title);
+    const letter = m ? `${m[1]}.` : '';
+    const title = (m ? m[2] : s.title).toUpperCase();
+    if (si > 0) blank();
+    rows.push([{ v: letter, s: 'centerBold' }, { v: '' }, { v: title, s: 'bold' }]);
+    blank(); // H1 → Sub / Item: 1 baris kosong
+    let prev: 'SUB' | 'ITEM' | 'NOTE' | null = null;
     for (const l of s.lines) {
-      if (l.kind) {
-        rows.push([{ v: l.no }, { v: l.work_name, s: l.kind === 'SUB' ? 'bold' : 'text' }]);
+      if (l.kind === 'SUB') {
+        if (prev) blank(); // sebelum Sub-pekerjaan berikutnya
+        rows.push([{ v: '' }, { v: l.no, s: 'centerBold' }, { v: l.work_name, s: 'bold' }]);
+        prev = 'SUB';
         continue;
       }
-      rows.push([{ v: l.no }, { v: l.work_name }, { v: l.volume, s: 'num' }, { v: l.unit }, { v: l.unit_price, s: 'money' }, { v: l.amount, s: 'money' }]);
+      if (l.kind === 'NOTE') {
+        rows.push([{ v: '' }, { v: '' }, { v: l.work_name }]);
+        prev = 'NOTE';
+        continue;
+      }
+      rows.push([{ v: '' }, { v: Number(l.no) || l.no, s: 'center' }, { v: l.work_name }, { v: l.volume, s: 'num' }, { v: l.unit }, { v: l.unit_price, s: 'plainMoney' }, { v: l.amount, s: 'plainMoney' }]);
+      prev = 'ITEM';
     }
-    rows.push([{ v: '' }, { v: `Subtotal ${s.title}`, s: 'bold' }, { v: '' }, { v: '' }, { v: '' }, { v: s.subtotal, s: 'moneyBold' }]);
-  }
-  rows.push([], [{ v: '' }, { v: 'REKAPITULASI', s: 'bold' }]);
-  for (const r of doc.recap) rows.push([{ v: '' }, { v: r.label, s: r.strong ? 'bold' : 'text' }, { v: '' }, { v: '' }, { v: '' }, { v: r.amount, s: r.strong ? 'moneyBold' : 'money' }]);
-  rows.push([{ v: '' }, { v: 'GRAND TOTAL', s: 'bold' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.grandTotal, s: 'moneyBold' }]);
-  rows.push([], [], [{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: `${doc.signer.place ? `${doc.signer.place}, ` : ''}${doc.dateLabel}` }]);
-  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: 'Hormat kami,' }], [], [], []);
-  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.signer.name, s: 'bold' }]);
-  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.signer.role }]);
-  const blob = buildXlsx([{ name: 'Penawaran', rows, colWidths: [6, 48, 10, 9, 18, 20], merges: ['A1:F1', 'A2:F2'] }]);
-  const safe = `${doc.rabCode}-${doc.project.name}`.replace(/[^\w.-]+/g, '_');
-  downloadBlob(blob, `Penawaran_${safe}.xlsx`);
+    blank();
+    rows.push([{ v: '' }, { v: '' }, { v: `Sub.Total ${letter.replace('.', '')}`.trim(), s: 'bold' }, { v: '' }, { v: '' }, { v: '' }, { v: s.subtotal, s: 'plainMoneyBold' }]);
+  });
+  rows.push([], [{ v: '' }, { v: '' }, { v: 'REKAPITULASI', s: 'bold' }]);
+  for (const r of doc.recap) rows.push([{ v: '' }, { v: '' }, { v: r.label, s: r.strong ? 'bold' : 'text' }, { v: '' }, { v: '' }, { v: '' }, { v: r.amount, s: r.strong ? 'plainMoneyBold' : 'plainMoney' }]);
+  rows.push([{ v: '' }, { v: '' }, { v: 'GRAND TOTAL', s: 'bold' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.grandTotal, s: 'plainMoneyBold' }]);
+  rows.push([], [], [{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: `${doc.signer.place ? `${doc.signer.place}, ` : ''}${doc.dateLabel}` }]);
+  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: 'Hormat kami,' }], [], [], []);
+  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.signer.name, s: 'bold' }]);
+  rows.push([{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: doc.signer.role }]);
+  return { rows, merges };
+}
+
+export function exportClientOfferXlsx(doc: ClientOfferDoc, opts: { tabs?: { name: string; doc: ClientOfferDoc }[]; fileName?: string } = {}) {
+  const list = opts.tabs && opts.tabs.length ? opts.tabs : [{ name: 'RAB', doc }];
+  const used = new Set<string>();
+  const sheets = list.map((t) => {
+    const { rows, merges } = offerSheetRows(t.doc);
+    let name = (t.name || 'RAB').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'RAB';
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${name.slice(0, 28)} ${i}`;
+    used.add(name.toLowerCase());
+    return { name, rows, colWidths: [5, 6, 58, 10, 9, 16, 18], merges };
+  });
+  const blob = buildXlsx(sheets);
+  const safe = (opts.fileName || `${doc.rabCode}-${doc.project.name}`).replace(/[^\w.-]+/g, '_');
+  downloadBlob(blob, `RAB_${safe}.xlsx`);
 }
