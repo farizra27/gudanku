@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { compressEvidenceFile } from '@/lib/imageCompression';
 import {
   cancelExtraProjectUnits,
+  createProject,
   formatShortDate,
   getActiveExtraUnitRequests,
   requestExtraProjectUnits,
@@ -13,18 +14,31 @@ import {
 } from '@/lib/inventoryEngine';
 import type { ProjectRecord } from '@/types/database';
 import { NumberInput } from '@/components/ui/number-input';
+import { isOwnerLike } from '@/lib/roles';
+import { ORIGIN_LABEL, deleteBlocker, deleteSharedProject, projectOrigin, type AppOrigin } from '@/lib/projectShare';
 
-/** Modal "Edit Detail Proyek" (Notulen 4 B.3). */
+/**
+ * Modal "Edit Detail Proyek" (Notulen 4 B.3).
+ * QA 11 Des 2026: proyek dipakai bersama GudanKu & RaB.Ku → modal juga untuk Buat Proyek (project kosong)
+ * dan Hapus Proyek (hanya di aplikasi asal, ditolak bila sudah dipakai aplikasi lain).
+ */
 export function EditProjectModal({
   project,
   open,
   onClose,
+  app = 'GUDANKU',
+  onDeleted,
+  onCreated,
 }: {
-  project: ProjectRecord;
+  project: ProjectRecord | null;
   open: boolean;
   onClose: () => void;
+  app?: AppOrigin;
+  onDeleted?: () => void;
+  onCreated?: (p: ProjectRecord) => void;
 }) {
-  const { snapshot, reload, notify } = useAppData();
+  const { snapshot, reload, notify, activeUser } = useAppData();
+  const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
   const [address, setAddress] = useState('');
@@ -37,14 +51,14 @@ export function EditProjectModal({
 
   useEffect(() => {
     if (!open) return;
-    setName(project.project_name);
-    setOwner(project.owner_name);
-    setAddress(project.address || '');
-    setMaps(project.google_maps_link || '');
-    setLand(project.land_area_m2 ? String(project.land_area_m2) : '');
-    setBanner(project.banner_photo_url || '');
-    setStart(project.start_date || '');
-    setEstEnd(project.estimated_end_date || '');
+    setName(project?.project_name || '');
+    setOwner(project?.owner_name || '');
+    setAddress(project?.address || '');
+    setMaps(project?.google_maps_link || '');
+    setLand(project?.land_area_m2 ? String(project.land_area_m2) : '');
+    setBanner(project?.banner_photo_url || '');
+    setStart(project?.start_date || new Date().toISOString().slice(0, 10));
+    setEstEnd(project?.estimated_end_date || '');
   }, [open, project]);
 
   if (!open || !snapshot) return null;
@@ -61,6 +75,18 @@ export function EditProjectModal({
           e.preventDefault();
           setSaving(true);
           try {
+            if (!project) {
+              const created = await createProject(
+                snapshot,
+                { project_name: name, owner_name: owner, address, google_maps_link: maps || null, land_area_m2: land ? Number(land) : null, banner_photo_url: banner || null, start_date: start, estimated_end_date: estEnd || null },
+                { origin_app: app }
+              );
+              notify(`Proyek "${created.project_name}" dibuat.`, 'success');
+              await reload();
+              onCreated?.(created);
+              onClose();
+              return;
+            }
             await updateProjectDetails(snapshot, project.project_id, {
               project_name: name,
               owner_name: owner,
@@ -83,7 +109,7 @@ export function EditProjectModal({
         className="flex max-h-[92vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-card bg-white p-5 text-xs shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">Edit Detail Proyek</h2>
+          <h2 className="text-base font-bold text-slate-900">{project ? 'Edit Detail Proyek' : 'Buat Proyek Baru'}</h2>
           <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg border p-1.5">
             <X className="h-4 w-4" />
           </button>
@@ -91,12 +117,20 @@ export function EditProjectModal({
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Nama Proyek *
           <input required value={name} onChange={(e) => setName(e.target.value)} className={input} />
-          {name.trim() !== project.project_name && (
+          {project && name.trim() !== project.project_name && (
             <span className="text-[0.6875rem] font-normal text-slate-500">
               Lokasi barang di proyek ini ikut diganti ke nama baru.
             </span>
           )}
         </label>
+        {project && (
+          <span className="text-[0.6875rem] font-normal text-slate-500">
+            Proyek dibuat di <b>{ORIGIN_LABEL[projectOrigin(project)]}</b>. Data proyek dipakai bersama GudanKu &amp; RaB.Ku.
+          </span>
+        )}
+        {!project && app === 'RABKU' && (
+          <span className="text-[0.6875rem] font-normal text-slate-500">Proyek baru juga tampil di GudanKu dengan status Terjadwal.</span>
+        )}
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Owner Proyek *
           <input required value={owner} onChange={(e) => setOwner(e.target.value)} className={input} />
@@ -147,8 +181,38 @@ export function EditProjectModal({
           disabled={saving}
           className="min-h-[44px] rounded-control bg-primary text-sm font-bold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
         >
-          Simpan Perubahan
+          {project ? 'Simpan Perubahan' : 'Buat Proyek'}
         </button>
+        {project && projectOrigin(project) === app && isOwnerLike(activeUser?.role) && (
+          <button
+            type="button"
+            data-testid="project-delete"
+            disabled={deleting}
+            onClick={async () => {
+              const why = await deleteBlocker(snapshot, project, app);
+              if (why) {
+                notify(why, 'error');
+                return;
+              }
+              if (!window.confirm(`Hapus proyek "${project.project_name}"?${app === 'RABKU' ? ' Semua versi RAB proyek ini ikut terhapus.' : ''}`)) return;
+              setDeleting(true);
+              try {
+                await deleteSharedProject(snapshot, project.project_id, app);
+                notify('Proyek dihapus.', 'success');
+                await reload();
+                onClose();
+                onDeleted?.();
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Gagal menghapus proyek', 'error');
+              } finally {
+                setDeleting(false);
+              }
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control border border-red-200 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" /> Hapus Proyek
+          </button>
+        )}
       </form>
     </div>
   );

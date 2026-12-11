@@ -3,7 +3,7 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, Calculator, FilePlus2, FileSpreadsheet, Layers, Library, Lightbulb, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, Calculator, FilePlus2, FileSpreadsheet, FolderPlus, Layers, Library, Lightbulb, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -13,6 +13,8 @@ import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
 import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
 import { StatTile, btnPrimary, btnSecondary, pct, rp } from '@/components/rab/RabUi';
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
+import { EditProjectModal } from '@/components/ProjectDetailModals';
+import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
 import type { ProjectRecord } from '@/types/database';
 import type { RabHeader } from '@/types/rab';
 
@@ -59,6 +61,8 @@ function RabHome() {
   const [filter, setFilter] = useState<'SEMUA' | RabStatusLabel>('SEMUA');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('STATUS');
+  // QA 11 Des 2026: proyek dipakai bersama GudanKu; 'NEW' = buat proyek baru dari RaB.Ku
+  const [projectModal, setProjectModal] = useState<ProjectRecord | 'NEW' | null>(null);
 
   const rows: Row[] = useMemo(() => {
     if (!snapshot || !rab) return [];
@@ -143,9 +147,12 @@ function RabHome() {
             <p className="text-sm text-slate-500">Rencana Anggaran Biaya proyek</p>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:flex">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex lg:grid-cols-4">
           <button type="button" className={btnPrimary} onClick={() => router.replace(`${pathname}?aksi=baru`)}>
             <FilePlus2 /> Buat RAB Baru
+          </button>
+          <button type="button" data-testid="project-new" className={btnSecondary} onClick={() => setProjectModal('NEW')}>
+            <FolderPlus /> Proyek Baru
           </button>
           <button type="button" className={btnSecondary} onClick={() => router.replace(`${pathname}?aksi=impor`)}>
             <FileSpreadsheet /> Impor Excel RAB Lama
@@ -232,7 +239,7 @@ function RabHome() {
           </p>
         )}
         {shown.map((r) => (
-          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} />
+          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} onEdit={() => setProjectModal(r.project)} />
         ))}
       </section>
 
@@ -240,6 +247,16 @@ function RabHome() {
         <Library className="h-3.5 w-3.5" /> Biaya / m² = Subtotal RAB (sebelum Fee & PPN) ÷ luas tanah, dibandingkan dengan rata-rata proyek lain sebagai deteksi dini pekerjaan yang terlewat.
       </p>
 
+      {projectModal && (
+        <EditProjectModal
+          app="RABKU"
+          open
+          project={projectModal === 'NEW' ? null : projectModal}
+          onClose={() => setProjectModal(null)}
+          onDeleted={() => setProjectModal(null)}
+          onCreated={() => setProjectModal(null)}
+        />
+      )}
       {aksi === 'baru' && <NewRabModal onClose={closeModal} presetProjectId={presetProject} />}
       {aksi === 'impor' && <ImportExcelModal onClose={closeModal} />}
       {aksi === 'aturan' && <CompanionRulesModal onClose={closeModal} />}
@@ -287,7 +304,8 @@ function ProjectAction({ r }: { r: Row }) {
   );
 }
 
-function ProjectCard({ r, avg }: { r: Row; avg: number | null }) {
+function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: () => void }) {
+  const origin = projectOrigin(r.project);
   const approved = r.status === 'Disetujui' || r.status === 'Ada Addendum';
   return (
     <div data-testid="rab-card" className="flex min-w-0 flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
@@ -299,8 +317,21 @@ function ProjectCard({ r, avg }: { r: Row; avg: number | null }) {
             {r.project.land_area_m2 ? ` · ${r.project.land_area_m2} m²` : ''}
           </div>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{r.status}</span>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{r.status}</span>
+          <button
+            type="button"
+            data-testid="project-edit"
+            onClick={onEdit}
+            aria-label={`Ubah proyek ${r.project.project_name}`}
+            title="Ubah proyek"
+            className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+      <div className="-mt-2 text-[11px] text-slate-500">Dibuat di {ORIGIN_LABEL[origin]}</div>
       {r.header ? (
         <div className={`flex flex-col gap-1 rounded-control border p-3 ${approved ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
           <div className={`flex items-center gap-1.5 text-xs font-semibold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}>

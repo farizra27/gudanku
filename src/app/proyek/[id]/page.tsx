@@ -836,7 +836,7 @@ export default function DetailProyekPage() {
         )}
       </section>
       <ConfirmDialog request={confirmReq} onClose={() => setConfirmReq(null)} />
-      <EditProjectModal project={project} open={editOpen} onClose={() => setEditOpen(false)} />
+      <EditProjectModal project={project} open={editOpen} onClose={() => setEditOpen(false)} onDeleted={() => router.push('/proyek')} />
       <ExtraUnitRequestModal project={project} open={extraOpen} onClose={() => setExtraOpen(false)} />
       {sendOpen && (
         <SourcePickerDialog
