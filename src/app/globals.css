@@ -603,3 +603,25 @@ input.gk-search::-webkit-search-decoration {
     right: 1.5rem;
   }
 }
+
+/* Revisi 11 Des: layar >= 1920px memakai margin lama (konten maks 1680px di tengah). Bar lengket
+   Lembar Kerja RAB (top bar, tab) tetap selebar layar lewat ::before (latar & garis bawah) di belakang isi. */
+@media (min-width: 1920px) {
+  .gk-bleed {
+    isolation: isolate;
+  }
+  .gk-bleed::before {
+    content: '';
+    position: absolute;
+    inset: 0 -100vmax;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--gk-bleed-bg, transparent);
+  }
+  .gk-bleed.gk-bleed-line::before {
+    border-bottom: 1px solid rgb(var(--gk-slate-200));
+  }
+  .gk-bleed.gk-bleed-line {
+    border-bottom-color: transparent;
+  }
+}

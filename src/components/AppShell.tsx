@@ -146,6 +146,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener('change', apply);
   }, []);
   const toggleRail = () => {
+    // Monitor ultrawide: menu = bar menu di top bar (seperti sebelum QA 11 Des), tombol = buka/tutup bar itu
+    if (ultrawide) {
+      toggleWideNav();
+      return;
+    }
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setDrawerOpen(true);
       return;
@@ -198,9 +203,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(APP_SWITCH_EVENT, onSwitch);
   }, [pathname, onRabPath]);
   const isRab = onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
-  // RaB.Ku tidak memakai bar menu ultrawide: menu = rail ikon (QA 11 Des 2026)
-  const wide = ultrawide && !isRab;
-  const railShown = isRab && railOpen;
+  // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
+  const wide = ultrawide;
+  const railShown = isRab && !wide && railOpen;
   const railPush = railShown && railDocked;
   // Lembar Kerja RAB (/rab/[id]) punya top bar sendiri; breadcrumbs dihapus di halaman ini.
   const ownTopBar = /^\/rab\/[^/]+$/.test(pathname);
@@ -211,8 +216,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [wide, isRab, railPush]);
   // Rail melayang (layar < 1920px) ditutup saat pindah halaman
   useEffect(() => {
-    if (!railDocked) setRailOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!window.matchMedia('(min-width: 1920px)').matches) setRailOpen(false);
   }, [pathname]);
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
@@ -419,6 +423,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  /** Ultrawide: bar menu kedua (warna sidebar). Dipakai juga oleh Lembar Kerja RAB (top bar sendiri). */
+  const renderWideNav = () => (
+    <nav aria-label="Menu utama" className="bg-brand">
+      <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
+        {isRab ? (
+          RAB_MENU.map(renderWideItem)
+        ) : (
+          <>
+            {MAIN_MENU.map(renderWideItem)}
+            {wideDivider}
+            {LOCATION_MENU.map(renderWideItem)}
+            {wideDivider}
+            {masterMenu.map(renderWideItem)}
+          </>
+        )}
+        <span className="flex-1" />
+        <Link
+          href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
+          title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
+          // Update 3 Des 2026 22:44: tombol lebih kecil + label (sama dengan tombol di sidebar)
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span className="whitespace-nowrap">{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
+        </Link>
+        {wideDivider}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDark}
+          title={isDark ? 'Mode Malam (ketuk untuk Mode Siang)' : 'Mode Siang (ketuk untuk Mode Malam)'}
+          aria-label={isDark ? 'Mode Malam aktif. Ketuk untuk Mode Siang' : 'Mode Siang aktif. Ketuk untuk Mode Malam'}
+          onClick={() => void toggleQuick()}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
+        >
+          {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+        </button>
+        {renderWideItem({ href: '/settings', label: 'Settings', shortLabel: 'Settings', icon: Settings })}
+        {onlineMode && (
+          <button
+            type="button"
+            title="Keluar"
+            aria-label="Keluar"
+            onClick={() => void logout()}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+    </nav>
+  );
+
   /** Ultrawide: item bar menu — aktif = ikon + judul, lainnya ikon saja (judul di tooltip). */
   const renderWideItem = (item: NavItem) => {
     const Icon = item.icon;
@@ -466,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (onlineMode && authStatus === 'needs_init') return <DeviceInitScreen />;
 
   return (
-    <ShellProvider value={{ railOpen: railShown, toggleRail }}>
+    <ShellProvider value={{ railOpen: wide ? wideNavOpen : railShown, toggleRail, wideNav: ownTopBar && wide && wideNavOpen ? renderWideNav() : null }}>
     <div className="min-h-screen bg-app md:flex">
       {/* Desktop / Tablet Fixed Sidebar (GudanKu) */}
       {!isRab && (
@@ -517,13 +574,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className={`flex min-w-0 flex-1 flex-col pb-20 md:pb-8 ${isRab ? (railPush ? 'md:pl-16' : '') : wide ? '' : 'md:pl-64'}`}>
+      <div className={`flex min-w-0 flex-1 flex-col pb-20 md:pb-8 min-[1920px]:[overflow-x:clip] ${isRab ? (railPush ? 'md:pl-16' : '') : wide ? '' : 'md:pl-64'}`}>
         {/* Top Header — isi dibatasi container yang sama dengan <main> (margin kiri-kanan sejajar konten) */}
         {!ownTopBar && (
         <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
             <div className="flex items-center gap-2">
-              {isRab && (
+              {isRab && !wide && (
                 <>
                   <button
                     type="button"
@@ -612,62 +669,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           {/* Ultrawide: bar menu kedua (warna sidebar), isi sejajar margin konten */}
-          {wide && wideNavOpen && (
-            <nav aria-label="Menu utama" className="bg-brand">
-              <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
-                {isRab ? (
-                  RAB_MENU.map(renderWideItem)
-                ) : (
-                  <>
-                    {MAIN_MENU.map(renderWideItem)}
-                    {wideDivider}
-                    {LOCATION_MENU.map(renderWideItem)}
-                    {wideDivider}
-                    {masterMenu.map(renderWideItem)}
-                  </>
-                )}
-                <span className="flex-1" />
-                <Link
-                  href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
-                  title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
-                  // Update 3 Des 2026 22:44: tombol lebih kecil + label (sama dengan tombol di sidebar)
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
-                >
-                  <Plus className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
-                </Link>
-                {wideDivider}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isDark}
-                  title={isDark ? 'Mode Malam (ketuk untuk Mode Siang)' : 'Mode Siang (ketuk untuk Mode Malam)'}
-                  aria-label={isDark ? 'Mode Malam aktif. Ketuk untuk Mode Siang' : 'Mode Siang aktif. Ketuk untuk Mode Malam'}
-                  onClick={() => void toggleQuick()}
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
-                >
-                  {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-                </button>
-                {renderWideItem({ href: '/settings', label: 'Settings', shortLabel: 'Settings', icon: Settings })}
-                {onlineMode && (
-                  <button
-                    type="button"
-                    title="Keluar"
-                    aria-label="Keluar"
-                    onClick={() => void logout()}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-white/75 hover:bg-white/10 hover:text-white"
-                  >
-                    <LogOut className="h-5 w-5" />
-                  </button>
-                )}
-              </div>
-            </nav>
-          )}
+          {wide && wideNavOpen && renderWideNav()}
         </header>
         )}
 
         {/* Page Container */}
-        <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none' : 'max-w-[1680px]') : 'max-w-6xl'}`}>
+        <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none min-[1920px]:max-w-[1680px]' : 'max-w-[1680px]') : 'max-w-6xl'}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali Lembar Kerja RAB) */}
           {!ownTopBar && <Breadcrumbs snapshot={snapshot} />}
           {loading || !snapshot ? (

@@ -90,7 +90,7 @@ export default function RabWorksheetPage() {
   const router = useRouter();
   const { snapshot, activeUser, notify } = useAppData();
   const { rab, saveState, run } = useRabData();
-  const { railOpen, toggleRail } = useShell();
+  const { railOpen, toggleRail, wideNav } = useShell();
   const [page, setPage] = useState<Page>('LEMBAR');
   const [view, setView] = useState<SheetView>('RAB');
   const [showPhase, setShowPhase] = useState(false);
@@ -264,7 +264,7 @@ export default function RabWorksheetPage() {
   return (
     <div className="flex flex-col gap-3">
       {/* ===== Top bar 1 (QA 11 Des 2026) ===== */}
-      <header ref={barRef} data-testid="rab-topbar" className="sticky top-0 z-20 -mx-3 border-b border-slate-200 bg-white/95 backdrop-blur md:-mx-6">
+      <header ref={barRef} data-testid="rab-topbar" className="gk-bleed gk-bleed-line sticky top-0 z-20 -mx-3 border-b border-slate-200 bg-white/95 backdrop-blur md:-mx-6" style={{ '--gk-bleed-bg': 'rgb(var(--gk-surface) / 0.95)' } as React.CSSProperties}>
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 md:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
             <button
@@ -376,6 +376,12 @@ export default function RabWorksheetPage() {
             </div>
           </div>
         </div>
+        {/* Monitor ultrawide: bar menu aplikasi di bawah top bar (seperti sebelum QA 11 Des) */}
+        {wideNav && (
+          <div className="gk-bleed relative" style={{ '--gk-bleed-bg': 'rgb(var(--gk-brand))' } as React.CSSProperties}>
+            {wideNav}
+          </div>
+        )}
       </header>
 
       {locked && (
@@ -435,7 +441,7 @@ export default function RabWorksheetPage() {
       {page === 'LEMBAR' && (
         <>
           {/* ===== Section 2: tab + cari (sticky di bawah top bar) ===== */}
-          <section data-testid="sheet-tabs" className="sticky z-10 -mx-3 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-app/95 px-3 py-2 backdrop-blur md:-mx-6 md:px-6" style={{ top: 'var(--gk-topbar-h, 56px)' }}>
+          <section data-testid="sheet-tabs" className="gk-bleed gk-bleed-line sticky z-10 -mx-3 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-app/95 px-3 py-2 backdrop-blur md:-mx-6 md:px-6" style={{ top: 'var(--gk-topbar-h, 56px)', '--gk-bleed-bg': 'rgb(var(--gk-bg) / 0.95)' } as React.CSSProperties}>
             <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
               {tabs.map((t) => {
                 const active = t.id === tabId;
