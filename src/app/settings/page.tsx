@@ -1,6 +1,6 @@
 'use client';
 
-import { ALL_ROLES, canUseRabApp, isAdminRole, roleLabel } from '@/lib/roles';
+import { ALL_ROLES, canUseRabApp, isAdminRole, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import Link from 'next/link';
 import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
@@ -182,7 +182,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Update 5 Des 2026: switch aplikasi GudanKu ⇄ RaB.Ku pindah dari sidebar ke Settings (hanya OWNER & ADMIN) */}
-      {!tab && canUseRabApp(activeUser) && (
+      {!tab && canUseRabApp(activeUser) && !isRabOnlyRole(activeUser.role) && (
         <section aria-label="Pilih Aplikasi" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Aplikasi</h2>

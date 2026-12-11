@@ -67,7 +67,7 @@ const nowIso = () => new Date().toISOString();
 
 export function assertOwner(user: UserRecord | null | undefined) {
   if (!user || !user.is_active || !canUseRabApp(user)) {
-    throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role Owner dan Admin.');
+    throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role Owner, Admin, dan Staff RaB.Ku.');
   }
 }
 
