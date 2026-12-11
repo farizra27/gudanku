@@ -10,6 +10,8 @@ export interface ShellCtx {
   /** Rail sidebar sedang tampil (desktop/tablet). Di HP = drawer. */
   railOpen: boolean;
   toggleRail: () => void;
+  /** Monitor ultrawide: bar menu (dirender di bawah top bar halaman yang punya top bar sendiri). */
+  wideNav?: React.ReactNode;
 }
 
 const Ctx = createContext<ShellCtx>({ railOpen: false, toggleRail: () => undefined });
