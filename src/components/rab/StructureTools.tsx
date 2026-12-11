@@ -452,7 +452,7 @@ export interface ToolMenuItem {
 }
 
 /** Tombol toolbar dengan menu dropdown mengambang (Kolom / Sloof / Balok). */
-export function ToolMenu({ label, icon, items, active, testId, btnClass }: { label: string; icon: React.ReactNode; items: ToolMenuItem[]; active: boolean; testId: string; btnClass?: string }) {
+export function ToolMenu({ label, icon, items, active, testId, btnClass, iconOnly, alignRight }: { label: string; icon: React.ReactNode; items: ToolMenuItem[]; active: boolean; testId: string; btnClass?: string; iconOnly?: boolean; alignRight?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -465,11 +465,11 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass }: { lab
   }, [open]);
   return (
     <div className="relative" ref={ref}>
-      <button type="button" className={active ? (btnClass ? `${btnClass} !border-primary !bg-primary/15 !text-slate-900 [&_svg]:!text-slate-900` : btnPrimary) : btnClass || btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId}>
-        {icon} {label} <ChevronDown />
+      <button type="button" className={active ? (btnClass ? `${btnClass} !border-primary !bg-primary/15 !text-slate-900 [&_svg]:!text-slate-900` : btnPrimary) : btnClass || btnGhostSm} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid={testId} title={iconOnly ? label : undefined} aria-label={iconOnly ? label : undefined}>
+        {icon}{iconOnly ? null : <> {label}</>} {!iconOnly && <ChevronDown />}
       </button>
       {open && (
-        <ul role="menu" className="absolute left-0 top-full z-40 mt-1 min-w-[15rem] rounded-card border border-slate-200 bg-white py-1 shadow-lg">
+        <ul role="menu" className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full z-40 mt-1 min-w-[15rem] rounded-card border border-slate-200 bg-white py-1 shadow-lg`}>
           {items.map((it, i) => (
             <li key={i}>
               <button
