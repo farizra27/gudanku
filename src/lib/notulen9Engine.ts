@@ -8,7 +8,7 @@ import { isOwnerLike } from '@/lib/roles';
 import { db } from './dexieDb';
 import { buildAssetSkuId, normalizeText } from './categoryEngine';
 import { isOnlineMode } from './supabaseClient';
-import { cleanUnitList, isManualScale } from './unitScales';
+import { cleanUnitList, isManualScale, materialFieldsFromScale } from './unitScales';
 import { verifyOwnerPasswordOnline } from './onlineAuth';
 import { ENTRY_SOURCE_LABEL } from './entrySource';
 import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
@@ -785,6 +785,8 @@ export interface BulkNameRow {
   category: string;
   unit?: string;
   setContents?: string;
+  /** Update 11 Des 2026: skala dari Master Skala Satuan yang dipilih langsung (Buat Barang Cepat) */
+  scaleId?: string | null;
 }
 
 /** Buat banyak SKU aset kosong (tanpa unit) sekaligus. Nama + ukuran yang sudah ada dilewati. */
@@ -858,9 +860,11 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
       continue;
     }
     existing.add(k);
-    const scale = (snapshot.master_unit_scales || []).find(
-      (s) => s.item_scope === 'MATERIAL' && r.unit && normalizeText(s.level_1_unit) === normalizeText(r.unit)
-    );
+    const scales = (snapshot.master_unit_scales || []).filter((s) => s.item_scope === 'MATERIAL' && !isManualScale(s));
+    const scale =
+      (r.scaleId ? scales.find((s) => s.scale_id === r.scaleId) : undefined) ||
+      scales.find((s) => r.unit && normalizeText(s.level_1_unit) === normalizeText(r.unit));
+    const sf = scale ? materialFieldsFromScale(scale) : null;
     const res = await saveMaterialRecord(
       snap,
       {
@@ -870,9 +874,9 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
         factory_code: null,
         color_motif: null,
         motif_photo_url: null,
-        purchase_unit: scale?.level_1_unit || r.unit?.trim() || 'Sak',
-        packs_per_box: scale && scale.default_l1_to_l2 && Number.isInteger(scale.default_l1_to_l2) ? scale.default_l1_to_l2 : 1,
-        pcs_per_pack: scale && scale.level_3_unit && scale.default_l2_to_l3 && Number.isInteger(scale.default_l2_to_l3) ? scale.default_l2_to_l3 : 1,
+        purchase_unit: sf?.purchase_unit || r.unit?.trim() || 'Sak',
+        packs_per_box: sf?.packs_per_box || 1,
+        pcs_per_pack: sf?.pcs_per_pack || 1,
         qty_purchased: 0,
         price_per_unit: 0,
         is_fifo: false,
@@ -881,8 +885,9 @@ export async function bulkCreateMaterials(snapshot: AppDatabaseSnapshot, rows: B
         position_detail: null,
         supplier_name: null,
         unit_scale_id: scale?.scale_id || null,
-        level_2_unit: scale && scale.default_l1_to_l2 && Number.isInteger(scale.default_l1_to_l2) ? scale.level_2_unit : null,
-        level_3_unit: scale && scale.default_l2_to_l3 && Number.isInteger(scale.default_l2_to_l3) ? scale.level_3_unit : null,
+        level_2_unit: sf?.level_2_unit || null,
+        level_3_unit: sf?.level_3_unit || null,
+        custom_conversion_note: sf?.custom_conversion_note || null,
       },
       true
     );
