@@ -196,10 +196,10 @@ export function AddendumPanel({ header, workItems, phases, totals }: { header: R
   const itemsOf = (id: string) => (rab?.rab_addendum_items || []).filter((i) => i.addendum_id === id);
   const approved = sumItems(adds.filter((a) => a.status === 'APPROVED').flatMap((a) => itemsOf(a.id)));
 
-  if (header.status !== 'LOCKED') {
+  if (header.status !== 'LOCKED' && !header.approved_at) {
     return (
       <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
-        Addendum (CCO) tersedia setelah RAB dikunci (LOCKED).
+        Addendum (CCO) tersedia untuk versi RAB yang ditandai <b>Disetujui</b> (Menu › Daftar Versi/Draft RAB).
       </p>
     );
   }

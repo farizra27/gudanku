@@ -116,7 +116,7 @@ async function getHeaderOrThrow(id: string): Promise<RabHeader> {
 async function assertEditable(rabId: string): Promise<RabHeader> {
   const h = await getHeaderOrThrow(rabId);
   if (h.status === 'LOCKED') throw new Error('RAB sudah dikunci (LOCKED). Perubahan dicatat lewat Addendum.');
-  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip). Buka revisi aktif untuk mengubah.');
+  // QA 11 Des 2026: semua versi/draft bisa diedit (tidak ada lagi revisi arsip hanya-baca)
   return h;
 }
 
@@ -240,7 +240,6 @@ export type HeaderPatch = Partial<
 export async function updateRabHeader(user: UserRecord | null, id: string, patch: HeaderPatch) {
   assertOwner(user);
   const h = await getHeaderOrThrow(id);
-  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip).');
   if (h.status === 'LOCKED' && Object.keys(patch).some((k) => k !== 'notes')) {
     throw new Error('RAB sudah dikunci (LOCKED). Angka kontrak tidak bisa diubah.');
   }
@@ -320,6 +319,158 @@ export async function lockRab(
 }
 
 // ---------------------------------------------------------------------------
+// QA 11 Des 2026: Versi / draft RAB, tombol Simpan, tab lembar
+// ---------------------------------------------------------------------------
+
+/** + Versi: salin versi sumber (header + baris + rincian) menjadi versi baru bernama `name`. */
+export async function createVersion(user: UserRecord | null, srcId: string, name: string): Promise<string> {
+  assertOwner(user);
+  const src = await getHeaderOrThrow(srcId);
+  const label = name.trim();
+  if (!label) throw new Error('Nama versi wajib diisi.');
+  const siblings = await T.headers().where('project_id').equals(src.project_id).toArray();
+  const nextNo = Math.max(0, ...siblings.map((h) => h.revision_no)) + 1;
+  const id = rabUid();
+  const ts = nowIso();
+  const header: RabHeader = {
+    ...src,
+    id,
+    revision_no: nextNo,
+    revision_label: label,
+    is_active_revision: true,
+    status: 'DRAFT',
+    locked_at: null,
+    approved_at: null,
+    saved_at: ts,
+    created_by: user?.user_id || null,
+    created_at: ts,
+    updated_at: ts,
+  };
+  const items = await T.items().where('rab_id').equals(src.id).toArray();
+  const bds = await T.breakdowns().where('work_item_id').anyOf(items.map((i) => i.id)).toArray();
+  const idMap = new Map(items.map((i) => [i.id, rabUid()]));
+  await db.transaction('rw', [T.headers(), T.items(), T.breakdowns()], async () => {
+    await T.headers().put(header);
+    await T.items().bulkPut(items.map((i) => ({ ...i, id: idMap.get(i.id)!, rab_id: id, created_at: ts, updated_at: ts })));
+    await T.breakdowns().bulkPut(bds.map((b) => ({ ...b, id: rabUid(), work_item_id: idMap.get(b.work_item_id)!, created_at: ts })));
+  });
+  return id;
+}
+
+/** Ganti nama versi (juga untuk RAB lama yang LOCKED: nama bukan angka kontrak). */
+export async function renameVersion(user: UserRecord | null, id: string, name: string) {
+  assertOwner(user);
+  await getHeaderOrThrow(id);
+  const label = name.trim();
+  if (!label) throw new Error('Nama versi wajib diisi.');
+  await T.headers().update(id, { revision_label: label, updated_at: nowIso() });
+}
+
+/** Hapus versi beserta baris, rincian dan addendum-nya. Versi terakhir satu proyek tidak boleh dihapus. */
+export async function deleteVersion(user: UserRecord | null, id: string) {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(id);
+  const siblings = await T.headers().where('project_id').equals(h.project_id).toArray();
+  if (siblings.length <= 1) throw new Error('Ini satu-satunya versi RAB proyek ini, tidak bisa dihapus.');
+  const items = await T.items().where('rab_id').equals(id).primaryKeys();
+  const bds = await T.breakdowns().where('work_item_id').anyOf(items as string[]).primaryKeys();
+  const adds = await T.addendums().where('rab_id').equals(id).primaryKeys();
+  const addItems = await T.addendumItems().where('addendum_id').anyOf(adds as string[]).primaryKeys();
+  await db.transaction('rw', [T.headers(), T.items(), T.breakdowns(), T.addendums(), T.addendumItems()], async () => {
+    if (addItems.length) await T.addendumItems().bulkDelete(addItems as string[]);
+    if (adds.length) await T.addendums().bulkDelete(adds as string[]);
+    if (bds.length) await T.breakdowns().bulkDelete(bds as string[]);
+    if (items.length) await T.items().bulkDelete(items as string[]);
+    await T.headers().delete(id);
+  });
+}
+
+/** Tandai versi disetujui (satu per proyek; versi lain dilepas). Versi tetap bisa diedit. */
+export async function setVersionApproved(user: UserRecord | null, id: string, approved: boolean) {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(id);
+  const ts = nowIso();
+  const siblings = await T.headers().where('project_id').equals(h.project_id).toArray();
+  await db.transaction('rw', [T.headers()], async () => {
+    for (const s of siblings) {
+      if (s.id === id) await T.headers().update(id, { approved_at: approved ? ts : null, updated_at: ts });
+      else if (approved && s.approved_at) await T.headers().update(s.id, { approved_at: null, updated_at: ts });
+    }
+  });
+}
+
+/**
+ * Tombol Simpan: tandai versi tersimpan (badge Tersimpan) dan perbarui Pustaka Harga dari harga
+ * baris RAB ini (dulu dilakukan saat Kunci RAB). Ubahan baris sudah tersimpan otomatis di perangkat.
+ */
+export async function saveRab(user: UserRecord | null, rabId: string, phaseNameById: Map<string, string>) {
+  assertOwner(user);
+  const h = await getHeaderOrThrow(rabId);
+  const items = await T.items().where('rab_id').equals(rabId).toArray();
+  const ts = nowIso();
+  const year = new Date().getFullYear();
+  const masters: RabWorkMaster[] = items
+    .filter((i) => (i.row_type || 'ITEM') === 'ITEM' && i.work_name.trim() && Number(i.unit_price_rab) > 0)
+    .map((i) => ({
+      id: rabUid(),
+      work_name: i.work_name.trim(),
+      normalized_name: normalizeWorkName(i.work_name),
+      phase_name: (i.progress_master_id && phaseNameById.get(i.progress_master_id)) || null,
+      unit: i.unit,
+      unit_price: Number(i.unit_price_rab),
+      source_type: 'PROJECT_RAB',
+      import_id: null,
+      project_id: h.project_id,
+      reference_year: year,
+      created_at: ts,
+    }));
+  await db.transaction('rw', [T.headers(), T.masters()], async () => {
+    // saved_at sedikit di depan updated_at agar badge langsung "Tersimpan"
+    await T.headers().update(rabId, { saved_at: ts, updated_at: ts });
+    const old = await T.masters().where('project_id').equals(h.project_id).filter((m) => m.source_type === 'PROJECT_RAB').primaryKeys();
+    if (old.length) await T.masters().bulkDelete(old as string[]);
+    if (masters.length) await T.masters().bulkPut(masters);
+  });
+}
+
+/** Tab lembar: tambah (nama custom). */
+export async function addSheetTab(user: UserRecord | null, rabId: string, name: string): Promise<string> {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const label = name.trim();
+  if (!label) throw new Error('Nama tab wajib diisi.');
+  const tabs = h.tabs && h.tabs.length ? [...h.tabs] : [{ id: 'main', name: 'Tab 1' }];
+  const id = rabUid();
+  tabs.push({ id, name: label });
+  await T.headers().update(rabId, { tabs, updated_at: nowIso() });
+  return id;
+}
+
+export async function renameSheetTab(user: UserRecord | null, rabId: string, tabId: string, name: string) {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const label = name.trim();
+  if (!label) throw new Error('Nama tab wajib diisi.');
+  const tabs = h.tabs && h.tabs.length ? [...h.tabs] : [{ id: 'main', name: 'Tab 1' }];
+  await T.headers().update(rabId, { tabs: tabs.map((t) => (t.id === tabId ? { ...t, name: label } : t)), updated_at: nowIso() });
+}
+
+/** Hapus tab beserta barisnya. Tab terakhir tidak boleh dihapus. */
+export async function deleteSheetTab(user: UserRecord | null, rabId: string, tabId: string) {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const tabs = h.tabs && h.tabs.length ? [...h.tabs] : [{ id: 'main', name: 'Tab 1' }];
+  if (tabs.length <= 1) throw new Error('Minimal harus ada 1 tab.');
+  const rows = (await T.items().where('rab_id').equals(rabId).toArray()).filter((i) => (i.tab_id || 'main') === tabId);
+  const bds = await T.breakdowns().where('work_item_id').anyOf(rows.map((r) => r.id)).primaryKeys();
+  await db.transaction('rw', [T.headers(), T.items(), T.breakdowns()], async () => {
+    if (bds.length) await T.breakdowns().bulkDelete(bds as string[]);
+    if (rows.length) await T.items().bulkDelete(rows.map((r) => r.id));
+    await T.headers().update(rabId, { tabs: tabs.filter((t) => t.id !== tabId), updated_at: nowIso() });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Baris "Proses Kerja"
 // ---------------------------------------------------------------------------
 export type ItemPatch = Partial<
@@ -353,7 +504,7 @@ async function sheetItems(rabId: string): Promise<RabWorkItem[]> {
 export async function ensureSheetLayout(user: UserRecord | null, rabId: string, phases: PhaseRef[]): Promise<boolean> {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
-  if (h.sheet_layout || !h.is_active_revision || h.status !== 'DRAFT') return false;
+  if (h.sheet_layout || h.status !== 'DRAFT') return false;
   const all = await sheetItems(rabId);
   const ts = nowIso();
   const ordered = legacyToSheet(all, phases, (_pid, name) => ({
@@ -467,7 +618,7 @@ export async function updateWorkItem(user: UserRecord | null, itemId: string, pa
  */
 export async function applyAutoVolumes(rabId: string): Promise<number> {
   const h = await T.headers().get(rabId);
-  if (!h || h.status !== 'DRAFT' || !h.is_active_revision || !h.site) return 0;
+  if (!h || h.status !== 'DRAFT' || !h.site) return 0;
   const rows = await sheetItems(rabId);
   let changed = 0;
   for (const it of rows) {
@@ -504,7 +655,6 @@ export async function setShoppingChecked(
 ) {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
-  if (!h.is_active_revision) throw new Error('Ini revisi lama (arsip).');
   const next = { ...(h.shopping_checked || {}) };
   if (check) next[key] = { ...check, at: nowIso(), by: user?.user_id ?? null };
   else delete next[key];
@@ -793,7 +943,7 @@ export async function deleteBreakdown(user: UserRecord | null, id: string) {
 export async function createAddendum(user: UserRecord | null, rabId: string, title: string): Promise<string> {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
-  if (h.status !== 'LOCKED') throw new Error('Addendum hanya bisa dibuat setelah RAB dikunci (LOCKED).');
+  if (h.status !== 'LOCKED' && !h.approved_at) throw new Error('Addendum hanya bisa dibuat untuk versi RAB yang disetujui.');
   const existing = await T.addendums().where('rab_id').equals(rabId).toArray();
   const next = existing.reduce((m, a) => Math.max(m, Number(a.addendum_code.replace(/\D+/g, '')) || 0), 0) + 1;
   const rec: RabAddendum = {

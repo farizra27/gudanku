@@ -203,8 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const railShown = isRab && railOpen;
   const railPush = railShown && railDocked;
   // Lembar Kerja RAB (/rab/[id]) punya top bar sendiri; breadcrumbs dihapus di halaman ini.
-  // (aktif di Batch 2 bersama top bar baru Lembar Kerja RAB)
-  const ownTopBar = false && /^\/rab\/[^/]+$/.test(pathname);
+  const ownTopBar = /^\/rab\/[^/]+$/.test(pathname);
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-gk-shell', isRab ? (railPush ? 'rail' : 'top') : wide ? 'top' : '1');
