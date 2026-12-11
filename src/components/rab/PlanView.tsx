@@ -8,8 +8,12 @@
  */
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
-import { Download, Lock, Maximize2, Ruler, Wand2 } from 'lucide-react';
-import { SIDE_LABEL, SIDE_NAMES } from '@/lib/rab/rabRooms';
+import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2 } from 'lucide-react';
+import { SIDE_LABEL, SIDE_NAMES, floorInfo, fmt } from '@/lib/rab/rabRooms';
+import { buildingDims } from '@/lib/rab/rabStructure';
+import { floorName } from '@/lib/rab/rabFloors';
+import { DIM_MODE_LABEL } from '@/lib/rab/rabPlanExtras';
+import { PdfDownloadModal } from './PdfDownloadModal';
 import { applySideFixes, contacts, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
@@ -20,7 +24,7 @@ import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
 import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
-import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export function PlanView({
   site,
@@ -40,6 +44,10 @@ export function PlanView({
   const [floorSel, setFloorSel] = useState<number | null>(null);
   const floor = floorSel != null && floors.includes(floorSel) ? floorSel : floors[0] ?? 1;
   const [fullscreen, setFullscreen] = useState(false);
+  // QA 11 Des 2026: dropdown filter dimensi melayang + dropdown Unduh (PDF, DXF)
+  const [dimOpen, setDimOpen] = useState(false);
+  const [dlOpen, setDlOpen] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const [showStruct, setShowStruct] = useState(true);
   const [localShowDims, setLocalShowDims] = useState(true);
@@ -127,9 +135,14 @@ export function PlanView({
   };
 
   const floorContacts = cs.filter((c) => rooms.some((r) => r.id === c.a));
+  const allModes = Object.keys(DIM_MODE_LABEL) as DimMode[];
+  const dimTitle =
+    dimModes.length === 0 ? '-' : dimModes.length === allModes.length ? 'Semua Aktif' : dimModes.length === 1 ? DIM_MODE_LABEL[dimModes[0]] : `${dimModes.length} filter aktif`;
+  const fInfo = floorInfo(site, floor);
+  const fDims = buildingDims(site).floors.find((x) => x.floor === floor);
 
   return (
-    <div className="flex flex-col gap-2" data-testid="plan-view">
+    <div className="flex flex-col gap-2 rounded-card border border-slate-300 p-3" data-testid="plan-view">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-bold text-slate-900">Denah</span>
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600">
@@ -146,30 +159,82 @@ export function PlanView({
                 onClick={() => setFloorSel(f)}
                 className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold ${f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
               >
-                Lantai {f}
+                {floorName(site, f)}
               </button>
             ))}
           </div>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <input type="checkbox" checked={showStruct} onChange={(e) => setShowStruct(e.target.checked)} className="h-4 w-4 accent-primary" />
-            Kolom & cakar ayam
-          </label>
-          <div className="inline-flex items-center gap-1 rounded-control border border-slate-200 bg-white px-2 py-1 text-xs">
-            <label className="inline-flex items-center gap-1 font-semibold text-slate-700">
-              <input type="checkbox" checked={showDims} onChange={(e) => setShowDims(e.target.checked)} className="h-4 w-4 accent-primary" />
-              <Ruler className="h-3.5 w-3.5 text-sky-700" /> Dimensi
-            </label>
-            {showDims && <DimFilter modes={dimModes} disabled={readOnly} onChange={setDimModes} />}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div data-testid="switch-struct" className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <Toggle checked={showStruct} onChange={setShowStruct} label="Tampilkan Struktur" />
+            Tampilkan Struktur
+          </div>
+          <div className="flex items-center gap-2">
+            <div data-testid="switch-dims" className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <Toggle checked={showDims} onChange={setShowDims} label="Dimensi" />
+              Dimensi
+            </div>
+            {showDims && (
+              <div className="relative">
+                <button
+                  type="button"
+                  data-testid="dim-dropdown"
+                  aria-haspopup="dialog"
+                  aria-expanded={dimOpen}
+                  onClick={() => setDimOpen((v) => !v)}
+                  className="inline-flex h-9 max-w-[14rem] items-center gap-1.5 rounded-control border-[1.5px] border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                >
+                  <span className="truncate">{dimTitle}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                </button>
+                {dimOpen && (
+                  <>
+                    <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setDimOpen(false)} />
+                    <div className="absolute right-0 top-11 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-card border border-slate-200 bg-white p-2 shadow-lg">
+                      <DimFilter modes={dimModes} disabled={readOnly} onChange={setDimModes} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <button type="button" className={btnPrimary} onClick={() => setFullscreen(true)} data-testid="open-dwg-fullscreen">
             <Maximize2 /> Buka Editor DWG Fullscreen
           </button>
-          <button type="button" className={btnSecondary} onClick={download}>
-            <Download /> Unduh DXF
-          </button>
+          <div className="relative">
+            <button type="button" data-testid="plan-unduh" aria-haspopup="menu" aria-expanded={dlOpen} className={btnSecondary} onClick={() => setDlOpen((v) => !v)}>
+              <Download /> Unduh <ChevronDown />
+            </button>
+            {dlOpen && (
+              <>
+                <button type="button" aria-label="Tutup" tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={() => setDlOpen(false)} />
+                <div role="menu" className="absolute right-0 top-12 z-40 w-48 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
+                  <button type="button" role="menuitem" data-testid="plan-dl-pdf" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); setPdfOpen(true); }}>
+                    <FileText className="h-4 w-4" /> Download PDF
+                  </button>
+                  <button type="button" role="menuitem" data-testid="plan-dl-dxf" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); download(); }}>
+                    <FileDown className="h-4 w-4" /> Download DXF
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
+      </div>
+      {/* QA 11 Des 2026: deskripsi lantai yang dipilih */}
+      <div data-testid="floor-info" className="flex flex-wrap gap-x-4 gap-y-1 rounded-control bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        <b className="text-slate-900">{floorName(site, floor)}</b>
+        <span>
+          Luas lantai <b className="tabular-nums">{fmt(fInfo.luas)} m²</b>
+        </span>
+        <span>
+          <b>{fInfo.rooms}</b> ruangan · <b>{fInfo.areas}</b> area
+        </span>
+        {fDims && (
+          <span>
+            P × L <b className="tabular-nums">{fmt(fDims.p_outer)} × {fmt(fDims.l_outer)} m</b>
+          </span>
+        )}
       </div>
       <p className="text-xs text-slate-500">
         Tampilan preview dikunci agar aman dari salah sentuh di HP. Gunakan <b>Buka Editor DWG Fullscreen</b> untuk menggeser ruangan, memutar 360°, zoom, atau menambah catatan.
@@ -232,14 +297,17 @@ export function PlanView({
       </div>
       {fixes.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="side-fixes">
-          <span className="min-w-0 flex-1">
-            {fixes.length} jenis sisi berbeda dengan denah:{' '}
-            {fixes
-              .slice(0, 4)
-              .map((f) => `${f.room} ${sideLabel(f.room_id, f.side)} ${SIDE_LABEL[f.from]} → ${SIDE_LABEL[f.to]}`)
-              .join('; ')}
-            {fixes.length > 4 && `; +${fixes.length - 4} lagi`}
-          </span>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">{fixes.length} jenis sisi berbeda dengan denah:</div>
+            {/* QA 11 Des 2026: daftar, bukan teks panjang */}
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {fixes.map((f, i) => (
+                <li key={i}>
+                  {f.room} {sideLabel(f.room_id, f.side)}: {SIDE_LABEL[f.from]} → {SIDE_LABEL[f.to]}
+                </li>
+              ))}
+            </ul>
+          </div>
           {!readOnly && (
             <button type="button" className={btnGhostSm} onClick={() => onChange(applySideFixes(site, fixes))}>
               <Wand2 /> Samakan dengan denah
@@ -248,6 +316,15 @@ export function PlanView({
         </div>
       )}
 
+      {pdfOpen && (
+        <PdfDownloadModal
+          site={site}
+          title={title}
+          floor={floor}
+          initial={{ showStruct, beam: site.beam_view || [], extra: [], viewStair: false, viewRoom: false, dims: showDims, dimModes }}
+          onClose={() => setPdfOpen(false)}
+        />
+      )}
       {fullscreen && (
         <PlanFullscreenEditor
           site={site}

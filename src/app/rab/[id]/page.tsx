@@ -201,9 +201,19 @@ export default function RabWorksheetPage() {
   const exportDoc = (kind: 'pdf' | 'xlsx') => {
     setDlOpen(false);
     try {
-      const doc = buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner', sheetRows });
+      const name = rabDisplayName(header, project);
+      const make = (rows: typeof sheetRows) => ({
+        ...buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner', sheetRows: rows }),
+        revisionLabel: name,
+      });
+      const doc = make(sheetRows);
       if (kind === 'pdf') printClientOffer(doc);
-      else exportClientOfferXlsx(doc);
+      // Excel: satu sheet per tab lembar
+      else
+        exportClientOfferXlsx(doc, {
+          fileName: `${project?.project_name || ''} ${name}`,
+          tabs: tabs.length > 1 ? tabs.map((t) => ({ name: t.name, doc: make(sheetRows.filter((r) => rowTabId(r) === t.id)) })) : undefined,
+        });
       notify(kind === 'pdf' ? 'RAB siap. Pilih "Save as PDF" di jendela cetak.' : 'File Excel RAB diunduh.', 'success');
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e), 'error');

@@ -443,6 +443,17 @@ export interface BuildingSummary {
 }
 
 /** DWG Notulen 01 T1: isi card Ringkasan Bangunan. */
+/** QA 11 Des 2026: info lantai untuk deskripsi denah (luas lantai, jumlah ruangan & area). */
+export function floorInfo(site: RabSiteModel, floor: number): { luas: number; rooms: number; areas: number } {
+  const of = (r: Pick<RabRoom, 'floor'>) => (r.floor ?? 1) === floor;
+  const rooms = site.rooms.filter((r) => of(r) && !r.area).length;
+  const areas = site.rooms.filter((r) => of(r) && !!r.area).length + (site.areas || []).filter((a) => ((a as { floor?: number | null }).floor ?? 1) === floor).length;
+  const cv = calcView(site);
+  let luas = 0;
+  for (const r of cv.rooms) if (of(r)) luas += roomArea(r) * unitCount(cv.unit_types, r.unit_type_id);
+  return { luas: r2(luas), rooms, areas };
+}
+
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   let b = 0;
