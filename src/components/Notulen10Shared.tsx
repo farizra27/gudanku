@@ -14,7 +14,7 @@ import { bulkCreateAssetSkus, bulkCreateMaterials } from '@/lib/notulen9Engine';
 import { getInitialPrice, saveInitialPrice, updateAssetUnitInfo, updateMaterialPhoto } from '@/lib/notulen10Engine';
 import { compressEvidenceFile, formatBytes } from '@/lib/imageCompression';
 import { normalizeText } from '@/lib/categoryEngine';
-import { getManualUnits } from '@/lib/unitScales';
+import { describeScale, getManualUnits, isManualScale } from '@/lib/unitScales';
 import type { AssetUnit, MaterialRecord } from '@/types/database';
 import { BrandInput } from '@/components/BrandInput';
 import { isConsumableCategory } from '@/lib/unitSetEngine';
@@ -272,6 +272,8 @@ export interface QuickCreatedLine {
   isFifo: boolean;
   /** satuan beli material yang dipilih di pop-up (Aset = Unit) */
   unit?: string;
+  /** Update 11 Des 2026: skala "hitung nyata" (hebel) — jumlah Biji nyata yang datang */
+  baseQty?: number | null;
 }
 
 export function QuickCreateItemModal({
@@ -309,6 +311,10 @@ export function QuickCreateItemModal({
     if (k === 'ASET') setQty((v) => Math.max(1, Math.round(v)));
   };
   const [unit, setUnit] = useState(units.includes('Sak') ? 'Sak' : units[0] || 'Sak');
+  // Update 11 Des 2026: pilih skala dari Master Skala Satuan (bukan hanya Manual)
+  const scaleList = (snapshot?.master_unit_scales || []).filter((s) => s.item_scope === 'MATERIAL' && !isManualScale(s));
+  const [scaleId, setScaleId] = useState('');
+  const [baseQty, setBaseQty] = useState<number | null>(null);
   const [color, setColor] = useState('');
   const [qty, setQty] = useState(1);
   const [price, setPrice] = useState(0);
@@ -317,6 +323,11 @@ export function QuickCreateItemModal({
   if (!snapshot) return null;
   const label = kind === 'ASET' ? 'Aset' : 'Material';
   const showPrices = isPriceVisible();
+  const scale = kind === 'MATERIAL' ? scaleList.find((s) => s.scale_id === scaleId) : undefined;
+  const buyUnit = kind === 'ASET' ? 'Unit' : scale ? scale.level_1_unit : unit;
+  const uncertain = Boolean(scale?.uncertain_conversion && scale.level_2_unit && !scale.level_3_unit && !forReq);
+  const baseSuggest = uncertain ? Math.round(qty * Math.max(1, Math.round(Number(scale?.default_l1_to_l2 || 1)))) : 0;
+  const baseValue = baseQty ?? baseSuggest;
 
   return (
     <ModalShell
@@ -330,7 +341,13 @@ export function QuickCreateItemModal({
           if (!name.trim()) return;
           setBusy(true);
           try {
-            const row = { name: name.trim(), size: size.trim() || '-', category, unit: kind === 'MATERIAL' ? unit : undefined };
+            const row = {
+              name: name.trim(),
+              size: size.trim() || '-',
+              category,
+              unit: kind === 'MATERIAL' ? buyUnit : undefined,
+              scaleId: kind === 'MATERIAL' ? scale?.scale_id || null : null,
+            };
             const meta = originLabel ? { source: 'QUICK_CREATE' as const, source_label: originLabel } : undefined;
             const res =
               kind === 'ASET'
@@ -357,7 +374,8 @@ export function QuickCreateItemModal({
               price,
               color: color.trim() || 'Standar',
               isFifo,
-              unit: kind === 'MATERIAL' ? unit : 'Unit',
+              unit: buyUnit,
+              baseQty: uncertain ? Math.round(baseValue) : null,
             });
             onClose();
           } catch (err) {
@@ -412,16 +430,39 @@ export function QuickCreateItemModal({
           </label>
         </div>
         {kind === 'MATERIAL' ? (
-          <label className="flex flex-col gap-1 font-bold text-slate-700">
-            Satuan Beli (skala Manual)
-            <select value={unit} onChange={(e) => setUnit(e.target.value)} className={`${inputCls} bg-white px-2`}>
-              {units.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={`grid gap-2 ${scale ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Skala Satuan
+              <select
+                value={scaleId}
+                onChange={(e) => {
+                  setScaleId(e.target.value);
+                  setBaseQty(null);
+                }}
+                className={`${inputCls} bg-white px-2`}
+              >
+                <option value="">Manual (satuan bebas)</option>
+                {scaleList.map((s) => (
+                  <option key={s.scale_id} value={s.scale_id}>
+                    {s.scale_name}
+                  </option>
+                ))}
+              </select>
+              {scale && <span className="text-[0.6875rem] font-medium text-slate-500">{describeScale(scale)}</span>}
+            </label>
+            {!scale && (
+              <label className="flex flex-col gap-1 font-bold text-slate-700">
+                Satuan Beli
+                <select value={unit} onChange={(e) => setUnit(e.target.value)} className={`${inputCls} bg-white px-2`}>
+                  {units.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         ) : (
           <label className="flex flex-col gap-1 font-bold text-slate-700">
             Warna
@@ -431,12 +472,18 @@ export function QuickCreateItemModal({
         {!forReq && (
         <div className={`grid gap-2 ${showPrices ? 'grid-cols-2' : 'grid-cols-1'}`}>
           <label className="flex flex-col gap-1 font-bold text-slate-700">
-            Jumlah ({kind === 'ASET' ? 'Unit' : unit})
-            <NumberInput min={kind === 'ASET' ? 1 : 0} decimals={kind === 'ASET' ? 0 : 2} value={qty} onChange={(e) => setQty(Number(e.target.value))} className={inputCls} />
+            Jumlah ({buyUnit})
+            <NumberInput min={kind === 'ASET' ? 1 : 0} decimals={kind === 'ASET' ? 0 : uncertain ? 3 : 2} value={qty} onChange={(e) => setQty(Number(e.target.value))} className={inputCls} />
           </label>
+          {uncertain && (
+            <label className="flex flex-col gap-1 font-bold text-slate-700">
+              Jumlah {scale?.level_2_unit} nyata
+              <NumberInput min={0} value={baseValue} onChange={(e) => setBaseQty(Number(e.target.value))} className={inputCls} />
+            </label>
+          )}
           {showPrices && (
             <label className="flex flex-col gap-1 font-bold text-slate-700">
-              Harga / {kind === 'ASET' ? 'Unit' : unit} (Rp)
+              Harga / {buyUnit} (Rp)
               <NumberInput min={0} value={price} onChange={(e) => setPrice(Number(e.target.value))} className={inputCls} />
             </label>
           )}
@@ -452,7 +499,7 @@ export function QuickCreateItemModal({
           {forReq
             ? `${label} baru disimpan ke database (stok awal 0) lalu langsung dipilih sebagai kebutuhan; isi Jumlah dibutuhkan setelahnya.`
             : `${label} baru disimpan ke database (stok awal 0), lalu langsung masuk keranjang Masuk Suplier.`}{' '}
-          Detail lain (foto, skala satuan) bisa dilengkapi nanti di Master {label}.
+          Detail lain (foto) bisa dilengkapi nanti di Master {label}.
         </p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={busy} onClick={onClose} className="min-h-[44px] rounded-control border border-slate-300 font-bold text-slate-700">
@@ -460,7 +507,7 @@ export function QuickCreateItemModal({
           </button>
           <button
             type="submit"
-            disabled={busy || !name.trim() || (!forReq && !(qty > 0))}
+            disabled={busy || !name.trim() || (!forReq && !(qty > 0)) || (uncertain && !(baseValue >= 1))}
             className="min-h-[44px] rounded-control bg-primary text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
           >
             {busy ? 'Menyimpan...' : forReq ? 'Simpan & Pilih' : 'Simpan & Masukkan'}

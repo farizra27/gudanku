@@ -560,7 +560,17 @@ function MutasiBarangContent() {
   };
   const addQuickCreatedLine = (l: QuickCreatedLine) => {
     if (l.kind === 'MATERIAL') {
-      setSupMatLines((prev) => [...prev, { material_id: l.id, qty: l.qty, price_per_unit: l.price, is_fifo: l.isFifo }]);
+      setSupMatLines((prev) => [
+        ...prev,
+        {
+          material_id: l.id,
+          qty: l.qty,
+          price_per_unit: l.price,
+          is_fifo: l.isFifo,
+          // Update 11 Des 2026: hebel dibuat cepat → Kubik + Biji nyata
+          ...(l.baseQty ? { base_qty: l.baseQty, l1_qty: l.qty, input_unit: l.unit || null, input_qty: l.qty } : {}),
+        },
+      ]);
     } else {
       setSupAssetLines((prev) => [...prev, { asset_id: l.id, color: l.color || 'Standar', qty: l.qty, price_per_unit: l.price }]);
     }
@@ -1083,6 +1093,16 @@ function MutasiBarangContent() {
                     Ubah Stok ke Satuan Terkecil
                   </button>
                 </div>
+              )}
+              {/* Update 11 Des 2026: material satuan Manual (satu satuan) bisa dipindah ke skala bertingkat, mis. Hebel Kubik → Biji */}
+              {selectedSupMat && !supUncertain && !supNeedsConvert && supUnitOptions.length <= 1 && (
+                <button
+                  type="button"
+                  onClick={() => setConvertFor({ materialId: selectedSupMat.material_id, scaleId: '' })}
+                  className="self-start text-[0.6875rem] font-bold text-primary-ink underline underline-offset-2"
+                >
+                  Satuan masih {selectedSupMat.purchase_unit} saja? Pakai skala lain (misal Kubik → Biji)
+                </button>
               )}
               {supUncertain && selectedSupMat ? (
                 <div className="grid grid-cols-2 gap-2">
