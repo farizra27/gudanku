@@ -569,6 +569,11 @@ Lanjutan Master Ruangan → bagian 3s.
 
 RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (role `OWNER` & `ADMIN`; Staff Gudang dan Mandor tidak bisa membuka). Pengguna utama memakai laptop (tabel lebar, navigasi `Tab`/`Enter`, indikator `Tersimpan`), dan iPhone dipakai untuk memantau.
 
+### 6.0a Role Staff RaB.Ku (`STAFF_RAB`, 11 Des 2026)
+* Role khusus RaB.Ku: semua fitur `/rab`, Settings hanya **Pengaturan Akun** dan **Pengaturan Aplikasi**, dan **tidak bisa masuk GudanKu**.
+* Setelah login (atau saat membuka rute GudanKu mana pun) langsung dialihkan ke `/rab` (`isPathAllowedForRabOnly()` + `router.replace` di `AppShell`). Tampilan selalu RaB.Ku (juga di Settings): tanpa App-Switcher, tanpa Notifikasi GudanKu, breadcrumb berakar `RaB.Ku`.
+* Pengaman sebenarnya di database (`supabase/migration_role_staff_rab.sql`): `gk_rab_is_owner()` menerima `STAFF_RAB`; policy RESTRICTIVE di `sync_records` membatasi baca ke `rab_%` + data referensi yang dibaca RaB.Ku (`gk_rab_only_readable()`), dan tulis hanya ke `rab_%` + baris `users` miliknya; tabel relasional GudanKu ber-RLS lain tertutup (`gk_block_rab_only`).
+
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
 * **App-Switcher** `GudanKu | RaB.Ku` ada di sidebar dan drawer, dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.
