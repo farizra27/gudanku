@@ -36,7 +36,7 @@ export function ShoppingPanel({ header, items, breakdowns }: { header: RabHeader
   const { run } = useRabData();
   const [hideBought, setHideBought] = useState(false);
   const checked = header.shopping_checked || {};
-  const readOnly = !header.is_active_revision;
+  const readOnly = false; // QA 11 Des 2026: semua versi bisa diedit
 
   const { lines } = useMemo(
     () => (snapshot ? buildShoppingList(snapshot, header, items, breakdowns) : { lines: [] as ShoppingLine[] }),

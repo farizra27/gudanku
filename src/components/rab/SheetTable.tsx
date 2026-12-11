@@ -120,6 +120,8 @@ export function SheetTable({
   view,
   showPhase,
   readOnly,
+  tabId = 'main',
+  query = '',
 }: {
   header: RabHeader;
   /** Baris lembar urut (judul, item, catatan). */
@@ -133,6 +135,10 @@ export function SheetTable({
   view: SheetView;
   showPhase: boolean;
   readOnly: boolean;
+  /** QA 11 Des 2026: tab lembar aktif; baris baru masuk ke tab ini. */
+  tabId?: string;
+  /** QA 11 Des 2026: kata kunci search bar (filter item & catatan). */
+  query?: string;
 }) {
   const { activeUser } = useAppData();
   const { run } = useRabData();
@@ -254,6 +260,7 @@ export function SheetTable({
         rowType: opts.rowType || 'ITEM',
         afterItemId: opts.anchor && opts.place !== 'above' ? opts.anchor.id : null,
         beforeItemId: opts.anchor && opts.place === 'above' ? opts.anchor.id : null,
+        values: { tab_id: tabId === 'main' ? null : tabId },
       })
     );
 
@@ -808,80 +815,148 @@ export function SheetTable({
     );
   };
 
+  // QA 11 Des 2026: satu tabel per Bagian (H1). Baris sebelum Bagian pertama = tabel tanpa judul.
+  const qTokens = normalizeWorkName(query).split(' ').filter(Boolean);
+  const hit = (t: string) => {
+    if (!qTokens.length) return true;
+    const n = normalizeWorkName(t);
+    return qTokens.every((x) => n.includes(x));
+  };
+  const groups = useMemo(() => {
+    const out: { key: string; rows: SheetRow[] }[] = [];
+    for (const r of sheet) {
+      if (r.kind === 'BAGIAN' || out.length === 0) out.push({ key: r.kind === 'BAGIAN' ? r.key : 'lead', rows: [] });
+      out[out.length - 1].rows.push(r);
+    }
+    if (!qTokens.length) return out;
+    // Cari: tampilkan item/catatan yang cocok + judul Bagian/Sub di atasnya; Bagian yang judulnya cocok tampil utuh
+    return out
+      .map((g) => {
+        const head = g.rows[0];
+        if (head.kind === 'BAGIAN' && hit(head.item?.work_name || '')) return g;
+        const keep: SheetRow[] = [];
+        let pendingSub: SheetRow | null = null;
+        for (const r of g.rows) {
+          if (r.kind === 'BAGIAN') keep.push(r);
+          else if (r.kind === 'SUB') pendingSub = hit(r.item?.work_name || '') ? (keep.push(r), null) : r;
+          else if ((r.kind === 'ITEM' || r.kind === 'CATATAN') && hit(r.item?.work_name || '')) {
+            if (pendingSub) keep.push(pendingSub);
+            pendingSub = null;
+            keep.push(r);
+          }
+        }
+        return keep.some((r) => r.kind === 'ITEM' || r.kind === 'CATATAN' || r.kind === 'SUB') ? { ...g, rows: keep } : null;
+      })
+      .filter((g): g is { key: string; rows: SheetRow[] } => g !== null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet, query]);
+  const tabTotal = useMemo(
+    () => itemRows.reduce((acc, it) => {
+      const c = totals.byId.get(it.id);
+      return { rab: acc.rab + (c?.totalRab || 0), rap: acc.rap + (c?.totalRap || 0) };
+    }, { rab: 0, rap: 0 }),
+    [itemRows, totals]
+  );
+
+  const ADD_KINDS: [RabRowType, string, React.ReactNode][] = [
+    ['BAGIAN', 'Bagian Pekerjaan', <Heading1 key="b" className="h-4 w-4" />],
+    ['ITEM', 'Item Pekerjaan', <Plus key="i" className="h-4 w-4" />],
+    ['SUB', 'Sub-pekerjaan', <Heading2 key="s" className="h-4 w-4" />],
+    ['CATATAN', 'Catatan', <StickyNote key="c" className="h-4 w-4" />],
+  ];
+  /** Tombol tambah per tabel: baris baru ditaruh di akhir tabel (Bagian baru = tabel baru di bawahnya). */
+  const groupButtons = (g: { rows: SheetRow[] }) => {
+    if (readOnly || qTokens.length) return null;
+    const last = [...g.rows].reverse().find((r) => r.item && !isVirtualRow(r.item.id))?.item;
+    return (
+      <div className="flex flex-wrap gap-2 border-t border-slate-100 px-3 py-2.5" data-testid="group-buttons">
+        {ADD_KINDS.map(([t, label, icon]) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => insert(last ? { anchor: last, place: 'below', rowType: t } : { rowType: t })}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-control border-[1.5px] border-dashed border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {t === 'CATATAN' ? icon : <Plus className="h-3.5 w-3.5" />} {t === 'CATATAN' ? label : label}
+          </button>
+        ))}
+      </div>
+    );
+  };
   const addButtons = !readOnly && (
     <div className="flex flex-wrap gap-2">
-      {(
-        [
-          ['ITEM', 'Baris', <Plus key="i" className="h-4 w-4" />],
-          ['BAGIAN', 'Bagian', <Heading1 key="b" className="h-4 w-4" />],
-          ['SUB', 'Sub-bagian', <Heading2 key="s" className="h-4 w-4" />],
-          ['CATATAN', 'Catatan', <StickyNote key="c" className="h-4 w-4" />],
-        ] as [RabRowType, string, React.ReactNode][]
-      ).map(([t, label, icon]) => (
+      {ADD_KINDS.map(([t, label, icon]) => (
         <button
           key={t}
           type="button"
           onClick={() => insert({ rowType: t })}
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-control border-[1.5px] border-dashed border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
-          {icon} {label}
+          {icon} {t === 'CATATAN' ? label : `+${label}`}
         </button>
       ))}
     </div>
   );
 
   const empty = rows.length === 0;
+  const thead = (
+    <thead className="text-xs font-semibold text-slate-600">
+      <tr className={isRap ? 'bg-violet-50 text-violet-800' : 'bg-slate-50'}>
+        <th className="w-24 border-b border-slate-200 px-2 py-2 text-left">No</th>
+        <th className="min-w-[260px] border-b border-slate-200 px-2 py-2 text-left">Uraian Pekerjaan</th>
+        <th className="w-28 border-b border-slate-200 px-2 py-2 text-right">Volume</th>
+        <th className="w-20 border-b border-slate-200 px-2 py-2 text-left">Satuan</th>
+        <th className="w-52 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Harga Satuan Modal' : 'Harga Satuan'}</th>
+        <th className="w-40 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Total Modal' : 'Total'}</th>
+        {isRap && <th className="w-32 border-b border-slate-200 px-2 py-2 text-right">Margin</th>}
+        {showPhase && <th className="w-44 border-b border-slate-200 px-2 py-2 text-left">Fase Gudangku</th>}
+        <th className="w-10 border-b border-slate-200" aria-label="Menu baris" />
+      </tr>
+    </thead>
+  );
 
   return (
     <div className="flex flex-col gap-3" onKeyDown={onGridKeyDown}>
-      <div className="hidden overflow-x-auto rounded-card border border-slate-200 bg-white shadow-sm lg:block">
-        <table className="w-full min-w-[1100px] border-collapse text-sm">
-          <thead className="text-xs font-semibold text-slate-600">
-            <tr className={isRap ? 'bg-violet-50 text-violet-800' : 'bg-slate-50'}>
-              <th className="w-24 border-b border-slate-200 px-2 py-2 text-left">No</th>
-              <th className="min-w-[260px] border-b border-slate-200 px-2 py-2 text-left">Uraian Pekerjaan</th>
-              <th className="w-28 border-b border-slate-200 px-2 py-2 text-right">Volume</th>
-              <th className="w-20 border-b border-slate-200 px-2 py-2 text-left">Satuan</th>
-              <th className="w-52 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Harga Satuan Modal' : 'Harga Satuan'}</th>
-              <th className="w-40 border-b border-slate-200 px-2 py-2 text-right">{isRap ? 'Total Modal' : 'Total'}</th>
-              {isRap && <th className="w-32 border-b border-slate-200 px-2 py-2 text-right">Margin</th>}
-              {showPhase && <th className="w-44 border-b border-slate-200 px-2 py-2 text-left">Fase Gudangku</th>}
-              <th className="w-10 border-b border-slate-200" aria-label="Menu baris" />
-            </tr>
-          </thead>
-          <tbody>
-            {empty && (
-              <tr>
-                <td colSpan={colCount} className="px-3 py-8 text-center text-sm text-slate-500">
-                  Lembar masih kosong. Mulai dengan <b>+ Bagian</b> (mis. PEKERJAAN PERSIAPAN), lalu <b>+ Baris</b> untuk item pekerjaan.
-                </td>
-              </tr>
-            )}
-            {sheet.map(renderDesktop)}
-          </tbody>
-          {!empty && (
-            <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-white text-sm font-bold">
-                <td />
-                <td className="px-2 py-2 text-right" colSpan={4}>
-                  Jumlah {isRap ? 'Modal' : ''}
-                </td>
-                <td className="px-2 py-2 text-right tabular-nums">{rp(isRap ? totals.subtotalRap : totals.subtotalRabGross)}</td>
-                {isRap && <td className="px-2 py-2 text-right tabular-nums text-emerald-700">{rp(totals.subtotalRabGross - totals.subtotalRap)}</td>}
-                {showPhase && <td />}
-                <td />
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
+      {empty && (
+        <div className="flex flex-col items-start gap-3 rounded-card border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+          <span>
+            Tab ini masih kosong. Mulai dengan <b>+Bagian Pekerjaan</b> (mis. PEKERJAAN PERSIAPAN), lalu <b>+Item Pekerjaan</b>.
+          </span>
+          {addButtons}
+        </div>
+      )}
+      {!empty && qTokens.length > 0 && groups.length === 0 && (
+        <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Tidak ada baris yang cocok dengan &quot;{query}&quot;.</p>
+      )}
 
-      <div className="flex flex-col gap-2 lg:hidden">
-        {empty && <p className="rounded-card border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Lembar masih kosong.</p>}
-        {sheet.map(renderMobile)}
-      </div>
+      {/* Laptop: satu tabel per Bagian */}
+      {groups.map((g) => (
+        <div key={g.key} data-testid="sheet-group" className="hidden overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm lg:block">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] border-collapse text-sm">
+              {thead}
+              <tbody>{g.rows.filter((r) => !(qTokens.length && r.kind === 'SUBTOTAL')).map(renderDesktop)}</tbody>
+            </table>
+          </div>
+          {groupButtons(g)}
+        </div>
+      ))}
 
-      {addButtons}
+      {/* HP / tablet: kartu per Bagian */}
+      {groups.map((g) => (
+        <div key={`m-${g.key}`} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-2 shadow-sm lg:hidden">
+          {g.rows.filter((r) => !(qTokens.length && r.kind === 'SUBTOTAL')).map(renderMobile)}
+          {groupButtons(g)}
+        </div>
+      ))}
+
+      {!empty && !qTokens.length && (
+        <div className="flex items-center justify-between rounded-card border-2 border-slate-300 bg-white px-4 py-2.5 text-sm font-bold">
+          <span>Jumlah {isRap ? 'Modal' : ''}</span>
+          <span className="tabular-nums">{rp(isRap ? tabTotal.rap : tabTotal.rab)}</span>
+        </div>
+      )}
+
       {RowCard()}
 
       <datalist id="rab-units">
