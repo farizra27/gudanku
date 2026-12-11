@@ -1909,7 +1909,9 @@ export async function createProject(
     banner_photo_url?: string | null;
     start_date: string;
     estimated_end_date?: string | null;
-  }
+  },
+  /** QA 11 Des 2026: aplikasi asal proyek (hapus hanya dari aplikasi asal). */
+  opts: { origin_app?: 'GUDANKU' | 'RABKU' } = {}
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Menambah Proyek');
@@ -1931,6 +1933,7 @@ export async function createProject(
     pic_mandor_id: null,
     status: shouldStartNow ? 'BERJALAN' : 'TERJADWAL',
     created_at: new Date().toISOString(),
+    origin_app: opts.origin_app || 'GUDANKU',
   };
 
   await db.projects.put(project);
