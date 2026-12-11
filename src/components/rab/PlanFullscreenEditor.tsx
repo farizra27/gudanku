@@ -508,6 +508,8 @@ export function PlanFullscreenEditor({
   const [fontDot, setFontDot] = useDwgFontScale('dot');
   // Update 10 Des: tampilan mobile (≤ 767 px) — top bar ikon saja, skala UI, tanpa kartu bantuan di kanvas.
   const mobile = useMaxWidth(767);
+  /** Layar < 1920 px: tombol kanan top bar 1 jadi ikon saja (label lewat tooltip/aria-label). */
+  const iconOnlyBar1 = useMaxWidth(1919);
   const [uiScale, setUiScale] = useDwgFontScale('ui');
   const uiZoom: React.CSSProperties | undefined = mobile && uiScale !== 100 ? { zoom: uiScale / 100 } : undefined;
   const [kebabOpen, setKebabOpen] = useState(false);
@@ -1644,16 +1646,16 @@ export function PlanFullscreenEditor({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-none">
-          <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${normalMode ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} onClick={setNormalMode} aria-pressed={normalMode} title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
-            <Eye /> Normal
+          <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${normalMode ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} onClick={setNormalMode} aria-pressed={normalMode} title="Kembali ke tampilan Normal (tombol N)" aria-label="Normal" data-testid="shortcut-normal">
+            <Eye />{!iconOnlyBar1 && ' Normal'}
           </button>
           {!readOnly && (
             <div className="inline-flex items-center gap-1" role="group" aria-label="Riwayat">
               <button type="button" className={btnGhostSm} onClick={undo} disabled={!pastRef.current.length} title="Undo (Ctrl+Z)" aria-label="Undo" data-testid="dwg-undo">
-                <Undo2 /> Undo
+                <Undo2 />{!iconOnlyBar1 && ' Undo'}
               </button>
               <button type="button" className={btnGhostSm} onClick={redo} disabled={!futureRef.current.length} title="Redo (Ctrl+Y)" aria-label="Redo" data-testid="dwg-redo">
-                <Redo2 /> Redo
+                <Redo2 />{!iconOnlyBar1 && ' Redo'}
               </button>
             </div>
           )}
@@ -1663,6 +1665,8 @@ export function PlanFullscreenEditor({
             icon={<Download />}
             active={false}
             testId="menu-unduh"
+            iconOnly={iconOnlyBar1}
+            alignRight={iconOnlyBar1}
             items={[
               { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', onClick: onDownloadDxf },
               { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => setPdfOpen(true) },
@@ -1674,10 +1678,11 @@ export function PlanFullscreenEditor({
               type="button"
               className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-control bg-action px-3.5 text-xs font-bold text-slate-900 shadow-sm hover:brightness-95 [&_svg]:h-4 [&_svg]:w-4"
               onClick={markSaved}
-              title="Semua ubahan tersimpan otomatis; tombol ini mengonfirmasi"
+              title={iconOnlyBar1 ? `${savedAt ? 'Tersimpan' : 'Simpan'} (semua ubahan tersimpan otomatis; tombol ini mengonfirmasi)` : 'Semua ubahan tersimpan otomatis; tombol ini mengonfirmasi'}
+              aria-label={savedAt ? 'Tersimpan' : 'Simpan'}
               data-testid="dwg-save"
             >
-              <Save /> {savedAt ? 'Tersimpan' : 'Simpan'}
+              <Save />{!iconOnlyBar1 && <> {savedAt ? 'Tersimpan' : 'Simpan'}</>}
             </button>
           )}
 

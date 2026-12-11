@@ -137,6 +137,12 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
 
       <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
 
+      {/* Revisi 11 Des: baris tab lengket tepat di bawah top bar Lembar Kerja saat digulir (seperti tab lembar). */}
+      <div
+        data-testid="ruangan-tabs-bar"
+        className="gk-bleed gk-bleed-line sticky z-10 -mx-3 border-b border-slate-200 bg-app/95 px-3 py-2 backdrop-blur md:-mx-6 md:px-6"
+        style={{ top: 'var(--gk-topbar-h, 56px)', '--gk-bleed-bg': 'rgb(var(--gk-bg) / 0.95)' } as React.CSSProperties}
+      >
       <div data-testid="ruangan-tabs" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Bagian Ruangan & Ukuran">
         {TABS.map((t) => (
           <button
@@ -153,6 +159,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
             {t.n !== undefined && <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{t.n}</span>}
           </button>
         ))}
+      </div>
       </div>
 
       {tab === 'STRUKTUR' && <StructurePanel site={site} readOnly={readOnly} onChange={(st) => save({ ...base(), structure: st })} onWallT={(t) => save({ ...base(), wall_t: t })} />}
