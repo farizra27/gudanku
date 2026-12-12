@@ -130,10 +130,18 @@ const TOP_ZONE_PX = 48;
  * scroll (dan posisi sudah lewat area atas) breadcrumbs bersembunyi ke atas, lalu muncul lagi
  * seketika saat layar digulir kembali.
  */
-export function Breadcrumbs({ snapshot }: { snapshot: AppDatabaseSnapshot | null }) {
+/** Update 11 Des 2026: Staff RaB.Ku tidak punya Dashboard GudanKu → akar breadcrumb = RaB.Ku (/rab). */
+export function toRabOnlyCrumbs(crumbs: Crumb[]): Crumb[] {
+  const rest = crumbs[0]?.label === 'Dashboard' ? crumbs.slice(1) : crumbs;
+  const withoutRab = rest[0]?.label === 'RaB.Ku' ? rest.slice(1) : rest;
+  return withoutRab.length ? [{ label: 'RaB.Ku', href: '/rab' }, ...withoutRab] : [{ label: 'RaB.Ku' }];
+}
+
+export function Breadcrumbs({ snapshot, rabOnly = false }: { snapshot: AppDatabaseSnapshot | null; rabOnly?: boolean }) {
   const pathname = usePathname() || '/';
   const settingsSection = useSyncExternalStore(subscribeSettingsCrumb, getSettingsCrumb, getSettingsCrumbServer);
-  const crumbs = buildBreadcrumbs(pathname, snapshot, settingsSection);
+  const baseCrumbs = buildBreadcrumbs(pathname, snapshot, settingsSection);
+  const crumbs = rabOnly ? toRabOnlyCrumbs(baseCrumbs) : baseCrumbs;
   const shortcut = SHORTCUTS[pathname.replace(/\/+$/, '') || '/'];
   const [hidden, setHidden] = useState(false);
   const timer = useRef<number | null>(null);

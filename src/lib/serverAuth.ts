@@ -4,8 +4,8 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-export type AppRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR';
-export const APP_ROLES: AppRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR'];
+export type AppRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR' | 'STAFF_RAB';
+export const APP_ROLES: AppRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR', 'STAFF_RAB'];
 
 export interface AppAccountRow {
   auth_user_id: string;

@@ -1,9 +1,9 @@
 'use client';
 
-import { canUseRabApp, isOwnerLike, roleLabel } from '@/lib/roles';
+import { RAB_HOME, canUseRabApp, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -73,7 +73,7 @@ const LOCATION_MENU: NavItem[] = [
   { href: '/barang-di-gudang', label: 'Barang di Gudang', shortLabel: 'Di Gudang', icon: Warehouse },
 ];
 
-// RaB.Ku (/rab) — menu aplikasi RAB (khusus OWNER), tampil saat App-Switcher berada di RaB.Ku
+// RaB.Ku (/rab) — menu aplikasi RAB (OWNER, ADMIN, Staff RaB.Ku), tampil saat App-Switcher berada di RaB.Ku
 const RAB_MENU: NavItem[] = [
   { href: '/rab', label: 'Daftar Proyek & RAB', shortLabel: 'RAB', icon: Calculator },
   { href: '/rab?aksi=impor', label: 'Impor Excel RAB Lama', shortLabel: 'Impor', icon: FileSpreadsheet },
@@ -89,6 +89,7 @@ const MASTER_MENU: NavItem[] = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     snapshot,
     activeUser,
@@ -176,7 +177,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(snapshot), ownerDevice]);
 
-  const isRab = pathname === '/rab' || pathname.startsWith('/rab/');
+  // Update 11 Des 2026: role khusus RaB.Ku (STAFF_RAB) selalu memakai tampilan RaB.Ku (juga di Settings)
+  // dan tidak bisa membuka rute GudanKu. Rute lain dialihkan ke /rab (termasuk "/" setelah login).
+  const rabOnly = isRabOnlyRole(activeUser?.role);
+  const rabOnlyBlocked = rabOnly && !isPathAllowedForRabOnly(pathname);
+  useEffect(() => {
+    if (rabOnlyBlocked) router.replace(RAB_HOME);
+  }, [rabOnlyBlocked, router]);
+  const isRab = rabOnly || pathname === '/rab' || pathname.startsWith('/rab/');
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
     if (href === '/') return pathname === '/';
@@ -192,8 +200,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (snapshot?.asset_repairs || []).filter((r) => r.approval_status === 'MENUNGGU_ACC_OWNER').length;
   // Notulen 6: badge Cross-Check (semua role) + Laporan Selisih (OWNER) + PR menunggu Owner
   const isOwnerUser = isOwnerLike(activeUser?.role);
-  /** RaB.Ku untuk OWNER & ADMIN: sama dengan guard /rab/layout.tsx & RLS gk_rab_is_owner(). */
-  const canUseRab = canUseRabApp(activeUser);
+  /** App-Switcher GudanKu ⇄ RaB.Ku: hanya OWNER & ADMIN (Staff RaB.Ku cuma punya satu aplikasi). */
+  const canUseRab = canUseRabApp(activeUser) && !rabOnly;
   const crosscheckCount = snapshot ? getPendingCrosscheckBatches(snapshot).length : 0;
   const discrepancyCount = snapshot && isOwnerUser ? getOpenDiscrepancies(snapshot).length : 0;
   const waitingPrCount =
@@ -532,7 +540,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Update 3 Des 2026: Notifikasi di tempat tombol Keluar (Keluar pindah ke bawah Settings) */}
-              <NotificationBell />
+              {!rabOnly && <NotificationBell />}
 
               {snapshot && !onlineMode && (
                 <>
@@ -617,10 +625,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Page Container */}
         <main className={`mx-auto w-full flex-1 px-3 py-3 md:px-6 md:py-4 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman */}
-          <Breadcrumbs snapshot={snapshot} />
-          {loading || !snapshot ? (
+          <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} />
+          {loading || !snapshot || rabOnlyBlocked ? (
             <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
-              Menyiapkan database offline Dexie & data proyek...
+              {rabOnlyBlocked ? 'Membuka RaB.Ku...' : 'Menyiapkan database offline Dexie & data proyek...'}
             </div>
           ) : (
             <>
@@ -638,7 +646,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {(isRab
           ? [
-              { href: '/', label: 'GudanKu', icon: LayoutDashboard },
+              rabOnly
+                ? { href: '/settings', label: 'Settings', icon: Settings }
+                : { href: '/', label: 'GudanKu', icon: LayoutDashboard },
               { href: '/rab', label: 'RAB', icon: Calculator },
               { href: '/rab?aksi=baru', label: 'Buat RAB', icon: FilePlus2 },
               { href: '/rab?aksi=impor', label: 'Impor', icon: FileSpreadsheet },
