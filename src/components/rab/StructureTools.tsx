@@ -12,7 +12,7 @@ import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
-export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam';
+export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -365,6 +365,71 @@ export function ColumnInspector({
   );
 }
 
+/** Revisi 14 Des: inspektor plint (otomatis: hapus/pulihkan; manual: koordinat + hapus). */
+export function PlintInspector({
+  seg,
+  readOnly,
+  onToggleRemoved,
+  onEdit,
+  onDelete,
+  onClose,
+}: {
+  seg: { key: string; label: string; len: number; src: string; removed?: boolean; manual_id?: string; x1: number; y1: number; x2: number; y2: number };
+  readOnly: boolean;
+  onToggleRemoved: () => void;
+  onEdit: (p: { x1: number; y1: number; x2: number; y2: number }) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const num = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
+  const SRC: Record<string, string> = { ROOM: 'dinding ruangan', PARAPET: 'parapet Sisi Terbuka', STAIR: 'tangga (injakan + optrede)', MANUAL: 'tambahan' };
+  return (
+    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-orange-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="plint-inspector">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold text-slate-900">
+          Plint {SRC[seg.src] || ''} · {seg.label} · {seg.len.toLocaleString('id-ID')} m&apos;
+          {seg.removed && <span className="ml-1 text-red-700">(dihapus)</span>}
+        </span>
+        <button type="button" aria-label="Tutup inspektor plint" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {seg.manual_id && (
+        <div className="grid grid-cols-4 gap-1.5">
+          {(['x1', 'y1', 'x2', 'y2'] as const).map((k) => (
+            <label key={k} className="flex flex-col gap-0.5 text-[0.6875rem] font-semibold text-slate-600">
+              {k.toUpperCase()} (m)
+              <DraftNumber value={seg[k]} decimals={2} disabled={readOnly} aria-label={`Plint ${k}`} className={num} onCommit={(v) => onEdit({ x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2, [k]: v })} />
+            </label>
+          ))}
+        </div>
+      )}
+      {!readOnly && (
+        <div className="flex flex-wrap gap-1.5">
+          {seg.manual_id ? (
+            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="plint-delete">
+              <Trash2 /> Hapus plint
+            </button>
+          ) : (
+            <button type="button" className={btnGhostSm} onClick={onToggleRemoved} data-testid="plint-toggle">
+              {seg.removed ? (
+                <>
+                  <Undo2 /> Pulihkan plint
+                </>
+              ) : (
+                <>
+                  <Trash2 /> Hapus plint
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="text-[0.6875rem] text-slate-500">Volume plint di RAB mengikuti segmen yang tampil (yang dihapus tidak dihitung).</div>
+    </div>
+  );
+}
+
 export function SloofInspector({
   seg,
   readOnly,
@@ -429,7 +494,7 @@ export function SloofInspector({
 }
 
 /** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
-export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND';
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   CAKAR: 'Cakar Ayam',
   KOLOM: 'Kolom Induk / Praktis',
@@ -437,6 +502,7 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   BERSIH: 'Bersih',
   NO_PEIL: 'Sembunyikan Peil',
   NO_STAIR_IND: 'Sembunyikan Indikator Tangga',
+  PLINT: 'Plint',
 };
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND'];

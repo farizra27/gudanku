@@ -26,6 +26,7 @@ const EXTRA: { k: PdfExtra; label: string }[] = [
   { k: 'BERSIH', label: 'Bersih' },
   { k: 'NO_PEIL', label: 'Sembunyikan Peil' },
   { k: 'NO_STAIR_IND', label: 'Sembunyikan Indikator Tangga' },
+  { k: 'PLINT', label: 'Plint' },
 ];
 
 export function PdfDownloadModal({

@@ -235,6 +235,20 @@ export function StairsSection({
 
             {open && (
               <>
+                {!view && (
+                  <label className="inline-flex items-center gap-1.5 rounded-control border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700" data-testid="stair-plint">
+                    <input
+                      type="checkbox"
+                      checked={st.plint !== 'NONE'}
+                      disabled={readOnly}
+                      onChange={(e) => patch(st.id, { plint: e.target.checked ? undefined : 'NONE' })}
+                      className="h-4 w-4 accent-primary"
+                      aria-label="Plint tangga"
+                    />
+                    Plint tangga
+                    <span className="font-normal text-slate-500">· sisi yang menempel dinding: injakan + optrede tiap anak tangga, bordes sepanjang dinding</span>
+                  </label>
+                )}
                 {onLowest && !view && (
                   <div className="flex flex-wrap items-end gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-sloof">
                     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">

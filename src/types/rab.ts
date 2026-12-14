@@ -380,6 +380,17 @@ export interface RabStairSegment {
 }
 
 /** Tahap 4: tangga di denah. Berdiri di `floor` dan naik ke lantai di atasnya (area tangga = void dak). */
+/** Revisi 14 Des: plint manual (garis 2 titik, m). */
+export interface RabPlintSegment {
+  id: string;
+  floor: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  unit_k?: number;
+}
+
 export interface RabStair {
   id: string;
   name: string;
@@ -414,6 +425,8 @@ export interface RabStair {
   view_only?: boolean;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
+  /** Revisi 14 Des: plint tangga. Kosong/AUTO = sisi yang menempel dinding; NONE = tanpa plint. */
+  plint?: 'AUTO' | 'NONE';
 }
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
@@ -602,6 +615,10 @@ export interface RabSiteModel {
   sloof_added?: RabSloofSegment[];
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
+  /** Revisi 14 Des: segmen plint otomatis yang dihapus user (kunci "x1,y1-x2,y2" cm, per lantai "f:kunci"). */
+  plint_removed?: string[];
+  /** Revisi 14 Des: plint tambahan manual (m). */
+  plint_added?: RabPlintSegment[];
   /** T7: pemipaan & sanitasi. */
   plumbing?: RabPlumbing;
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */
