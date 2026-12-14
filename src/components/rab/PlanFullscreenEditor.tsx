@@ -29,8 +29,9 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
+import { useSideFocus } from '@/lib/rab/sideFocus';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
 import {
@@ -96,7 +97,7 @@ import { FinishingSection } from './FinishingPanel';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
-import { pointInPoly } from '@/lib/rab/rabGeom';
+import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const SNAP = 0.05;
@@ -522,6 +523,10 @@ export function PlanFullscreenEditor({
   const holdRef = useRef<{ id: number; x: number; y: number; target: Element; timer: number; lifted: boolean } | null>(null);
   const replayRef = useRef(false);
   const [liftHint, setLiftHint] = useState(false);
+  const [notifOpen, setNotifOpen] = useState<null | 'fix' | 'help'>(null);
+  const sideFocus = useSideFocus();
+  const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
+  const [hoverSloofKey, setHoverSloofKey] = useState<string | null>(null);
   const HOLD_MS = 400;
   const replayPointer = (type: 'pointerdown' | 'pointerup', h: { id: number; x: number; y: number; target: Element }) => {
     replayRef.current = true;
@@ -707,6 +712,8 @@ export function PlanFullscreenEditor({
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
       .filter((p) => !(showBersih && p.layer === 'AS'))
+      // Revisi 14 Des: di Bersih, Dinding Dempet Tetangga tidak ditebalkan (sama dengan dinding lain).
+      .filter((p) => !(showBersih && p.k === 'L' && p.layer === 'DINDING' && p.w === 1.5))
       .filter((p) => !(hidePeil && p.layer === 'PEIL'))
       .filter((p) => !inHidden(p));
   }, [d.prims, hiddenRects, viewRoom, showBersih, hidePeil]);
@@ -1023,14 +1030,8 @@ export function PlanFullscreenEditor({
       return true;
     }
     if (structTool === 'delBeam') {
-      const hit = (site.beams_added || []).find((b) => {
-        if (b.floor !== floor) return false;
-        const dx = b.x2 - b.x1;
-        const dy = b.y2 - b.y1;
-        const L2 = dx * dx + dy * dy || 1;
-        const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
-        return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.25;
-      });
+      const hit = beamHitAt(p);
+      setHoverBeamId(null);
       if (hit) {
         const rest = (site.beams_added || []).filter((b) => b.id !== hit.id);
         onChange({ ...site, beams_added: rest.length ? rest : undefined });
@@ -1040,6 +1041,17 @@ export function PlanFullscreenEditor({
     return false;
   };
 
+  /** Revisi 14 Des: balok tambahan di bawah kursor (hapus balok + sorot saat hover). */
+  function beamHitAt(p: { x: number; y: number }) {
+    return (site.beams_added || []).find((b) => {
+      if (b.floor !== floor) return false;
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
+      return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.25;
+    });
+  }
   /** Notulen 02 (F): semua kolom (manual maupun saran sistem) bisa dipilih & digeser sejajar dinding. */
   const colId = (c: ColumnPoint) => c.manual_id ?? `${c.key?.x ?? c.x},${c.key?.y ?? c.y}`;
   const beginColumnDown = (e: React.PointerEvent, c: ColumnPoint) => {
@@ -1292,6 +1304,11 @@ export function PlanFullscreenEditor({
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
     updateDotTip(e);
+    if (structTool === 'delBeam' && !drag) {
+      const hb = beamHitAt(toWorld(e.clientX, e.clientY));
+      const id = hb ? hb.id : null;
+      if (id !== hoverBeamId) setHoverBeamId(id);
+    } else if (hoverBeamId) setHoverBeamId(null);
     const hold = holdRef.current;
     if (hold && !hold.lifted && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold(); // jari bergeser → tetap geser denah
     if (!drag) return;
@@ -1964,8 +1981,9 @@ export function PlanFullscreenEditor({
               </div>
             );
           })()}
-          {/* Kompas arah mata angin + input derajat */}
-          <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
+          {/* Kompas arah mata angin + input derajat; Revisi 14 Des: tombol ikon notifikasi & tutorial di bawahnya */}
+          <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+          <div className="flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
             <button
               type="button"
               onClick={() => setAngle(0)}
@@ -2015,6 +2033,58 @@ export function PlanFullscreenEditor({
                 <span className="text-xs font-bold text-slate-600">°</span>
               </div>
             </div>
+          </div>
+          {!mobile && (
+            <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
+              {fixes.length > 0 && (
+                <div className="relative flex items-center">
+                  {notifOpen === 'fix' && (
+                    <div className="absolute right-full top-0 mr-2 flex w-max max-w-[60vw] flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 shadow-md" data-testid="notif-fix-panel">
+                      <span>
+                        <b>{fixes.length}</b> sisi berbeda dengan denah
+                      </span>
+                      {!readOnly && (
+                        <button type="button" className={btnGhostSm} onClick={() => onChange(applySideFixes(site, fixes))}>
+                          <Wand2 /> Samakan dengan denah
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen((o) => (o === 'fix' ? null : 'fix'))}
+                    className="relative grid h-10 w-10 place-items-center rounded-full border border-amber-300 bg-amber-50 text-amber-700 shadow-md hover:bg-amber-100"
+                    title={`${fixes.length} sisi berbeda dengan denah`}
+                    aria-label="Saran: sisi berbeda dengan denah"
+                    aria-expanded={notifOpen === 'fix'}
+                    data-testid="notif-fix-btn"
+                  >
+                    <AlertCircle className="h-5 w-5" />
+                    <span className="absolute -right-1 -top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-amber-500 px-1 text-[0.625rem] font-bold text-white">{fixes.length}</span>
+                  </button>
+                </div>
+              )}
+              <div className="relative flex items-center">
+                {notifOpen === 'help' && (
+                  <div className="absolute right-full top-0 mr-2 w-max max-w-[60vw] rounded-card border border-slate-200 bg-white px-3 py-1.5 text-[0.6875rem] leading-relaxed text-slate-600 shadow-md" data-testid="notif-help-panel">
+                    <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
+                    <b>{floorContacts.length}</b> sisi menyatu
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((o) => (o === 'help' ? null : 'help'))}
+                  className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50"
+                  title="Tutorial singkat"
+                  aria-label="Tutorial singkat"
+                  aria-expanded={notifOpen === 'help'}
+                  data-testid="notif-help-btn"
+                >
+                  <GraduationCap className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+          )}
           </div>
 
           {liftHint && (
@@ -2284,22 +2354,7 @@ export function PlanFullscreenEditor({
             )}
 
 
-            {fixes.length > 0 && !mobile && (
-              <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-sm">
-                <span>
-                  <b>{fixes.length}</b> sisi berbeda dengan denah
-                </span>
-                {!readOnly && (
-                  <button type="button" className={btnGhostSm} onClick={() => onChange(applySideFixes(site, fixes))}>
-                    <Wand2 /> Samakan dengan denah
-                  </button>
-                )}
-              </div>
-            )}
-            {!mobile && <div className="rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur">
-              <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
-              <b>{floorContacts.length}</b> sisi menyatu
-            </div>}
+
           </div>
 
           <svg
@@ -2495,6 +2550,39 @@ export function PlanFullscreenEditor({
                 )}
               </g>
 
+              {(() => {
+                // Revisi 14 Des: sisi yang sedang diedit panjangnya di form → outline kuning + latar kuning transparan.
+                if (!sideFocus) return null;
+                const fr = rooms.find((x) => x.id === sideFocus.roomId);
+                const frc = fr ? d.pos.get(fr.id) : null;
+                if (!fr || !frc) return null;
+                const pts = roomPolyOf(fr, frc);
+                const [ia, ib] = sideFromTo(pts.length, sideFocus.side);
+                const A = pts[ia];
+                const B = pts[ib];
+                if (!A || !B) return null;
+                const len = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+                const nx = -(B[1] - A[1]) / len;
+                const ny = (B[0] - A[0]) / len;
+                const h = Math.max(0.12, (d.wallT || 0.15) * 0.9);
+                const poly = [
+                  [A[0] + nx * h, A[1] + ny * h],
+                  [B[0] + nx * h, B[1] + ny * h],
+                  [B[0] - nx * h, B[1] - ny * h],
+                  [A[0] - nx * h, A[1] - ny * h],
+                ];
+                return (
+                  <polygon
+                    pointerEvents="none"
+                    points={poly.map((p) => `${p[0]},${p[1]}`).join(' ')}
+                    fill="#facc15"
+                    fillOpacity={0.3}
+                    stroke="#eab308"
+                    strokeWidth={0.025}
+                    data-testid="side-focus-hl"
+                  />
+                );
+              })()}
               {guide && (
                 <g pointerEvents="none" data-testid="snap-guide">
                   {guide.x != null && <line x1={guide.x} y1={vb.y} x2={guide.x} y2={vb.y + vb.h} stroke="#ec4899" strokeWidth={0.015} strokeDasharray="0.1 0.06" />}
@@ -2751,16 +2839,27 @@ export function PlanFullscreenEditor({
                 sloofSegs.map((g) => {
                   const sel = g.key === selectedSloofKey;
                   return (
-                    <g key={g.key} onPointerDown={(e) => beginSloofDown(e, g.key)} className="cursor-pointer" data-testid="plan-sloof-seg" data-removed={g.removed ? '1' : '0'}>
+                    <g
+                      key={g.key}
+                      onPointerDown={(e) => beginSloofDown(e, g.key)}
+                      onPointerEnter={() => setHoverSloofKey(g.key)}
+                      onPointerLeave={() => setHoverSloofKey((k) => (k === g.key ? null : k))}
+                      className="cursor-pointer"
+                      data-testid="plan-sloof-seg"
+                      data-removed={g.removed ? '1' : '0'}
+                      data-hover={hoverSloofKey === g.key ? '1' : undefined}
+                    >
                       <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={0.3} />
+                      {/* Revisi 14 Des: sorot segmen di bawah kursor agar jelas sloof mana yang akan dihapus/diubah. */}
+                      {hoverSloofKey === g.key && <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#ef4444" strokeOpacity={0.35} strokeWidth={0.28} strokeLinecap="round" pointerEvents="none" />}
                       <line
                         x1={g.x1}
                         y1={g.y1}
                         x2={g.x2}
                         y2={g.y2}
-                        stroke={g.removed ? '#94a3b8' : sel ? '#0f766e' : '#0d9488'}
-                        strokeOpacity={g.removed ? 0.8 : sel ? 0.9 : 0.35}
-                        strokeWidth={sel ? 0.12 : 0.07}
+                        stroke={g.removed ? '#94a3b8' : hoverSloofKey === g.key ? '#dc2626' : sel ? '#0f766e' : '#0d9488'}
+                        strokeOpacity={g.removed ? 0.8 : sel || hoverSloofKey === g.key ? 0.9 : 0.35}
+                        strokeWidth={sel || hoverSloofKey === g.key ? 0.12 : 0.07}
                         strokeDasharray={g.removed ? '0.12 0.08' : undefined}
                         pointerEvents="none"
                       />
@@ -2775,6 +2874,15 @@ export function PlanFullscreenEditor({
                   ))}
                 </g>
               )}
+              {structTool === 'delBeam' &&
+                (() => {
+                  const hb = hoverBeamId ? (site.beams_added || []).find((b) => b.id === hoverBeamId) : null;
+                  if (!hb) return null;
+                  const bw = Math.max(0.15, Number(hb.w) || Number(site.structure?.beam_w) || 0.15);
+                  return (
+                    <line x1={hb.x1} y1={hb.y1} x2={hb.x2} y2={hb.y2} stroke="#ef4444" strokeOpacity={0.45} strokeWidth={bw + 0.08} strokeLinecap="square" pointerEvents="none" data-testid="beam-del-hover" />
+                  );
+                })()}
               {sloofEditing && structTool === 'addSloof' && sloofDraft && (
                 <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.12} fill="#0d9488" stroke="#ffffff" strokeWidth={0.03} pointerEvents="none" data-testid="sloof-draft" />
               )}

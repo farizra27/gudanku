@@ -83,6 +83,8 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     fields: [
       { key: 'prac_size', label: 'Panjang P (cm)', cm: true, dims: ['l'] },
       { key: 'prac_l', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
+      // Revisi 14 Des: dipindah dari "Ukuran struktur" (dipakai bila KP otomatis aktif).
+      { key: 'max_span', label: 'Jarak maks. kolom (m)', cm: false, dims: [] },
     ],
     note: 'Tinggi otomatis = jarak sisi atas sloof sampai sisi bawah balok induk / ring balok / balok anak (setinggi dinding).',
   },

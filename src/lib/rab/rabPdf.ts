@@ -114,6 +114,8 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
     .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'AS'))
+    // Revisi 14 Des: di Bersih, Dinding Dempet Tetangga tidak ditebalkan.
+    .filter((p) => !(o.extra.includes('BERSIH') && p.k === 'L' && p.layer === 'DINDING' && p.w === 1.5))
     .filter((p) => !(o.extra.includes('NO_PEIL') && p.layer === 'PEIL'))
     .filter((p) => !inHidden(p))
     .flatMap(clipStair);

@@ -42,6 +42,7 @@ import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
+import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
 import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
 import { AreaSettings } from './ExteriorSections';
@@ -120,6 +121,7 @@ export function OpeningTypesSection({
       name: OPENING_KIND_META[kind].label,
       width: OPENING_KIND_META[kind].w,
       height: OPENING_KIND_META[kind].h,
+      ...(kind === 'PAGAR' ? { door_variant: 'SLIDING' as DoorVariant } : {}),
     };
     commit({ ...s, opening_types: [...s.opening_types!, t] });
     if (compact) startEdit(t);
@@ -167,22 +169,46 @@ export function OpeningTypesSection({
   const renderVariantControls = (t: RabOpeningType, put: (p: Partial<RabOpeningType>) => void = (p) => setType(t.id, p)) => {
     const hand: SwingHand = t.swing_hand || 'LEFT';
     const dir: SwingDir = t.swing_dir || 'IN';
-    if (t.kind === 'PAGAR' || t.kind === 'ROSTER') return null;
-    if (t.kind === 'PINTU') {
+    if (t.kind === 'ROSTER') return null;
+    if (t.kind === 'PINTU' || t.kind === 'PAGAR') {
+      // Revisi 14 Des: pagar memakai pilihan tampilan yang sama dengan pintu (warna berbeda di denah).
+      const isGate = t.kind === 'PAGAR';
       const variant: DoorVariant = t.door_variant || 'SWING';
+      if (isGate && !t.door_variant)
+        return (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <select
+              aria-label={`Model ${t.code}`}
+              disabled={readOnly}
+              value=""
+              onChange={(e) => put({ door_variant: (e.target.value || undefined) as DoorVariant | undefined })}
+              className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
+              data-testid="gate-variant"
+            >
+              <option value="">Pagar Teralis (tanpa daun)</option>
+              <option value="SWING">Pagar Swing</option>
+              <option value="SLIDING">Pagar Geser</option>
+              <option value="BARN">Pagar Geser Gantung</option>
+              <option value="DOUBLE_SWING">Pagar Double Swing</option>
+              <option value="PIVOT">Pagar Single Swing (Engsel Atas-Bawah)</option>
+            </select>
+          </div>
+        );
       return (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <select
             aria-label={`Model ${t.code}`}
             disabled={readOnly}
             value={variant}
-            onChange={(e) => put({ door_variant: e.target.value as DoorVariant })}
+            onChange={(e) => put({ door_variant: (e.target.value || undefined) as DoorVariant | undefined })}
             className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
+            data-testid={isGate ? 'gate-variant' : undefined}
           >
-            <option value="SWING">Pintu Swing</option>
-            <option value="SLIDING">Pintu Geser</option>
-            <option value="BARN">Barn Door (Sliding)</option>
-            <option value="DOUBLE_SWING">Double Swing Door</option>
+            {isGate && <option value="">Pagar Teralis (tanpa daun)</option>}
+            <option value="SWING">{isGate ? 'Pagar' : 'Pintu'} Swing</option>
+            <option value="SLIDING">{isGate ? 'Pagar' : 'Pintu'} Geser</option>
+            <option value="BARN">{isGate ? 'Pagar Geser Gantung' : 'Barn Door (Sliding)'}</option>
+            <option value="DOUBLE_SWING">{isGate ? 'Pagar Double Swing' : 'Double Swing Door'}</option>
             <option value="PIVOT">Single Swing (Engsel Frame Atas-Bawah)</option>
           </select>
           {variant !== 'DOUBLE_SWING' && (
@@ -519,6 +545,7 @@ export function RoomsListSection({
   const [help, setHelp] = useState(false);
   /** Revisi 10 Des malam: titik yang bergeser saat panjang sisi diubah ("roomId:i" → start/end; bawaan end). */
   const [sideMove, setSideMove] = useState<Record<string, 'start' | 'end'>>({});
+  const [sideFocus, setSideFocusLocal] = useState<SideFocus>(null);
   // Notulen 02 (A.7): daftar per lantai bisa digulung (editor DWG: tergulung bawaan).
   const [openFloors, setOpenFloors] = useState<Set<number>>(() => new Set());
   const floorOpen = (fl: number) => !compact || openFloors.has(fl);
@@ -732,6 +759,11 @@ export function RoomsListSection({
           </span>
         </div>
 
+        {/* Revisi 14 Des: ringkasan kuantitas tepat di bawah nama, di atas radio Posisi */}
+        <p className="-mt-1 text-xs leading-relaxed text-slate-600" data-testid="room-qty-summary">
+          Lantai <b>{fmt(q.LANTAI)} m²</b> · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
+        </p>
+
         {/* Posisi: teks di atas, radio di bawah (Notulen 02 A.3) */}
         <div className="flex flex-col gap-1.5 text-xs" role="radiogroup" aria-label="Posisi ruangan" data-testid="room-position">
           <div className="flex items-center gap-2 font-semibold text-slate-600">
@@ -778,7 +810,19 @@ export function RoomsListSection({
                 const [d0, d1] = nm.split('-');
                 const movStart = sideMove[`${r.id}:${i}`] === 'start';
                 return (
-                <label key={i} className={lbl}>
+                <label
+                  key={i}
+                  className={`${lbl} rounded-control p-1 transition-shadow ${sideFocus?.roomId === r.id && sideFocus.side === i ? 'outline outline-1 outline-amber-400 bg-amber-50/60' : ''}`}
+                  onFocus={() => {
+                    setSideFocusLocal({ roomId: r.id, side: i });
+                    emitSideFocus({ roomId: r.id, side: i });
+                  }}
+                  onBlur={() => {
+                    setSideFocusLocal(null);
+                    emitSideFocus(null);
+                  }}
+                  data-testid="side-length-field"
+                >
                   <span className="flex items-center gap-1">
                     <span className="flex-1">Panjang {nm} (m)</span>
                     {!readOnly && (
@@ -1063,10 +1107,7 @@ export function RoomsListSection({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs leading-relaxed text-slate-600">
-            Lantai <b>{fmt(q.LANTAI)} m²</b> · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           {!readOnly && (
             <div className="flex gap-2">
               <button type="button" className={`${btnSecondary} text-red-700`} onClick={() => removeRoom(r.id)}>
