@@ -874,11 +874,13 @@ function openingPrims(op: PlacedOpening, t2: number): Prim[] {
 function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
   const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER' ? 'PAGAR' : 'JENDELA';
   const out: Prim[] = [];
-  if (op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER') return [...fenceOpeningPrims(op, t2, layer), ...openingLabel(op)];
+  // Revisi 14 Des: pagar bisa bertampilan seperti pintu (swing/geser/...) di layer PAGAR (warna berbeda).
+  const gate = op.type.kind === 'PAGAR' && !!op.type.door_variant;
+  if ((op.type.kind === 'PAGAR' && !gate) || op.type.kind === 'ROSTER') return [...fenceOpeningPrims(op, t2, layer), ...openingLabel(op)];
   // Kusen (garis tegak lurus dinding di kedua ujung).
   for (const p of [op.a, op.b]) out.push(op.o === 'H' ? line(layer, 'V', p, op.c - t2, op.c + t2) : line(layer, 'H', p, op.c - t2, op.c + t2));
 
-  if (op.type.kind === 'PINTU') {
+  if (op.type.kind === 'PINTU' || gate) {
     const variant = op.type.door_variant || 'SWING';
     if (variant === 'SLIDING') {
       const mid = (op.a + op.b) / 2;

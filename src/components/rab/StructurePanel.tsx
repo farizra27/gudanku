@@ -6,28 +6,7 @@ import { Columns3 } from 'lucide-react';
 import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
-import { DraftNumber } from './RabUi';
 import { StructureSpecSection } from './StructureSpecSection';
-
-const field =
-  'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
-const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
-
-/** Isian dalam cm (kecuali yang bersatuan m). */
-type CoreKey = Exclude<keyof RabStructure, 'tanam_h' | 'hang_seat' | 'anak_w' | 'anak_h'>;
-const INPUTS: { key: CoreKey; label: string; cm: boolean }[] = [
-  { key: 'col_size', label: 'Kolom induk K1 (cm)', cm: true },
-  { key: 'prac_size', label: 'Kolom praktis KP (cm)', cm: true },
-  { key: 'max_span', label: 'Jarak maks. kolom (m)', cm: false },
-  { key: 'beam_h', label: 'Tinggi balok induk (cm)', cm: true },
-  { key: 'beam_w', label: 'Lebar balok (cm)', cm: true },
-  { key: 'slab_t', label: 'Tebal dak (cm)', cm: true },
-  { key: 'foot_size', label: 'Cakar ayam sisi (cm)', cm: true },
-  { key: 'foot_t', label: 'Tebal plat cakar (cm)', cm: true },
-  { key: 'foot_depth', label: 'Kedalaman galian (m)', cm: false },
-  { key: 'sloof_w', label: 'Sloof lebar (cm)', cm: true },
-  { key: 'sloof_h', label: 'Sloof tinggi (cm)', cm: true },
-];
 
 export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
   const st = structureOf(site);
@@ -35,11 +14,6 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
   const dims = useMemo(() => buildingDims(site), [site]);
   if (!site.rooms.length) return null;
   const q = sum.qty;
-  const set = (k: CoreKey, v: number, cm: boolean) => {
-    const val = cm ? v / 100 : v;
-    if (!(val > 0)) return;
-    onChange({ ...st, [k]: Math.round(val * 1000) / 1000 });
-  };
   const cards: { label: string; main: string; sub: string }[] = [
     { label: 'Cakar ayam', main: `${sum.foot_count} titik`, sub: `${fmt(q.FOOTPLAT.m3)} m³ · galian ${fmt(sum.foot_count * st.foot_size * st.foot_size * st.foot_depth)} m³` },
     { label: 'Kolom induk K1', main: `${q.KOLOM.n} titik`, sub: `${fmt(q.KOLOM.m!)} m' · ${fmt(q.KOLOM.m3)} m³` },
@@ -138,25 +112,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         );
       })()}
       <details>
-        <summary className="cursor-pointer text-sm font-bold text-slate-900">Ukuran struktur</summary>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-          {INPUTS.map((i) => (
-            <label key={i.key} className={lbl}>
-              {i.label}
-              <DraftNumber
-                value={i.cm ? Math.round(Number(st[i.key]) * 1000) / 10 : Number(st[i.key])}
-                decimals={i.cm ? 1 : 2}
-                disabled={readOnly}
-                onCommit={(v) => set(i.key, v, i.cm)}
-                className={field}
-                aria-label={i.label}
-              />
-            </label>
-          ))}
-        </div>
-      </details>
-      <details>
-        <summary className="cursor-pointer text-sm font-bold text-slate-900">Template ukuran (Master Ukuran Struktur)</summary>
+        <summary className="cursor-pointer text-sm font-bold text-slate-900">Ukuran struktur (template dari Master Ukuran Struktur)</summary>
         <div className="mt-2">
           <StructureSpecSection
             site={site}
