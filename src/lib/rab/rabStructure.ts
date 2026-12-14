@@ -12,7 +12,7 @@ import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruc
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
-import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea } from './rabGeom';
+import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
@@ -792,4 +792,49 @@ export function manualBeamPrims(site: RabSiteModel, floor: number): Prim[] {
   return (site.beams_added || [])
     .filter((b) => b.floor === floor)
     .flatMap((b) => bandPrims(manualBeamLayer(site, floor, b), b.x1, b.y1, b.x2, b.y2, Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)));
+}
+
+/**
+ * Revisi 14 Des: ujung balok tambahan (lantai ini & lantai atasnya yang menumpu kolom bawah), ring balok dan sloof
+ * tambahan yang menempel di kolom ikut berpindah saat kolom digeser.
+ */
+export function moveAttachedToColumn(site: RabSiteModel, floor: number, from: [number, number], to: [number, number]): RabSiteModel {
+  const near = (x: number, y: number) => Math.hypot(x - from[0], y - from[1]) < 0.03;
+  const mv = <T extends { x1: number; y1: number; x2: number; y2: number }>(b: T): T => {
+    let n = b;
+    if (near(b.x1, b.y1)) n = { ...n, x1: to[0], y1: to[1] };
+    if (near(b.x2, b.y2)) n = { ...n, x2: to[0], y2: to[1] };
+    return n;
+  };
+  const beams = site.beams_added?.map((b) => (b.floor === floor || (b.floor === floor + 1 && b.attach === 'BELOW') ? mv(b) : b));
+  const lowest = floorsOf(site)[0];
+  const sloof = floor === lowest ? site.sloof_added?.map(mv) : site.sloof_added;
+  return { ...site, ...(beams ? { beams_added: beams } : {}), ...(sloof ? { sloof_added: sloof } : {}) };
+}
+
+/** Revisi 14 Des: titik terdekat di dinding ATAU di Sisi Terbuka (railing/parapet/kaca) — kolom boleh berdiri di sana. */
+export function snapToWallOrOpen(site: RabSiteModel, floor: number, x: number, y: number, maxDist = 0.4, pos = layoutSite(site)): { x: number; y: number } | null {
+  const w = snapToWall(site, floor, x, y, maxDist);
+  let best: { x: number; y: number; d: number } | null = w ? { ...w, d: Math.hypot(w.x - x, w.y - y) } : null;
+  for (const r of site.rooms) {
+    if (floorKey(r) !== floor || !r.open_edges) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    const poly = roomPolyOf(r, rc);
+    const N = poly.length;
+    r.sides.forEach((sd, i) => {
+      if (sd !== 'TERBUKA' || !r.open_edges?.[i]) return;
+      const [ia, ib] = sideFromTo(N, i);
+      const A = poly[ia];
+      const B = poly[ib];
+      if (!A || !B) return;
+      const L2 = (B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((x - A[0]) * (B[0] - A[0]) + (y - A[1]) * (B[1] - A[1])) / L2));
+      const px = A[0] + t * (B[0] - A[0]);
+      const py = A[1] + t * (B[1] - A[1]);
+      const d = Math.hypot(px - x, py - y);
+      if (d <= maxDist && (!best || d < best.d)) best = { x: r3(px), y: r3(py), d };
+    });
+  }
+  return best ? { x: best.x, y: best.y } : null;
 }

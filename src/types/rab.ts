@@ -490,6 +490,8 @@ export interface RabBeamAdded {
   /** Notulen 02: ukuran L × T sendiri (m). Kosong = ukuran balok proyek. */
   w?: number;
   h?: number;
+  /** Revisi 14 Des: ujung balok menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai di bawahnya (BELOW). */
+  attach?: 'SAME' | 'BELOW';
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }
@@ -615,6 +617,8 @@ export interface RabSiteModel {
   sloof_added?: RabSloofSegment[];
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
+  /** Revisi 14 Des: balok struktur lantai baru menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai bawah (BELOW). */
+  beam_attach?: 'SAME' | 'BELOW';
   /** Revisi 14 Des: segmen plint otomatis yang dihapus user (kunci "x1,y1-x2,y2" cm, per lantai "f:kunci"). */
   plint_removed?: string[];
   /** Revisi 14 Des: plint tambahan manual (m). */

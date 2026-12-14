@@ -1502,3 +1502,26 @@ export function unitNameOf(layout: RabSiteModel['unit_layout'], k: number): stri
   const n = layout?.names?.[k]?.trim();
   return n || `Unit ${k + 1}`;
 }
+
+/** Revisi 14 Des: ruangan & sisi pemilik segmen dinding (utamakan ruangan terpilih). */
+export function roomSideAtSegment(
+  site: RabSiteModel,
+  floor: number,
+  seg: { o: LineO; c: number; a: number; b: number; ang?: number },
+  preferRoomId?: string | null,
+  pos = layoutSite(site),
+): { room: RabRoom; side: number } | null {
+  const k = lineKey(seg.o, seg.c, seg.ang ?? (seg.o === 'V' ? 90 : 0));
+  const mid = (seg.a + seg.b) / 2;
+  const hits: { room: RabRoom; side: number }[] = [];
+  for (const r of site.rooms) {
+    if (floorKey(r) !== floor) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    for (const e of roomEdges(r, rc)) {
+      if (lineKey(e.o, e.c, e.ang) !== k) continue;
+      if (mid > e.a - EPS && mid < e.b + EPS) hits.push({ room: r, side: e.side });
+    }
+  }
+  return hits.find((h) => h.room.id === preferRoomId) || hits[0] || null;
+}
