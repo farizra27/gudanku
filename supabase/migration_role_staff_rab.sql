@@ -1,5 +1,5 @@
 -- ============================================================================
--- RaB.Ku — Update 11 Des 2026: role STAFF_RAB ("Staff RaB.Ku")
+-- RaB.Ku — Update 11 Des 2026 (diperbarui 14 Des 2026): role STAFF_RAB ("Staff RaB.Ku")
 -- Jalankan di Supabase › SQL Editor (Primary Database) SETELAH migration_role_admin.sql
 -- dan migration_rab_notulen1.sql. Uji dulu di project STAGING.
 -- Aman dijalankan berulang. Tidak ada DROP TABLE; data lama tidak dihapus.
@@ -13,7 +13,8 @@
 --       SELECT : STAFF_RAB hanya membaca record 'rab_%' + data referensi yang dibaca RaB.Ku
 --                (proyek, progres kerja, material, aset, stok, riwayat harga, users, dsb.).
 --                Data operasional GudanKu (mutasi, surat jalan, pembelian, servis, dsb.) tertutup.
---       INSERT/UPDATE : STAFF_RAB hanya boleh menulis record 'rab_%' + baris users miliknya
+--       INSERT/UPDATE : STAFF_RAB hanya boleh menulis record 'rab_%', master_structure_sizes,
+--                master_finishing_assets + baris users miliknya
 --                (profil; perubahan role tetap ditolak gk_can_write).
 --  5. Tabel relasional GudanKu lain yang memakai RLS (selain rab_*, sync_records, app_accounts,
 --     master_unit_scales): policy RESTRICTIVE yang menutup semua akses STAFF_RAB.
@@ -75,7 +76,9 @@ BEGIN
         'task_masters', 'task_master_requirements', 'subtask_masters',
         'materials', 'material_stocks', 'material_transactions', 'price_references',
         'assets', 'asset_units', 'warehouses', 'master_categories', 'master_unit_scales',
-        'room_masters', 'floor_masters'
+        'room_masters', 'floor_masters',
+        -- Master khusus RaB.Ku (Editor DWG): ukuran struktur & aset finishing
+        'master_structure_sizes', 'master_finishing_assets'
       )
     $body$;
   $fn$;
@@ -120,6 +123,7 @@ BEGIN
     WITH CHECK (
       NOT public.gk_is_rab_only()
       OR table_name LIKE 'rab\_%'
+      OR table_name IN ('master_structure_sizes', 'master_finishing_assets')
       OR (table_name = 'users' AND row_id = public.gk_my_app_user_id())
     );
 
@@ -129,11 +133,13 @@ BEGIN
     USING (
       NOT public.gk_is_rab_only()
       OR table_name LIKE 'rab\_%'
+      OR table_name IN ('master_structure_sizes', 'master_finishing_assets')
       OR (table_name = 'users' AND row_id = public.gk_my_app_user_id())
     )
     WITH CHECK (
       NOT public.gk_is_rab_only()
       OR table_name LIKE 'rab\_%'
+      OR table_name IN ('master_structure_sizes', 'master_finishing_assets')
       OR (table_name = 'users' AND row_id = public.gk_my_app_user_id())
     );
 END $sr4$;
@@ -155,7 +161,7 @@ BEGIN
       AND c.relkind = 'r'
       AND c.relrowsecurity
       AND c.relname NOT LIKE 'rab\_%'
-      AND c.relname NOT IN ('sync_records', 'app_accounts', 'master_unit_scales')
+      AND c.relname NOT IN ('sync_records', 'app_accounts', 'master_unit_scales', 'master_structure_sizes')
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS gk_block_rab_only ON public.%I', t);
     EXECUTE format(
