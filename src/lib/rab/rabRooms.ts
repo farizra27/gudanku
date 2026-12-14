@@ -19,6 +19,7 @@ import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 import { calcView } from './rabAreaRoom';
+import { plintRoom, plintSummary } from './rabPlint';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -29,7 +30,7 @@ export const QTY_LABEL: Record<QtyKind, string> = {
   PLESTER: 'Plesteran',
   ACI: 'Acian',
   CAT: 'Cat dinding',
-  KELILING: 'Keliling (plint)',
+  KELILING: 'Keliling dinding',
   PINTU: 'Jumlah pintu',
   JENDELA: 'Jumlah jendela',
 };
@@ -331,9 +332,37 @@ export function autoVolumeFor(item: Pick<RabWorkItem, 'work_name' | 'unit'>, hea
   };
 }
 
+function plintVolume(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel): AutoVolume | null {
+  const cand = site.rooms.filter(plintRoom);
+  const nm = (hay: string, name: string) => {
+    const x = normalizeWorkName(name);
+    return x.length >= 3 && ` ${normalizeWorkName(hay)} `.includes(` ${x} `);
+  };
+  const named = cand.some((r) => nm(item.work_name, r.name) || nm(heading, r.name));
+  const picked = named ? pickRooms(cand, item.work_name, heading) : [];
+  const fl = floorOf(item.work_name) ?? floorOf(heading);
+  const sum = plintSummary(site, { floor: fl, roomIds: named ? new Set(picked.map((r) => r.id)) : null });
+  if (!(sum.total > 0)) return null;
+  const parts: string[] = [];
+  for (const r of cand) {
+    const v = sum.byRoom.get(r.id);
+    if (v && v > 0) parts.push(`${r.name}: ${fmt(v)}`);
+  }
+  if (sum.stair > 0) parts.push(`tangga: ${fmt(sum.stair)}`);
+  if (sum.manual > 0) parts.push(`manual: ${fmt(sum.manual)}`);
+  return {
+    kind: 'KELILING',
+    value: r2(sum.total),
+    explain: `Plint = muka dalam dinding − lebar pintu (tanpa KM/WC) + parapet Sisi Terbuka + tangga (injakan + optrede di sisi dinding) = ${parts.join(' + ')} = ${fmt(sum.total)} m'`,
+    rooms: named ? picked.map((r) => r.name) : [],
+  };
+}
+
 /** Volume ⚡ untuk denah apa adanya (tanpa pengali unit duplikat). */
 export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, heading: string, site: RabSiteModel | undefined): AutoVolume | null {
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
+  // Revisi 14 Des: plint memakai rumus baru (muka dalam − pintu, tanpa KM/WC, + parapet Sisi Terbuka + tangga + manual).
+  if (/\bplint\b/.test(normalizeWorkName(item.work_name)) && unitMatches(item.unit || '', 'KELILING')) return plintVolume(item, heading, site);
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const sk = site.rooms.length ? structKindOf(item.work_name) : null;
   if (sk) {

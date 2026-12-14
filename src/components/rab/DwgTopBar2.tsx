@@ -289,6 +289,19 @@ export function DwgTopBar2(p: TopBar2Props) {
               ]}
             />
           )}
+          {/* Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen). */}
+          <ToolMenu
+            label="Plint"
+            icon={<Minus />}
+            active={tool === 'plint' || tool === 'addPlint'}
+            btnClass={menuBtn}
+            testId="menu-plint"
+            items={[
+              { label: 'Tambah plint', hint: 'Klik 2 titik', on: tool === 'addPlint', testId: 'tool-add-plint', onClick: () => toggleTool('addPlint') },
+              { label: 'Edit plint', hint: 'Klik garis plint', on: tool === 'plint', testId: 'tool-edit-plint', onClick: () => toggleTool('plint') },
+              { label: 'Hapus plint', hint: 'Klik garis plint', on: false, testId: 'tool-del-plint', onClick: () => p.onTool('plint') },
+            ]}
+          />
           <ToolMenu
             label="Ring Balok Atap"
             icon={<Minus />}
@@ -351,6 +364,9 @@ export function DwgTopBar2(p: TopBar2Props) {
         )}
         <button type="button" className={chip(!p.extraShow.includes('NO_PEIL'))} aria-pressed={!p.extraShow.includes('NO_PEIL')} data-testid="show-PEIL" title="Label peil, arsir penahan tanah & panah miring (juga di ekspor PDF)" onClick={() => toggleExtra('NO_PEIL')}>
           <Swatch c={PDF_STROKE.PEIL} /> Peil
+        </button>
+        <button type="button" className={chip(p.extraShow.includes('PLINT'))} aria-pressed={p.extraShow.includes('PLINT')} data-testid="show-PLINT" title="Garis plint (muka dalam dinding, parapet Sisi Terbuka, tangga)" onClick={() => toggleExtra('PLINT')}>
+          <Swatch c={PDF_STROKE.PLINT} /> Plint
         </button>
         <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
       </BarCard>

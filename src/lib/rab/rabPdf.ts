@@ -2,6 +2,7 @@
  * DWG Notulen 01 T6b: ekspor PDF denah (vektor, tanpa pustaka) dengan kombinasi filter Tampilan / Tampilkan.
  * Satu halaman per lantai (A3 lanskap). Garis dinding yang tertimpa tapak tangga dibersihkan.
  */
+import { plintPrims } from './rabPlint';
 import { EXTERIOR_LAYERS } from './rabExterior';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } from './rabPlan';
 import { dimensionPrimsMulti } from './rabPlanExtras';
@@ -9,7 +10,7 @@ import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 
-export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND';
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT';
 
 export interface PdfViewOpts {
   showStruct: boolean;
@@ -46,6 +47,7 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   SANITASI: '#a21caf',
   PEIL: '#b45309',
   FURNITUR: '#57534e',
+  PLINT: '#c2410c',
 };
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number };
@@ -111,6 +113,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
     }
     return out.length === 1 && out[0].x1 === p.x1 && out[0].y1 === p.y1 && out[0].x2 === p.x2 && out[0].y2 === p.y2 ? [p] : out;
   };
+  if (o.extra.includes('PLINT')) prims = [...prims, ...plintPrims(site, floor)];
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
     .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'AS'))

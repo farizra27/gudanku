@@ -5,6 +5,7 @@
  * Urutan: Ringkasan bangunan (+ preview denah & akses Fullscreen DWG) → Struktur → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
+import { plintSummary } from '@/lib/rab/rabPlint';
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -57,6 +58,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
   const summary = useMemo(() => siteSummary(site), [site]);
+  const plint = useMemo(() => plintSummary(site), [site]);
   // QA 11 Des 2026: bagian bawah jadi tab
   type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
   const [tab, setTab] = React.useState<TabKey>('STRUKTUR');
@@ -101,6 +103,20 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
               </div>
             </div>
           ))}
+          {(() => {
+            // Revisi 14 Des: plint rumus baru (lihat rabPlint.ts).
+            const pl = plint;
+            const parts = [pl.room > 0 ? `ruangan ${fmt(pl.room)}` : '', pl.parapet > 0 ? `parapet ${fmt(pl.parapet)}` : '', pl.stair > 0 ? `tangga ${fmt(pl.stair)}` : '', pl.manual > 0 ? `manual ${fmt(pl.manual)}` : ''].filter(Boolean);
+            return (
+              <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-plint" title="Muka dalam dinding − lebar pintu, tanpa KM/WC, + parapet Sisi Terbuka + tangga (injakan + optrede di sisi dinding) + plint manual">
+                <div className="text-xs text-slate-500">Plint</div>
+                <div className="font-bold tabular-nums text-slate-900">
+                  {fmt(pl.total)} <span className="text-xs font-normal text-slate-500">m&apos;</span>
+                </div>
+                {parts.length > 1 && <div className="text-[0.6875rem] text-slate-500">{parts.join(' · ')}</div>}
+              </div>
+            );
+          })()}
         </div>
         <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
         <details>

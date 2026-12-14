@@ -32,6 +32,7 @@ import {
 import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
+import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
 import {
@@ -84,7 +85,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, QUIET_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
@@ -125,6 +126,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   SANITASI: '#a21caf',
   PEIL: '#b45309',
   FURNITUR: '#57534e',
+  PLINT: '#c2410c',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -527,6 +529,8 @@ export function PlanFullscreenEditor({
   const sideFocus = useSideFocus();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
   const [hoverSloofKey, setHoverSloofKey] = useState<string | null>(null);
+  const [hoverPlintKey, setHoverPlintKey] = useState<string | null>(null);
+  const [selectedPlintKey, setSelectedPlintKey] = useState<string | null>(null);
   const HOLD_MS = 400;
   const replayPointer = (type: 'pointerdown' | 'pointerup', h: { id: number; x: number; y: number; target: Element }) => {
     replayRef.current = true;
@@ -631,12 +635,16 @@ export function PlanFullscreenEditor({
   const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
   const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
   const selectedSloof = selectedSloofKey ? sloofSegs.find((g) => g.key === selectedSloofKey) || null : null;
+  const plintEditing = !readOnly && (structTool === 'plint' || structTool === 'addPlint');
+  const plintSegs = useMemo(() => (plintEditing ? plintSegments(site, floor, d.pos) : []), [site, floor, d.pos, plintEditing]);
+  const selectedPlint = selectedPlintKey ? plintSegs.find((g) => g.key === selectedPlintKey) || null : null;
   const ovFloor = overlay.floor != null && overlay.floor !== floor && floors.includes(overlay.floor) ? overlay.floor : null;
   const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(viewSite(site, 'canvas'), ovFloor) : null), [site, ovFloor]);
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
     setSelectedCol(null);
     setSelectedSloofKey(null);
+    setSelectedPlintKey(null);
     setSloofDraft(null);
     setStructHint('');
     setStructTool((t) => (t === 'sloof' || t === 'addSloof' ? null : t));
@@ -697,6 +705,7 @@ export function PlanFullscreenEditor({
     if (beamView.includes('BALOK')) h.add('BALOK');
     if (beamView.includes('RING')) h.add('RING');
     if (extraShow.includes('CAKAR')) h.add('PONDASI');
+    if (extraShow.includes('PLINT')) h.add('PLINT');
     if (extraShow.includes('KOLOM')) h.add('KOLOM');
     if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
     return h;
@@ -708,7 +717,9 @@ export function PlanFullscreenEditor({
       const e = 0.04;
       return hiddenRects.some((rc) => pts.every(([x, y]) => x > rc.x + e && x < rc.x + rc.w - e && y > rc.y + e && y < rc.y + rc.h - e));
     };
-    return d.prims
+    // Revisi 14 Des: filter Tampilan → Plint (atau alat plint aktif) menggambar garis plint.
+    const showPlint = extraShow.includes('PLINT') || structTool === 'plint' || structTool === 'addPlint';
+    return (showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims)
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
       .filter((p) => !(showBersih && p.layer === 'AS'))
@@ -716,7 +727,7 @@ export function PlanFullscreenEditor({
       .filter((p) => !(showBersih && p.k === 'L' && p.layer === 'DINDING' && p.w === 1.5))
       .filter((p) => !(hidePeil && p.layer === 'PEIL'))
       .filter((p) => !inHidden(p));
-  }, [d.prims, hiddenRects, viewRoom, showBersih, hidePeil]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -894,7 +905,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const snapCm = (v: number) => Math.round(v * 100) / 100;
   // Desktop 10 Des: kursor tangan menggenggam saat geser denah; + / sampah saat X ditahan di atas dinding / titik.
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
@@ -1009,6 +1020,25 @@ export function PlanFullscreenEditor({
       setStructHint('');
       setStructTool('sloof');
       setSelectedSloofKey(`m:${id}`);
+      return true;
+    }
+    if (structTool === 'addPlint') {
+      // Revisi 14 Des: plint manual 2 titik (snap ke ujung plint lain, lalu grid 5 cm).
+      const ends = plintSegs.flatMap((g) => [[g.x1, g.y1] as Pt, [g.x2, g.y2] as Pt]);
+      const c = nearestPoint(ends, p.x, p.y, 0.25);
+      const q: Pt = c ? c : [snap(p.x), snap(p.y)];
+      if (!sloofDraft) {
+        setSloofDraft(q);
+        setStructHint('Klik titik akhir plint.');
+        return true;
+      }
+      if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
+      const id = rabUid();
+      onChange({ ...site, plint_added: [...(site.plint_added || []), { id, floor, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
+      setSloofDraft(null);
+      setStructHint('');
+      setStructTool('plint');
+      setSelectedPlintKey(`m:${id}`);
       return true;
     }
     if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
@@ -1957,6 +1987,8 @@ export function PlanFullscreenEditor({
               addBeamAnak: ['Tambah Balok Anak', 'Pilih 2 titik lokasi yang ingin diberi Balok Anak'],
               addRing: ['Tambah Ring Balok', 'Pilih 2 titik lokasi yang ingin diberi Ring Balok'],
               delBeam: ['Hapus Balok', 'Klik balok tambahan yang ingin dihapus'],
+              plint: ['Edit Plint', 'Klik garis plint yang ingin diedit, dihapus atau dipulihkan'],
+              addPlint: ['Tambah Plint', 'Pilih 2 titik lokasi plint baru'],
             };
             const [name, how] = T[structTool] || [structTool, ''];
             return (
@@ -2332,6 +2364,26 @@ export function PlanFullscreenEditor({
               />
             )}
 
+            {selectedPlint && (
+              <PlintInspector
+                seg={selectedPlint}
+                readOnly={readOnly}
+                onToggleRemoved={() => {
+                  const cur = site.plint_removed || [];
+                  const next = cur.includes(selectedPlint.key) ? cur.filter((k) => k !== selectedPlint.key) : [...cur, selectedPlint.key];
+                  onChange({ ...site, plint_removed: next.length ? next : undefined });
+                }}
+                onEdit={(g) => {
+                  onChange({ ...site, plint_added: (site.plint_added || []).map((m) => (m.id === selectedPlint.manual_id ? { ...m, ...g } : m)) });
+                }}
+                onDelete={() => {
+                  const rest = (site.plint_added || []).filter((m) => m.id !== selectedPlint.manual_id);
+                  onChange({ ...site, plint_added: rest.length ? rest : undefined });
+                  setSelectedPlintKey(null);
+                }}
+                onClose={() => setSelectedPlintKey(null)}
+              />
+            )}
             {selectedSloof && (
               <SloofInspector
                 seg={selectedSloof}
@@ -2861,6 +2913,40 @@ export function PlanFullscreenEditor({
                         strokeOpacity={g.removed ? 0.8 : sel || hoverSloofKey === g.key ? 0.9 : 0.35}
                         strokeWidth={sel || hoverSloofKey === g.key ? 0.12 : 0.07}
                         strokeDasharray={g.removed ? '0.12 0.08' : undefined}
+                        pointerEvents="none"
+                      />
+                    </g>
+                  );
+                })}
+              {plintEditing &&
+                plintSegs.map((g) => {
+                  const sel = g.key === selectedPlintKey;
+                  const hov = hoverPlintKey === g.key;
+                  return (
+                    <g
+                      key={g.key}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 || structTool === 'addPlint') return;
+                        e.stopPropagation();
+                        setSelectedPlintKey(g.key);
+                      }}
+                      onPointerEnter={() => setHoverPlintKey(g.key)}
+                      onPointerLeave={() => setHoverPlintKey((k) => (k === g.key ? null : k))}
+                      className="cursor-pointer"
+                      data-testid="plan-plint-seg"
+                      data-removed={g.removed ? '1' : '0'}
+                    >
+                      <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={0.25} />
+                      {hov && <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#ef4444" strokeOpacity={0.35} strokeWidth={0.2} strokeLinecap="round" pointerEvents="none" />}
+                      <line
+                        x1={g.x1}
+                        y1={g.y1}
+                        x2={g.x2}
+                        y2={g.y2}
+                        stroke={g.removed ? '#94a3b8' : hov ? '#dc2626' : sel ? '#9a3412' : '#ea580c'}
+                        strokeOpacity={g.removed ? 0.8 : 0.9}
+                        strokeWidth={sel || hov ? 0.08 : 0.05}
+                        strokeDasharray={g.removed ? '0.1 0.07' : undefined}
                         pointerEvents="none"
                       />
                     </g>
