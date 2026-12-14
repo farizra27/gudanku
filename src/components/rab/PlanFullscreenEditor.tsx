@@ -32,6 +32,7 @@ import {
 import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
+import { cycleSide } from '@/lib/rab/rabWallCycle';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -39,6 +40,7 @@ import {
   applySideFixes,
   contacts,
   drawFloor,
+  wallLines,
   floorKey,
   floorsOf,
   layoutFloor,
@@ -46,7 +48,7 @@ import {
   patchOpeningPlacement,
   roomPolyOf,
   sideFixes,
-  toggleWallSegment,
+  roomSideAtSegment,
   wallClickableSegments,
   type PlacedOpening,
   type Prim,
@@ -71,6 +73,8 @@ import {
   manualBeamW,
   columnsOf,
   columnDims,
+  moveAttachedToColumn,
+  snapToWallOrOpen,
   footCenter,
   patchColumn,
   structureOf,
@@ -526,6 +530,12 @@ export function PlanFullscreenEditor({
   const replayRef = useRef(false);
   const [liftHint, setLiftHint] = useState(false);
   const [notifOpen, setNotifOpen] = useState<null | 'fix' | 'help'>(null);
+  const [wallCycleMsg, setWallCycleMsg] = useState('');
+  useEffect(() => {
+    if (!wallCycleMsg) return;
+    const t = window.setTimeout(() => setWallCycleMsg(''), 1800);
+    return () => window.clearTimeout(t);
+  }, [wallCycleMsg]);
   const sideFocus = useSideFocus();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
   const [hoverSloofKey, setHoverSloofKey] = useState<string | null>(null);
@@ -671,28 +681,56 @@ export function PlanFullscreenEditor({
   const lowerCols = useMemo(() => (floor > lowestFloor && floors.includes(floor - 1) ? columnsOf(site, floor - 1) : []), [site, floor, floors, lowestFloor]);
   const alignPts = useMemo<Pt[]>(() => [...cols.map((c) => [c.x, c.y] as Pt), ...lowerCols.map((c) => [c.x, c.y] as Pt)], [cols, lowerCols]);
   const [guide, setGuide] = useState<{ x?: number; y?: number } | null>(null);
-  const alignOnWall = (x: number, y: number, skip?: Pt | null): { x: number; y: number; gx?: number; gy?: number } => {
+  /**
+   * Revisi 14 Des: kolom yang digeser di dinding menempel (snap) ke as kolom lain, as dinding lain dan muka dinding,
+   * baik dengan as kolom maupun sisi kolom (½ P / ½ L), meski kolom/dinding lain berada di dinding berbeda.
+   */
+  const wallSnapLines = useMemo(() => {
+    const xs: { v: number; g: number }[] = [];
+    const ys: { v: number; g: number }[] = [];
+    const t2 = (d.wallT || 0.15) / 2;
+    for (const w of wallLines(site, floor, d.pos)) {
+      if (w.o === 'V') for (const v of [w.c, w.c - t2, w.c + t2]) xs.push({ v, g: v });
+      else if (w.o === 'H') for (const v of [w.c, w.c - t2, w.c + t2]) ys.push({ v, g: v });
+    }
+    return { xs, ys };
+  }, [site, floor, d.pos, d.wallT]);
+  const alignOnWall = (x: number, y: number, skip?: Pt | null, half?: { hx: number; hy: number }): { x: number; y: number; gx?: number; gy?: number } => {
     let best = { x, y } as { x: number; y: number; gx?: number; gy?: number };
     let bd = 0.1;
+    const xs: { v: number; g: number }[] = [];
+    const ys: { v: number; g: number }[] = [];
     for (const c of alignPts) {
       if (skip && Math.abs(c[0] - skip[0]) < 0.005 && Math.abs(c[1] - skip[1]) < 0.005) continue;
-      const dx = Math.abs(c[0] - x);
-      const dy = Math.abs(c[1] - y);
-      if (dx < bd) {
-        const w = snapToWall(site, floor, c[0], y, 0.1);
-        if (w && Math.abs(w.x - c[0]) < 0.01) {
-          best = { x: w.x, y: w.y, gx: c[0] };
+      xs.push({ v: c[0], g: c[0] });
+      ys.push({ v: c[1], g: c[1] });
+    }
+    xs.push(...wallSnapLines.xs);
+    ys.push(...wallSnapLines.ys);
+    const offX = half ? [0, half.hx, -half.hx] : [0];
+    const offY = half ? [0, half.hy, -half.hy] : [0];
+    for (const c of xs)
+      for (const o of offX) {
+        const tx = c.v + o; // as kolom di tx → as/sisi kolom tepat di garis c
+        const dx = Math.abs(tx - x);
+        if (dx >= bd) continue;
+        const w = snapToWall(site, floor, tx, y, 0.1);
+        if (w && Math.abs(w.x - tx) < 0.01) {
+          best = { x: w.x, y: w.y, gx: c.g };
           bd = dx;
         }
       }
-      if (dy < bd) {
-        const w = snapToWall(site, floor, x, c[1], 0.1);
-        if (w && Math.abs(w.y - c[1]) < 0.01) {
-          best = { x: w.x, y: w.y, gy: c[1] };
+    for (const c of ys)
+      for (const o of offY) {
+        const ty = c.v + o;
+        const dy = Math.abs(ty - y);
+        if (dy >= bd) continue;
+        const w = snapToWall(site, floor, x, ty, 0.1);
+        if (w && Math.abs(w.y - ty) < 0.01) {
+          best = { x: w.x, y: w.y, gy: c.g };
           bd = dy;
         }
       }
-    }
     return best;
   };
   const showBersih = extraShow.includes('BERSIH');
@@ -991,7 +1029,7 @@ export function PlanFullscreenEditor({
       return true;
     }
     if (structTool === 'addKP') {
-      const w = snapToWall(site, floor, p.x, p.y, 0.6);
+      const w = snapToWallOrOpen(site, floor, p.x, p.y, 0.6, d.pos);
       if (!w) {
         setStructHint('Kolom harus menempel di dinding: klik lebih dekat ke garis dinding.');
         return true;
@@ -1042,7 +1080,9 @@ export function PlanFullscreenEditor({
       return true;
     }
     if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
-      const pts = cols.map((c) => [c.x, c.y] as Pt);
+      // Revisi 14 Des: ujung balok struktur lantai bisa menumpu kolom lantai bawah (setting di menu Balok).
+      const below = structTool !== 'addRing' && site.beam_attach === 'BELOW' && lowerCols.length > 0;
+      const pts = (below ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
       const c = nearestPoint(pts, p.x, p.y, 0.4);
       const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
       const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
@@ -1054,7 +1094,7 @@ export function PlanFullscreenEditor({
       if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
       const id = rabUid();
       const kind = structTool === 'addBeamAnak' ? 'ANAK' : structTool === 'addRing' ? 'RING' : 'INDUK';
-      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
+      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : {}) }] });
       setSloofDraft(null);
       setStructHint('');
       return true;
@@ -1367,9 +1407,11 @@ export function PlanFullscreenEditor({
     }
     if (drag.kind === 'column') {
       const p = toWorld(e.clientX, e.clientY);
-      const w0 = snapToWall(site, floor, p.x, p.y, 0.8);
+      const w0 = snapToWallOrOpen(site, floor, p.x, p.y, 0.8, d.pos);
       if (w0) {
-        const w = alignOnWall(w0.x, w0.y, [drag.x, drag.y]);
+        const cd = columnDims(structureOf(site), drag.col);
+        const rot90 = Math.round(((Number(drag.col.rot) || 0) % 180 + 180) % 180) === 90;
+        const w = alignOnWall(w0.x, w0.y, [drag.col.x, drag.col.y], { hx: (rot90 ? cd.l : cd.w) / 2, hy: (rot90 ? cd.w : cd.l) / 2 });
         setGuide(w.gx != null || w.gy != null ? { x: w.gx, y: w.gy } : null);
         setDrag({ ...drag, x: w.x, y: w.y, moved: drag.moved || Math.hypot(w.x - drag.x, w.y - drag.y) > 0.005 });
       }
@@ -1493,7 +1535,7 @@ export function PlanFullscreenEditor({
       }
     } else if (drag.kind === 'column') {
       if (drag.moved) {
-        onChange(patchColumn(site, floor, drag.col, { x: drag.x, y: drag.y }));
+        onChange(moveAttachedToColumn(patchColumn(site, floor, drag.col, { x: drag.x, y: drag.y }), floor, [drag.col.x, drag.col.y], [drag.x, drag.y]));
         setSelectedCol([drag.x, drag.y]);
       }
     } else if (drag.kind === 'stair') {
@@ -1759,6 +1801,8 @@ export function PlanFullscreenEditor({
         viewRoom={viewRoom}
         onViewRoom={setViewRoom}
         tool={structTool}
+        beamAttach={site.beam_attach}
+        onBeamAttach={(v) => onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v })}
         onTool={(t) => {
           setStructTool(t);
           setSloofDraft(null);
@@ -2099,7 +2143,7 @@ export function PlanFullscreenEditor({
               <div className="relative flex items-center">
                 {notifOpen === 'help' && (
                   <div className="absolute right-full top-0 mr-2 w-max max-w-[60vw] rounded-card border border-slate-200 bg-white px-3 py-1.5 text-[0.6875rem] leading-relaxed text-slate-600 shadow-md" data-testid="notif-help-panel">
-                    <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Klik dinding:</b> Trim hingga intersection · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
+                    <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Shift+Klik dinding:</b> Ganti penempatan dinding · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
                     <b>{floorContacts.length}</b> sisi menyatu
                   </div>
                 )}
@@ -2119,6 +2163,11 @@ export function PlanFullscreenEditor({
           )}
           </div>
 
+          {wallCycleMsg && (
+            <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="wall-cycle-msg">
+              {wallCycleMsg}
+            </div>
+          )}
           {liftHint && (
             <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="lift-hint">
               Objek diangkat, geser untuk memindahkan
@@ -2331,13 +2380,13 @@ export function PlanFullscreenEditor({
                 onStepCm={(v) => onChange({ ...site, opening_step_cm: v })}
                 onPatch={(p) => {
                   if (p.x != null && p.y != null) {
-                    const w = snapToWall(site, floor, p.x, p.y, 0.5);
+                    const w = snapToWallOrOpen(site, floor, p.x, p.y, 0.5, d.pos);
                     if (!w) {
                       setStructHint('Kolom harus menempel di as dinding: geser lebih dekat ke dinding.');
                       return;
                     }
                     setStructHint('');
-                    onChange(patchColumn(site, floor, selectedColumn, { ...p, x: w.x, y: w.y }));
+                    onChange(moveAttachedToColumn(patchColumn(site, floor, selectedColumn, { ...p, x: w.x, y: w.y }), floor, [selectedColumn.x, selectedColumn.y], [w.x, w.y]));
                     setSelectedCol([w.x, w.y]);
                     return;
                   }
@@ -2356,7 +2405,7 @@ export function PlanFullscreenEditor({
                           return;
                         }
                         setStructHint('');
-                        onChange(patchColumn(site, floor, selectedColumn, { x: w.x, y: w.y }));
+                        onChange(moveAttachedToColumn(patchColumn(site, floor, selectedColumn, { x: w.x, y: w.y }), floor, [selectedColumn.x, selectedColumn.y], [w.x, w.y]));
                         setSelectedCol([w.x, w.y]);
                       }
                     : undefined
@@ -2767,17 +2816,23 @@ export function PlanFullscreenEditor({
                         y2={y2}
                         stroke="transparent"
                         strokeWidth={0.22}
-                        className={seg.open ? 'cursor-pointer hover:stroke-emerald-400/40' : 'cursor-pointer hover:stroke-red-400/40'}
+                        className="cursor-pointer hover:stroke-amber-400/40"
                         onPointerDown={(ev) => ev.stopPropagation()}
                         onClick={(ev) => {
                           // Notulen 02 revisi: X ditahan = menambah titik ruangan, jangan hapus/pasang dinding.
                           if (ev.ctrlKey || ev.metaKey || placingNote || xHeldRef.current) return;
-                          onChange(toggleWallSegment(site, floor, seg.o, seg.c, seg.a, seg.b, seg.ang));
+                          // Revisi 14 Des: hanya Shift + klik kiri yang mengganti Penempatan Dinding (berurutan); klik biasa tidak mengubah dinding.
+                          if (!ev.shiftKey) return;
+                          const hit = roomSideAtSegment(site, floor, seg, selectedRoomId, d.pos);
+                          if (!hit) return;
+                          const res = cycleSide(site, hit.room.id, hit.side);
+                          onChange(res.site);
+                          setWallCycleMsg(`${hit.room.name} · sisi ${hit.side + 1}: ${res.label}`);
                         }}
                         data-testid="plan-wall"
-                        aria-label={`${seg.open ? 'Pasang' : 'Hapus'} segmen dinding ${fmt2(seg.b - seg.a)} m`}
+                        aria-label={`Segmen dinding ${fmt2(seg.b - seg.a)} m (Shift + klik untuk ganti penempatan)`}
                       >
-                        <title>{`Segmen ${fmt2(seg.b - seg.a)} m. Klik untuk ${seg.open ? 'memasang kembali' : 'menghapus sampai titik intersection'}.`}</title>
+                        <title>{`Segmen ${fmt2(seg.b - seg.a)} m. Shift + klik untuk ganti Penempatan Dinding (Luar → Dempet Ruang → Dempet Tetangga → Sisi Terbuka → Tanpa Dinding).`}</title>
                       </line>
                     </g>
                   );
@@ -2957,6 +3012,13 @@ export function PlanFullscreenEditor({
                   <polyline points={plumbDraft.map((q) => q.join(',')).join(' ')} fill="none" stroke="#0284c7" strokeWidth={0.05} strokeDasharray="0.1 0.06" />
                   {plumbDraft.map((q, i) => (
                     <circle key={i} cx={q[0]} cy={q[1]} r={0.07} fill="#0284c7" />
+                  ))}
+                </g>
+              )}
+              {(structTool === 'addBeamInduk' || structTool === 'addBeamAnak') && site.beam_attach === 'BELOW' && (
+                <g pointerEvents="none" data-testid="lower-col-targets">
+                  {lowerCols.map((c, i) => (
+                    <rect key={i} x={c.x - 0.12} y={c.y - 0.12} width={0.24} height={0.24} fill="#a855f7" fillOpacity={0.25} stroke="#7e22ce" strokeWidth={0.02} strokeDasharray="0.05 0.04" />
                   ))}
                 </g>
               )}

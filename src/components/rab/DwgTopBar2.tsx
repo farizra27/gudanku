@@ -162,6 +162,9 @@ export interface TopBar2Props {
   onViewRoom: (v: boolean) => void;
   tool: StructTool;
   onTool: (t: StructTool) => void;
+  /** Revisi 14 Des: tumpuan balok struktur lantai baru. */
+  beamAttach?: 'SAME' | 'BELOW';
+  onBeamAttach?: (v: 'SAME' | 'BELOW') => void;
   /** Buka tab Struktur di sidebar (ubah ukuran). */
   onEditSizes: () => void;
   /** Petunjuk klik di denah (mis. "Klik kolom di denah"). */
@@ -284,6 +287,8 @@ export function DwgTopBar2(p: TopBar2Props) {
                 { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
                 { label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok manual' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok manual di denah untuk mengubah P × L × T' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok manual di denah') },
                 { label: 'Hapus balok', hint: 'Klik balok manual', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
+                { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
+                { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
                 { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
                 { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
               ]}

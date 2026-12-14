@@ -43,6 +43,7 @@ import { RoomPeilSection } from './RoomPeilSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
+import { placementOf, setPlacement, type SidePlacement } from '@/lib/rab/rabWallCycle';
 import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
 import { AreaSettings } from './ExteriorSections';
@@ -940,7 +941,11 @@ export function RoomsListSection({
               ))}
               <div>
                 <div className="font-bold text-slate-900">Sisi Terbuka</div>
-                <p>Sisi tanpa dinding bata (mis. balkon/teras), diberi railing guardrail, parapet atau kaca. Atur di tab Finishing.</p>
+                <p>Sisi tanpa dinding bata (mis. balkon/teras), diberi railing guardrail atau kaca. Atur di tab Finishing.</p>
+              </div>
+              <div>
+                <div className="font-bold text-slate-900">Dinding Parapet</div>
+                <p>Dinding rendah (tipe railing parapet, bawaan 15 cm × 1 m) di tepi balkon/rooftop. Masuk RAB sebagai parapet dan diberi plint.</p>
               </div>
             </div>
           )}
@@ -976,19 +981,16 @@ export function RoomsListSection({
                   <select
                     className={field}
                     disabled={readOnly}
-                    value={r.sides[i] === 'TERBUKA' && r.open_edges?.[side] ? 'SISI_TERBUKA' : r.sides[i]}
+                    value={placementOf(r, side, site)}
                     aria-label={`Sisi ${nm}`}
                     onChange={(e) => {
-                      // Revisi 10 Des malam: "Sisi Terbuka" = sisi TERBUKA (tanpa bata) + railing/parapet/kaca.
-                      const v = e.target.value;
-                      const sides = [...r.sides] as RabRoom['sides'];
-                      sides[i] = (v === 'SISI_TERBUKA' ? 'TERBUKA' : v) as WallSide;
-                      const nextSegs = { ...(r.open_segments || {}) };
-                      if (sides[i] === 'TERBUKA') delete nextSegs[side];
-                      const oe = { ...(r.open_edges || {}) };
-                      if (v === 'SISI_TERBUKA') oe[side] = oe[side] || finishFromType(railingTypes(cur())[0]);
-                      else delete oe[side];
-                      setRoom(r.id, { sides, open_segments: Object.keys(nextSegs).length ? nextSegs : undefined, open_edges: Object.keys(oe).length ? oe : undefined });
+                      // Revisi 10 Des malam: "Sisi Terbuka" = sisi TERBUKA (tanpa bata) + railing/kaca. Revisi 14 Des: + "Dinding Parapet".
+                      const v = e.target.value as SidePlacement;
+                      const base = cur().rooms.find((x) => x.id === r.id) || r;
+                      const p = setPlacement(cur(), base, side, v);
+                      // Sisi yang sebelumnya tertutup sebagian tetap mempertahankan segmen terbuka bila tetap berdinding.
+                      if (v !== 'TERBUKA' && v !== 'SISI_TERBUKA' && v !== 'PARAPET' && r.sides[i] !== 'TERBUKA') p.open_segments = r.open_segments;
+                      setRoom(r.id, p);
                     }}
                   >
                     {SIDES.map((s) => (
@@ -996,7 +998,8 @@ export function RoomsListSection({
                         {SIDE_LABEL[s]}
                       </option>
                     ))}
-                    <option value="SISI_TERBUKA">Sisi Terbuka (railing/parapet/kaca)</option>
+                    <option value="SISI_TERBUKA">Sisi Terbuka (railing/kaca)</option>
+                    <option value="PARAPET">Dinding Parapet</option>
                   </select>
                 </label>
               );
