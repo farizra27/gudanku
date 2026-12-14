@@ -1,9 +1,9 @@
 'use client';
 
-import { isOwnerLike, roleLabel } from '@/lib/roles';
+import { RAB_HOME, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -89,6 +89,7 @@ const MASTER_MENU: NavItem[] = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     snapshot,
     activeUser,
@@ -202,7 +203,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener(APP_SWITCH_EVENT, onSwitch);
     return () => window.removeEventListener(APP_SWITCH_EVENT, onSwitch);
   }, [pathname, onRabPath]);
-  const isRab = onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
+  // Role khusus RaB.Ku (STAFF_RAB): selalu tampilan RaB.Ku (juga di Settings) dan tidak bisa membuka
+  // rute GudanKu. Rute lain dialihkan ke /rab (termasuk "/" setelah login).
+  const rabOnly = isRabOnlyRole(activeUser?.role);
+  const rabOnlyBlocked = rabOnly && !isPathAllowedForRabOnly(pathname);
+  useEffect(() => {
+    if (rabOnlyBlocked) router.replace(RAB_HOME);
+  }, [rabOnlyBlocked, router]);
+  const isRab = rabOnly || onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
   const railShown = isRab && !wide && railOpen;
@@ -643,7 +651,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <OnlineStatusChip />
 
               {/* Update 3 Des 2026: Notifikasi di tempat tombol Keluar (Keluar pindah ke bawah Settings) */}
-              <NotificationBell />
+              {!rabOnly && <NotificationBell />}
 
               {snapshot && !onlineMode && (
                 <>
@@ -676,10 +684,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Page Container */}
         <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none min-[1920px]:max-w-[1680px]' : 'max-w-[1680px]') : 'max-w-6xl'}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali Lembar Kerja RAB) */}
-          {!ownTopBar && <Breadcrumbs snapshot={snapshot} />}
-          {loading || !snapshot ? (
+          {!ownTopBar && <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} />}
+          {loading || !snapshot || rabOnlyBlocked ? (
             <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
-              Menyiapkan database offline Dexie & data proyek...
+              {rabOnlyBlocked ? 'Membuka RaB.Ku...' : 'Menyiapkan database offline Dexie & data proyek...'}
             </div>
           ) : (
             <>
@@ -697,7 +705,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {(isRab
           ? [
-              { href: '/', label: 'GudanKu', icon: LayoutDashboard },
+              rabOnly
+                ? { href: '/settings', label: 'Settings', icon: Settings }
+                : { href: '/', label: 'GudanKu', icon: LayoutDashboard },
               { href: '/rab', label: 'RAB', icon: Calculator },
               { href: '/rab?aksi=baru', label: 'Buat RAB', icon: FilePlus2 },
               { href: '/rab?aksi=impor', label: 'Impor', icon: FileSpreadsheet },
