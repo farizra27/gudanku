@@ -27,6 +27,7 @@ import type {
   OpnameRoomEntry,
   ThemeMode,
   ContrastLevel,
+  UiScale,
   AccuratePosition,
   AppDatabaseSnapshot,
   DiscountStatus,
@@ -4704,6 +4705,15 @@ export async function saveOwnContrast(snapshot: AppDatabaseSnapshot, level: Cont
   const fresh = await db.users.get(user.user_id);
   const map = { ...(fresh?.contrast_by_device || user.contrast_by_device || {}), [device]: level };
   await db.users.update(user.user_id, { contrast_by_device: map });
+}
+
+/** 15 Des 2026: simpan Skala UI untuk satu jenis perangkat milik user aktif sendiri. */
+export async function saveOwnUiScale(snapshot: AppDatabaseSnapshot, scale: UiScale, device: DeviceClass) {
+  const user = getActiveUser(snapshot);
+  if (!user) throw new Error('Tidak ada pengguna aktif.');
+  const fresh = await db.users.get(user.user_id);
+  const map = { ...(fresh?.ui_scale_by_device || user.ui_scale_by_device || {}), [device]: scale };
+  await db.users.update(user.user_id, { ui_scale_by_device: map });
 }
 
 /** Notulen 8.1: simpan preferensi tema (Siang/Malam/Otomatis) milik user aktif sendiri. */

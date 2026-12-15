@@ -5,6 +5,8 @@ import { AppDataProvider } from '@/context/AppDataContext';
 import { AppShell } from '@/components/AppShell';
 import { FontScaleProvider } from '@/context/FontScaleContext';
 import { FONT_SCALE_INLINE_SCRIPT } from '@/lib/fontScale';
+import { UiScaleProvider } from '@/context/UiScaleContext';
+import { UI_SCALE_INLINE_SCRIPT } from '@/lib/uiScale';
 import { ContrastProvider } from '@/context/ContrastContext';
 import { CONTRAST_INLINE_SCRIPT } from '@/lib/contrast';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -48,6 +50,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_INLINE_SCRIPT }} />
         {/* QA 11 Des 2026: kontras per perangkat sebelum render pertama */}
         <script dangerouslySetInnerHTML={{ __html: CONTRAST_INLINE_SCRIPT }} />
+        {/* 15 Des 2026: Skala UI (monitor < 1920x1080) sebelum render pertama */}
+        <script dangerouslySetInnerHTML={{ __html: UI_SCALE_INLINE_SCRIPT }} />
         {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):
             hapus SW & cache lalu muat ulang sekali. */}
         <script
@@ -61,7 +65,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <FontScaleProvider>
             <ThemeProvider>
               <ContrastProvider>
-                <AppShell>{children}</AppShell>
+                <UiScaleProvider>
+                  <AppShell>{children}</AppShell>
+                </UiScaleProvider>
               </ContrastProvider>
             </ThemeProvider>
           </FontScaleProvider>

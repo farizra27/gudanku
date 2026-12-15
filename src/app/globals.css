@@ -625,3 +625,48 @@ input.gk-search::-webkit-search-decoration {
     border-bottom-color: transparent;
   }
 }
+
+/* 15 Des 2026: Skala UI (Pengaturan > Aplikasi) untuk monitor < 1920x1080, per user & per perangkat.
+   Seluruh halaman diperkecil lewat CSS zoom di <html> (seperti Ctrl - di browser). 100% = tanpa atribut.
+   Satuan vh/vw ikut diperkecil oleh zoom, jadi kelas tinggi berbasis layar dikoreksi (dibagi skala)
+   agar pop-up, panel & editor tetap memakai seluruh tinggi layar. */
+html[data-ui-scale] {
+  zoom: var(--gk-ui-zoom, 1);
+}
+:where(html[data-ui-scale]) :where(.fixed.inset-0.items-center.justify-center) > * {
+  max-height: calc(100dvh / var(--gk-ui-zoom, 1) - 2rem);
+}
+html[data-ui-scale] .min-h-screen {
+  min-height: calc(100vh / var(--gk-ui-zoom, 1));
+}
+html[data-ui-scale] .min-h-\[100dvh\] {
+  min-height: calc(100dvh / var(--gk-ui-zoom, 1));
+}
+html[data-ui-scale] .max-h-\[calc\(100dvh-2rem\)\] {
+  max-height: calc(100dvh / var(--gk-ui-zoom, 1) - 2rem);
+}
+html[data-ui-scale] .max-h-\[calc\(100dvh-1rem\)\] {
+  max-height: calc(100dvh / var(--gk-ui-zoom, 1) - 1rem);
+}
+html[data-ui-scale] .h-\[52vh\] { height: calc(52vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[55dvh\] { max-height: calc(55dvh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[60dvh\] { max-height: calc(60dvh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[72vh\] { max-height: calc(72vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[80vh\] { max-height: calc(80vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[90vh\] { max-height: calc(90vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[92vh\] { max-height: calc(92vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[94vh\] { max-height: calc(94vh / var(--gk-ui-zoom, 1)); }
+html[data-ui-scale] .max-h-\[96vh\] { max-height: calc(96vh / var(--gk-ui-zoom, 1)); }
+@media (min-width: 768px) {
+  html[data-ui-scale][data-gk-shell='1'] .gk-feedback-stack {
+    right: max(1.5rem, calc((100vw / var(--gk-ui-zoom, 1) - 16rem - 72rem) / 2 + 1.5rem));
+  }
+  html[data-ui-scale][data-gk-shell='top'] .gk-feedback-stack {
+    right: max(1.5rem, calc((100vw / var(--gk-ui-zoom, 1) - 72rem) / 2 + 1.5rem));
+  }
+}
+@media print {
+  html[data-ui-scale] {
+    zoom: 1;
+  }
+}

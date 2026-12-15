@@ -59,6 +59,7 @@ import { BreakdownDrawer } from './BreakdownDrawer';
 import { SaranPanel } from './SaranPanel';
 import { WorkNameInput } from './WorkNameInput';
 import { DraftNumber, DraftText, pct, rp } from './RabUi';
+import { toCssPx, viewportCssSize } from '@/lib/uiScale';
 
 export type SheetView = 'RAB' | 'RAP';
 
@@ -352,16 +353,17 @@ export function SheetTable({
   const RowCard = () => {
     const item = menuFor ? rows.find((r) => r.id === menuFor) : null;
     if (!item || !menuRect) return null;
+    // Skala UI: menuRect dalam piksel layar → piksel CSS
+    const mr = { top: toCssPx(menuRect.top), bottom: toCssPx(menuRect.bottom), right: toCssPx(menuRect.right) };
     const sr = sheet.find((x) => x.item?.id === item.id);
     const kind = (item.row_type || 'ITEM') as RabRowType;
     const acts = new Map(menuActions(item).map((a) => [a.key, a]));
     const c = totals.byId.get(item.id);
     const W = 340;
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const left = Math.max(8, Math.min(menuRect.right - W, vw - W - 8));
-    const below = vh - menuRect.bottom > 420 || menuRect.top < 420;
-    const style: React.CSSProperties = below ? { left, top: menuRect.bottom + 6, width: W } : { left, bottom: vh - menuRect.top + 6, width: W };
+    const { w: vw, h: vh } = viewportCssSize();
+    const left = Math.max(8, Math.min(mr.right - W, vw - W - 8));
+    const below = vh - mr.bottom > 420 || mr.top < 420;
+    const style: React.CSSProperties = below ? { left, top: mr.bottom + 6, width: W } : { left, bottom: vh - mr.top + 6, width: W };
     const btn = (key: string, extra = '') => {
       const a = acts.get(key);
       if (!a) return null;
