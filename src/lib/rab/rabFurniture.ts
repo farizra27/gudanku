@@ -25,6 +25,10 @@ export const FURNITURE_LABEL: Record<FurnitureKind, string> = {
   MEJA_BETON: 'Meja beton',
   DINDING_MEJA: 'Dinding meja beton',
   ASET: 'Aset Master Finishing',
+  WASTAFEL: 'Wastafel',
+  SHOWER: 'Shower',
+  KRAN: 'Kran air',
+  TOWER_AIR: 'Tower air (toren)',
 };
 
 /** Ukuran bawaan P (lebar, sumbu x lokal) × L (dalam, sumbu y lokal) dalam meter. */
@@ -43,7 +47,59 @@ export const FURNITURE_SIZE: Record<FurnitureKind, [number, number]> = {
   MEJA_BETON: [2.0, 0.6],
   DINDING_MEJA: [0.6, 0.1],
   ASET: [1, 1],
+  WASTAFEL: [0.5, 0.42],
+  SHOWER: [0.9, 0.9],
+  KRAN: [0.12, 0.12],
+  TOWER_AIR: [0.86, 0.86],
 };
+
+/** Revisi 15 Des: kapasitas tower air (liter) → diameter & tinggi tangki (m, perkiraan toren umum). */
+export const TOWER_VOLS = [100, 250, 300, 500, 750, 1000] as const;
+export const TOWER_DIM: Record<number, { d: number; h: number }> = {
+  100: { d: 0.5, h: 0.65 },
+  250: { d: 0.67, h: 0.93 },
+  300: { d: 0.73, h: 0.95 },
+  500: { d: 0.86, h: 1.12 },
+  750: { d: 0.98, h: 1.25 },
+  1000: { d: 1.06, h: 1.37 },
+};
+export const towerVol = (f: Pick<RabFurniture, 'vol'>) => (TOWER_DIM[Number(f.vol)] ? Number(f.vol) : 500);
+
+/** Lubang pipa tower air (koordinat lokal relatif pusat, sebelum diputar): IN atas, OUT bawah, OF luapan, DR kuras. */
+export function towerHoleLocal(d: number): { id: 'IN' | 'OUT' | 'OF' | 'DR'; u: number; v: number; label: string }[] {
+  const r = d / 2;
+  return [
+    { id: 'IN', u: 0, v: -r * 0.55, label: 'IN (air masuk)' },
+    { id: 'OUT', u: r * 0.62, v: r * 0.3, label: 'OUT (ke rumah)' },
+    { id: 'OF', u: -r * 0.62, v: -r * 0.3, label: 'OF (luapan)' },
+    { id: 'DR', u: -r * 0.45, v: r * 0.5, label: 'DR (kuras)' },
+  ];
+}
+
+/** Furnitur sanitasi (Finishing) → jenis titik sanitasi untuk hitungan RAB. */
+export const FIXTURE_POINT: Partial<Record<FurnitureKind, 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN'>> = { WC: 'KLOSET', WASTAFEL: 'WASTAFEL', SHOWER: 'SHOWER', KRAN: 'KRAN' };
+
+/** Titik sambung pipa dunia dari furnitur sanitasi & lubang tower air (untuk snap pipa). */
+export function fixtureSnapPts(site: RabSiteModel, floor: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const f of site.furniture || []) {
+    if ((f.floor ?? 1) !== floor) continue;
+    const a = ((Number(f.rot) || 0) * Math.PI) / 180;
+    const W = (u: number, v: number): [number, number] => [r3(f.x + u * Math.cos(a) - v * Math.sin(a)), r3(f.y + u * Math.sin(a) + v * Math.cos(a))];
+    if (f.kind === 'TOWER_AIR') {
+      const { w } = furnSize(f);
+      for (const h of towerHoleLocal(w)) out.push(W(h.u, h.v));
+    } else if (FIXTURE_POINT[f.kind] || f.kind === 'SINK_DAPUR') out.push([f.x, f.y]);
+  }
+  return out;
+}
+
+/** Baris RAB tower air: [nama, satuan, volume, penjelasan]. */
+export function towerRows(site: RabSiteModel): [string, string, number, string][] {
+  const by = new Map<number, number>();
+  for (const f of site.furniture || []) if (f.kind === 'TOWER_AIR') by.set(towerVol(f), (by.get(towerVol(f)) || 0) + 1);
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([v, n]) => [`Tower air (toren) ${v} L + rangka & instalasi`, 'unit', n, `${n} tower ${v} L digambar di Finishing`]);
+}
 
 export const FURNITURE_KINDS = (Object.keys(FURNITURE_LABEL) as FurnitureKind[]).filter((k) => k !== 'ASET');
 
@@ -52,6 +108,10 @@ export const furnAsset = (f: RabFurniture) => (f.kind === 'ASET' ? (f.asset_id ?
 
 export function furnSize(f: RabFurniture): { w: number; l: number } {
   const as = f.kind === 'ASET' ? furnAsset(f) : undefined;
+  if (f.kind === 'TOWER_AIR' && !f.w) {
+    const d = TOWER_DIM[towerVol(f)].d;
+    return { w: d, l: d };
+  }
   const [dw, dl] = as ? [as.w_m, as.l_m] : FURNITURE_SIZE[f.kind] || [1, 1];
   return { w: pos(f.w, dw), l: pos(f.l, dl) };
 }
@@ -196,6 +256,52 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
       rect(-hw + 0.08, -hl + 0.12, hw * 0.35, hl - 0.06);
       circ((-hw + 0.08 + hw * 0.35) / 2, 0.03, 0.03);
       circ(hw * 0.68, -hl + 0.08, 0.025); // kran
+      break;
+    }
+    case 'WASTAFEL': {
+      // Revisi 15 Des: wastafel tampak atas — meja/kabinet, mangkuk oval, lubang buang, kran di sisi dinding.
+      rect(-hw, -hl, hw, hl, 1.4);
+      ell(0, 0.03, hw * 0.72, hl * 0.62);
+      ell(0, 0.03, hw * 0.6, hl * 0.5);
+      circ(0, 0.06, 0.02);
+      rect(-0.025, -hl + 0.02, 0.025, -hl + 0.1);
+      circ(0, -hl + 0.12, 0.02);
+      break;
+    }
+    case 'SHOWER': {
+      // Revisi 15 Des: area shower — bak/tray, garis kemiringan ke floor drain tengah, kepala shower di dinding.
+      rect(-hw, -hl, hw, hl, 1.4);
+      seg(-hw, -hl, -0.05, -0.05);
+      seg(hw, -hl, 0.05, -0.05);
+      seg(-hw, hl, -0.05, 0.05);
+      seg(hw, hl, 0.05, 0.05);
+      rect(-0.05, -0.05, 0.05, 0.05);
+      circ(0, -hl + 0.1, 0.06);
+      circ(0, -hl + 0.1, 0.03);
+      seg(0, -hl, 0, -hl + 0.04);
+      break;
+    }
+    case 'KRAN': {
+      // Revisi 15 Des: kran tembok — badan + putaran + mulut kran.
+      circ(0, 0, Math.min(hw, hl) * 0.55);
+      seg(-hw, 0, hw, 0, 1.4);
+      seg(0, 0, 0, hl, 1.4);
+      break;
+    }
+    case 'TOWER_AIR': {
+      // Revisi 15 Des: tower air tampak atas — tangki bulat, tutup, rangka kaki, lubang pipa IN/OUT/OF/DR.
+      const R = Math.min(hw, hl);
+      rect(-R - 0.05, -R - 0.05, R + 0.05, R + 0.05);
+      circ(0, 0, R);
+      circ(0, 0, R * 0.92);
+      circ(0, 0, R * 0.28);
+      for (const h of towerHoleLocal(R * 2)) {
+        circ(h.u, h.v, 0.035);
+        seg(h.u - 0.035, h.v, h.u + 0.035, h.v);
+        const [tx, ty] = W(h.u, h.v + 0.09);
+        out.push({ k: 'T', layer: 'TEKS', x: tx, y: ty, h: 0.06, text: h.id });
+      }
+      out.push({ k: 'T', layer: 'TEKS', x: r3(f.x), y: r3(f.y + R + 0.18), h: 0.1, text: `Tower air ${towerVol(f)} L` });
       break;
     }
     case 'MEJA_BETON': {

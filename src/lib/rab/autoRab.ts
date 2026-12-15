@@ -24,7 +24,7 @@ import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, 
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { finishTotals } from './rabFinishing';
-import { furnitureRab } from './rabFurniture';
+import { furnitureRab, towerRows } from './rabFurniture';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
 
@@ -345,6 +345,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     fixed(J, 'Septictank & resapan', 'unit', 1, '1 unit');
 
 }
+  // Revisi 15 Des: tower air dari Finishing.
+  for (const [name, unit, vol, why] of towerRows(site)) rule(J, name, unit, vol, why);
 
   // K. Listrik
   const K = sec('LISTRIK', 'Pekerjaan Listrik');

@@ -22,8 +22,13 @@ import {
   POINT_LABEL,
   pipeLen,
   plumbingSummary,
+  SAN_KINDS,
+  SAN_SIZE,
+  sanBox,
+  setPtZ,
+  setSegLen,
 } from '@/lib/rab/rabPlumbing';
-import type { RabPipeKind, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
+import type { RabPipeKind, RabPlumbPipe, RabPlumbPoint, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export type PlumbTool =
@@ -59,6 +64,10 @@ export function PlumbingSection({
   floors,
   floorLabel,
   onFloor,
+  pipeFilter = null,
+  onPipeFilter,
+  selPipe = null,
+  onSelPipe,
 }: {
   site: RabSiteModel;
   floor: number;
@@ -81,6 +90,11 @@ export function PlumbingSection({
   floors: number[];
   floorLabel: (f: number) => string;
   onFloor: (f: number) => void;
+  /** Revisi 15 Des: filter tampilan pipa (hanya satu jenis + elevasi tiap titik & panjang tiap ruas). */
+  pipeFilter?: RabPipeKind | null;
+  onPipeFilter?: (k: RabPipeKind | null) => void;
+  selPipe?: string | null;
+  onSelPipe?: (id: string | null) => void;
 }) {
   const pl = site.plumbing || { points: [], pipes: [] };
   const sum = plumbingSummary(site);
@@ -93,8 +107,9 @@ export function PlumbingSection({
         <>
           <div>
             <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Titik sanitasi (klik di denah)</div>
+            <p className="mb-1 text-xs text-slate-500">Kloset, wastafel, shower, kran &amp; tower air sekarang ada di tab Finishing (bergambar). Titik sanitasi bisa digeser di kanvas dan diubah ukurannya di bawah.</p>
             <div className="flex flex-wrap gap-1.5">
-              {POINT_KINDS.map((k) => (
+              {SAN_KINDS.map((k) => (
                 <button key={k} type="button" data-testid={`plumb-point-${k}`} className={chip(tool?.mode === 'point' && tool.kind === k)} onClick={() => onTool(tool?.mode === 'point' && tool.kind === k ? null : { mode: 'point', kind: k })}>
                   {POINT_LABEL[k]}
                 </button>
@@ -150,6 +165,21 @@ export function PlumbingSection({
               </div>
             )}
           </div>
+          <div data-testid="pipe-filter">
+            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Filter pipa</div>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={chip(!pipeFilter)} onClick={() => onPipeFilter?.(null)} data-testid="pipe-filter-all">
+                Semua
+              </button>
+              {PIPE_KINDS.map((k) => (
+                <button key={k} type="button" className={chip(pipeFilter === k)} onClick={() => onPipeFilter?.(pipeFilter === k ? null : k)} data-testid={`pipe-filter-${k}`}>
+                  <span className="mr-1 inline-block h-2 w-3 rounded-sm align-middle" style={{ background: PIPE_COLOR[k] }} />
+                  Pipa {k === 'BERSIH' ? 'Bersih' : k === 'KOTOR' ? 'Kotor' : 'Hujan'}
+                </button>
+              ))}
+            </div>
+            {pipeFilter && <p className="mt-1 text-xs text-slate-500">Hanya pipa {PIPE_LABEL[pipeFilter].toLowerCase()} yang tampil, lengkap dengan elevasi tiap titik dan panjang tiap ruas. Klik pipa di kanvas atau di daftar untuk mengubah ukuran, elevasi, panjang ruas, atau menghapus.</p>}
+          </div>
           <div data-testid="pipe-views">
             <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Tampilan pemipaan</div>
             <div className="flex flex-wrap gap-1.5">
@@ -199,17 +229,117 @@ export function PlumbingSection({
         {!pl.points.length && !pl.pipes.length && <div className="text-xs text-slate-500">Belum ada gambar. Saran RAB memakai taksiran kasar sampai ada titik atau pipa.</div>}
       </div>
 
-      {[...pl.points.filter((q) => q.floor === floor).map((q) => ({ id: q.id, label: `${POINT_LABEL[q.kind]} (${fmt(q.x)}, ${fmt(q.y)})`, del: () => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) }) })),
-        ...pl.pipes.filter((q) => q.floor === floor).map((q) => ({ id: q.id, label: `${q.vert ? `Pipa tegak ${q.vert.dir === 'NAIK' ? 'naik' : 'turun'}` : 'Pipa'} ${PIPE_LABEL[q.kind].toLowerCase()} ${pipeSize(q)} · ${fmt(pipeLen(q))} m${q.z?.length ? ` · EL ${zAt(q, 0)}→${zAt(q, q.pts.length - 1)} cm` : ''}`, del: () => set({ ...pl, pipes: pl.pipes.filter((x) => x.id !== q.id) }) }))].map((r) => (
-        <div key={r.id} className="flex items-center justify-between gap-2 rounded-control bg-slate-50 px-2 py-1 text-sm" data-testid="plumb-item">
-          <span className="min-w-0 truncate">{r.label}</span>
-          {!readOnly && (
-            <button type="button" className={btnGhostSm} aria-label="Hapus" onClick={r.del}>
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
+      {pl.points
+        .filter((q) => q.floor === floor)
+        .map((q) => (
+          <SanPointCard key={q.id} q={q} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
+        ))}
+      {pl.pipes
+        .filter((q) => q.floor === floor && (!pipeFilter || q.kind === pipeFilter))
+        .map((q) => (
+          <PipeCard
+            key={q.id}
+            p={q}
+            open={selPipe === q.id}
+            readOnly={readOnly}
+            onOpen={() => onSelPipe?.(selPipe === q.id ? null : q.id)}
+            onPatch={(np) => set({ ...pl, pipes: pl.pipes.map((x) => (x.id === q.id ? np : x)) })}
+            onDelete={() => {
+              set({ ...pl, pipes: pl.pipes.filter((x) => x.id !== q.id) });
+              onSelPipe?.(null);
+            }}
+          />
+        ))}
+    </div>
+  );
+}
+
+const field = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-sm tabular-nums';
+const lbl = 'flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-slate-600';
+
+/** Revisi 15 Des: titik sanitasi diedit seperti ruangan (ukuran P × L × kedalaman, putar, posisi, hapus). */
+function SanPointCard({ q, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
+  const sized = !!SAN_SIZE[q.kind];
+  const b = sanBox(q);
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="plumb-item">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="min-w-0 truncate font-semibold">
+          {POINT_LABEL[q.kind]} <span className="font-normal text-slate-500">({fmt(q.x)}, {fmt(q.y)})</span>
+        </span>
+        {!readOnly && (
+          <button type="button" className={btnGhostSm} aria-label="Hapus" onClick={onDelete}>
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      {sized && (
+        <div className="grid grid-cols-4 gap-1.5" data-testid="san-size">
+          {(
+            [
+              ['P (m)', b.w, (v: number) => onPatch({ w: v })],
+              ['L (m)', b.l, (v: number) => onPatch({ l: v })],
+              ['Dalam (m)', b.d, (v: number) => onPatch({ d: v })],
+              ['Putar (°)', Number(q.rot) || 0, (v: number) => onPatch({ rot: ((v % 360) + 360) % 360 || undefined })],
+            ] as [string, number, (v: number) => void][]
+          ).map(([t, v, fn], i) => (
+            <label key={t} className={lbl}>
+              {t}
+              <DraftNumber value={Math.round(v * 100) / 100} decimals={i === 3 ? 0 : 2} disabled={readOnly} onCommit={(x) => (i === 3 ? fn(x) : x > 0 && fn(x))} className={field} aria-label={`${t} ${POINT_LABEL[q.kind]}`} />
+            </label>
+          ))}
         </div>
-      ))}
+      )}
+    </div>
+  );
+}
+
+/** Revisi 15 Des: edit pipa — ukuran, elevasi tiap titik, panjang tiap ruas, hapus. */
+function PipeCard({ p, open, readOnly, onOpen, onPatch, onDelete }: { p: RabPlumbPipe; open: boolean; readOnly?: boolean; onOpen: () => void; onPatch: (p: RabPlumbPipe) => void; onDelete: () => void }) {
+  return (
+    <div className={`flex flex-col gap-2 rounded-control border p-2 ${open ? 'border-sky-400 bg-sky-50/50' : 'border-slate-200 bg-slate-50'}`} data-testid="plumb-item">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={onOpen} data-testid="pipe-card-open">
+          <span className="mr-1 inline-block h-2 w-3 rounded-sm align-middle" style={{ background: PIPE_COLOR[p.kind] }} />
+          {p.vert ? `Pipa tegak ${p.vert.dir === 'NAIK' ? 'naik' : 'turun'}` : 'Pipa'} {PIPE_LABEL[p.kind].toLowerCase()} {pipeSize(p)} · {fmt(pipeLen(p))} m{p.z?.length ? ` · EL ${zAt(p, 0)}→${zAt(p, p.pts.length - 1)} cm` : ''}
+        </button>
+        {!readOnly && (
+          <button type="button" className={btnGhostSm} aria-label="Hapus pipa" onClick={onDelete} data-testid="pipe-delete">
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      {open && !p.vert && (
+        <div className="flex flex-col gap-2" data-testid="pipe-editor">
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Ukuran pipa">
+            {INCH_SIZES.map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={p.inch === k} disabled={readOnly} className={chip(p.inch === k)} onClick={() => onPatch({ ...p, inch: k, dia: INCH_MM[k] })} data-testid={`pipe-edit-inch-${k}`}>
+                {INCH_CHIP[k]}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-1.5 text-[11px] font-semibold text-slate-600">
+            <span>Titik</span>
+            <span>EL (cm)</span>
+            <span>Ruas ke titik berikut (m)</span>
+            {p.pts.map((q, i) => {
+              const nx = p.pts[i + 1];
+              const segL = nx ? Math.hypot(nx[0] - q[0], nx[1] - q[1]) : 0;
+              return (
+                <React.Fragment key={i}>
+                  <span className="pb-2 tabular-nums">{i + 1}</span>
+                  <DraftNumber value={zAt(p, i)} decimals={0} disabled={readOnly} onCommit={(v) => onPatch(setPtZ(p, i, v))} className={field} aria-label={`Elevasi titik ${i + 1}`} data-testid={`pipe-z-${i}`} />
+                  {nx && segL >= 0.005 ? (
+                    <DraftNumber value={Math.round(segL * 100) / 100} decimals={2} disabled={readOnly} onCommit={(v) => v > 0 && onPatch(setSegLen(p, i, v))} className={field} aria-label={`Panjang ruas ${i + 1}`} data-testid={`pipe-len-${i}`} />
+                  ) : (
+                    <span className="pb-2 text-slate-400">{nx ? `tegak ${Math.abs(zAt(p, i + 1) - zAt(p, i))} cm` : '—'}</span>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

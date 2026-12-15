@@ -67,7 +67,8 @@ import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
-import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
+import { nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, SAN_SIZE, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
+import type { RabPipeKind } from '@/types/rab';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
@@ -152,7 +153,9 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   const y0 = p.cy + p.r * Math.sin(rad(p.a0));
   const x1 = p.cx + p.r * Math.cos(rad(p.a1));
   const y1 = p.cy + p.r * Math.sin(rad(p.a1));
-  return `M ${x0} ${y0} A ${p.r} ${p.r} 0 0 1 ${x1} ${y1}`;
+  const sweep = (((p.a1 - p.a0) % 360) + 360) % 360;
+  // Revisi 15 Des: busur > 180° (mis. lingkaran penuh 0–359,9°) perlu flag large-arc, kalau tidak hanya tergambar titik kecil.
+  return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
 type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
@@ -253,6 +256,7 @@ type DragState =
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
+  | { kind: 'sanPt'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
   | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
 
@@ -628,6 +632,9 @@ export function PlanFullscreenEditor({
   // Revisi 14 Des: elevasi tiap titik draf pipa (cm) & tampilan pemipaan (denah / tampak mata angin).
   const [plumbDraftZ, setPlumbDraftZ] = useState<number[]>([]);
   const [pipeView, setPipeView] = useState<PipeView>('PLAN');
+  /** Revisi 15 Des: filter pipa (Bersih/Kotor/Hujan) + pipa yang dipilih untuk diedit. */
+  const [pipeFilter, setPipeFilter] = useState<RabPipeKind | null>(null);
+  const [selPipe, setSelPipe] = useState<string | null>(null);
   // Notulen 02: denah dibuat transparan saat menggambar pemipaan (opasitas diatur pengguna, disimpan lokal).
   const [plumbFade, setPlumbFadeRaw] = useState(0.35);
   useEffect(() => {
@@ -799,8 +806,10 @@ export function PlanFullscreenEditor({
       // Revisi 14 Des: di Bersih, Dinding Dempet Tetangga tidak ditebalkan (sama dengan dinding lain).
       .filter((p) => !(showBersih && p.k === 'L' && p.layer === 'DINDING' && p.w === 1.5))
       .filter((p) => !(hidePeil && p.layer === 'PEIL'))
+      // Revisi 15 Des: filter pipa aktif → pipa digambar ulang oleh lapisan filter (elevasi & panjang ruas).
+      .filter((p) => !(pipeFilter && p.layer === 'PIPA'))
       .filter((p) => !inHidden(p));
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -1034,6 +1043,8 @@ export function PlanFullscreenEditor({
   /** Tahap 5: klik kanvas untuk alat struktur & overlay. true bila klik sudah ditangani. */
   useEffect(() => {
     if (sidebarTab !== 'pipe') {
+      setPipeFilter(null);
+      setSelPipe(null);
       setPlumbTool(null);
       setPlumbDraft([]);
       setPlumbDraftZ([]);
@@ -1098,8 +1109,13 @@ export function PlanFullscreenEditor({
           }
           return true;
         }
-        if (prev) q = snapPipe45(prev, q);
-        q = snapPipeToInnerWall(polys, wt, q, prev);
+        // Revisi 15 Des: menempel ke semua titik sanitasi, furnitur sanitasi & lubang tower air (didahulukan).
+        const sp = nearestSnap(plumbSnapPts(site, floor), [p.x, p.y]);
+        if (sp) q = [sp[0], sp[1]];
+        else {
+          if (prev) q = snapPipe45(prev, q);
+          q = snapPipeToInnerWall(polys, wt, q, prev);
+        }
         if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) < 0.02) return true;
         setPlumbDraft((d0) => [...d0, q]);
         setPlumbDraftZ((z0) => [...z0, plumbTool.z]);
@@ -1553,6 +1569,13 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
       return;
     }
+    if (drag.kind === 'sanPt') {
+      const p = toWorld(e.clientX, e.clientY);
+      const dx = Math.round((p.x - drag.sx) * 20) / 20;
+      const dy = Math.round((p.y - drag.sy) * 20) / 20;
+      setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
+      return;
+    }
     if (drag.kind === 'roofPt') {
       const p = toWorld(e.clientX, e.clientY);
       const sn = snapRoofPt([p.x, p.y], roofSnapPts(site, d.pos, drag.lid), roofSnapSegs(site, d.pos, drag.lid));
@@ -1739,6 +1762,12 @@ export function PlanFullscreenEditor({
         else if (drag.what === 'wall') onChange({ ...site, walls: (site.walls || []).map((w) => (w.id === drag.id ? { ...w, ...pos } : w)) });
         else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
+      }
+    } else if (drag.kind === 'sanPt') {
+      const pl = site.plumbing;
+      if (drag.moved && pl) {
+        const r3v = (v: number) => Math.round(v * 1000) / 1000;
+        onChange({ ...site, plumbing: { ...pl, points: pl.points.map((q) => (q.id === drag.id ? { ...q, x: r3v(q.x + drag.dx), y: r3v(q.y + drag.dy) } : q)) } });
       }
     } else if (drag.kind === 'roofPt') {
       if (drag.moved) onChange(patchRoofLine(site, drag.rid, drag.lid, (l) => (drag.end === 1 ? { ...l, x1: drag.x, y1: drag.y } : { ...l, x2: drag.x, y2: drag.y })));
@@ -2271,6 +2300,13 @@ export function PlanFullscreenEditor({
                   floors={floors}
                   floorLabel={(f) => floorName(site, f)}
                   onFloor={onFloorChange}
+                  pipeFilter={pipeFilter}
+                  onPipeFilter={(k) => {
+                    setPipeFilter(k);
+                    setSelPipe(null);
+                  }}
+                  selPipe={selPipe}
+                  onSelPipe={setSelPipe}
                 />
               ) : sidebarTab === 'struct' ? (
                 <StructureSpecSection
@@ -3625,6 +3661,109 @@ export function PlanFullscreenEditor({
                   })}
               </g>
 
+              {/* Revisi 15 Des B5: titik sanitasi bisa digeser seperti ruangan (tab Pemipaan, tanpa alat aktif). */}
+              {sidebarTab === 'pipe' && !plumbTool && !readOnly && pipeView === 'PLAN' && (
+                <g data-testid="san-drag">
+                  {(site.plumbing?.points || [])
+                    .filter((q) => q.floor === floor)
+                    .map((q) => {
+                      const b = SAN_SIZE[q.kind] ? sanBox(q) : { w: 0.2, l: 0.2 };
+                      const mv = drag?.kind === 'sanPt' && drag.id === q.id ? drag : null;
+                      const cx = q.x + (mv?.dx || 0);
+                      const cy = q.y + (mv?.dy || 0);
+                      const a = Number(q.rot) || 0;
+                      return (
+                        <rect
+                          key={q.id}
+                          x={cx - b.w / 2}
+                          y={cy - b.l / 2}
+                          width={b.w}
+                          height={b.l}
+                          transform={a ? `rotate(${a} ${cx} ${cy})` : undefined}
+                          fill="#0ea5e9"
+                          fillOpacity={mv ? 0.2 : 0.06}
+                          stroke={mv ? '#0284c7' : 'none'}
+                          strokeWidth={0.03}
+                          className="cursor-move"
+                          data-testid="san-shape"
+                          aria-label={`Geser ${PLUMB_POINT_LABEL[q.kind]}`}
+                          onPointerDown={(e) => {
+                            if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                            e.stopPropagation();
+                            const p0 = toWorld(e.clientX, e.clientY);
+                            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                            setDrag({ kind: 'sanPt', id: q.id, sx: p0.x, sy: p0.y, dx: 0, dy: 0, moved: false });
+                          }}
+                        />
+                      );
+                    })}
+                </g>
+              )}
+              {/* Revisi 15 Des B5: filter Pipa Bersih/Kotor — elevasi tiap titik & panjang tiap ruas, klik untuk edit. */}
+              {sidebarTab === 'pipe' && pipeFilter && pipeView === 'PLAN' && (
+                <g data-testid="pipe-filter-layer">
+                  {(site.plumbing?.pipes || [])
+                    .filter((pp) => pp.floor === floor && pp.kind === pipeFilter && !pp.vert)
+                    .map((pp) => {
+                      const sel = selPipe === pp.id;
+                      const k = fontDot / 100;
+                      const col = PIPE_COLOR[pp.kind];
+                      return (
+                        <g key={pp.id} data-testid="pipe-filtered">
+                          <polyline
+                            points={pp.pts.map((q) => q.join(',')).join(' ')}
+                            fill="none"
+                            stroke={col}
+                            strokeWidth={sel ? 0.07 : 0.04}
+                            strokeLinejoin="round"
+                            pointerEvents="none"
+                          />
+                          <polyline
+                            points={pp.pts.map((q) => q.join(',')).join(' ')}
+                            fill="none"
+                            stroke={col}
+                            strokeOpacity={0.001}
+                            strokeWidth={0.25}
+                            className="cursor-pointer"
+                            data-testid="pipe-filtered-hit"
+                            onPointerDown={(e) => {
+                              if (plumbTool) return;
+                              e.stopPropagation();
+                              setSelPipe(sel ? null : pp.id);
+                            }}
+                          />
+                          {pp.pts.slice(1).map((b, i) => {
+                            const a = pp.pts[i];
+                            const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                            if (L < 0.005) return null;
+                            const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+                            const rot = ang > 90 || ang < -90 ? ang + 180 : ang;
+                            const mx = (a[0] + b[0]) / 2;
+                            const my = (a[1] + b[1]) / 2;
+                            return (
+                              <text key={`s${i}`} x={mx} y={my} dy={-0.07} transform={`rotate(${rot} ${mx} ${my})`} fontSize={0.11 * k} fontWeight={700} textAnchor="middle" fill={col} pointerEvents="none" data-testid="pipe-seg-len">
+                                {(Math.round(L * 100) / 100).toLocaleString('id-ID')} m
+                              </text>
+                            );
+                          })}
+                          {pp.pts.map((q, i) => {
+                            const z = pipeZAt(pp, i);
+                            const same = i > 0 && Math.hypot(pp.pts[i - 1][0] - q[0], pp.pts[i - 1][1] - q[1]) < 0.005;
+                            return (
+                              <g key={`p${i}`} pointerEvents="none">
+                                <circle cx={q[0]} cy={q[1]} r={0.05 * k} fill="#ffffff" stroke={col} strokeWidth={0.025} />
+                                <text x={q[0] + 0.09} y={q[1] + 0.16 + (same ? 0.14 : 0)} fontSize={0.1 * k} fill="#0f172a" data-testid="pipe-pt-el">
+                                  EL {z > 0 ? '+' : ''}
+                                  {z}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })}
+                </g>
+              )}
               {/* Revisi 15 Des B4b: edit garis atap manual di kanvas (drag garis, drag titik, snap). */}
               {site.rooftop?.floor === floor && !readOnly && !canvasMode && (
                 <g data-testid="roof-line-edit">
