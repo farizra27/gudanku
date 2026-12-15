@@ -14,6 +14,7 @@ import { finishEdges, finishSpan } from './rabFinishing';
 import { extraWallKind } from './rabExtraWall';
 import { hasSlab, roofless } from './rabStructure';
 import { isWetRoom } from './rabPlint';
+import { roomVoidArea } from './rabRoomExtras';
 import { sideFromTo, type Pt } from './rabGeom';
 
 export type WpKey = 'WALL_OUT' | 'PARAPET' | 'KM' | 'BALKON' | 'ROOFTOP' | 'DAK_OUT';
@@ -127,8 +128,11 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
     }
     // 2. Sika: lantai + naik dinding.
     const sika = (k: 'KM' | 'BALKON' | 'ROOFTOP' | 'DAK_OUT') => {
-      const floor = innerArea(r, site);
-      const per = wetPerimeter(r);
+      // Revisi 14 Des: dak rooftop dikurangi void (kuda-kuda di bawah atap & manhole).
+      const floor = Math.max(0, innerArea(r, site) - (site.rooftop?.room_id === r.id ? roomVoidArea(r) : 0));
+      let per = wetPerimeter(r);
+      // Rooftop: dinding kuda-kuda di keliling void ikut dilapis setinggi naik dinding.
+      if (site.rooftop?.room_id === r.id) for (const v of r.voids || []) if (v.kind === 'KUDA' && v.wall?.on) { const xs = v.pts.map((q) => q.x); const ys = v.pts.map((q) => q.y); per += 2 * (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)); }
       corner += per * c;
       add(k, (floor + per * up) * c, `${r.name} (lantai ${f2(floor)} + keliling ${f2(per)} × ${f2(up)})`);
     };

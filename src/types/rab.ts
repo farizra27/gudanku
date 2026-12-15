@@ -146,7 +146,7 @@ export interface RabRoom {
    */
   inner_slab_polygon?: { k: string; x: number; y: number }[];
   /** Void (lubang di dak ruangan): poligon relatif x/y ruangan. Luas dak = dak ruangan - void. Kosong = perilaku lama. */
-  voids?: { id: string; pts: { k: string; x: number; y: number }[]; /** Revisi 10 Des malam: railing per tepi void (indeks tepi i = titik i → i+1). */ rail?: Record<number, RabEdgeFinish> }[];
+  voids?: RabVoid[];
   /** Revisi 10 Des malam: "Sisi Terbuka" (sisi tetap TERBUKA untuk hitungan dinding) + railing/parapet/kaca. */
   open_edges?: Record<number, RabEdgeFinish>;
   /** Revisi 10 Des malam: railing di tepi garis luar dak (inner_slab_polygon) yang menghadap void. */
@@ -293,6 +293,45 @@ export interface RabExtraWall {
   h: number;
   /** Lanjut dari titik awal (START) atau titik akhir (END) sisi. */
   at: 'START' | 'END';
+}
+
+/** Void (lubang dak) ruangan. Revisi 14 Des: jenis khusus rooftop (void kuda-kuda & manhole). */
+export interface RabVoid {
+  id: string;
+  pts: { k: string; x: number; y: number }[];
+  /** Revisi 10 Des malam: railing per tepi void (indeks tepi i = titik i → i+1). */
+  rail?: Record<number, RabEdgeFinish>;
+  /** Revisi 14 Des: KUDA = void rooftop untuk dinding kuda-kuda atap, MANHOLE = lubang naik. Kosong = void biasa. */
+  kind?: 'KUDA' | 'MANHOLE';
+  /** Revisi 14 Des: dinding kuda-kuda (parapet) keliling void KUDA. on = false untuk rooftop outdoor. h = tinggi (m). */
+  wall?: { on: boolean; h: number };
+}
+
+export type RoofKind = 'PERISAI' | 'PELANA' | 'DATAR';
+export type RoofLineKind = 'RIDGE' | 'HIP' | 'VALLEY' | 'EAVES';
+/** Revisi 14 Des: garis atap manual (m, dunia denah). */
+export interface RabRoofLine {
+  id: string;
+  kind: RoofLineKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+/** Revisi 14 Des: Rooftop (lantai paling atas) + atap di atas void kuda-kuda. */
+export interface RabRooftop {
+  /** Nomor lantai rooftop (selalu paling atas). */
+  floor: number;
+  /** Id ruangan "Rooftop" (dak rooftop). */
+  room_id: string;
+  roof: {
+    kind: RoofKind;
+    /** Overstek (m) melewati dinding kuda-kuda. */
+    overhang: number;
+    /** Kemiringan (derajat). */
+    pitch: number;
+    lines?: RabRoofLine[];
+  };
 }
 
 export interface RabFreeWall {
@@ -640,6 +679,8 @@ export interface RabSiteModel {
   /** Revisi 14 Des: plint tambahan manual (m). */
   plint_added?: RabPlintSegment[];
   /** Revisi 14 Des: sisi fasad bangunan (tidak memakai cat waterproofing eksterior). Kosong = Selatan (Depan). */
+  /** Revisi 14 Des: Rooftop. Kosong = tidak ada rooftop. */
+  rooftop?: RabRooftop;
   wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
   /** Revisi 14 Des: tinggi waterproofing 2 komponen naik ke dinding (cm, 50–100). Kosong = 50. */
   wp_upstand_cm?: number;

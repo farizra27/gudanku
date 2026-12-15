@@ -41,8 +41,13 @@ export function remapFloors(site: RabSiteModel, map: Map<number, number>): RabSi
       pipes: pl.pipes.map((it) => ({ ...it, floor: mapF(it.floor) as number })),
     };
   }
+  // Revisi 14 Des: nomor lantai rooftop ikut.
+  if (site.rooftop && map.has(site.rooftop.floor)) out.rooftop = { ...site.rooftop, floor: map.get(site.rooftop.floor)! };
   return out as unknown as RabSiteModel;
 }
+
+/** Revisi 14 Des: Rooftop selalu paling atas dan tidak bisa dipindah. */
+export const isRooftopFloor = (site: Pick<RabSiteModel, 'rooftop'>, f: number) => site.rooftop?.floor === f;
 
 /** Tukar lantai f dengan tetangganya (dir -1 = turun / ke atas daftar, +1 = naik). Nama ikut lantainya. */
 export function moveFloor(site: RabSiteModel, f: number, dir: -1 | 1): RabSiteModel {
@@ -51,6 +56,7 @@ export function moveFloor(site: RabSiteModel, f: number, dir: -1 | 1): RabSiteMo
   const j = i + dir;
   if (i < 0 || j < 0 || j >= list.length) return site;
   const g = list[j];
+  if (isRooftopFloor(site, f) || isRooftopFloor(site, g)) return site;
   const names = { ...(site.floor_names || {}) };
   const nf = floorName(site, f);
   const ng = floorName(site, g);
@@ -62,6 +68,17 @@ export function moveFloor(site: RabSiteModel, f: number, dir: -1 | 1): RabSiteMo
 
 export function addFloor(site: RabSiteModel, where: 'top' | 'bottom'): { site: RabSiteModel; floor: number } {
   const list = floorList(site);
+  if (where === 'top' && site.rooftop) {
+    // Lantai baru disisipkan tepat di bawah Rooftop; Rooftop naik satu nomor.
+    const rf = site.rooftop.floor;
+    const names = { ...(site.floor_names || {}) };
+    const rname = floorName(site, rf);
+    const moved = remapFloors(site, new Map([[rf, rf + 1]]));
+    delete names[String(rf)];
+    names[String(rf + 1)] = rname;
+    names[String(rf)] = defaultFloorName(Math.max(1, rf));
+    return { site: { ...moved, floor_names: names }, floor: rf };
+  }
   const f = where === 'top' ? list[list.length - 1] + 1 : list[0] - 1;
   return { site: { ...site, floor_names: { ...(site.floor_names || {}), [String(f)]: where === 'top' ? defaultFloorName(Math.max(1, f)) : defaultFloorName(Math.min(0, f)) } }, floor: f };
 }
@@ -106,6 +123,7 @@ export function floorContents(site: RabSiteModel, f: number): { rooms: number; s
 export function deleteFloor(site: RabSiteModel, f: number): RabSiteModel {
   const list = floorList(site);
   if (list.length <= 1 || !list.includes(f)) return site;
+  const dropRoof = isRooftopFloor(site, f);
   const out: Record<string, unknown> = { ...site };
   for (const [key, val] of Object.entries(site)) {
     if (!Array.isArray(val)) continue;
@@ -122,6 +140,7 @@ export function deleteFloor(site: RabSiteModel, f: number): RabSiteModel {
   const names = { ...(site.floor_names || {}) };
   delete names[String(f)];
   let next: RabSiteModel = { ...(out as unknown as RabSiteModel), floor_names: names };
+  if (dropRoof) next = { ...next, rooftop: undefined };
   // Rapatkan nomor: lantai >= 1 di atas f turun; basement di bawah f (f <= 0) naik.
   const rest = list.filter((g) => g !== f);
   const shift = new Map<number, number>();

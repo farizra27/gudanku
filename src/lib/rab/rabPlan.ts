@@ -40,6 +40,7 @@ import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStair
 import { calcView } from './rabAreaRoom';
 import { arcAngles, hasRadius, roomFillets } from './rabRadius';
 import { extraWallSegs } from './rabExtraWall';
+import { rooftopPrims } from './rabRooftop';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 
@@ -645,7 +646,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT';
+export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1222,6 +1223,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   }
 
   for (const o of ops) prims.push(...openingPrims(o, t2));
+  // Revisi 14 Des: rooftop (atap + garis atap, dinding kuda-kuda, manhole).
+  if (site.rooftop?.floor === floor) prims.push(...rooftopPrims(site, floor, t2, pos));
 
   // Tahap 4: tangga di lantai ini + void tangga dari lantai di bawahnya.
   const stairsHere = stairsOn(site.stairs, floor);
@@ -1398,7 +1401,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12 };
+const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 5, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -1420,7 +1423,7 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(0, 'TABLE');
   g(2, 'LAYER');
   // Layer tambahan (TANGGA Tahap 4; SLOOF, BALOK, RING Tahap 5) hanya ditulis bila dipakai, agar DXF denah lama tetap sama.
-  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING', 'AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR', 'PIPA', 'SANITASI'];
+  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING', 'AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR', 'PIPA', 'SANITASI', 'ATAP'];
   const used = new Set(drawings.flatMap(({ d }) => d.prims.map((p) => p.layer)));
   const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => !optional.includes(l) || used.has(l));
   g(70, layers.length);
