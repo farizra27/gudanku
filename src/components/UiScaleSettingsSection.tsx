@@ -7,7 +7,7 @@ import { useUiScale } from '@/context/UiScaleContext';
 import { DEVICE_CLASS_OPTIONS, type DeviceClass } from '@/lib/fontScale';
 import { UI_SCALE_DEVICES, UI_SCALE_OPTIONS, autoUiZoom, type UiScale } from '@/lib/uiScale';
 
-const labelOf = (s: UiScale) => UI_SCALE_OPTIONS.find((o) => o.value === s)?.label || '100%';
+const labelOf = (s: UiScale) => UI_SCALE_OPTIONS.find((o) => o.value === s)?.label || 'Otomatis';
 
 /** 15 Des 2026: Skala UI per user & per perangkat (Tablet / PC) untuk monitor di bawah 1920x1080. */
 export function UiScaleSettingsSection() {
@@ -102,7 +102,7 @@ export function UiScaleSettingsSection() {
               <span className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-slate-900">
                   {o.label}
-                  {o.value === 100 ? ' (bawaan)' : ''}
+                  {o.value === 'AUTO' ? ' (bawaan)' : ''}
                   {isAuto && device === deviceClass ? ` · ${autoPct}%` : ''}
                 </span>
                 {active ? (

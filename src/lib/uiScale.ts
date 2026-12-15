@@ -7,7 +7,7 @@
  * - Disimpan per user & per jenis perangkat (users.ui_scale_by_device, tersinkron lewat sync_records,
  *   tanpa migrasi) + localStorage untuk skrip anti-kedip sebelum render.
  * - Hanya untuk Tablet & PC/Laptop. HP tidak memakai Skala UI (Editor DWG HP punya skala UI sendiri).
- * - Kosong = 100% (tampilan tidak berubah). "Otomatis" = ikut lebar jendela, acuan 1600px.
+ * - Kosong = Otomatis (keputusan Fariz 15 Des): ikut lebar jendela, acuan 1600px (1920px tetap 100%).
  *
  * Efek samping CSS zoom yang sudah ditangani:
  *   - satuan vh/dvh ikut diperkecil → kelas tinggi berbasis layar dikoreksi di globals.css (html[data-ui-scale]).
@@ -26,7 +26,7 @@ export const UI_AUTO_MIN = 0.8;
 
 export const UI_SCALE_OPTIONS: { value: UiScale; label: string; hint: string }[] = [
   { value: 'AUTO', label: 'Otomatis', hint: 'Mengikuti lebar jendela: 1600px ke atas 100%, 1536px 95%, 1440px 90%, 1366px 85%, 1280px 80%.' },
-  { value: 100, label: '100%', hint: 'Ukuran bawaan (cocok untuk 1920x1080 ke atas).' },
+  { value: 100, label: '100%', hint: 'Ukuran penuh tanpa pengecilan (cocok untuk 1920x1080 ke atas).' },
   { value: 95, label: '95%', hint: 'Sedikit lebih rapat. Cocok untuk 1600x900.' },
   { value: 90, label: '90%', hint: 'Cocok untuk 1536x864 / 1440x900.' },
   { value: 85, label: '85%', hint: 'Cocok untuk laptop 1366x768.' },
@@ -40,7 +40,7 @@ export const UI_SCALE_DEVICES: DeviceClass[] = ['TABLET', 'DESKTOP'];
 export const UI_SCALE_DEVICE_KEY = 'gk_ui_scale_by_device';
 
 export function normalizeUiScale(v: unknown): UiScale {
-  if (v === 'AUTO') return 'AUTO';
+  if (v === 'AUTO' || v === undefined || v === null || v === '') return 'AUTO';
   const n = Number(v);
   return n === 75 || n === 80 || n === 85 || n === 90 || n === 95 ? (n as UiScale) : 100;
 }
@@ -112,4 +112,4 @@ export function readStoredUiScaleMap(): UiScaleByDevice {
 }
 
 /** Skrip inline <head>: pasang Skala UI perangkat ini sebelum render pertama (tanpa kedip). */
-export const UI_SCALE_INLINE_SCRIPT = `(function(){try{var m=JSON.parse(localStorage.getItem('${UI_SCALE_DEVICE_KEY}')||'{}')||{};var w=window.innerWidth||0;var d=w>=${DEVICE_DESKTOP_MIN}?'DESKTOP':w>=${DEVICE_TABLET_MIN}?'TABLET':'MOBILE';if(d==='MOBILE')return;var v=m[d];var z=1;if(v==='AUTO'){z=w>=${UI_AUTO_REF_WIDTH}?1:Math.max(${UI_AUTO_MIN},Math.floor(w/${UI_AUTO_REF_WIDTH}*20+1e-6)/20);}else{var n=Number(v);if(n>=75&&n<100)z=n/100;}if(z<1){var e=document.documentElement;e.dataset.uiScale=String(Math.round(z*100));e.style.setProperty('--gk-ui-zoom',String(z));}}catch(e){}})();`;
+export const UI_SCALE_INLINE_SCRIPT = `(function(){try{var m=JSON.parse(localStorage.getItem('${UI_SCALE_DEVICE_KEY}')||'{}')||{};var w=window.innerWidth||0;var d=w>=${DEVICE_DESKTOP_MIN}?'DESKTOP':w>=${DEVICE_TABLET_MIN}?'TABLET':'MOBILE';if(d==='MOBILE')return;var v=m[d];var z=1;if(v==null||v==='AUTO'){z=w>=${UI_AUTO_REF_WIDTH}?1:Math.max(${UI_AUTO_MIN},Math.floor(w/${UI_AUTO_REF_WIDTH}*20+1e-6)/20);}else{var n=Number(v);if(n>=75&&n<100)z=n/100;}if(z<1){var e=document.documentElement;e.dataset.uiScale=String(Math.round(z*100));e.style.setProperty('--gk-ui-zoom',String(z));}}catch(e){}})();`;

@@ -627,7 +627,7 @@ input.gk-search::-webkit-search-decoration {
 }
 
 /* 15 Des 2026: Skala UI (Pengaturan > Aplikasi) untuk monitor < 1920x1080, per user & per perangkat.
-   Seluruh halaman diperkecil lewat CSS zoom di <html> (seperti Ctrl - di browser). 100% = tanpa atribut.
+   Seluruh halaman diperkecil lewat CSS zoom di <html> (seperti Ctrl - di browser). Bawaan Otomatis; skala 100% = tanpa atribut.
    Satuan vh/vw ikut diperkecil oleh zoom, jadi kelas tinggi berbasis layar dikoreksi (dibagi skala)
    agar pop-up, panel & editor tetap memakai seluruh tinggi layar. */
 html[data-ui-scale] {
