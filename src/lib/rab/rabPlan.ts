@@ -713,7 +713,7 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
 }
 
 export type Prim =
-  | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number }
+  | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number; /** Revisi 14 Des: warna khusus (mis. elevasi pipa). Kosong = warna layer. */ c?: string }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
   | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number };
 

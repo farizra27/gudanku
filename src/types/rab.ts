@@ -567,9 +567,13 @@ export interface RabPlumbPipe {
   id: string;
   floor: number;
   kind: RabPipeKind;
-  /** diameter dalam mm */
+  /** diameter dalam mm (data lama; sejak Revisi 14 Des diisi dari ukuran inci) */
   dia: number;
+  /** Revisi 14 Des: ukuran pipa dalam inci ('0.5', '0.75', '1', '1.5', '2', '3', '4'). Kosong = data lama (pakai dia mm). */
+  inch?: string;
   pts: [number, number][];
+  /** Revisi 14 Des: elevasi tiap titik (cm, relatif lantai; minus = di bawah lantai). Kosong = 0 semua (data lama). */
+  z?: number[];
   /** Notulen 02: Pipa Tegak (naik/turun) di satu titik (pts[0]); panjang = h (m). */
   vert?: { dir: 'NAIK' | 'TURUN'; h: number };
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
