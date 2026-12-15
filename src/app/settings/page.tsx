@@ -131,7 +131,7 @@ export default function SettingsPage() {
     badge?: number;
   }> = [
     { id: 'account', label: 'Pengaturan Akun', description: 'Kelola password aktif, keamanan 2 pertanyaan, dan profil user.', icon: UserCog, visible: true },
-    { id: 'app', label: 'Pengaturan Aplikasi', description: 'Atur tema mode siang/malam, otomatis sunrise/sunset, dan ukuran font, dan kontras aplikasi.', icon: SlidersHorizontal, visible: true },
+    { id: 'app', label: 'Pengaturan Aplikasi', description: 'Atur tema mode siang/malam, otomatis sunrise/sunset, ukuran font, kontras, dan skala UI untuk layar kecil.', icon: SlidersHorizontal, visible: true },
     {
       id: 'masterdata',
       label: 'Master Data',

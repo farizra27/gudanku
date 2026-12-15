@@ -108,6 +108,7 @@ import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { getUiZoom, toCssPx } from '@/lib/uiScale';
 
 const SNAP = 0.05;
 const STICK = 0.25;
@@ -874,10 +875,13 @@ export function PlanFullscreenEditor({
       const q = pt.matrixTransform(ctm);
       return [q.x, q.y] as Pt;
     });
-    const br = box.getBoundingClientRect();
-    const minX = Math.min(...pts.map((q) => q[0])) - br.left;
-    const maxX = Math.max(...pts.map((q) => q[0])) - br.left;
-    const minY = Math.min(...pts.map((q) => q[1])) - br.top;
+    const rawBr = box.getBoundingClientRect();
+    // Skala UI: koordinat layar → piksel CSS di dalam kanvas
+    const uz = getUiZoom();
+    const br = { left: rawBr.left, top: rawBr.top, width: rawBr.width / uz, height: rawBr.height / uz };
+    const minX = (Math.min(...pts.map((q) => q[0])) - br.left) / uz;
+    const maxX = (Math.max(...pts.map((q) => q[0])) - br.left) / uz;
+    const minY = (Math.min(...pts.map((q) => q[1])) - br.top) / uz;
     const W = Math.min(352, br.width * 0.7);
     const GAP = 18;
     let left = maxX + GAP;
@@ -1448,8 +1452,8 @@ export function PlanFullscreenEditor({
     }
     el.textContent = text;
     el.style.display = 'block';
-    el.style.left = `${e.clientX - box.left + 16}px`;
-    el.style.top = `${e.clientY - box.top + 18}px`;
+    el.style.left = `${toCssPx(e.clientX - box.left) + 16}px`;
+    el.style.top = `${toCssPx(e.clientY - box.top) + 18}px`;
   };
 
   const startBeamTool = (t: 'addBeamInduk' | 'addBeamAnak' | 'delBeam') => {

@@ -73,6 +73,7 @@ import { ShoppingPanel } from '@/components/rab/ShoppingPanel';
 import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { RabModal, btnPrimary, btnSecondary, inputCls, rp, selectCls } from '@/components/rab/RabUi';
+import { toCssPx } from '@/lib/uiScale';
 
 type Page = 'LEMBAR' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
 const PAGE_LABEL: Record<Page, string> = {
@@ -457,7 +458,7 @@ export default function RabWorksheetPage() {
                         onClick={(e) => {
                           const r = e.currentTarget.getBoundingClientRect();
                           setTabMenu(tabMenu === t.id ? null : t.id);
-                          setTabMenuPos({ left: r.left, top: r.bottom + 4 });
+                          setTabMenuPos({ left: toCssPx(r.left), top: toCssPx(r.bottom) + 4 });
                         }}
                         className="grid h-9 w-7 place-items-center rounded-r-full text-slate-500 hover:text-slate-900"
                       >

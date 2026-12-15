@@ -9,6 +9,7 @@ import { History } from 'lucide-react';
 import { normalizeWorkName } from '@/lib/rab/rabCalc';
 import type { RabWorkMaster } from '@/types/rab';
 import { rp } from './RabUi';
+import { toCssPx, viewportCssSize } from '@/lib/uiScale';
 
 export interface WorkSuggestion {
   key: string;
@@ -85,7 +86,7 @@ export function WorkNameInput({
 
   const place = () => {
     const r = inputRef.current?.getBoundingClientRect();
-    if (r) setPos({ left: r.left, top: r.bottom + 4, width: Math.max(r.width, 360) });
+    if (r) setPos({ left: toCssPx(r.left), top: toCssPx(r.bottom) + 4, width: Math.max(toCssPx(r.width), 360) });
   };
   React.useEffect(() => {
     if (!open) return;
@@ -143,7 +144,7 @@ export function WorkNameInput({
       {open && pos && suggestions.length > 0 && (
         <div
           role="listbox"
-          style={{ left: Math.min(pos.left, window.innerWidth - pos.width - 8), top: pos.top, width: Math.min(pos.width, window.innerWidth - 16) }}
+          style={{ left: Math.min(pos.left, viewportCssSize().w - pos.width - 8), top: pos.top, width: Math.min(pos.width, viewportCssSize().w - 16) }}
           className="fixed z-[80] max-h-80 overflow-y-auto rounded-card border border-slate-200 bg-white p-1 shadow-lg"
           onMouseDown={(e) => e.preventDefault()}
         >

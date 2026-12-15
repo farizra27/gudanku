@@ -27,6 +27,8 @@ export interface UserRecord {
   theme_mode?: ThemeMode;
   // QA 11 Des 2026: kontras per jenis perangkat (HP / Tablet / PC). Kosong = Normal.
   contrast_by_device?: Partial<Record<DeviceClass, ContrastLevel>> | null;
+  // 15 Des 2026: Skala UI (zoom seluruh tampilan) per jenis perangkat untuk monitor < 1920x1080. Kosong = 100%.
+  ui_scale_by_device?: Partial<Record<DeviceClass, UiScale>> | null;
 }
 
 export type FontScale = 'SMALL' | 'NORMAL' | 'LARGE' | 'XLARGE';
@@ -36,6 +38,8 @@ export type DeviceClass = 'MOBILE' | 'TABLET' | 'DESKTOP';
 export type ThemeMode = 'LIGHT' | 'DARK' | 'AUTO_SUNRISE_SUNSET';
 /** QA 11 Des 2026: tingkat kontras tampilan (Normal = bawaan). */
 export type ContrastLevel = 'NORMAL' | 'HIGH' | 'MAX';
+/** 15 Des 2026: Skala UI. AUTO = menyesuaikan ukuran jendela (acuan 1920x1080), angka = persen tetap. */
+export type UiScale = 'AUTO' | 75 | 80 | 85 | 90 | 95 | 100;
 
 // Notulen 5: Multi-Gudang
 export interface WarehouseRecord {
