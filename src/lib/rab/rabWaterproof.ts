@@ -1,11 +1,11 @@
 /**
- * Revisi 14 Des: luas waterproofing (Ringkasan bangunan). Hanya informasi; tidak mengubah hitungan lain.
- * - Dinding luar   : muka luar sisi "Luar" yang tidak menempel ruangan lain (panjang × tinggi − bukaan di sisi itu) + Dinding Tambahan sisi Luar (2 muka).
- * - Kamar mandi    : lantai + muka dalam dinding tertutup × tinggi (KM/WC/toilet).
- * - Balkon/Rooftop : lantai + muka dalam dinding tertutup × tinggi (Area Balkon/Rooftop atau nama "balkon"/"rooftop").
- * - Dinding parapet: Sisi Terbuka jenis parapet, panjang × (2 × tinggi + lebar) (dua muka + atas).
- * - Dak outdoor    : dak beton yang langsung terkena cuaca, di luar Balkon/Rooftop.
- * Semua sudah dikali jumlah unit seperti ringkasan lain.
+ * Revisi 14 Des: waterproofing (Ringkasan bangunan + baris RAB). Dua jenis (Fariz, 15 Des):
+ * 1. CAT  — cat waterproofing eksterior (mis. Mowilex) untuk dinding luar SELAIN fasad:
+ *           muka luar sisi "Luar" yang tidak menempel ruangan lain (panjang × tinggi − bukaan), Dinding Tambahan sisi Luar
+ *           (2 muka) dan dinding parapet (panjang × (2 × tinggi + lebar)).
+ * 2. SIKA — waterproofing semen 2 komponen (mis. Sika) untuk area dak, sudut dak & dinding setinggi 50–100 cm:
+ *           lantai kamar mandi, balkon, rooftop & dak outdoor + keliling dinding/parapetnya × tinggi naik dinding.
+ * Semua sudah dikali jumlah unit seperti ringkasan lain. Hitungan RAB lain tidak berubah.
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { innerArea, roomClosedLength, roomOpenings, unitCount } from './rabRooms';
@@ -14,19 +14,33 @@ import { finishEdges, finishSpan } from './rabFinishing';
 import { extraWallKind } from './rabExtraWall';
 import { hasSlab, roofless } from './rabStructure';
 import { isWetRoom } from './rabPlint';
+import { sideFromTo, type Pt } from './rabGeom';
 
-export type WpKey = 'WALL_OUT' | 'KM' | 'BALKON' | 'ROOFTOP' | 'PARAPET' | 'DAK_OUT';
+export type WpKey = 'WALL_OUT' | 'PARAPET' | 'KM' | 'BALKON' | 'ROOFTOP' | 'DAK_OUT';
+export type WpType = 'CAT' | 'SIKA';
+export const WP_TYPE_OF: Record<WpKey, WpType> = { WALL_OUT: 'CAT', PARAPET: 'CAT', KM: 'SIKA', BALKON: 'SIKA', ROOFTOP: 'SIKA', DAK_OUT: 'SIKA' };
+export const WP_TYPE_LABEL: Record<WpType, string> = {
+  CAT: 'Cat waterproofing eksterior (dinding luar selain fasad)',
+  SIKA: 'Waterproofing 2 komponen (dak, sudut dak & dinding)',
+};
 export const WP_LABEL: Record<WpKey, string> = {
-  WALL_OUT: 'Dinding luar',
-  KM: 'Kamar mandi (lantai + dinding)',
-  BALKON: 'Balkon (lantai + dinding)',
-  ROOFTOP: 'Rooftop (lantai + dinding)',
+  WALL_OUT: 'Dinding luar (selain fasad)',
   PARAPET: 'Dinding parapet',
+  KM: 'Kamar mandi',
+  BALKON: 'Balkon',
+  ROOFTOP: 'Rooftop',
   DAK_OUT: 'Dak outdoor',
 };
+export const FACADE_LABEL: Record<NonNullable<RabSiteModel['wp_facade']>, string> = { S: 'Selatan (Depan)', T: 'Timur (Kanan)', U: 'Utara (Belakang)', B: 'Barat (Kiri)', NONE: 'Tidak ada (semua dicat)' };
+const FACADE_DIR: Record<string, Pt> = { S: [0, 1], T: [1, 0], U: [0, -1], B: [-1, 0] };
 
 export interface WaterproofSummary {
   total: number;
+  cat: number;
+  sika: number;
+  /** Keliling sudut dak (m') yang ikut dilapis. */
+  corner: number;
+  upstand: number;
   by: Record<WpKey, number>;
   parts: Record<WpKey, string[]>;
 }
@@ -42,15 +56,24 @@ const kindOf = (r: RabRoom): 'KM' | 'BALKON' | 'ROOFTOP' | null => {
 };
 const OUTDOOR_NAME = /teras|jemuran|carport|dak|void/i;
 
-function innerWallArea(r: RabRoom): number {
-  const h = num(r.height);
-  return r.sides.reduce((a, s, i) => a + (s === 'TERBUKA' ? 0 : roomClosedLength(r, i) * h), 0);
+export const upstandM = (site: Pick<RabSiteModel, 'wp_upstand_cm'>) => Math.min(100, Math.max(0, num(site.wp_upstand_cm, 50))) / 100;
+
+/** Keliling yang naik ke dinding: sisi berdinding + sisi terbuka berparapet (m). */
+function wetPerimeter(r: RabRoom): number {
+  return r.sides.reduce((a, s, i) => {
+    if (s !== 'TERBUKA') return a + roomClosedLength(r, i);
+    const f = r.open_edges?.[i];
+    return f?.kind === 'PARAPET' ? a + roomClosedLength({ ...r, sides: r.sides.map(() => 'LUAR') }, i) : a;
+  }, 0);
 }
 
 export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
-  const by: Record<WpKey, number> = { WALL_OUT: 0, KM: 0, BALKON: 0, ROOFTOP: 0, PARAPET: 0, DAK_OUT: 0 };
-  const parts: Record<WpKey, string[]> = { WALL_OUT: [], KM: [], BALKON: [], ROOFTOP: [], PARAPET: [], DAK_OUT: [] };
+  const by: Record<WpKey, number> = { WALL_OUT: 0, PARAPET: 0, KM: 0, BALKON: 0, ROOFTOP: 0, DAK_OUT: 0 };
+  const parts: Record<WpKey, string[]> = { WALL_OUT: [], PARAPET: [], KM: [], BALKON: [], ROOFTOP: [], DAK_OUT: [] };
   const pos = layoutSite(site);
+  const up = upstandM(site);
+  const fdir = FACADE_DIR[site.wp_facade ?? 'S'];
+  let corner = 0;
   const add = (k: WpKey, v: number, label: string) => {
     if (!(v > 0.0001)) return;
     by[k] += v;
@@ -61,42 +84,66 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
       const t = roomOpenings({ ...r, openings: [o] }, site)[0];
       return a + (t ? t.count * num(t.type.width) * num(t.type.height) : 0);
     }, 0);
-
   // Sisi yang menempel ruangan lain bukan muka luar.
   const touch = new Map<string, number>();
   for (const ct of contacts(site, pos)) {
     touch.set(`${ct.a}:${ct.sa}`, (touch.get(`${ct.a}:${ct.sa}`) || 0) + ct.len);
     touch.set(`${ct.b}:${ct.sb}`, (touch.get(`${ct.b}:${ct.sb}`) || 0) + ct.len);
   }
+  /** Normal keluar sisi i searah fasad (± 45°)? */
+  const isFacade = (poly: Pt[], i: number): boolean => {
+    if (!fdir) return false;
+    const [ia, ib] = sideFromTo(poly.length, i);
+    const A = poly[ia];
+    const B = poly[ib];
+    const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length;
+    const cy = poly.reduce((a, q) => a + q[1], 0) / poly.length;
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+    let nx = (B[1] - A[1]) / L;
+    let ny = -(B[0] - A[0]) / L;
+    const mx = (A[0] + B[0]) / 2;
+    const my = (A[1] + B[1]) / 2;
+    if ((cx - mx) * nx + (cy - my) * ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return nx * fdir[0] + ny * fdir[1] > Math.SQRT1_2 - 1e-6;
+  };
+
   for (const r of site.rooms) {
     const c = unitCount(site.unit_types, r.unit_type_id) || 1;
     const h = num(r.height);
-    // Dinding luar (bukan Area): muka luar sisi Luar dikurangi bukaan di sisi itu.
-    if (!r.area) {
+    const rc = pos.get(r.id);
+    const poly = rc ? roomPolyOf(r, rc) : null;
+    // 1. Cat: dinding luar selain fasad (bukan Area).
+    if (!r.area && poly) {
       let out = 0;
       r.sides.forEach((s, i) => {
-        if (s === 'LUAR') out += Math.max(0, Math.max(0, roomClosedLength(r, i) - (touch.get(`${r.id}:${i}`) || 0)) * h - ops(r, i));
+        if (s !== 'LUAR' || isFacade(poly, i)) return;
+        out += Math.max(0, Math.max(0, roomClosedLength(r, i) - (touch.get(`${r.id}:${i}`) || 0)) * h - ops(r, i));
       });
       for (const w of r.extra_walls || []) if (extraWallKind(r, w.side) === 'LUAR') out += 2 * num(w.len) * num(w.h, h);
       add('WALL_OUT', out * c, r.name);
     }
+    // 2. Sika: lantai + naik dinding.
+    const sika = (k: 'KM' | 'BALKON' | 'ROOFTOP' | 'DAK_OUT') => {
+      const floor = innerArea(r, site);
+      const per = wetPerimeter(r);
+      corner += per * c;
+      add(k, (floor + per * up) * c, `${r.name} (lantai ${f2(floor)} + keliling ${f2(per)} × ${f2(up)})`);
+    };
     const k = kindOf(r);
     if (k) {
-      const floor = innerArea(r, site);
-      const wall = innerWallArea(r);
-      add(k, (floor + wall) * c, `${r.name} (lantai ${f2(floor)} + dinding ${f2(wall)})`);
+      sika(k);
       continue;
     }
-    // Dak outdoor: dak beton terbuka ke langit.
-    const rc = pos.get(r.id);
-    if (!rc) continue;
+    if (!rc || !poly) continue;
     if (site.dak_lantai) {
       // Lantai ruangan ini dari dak, tidak beratap, dan sifatnya luar (Area / ada sisi terbuka / nama teras dll.).
       const outdoor = !!r.area || r.sides.includes('TERBUKA') || OUTDOOR_NAME.test(r.name);
-      if (hasSlab(r, site) && outdoor && roofless(site, r, pos)) add('DAK_OUT', innerArea(r, site) * c, r.name);
+      if (hasSlab(r, site) && outdoor && roofless(site, r, pos)) sika('DAK_OUT');
     } else if (hasSlab(r, site)) {
       // Aturan lama: dak di atas ruangan; terbuka bila tidak ada ruangan di lantai atasnya pada titik tengah.
-      const poly = roomPolyOf(r, rc);
       const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length;
       const cy = poly.reduce((a, q) => a + q[1], 0) / poly.length;
       const covered = site.rooms.some((o) => {
@@ -104,14 +151,17 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
         const oc = pos.get(o.id);
         return !!oc && cx >= oc.x && cx <= oc.x + oc.w && cy >= oc.y && cy <= oc.y + oc.h;
       });
-      if (!covered) add('DAK_OUT', innerArea(r, site) * c, r.name);
+      if (!covered) {
+        const floor = innerArea(r, site);
+        add('DAK_OUT', floor * c, `${r.name} (dak atap ${f2(floor)})`);
+      }
     }
   }
   // Area lama (belum berformat ruangan): hanya lantai Balkon/Rooftop.
   for (const a of site.areas || []) {
     if (a.kind === 'BALKON' || a.kind === 'ROOFTOP') add(a.kind, num(a.w) * num(a.h), `${a.name} (lantai)`);
   }
-  // Parapet (Sisi Terbuka / tepi void / tepi dak jenis parapet): dua muka + bagian atas.
+  // Parapet (Sisi Terbuka / tepi void / tepi dak jenis parapet): dua muka + bagian atas → cat eksterior.
   const floors = [...new Set(site.rooms.map(floorKey))];
   for (const fl of floors)
     for (const e of finishEdges(site, fl, pos, true)) {
@@ -122,6 +172,14 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
       const ww = num(f.w, 0.15);
       add('PARAPET', len * (2 * hh + ww) * (unitCount(site.unit_types, e.room.unit_type_id) || 1), `${e.label} ${f2(len)} × (2×${f2(hh)} + ${f2(ww)})`);
     }
-  const total = Object.values(by).reduce((a, b) => a + b, 0);
-  return { total, by, parts };
+  const cat = by.WALL_OUT + by.PARAPET;
+  const sika = by.KM + by.BALKON + by.ROOFTOP + by.DAK_OUT;
+  return { total: cat + sika, cat, sika, corner, upstand: up, by, parts };
+}
+
+/** Rincian satu jenis untuk keterangan baris RAB. */
+export function waterproofExplain(w: WaterproofSummary, t: WpType): string {
+  const keys = (Object.keys(WP_TYPE_OF) as WpKey[]).filter((k) => WP_TYPE_OF[k] === t && w.by[k] > 0);
+  const body = keys.map((k) => `${WP_LABEL[k]}: ${w.parts[k].join(' + ')}`).join(' · ');
+  return `${body} = ${f2(t === 'CAT' ? w.cat : w.sika)} m²`;
 }

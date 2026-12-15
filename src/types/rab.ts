@@ -639,6 +639,10 @@ export interface RabSiteModel {
   plint_removed?: string[];
   /** Revisi 14 Des: plint tambahan manual (m). */
   plint_added?: RabPlintSegment[];
+  /** Revisi 14 Des: sisi fasad bangunan (tidak memakai cat waterproofing eksterior). Kosong = Selatan (Depan). */
+  wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
+  /** Revisi 14 Des: tinggi waterproofing 2 komponen naik ke dinding (cm, 50–100). Kosong = 50. */
+  wp_upstand_cm?: number;
   /** T7: pemipaan & sanitasi. */
   plumbing?: RabPlumbing;
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */

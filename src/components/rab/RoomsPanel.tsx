@@ -6,7 +6,7 @@
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
 import { plintSummary } from '@/lib/rab/rabPlint';
-import { waterproofSummary, WP_LABEL, type WpKey } from '@/lib/rab/rabWaterproof';
+import { FACADE_LABEL, waterproofSummary, WP_LABEL, WP_TYPE_LABEL, WP_TYPE_OF, type WpKey, type WpType } from '@/lib/rab/rabWaterproof';
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -119,32 +119,76 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
               </div>
             );
           })()}
-          {/* Revisi 14 Des: luas waterproofing (lihat rabWaterproof.ts). */}
-          <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-waterproof" title="Dinding luar + kamar mandi + balkon + rooftop + dinding parapet + dak outdoor">
+          {/* Revisi 14 Des: waterproofing 2 jenis (lihat rabWaterproof.ts). */}
+          <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-waterproof" title="Cat waterproofing eksterior + waterproofing 2 komponen">
             <div className="text-xs text-slate-500">Waterproofing</div>
             <div className="font-bold tabular-nums text-slate-900">
               {fmt(wp.total)} <span className="text-xs font-normal text-slate-500">m²</span>
             </div>
+            <div className="text-[0.6875rem] text-slate-500">
+              cat eksterior {fmt(wp.cat)} · 2 komponen {fmt(wp.sika)}
+            </div>
           </div>
         </div>
-        {wp.total > 0 && (
-          <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="waterproof-detail">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-800">Rincian waterproofing · {fmt(wp.total)} m²</summary>
-            <ul className="mt-2 flex flex-col gap-2 text-xs text-slate-600">
-              {(Object.keys(WP_LABEL) as WpKey[]).filter((k) => wp.by[k] > 0).map((k) => (
-                <li key={k}>
-                  <span className="font-semibold text-slate-800">
-                    {WP_LABEL[k]}: {fmt(wp.by[k])} m²
-                  </span>
-                  <div className="text-slate-500">{wp.parts[k].join(' · ')}</div>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-[0.6875rem] text-slate-500">
-              Dinding luar = muka luar sisi Luar − bukaan. Kamar mandi, balkon &amp; rooftop = lantai + muka dalam dinding setinggi ruangan. Parapet = panjang × (2 × tinggi + lebar). Dak outdoor = dak beton tanpa atap di atasnya.
-            </p>
-          </details>
-        )}
+        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="waterproof-detail">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Rincian waterproofing · {fmt(wp.total)} m²</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-3 text-xs">
+            <label className="flex flex-col gap-1 font-semibold text-slate-600">
+              Sisi fasad (tidak memakai cat waterproofing)
+              <select
+                className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
+                disabled={readOnly}
+                value={site.wp_facade ?? 'S'}
+                onChange={(e) => save({ ...site, wp_facade: e.target.value as NonNullable<typeof site.wp_facade> })}
+                data-testid="wp-facade"
+              >
+                {Object.entries(FACADE_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 font-semibold text-slate-600">
+              Tinggi 2 komponen naik ke dinding (cm, 50–100)
+              <select
+                className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
+                disabled={readOnly}
+                value={Math.round(wp.upstand * 100)}
+                onChange={(e) => save({ ...site, wp_upstand_cm: Number(e.target.value) })}
+                data-testid="wp-upstand"
+              >
+                {[50, 60, 70, 80, 90, 100].map((v) => (
+                  <option key={v} value={v}>
+                    {v} cm
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {(['SIKA', 'CAT'] as WpType[]).map((t) => (
+            <div key={t} className="mt-3">
+              <div className="text-sm font-semibold text-slate-800">
+                {WP_TYPE_LABEL[t]}: {fmt(t === 'CAT' ? wp.cat : wp.sika)} m²
+              </div>
+              <ul className="mt-1 flex flex-col gap-1 text-xs text-slate-600">
+                {(Object.keys(WP_LABEL) as WpKey[])
+                  .filter((k) => WP_TYPE_OF[k] === t && wp.by[k] > 0)
+                  .map((k) => (
+                    <li key={k}>
+                      <span className="font-semibold text-slate-700">
+                        {WP_LABEL[k]}: {fmt(wp.by[k])} m²
+                      </span>
+                      <div className="text-slate-500">{wp.parts[k].join(' · ')}</div>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+          <p className="mt-2 text-[0.6875rem] text-slate-500">
+            2 komponen = lantai kamar mandi, balkon, rooftop &amp; dak outdoor + keliling dinding/parapet (sudut dak {fmt(wp.corner)} m&apos;) × tinggi naik dinding. Cat eksterior = muka luar sisi Luar selain fasad − bukaan + dinding parapet (2 muka + atas). Masuk ke RAB lewat baris berisi kata &quot;waterproofing&quot; (m²).
+          </p>
+        </details>
         <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
