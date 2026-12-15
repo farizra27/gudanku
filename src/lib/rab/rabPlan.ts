@@ -18,6 +18,7 @@ import {
   isFreeRoom,
   lineKey,
   linePoint,
+  lineParam,
   relToWorld,
   roomArea,
   roomWorldPoly,
@@ -37,6 +38,8 @@ import { finishPrims } from './rabFinishing';
 import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
+import { arcAngles, hasRadius, roomFillets } from './rabRadius';
+import { extraWallSegs } from './rabExtraWall';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 
@@ -1144,15 +1147,66 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
 
   const WL = wallLines(site, floor, pos);
   const bands: Pt[][] = [];
+  // Revisi 14 Des: radius sudut — potong dinding lurus di pojok lalu ganti dengan busur.
+  const fillets = rooms.flatMap((r) => {
+    const rc = pos.get(r.id);
+    return rc && hasRadius(r) ? roomFillets(r, roomPolyOf(r, rc)) : [];
+  });
+  const filletCut = (w: WallLine, face: boolean): [number, number][] => {
+    const out: [number, number][] = [];
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    for (const f of fillets) {
+      const pp = lineParam(w.o, w.c, f.P[0], f.P[1], ang);
+      if (Math.abs(pp.off) > 0.01) continue;
+      for (const T of [f.T1, f.T2]) {
+        const pt = lineParam(w.o, w.c, T[0], T[1], ang);
+        if (Math.abs(pt.off) > 0.01) continue;
+        const lo = Math.min(pp.t, pt.t);
+        const hi = Math.max(pp.t, pt.t);
+        const atEnd = Math.abs(pp.t - w.a) < 0.01 || Math.abs(pp.t - w.b) < 0.01;
+        const ext = face && atEnd ? t2 : 0;
+        out.push(pp.t < pt.t ? [lo - ext, hi] : [lo, hi + ext]);
+      }
+    }
+    return out;
+  };
+  for (const f of fillets) {
+    const [a0, a1] = arcAngles(f.C, f.T1, f.T2);
+    prims.push({ k: 'A', layer: 'AS', cx: r3(f.C[0]), cy: r3(f.C[1]), r: r3(f.r), a0, a1 });
+    if (f.r - t2 > 0.005) prims.push({ k: 'A', layer: 'DINDING', cx: r3(f.C[0]), cy: r3(f.C[1]), r: r3(f.r - t2), a0, a1 });
+    prims.push({ k: 'A', layer: 'DINDING', cx: r3(f.C[0]), cy: r3(f.C[1]), r: r3(f.r + t2), a0, a1 });
+  }
+  // Revisi 14 Des: Dinding Tambahan (lanjutan sisi ruangan).
+  for (const r of rooms) {
+    if (!r.extra_walls?.length) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    for (const sg of extraWallSegs(r, roomPolyOf(r, rc))) {
+      const L = Math.hypot(sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]);
+      const nx = -(sg.B[1] - sg.A[1]) / L;
+      const ny = (sg.B[0] - sg.A[0]) / L;
+      const seg = (layer: Layer, off: number): Prim => ({ k: 'L', layer, x1: r3(sg.A[0] + nx * off), y1: r3(sg.A[1] + ny * off), x2: r3(sg.B[0] + nx * off), y2: r3(sg.B[1] + ny * off) });
+      prims.push(seg('AS', 0), seg('DINDING', -t2), seg('DINDING', t2));
+      prims.push({ k: 'L', layer: 'DINDING', x1: r3(sg.B[0] - nx * t2), y1: r3(sg.B[1] - ny * t2), x2: r3(sg.B[0] + nx * t2), y2: r3(sg.B[1] + ny * t2) });
+      bands.push([
+        [sg.A[0] - nx * t2, sg.A[1] - ny * t2],
+        [sg.B[0] - nx * t2, sg.B[1] - ny * t2],
+        [sg.B[0] + nx * t2, sg.B[1] + ny * t2],
+        [sg.A[0] + nx * t2, sg.A[1] + ny * t2],
+      ]);
+    }
+  }
   for (const w of WL) {
     const holes = ops.filter((o) => onSameLine(o, w)).map((o) => [o.a, o.b] as [number, number]);
+    const asCut = fillets.length ? filletCut(w, false) : [];
+    if (fillets.length) holes.push(...filletCut(w, true));
     // Revisi 10 Des malam: pita dinding (tanpa bukaan) untuk tampilan Bersih (arsir miring) di kanvas.
     const ang0 = w.ang ?? (w.o === 'V' ? 90 : 0);
     for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes))
       bands.push([linePoint(w.o, w.c, fa, ang0, -t2), linePoint(w.o, w.c, fb, ang0, -t2), linePoint(w.o, w.c, fb, ang0, t2), linePoint(w.o, w.c, fa, ang0, t2)]);
     if (w.o === 'D') {
       // Tahap 3: dinding miring digambar di bingkai lokal lalu diputar ke arah garisnya.
-      const loc: Prim[] = [line('AS', 'H', 0, w.a, w.b)];
+      const loc: Prim[] = subtractIntervals([[w.a, w.b]], asCut).map(([a, b]) => line('AS', 'H', 0, a, b));
       for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes)) {
         loc.push(line('DINDING', 'H', -t2, fa, fb));
         loc.push(line('DINDING', 'H', t2, fa, fb));
@@ -1160,7 +1214,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       prims.push(...mapPrimsToLine(loc, w.c, w.ang ?? 0));
       continue;
     }
-    prims.push(line('AS', w.o, w.c, w.a, w.b));
+    for (const [a, b] of subtractIntervals([[w.a, w.b]], asCut)) prims.push(line('AS', w.o, w.c, a, b));
     for (const [fa, fb] of subtractIntervals([[w.a - t2, w.b + t2]], holes)) {
       prims.push(line('DINDING', w.o, w.c - t2, fa, fb));
       prims.push(line('DINDING', w.o, w.c + t2, fa, fb));

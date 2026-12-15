@@ -4,8 +4,9 @@
  * DWG Notulen 01 T4b: sub-tab Area, Dinding Tambahan (pagar) dan Vegetasi/Kendaraan di Tab "Ruangan dan Area".
  * Dipakai di sidebar Editor DWG dan halaman Ruangan & Ukuran (disinkronkan di luar mode fullscreen).
  */
+import { copyObject } from '@/lib/rab/rabClipboard';
 import React from 'react';
-import { ArrowLeftRight, BrickWall, Car, ChevronDown, ChevronUp, PencilLine, Plus, Trees, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, BrickWall, Car, ChevronDown, ChevronUp, Copy, PencilLine, Plus, Trees, Trash2 } from 'lucide-react';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import type { GarageRoof, RabArea, RabAreaKind, RabAreaOpts, RabFreeWall, RabObject, RabObjectKind, RabRoomArea, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabStore';
@@ -358,9 +359,14 @@ export function ObjectsSection({ site, readOnly, onSave, floor }: Props) {
             <DraftNumber value={o.y} decimals={2} disabled={readOnly} aria-label={`Y ${OBJECT_LABEL[o.kind]}`} onCommit={(v) => set(o.id, { y: v })} className="h-8 w-16 rounded border border-slate-200 px-1 text-right" />
           </label>
           {!readOnly && (
+            <>
+            <button type="button" aria-label={`Salin ${OBJECT_LABEL[o.kind]}`} title="Salin (tempel dengan Ctrl+V di kanvas)" className={iconBtn} onClick={() => copyObject(site, o.id)} data-testid="obj-copy">
+              <Copy className="h-4 w-4" />
+            </button>
             <button type="button" aria-label={`Hapus ${OBJECT_LABEL[o.kind]}`} className={iconBtn} onClick={() => onSave({ ...site, objects: objs.filter((x) => x.id !== o.id) })}>
               <Trash2 className="h-4 w-4" />
             </button>
+            </>
           )}
         </div>
       ))}

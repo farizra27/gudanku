@@ -33,6 +33,8 @@ import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as Co
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { cycleSide } from '@/lib/rab/rabWallCycle';
+import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
+import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
@@ -54,6 +56,7 @@ import {
   type Prim,
   type Rect,
 } from '@/lib/rab/rabPlan';
+import { hasRadius, roomFillets, roundedPolyPath } from '@/lib/rab/rabRadius';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
@@ -865,6 +868,42 @@ export function PlanFullscreenEditor({
     setFloatPos({ left, top });
   }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, vb.x, vb.y, vb.w, vb.h]);
 
+  // Revisi 14 Des: Ctrl+C = salin ruangan terpilih (struktur & tampilan), Ctrl+V = tempel di posisi kursor, lantai aktif.
+  const lastWorldRef = useRef<{ x: number; y: number } | null>(null);
+  const copySelectedRoom = (id: string) => {
+    const c = copyRoom(site, id);
+    if (c) setWallCycleMsg(`Disalin: ${clipLabel(c)}. Tekan Ctrl+V di kanvas untuk menempel.`);
+  };
+  const cpRef = useRef<(k: 'c' | 'v') => boolean>(() => false);
+  cpRef.current = (k) => {
+    if (readOnly) return false;
+    if (k === 'c') {
+      if (!selectedRoomId) return false;
+      copySelectedRoom(selectedRoomId);
+      return true;
+    }
+    const clip = readClip();
+    if (!clip) return false;
+    const w = lastWorldRef.current;
+    const at: Pt = w ? [snap(w.x), snap(w.y)] : [clip.anchor[0] + 1, clip.anchor[1] + 1];
+    const res = pasteClip(site, clip, floor, at);
+    onChange(res.site);
+    if (clip.kind === 'ROOM') setSelectedRoomId(res.newId);
+    setWallCycleMsg(`Ditempel: ${clipLabel(clip)} di ${floorName(site, floor)}`);
+    return true;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if ((k === 'c' || k === 'v') && cpRef.current(k)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Sinkron input derajat saat angle berubah dari drag / tombol reset.
   useEffect(() => {
     setAngleDraft(String(Math.round(angle * 10) / 10));
@@ -1374,6 +1413,7 @@ export function PlanFullscreenEditor({
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
     updateDotTip(e);
+    lastWorldRef.current = toWorld(e.clientX, e.clientY);
     if (structTool === 'delBeam' && !drag) {
       const hb = beamHitAt(toWorld(e.clientX, e.clientY));
       const id = hb ? hb.id : null;
@@ -2570,6 +2610,24 @@ export function PlanFullscreenEditor({
                     </g>
                   );
                 }
+                // Revisi 14 Des: radius sudut → warna isi ikut melengkung.
+                if (hasRadius(r)) {
+                  const rp = roomPolyOf(r, rc);
+                  return (
+                    <path
+                      key={r.id}
+                      d={roundedPolyPath(rp, roomFillets(r, rp))}
+                      fill={r.area ? '#dcfce7' : '#fef9c3'}
+                      fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
+                      stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
+                      strokeWidth={0.03}
+                      className={readOnly ? '' : 'cursor-move'}
+                      onPointerDown={(e) => beginRoomDown(e, r)}
+                      data-testid="plan-room"
+                      aria-label={r.name}
+                    />
+                  );
+                }
                 if (isFreeRoom(r))
                   return (
                     <polygon
@@ -2791,7 +2849,9 @@ export function PlanFullscreenEditor({
                             <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
                           )}
                           {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
-                          <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={`Furnitur ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')} />
+                          <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
+                            <title>{furnitureName(site, o, d.pos)}</title>
+                          </rect>
                         </g>
                       );
                     })}
@@ -3327,6 +3387,19 @@ export function PlanFullscreenEditor({
                 >
                   <PencilLine className="h-4 w-4" /> {selectedRoom.area ? 'Edit Area' : 'Edit Ruangan'}
                 </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="absolute z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-slate-50"
+                    style={{ left: floatPos.left + 44, top: floatPos.top + 44 }}
+                    onClick={() => copySelectedRoom(selectedRoom.id)}
+                    title="Salin struktur & tampilan ruangan ini (Ctrl+C), tempel dengan Ctrl+V di kanvas"
+                    aria-label={`Salin ${selectedRoom.name}`}
+                    data-testid="room-copy-float"
+                  >
+                    <Copy className="h-4 w-4" /> Salin
+                  </button>
+                )}
                 <button
                   type="button"
                   className="absolute z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50"

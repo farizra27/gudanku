@@ -76,11 +76,36 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
     const [x2, y2] = W(u2, v2);
     out.push({ k: 'L', layer: 'FURNITUR', x1, y1, x2, y2, ...(wt ? { w: wt } : {}) });
   };
+  // Revisi 14 Des: semua kotak furnitur bersudut tumpul (radius ±18% sisi terpendek, maks. 8 cm).
   const rect = (u0: number, v0: number, u1: number, v1: number, wt?: number) => {
-    seg(u0, v0, u1, v0, wt);
-    seg(u1, v0, u1, v1, wt);
-    seg(u1, v1, u0, v1, wt);
-    seg(u0, v1, u0, v0, wt);
+    const rr = Math.min(0.08, Math.abs(u1 - u0) * 0.18, Math.abs(v1 - v0) * 0.18);
+    if (!(rr > 0.005)) {
+      seg(u0, v0, u1, v0, wt);
+      seg(u1, v0, u1, v1, wt);
+      seg(u1, v1, u0, v1, wt);
+      seg(u0, v1, u0, v0, wt);
+      return;
+    }
+    const a = Math.min(u0, u1);
+    const b = Math.max(u0, u1);
+    const c = Math.min(v0, v1);
+    const d = Math.max(v0, v1);
+    seg(a + rr, c, b - rr, c, wt);
+    seg(b, c + rr, b, d - rr, wt);
+    seg(b - rr, d, a + rr, d, wt);
+    seg(a, d - rr, a, c + rr, wt);
+    const corner = (cu: number, cv: number, t0: number) => {
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        const p0 = t0 + (i / n) * (Math.PI / 2);
+        const p1 = t0 + ((i + 1) / n) * (Math.PI / 2);
+        seg(cu + rr * Math.cos(p0), cv + rr * Math.sin(p0), cu + rr * Math.cos(p1), cv + rr * Math.sin(p1), wt);
+      }
+    };
+    corner(b - rr, c + rr, -Math.PI / 2);
+    corner(b - rr, d - rr, 0);
+    corner(a + rr, d - rr, Math.PI / 2);
+    corner(a + rr, c + rr, Math.PI);
   };
   const circ = (cu: number, cv: number, r: number) => {
     const [cx, cy] = W(cu, cv);

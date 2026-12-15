@@ -134,6 +134,10 @@ export interface RabRoom {
    * Urutan P0 depan-kiri, P1 depan-kanan, P2 belakang-kanan, P3 belakang-kiri. Kosong = kotak lebar × panjang.
    */
   poly?: [number, number][];
+  /** Revisi 14 Des: radius sudut per titik (indeks titik poligon → 0..100 %). Kosong = sudut tajam (data lama). */
+  corner_r?: Record<number, number>;
+  /** Revisi 14 Des: Dinding Tambahan yang memanjangkan sisi ruangan (dak tidak ikut bertambah). Kosong = tidak ada. */
+  extra_walls?: RabExtraWall[];
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
   merged_into_id?: string | null;
   /**
@@ -279,6 +283,18 @@ export interface RabOpeningType {
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
+/** Revisi 14 Des: dinding lanjutan satu sisi ruangan (jenis dinding = penempatan sisi tersebut). */
+export interface RabExtraWall {
+  id: string;
+  /** Indeks sisi ruangan. */
+  side: number;
+  /** Panjang (m) & tinggi (m). */
+  len: number;
+  h: number;
+  /** Lanjut dari titik awal (START) atau titik akhir (END) sisi. */
+  at: 'START' | 'END';
+}
+
 export interface RabFreeWall {
   id: string;
   name: string;
