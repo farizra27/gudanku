@@ -10,6 +10,11 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { ManholeDoor, RabRoof, RabRoom, RabSiteModel, RabVoid, RoofKind, RoofLineKind, TopRoofMaterial } from '@/types/rab';
 import {
   addExtraRooftop,
+  alignKuda,
+  autoLinesToManual,
+  kudaMargins,
+  resetRoofLines,
+  type KudaAlign,
   kudaVoid,
   MANHOLE_DOOR_LABEL,
   newRoofLine,
@@ -125,6 +130,25 @@ export function RooftopRoofTab(props: P) {
         </p>
       )}
       <p className="text-xs text-slate-500">Garis Eaves, Ridge &amp; Hip dibuat otomatis dari void + overstek. Tambah garis manual (mis. Valley untuk atap bentuk L); koordinat meter denah.</p>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-2 rounded-control bg-violet-50 p-2 text-xs text-violet-800" data-testid="roof-edit-mode">
+          {roof.manual_only ? (
+            <>
+              <span className="flex-1">Garis atap mode edit bebas: klik garis di kanvas untuk geser, tambah titik, atau hapus.</span>
+              <button type="button" className="font-semibold underline" onClick={() => onSite(resetRoofLines(site, r.id))} data-testid="roof-reset-auto">
+                Kembalikan otomatis
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="flex-1">Ingin mengubah bentuk atap? Ubah garis otomatis jadi garis yang bisa diedit di kanvas.</span>
+              <button type="button" className="font-semibold underline" onClick={() => onSite(autoLinesToManual(site, r.id))} data-testid="roof-to-manual">
+                Edit garis atap
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {lines.map((ln) => (
         <div key={ln.id} className="grid grid-cols-2 items-end gap-2 rounded-control bg-white p-2" data-testid="roof-line-row">
           <label className={`${lbl} col-span-2`}>
@@ -212,7 +236,50 @@ export function RooftopKudaTab(props: P & { children?: React.ReactNode }) {
           </label>
         </div>
       )}
+      {kv && <KudaAlignBox {...props} />}
       {props.children}
+    </div>
+  );
+}
+
+/** Revisi 15 Des: info jarak void kuda-kuda / tritisan ke tepi dak + rata kiri/tengah/kanan dengan margin. */
+function KudaAlignBox({ site, room: r, readOnly, onSite }: P) {
+  const [margin, setMargin] = React.useState(0);
+  const m = kudaMargins(site, r);
+  if (!m) return null;
+  const btn = 'min-h-[30px] rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
+  const go = (a: KudaAlign) => onSite(alignKuda(site, r.id, a, margin));
+  const tri = (v: number) => (v - m.overhang >= 0 ? `tepi atap ${fmt(v - m.overhang)} m` : `atap lewat dak ${fmt(m.overhang - v)} m`);
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="kuda-align">
+      <div className="text-xs font-bold text-slate-700">Posisi terhadap dak</div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600" data-testid="kuda-margins">
+        <span>Kiri: {fmt(m.kiri)} m ({tri(m.kiri)})</span>
+        <span>Kanan: {fmt(m.kanan)} m ({tri(m.kanan)})</span>
+        <span>Atas: {fmt(m.atas)} m ({tri(m.atas)})</span>
+        <span>Bawah: {fmt(m.bawah)} m ({tri(m.bawah)})</span>
+      </div>
+      <label className={lbl}>
+        Jarak dari tepi dak (m)
+        <DraftNumber value={margin} decimals={2} disabled={readOnly} onCommit={(v) => setMargin(Math.max(0, v))} className={`${field} text-right`} aria-label="Margin rata kuda-kuda" data-testid="kuda-align-margin" />
+      </label>
+      <div className="flex flex-wrap gap-1.5">
+        {(
+          [
+            ['KIRI', 'Rata kiri'],
+            ['TENGAH_H', 'Tengah ↔'],
+            ['KANAN', 'Rata kanan'],
+            ['ATAS', 'Rata atas'],
+            ['TENGAH_V', 'Tengah ↕'],
+            ['BAWAH', 'Rata bawah'],
+          ] as [KudaAlign, string][]
+        ).map(([a, t]) => (
+          <button key={a} type="button" className={btn} disabled={readOnly} onClick={() => go(a)} data-testid={`kuda-align-${a}`}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-500">Void kuda-kuda juga bisa digeser dengan drag di kanvas (pilih ruangan rooftop dulu); garis atap ikut bergeser.</p>
     </div>
   );
 }
