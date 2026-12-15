@@ -3,10 +3,10 @@
 /**
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
-import { finishFromType, railingTypes } from '@/lib/rab/rabFinishing';
+import { finishFromType, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Info, Layers, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -43,7 +43,7 @@ import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
-import { RooftopSection } from './RooftopSection';
+import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
@@ -787,7 +787,7 @@ export function RoomsListSection({
 
         {/* Revisi 14 Des: ringkasan kuantitas tepat di bawah nama, di atas radio Posisi */}
         <p className="-mt-1 text-xs leading-relaxed text-slate-600" data-testid="room-qty-summary">
-          {site.rooftop?.room_id === r.id ? (
+          {isRooftopRoom(site, r) ? (
             <>
               Dak <b>{fmt(Math.max(0, roomArea(r) - roomVoidArea(r)))} m²</b>
             </>
@@ -1026,29 +1026,68 @@ export function RoomsListSection({
                       commit(applySharedPlacement(cur(), r.id, side, v, keep));
                     }}
                   >
-                    {SIDES.map((s) => (
-                      <option key={s} value={s}>
-                        {SIDE_LABEL[s]}
-                      </option>
-                    ))}
-                    <option value="SISI_TERBUKA">Sisi Terbuka (railing/kaca)</option>
-                    <option value="PARAPET">Dinding Parapet</option>
+                    {isRooftopRoom(site, r) ? (
+                      <>
+                        {/* Revisi 15 Des: rooftop = Luar, Dempet Tetangga, Parapet, Railing (+ Tanpa dinding data lama). */}
+                        <option value="LUAR">Luar</option>
+                        <option value="DEMPET_TETANGGA">Dempet Tetangga</option>
+                        <option value="PARAPET">Parapet</option>
+                        <option value="SISI_TERBUKA">Railing</option>
+                        {placementOf(r, side, site) === 'TERBUKA' && <option value="TERBUKA">Tanpa dinding</option>}
+                        {placementOf(r, side, site) === 'DEMPET_RUANG' && <option value="DEMPET_RUANG">Dempet ruang</option>}
+                      </>
+                    ) : (
+                      <>
+                        {SIDES.map((s) => (
+                          <option key={s} value={s}>
+                            {SIDE_LABEL[s]}
+                          </option>
+                        ))}
+                        <option value="SISI_TERBUKA">Sisi Terbuka (railing/kaca)</option>
+                        <option value="PARAPET">Dinding Parapet</option>
+                      </>
+                    )}
                   </select>
+                  {isRooftopRoom(site, r) && (() => {
+                    // Revisi 15 Des: tinggi -T (m) per sisi rooftop. Parapet/railing → tinggi finishing tepi; Luar/Tetangga → tinggi dinding sisi.
+                    const pl = placementOf(r, side, site);
+                    const edge = pl === 'PARAPET' || pl === 'SISI_TERBUKA';
+                    const f = r.open_edges?.[side];
+                    const val = edge ? resolveFinish(site, f)?.h ?? 1 : r.side_h?.[side] ?? (Number(r.height) || 0);
+                    if (pl === 'TERBUKA') return null;
+                    return (
+                      <span className="mt-1 inline-flex items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
+                        T (m)
+                        <DraftNumber
+                          value={val}
+                          decimals={2}
+                          disabled={readOnly}
+                          aria-label={`Tinggi sisi ${nm}`}
+                          data-testid={`side-h-${side}`}
+                          className="h-8 w-20 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs tabular-nums"
+                          onCommit={(v) => {
+                            const h = Math.max(0, Math.min(10, v));
+                            if (edge && f) setRoom(r.id, { open_edges: { ...(r.open_edges || {}), [side]: { ...f, h_custom: h } } });
+                            else setRoom(r.id, { side_h: { ...(r.side_h || {}), [side]: h } });
+                          }}
+                        />
+                      </span>
+                    );
+                  })()}
                 </label>
               );
             })}
           </div>
         </div>
 
-        {isRooftopRoom(site, r) && <RooftopSection site={site} room={r} readOnly={readOnly} onSite={commit} />}
+        {!isRooftopRoom(site, r) && site.rooftop && floorKey(r) === site.rooftop.floor && <TopRoofSettings room={r} readOnly={readOnly} onPatch={setRoom} />}
 
         {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} onChange={(a) => setRoom(r.id, { area: a })} />}
 
-        {/* Revisi 15 Des: tab ikon (Pintu & Jendela terbuka bawaan) */}
-        <RoomToolTabs
-          open={roomTab[r.id] === undefined ? 'bukaan' : roomTab[r.id]}
-          onOpen={(id) => setRoomTab((m) => ({ ...m, [r.id]: id }))}
-          tabs={[
+        {/* Revisi 15 Des: tab ikon (Pintu & Jendela terbuka bawaan). Rooftop: Rooftop, Void Kuda-kuda, Manhole, Dinding Tambahan, Sudut Radius, Pintu Jendela. */}
+        {(() => {
+          const roofRoom = isRooftopRoom(site, r);
+          const bukaanTab =
             {
               id: 'bukaan',
               title: 'Pintu dan Jendela',
@@ -1150,16 +1189,48 @@ export function RoomsListSection({
           </div>
         </div>
               ),
-            },
-            { id: 'railing', title: 'Railing tepi (Sisi Terbuka & tepi void)', icon: <Fence />, content: <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} /> },
-            { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> },
-            { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} /> },
-            { id: 'radius', title: 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> },
-            ...(floorKey(r) === floorsOf(site)[0]
-              ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
-              : []),
-          ]}
-        />
+            };
+          const railTab = { id: 'railing', title: 'Railing tepi (Sisi Terbuka & tepi void)', icon: <Fence />, content: <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} /> };
+          const dakTab = { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> };
+          const dindingTab = { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
+          const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
+          const tabs = roofRoom
+            ? [
+                { id: 'roof', title: 'Rooftop', icon: <Home />, content: <RooftopRoofTab site={site} room={r} readOnly={readOnly} onSite={commit} /> },
+                {
+                  id: 'kuda',
+                  title: 'Void Kuda-kuda',
+                  icon: <Triangle />,
+                  content: (
+                    <RooftopKudaTab site={site} room={r} readOnly={readOnly} onSite={commit}>
+                      <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} />
+                      <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} />
+                    </RooftopKudaTab>
+                  ),
+                },
+                { id: 'manhole', title: 'Manhole', icon: <SquareDashedBottom />, badge: (r.voids || []).filter((v) => v.kind === 'MANHOLE').length || undefined, content: <RooftopManholeTab site={site} room={r} readOnly={readOnly} onSite={commit} /> },
+                dindingTab,
+                radiusTab,
+                { ...bukaanTab, title: 'Pintu Jendela' },
+              ]
+            : [
+                bukaanTab,
+                railTab,
+                dakTab,
+                dindingTab,
+                radiusTab,
+                ...(floorKey(r) === floorsOf(site)[0]
+                  ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
+                  : []),
+              ];
+          return (
+            <RoomToolTabs
+              open={roomTab[r.id] === undefined ? (roofRoom ? 'roof' : 'bukaan') : roomTab[r.id]}
+              onOpen={(id) => setRoomTab((m) => ({ ...m, [r.id]: id }))}
+              tabs={tabs}
+            />
+          );
+        })()}
 
         <div className="flex flex-wrap items-center justify-end gap-3">
           {!readOnly && (

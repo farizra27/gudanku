@@ -138,6 +138,12 @@ export interface RabRoom {
   corner_r?: Record<number, number>;
   /** Revisi 14 Des: Dinding Tambahan yang memanjangkan sisi ruangan (dak tidak ikut bertambah). Kosong = tidak ada. */
   extra_walls?: RabExtraWall[];
+  /** Revisi 15 Des: rooftop tambahan di lantai Rooftop (atap sendiri). Kosong = bukan rooftop tambahan. */
+  roof?: RabRoof;
+  /** Revisi 15 Des: tinggi dinding/parapet per sisi (m) — rooftop. Kosong = tinggi ruangan. */
+  side_h?: Record<number, number>;
+  /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
+  top_roof?: { material: TopRoofMaterial; space?: 'INDOOR' | 'SEMI' | 'OUTDOOR' };
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
   merged_into_id?: string | null;
   /**
@@ -231,6 +237,8 @@ export interface RabEdgeFinish {
   kind: EdgeFinishKind;
   /** Tinggi (m): guardrail & kaca (bawaan 1,0) · parapet = T. */
   h?: number;
+  /** Revisi 15 Des: tinggi khusus tepi ini (menimpa tinggi tipe railing), mis. T per sisi rooftop. */
+  h_custom?: number;
   /** Parapet: lebar L (m), bawaan 0,15. */
   w?: number;
   /** Kaca: tebal (mm), bawaan 10. */
@@ -307,9 +315,18 @@ export interface RabVoid {
   kind?: 'KUDA' | 'MANHOLE';
   /** Revisi 14 Des: dinding kuda-kuda (parapet) keliling void KUDA. on = false untuk rooftop outdoor. h = tinggi (m). */
   wall?: { on: boolean; h: number };
+  /** Revisi 15 Des (MANHOLE): jenis pintu manhole (tampak tidur di denah). Kosong = SWING_1. */
+  door?: ManholeDoor;
+  /** Revisi 15 Des (MANHOLE): dinding parapet keliling manhole (tinggi m). Kosong = tanpa. */
+  parapet?: { on: boolean; h: number };
+  /** Revisi 15 Des (MANHOLE): tangga bantu / tangga monyet. */
+  ladder?: boolean;
 }
 
-export type RoofKind = 'PERISAI' | 'PELANA' | 'DATAR';
+export type TopRoofMaterial = 'SENG' | 'SPANDEK' | 'UPVC' | 'POLIKARBONAT' | 'DAK';
+export type ManholeDoor = 'SWING_1' | 'SWING_2' | 'GESER' | 'ANGKAT';
+
+export type RoofKind = 'PERISAI' | 'PELANA' | 'PELANA_1' | 'PELANA_GABUNG' | 'DATAR';
 export type RoofLineKind = 'RIDGE' | 'HIP' | 'VALLEY' | 'EAVES';
 /** Revisi 14 Des: garis atap manual (m, dunia denah). */
 export interface RabRoofLine {
@@ -326,14 +343,26 @@ export interface RabRooftop {
   floor: number;
   /** Id ruangan "Rooftop" (dak rooftop). */
   room_id: string;
-  roof: {
-    kind: RoofKind;
-    /** Overstek (m) melewati dinding kuda-kuda. */
-    overhang: number;
-    /** Kemiringan (derajat). */
-    pitch: number;
-    lines?: RabRoofLine[];
-  };
+  roof: RabRoof;
+}
+
+/** Revisi 15 Des: pengaturan atap satu rooftop (rooftop utama di RabRooftop.roof, rooftop lain di RabRoom.roof). */
+export interface RabRoof {
+  kind: RoofKind;
+  /** Overstek (m) melewati dinding kuda-kuda. */
+  overhang: number;
+  /** Kemiringan (derajat). */
+  pitch: number;
+  lines?: RabRoofLine[];
+  /** Revisi 15 Des: sembunyikan kuda-kuda & atap di denah (hitungan tetap). */
+  hide_kuda?: boolean;
+  /** Revisi 15 Des (PELANA_1): sisi yang tinggi (mata angin). Kosong = U (belakang). */
+  high?: 'U' | 'S' | 'T' | 'B';
+  /** Revisi 15 Des (PELANA_1 / PELANA_GABUNG): tinggi naik sisi 1 / sisi 2 (m). Kosong = dari kemiringan. */
+  rise1?: number;
+  rise2?: number;
+  /** Revisi 15 Des (PELANA_GABUNG): letak nok 0..1 dari sisi 1. Kosong = 0,5. */
+  ridge_at?: number;
 }
 
 export interface RabFreeWall {

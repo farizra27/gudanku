@@ -69,6 +69,7 @@ import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel'
 import { PipeElevationView } from './PipeElevationView';
 import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
+import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import {
   beamFiltersFor,
   beamPrims,
@@ -248,6 +249,7 @@ type DragState =
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean; col: ColumnPoint }
   | { kind: 'ext'; what: 'area' | 'wall' | 'object' | 'furn'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
+  | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
@@ -1544,6 +1546,14 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
       return;
     }
+    if (drag.kind === 'voidMove') {
+      // Revisi 15 Des: geser manhole / void utuh (grid 5 cm).
+      const p = toWorld(e.clientX, e.clientY);
+      const dx = Math.round((p.x - drag.sx) * 20) / 20;
+      const dy = Math.round((p.y - drag.sy) * 20) / 20;
+      setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
+      return;
+    }
     if (drag.kind === 'innerDot') {
       const p = toWorld(e.clientX, e.clientY);
       let nx = snapCm(p.x);
@@ -1563,10 +1573,27 @@ export function PlanFullscreenEditor({
     }
     if (drag.kind === 'vertex') {
       const p = toWorld(e.clientX, e.clientY);
-      const sn = snapVertex([p.x, p.y], drag.idx, drag.world, [...otherVerts(drag.id), ...alignPts]);
+      // Revisi 15 Des: dots dak rooftop hanya menempel ke kolom lantai di bawahnya.
+      const vr = site.rooms.find((r) => r.id === drag.id);
+      const roofDots = !!vr && isRooftopRoom(site, vr) && lowerCols.length > 0;
+      const targets: Pt[] = roofDots ? lowerCols.map((c) => [c.x, c.y] as Pt) : [...otherVerts(drag.id), ...alignPts];
+      let sn = snapVertex([p.x, p.y], drag.idx, drag.world, targets);
+      if (roofDots) {
+        // Radius tangkap lebih besar (0,4 m) ke as kolom lantai bawah.
+        let bc: Pt | null = null;
+        let bd = 0.4;
+        for (const q of targets) {
+          const dd = Math.hypot(q[0] - p.x, q[1] - p.y);
+          if (dd < bd) {
+            bd = dd;
+            bc = q;
+          }
+        }
+        if (bc) sn = { p: [bc[0], bc[1]], hint: 'As kolom lantai bawah', gx: bc[0], gy: bc[1] };
+      }
       setGuide(sn.gx != null || sn.gy != null ? { x: sn.gx, y: sn.gy } : null);
       const world = drag.world.map((q, i) => (i === drag.idx ? sn.p : q));
-      setDrag({ ...drag, world, hint: sn.hint, moved: true });
+      setDrag({ ...drag, world, hint: roofDots && sn.hint === 'Titik sudut ruangan lain' ? 'As kolom lantai bawah' : sn.hint, moved: true });
       return;
     }
     if (drag.kind === 'opening') {
@@ -1661,6 +1688,16 @@ export function PlanFullscreenEditor({
         else if (drag.what === 'wall') onChange({ ...site, walls: (site.walls || []).map((w) => (w.id === drag.id ? { ...w, ...pos } : w)) });
         else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
+      }
+    } else if (drag.kind === 'voidMove') {
+      if (drag.moved) {
+        const r3v = (v: number) => Math.round(v * 1000) / 1000;
+        onChange({
+          ...site,
+          rooms: site.rooms.map((r) =>
+            r.id === drag.id ? { ...r, voids: (r.voids || []).map((v) => (v.id === drag.vid ? { ...v, pts: v.pts.map((q) => ({ ...q, x: r3v(q.x + drag.dx), y: r3v(q.y + drag.dy) })) } : v)) } : r,
+          ),
+        });
       }
     } else if (drag.kind === 'innerDot') {
       const rc = d.pos.get(drag.id);
@@ -3420,7 +3457,8 @@ export function PlanFullscreenEditor({
                     const sel = selectedRoom?.id === r.id && !readOnly && !canvasMode;
                     return (r.voids || []).map((v, vi) => {
                       const base = voidWorld(v, rc);
-                      const pts = base.map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && drag.vid === v.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
+                      const mv = drag?.kind === 'voidMove' && drag.id === r.id && drag.vid === v.id ? drag : null;
+                      const pts = base.map((q, i) => (mv ? { ...q, x: q.x + mv.dx, y: q.y + mv.dy } : drag?.kind === 'innerDot' && drag.id === r.id && drag.vid === v.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
                       const poly = pts.map((q) => [q.x, q.y] as [number, number]);
                       const below = stairsOn(site.stairs, floor - 1).filter((st) => {
                         const g = stairGeometry(st);
@@ -3429,7 +3467,29 @@ export function PlanFullscreenEditor({
                       });
                       return (
                         <g key={v.id} data-testid="void-shape">
-                          <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="transparent" stroke="#64748b" strokeWidth={0.03} strokeDasharray="0.1 0.06" pointerEvents="none" data-below-stairs={below.length} />
+                          <polygon
+                            points={pts.map((q) => `${q.x},${q.y}`).join(' ')}
+                            fill={v.kind === 'MANHOLE' ? '#7c3aed' : 'transparent'}
+                            fillOpacity={v.kind === 'MANHOLE' ? (mv ? 0.15 : 0.001) : 0}
+                            stroke="#64748b"
+                            strokeWidth={0.03}
+                            strokeDasharray="0.1 0.06"
+                            pointerEvents={v.kind === 'MANHOLE' && !readOnly && !canvasMode ? 'all' : 'none'}
+                            className={v.kind === 'MANHOLE' && !readOnly ? 'cursor-move' : undefined}
+                            data-below-stairs={below.length}
+                            data-testid={v.kind === 'MANHOLE' ? 'manhole-shape' : undefined}
+                            onPointerDown={
+                              v.kind === 'MANHOLE' && !readOnly && !canvasMode
+                                ? (e) => {
+                                    if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                                    e.stopPropagation();
+                                    const p0 = toWorld(e.clientX, e.clientY);
+                                    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                                    setDrag({ kind: 'voidMove', id: r.id, vid: v.id, sx: p0.x, sy: p0.y, dx: 0, dy: 0, moved: false });
+                                  }
+                                : undefined
+                            }
+                          />
                           <text x={pts.reduce((a, q) => a + q.x, 0) / pts.length} y={pts.reduce((a, q) => a + q.y, 0) / pts.length} fontSize={0.2} fontWeight={700} textAnchor="middle" fill="#475569" pointerEvents="none">
                             {v.kind === 'KUDA' ? 'VOID KUDA-KUDA' : v.kind === 'MANHOLE' ? 'MH' : `VOID ${vi + 1}`}
                           </text>
