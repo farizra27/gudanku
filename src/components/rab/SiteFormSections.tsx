@@ -6,7 +6,7 @@
 import { finishFromType, railingTypes } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -40,10 +40,13 @@ import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from '.
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
+import { RoomRadiusSection } from './RoomRadiusSection';
+import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
 import { placementOf, setPlacement, type SidePlacement } from '@/lib/rab/rabWallCycle';
+import { copyRoom } from '@/lib/rab/rabClipboard';
 import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
 import { AreaSettings } from './ExteriorSections';
@@ -700,6 +703,8 @@ export function RoomsListSection({
     // (pengaturan ikut ekspor tetap ada di jendela Unduh PDF).
     const actions: CardAction[] = [
       { label: 'Edit', icon: <PencilLine />, aria: `Edit ${r.name}`, onClick: () => setOpenIds((s) => new Set(s).add(r.id)) },
+      // Revisi 14 Des: salin struktur & tampilan; tempel dengan Ctrl+V di kanvas Editor DWG (lantai yang dibuka).
+      { label: 'Salin', icon: <Copy />, aria: `Salin ${r.name}`, testId: 'room-copy', onClick: () => copyRoom(cur(), r.id) },
       { label: 'Hapus', icon: <Trash2 />, aria: `Hapus ${r.name}`, danger: true, onClick: () => removeRoom(r.id) },
     ];
     const eye = (
@@ -1006,6 +1011,10 @@ export function RoomsListSection({
             })}
           </div>
         </div>
+
+        <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} />
+
+        <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} />
 
         {floorKey(r) === floorsOf(site)[0] && <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} />}
 

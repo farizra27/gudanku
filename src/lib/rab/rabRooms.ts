@@ -11,7 +11,9 @@
  */
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
-import { hasPoly, polySideLen, roomArea } from './rabGeom';
+import { hasPoly, localPoly, polySideLen, roomArea } from './rabGeom';
+import { hasRadius, roomFillets } from './rabRadius';
+import { extraWallQty } from './rabExtraWall';
 import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
@@ -193,7 +195,7 @@ export function innerArea(room: RabRoom, site: Pick<RabSiteModel, 'gross_dims' |
 export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, number> {
   const h = n(room.height);
   // DWG Notulen 01 T3: lantai/plafon dikurangi luas objek yang menimpanya (ruangan lebih kecil). Tangga tidak mengurangi (Notulen 02 E).
-  const area = Math.max(0, innerArea(room, site) - overlayDeduction(site, room));
+  let area = Math.max(0, innerArea(room, site) - overlayDeduction(site, room));
   let bata = 0;
   let faces = 0;
   let keliling = 0;
@@ -204,6 +206,27 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += effLen * h * FACE_FACTOR[s];
     keliling += effLen;
   });
+  // Revisi 14 Des: radius sudut → keliling/dinding berubah (busur menggantikan potongan dua sisi).
+  let rArea = 0;
+  if (hasRadius(room)) {
+    const fl = roomFillets(room, localPoly(room));
+    const N = room.sides.length;
+    for (const f of fl) {
+      const s1 = room.sides[(f.idx - 1 + N) % N];
+      const s2 = room.sides[f.idx % N];
+      bata += f.dPerim * h * (BATA_FACTOR[s1] + BATA_FACTOR[s2]) / 2;
+      faces += f.dPerim * h * (FACE_FACTOR[s1] + FACE_FACTOR[s2]) / 2;
+      keliling += f.dPerim;
+      rArea += f.dArea;
+    }
+    area = Math.max(0, area + rArea);
+  }
+  // Revisi 14 Des: Dinding Tambahan (lanjutan sisi, dak tidak bertambah).
+  if (room.extra_walls?.length) {
+    const xw = extraWallQty(room);
+    bata += xw.bata;
+    faces += xw.face;
+  }
   // Notulen 02 revisi 4: ruangan lebih rendah → dinding turun sampai lantainya (rata-rata dua ujung tiap sisi).
   if (hasPeil(room)) {
     const ex = peilWallExtra(room, (i) => roomClosedLength(room, i), (i) => BATA_FACTOR[room.sides[i]]);

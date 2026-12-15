@@ -4,8 +4,11 @@
  * Revisi 10 Des malam (Grup 6) + revisi 11 Des: tab Finishing di Editor DWG = data tipe railing + furnitur.
  * Tipe railing tiap Sisi Terbuka / tepi void dipilih di Edit Ruangan (RoomRailingSection).
  */
+import { furnitureName } from '@/lib/rab/rabFurnitureName';
+import { copyFurniture } from '@/lib/rab/rabClipboard';
+import { layoutSite } from '@/lib/rab/rabPlan';
 import React from 'react';
-import { ChevronLeft, ChevronRight, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
@@ -229,6 +232,7 @@ export function RoomRailingSection({ site, roomId, readOnly, onSave }: { site: R
 
 export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [] }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number }; assets?: MasterFinishingAsset[] }) {
   const furn = (site.furniture || []).filter((f) => (f.floor ?? 1) === floor);
+  const pos = React.useMemo(() => layoutSite(site), [site]);
   const setF = (id: string, p: Partial<RabFurniture>) => onSave({ ...site, furniture: (site.furniture || []).map((f) => (f.id === id ? { ...f, ...p } : f)) });
   const addF = (kindRaw: string) => {
     const n = furn.length;
@@ -277,9 +281,15 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
           return (
             <div key={f.id} className={`flex flex-col gap-2 rounded-card border-[1.5px] p-2.5 ${selKey === k ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`} data-testid="furn-card" onClick={() => onSel?.(k)}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900">{f.kind === 'ASET' ? `Aset: ${assets.find((a) => a.asset_id === f.asset_id)?.name || '(terhapus)'}` : FURNITURE_LABEL[f.kind]}</span>
+                <span className="text-xs font-bold text-slate-900" data-testid="furn-name">
+                  {/* Revisi 14 Des: nama = furnitur + ruangan tempatnya */}
+                  {f.kind === 'ASET' && !assets.find((a) => a.asset_id === f.asset_id) ? 'Aset (terhapus)' : furnitureName(site, f, pos)}
+                </span>
                 {!readOnly && (
                   <span className="flex gap-1">
+                    <button type="button" className="grid h-7 w-7 place-items-center rounded-control border border-slate-200 text-slate-600" aria-label="Salin furnitur (tempel Ctrl+V di kanvas)" title="Salin (tempel dengan Ctrl+V di kanvas)" data-testid="furn-copy" onClick={(e) => { e.stopPropagation(); copyFurniture(site, f.id); }}>
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
                     <button type="button" className="grid h-7 w-7 place-items-center rounded-control border border-slate-200 text-slate-600" aria-label="Putar 90°" onClick={() => setF(f.id, { rot: (((Number(f.rot) || 0) + 90) % 360) || undefined })}>
                       <RotateCw className="h-3.5 w-3.5" />
                     </button>
