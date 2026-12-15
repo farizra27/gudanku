@@ -363,6 +363,8 @@ export interface RabRoof {
   rise2?: number;
   /** Revisi 15 Des (PELANA_GABUNG): letak nok 0..1 dari sisi 1. Kosong = 0,5. */
   ridge_at?: number;
+  /** Revisi 15 Des: garis atap otomatis sudah diubah jadi garis manual (bebas diedit; garis otomatis tidak digambar). */
+  manual_only?: boolean;
 }
 
 export interface RabFreeWall {

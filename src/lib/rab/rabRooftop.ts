@@ -236,7 +236,7 @@ export function roofLinesOf(site: RabSiteModel, r: RabRoom, pos = layoutSite(sit
   const roof = roofOf(site, r);
   if (!roof) return out;
   const bx = roofBox(site, pos, r);
-  if (bx) {
+  if (bx && !roof.manual_only) {
     const { x0, y0, x1, y1 } = bx;
     const c: Pt[] = [
       [x0, y1],
@@ -484,4 +484,188 @@ export function rooftopQty(site: RabSiteModel): {
     ladders,
     topRoofs: [...tops.entries()].map(([material, area]) => ({ material, area })),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Revisi 15 Des B4b: edit garis atap & rooftop seperti ruangan.        */
+/* ------------------------------------------------------------------ */
+
+/** Ubah semua garis atap otomatis jadi garis manual agar bisa digeser / ditambah titik / dihapus. */
+export function autoLinesToManual(site: RabSiteModel, roomId: string, pos = layoutSite(site)): RabSiteModel {
+  const r = site.rooms.find((x) => x.id === roomId);
+  const roof = r ? roofOf(site, r) : null;
+  if (!r || !roof || roof.manual_only) return site;
+  const auto = roofLinesOf(site, r, pos).filter((l) => !l.manual_id);
+  return patchRoof(site, roomId, { manual_only: true, lines: [...auto.map((l) => newRoofLine(l.kind, l.A, l.B)), ...(roof.lines || [])] });
+}
+
+/** Kembalikan garis atap otomatis (garis manual hasil konversi dihapus). */
+export function resetRoofLines(site: RabSiteModel, roomId: string): RabSiteModel {
+  return patchRoof(site, roomId, { manual_only: false, lines: [] });
+}
+
+export function patchRoofLine(site: RabSiteModel, roomId: string, lineId: string, f: (l: RabRoofLine) => RabRoofLine | RabRoofLine[] | null): RabSiteModel {
+  const r = site.rooms.find((x) => x.id === roomId);
+  const roof = r ? roofOf(site, r) : null;
+  if (!roof) return site;
+  const lines: RabRoofLine[] = [];
+  for (const l of roof.lines || []) {
+    if (l.id !== lineId) {
+      lines.push(l);
+      continue;
+    }
+    const n = f(l);
+    if (Array.isArray(n)) lines.push(...n);
+    else if (n) lines.push(n);
+  }
+  return patchRoof(site, roomId, { lines });
+}
+
+/** Tambah titik di tengah garis = garis dibelah dua (titik tengah bisa digeser). */
+export function splitRoofLine(l: RabRoofLine): RabRoofLine[] {
+  const mx = (l.x1 + l.x2) / 2;
+  const my = (l.y1 + l.y2) / 2;
+  return [
+    { ...l, x2: r3(mx), y2: r3(my) },
+    { ...l, id: rabUid(), x1: r3(mx), y1: r3(my) },
+  ];
+}
+
+/** Titik acuan snap garis atap: ujung semua garis atap (sistem & manual), sudut tritisan, sudut ruangan rooftop & void. */
+export function roofSnapPts(site: RabSiteModel, pos = layoutSite(site), skipLine?: string): Pt[] {
+  const out: Pt[] = [];
+  for (const r of rooftopRooms(site)) {
+    for (const l of roofLinesOf(site, r, pos)) {
+      if (skipLine && l.manual_id === skipLine) continue;
+      out.push(l.A, l.B);
+    }
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    out.push(...roomPolyOf(r, rc));
+    for (const v of r.voids || []) for (const q of v.pts) out.push([rc.x + q.x, rc.y + q.y]);
+  }
+  return out;
+}
+
+/** Segmen garis atap (untuk snap titik ke badan garis). */
+export function roofSnapSegs(site: RabSiteModel, pos = layoutSite(site), skipLine?: string): [Pt, Pt][] {
+  const out: [Pt, Pt][] = [];
+  for (const r of rooftopRooms(site)) for (const l of roofLinesOf(site, r, pos)) if (!(skipLine && l.manual_id === skipLine)) out.push([l.A, l.B]);
+  return out;
+}
+
+/**
+ * Snap satu titik garis atap: 1) ke titik acuan (≤ 0,25 m), 2) ke badan garis atap lain (≤ 0,15 m),
+ * 3) sejajar tegak / mendatar dengan titik acuan (≤ 0,12 m), lainnya grid 5 cm.
+ */
+export function snapRoofPt(p: Pt, pts: Pt[], segs: [Pt, Pt][]): { p: Pt; hint: string; gx?: number; gy?: number } {
+  let best: Pt | null = null;
+  let bd = 0.25;
+  for (const q of pts) {
+    const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (dd < bd) {
+      bd = dd;
+      best = q;
+    }
+  }
+  if (best) return { p: [r3(best[0]), r3(best[1])], hint: 'Titik garis atap / sudut' };
+  let bs: Pt | null = null;
+  let bsd = 0.15;
+  for (const [a, b] of segs) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const L2 = dx * dx + dy * dy;
+    if (L2 < 1e-9) continue;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+    const q: Pt = [a[0] + dx * t, a[1] + dy * t];
+    const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (dd < bsd) {
+      bsd = dd;
+      bs = q;
+    }
+  }
+  if (bs) return { p: [r3(bs[0]), r3(bs[1])], hint: 'Pada garis atap' };
+  let x = Math.round(p[0] * 20) / 20;
+  let y = Math.round(p[1] * 20) / 20;
+  let gx: number | undefined;
+  let gy: number | undefined;
+  let bx = 0.12;
+  let by = 0.12;
+  for (const q of pts) {
+    if (Math.abs(q[0] - p[0]) < bx) {
+      bx = Math.abs(q[0] - p[0]);
+      x = q[0];
+      gx = q[0];
+    }
+    if (Math.abs(q[1] - p[1]) < by) {
+      by = Math.abs(q[1] - p[1]);
+      y = q[1];
+      gy = q[1];
+    }
+  }
+  return { p: [r3(x), r3(y)], hint: gx != null || gy != null ? 'Sejajar titik atap' : '', gx, gy };
+}
+
+/** Jarak void kuda-kuda ke tepi dak (ruangan rooftop), m. Tritisan = jarak − overstek. */
+export function kudaMargins(site: RabSiteModel, r: RabRoom, pos = layoutSite(site)): { kiri: number; kanan: number; atas: number; bawah: number; overhang: number } | null {
+  const kv = kudaVoid(r);
+  const rc = pos.get(r.id);
+  const roof = roofOf(site, r);
+  if (!kv || !rc) return null;
+  const b = voidBox(kv);
+  return { kiri: r3(b.x), kanan: r3(rc.w - b.x - b.w), atas: r3(b.y), bawah: r3(rc.h - b.y - b.l), overhang: num(roof?.overhang) };
+}
+
+export type KudaAlign = 'KIRI' | 'TENGAH_H' | 'KANAN' | 'ATAS' | 'TENGAH_V' | 'BAWAH';
+
+/** Rata kiri / tengah / kanan (atau atas / tengah / bawah) void kuda-kuda (dan atapnya) terhadap dak, dengan jarak `margin` m. */
+export function alignKuda(site: RabSiteModel, roomId: string, a: KudaAlign, margin = 0, pos = layoutSite(site)): RabSiteModel {
+  const r = site.rooms.find((x) => x.id === roomId);
+  const kv = kudaVoid(r);
+  const rc = pos.get(roomId);
+  if (!r || !kv || !rc) return site;
+  const b = voidBox(kv);
+  let x = b.x;
+  let y = b.y;
+  if (a === 'KIRI') x = margin;
+  else if (a === 'KANAN') x = rc.w - b.w - margin;
+  else if (a === 'TENGAH_H') x = (rc.w - b.w) / 2;
+  else if (a === 'ATAS') y = margin;
+  else if (a === 'BAWAH') y = rc.h - b.l - margin;
+  else y = (rc.h - b.l) / 2;
+  const dx = x - b.x;
+  const dy = y - b.y;
+  return moveKuda(site, roomId, dx, dy);
+}
+
+/** Geser void kuda-kuda; garis atap manual ruangan itu ikut bergeser. */
+export function moveKuda(site: RabSiteModel, roomId: string, dx: number, dy: number): RabSiteModel {
+  if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return site;
+  const r = site.rooms.find((x) => x.id === roomId);
+  const kv = kudaVoid(r);
+  if (!r || !kv) return site;
+  const s1 = patchVoid(site, roomId, kv.id, (v) => ({ ...v, pts: v.pts.map((q) => ({ ...q, x: r3(q.x + dx), y: r3(q.y + dy) })) }));
+  const roof = roofOf(s1, r);
+  if (!roof?.lines?.length) return s1;
+  return patchRoof(s1, roomId, { lines: roof.lines.map((l) => ({ ...l, x1: r3(l.x1 + dx), y1: r3(l.y1 + dy), x2: r3(l.x2 + dx), y2: r3(l.y2 + dy) })) });
+}
+
+/**
+ * Hapus satu titik garis atap: bila titik itu dipakai garis manual lain (hasil "Tambah titik"), dua garis digabung jadi satu;
+ * bila tidak, garisnya dihapus.
+ */
+export function removeRoofPoint(site: RabSiteModel, roomId: string, lineId: string, end: 1 | 2): RabSiteModel {
+  const r = site.rooms.find((x) => x.id === roomId);
+  const lines = (r ? roofOf(site, r)?.lines : undefined) || [];
+  const ln = lines.find((l) => l.id === lineId);
+  if (!ln) return site;
+  const P: Pt = end === 1 ? [ln.x1, ln.y1] : [ln.x2, ln.y2];
+  const Q: Pt = end === 1 ? [ln.x2, ln.y2] : [ln.x1, ln.y1];
+  const near = (a: number, b: number, c: number, e: number) => Math.hypot(a - c, b - e) < 0.01;
+  const other = lines.find((l) => l.id !== lineId && (near(l.x1, l.y1, P[0], P[1]) || near(l.x2, l.y2, P[0], P[1])));
+  const rest = lines.filter((l) => l.id !== lineId);
+  if (!other) return patchRoof(site, roomId, { lines: rest });
+  return patchRoof(site, roomId, {
+    lines: rest.map((l) => (l.id !== other.id ? l : near(l.x1, l.y1, P[0], P[1]) ? { ...l, x1: Q[0], y1: Q[1] } : { ...l, x2: Q[0], y2: Q[1] })),
+  });
 }

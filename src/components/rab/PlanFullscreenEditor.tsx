@@ -70,6 +70,8 @@ import { PipeElevationView } from './PipeElevationView';
 import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
+import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
+import type { RoofLineKind } from '@/types/rab';
 import {
   beamFiltersFor,
   beamPrims,
@@ -250,7 +252,9 @@ type DragState =
   | { kind: 'ext'; what: 'area' | 'wall' | 'object' | 'furn'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
-  | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number };
+  | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
+  | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
+  | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
 const SNAP_PT = 0.2;
@@ -598,6 +602,9 @@ export function PlanFullscreenEditor({
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** Revisi 15 Des B4b: garis atap manual yang dipilih di kanvas. */
+  const [selRoofLine, setSelRoofLine] = useState<{ rid: string; lid: string } | null>(null);
+  useEffect(() => setSelRoofLine(null), [floor]);
   // Tahap 5: filter balok, alat struktur, kolom/sloof terpilih, overlay lantai lain.
   const [localBeamView, setLocalBeamView] = useState<BeamFilter[]>([]);
   const beamView: BeamFilter[] = site.beam_view ?? localBeamView;
@@ -1546,11 +1553,55 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
       return;
     }
-    if (drag.kind === 'voidMove') {
-      // Revisi 15 Des: geser manhole / void utuh (grid 5 cm).
+    if (drag.kind === 'roofPt') {
       const p = toWorld(e.clientX, e.clientY);
-      const dx = Math.round((p.x - drag.sx) * 20) / 20;
-      const dy = Math.round((p.y - drag.sy) * 20) / 20;
+      const sn = snapRoofPt([p.x, p.y], roofSnapPts(site, d.pos, drag.lid), roofSnapSegs(site, d.pos, drag.lid));
+      setGuide(sn.gx != null || sn.gy != null ? { x: sn.gx, y: sn.gy } : null);
+      setDrag({ ...drag, x: sn.p[0], y: sn.p[1], hint: sn.hint, moved: true });
+      return;
+    }
+    if (drag.kind === 'roofLine') {
+      // Geser garis utuh; ujung terdekat menempel ke titik / garis atap lain.
+      const p = toWorld(e.clientX, e.clientY);
+      let dx = Math.round((p.x - drag.sx) * 20) / 20;
+      let dy = Math.round((p.y - drag.sy) * 20) / 20;
+      const rr = site.rooms.find((x) => x.id === drag.rid);
+      const ln = rr ? (roofOf(site, rr)?.lines || []).find((l) => l.id === drag.lid) : undefined;
+      if (ln) {
+        const pts = roofSnapPts(site, d.pos, drag.lid);
+        const segs = roofSnapSegs(site, d.pos, drag.lid);
+        for (const [ex, ey] of [[ln.x1, ln.y1], [ln.x2, ln.y2]] as Pt[]) {
+          const sn = snapRoofPt([ex + (p.x - drag.sx), ey + (p.y - drag.sy)], pts, segs);
+          if (sn.hint && sn.hint !== 'Sejajar titik atap') {
+            dx = sn.p[0] - ex;
+            dy = sn.p[1] - ey;
+            break;
+          }
+        }
+      }
+      setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
+      return;
+    }
+    if (drag.kind === 'voidMove') {
+      // Revisi 15 Des: geser manhole / void utuh (grid 5 cm). Void kuda-kuda menempel rata kiri/tengah/kanan dak.
+      const p = toWorld(e.clientX, e.clientY);
+      let dx = Math.round((p.x - drag.sx) * 20) / 20;
+      let dy = Math.round((p.y - drag.sy) * 20) / 20;
+      const vr = site.rooms.find((x) => x.id === drag.id);
+      const vv = vr?.voids?.find((v) => v.id === drag.vid);
+      const vrc = d.pos.get(drag.id);
+      if (vv?.kind === 'KUDA' && vrc) {
+        const b = voidBox(vv);
+        const T = 0.12;
+        const nx = b.x + dx;
+        const ny = b.y + dy;
+        if (Math.abs(nx) < T) dx = -b.x;
+        else if (Math.abs(vrc.w - nx - b.w) < T) dx = vrc.w - b.w - b.x;
+        else if (Math.abs(nx + b.w / 2 - vrc.w / 2) < T) dx = (vrc.w - b.w) / 2 - b.x;
+        if (Math.abs(ny) < T) dy = -b.y;
+        else if (Math.abs(vrc.h - ny - b.l) < T) dy = vrc.h - b.l - b.y;
+        else if (Math.abs(ny + b.l / 2 - vrc.h / 2) < T) dy = (vrc.h - b.l) / 2 - b.y;
+      }
       setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
       return;
     }
@@ -1689,6 +1740,14 @@ export function PlanFullscreenEditor({
         else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
       }
+    } else if (drag.kind === 'roofPt') {
+      if (drag.moved) onChange(patchRoofLine(site, drag.rid, drag.lid, (l) => (drag.end === 1 ? { ...l, x1: drag.x, y1: drag.y } : { ...l, x2: drag.x, y2: drag.y })));
+      setGuide(null);
+    } else if (drag.kind === 'roofLine') {
+      const r3v = (v: number) => Math.round(v * 1000) / 1000;
+      if (drag.moved) onChange(patchRoofLine(site, drag.rid, drag.lid, (l) => ({ ...l, x1: r3v(l.x1 + drag.dx), y1: r3v(l.y1 + drag.dy), x2: r3v(l.x2 + drag.dx), y2: r3v(l.y2 + drag.dy) })));
+    } else if (drag.kind === 'voidMove' && drag.moved && kudaVoid(site.rooms.find((x) => x.id === drag.id))?.id === drag.vid) {
+      onChange(moveKuda(site, drag.id, drag.dx, drag.dy));
     } else if (drag.kind === 'voidMove') {
       if (drag.moved) {
         const r3v = (v: number) => Math.round(v * 1000) / 1000;
@@ -1776,6 +1835,51 @@ export function PlanFullscreenEditor({
 
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
+      {selRoofLine &&
+        !readOnly &&
+        site.rooftop?.floor === floor &&
+        (() => {
+          const rr = site.rooms.find((x) => x.id === selRoofLine.rid);
+          const ln = rr ? (roofOf(site, rr)?.lines || []).find((l) => l.id === selRoofLine.lid) : undefined;
+          if (!rr || !ln) return null;
+          const b = 'inline-flex min-h-[34px] items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50';
+          return (
+            <div className="fixed bottom-24 left-1/2 z-[70] flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-card border border-violet-200 bg-white/95 p-2 shadow-lg" data-testid="roof-line-bar">
+              <span className="text-xs font-bold text-violet-800">Garis atap</span>
+              <select
+                className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs"
+                value={ln.kind}
+                onChange={(e) => onChange(patchRoofLine(site, rr.id, ln.id, (l) => ({ ...l, kind: e.target.value as RoofLineKind })))}
+                aria-label="Jenis garis atap"
+                data-testid="roof-line-kind"
+              >
+                {(Object.keys(ROOF_LINE_LABEL) as RoofLineKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {ROOF_LINE_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className={b} onClick={() => onChange(patchRoofLine(site, rr.id, ln.id, splitRoofLine))} data-testid="roof-line-split">
+                <Plus className="h-3.5 w-3.5" /> Tambah titik
+              </button>
+              <button
+                type="button"
+                className={`${b} text-red-600`}
+                onClick={() => {
+                  onChange(patchRoofLine(site, rr.id, ln.id, () => null));
+                  setSelRoofLine(null);
+                }}
+                data-testid="roof-line-delete"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Hapus
+              </button>
+              <button type="button" className={b} onClick={() => setSelRoofLine(null)} aria-label="Tutup edit garis atap">
+                <X className="h-3.5 w-3.5" />
+              </button>
+              <span className="w-full text-[11px] text-slate-500">Drag garis untuk geser, drag titik ungu untuk ubah ujung (menempel ke titik/garis atap lain). Klik ganda titik = hapus titik.</span>
+            </div>
+          );
+        })()}
       {/* Update 10 Des (mobile): kiri [kembali][Lt. 1][Lt. 2], kanan [undo][redo][simpan][menu kebab: Tampilkan Struktur, Unduh] */}
       {mobile && (
         <header className="flex items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-1.5 shadow-sm" style={uiZoom} data-testid="dwg-topbar-1">
@@ -3469,17 +3573,18 @@ export function PlanFullscreenEditor({
                         <g key={v.id} data-testid="void-shape">
                           <polygon
                             points={pts.map((q) => `${q.x},${q.y}`).join(' ')}
-                            fill={v.kind === 'MANHOLE' ? '#7c3aed' : 'transparent'}
-                            fillOpacity={v.kind === 'MANHOLE' ? (mv ? 0.15 : 0.001) : 0}
+                            fill={v.kind === 'MANHOLE' || (v.kind === 'KUDA' && sel) ? '#7c3aed' : 'transparent'}
+                            fillOpacity={v.kind === 'MANHOLE' || (v.kind === 'KUDA' && sel) ? (mv ? 0.15 : 0.001) : 0}
                             stroke="#64748b"
                             strokeWidth={0.03}
                             strokeDasharray="0.1 0.06"
-                            pointerEvents={v.kind === 'MANHOLE' && !readOnly && !canvasMode ? 'all' : 'none'}
-                            className={v.kind === 'MANHOLE' && !readOnly ? 'cursor-move' : undefined}
+                            pointerEvents={(v.kind === 'MANHOLE' || (v.kind === 'KUDA' && sel)) && !readOnly && !canvasMode ? 'all' : 'none'}
+                            className={v.kind === 'MANHOLE' || (v.kind === 'KUDA' && sel) ? 'cursor-move' : undefined}
                             data-below-stairs={below.length}
                             data-testid={v.kind === 'MANHOLE' ? 'manhole-shape' : undefined}
+                            data-kuda-drag={v.kind === 'KUDA' && sel ? '1' : undefined}
                             onPointerDown={
-                              v.kind === 'MANHOLE' && !readOnly && !canvasMode
+                              (v.kind === 'MANHOLE' || (v.kind === 'KUDA' && sel)) && !readOnly && !canvasMode
                                 ? (e) => {
                                     if (e.ctrlKey || e.metaKey || e.button !== 0) return;
                                     e.stopPropagation();
@@ -3519,6 +3624,121 @@ export function PlanFullscreenEditor({
                     });
                   })}
               </g>
+
+              {/* Revisi 15 Des B4b: edit garis atap manual di kanvas (drag garis, drag titik, snap). */}
+              {site.rooftop?.floor === floor && !readOnly && !canvasMode && (
+                <g data-testid="roof-line-edit">
+                  {rooftopRooms(site).flatMap((rr) => {
+                    const roof = roofOf(site, rr);
+                    if (!roof || roof.hide_kuda) return [];
+                    return (roof.lines || []).map((ln) => {
+                      const isSel = selRoofLine?.lid === ln.id;
+                      const mvL = drag?.kind === 'roofLine' && drag.lid === ln.id ? drag : null;
+                      const mvP = drag?.kind === 'roofPt' && drag.lid === ln.id ? drag : null;
+                      let A: Pt = [ln.x1 + (mvL?.dx || 0), ln.y1 + (mvL?.dy || 0)];
+                      let B: Pt = [ln.x2 + (mvL?.dx || 0), ln.y2 + (mvL?.dy || 0)];
+                      if (mvP) {
+                        if (mvP.end === 1) A = [mvP.x, mvP.y];
+                        else B = [mvP.x, mvP.y];
+                      }
+                      const k = fontDot / 100;
+                      return (
+                        <g key={ln.id} data-testid="roof-line" data-line-id={ln.id}>
+                          {(isSel || mvL || mvP) && <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke="#7c3aed" strokeWidth={0.06} strokeOpacity={0.55} pointerEvents="none" />}
+                          <line
+                            x1={A[0]}
+                            y1={A[1]}
+                            x2={B[0]}
+                            y2={B[1]}
+                            stroke="#7c3aed"
+                            strokeOpacity={0.001}
+                            strokeWidth={0.22}
+                            className="cursor-move"
+                            data-testid="roof-line-hit"
+                            onPointerDown={(e) => {
+                              if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                              e.stopPropagation();
+                              const p0 = toWorld(e.clientX, e.clientY);
+                              (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                              setSelRoofLine({ rid: rr.id, lid: ln.id });
+                              setDrag({ kind: 'roofLine', rid: rr.id, lid: ln.id, sx: p0.x, sy: p0.y, dx: 0, dy: 0, moved: false });
+                            }}
+                          />
+                          {isSel &&
+                            ([A, B] as Pt[]).map((q, qi) => (
+                              <circle
+                                key={qi}
+                                cx={q[0]}
+                                cy={q[1]}
+                                r={0.12 * k}
+                                fill="#ffffff"
+                                stroke="#7c3aed"
+                                strokeWidth={0.04 * k}
+                                className="cursor-move"
+                                data-testid={`roof-line-dot-${qi + 1}`}
+                                onDoubleClick={(e) => {
+                                  e.stopPropagation();
+                                  onChange(removeRoofPoint(site, rr.id, ln.id, (qi + 1) as 1 | 2));
+                                  setSelRoofLine(null);
+                                }}
+                                onPointerDown={(e) => {
+                                  if (e.ctrlKey || e.metaKey) return;
+                                  e.stopPropagation();
+                                  (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                                  setDrag({ kind: 'roofPt', rid: rr.id, lid: ln.id, end: (qi + 1) as 1 | 2, x: q[0], y: q[1], hint: '', moved: false });
+                                }}
+                              />
+                            ))}
+                          {mvP?.hint && (
+                            <text x={mvP.x} y={mvP.y - 0.3} fontSize={0.14 * k} fontWeight={700} textAnchor="middle" fill="#6d28d9" pointerEvents="none">
+                              {mvP.hint}
+                            </text>
+                          )}
+                          {(isSel || mvP) && (
+                            <text x={(A[0] + B[0]) / 2} y={(A[1] + B[1]) / 2 + 0.25} fontSize={0.12 * k} textAnchor="middle" fill="#6d28d9" pointerEvents="none">
+                              {(Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) * 100) / 100).toLocaleString('id-ID')} m
+                            </text>
+                          )}
+                        </g>
+                      );
+                    });
+                  })}
+                  {/* Info margin void kuda-kuda ke tepi dak saat ruangan rooftop dipilih / digeser. */}
+                  {rooftopRooms(site).map((rr) => {
+                    const kv = kudaVoid(rr);
+                    const rc = d.pos.get(rr.id);
+                    if (!kv || !rc || selectedRoom?.id !== rr.id) return null;
+                    const mv = drag?.kind === 'voidMove' && drag.id === rr.id && drag.vid === kv.id ? drag : null;
+                    const b = voidBox(kv);
+                    const x0 = rc.x + b.x + (mv?.dx || 0);
+                    const y0 = rc.y + b.y + (mv?.dy || 0);
+                    const x1 = x0 + b.w;
+                    const y1 = y0 + b.l;
+                    const k = fontDot / 100;
+                    const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
+                    const cy = (y0 + y1) / 2;
+                    const cx = (x0 + x1) / 2;
+                    const segs: [Pt, Pt, string][] = [
+                      [[rc.x, cy], [x0, cy], f2(x0 - rc.x)],
+                      [[x1, cy], [rc.x + rc.w, cy], f2(rc.x + rc.w - x1)],
+                      [[cx, rc.y], [cx, y0], f2(y0 - rc.y)],
+                      [[cx, y1], [cx, rc.y + rc.h], f2(rc.y + rc.h - y1)],
+                    ];
+                    return (
+                      <g key={rr.id} data-testid="kuda-margin-info" pointerEvents="none">
+                        {segs.map(([a, c, t], i) => (
+                          <g key={i}>
+                            <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#0891b2" strokeWidth={0.02} strokeDasharray="0.06 0.04" />
+                            <text x={(a[0] + c[0]) / 2 + (i > 1 ? 0.08 : 0)} y={(a[1] + c[1]) / 2 - (i < 2 ? 0.06 : 0)} fontSize={0.12 * k} fontWeight={700} textAnchor={i > 1 ? 'start' : 'middle'} fill="#0e7490">
+                              {t} m
+                            </text>
+                          </g>
+                        ))}
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
 
               {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
               <g pointerEvents="none" data-testid="plan-dots">
