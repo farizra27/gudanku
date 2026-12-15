@@ -17,7 +17,7 @@ import { extraWallQty } from './rabExtraWall';
 import { waterproofExplain, waterproofSummary, WP_TYPE_LABEL, type WpType } from './rabWaterproof';
 import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
-import { overlayDeduction } from './rabRoomExtras';
+import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
@@ -238,10 +238,13 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * n(o.type.width) * n(o.type.height), 0) : 0;
   const bataNet = Math.max(0, bata - opening);
   const faceNet = Math.max(0, faces - opening * 2);
+  // Revisi 14 Des: Rooftop — lantai dikurangi void (kuda-kuda, manhole), tanpa plafon.
+  const roof = site.rooftop?.room_id === room.id;
+  if (roof) area = Math.max(0, area - roomVoidArea(room));
   return {
     // Lantai miring (garasi): luas finishing = panjang miring × lebar.
     LANTAI: hasPeil(room) ? area * slopeFactor(room) : area,
-    PLAFON: area,
+    PLAFON: roof ? 0 : area,
     BATA: bataNet,
     PLESTER: faceNet,
     ACI: faceNet,

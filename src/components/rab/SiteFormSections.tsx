@@ -42,12 +42,14 @@ import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
+import { RooftopSection } from './RooftopSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
 import { placementOf, setPlacement, type SidePlacement } from '@/lib/rab/rabWallCycle';
 import { copyRoom } from '@/lib/rab/rabClipboard';
-import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
+import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, isRooftopFloor, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
+import { addRooftop, isRooftopRoom } from '@/lib/rab/rabRooftop';
 import { AREA_KIND_LABEL } from '@/lib/rab/rabExterior';
 import { AreaSettings } from './ExteriorSections';
 
@@ -464,13 +466,19 @@ function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
             <div className="flex items-center gap-1.5">
               <span className="w-5 text-right font-bold tabular-nums text-slate-500">{i + 1}.</span>
               <DraftText value={floorName(cur, f)} disabled={readOnly} onCommit={(v) => edit(renameFloor(cur, f, v))} className="h-8 min-w-0 flex-1 rounded-control border border-slate-200 bg-white px-2" aria-label={`Nama lantai ${i + 1}`} />
-              <span className="w-14 shrink-0 text-slate-500">{count(f)} ruang</span>
+              {isRooftopFloor(cur, f) ? (
+                <span className="w-14 shrink-0 font-semibold text-violet-700" title="Rooftop selalu paling atas dan tidak bisa dipindah" data-testid="floor-rooftop-tag">
+                  Rooftop
+                </span>
+              ) : (
+                <span className="w-14 shrink-0 text-slate-500">{count(f)} ruang</span>
+              )}
               {!readOnly && (
                 <>
-                  <button type="button" className={iconBtn} disabled={i === 0} aria-label={`Pindah ${floorName(cur, f)} ke atas daftar`} title="Ke atas daftar (lebih bawah)" onClick={() => edit(moveFloor(cur, f, -1))}>
+                  <button type="button" className={iconBtn} disabled={i === 0 || isRooftopFloor(cur, f) || isRooftopFloor(cur, list[i - 1])} aria-label={`Pindah ${floorName(cur, f)} ke atas daftar`} title="Ke atas daftar (lebih bawah)" onClick={() => edit(moveFloor(cur, f, -1))}>
                     <ArrowUp className="h-4 w-4" />
                   </button>
-                  <button type="button" className={iconBtn} disabled={i === list.length - 1} aria-label={`Pindah ${floorName(cur, f)} ke bawah daftar`} title="Ke bawah daftar (lebih atas)" onClick={() => edit(moveFloor(cur, f, 1))}>
+                  <button type="button" className={iconBtn} disabled={i === list.length - 1 || isRooftopFloor(cur, f) || isRooftopFloor(cur, list[i + 1])} aria-label={`Pindah ${floorName(cur, f)} ke bawah daftar`} title="Ke bawah daftar (lebih atas)" onClick={() => edit(moveFloor(cur, f, 1))}>
                     <ArrowDown className="h-4 w-4" />
                   </button>
                   <button type="button" className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} disabled={list.length <= 1} aria-label={`Hapus ${floorName(cur, f)}`} title={list.length <= 1 ? 'Minimal harus ada 1 lantai' : 'Hapus lantai ini'} onClick={() => setConfirmDel(f)} data-testid="floor-del">
@@ -505,6 +513,11 @@ function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
           <button type="button" className="rounded-full border border-slate-200 px-3 py-1 font-semibold hover:bg-slate-50" data-testid="floor-add-top" onClick={() => edit(addFloorTo(cur, 'top').site)}>
             + Lantai
           </button>
+          {!cur.rooftop && (
+            <button type="button" className="rounded-full border border-violet-200 px-3 py-1 font-semibold text-violet-700 hover:bg-violet-50" data-testid="floor-add-rooftop" onClick={() => edit(addRooftop(cur))}>
+              + Rooftop
+            </button>
+          )}
           <span className="flex-1" />
           {draft && (
             <button type="button" className="rounded-full border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50" data-testid="floor-cancel" onClick={() => { setDraft(null); setConfirmDel(null); }}>
@@ -1011,6 +1024,8 @@ export function RoomsListSection({
             })}
           </div>
         </div>
+
+        {isRooftopRoom(site, r) && <RooftopSection site={site} room={r} readOnly={readOnly} onSite={commit} />}
 
         <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} />
 

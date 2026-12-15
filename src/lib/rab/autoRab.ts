@@ -10,6 +10,7 @@
  * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
+import { rooftopQty } from './rabRooftop';
 import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
@@ -286,10 +287,24 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // F. Atap
   const F = sec('ATAP', 'Pekerjaan Atap');
-  rule(F, 'Rangka atap baja ringan', 'm2', roofArea, `(${f(roofPlan)} m² + overstek 60 cm) ÷ cos 30°`);
-  rule(F, 'Penutup atap genteng metal', 'm2', roofArea, 'sama dengan luas rangka');
-  rule(F, 'Lisplang GRC', "m'", roofPerim, 'keliling atap + overstek');
-  rule(F, 'Talang air', "m'", roofArea > 0 ? bw * 2 : 0, '2 sisi memanjang');
+  const RT = rooftopQty(site);
+  if (RT && site.rooftop) {
+    // Revisi 14 Des: atap di atas void kuda-kuda rooftop (luas denah tritisan ÷ cos kemiringan) + garis atap.
+    const pitch = site.rooftop.roof.kind === 'DATAR' ? 0 : site.rooftop.roof.pitch;
+    rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek ${f(site.rooftop.roof.overhang)} m) ÷ cos ${pitch}°`);
+    rule(F, 'Penutup atap genteng metal', 'm2', RT.roofArea, 'sama dengan luas rangka');
+    rule(F, 'Lisplang GRC', "m'", RT.eaves, 'panjang garis Eaves');
+    rule(F, 'Bubungan / nok atap', "m'", RT.ridge + RT.hip, `Ridge ${f(RT.ridge)} m + Hip ${f(RT.hip)} m`);
+    rule(F, 'Talang jurai dalam (valley)', "m'", RT.valley, 'panjang garis Valley');
+    rule(F, 'Pasangan bata dinding kuda-kuda (rooftop)', 'm2', RT.kudaWall, RT.kudaParts);
+    rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
+    rule(F, 'Tutup manhole rooftop', 'unit', RT.manholes, `${RT.manholes} manhole`);
+  } else {
+    rule(F, 'Rangka atap baja ringan', 'm2', roofArea, `(${f(roofPlan)} m² + overstek 60 cm) ÷ cos 30°`);
+    rule(F, 'Penutup atap genteng metal', 'm2', roofArea, 'sama dengan luas rangka');
+    rule(F, 'Lisplang GRC', "m'", roofPerim, 'keliling atap + overstek');
+    rule(F, 'Talang air', "m'", roofArea > 0 ? bw * 2 : 0, '2 sisi memanjang');
+  }
 
   // G. Plafon
   const G = sec('PLAFON', 'Pekerjaan Plafon');

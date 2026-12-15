@@ -134,6 +134,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   PEIL: '#b45309',
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
+  ATAP: '#7c3aed',
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -3306,7 +3307,7 @@ export function PlanFullscreenEditor({
                         <g key={v.id} data-testid="void-shape">
                           <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="transparent" stroke="#64748b" strokeWidth={0.03} strokeDasharray="0.1 0.06" pointerEvents="none" data-below-stairs={below.length} />
                           <text x={pts.reduce((a, q) => a + q.x, 0) / pts.length} y={pts.reduce((a, q) => a + q.y, 0) / pts.length} fontSize={0.2} fontWeight={700} textAnchor="middle" fill="#475569" pointerEvents="none">
-                            {`VOID ${vi + 1}`}
+                            {v.kind === 'KUDA' ? 'VOID KUDA-KUDA' : v.kind === 'MANHOLE' ? 'MH' : `VOID ${vi + 1}`}
                           </text>
                           {sel &&
                             pts.map((q, i) => (

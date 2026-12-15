@@ -48,6 +48,7 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   PEIL: '#b45309',
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
+  ATAP: '#7c3aed',
 };
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number };
