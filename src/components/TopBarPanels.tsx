@@ -464,9 +464,9 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : 'Notifikasi'}
-        className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-control border border-slate-200 bg-white px-2.5 text-slate-700 hover:bg-slate-50"
+        className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-control border border-slate-200 bg-white px-2.5 text-slate-700 hover:bg-slate-50 max-sm:h-10 max-sm:w-10 max-sm:px-0"
       >
-        <Bell className="h-4 w-4" />
+        <Bell className="h-4 w-4 max-sm:h-5 max-sm:w-5" />
         {unread > 0 && (
           <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[0.625rem] font-bold leading-[18px] text-white">
             {unread > 99 ? '99+' : unread}
