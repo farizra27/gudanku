@@ -9,6 +9,8 @@ import type { Prim } from './rabPlan';
 import type { Pt } from './rabGeom';
 import type { RabPipeKind, RabPlumbPipe, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
 import { floorKey } from './rabPlan';
+import { FIXTURE_POINT, fixtureSnapPts } from './rabFurniture';
+import type { RabPlumbPoint } from '@/types/rab';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -34,6 +36,47 @@ export const POINT_SHORT: Record<RabPlumbPointKind, string> = {
   KONTROL: 'BK',
 };
 export const POINT_KINDS = Object.keys(POINT_LABEL) as RabPlumbPointKind[];
+/** Revisi 15 Des: titik sanitasi yang digambar di tab Pemipaan (kloset/wastafel/shower/kran pindah ke Finishing). */
+export const SAN_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'FLOOR_DRAIN'];
+/** Ukuran bawaan titik sanitasi: P × L × kedalaman (m). */
+export const SAN_SIZE: Partial<Record<RabPlumbPointKind, [number, number, number]>> = {
+  SEPTIC: [1.2, 2.0, 1.5],
+  RESAPAN: [1.0, 1.0, 1.5],
+  KONTROL: [0.4, 0.4, 0.5],
+  FLOOR_DRAIN: [0.12, 0.12, 0.08],
+};
+/** Ukuran titik sanitasi (m). Titik lama tanpa ukuran = kotak 0,2 m. */
+export function sanBox(q: Pick<RabPlumbPoint, 'kind' | 'w' | 'l' | 'd'>): { w: number; l: number; d: number } {
+  const dflt = SAN_SIZE[q.kind] || [0.2, 0.2, 0];
+  const pos = (v: unknown, d: number) => (Number(v) > 0 ? Number(v) : d);
+  return { w: pos(q.w, dflt[0]), l: pos(q.l, dflt[1]), d: pos(q.d, dflt[2]) };
+}
+/** Titik acuan snap pipa: pusat & tengah sisi titik sanitasi, titik sambung furnitur sanitasi & lubang tower air. */
+export function plumbSnapPts(site: RabSiteModel, floor: number): Pt[] {
+  const out: Pt[] = [];
+  for (const q of site.plumbing?.points || []) {
+    if (q.floor !== floor) continue;
+    out.push([q.x, q.y]);
+    if (SAN_SIZE[q.kind] && q.kind !== 'FLOOR_DRAIN') {
+      const { w, l } = sanBox(q);
+      out.push([r3(q.x - w / 2), q.y], [r3(q.x + w / 2), q.y], [q.x, r3(q.y - l / 2)], [q.x, r3(q.y + l / 2)]);
+    }
+  }
+  out.push(...fixtureSnapPts(site, floor));
+  return out;
+}
+export function nearestSnap(pts: Pt[], p: Pt, tol = 0.25): Pt | null {
+  let best: Pt | null = null;
+  let bd = tol;
+  for (const q of pts) {
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  return best;
+}
 export const PIPE_LABEL: Record<RabPipeKind, string> = { BERSIH: 'Air bersih', KOTOR: 'Air kotor / bekas', HUJAN: 'Air hujan' };
 export const PIPE_KINDS = Object.keys(PIPE_LABEL) as RabPipeKind[];
 export const PIPE_DEFAULT_DIA: Record<RabPipeKind, number> = { BERSIH: 20, KOTOR: 75, HUJAN: 75 };
@@ -248,6 +291,10 @@ export function plumbingPrims(site: RabSiteModel, floor: number): Prim[] {
       out.push({ k: 'T', layer: 'SANITASI', x: r3(q.x), y: r3(q.y - as.l_m / 2 - 0.06), h: 0.12, text: POINT_SHORT[q.kind] });
       continue;
     }
+    if (SAN_SIZE[q.kind]) {
+      out.push(...sanPrims(q));
+      continue;
+    }
     const c: [number, number][] = [[q.x - h, q.y - h], [q.x + h, q.y - h], [q.x + h, q.y + h], [q.x - h, q.y + h]];
     for (let i = 0; i < 4; i++) out.push({ k: 'L', layer: 'SANITASI', x1: r3(c[i][0]), y1: r3(c[i][1]), x2: r3(c[(i + 1) % 4][0]), y2: r3(c[(i + 1) % 4][1]) });
     out.push({ k: 'T', layer: 'SANITASI', x: r3(q.x), y: r3(q.y - h - 0.06), h: 0.12, text: POINT_SHORT[q.kind] });
@@ -269,6 +316,11 @@ export function plumbingSummary(site: RabSiteModel): PlumbSummary {
   const by = new Map<string, { kind: RabPipeKind; dia: number; inch?: string; size: string; m: number }>();
   const kn = new Map<string, { kind: RabPipeKind; size: string; deg: 45 | 90; n: number }>();
   for (const q of site.plumbing?.points || []) points[q.kind]++;
+  // Revisi 15 Des: kloset / wastafel / shower / kran digambar di Finishing (furnitur sanitasi).
+  for (const f of site.furniture || []) {
+    const k = FIXTURE_POINT[f.kind];
+    if (k) points[k]++;
+  }
   for (const p of site.plumbing?.pipes || []) {
     const L = pipeLen(p);
     pipeTotal[p.kind] += L;
@@ -300,7 +352,89 @@ export function plumbingRows(site: RabSiteModel): [string, string, number, strin
   const rows: [string, string, number, string][] = [];
   const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit' };
   for (const k of POINT_KINDS) if (s.points[k] > 0) rows.push([POINT_LABEL[k], unit[k] || 'unit', s.points[k], `${s.points[k]} titik digambar di denah`]);
+  // Revisi 15 Des: titik sanitasi berukuran (galian & pasangan) ditulis ukurannya.
+  for (const q of site.plumbing?.points || []) {
+    if (!SAN_SIZE[q.kind] || q.kind === 'FLOOR_DRAIN') continue;
+    const { w, l, d } = sanBox(q);
+    rows.push([`Galian ${POINT_LABEL[q.kind].toLowerCase()} ${r2(w)}×${r2(l)}×${r2(d)} m`, 'm3', r2(w * l * d), `${r2(w)} × ${r2(l)} × ${r2(d)} m`]);
+  }
   for (const p of s.pipes) rows.push([p.inch ? `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} ${p.size}` : `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} \u00d8${p.dia} mm`, "m'", p.m, `panjang jalur pipa (termasuk naik/turun elevasi) ${p.m} m`]);
   for (const k of s.knees) rows.push([`Knee ${k.deg}° pipa ${PIPE_LABEL[k.kind].toLowerCase()} ${k.size}`, 'bh', k.n, `${k.n} belokan ${k.deg}° di jalur pipa`]);
   return rows;
+}
+
+/** Revisi 15 Des: gambar titik sanitasi berukuran (septictank 2 ruang, resapan berisi batu, bak kontrol bertutup, floor drain). */
+export function sanPrims(q: RabPlumbPoint): Prim[] {
+  const out: Prim[] = [];
+  const { w, l, d } = sanBox(q);
+  const a = ((Number(q.rot) || 0) * Math.PI) / 180;
+  const W = (u: number, v: number): [number, number] => [r3(q.x + u * Math.cos(a) - v * Math.sin(a)), r3(q.y + u * Math.sin(a) + v * Math.cos(a))];
+  const seg = (u1: number, v1: number, u2: number, v2: number, wt?: number) => {
+    const [x1, y1] = W(u1, v1);
+    const [x2, y2] = W(u2, v2);
+    out.push({ k: 'L', layer: 'SANITASI', x1, y1, x2, y2, ...(wt ? { w: wt } : {}) });
+  };
+  const box = (u0: number, v0: number, u1: number, v1: number, wt?: number) => {
+    seg(u0, v0, u1, v0, wt);
+    seg(u1, v0, u1, v1, wt);
+    seg(u1, v1, u0, v1, wt);
+    seg(u0, v1, u0, v0, wt);
+  };
+  const hw = w / 2;
+  const hl = l / 2;
+  const t = Math.min(0.1, w / 8, l / 8);
+  if (q.kind === 'FLOOR_DRAIN') {
+    box(-hw, -hl, hw, hl);
+    for (let i = 1; i < 4; i++) seg(-hw + (w * i) / 4, -hl, -hw + (w * i) / 4, hl);
+  } else {
+    box(-hw, -hl, hw, hl, 1.4);
+    box(-hw + t, -hl + t, hw - t, hl - t);
+    if (q.kind === 'SEPTIC') {
+      // Dua ruang: pengendapan (2/3) & pengurai (1/3), lubang kontrol tiap ruang.
+      const sv = -hl + t + (l - 2 * t) * (2 / 3);
+      seg(-hw + t, sv, hw - t, sv, 1.4);
+      for (const v of [(-hl + sv) / 2, (sv + hl) / 2]) {
+        const r = Math.min(0.15, w / 6);
+        box(-r, v - r, r, v + r);
+      }
+    } else if (q.kind === 'RESAPAN') {
+      // Isian batu/ijuk: arsir silang.
+      const n = Math.max(2, Math.round(Math.max(w, l) / 0.25));
+      for (let i = 1; i < n; i++) {
+        const k = i / n;
+        seg(-hw + t, -hl + t + (l - 2 * t) * k, -hw + t + (w - 2 * t) * k, -hl + t);
+        seg(hw - t, hl - t - (l - 2 * t) * k, hw - t - (w - 2 * t) * k, hl - t);
+      }
+    } else if (q.kind === 'KONTROL') {
+      seg(-hw + t, -hl + t, hw - t, hl - t);
+      seg(-hw + t, hl - t, hw - t, -hl + t);
+    }
+  }
+  const f2 = (v: number) => String(r2(v)).replace('.', ',');
+  const [tx, ty] = W(0, -hl - 0.08);
+  out.push({ k: 'T', layer: 'SANITASI', x: tx, y: ty, h: 0.11, text: q.kind === 'FLOOR_DRAIN' ? 'FD' : `${POINT_SHORT[q.kind]} ${f2(w)}×${f2(l)}×${f2(d)}` });
+  return out;
+}
+
+/**
+ * Revisi 15 Des: ubah panjang ruas datar ke-i (pts[i] → pts[i+1]) menjadi `len` m; titik sesudahnya ikut bergeser
+ * searah ruas sehingga bentuk jalur pipa tetap.
+ */
+export function setSegLen(p: RabPlumbPipe, i: number, len: number): RabPlumbPipe {
+  const a = p.pts[i];
+  const b = p.pts[i + 1];
+  if (!a || !b) return p;
+  const cur = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (cur < 0.005 || !(len > 0)) return p;
+  const ux = (b[0] - a[0]) / cur;
+  const uy = (b[1] - a[1]) / cur;
+  const dx = ux * (len - cur);
+  const dy = uy * (len - cur);
+  return { ...p, pts: p.pts.map((q, k) => (k > i ? ([r3(q[0] + dx), r3(q[1] + dy)] as [number, number]) : q)) };
+}
+
+/** Elevasi titik ke-i (cm). */
+export function setPtZ(p: RabPlumbPipe, i: number, z: number): RabPlumbPipe {
+  const zz = p.pts.map((_, k) => (k === i ? Math.round(z) : zAt(p, k)));
+  return { ...p, z: zz.some((v) => v !== 0) ? zz : undefined };
 }

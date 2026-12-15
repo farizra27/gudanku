@@ -213,7 +213,7 @@ export interface RabRoomOpening {
 }
 
 /** Revisi 10 Des malam: furnitur bergambar & meja beton (berpusat di x,y; P = w, L = l). */
-export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET';
+export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'TOWER_AIR';
 export interface RabFurniture {
   id: string;
   kind: FurnitureKind;
@@ -229,6 +229,8 @@ export interface RabFurniture {
   h?: number;
   /** Jenis ASET: id aset Master Finishing. */
   asset_id?: string;
+  /** Revisi 15 Des: TOWER_AIR kapasitas (liter): 100/250/300/500/750/1000. */
+  vol?: number;
 }
 
 /** Revisi 10 Des malam: finishing tepi terbuka/void. */
@@ -593,6 +595,11 @@ export interface RabPlumbPoint {
   kind: RabPlumbPointKind;
   x: number;
   y: number;
+  /** Revisi 15 Des: ukuran titik sanitasi (m) P × L, kedalaman d, putar (°). Kosong = ukuran bawaan. */
+  w?: number;
+  l?: number;
+  d?: number;
+  rot?: number;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }

@@ -9,7 +9,7 @@ import { copyFurniture } from '@/lib/rab/rabClipboard';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import React from 'react';
 import { ChevronLeft, ChevronRight, Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
-import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
+import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
 import { floorKey } from '@/lib/rab/rabPlan';
@@ -250,7 +250,7 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
         <span className="text-sm font-bold text-slate-900">
           Furnitur &amp; Meja Beton <span className="text-xs font-semibold text-slate-500">· {furn.length}</span>
         </span>
-        <p className="text-xs text-slate-500">Geser di kanvas atau isi X/Y. Meja beton dan dinding meja beton ikut RAB; furnitur lain hanya gambar.</p>
+        <p className="text-xs text-slate-500">Geser di kanvas atau isi X/Y. Meja beton, dinding meja beton, tower air, dan sanitasi (WC/kloset, wastafel, shower, kran) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi &amp; lubang tower air.</p>
         {!readOnly && (
           <div className="flex gap-1.5">
             <select className={field} value={addKind} onChange={(e) => setAddKind(e.target.value)} aria-label="Jenis furnitur" data-testid="furn-kind">
@@ -324,6 +324,18 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
                   <label className={lbl}>
                     T (cm)
                     <DraftNumber value={Math.round((f.t ?? 0.08) * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && setF(f.id, { t: v / 100 })} className={`${field} text-right`} aria-label="T meja beton" />
+                  </label>
+                )}
+                {f.kind === 'TOWER_AIR' && (
+                  <label className={`${lbl} col-span-2`}>
+                    Kapasitas
+                    <select className={field} disabled={readOnly} value={towerVol(f)} onChange={(e) => setF(f.id, { vol: Number(e.target.value), w: undefined, l: undefined })} aria-label="Kapasitas tower air" data-testid="tower-vol">
+                      {TOWER_VOLS.map((v) => (
+                        <option key={v} value={v}>
+                          {v} liter (Ø {Math.round(TOWER_DIM[v].d * 100)} cm, T {Math.round(TOWER_DIM[v].h * 100)} cm)
+                        </option>
+                      ))}
+                    </select>
                   </label>
                 )}
                 {f.kind === 'DINDING_MEJA' && (
