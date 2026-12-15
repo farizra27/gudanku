@@ -29,10 +29,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
-import { cycleSide } from '@/lib/rab/rabWallCycle';
+import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
 import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
@@ -116,7 +116,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   AS: '#ef4444',
   DINDING: '#0f172a',
   PINTU: '#16a34a',
-  JENDELA: '#2563eb',
+  JENDELA: '#ca8a04', // Revisi 15 Des: kuning emas (biru = pipa air bersih, coklat = air kotor)
   TEKS: '#334155',
   KOLOM: '#c026d3',
   PONDASI: '#64748b',
@@ -1403,15 +1403,16 @@ export function PlanFullscreenEditor({
   };
 
   /** Simpan 4 titik sudut dunia ke ruangan (poligon lokal + posisi + P/L kotak pembatas). */
-  const commitWorldPoly = (roomId: string, world: Pt[]) => {
+  const commitWorldPoly = (roomId: string, world: Pt[], merge = false) => {
     const room = site.rooms.find((x) => x.id === roomId);
     if (!room) return;
     const f = fromWorldPoly(world, normRot(room.rot));
     const s = materialize(site);
-    onChange({
+    const next = {
       ...s,
       rooms: s.rooms.map((x) => (x.id === roomId ? { ...x, poly: f.poly, x: f.x, y: f.y, width: f.width, length: f.length } : x)),
-    });
+    };
+    onChange(merge ? autoMergeSides(next, [roomId]) : next);
   };
 
   const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
@@ -1631,7 +1632,8 @@ export function PlanFullscreenEditor({
       const s = materialize(site);
       const orig = d.pos.get(drag.id);
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
-        onChange({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) });
+        // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
+        onChange(autoMergeSides({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) }, [drag.id]));
       }
     } else if (drag.kind === 'column') {
       if (drag.moved) {
@@ -1663,7 +1665,7 @@ export function PlanFullscreenEditor({
         });
       }
     } else if (drag.kind === 'vertex') {
-      if (drag.moved) commitWorldPoly(drag.id, drag.world);
+      if (drag.moved) commitWorldPoly(drag.id, drag.world, true);
     } else if (drag.kind === 'opening') {
       if (drag.moved) {
         // Offset disimpan relatif dari titik awal sisi; sisi ruangan diputar bisa berawal di ujung b (Tahap 3).
@@ -1873,8 +1875,8 @@ export function PlanFullscreenEditor({
             iconOnly={iconOnlyBar1}
             alignRight={iconOnlyBar1}
             items={[
-              { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', onClick: onDownloadDxf },
-              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', onClick: () => setPdfOpen(true) },
+              { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', icon: <FileCode2 />, onClick: onDownloadDxf },
+              { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', icon: <FileDown />, onClick: () => setPdfOpen(true) },
             ]}
           />
 
@@ -3274,10 +3276,10 @@ export function PlanFullscreenEditor({
                         <circle
                           cx={q[0]}
                           cy={q[1]}
-                          r={0.17 * Math.max(1, fontDot / 100)}
+                          r={0.17 * (fontDot / 100)}
                           fill="#ffffff"
                           stroke="#ca8a04"
-                          strokeWidth={0.04}
+                          strokeWidth={0.04 * (fontDot / 100)}
                           className="cursor-crosshair"
                           onPointerDown={(e) => beginVertexDown(e, selectedRoom, i)}
                           data-testid="plan-vertex"
@@ -3327,10 +3329,10 @@ export function PlanFullscreenEditor({
                         <circle
                           cx={q.x}
                           cy={q.y}
-                          r={0.15 * Math.max(1, fontDot / 100)}
+                          r={0.15 * (fontDot / 100)}
                           fill="#ffffff"
                           stroke="#ca8a04"
-                          strokeWidth={0.04}
+                          strokeWidth={0.04 * (fontDot / 100)}
                           className="cursor-move"
                           data-testid="inner-dot"
                           aria-label={`Titik dak dalam ${q.label}`}
@@ -3416,10 +3418,10 @@ export function PlanFullscreenEditor({
                                 key={q.label}
                                 cx={q.x}
                                 cy={q.y}
-                                r={0.12}
+                                r={0.12 * (fontDot / 100)}
                                 fill="#ffffff"
                                 stroke="#64748b"
-                                strokeWidth={0.04}
+                                strokeWidth={0.04 * (fontDot / 100)}
                                 className="cursor-move"
                                 data-testid="void-dot"
                                 aria-label={`Titik void ${vi + 1} ${q.label}`}

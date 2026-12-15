@@ -7,7 +7,7 @@
  * - Inspektor segmen sloof (hapus/pulihkan segmen otomatis, ubah/hapus segmen manual).
  */
 import React from 'react';
-import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, RotateCcw, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
 import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -514,7 +514,21 @@ export interface ToolMenuItem {
   testId?: string;
   /** Notulen 02: menu yang belum tersedia ditampilkan redup (tidak bisa diklik). */
   disabled?: boolean;
+  /** Revisi 15 Des: ikon item (kosong = ditebak dari kata kerja label). */
+  icon?: React.ReactNode;
   onClick: () => void;
+}
+
+/** Revisi 15 Des: ikon bawaan item menu dari kata kerja label. */
+function autoMenuIcon(label: string): React.ReactNode {
+  const t = label.toLowerCase();
+  if (t.startsWith('tambah')) return <Plus />;
+  if (t.startsWith('hapus')) return <Trash2 />;
+  if (t.startsWith('geser')) return <Move />;
+  if (t.includes('ukuran')) return <Ruler />;
+  if (t.startsWith('ujung')) return <Anchor />;
+  if (t.startsWith('pulihkan')) return <Undo2 />;
+  return <Pencil />;
 }
 
 /** Tombol toolbar dengan menu dropdown mengambang (Kolom / Sloof / Balok). */
@@ -535,7 +549,7 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass, iconOnl
         {icon}{iconOnly ? null : <> {label}</>} {!iconOnly && <ChevronDown />}
       </button>
       {open && (
-        <ul role="menu" className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full z-40 mt-1 min-w-[15rem] rounded-card border border-slate-200 bg-white py-1 shadow-lg`}>
+        <ul role="menu" className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full z-40 mt-1 w-max min-w-[15rem] max-w-[calc(100vw-1rem)] rounded-card border border-slate-200 bg-white py-1 shadow-lg`}>
           {items.map((it, i) => (
             <li key={i}>
               <button
@@ -549,7 +563,10 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass, iconOnl
                 }}
                 className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 ${it.on ? 'font-bold text-primary' : 'font-semibold text-slate-800'}`}
               >
-                <span>{it.label}</span>
+                <span className="inline-flex items-center gap-2 whitespace-nowrap [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0">
+                  {it.icon ?? autoMenuIcon(it.label)}
+                  {it.label}
+                </span>
                 {it.hint && <span className="font-normal text-slate-500">{it.hint}</span>}
               </button>
             </li>

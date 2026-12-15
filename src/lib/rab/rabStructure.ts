@@ -490,6 +490,25 @@ export interface StructureSummary {
   kp_off: number;
 }
 
+/**
+ * Revisi 15 Des: luas muka kolom yang TIMBUL dari dinding (m², per satu muka finishing). Muka kolom yang sebidang
+ * dengan dinding sudah ikut luas dinding (panjang as ke as); sisi samping tonjolan belum. Tiap kolom yang lebih
+ * tebal dari dinding: 2 sisi samping × (dimensi terbesar − tebal dinding) × tinggi kolom.
+ */
+export function columnFaceExtra(site: RabSiteModel): number {
+  const st = structureOf(site);
+  const t = drawWallT(site);
+  let a = 0;
+  for (const f of structureSummary(site).floors) {
+    for (const c of f.columns) {
+      const d = columnDims(st, c);
+      const over = Math.max(0, Math.max(d.w, d.l) - t);
+      if (over > 0.005) a += 2 * over * c.height;
+    }
+  }
+  return r2(a);
+}
+
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
@@ -608,10 +627,13 @@ export function footAnchor(site: RabSiteModel, st: RabStructure, c: ColumnPoint,
   if (c.foot_anchor != null && c.foot_anchor >= 0 && c.foot_anchor <= 8) return Math.round(c.foot_anchor);
   const d = Math.max(0.05, st.foot_size / 2);
   const inside = (x: number, y: number) => roomsAt(site, c.floor, pos, x, y).length > 0;
-  const L = inside(c.x - d, c.y);
-  const R = inside(c.x + d, c.y);
-  const U = inside(c.x, c.y - d);
-  const D = inside(c.x, c.y + d);
+  // Revisi 15 Des: arah kiri/kanan/atas/bawah mengikuti rotasi kolom.
+  const ra = ((c.rot || 0) * Math.PI) / 180;
+  const at = (u: number, v: number) => inside(c.x + u * Math.cos(ra) - v * Math.sin(ra), c.y + u * Math.sin(ra) + v * Math.cos(ra));
+  const L = at(-d, 0);
+  const R = at(d, 0);
+  const U = at(0, -d);
+  const D = at(0, d);
   const col = L === R ? 1 : L ? 2 : 0;
   const row = U === D ? 1 : U ? 2 : 0;
   return row * 3 + col;
@@ -626,7 +648,11 @@ export function footCenter(site: RabSiteModel, st: RabStructure, c: ColumnPoint,
   const row = Math.floor(a / 3);
   const ox = col === 1 ? 0 : (col === 0 ? 1 : -1) * Math.max(0, F / 2 - w / 2);
   const oy = row === 1 ? 0 : (row === 0 ? 1 : -1) * Math.max(0, F / 2 - l / 2);
-  return { x: r3(c.x + ox), y: r3(c.y + oy), anchor: a };
+  // Revisi 15 Des: kolom diputar → cakar ayam ikut berputar sehingga sisi kolom tetap rata dengan tepi cakar ayam.
+  const ra = ((c.rot || 0) * Math.PI) / 180;
+  const cs = Math.cos(ra);
+  const sn = Math.sin(ra);
+  return { x: r3(c.x + ox * cs - oy * sn), y: r3(c.y + ox * sn + oy * cs), anchor: a };
 }
 
 /** Notulen 02 (F): kotak P (sumbu x) × L (sumbu y) diputar rot derajat di titik (x, y). */
@@ -669,7 +695,7 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
   for (const c of cols) {
     if (c.kind === 'K1' && floor === lowest) {
       const f = footCenter(site, st, c, pos);
-      out.push(...square('PONDASI', f.x, f.y, st.foot_size, false));
+      out.push(...(c.rot ? rectRot('PONDASI', f.x, f.y, st.foot_size, st.foot_size, c.rot, false) : square('PONDASI', f.x, f.y, st.foot_size, false)));
     }
     const { w, l } = columnDims(st, c);
     out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));

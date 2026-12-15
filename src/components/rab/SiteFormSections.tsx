@@ -46,7 +46,8 @@ import { RooftopSection } from './RooftopSection';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
-import { placementOf, setPlacement, type SidePlacement } from '@/lib/rab/rabWallCycle';
+import { roomVoidArea } from '@/lib/rab/rabRoomExtras';
+import { applySharedPlacement, placementOf, type SidePlacement } from '@/lib/rab/rabWallCycle';
 import { copyRoom } from '@/lib/rab/rabClipboard';
 import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, isRooftopFloor, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { addRooftop, isRooftopRoom } from '@/lib/rab/rabRooftop';
@@ -295,6 +296,10 @@ export function OpeningTypesSection({
             <option value="IN">Ke Dalam</option>
           </select>
         )}
+        <label className="inline-flex items-center gap-1 text-slate-600" title="Jendela yang kusen bawahnya di lantai memotong plint seperti pintu">
+          <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly} checked={Boolean(t.to_floor)} onChange={(e) => put({ to_floor: e.target.checked || undefined })} data-testid="window-to-floor" />
+          Mepet lantai
+        </label>
       </div>
     );
   };
@@ -774,13 +779,22 @@ export function RoomsListSection({
             <DraftText value={r.name} disabled={readOnly} onCommit={(v) => setRoom(r.id, { name: v || r.name })} className={field} aria-label="Nama ruangan" />
           </label>
           <span className="mb-1.5 shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700" data-testid="room-shape-badge">
-            {isMultiSide(r) ? `${sideCount(r)} sisi · ${fmt(roomArea(r))} m²` : hasPoly(r) ? `Sisi miring · ${fmt(roomArea(r))} m²` : 'Kotak'}
+            {isMultiSide(r) ? `${sideCount(r)} sisi · ${fmt(roomArea(r))} m²` : hasPoly(r) ? `Sisi miring · ${fmt(roomArea(r))} m²` : `Kotak · ${fmt(roomArea(r))} m²`}
           </span>
         </div>
 
         {/* Revisi 14 Des: ringkasan kuantitas tepat di bawah nama, di atas radio Posisi */}
         <p className="-mt-1 text-xs leading-relaxed text-slate-600" data-testid="room-qty-summary">
-          Lantai <b>{fmt(q.LANTAI)} m²</b> · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
+          {site.rooftop?.room_id === r.id ? (
+            <>
+              Dak <b>{fmt(Math.max(0, roomArea(r) - roomVoidArea(r)))} m²</b>
+            </>
+          ) : (
+            <>
+              Lantai <b>{fmt(q.LANTAI)} m²</b>
+            </>
+          )}{' '}
+          · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
         </p>
 
         {/* Posisi: teks di atas, radio di bawah (Notulen 02 A.3) */}
@@ -1004,11 +1018,10 @@ export function RoomsListSection({
                     onChange={(e) => {
                       // Revisi 10 Des malam: "Sisi Terbuka" = sisi TERBUKA (tanpa bata) + railing/kaca. Revisi 14 Des: + "Dinding Parapet".
                       const v = e.target.value as SidePlacement;
-                      const base = cur().rooms.find((x) => x.id === r.id) || r;
-                      const p = setPlacement(cur(), base, side, v);
                       // Sisi yang sebelumnya tertutup sebagian tetap mempertahankan segmen terbuka bila tetap berdinding.
-                      if (v !== 'TERBUKA' && v !== 'SISI_TERBUKA' && v !== 'PARAPET' && r.sides[i] !== 'TERBUKA') p.open_segments = r.open_segments;
-                      setRoom(r.id, p);
+                      const keep = v !== 'TERBUKA' && v !== 'SISI_TERBUKA' && v !== 'PARAPET' && r.sides[i] !== 'TERBUKA' ? { open_segments: r.open_segments } : undefined;
+                      // Revisi 15 Des: dinding sharing ikut berubah di semua ruangan yang menempel.
+                      commit(applySharedPlacement(cur(), r.id, side, v, keep));
                     }}
                   >
                     {SIDES.map((s) => (

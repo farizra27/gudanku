@@ -17,7 +17,10 @@ import {
   Layers,
   MessageSquarePlus,
   Monitor,
-  Minus,
+  Eye,
+  PanelBottom,
+  RectangleHorizontal,
+  SquareDashed,
   Ruler,
   X,
   Settings2,
@@ -278,7 +281,7 @@ export function DwgTopBar2(p: TopBar2Props) {
           {!p.lowest && (
             <ToolMenu
               label="Balok Struktur Lantai"
-              icon={<Minus />}
+              icon={<RectangleHorizontal />}
               active={tool === 'addBeamInduk' || tool === 'addBeamAnak' || tool === 'delBeam'}
               btnClass={menuBtn}
               testId="menu-balok"
@@ -297,7 +300,7 @@ export function DwgTopBar2(p: TopBar2Props) {
           {/* Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen). */}
           <ToolMenu
             label="Plint"
-            icon={<Minus />}
+            icon={<PanelBottom />}
             active={tool === 'plint' || tool === 'addPlint'}
             btnClass={menuBtn}
             testId="menu-plint"
@@ -309,7 +312,7 @@ export function DwgTopBar2(p: TopBar2Props) {
           />
           <ToolMenu
             label="Ring Balok Atap"
-            icon={<Minus />}
+            icon={<SquareDashed />}
             active={false}
             btnClass={menuBtn}
             testId="menu-ring"
@@ -332,7 +335,7 @@ export function DwgTopBar2(p: TopBar2Props) {
           title="Denah standar lengkap dengan ketebalan dinding"
           onClick={setNormal}
         >
-          Normal
+          <Eye className="h-3.5 w-3.5" /> Normal
         </button>
         <button type="button" className={chip(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding 2 garis tanpa garis as" onClick={() => toggleExtra('BERSIH')}>
           <Brush className="h-3.5 w-3.5" /> Bersih

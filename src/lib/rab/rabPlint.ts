@@ -95,8 +95,10 @@ export function plintSegments(site: RabSiteModel, floor: number, pos: Map<string
   const t = drawWallT(site);
   const dIn = site.gross_dims ? t : t / 2;
   const removed = new Set(site.plint_removed || []);
-  const doors = placeOpenings(site, pos).filter((o) => o.type.kind === 'PINTU' || o.type.kind === 'PAGAR');
+  // Revisi 15 Des: jendela yang mepet lantai juga memotong plint.
+  const doors = placeOpenings(site, pos).filter((o) => o.type.kind === 'PINTU' || o.type.kind === 'PAGAR' || (o.type.kind === 'JENDELA' && o.type.to_floor));
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
+  const floorRooms = new Set(rooms.map((r) => r.id));
   const stairFoot: Pt[][] = (site.stairs || [])
     .filter((st) => (st.floor ?? 1) === floor && !st.view_only)
     .flatMap((st) => stairGeometry(st).footprint);
@@ -148,7 +150,8 @@ export function plintSegments(site: RabSiteModel, floor: number, pos: Map<string
       let ivs: [number, number][] = subtractIntervals([[0, L]], roomOpenIntervals(r, i, L));
       const cut: [number, number][] = [];
       for (const op of doors) {
-        if (op.room_id !== r.id && op.through !== r.id) continue;
+        // Revisi 15 Des: pintu di dinding sharing memotong plint di KEDUA ruangan, siapa pun pemilik pintunya.
+        if (op.room_id !== r.id && op.through !== r.id && !floorRooms.has(op.room_id)) continue;
         const [P, Q] = openingEnds(op);
         if (perp(A, u, P) > t + 0.05 || perp(A, u, Q) > t + 0.05) continue;
         const p1 = proj(A, u, P);
