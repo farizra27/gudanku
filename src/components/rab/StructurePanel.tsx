@@ -36,7 +36,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         <Columns3 className="h-4 w-4" /> Struktur <span className="font-normal text-slate-500">(dihitung dari denah)</span>
       </h3>
       {dims.all && (
-        <div className="flex flex-wrap items-stretch gap-2" data-testid="building-dims">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="building-dims">
           <div className="rounded-control border border-primary/40 bg-primary/5 px-3 py-2">
             <div className="text-xs text-slate-500">Total Panjang bangunan (P)</div>
             <div className="font-bold tabular-nums text-slate-900" data-testid="building-p">
