@@ -414,6 +414,8 @@ export function PlanFullscreenEditor({
   onDimModeChange,
   onDownloadDxf,
   onClose,
+  underlay,
+  badge,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -430,7 +432,19 @@ export function PlanFullscreenEditor({
   onDimModeChange: (m: DimMode) => void;
   onDownloadDxf: () => void;
   onClose: () => void;
+  /** Import DXF: garis DXF asli sebagai jiplakan [x1,y1,x2,y2,...] (m). */
+  underlay?: number[];
+  /** Import DXF: label mode (editor sedang mengedit denah import, bukan denah utama). */
+  badge?: string;
 }) {
+  // Import DXF: jiplakan garis DXF asli (bisa dinyalakan/dimatikan).
+  const [showUnderlay, setShowUnderlay] = useState(true);
+  const underlayPath = useMemo(() => {
+    if (!underlay?.length) return '';
+    const parts: string[] = [];
+    for (let i = 0; i + 3 < underlay.length; i += 4) parts.push(`M${underlay[i]} ${underlay[i + 1]}L${underlay[i + 2]} ${underlay[i + 3]}`);
+    return parts.join('');
+  }, [underlay]);
   // DWG Notulen 01 T6: riwayat Undo / Redo untuk semua ubahan di editor ini (perubahan beruntun < 0,5 dtk digabung).
   const siteRef = useRef(site);
   siteRef.current = site;
@@ -1783,6 +1797,22 @@ export function PlanFullscreenEditor({
           <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700" data-testid="dwg-title">
             <Maximize2 className="h-3.5 w-3.5 text-primary" /> Editor DWG
           </span>
+          {badge && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900" data-testid="dwg-import-badge" title="Ubahan di sini hanya untuk denah import ini. Denah utama tidak berubah sampai Anda memasukkannya.">
+              {badge}
+            </span>
+          )}
+          {underlayPath && (
+            <button
+              type="button"
+              aria-pressed={showUnderlay}
+              onClick={() => setShowUnderlay((v) => !v)}
+              className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold ${showUnderlay ? 'border-slate-400 bg-slate-100 text-slate-900' : 'border-slate-200 text-slate-500'}`}
+              data-testid="dwg-underlay-toggle"
+            >
+              Jiplakan DXF {showUnderlay ? 'tampil' : 'mati'}
+            </button>
+          )}
           {floors.length > 1 && (
             <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
               {floors.map((f) => (
@@ -2750,6 +2780,9 @@ export function PlanFullscreenEditor({
                 </g>
               )}
 
+              {underlayPath && showUnderlay && (
+                <path d={underlayPath} fill="none" stroke="#94a3b8" strokeWidth={0.02} opacity={0.7} pointerEvents="none" data-testid="dwg-underlay" />
+              )}
               <g pointerEvents="none">
                 {pipeDraw ? (
                   <>

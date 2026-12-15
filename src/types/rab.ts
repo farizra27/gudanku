@@ -597,7 +597,36 @@ export interface RabPlanNote {
   unit_k?: number;
 }
 
+/**
+ * Import DXF (15 Des): satu file DXF = satu denah terpisah (site sendiri) yang diedit di Editor DWG
+ * sebelum dimasukkan ke canvas utama. Disimpan di RabSiteModel.dxf_imports (ikut sinkron bersama RAB).
+ */
+/** Denah import = denah biasa tanpa daftar import di dalamnya (hindari tipe berulang). */
+export type RabImportSite = Omit<RabSiteModel, 'dxf_imports'>;
+
+export interface RabDxfImport {
+  id: string;
+  name: string;
+  file_name: string;
+  /** Lantai tujuan di canvas utama. */
+  floor: number;
+  /** Satuan gambar yang dipakai saat membaca (m per unit DXF). */
+  unit_m: number;
+  /** DRAFT = masih diedit; MASUK = sudah dimasukkan ke canvas utama (arsip). */
+  status: 'DRAFT' | 'MASUK';
+  created_at: string;
+  updated_at: string;
+  merged_at?: string;
+  merged_mode?: 'TAMBAH' | 'TIMPA';
+  /** Denah hasil import (sama strukturnya dengan denah utama, tanpa daftar import). */
+  site: RabImportSite;
+  /** Garis DXF asli untuk jiplakan (m, koordinat denah): [x1,y1,x2,y2, ...]. */
+  underlay?: number[];
+}
+
 export interface RabSiteModel {
+  /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */
+  dxf_imports?: RabDxfImport[];
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
   calc_area_rooms?: RabRoom[];
   /** Revisi 10 Des malam: furnitur & meja beton. */

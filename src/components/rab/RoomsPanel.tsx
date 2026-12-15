@@ -26,6 +26,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
+import { DxfImportSection } from './DxfImportSection';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
@@ -222,6 +223,8 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
         </details>
       </section>
 
+      {/* Import DXF (15 Des): denah terpisah per file, edit & RAB sendiri sebelum masuk canvas utama. */}
+      <DxfImportSection header={header} rows={rows} site={site} base={base} save={save} readOnly={readOnly} projectName={projectName} />
       <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
 
       {/* Revisi 11 Des: baris tab lengket tepat di bawah top bar Lembar Kerja saat digulir (seperti tab lembar). */}
