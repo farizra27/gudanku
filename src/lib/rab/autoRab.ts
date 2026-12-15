@@ -301,6 +301,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(H, 'Pasang keramik lantai 60x60', 'm2');
   auto(H, 'Plint keramik', "m'");
 
+  // Revisi 14 Des: waterproofing 2 jenis (lihat rabWaterproof.ts).
+  const WP = sec('WATERPROOF', 'Pekerjaan Waterproofing');
+  auto(WP, 'Waterproofing coating 2 komponen (dak, sudut dak & dinding)', 'm2');
+  auto(WP, 'Cat waterproofing eksterior dinding luar (selain fasad)', 'm2');
+
   // I. Pengecatan
   const I = sec('CAT', 'Pekerjaan Pengecatan');
   auto(I, 'Pengecatan dinding', 'm2');

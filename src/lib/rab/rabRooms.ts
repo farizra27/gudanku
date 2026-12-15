@@ -14,6 +14,7 @@ import { normalizeWorkName } from './rabCalc';
 import { hasPoly, localPoly, polySideLen, roomArea } from './rabGeom';
 import { hasRadius, roomFillets } from './rabRadius';
 import { extraWallQty } from './rabExtraWall';
+import { waterproofExplain, waterproofSummary, WP_TYPE_LABEL, type WpType } from './rabWaterproof';
 import { floorOf } from './rabSheet';
 import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction } from './rabRoomExtras';
@@ -117,7 +118,7 @@ export function roomOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpen
 const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-function unitCount(types: RabUnitType[], id: string | null): number {
+export function unitCount(types: RabUnitType[], id: string | null): number {
   if (!id) return 1;
   const t = types.find((u) => u.id === id);
   return t ? Math.max(0, Math.round(n(t.count))) : 1;
@@ -386,6 +387,17 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
   if (!site || (!site.rooms.length && !site.walls.length)) return null;
   // Revisi 14 Des: plint memakai rumus baru (muka dalam − pintu, tanpa KM/WC, + parapet Sisi Terbuka + tangga + manual).
   if (/\bplint\b/.test(normalizeWorkName(item.work_name)) && unitMatches(item.unit || '', 'KELILING')) return plintVolume(item, heading, site);
+  // Revisi 14 Des (Fariz 15 Des): waterproofing 2 jenis — cat eksterior (dinding luar selain fasad) & 2 komponen (dak, sudut dak, dinding 50–100 cm).
+  {
+    const t = ` ${normalizeWorkName(item.work_name)} `;
+    if (/ water ?proof| waterproofing| kedap air/.test(t) && unitMatches(item.unit || '', 'LANTAI')) {
+      const w = waterproofSummary(site);
+      const type: WpType = / (cat|eksterior|exterior|mowilex|dinding luar)/.test(t) && !/ (2 komponen|dua komponen|sika|dak|lantai|kamar mandi)/.test(t) ? 'CAT' : 'SIKA';
+      const v = type === 'CAT' ? w.cat : w.sika;
+      if (!(v > 0)) return null;
+      return { kind: 'LANTAI', value: r2(v), explain: `${WP_TYPE_LABEL[type]}: ${waterproofExplain(w, type)}`, rooms: [] };
+    }
+  }
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const sk = site.rooms.length ? structKindOf(item.work_name) : null;
   if (sk) {
