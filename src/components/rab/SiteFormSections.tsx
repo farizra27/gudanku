@@ -6,7 +6,8 @@
 import { finishFromType, railingTypes } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Info, PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Info, Layers, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -565,6 +566,7 @@ export function RoomsListSection({
   const actionsBelow = useCardActionsBelow();
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
   const [help, setHelp] = useState(false);
+  const [roomTab, setRoomTab] = useState<Record<string, string | null>>({});
   /** Revisi 10 Des malam: titik yang bergeser saat panjang sisi diubah ("roomId:i" → start/end; bawaan end). */
   const [sideMove, setSideMove] = useState<Record<string, 'start' | 'end'>>({});
   const [sideFocus, setSideFocusLocal] = useState<SideFocus>(null);
@@ -1040,19 +1042,20 @@ export function RoomsListSection({
 
         {isRooftopRoom(site, r) && <RooftopSection site={site} room={r} readOnly={readOnly} onSite={commit} />}
 
-        <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} />
-
-        <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} />
-
-        {floorKey(r) === floorsOf(site)[0] && <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} />}
-
         {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} onChange={(a) => setRoom(r.id, { area: a })} />}
-        <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} />
 
-        <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} />
-
+        {/* Revisi 15 Des: tab ikon (Pintu & Jendela terbuka bawaan) */}
+        <RoomToolTabs
+          open={roomTab[r.id] === undefined ? 'bukaan' : roomTab[r.id]}
+          onOpen={(id) => setRoomTab((m) => ({ ...m, [r.id]: id }))}
+          tabs={[
+            {
+              id: 'bukaan',
+              title: 'Pintu dan Jendela',
+              icon: <DoorOpen />,
+              badge: currentOpenings(r).length || undefined,
+              content: (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-slate-600">Pintu & jendela di ruangan ini</span>
           <span className="text-xs text-slate-500">Angka = jarak dari awal sisi (m); ‹ › menggeser {stepCm} cm (step diatur di popup pintu/jendela pada kanvas).</span>
           <div className="flex flex-col gap-2">
             {currentOpenings(r).map((o, idx) => {
@@ -1146,6 +1149,17 @@ export function RoomsListSection({
             )}
           </div>
         </div>
+              ),
+            },
+            { id: 'railing', title: 'Railing tepi (Sisi Terbuka & tepi void)', icon: <Fence />, content: <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} /> },
+            { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> },
+            { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} /> },
+            { id: 'radius', title: 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> },
+            ...(floorKey(r) === floorsOf(site)[0]
+              ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
+              : []),
+          ]}
+        />
 
         <div className="flex flex-wrap items-center justify-end gap-3">
           {!readOnly && (

@@ -33,6 +33,7 @@ import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as Co
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
+import { beamAngleEnd } from '@/lib/rab/rabBeamSnap';
 import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
@@ -611,6 +612,8 @@ export function PlanFullscreenEditor({
 
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
+  /** Revisi 15 Des: pratinjau ujung balok mengikuti kursor (Shift = kunci sudut). */
+  const [beamCursor, setBeamCursor] = useState<{ q: Pt; deg: number | null } | null>(null);
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
   const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
   // Revisi 14 Des: elevasi tiap titik draf pipa (cm) & tampilan pemipaan (denah / tampak mata angin).
@@ -1184,10 +1187,12 @@ export function PlanFullscreenEditor({
       const pts = (below ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
       const c = nearestPoint(pts, p.x, p.y, 0.4);
       const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
-      const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
+      let q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
+      // Revisi 15 Des: Shift ditahan → ujung kedua dikunci 0/45/90/135…° dari titik awal & menempel ke dinding/balok yang dilintasi.
+      if (sloofDraft && e.shiftKey) q = beamAngleEnd(site, floor, sloofDraft, [p.x, p.y]).q;
       if (!sloofDraft) {
         setSloofDraft(q);
-        setStructHint('Klik titik akhir balok.');
+        setStructHint('Klik titik akhir balok. Tahan Shift untuk mengunci sudut 0°/45°/90°/135°.');
         return true;
       }
       if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
@@ -1475,6 +1480,13 @@ export function PlanFullscreenEditor({
     } else if (xHover) setXHover(null);
     updateDotTip(e);
     lastWorldRef.current = toWorld(e.clientX, e.clientY);
+    if (sloofDraft && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing')) {
+      const wp = toWorld(e.clientX, e.clientY);
+      if (e.shiftKey) {
+        const r = beamAngleEnd(site, floor, sloofDraft, [wp.x, wp.y]);
+        setBeamCursor({ q: r.q, deg: r.deg });
+      } else setBeamCursor({ q: [wp.x, wp.y], deg: null });
+    } else if (beamCursor) setBeamCursor(null);
     if (structTool === 'delBeam' && !drag) {
       const hb = beamHitAt(toWorld(e.clientX, e.clientY));
       const id = hb ? hb.id : null;
@@ -1924,7 +1936,7 @@ export function PlanFullscreenEditor({
         onTool={(t) => {
           setStructTool(t);
           setSloofDraft(null);
-          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk', addBeamAnak: 'Klik 2 titik balok anak', addRing: 'Klik 2 titik ring balok', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
+          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
           setPlacingNote(false);
           if (t && !showStruct) onShowStructChange(true);
           if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
@@ -3195,6 +3207,15 @@ export function PlanFullscreenEditor({
                     <line x1={hb.x1} y1={hb.y1} x2={hb.x2} y2={hb.y2} stroke="#ef4444" strokeOpacity={0.45} strokeWidth={bw + 0.08} strokeLinecap="square" pointerEvents="none" data-testid="beam-del-hover" />
                   );
                 })()}
+              {sloofDraft && beamCursor && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') && (
+                <g pointerEvents="none" data-testid="beam-draft">
+                  <line x1={sloofDraft[0]} y1={sloofDraft[1]} x2={beamCursor.q[0]} y2={beamCursor.q[1]} stroke={structTool === 'addRing' ? '#ea580c' : '#7c3aed'} strokeWidth={0.06} strokeDasharray="0.12 0.08" />
+                  <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.1} fill={structTool === 'addRing' ? '#ea580c' : '#7c3aed'} />
+                  <text x={beamCursor.q[0] + 0.15} y={beamCursor.q[1] - 0.15} fontSize={0.16} fontWeight={700} fill="#4c1d95">
+                    {fmt2(Math.hypot(beamCursor.q[0] - sloofDraft[0], beamCursor.q[1] - sloofDraft[1]))} m{beamCursor.deg != null ? ` · ${beamCursor.deg}°` : ''}
+                  </text>
+                </g>
+              )}
               {sloofEditing && structTool === 'addSloof' && sloofDraft && (
                 <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.12} fill="#0d9488" stroke="#ffffff" strokeWidth={0.03} pointerEvents="none" data-testid="sloof-draft" />
               )}
