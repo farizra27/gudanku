@@ -32,6 +32,9 @@ export function PlanView({
   onChange,
   title,
   projectName,
+  underlay,
+  badge,
+  openSignal,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -39,11 +42,22 @@ export function PlanView({
   title: string;
   /** Notulen 02: nama proyek untuk top bar Editor DWG. */
   projectName?: string;
+  /** Import DXF: garis DXF asli sebagai jiplakan [x1,y1,x2,y2,...] (m). */
+  underlay?: number[];
+  /** Import DXF: label mode di top bar editor (mis. "Import: denah.dxf"). */
+  badge?: string;
+  /** Import DXF: angka berubah = langsung buka Editor DWG fullscreen. */
+  openSignal?: number;
 }) {
   const floors = floorsOf(site);
   const [floorSel, setFloorSel] = useState<number | null>(null);
   const floor = floorSel != null && floors.includes(floorSel) ? floorSel : floors[0] ?? 1;
   const [fullscreen, setFullscreen] = useState(false);
+  const openRef = React.useRef(openSignal);
+  React.useEffect(() => {
+    if (openSignal != null && openSignal !== openRef.current) setFullscreen(true);
+    openRef.current = openSignal;
+  }, [openSignal]);
   // QA 11 Des 2026: dropdown filter dimensi melayang + dropdown Unduh (PDF, DXF)
   const [dimOpen, setDimOpen] = useState(false);
   const [dlOpen, setDlOpen] = useState(false);
@@ -342,6 +356,8 @@ export function PlanView({
           onDimModeChange={setDimMode}
           onDownloadDxf={download}
           onClose={() => setFullscreen(false)}
+          underlay={underlay}
+          badge={badge}
         />
       )}
     </div>
