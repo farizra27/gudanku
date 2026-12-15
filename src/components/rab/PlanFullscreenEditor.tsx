@@ -64,7 +64,8 @@ import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
-import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
+import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
+import { PipeElevationView } from './PipeElevationView';
 import { snapPipe45, snapPipeToInnerWall } from '@/lib/rab/rabPlumbing';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import {
@@ -174,7 +175,7 @@ export function renderPrim(p: Prim, i: number, textScale = 1) {
         y1={p.y1}
         x2={p.x2}
         y2={p.y2}
-        stroke={PLAN_STROKE[p.layer]}
+        stroke={p.c ?? PLAN_STROKE[p.layer]}
         strokeWidth={(p.layer === 'AS' ? 0.012 : p.layer === 'DIMENSI' ? 0.016 : 0.025) * (p.w ?? 1)}
         strokeDasharray={p.layer === 'AS' ? '0.15 0.06 0.03 0.06' : p.layer === 'PONDASI' ? '0.08 0.05' : undefined}
       />
@@ -597,6 +598,9 @@ export function PlanFullscreenEditor({
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
   const [plumbTool, setPlumbTool] = useState<PlumbTool>(null);
   const [plumbDraft, setPlumbDraft] = useState<[number, number][]>([]);
+  // Revisi 14 Des: elevasi tiap titik draf pipa (cm) & tampilan pemipaan (denah / tampak mata angin).
+  const [plumbDraftZ, setPlumbDraftZ] = useState<number[]>([]);
+  const [pipeView, setPipeView] = useState<PipeView>('PLAN');
   // Notulen 02: denah dibuat transparan saat menggambar pemipaan (opasitas diatur pengguna, disimpan lokal).
   const [plumbFade, setPlumbFadeRaw] = useState(0.35);
   useEffect(() => {
@@ -1002,14 +1006,26 @@ export function PlanFullscreenEditor({
     if (sidebarTab !== 'pipe') {
       setPlumbTool(null);
       setPlumbDraft([]);
+      setPlumbDraftZ([]);
+      setPipeView('PLAN');
     }
   }, [sidebarTab]);
 
   const finishPipe = () => {
     if (plumbTool?.mode !== 'pipe' || plumbDraft.length < 2) return;
     const pl = site.plumbing || { points: [], pipes: [] };
-    onChange({ ...site, plumbing: { ...pl, pipes: [...pl.pipes, { id: rabUid(), floor, kind: plumbTool.kind, dia: plumbTool.dia, pts: plumbDraft }] } });
+    const z = plumbDraft.map((_, i) => plumbDraftZ[i] ?? 0);
+    onChange({ ...site, plumbing: { ...pl, pipes: [...pl.pipes, { id: rabUid(), floor, kind: plumbTool.kind, dia: plumbTool.dia, inch: plumbTool.inch, pts: plumbDraft, ...(z.some((v) => v !== 0) ? { z } : {}) }] } });
     setPlumbDraft([]);
+    setPlumbDraftZ([]);
+  };
+  /** Revisi 14 Des: ruas naik/turun di titik terakhir draf ke elevasi alat. */
+  const risePipe = () => {
+    if (plumbTool?.mode !== 'pipe' || !plumbDraft.length) return;
+    const last = plumbDraft[plumbDraft.length - 1];
+    if ((plumbDraftZ[plumbDraft.length - 1] ?? 0) === plumbTool.z) return;
+    setPlumbDraft((d0) => [...d0, [last[0], last[1]]]);
+    setPlumbDraftZ((z0) => [...z0, plumbTool.z]);
   };
 
   const handleStructClick = (e: React.PointerEvent): boolean => {
@@ -1023,15 +1039,40 @@ export function PlanFullscreenEditor({
       if (plumbTool.mode === 'point') {
         q = snapPipeToInnerWall(polys, wt, q, null);
         onChange({ ...site, plumbing: { ...pl, points: [...pl.points, { id: rabUid(), floor, kind: plumbTool.kind, x: q[0], y: q[1] }] } });
-      } else if (plumbTool.vert) {
-        q = snapPipeToInnerWall(polys, wt, q, null);
-        onChange({ ...site, plumbing: { ...pl, pipes: [...pl.pipes, { id: rabUid(), floor, kind: plumbTool.kind, dia: plumbTool.dia, pts: [q], vert: { ...plumbTool.vert } }] } });
       } else {
         const prev = plumbDraft.length ? (plumbDraft[plumbDraft.length - 1] as Pt) : null;
+        const prevZ = plumbDraft.length ? plumbDraftZ[plumbDraft.length - 1] ?? 0 : 0;
+        if (!prev) {
+          // Revisi 14 Des: titik pertama di dekat titik pipa lama → lanjutkan dari titik & elevasinya.
+          let best: { q: Pt; z: number; dd: number } | null = null;
+          for (const pp of pl.pipes) {
+            if (pp.floor !== floor || pp.vert) continue;
+            pp.pts.forEach((v, i) => {
+              const dd = Math.hypot(v[0] - p.x, v[1] - p.y);
+              if (dd < 0.2 && (!best || dd < best.dd)) best = { q: [v[0], v[1]], z: Number(pp.z?.[i]) || 0, dd };
+            });
+          }
+          if (best) {
+            const b = best as { q: Pt; z: number };
+            setPlumbDraft([b.q]);
+            setPlumbDraftZ([b.z]);
+            if (b.z !== plumbTool.z) setPlumbTool({ ...plumbTool, z: b.z });
+            return true;
+          }
+        }
+        if (prev && Math.hypot(p.x - prev[0], p.y - prev[1]) < 0.12) {
+          // Klik titik terakhir lagi: ruas naik/turun bila elevasi alat berubah.
+          if (prevZ !== plumbTool.z) {
+            setPlumbDraft((d0) => [...d0, [prev[0], prev[1]]]);
+            setPlumbDraftZ((z0) => [...z0, plumbTool.z]);
+          }
+          return true;
+        }
         if (prev) q = snapPipe45(prev, q);
         q = snapPipeToInnerWall(polys, wt, q, prev);
         if (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) < 0.02) return true;
         setPlumbDraft((d0) => [...d0, q]);
+        setPlumbDraftZ((z0) => [...z0, plumbTool.z]);
       }
       return true;
     }
@@ -2015,19 +2056,32 @@ export function PlanFullscreenEditor({
                   readOnly={readOnly}
                   tool={plumbTool}
                   onTool={(t) => {
+                    // Ganti ukuran/elevasi tidak menghapus draf; ganti jenis/alat menghapus draf.
+                    const keep = t?.mode === 'pipe' && plumbTool?.mode === 'pipe' && t.kind === plumbTool.kind;
                     setPlumbTool(t);
-                    setPlumbDraft([]);
+                    if (!keep) {
+                      setPlumbDraft([]);
+                      setPlumbDraftZ([]);
+                    }
                     setStructTool(null);
                   }}
                   draftLen={plumbDraft.length}
                   onFinish={finishPipe}
                   onCancel={() => {
                     setPlumbDraft([]);
+                    setPlumbDraftZ([]);
                     setPlumbTool(null);
                   }}
                   onSave={onChange}
                   fade={plumbFade}
                   onFade={setPlumbFade}
+                  onRise={risePipe}
+                  lastZ={plumbDraft.length ? plumbDraftZ[plumbDraft.length - 1] ?? 0 : null}
+                  view={pipeView}
+                  onView={setPipeView}
+                  floors={floors}
+                  floorLabel={(f) => floorName(site, f)}
+                  onFloor={onFloorChange}
                 />
               ) : sidebarTab === 'struct' ? (
                 <StructureSpecSection
@@ -2498,6 +2552,8 @@ export function PlanFullscreenEditor({
 
 
           </div>
+
+          {sidebarTab === 'pipe' && pipeView !== 'PLAN' && <PipeElevationView site={site} view={pipeView} readOnly={readOnly} onChange={onChange} />}
 
           <svg
             ref={svgRef}
@@ -3072,7 +3128,15 @@ export function PlanFullscreenEditor({
                 <g pointerEvents="none" data-testid="plumb-draft">
                   <polyline points={plumbDraft.map((q) => q.join(',')).join(' ')} fill="none" stroke="#0284c7" strokeWidth={0.05} strokeDasharray="0.1 0.06" />
                   {plumbDraft.map((q, i) => (
-                    <circle key={i} cx={q[0]} cy={q[1]} r={0.07} fill="#0284c7" />
+                    <g key={i}>
+                      <circle cx={q[0]} cy={q[1]} r={0.07} fill="#0284c7" />
+                      {(i === plumbDraft.length - 1 || (plumbDraftZ[i] ?? 0) !== (plumbDraftZ[i - 1] ?? 0)) && (
+                        <text x={q[0] + 0.12} y={q[1] - 0.1 - (i > 0 && plumbDraft[i - 1][0] === q[0] && plumbDraft[i - 1][1] === q[1] ? 0.16 : 0)} fontSize={0.13} fill="#0c4a6e" data-testid="plumb-draft-z">
+                          EL {(plumbDraftZ[i] ?? 0) > 0 ? '+' : ''}
+                          {plumbDraftZ[i] ?? 0}
+                        </text>
+                      )}
+                    </g>
                   ))}
                 </g>
               )}

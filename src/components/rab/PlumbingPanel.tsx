@@ -8,8 +8,14 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import {
+  elevMax,
+  INCH_CHIP,
+  INCH_MM,
+  INCH_SIZES,
+  PIPE_DEFAULT_INCH,
+  pipeSize,
+  zAt,
   PIPE_COLOR,
-  PIPE_DEFAULT_DIA,
   PIPE_KINDS,
   PIPE_LABEL,
   POINT_KINDS,
@@ -23,8 +29,12 @@ import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 export type PlumbTool =
   | null
   | { mode: 'point'; kind: RabPlumbPointKind }
-  /** vert: Notulen 02 Pipa Tegak (klik satu titik); tanpa vert = pipa datar (klik titik demi titik). */
-  | { mode: 'pipe'; kind: RabPipeKind; dia: number; vert?: { dir: 'NAIK' | 'TURUN'; h: number } };
+  /** Revisi 14 Des: ukuran inci + elevasi titik berikutnya (cm). Pipa Tegak diganti ruas naik/turun elevasi. */
+  | { mode: 'pipe'; kind: RabPipeKind; dia: number; inch: string; z: number };
+
+/** Revisi 14 Des: tampilan pemipaan — denah lantai atau tampak dari mata angin. */
+export type PipeView = 'PLAN' | 'U' | 'S' | 'T' | 'B';
+export const PIPE_VIEW_LABEL: Record<Exclude<PipeView, 'PLAN'>, string> = { U: 'Tampak Utara', S: 'Tampak Selatan', T: 'Tampak Timur', B: 'Tampak Barat' };
 
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`;
@@ -42,6 +52,13 @@ export function PlumbingSection({
   onSave,
   fade,
   onFade,
+  onRise,
+  lastZ,
+  view,
+  onView,
+  floors,
+  floorLabel,
+  onFloor,
 }: {
   site: RabSiteModel;
   floor: number;
@@ -55,12 +72,21 @@ export function PlumbingSection({
   /** Notulen 02: opasitas denah saat menggambar pemipaan (0,1–1). */
   fade: number;
   onFade: (v: number) => void;
+  /** Revisi 14 Des: tambah ruas naik/turun di titik terakhir draf ke elevasi alat. */
+  onRise: () => void;
+  /** Elevasi titik terakhir draf (cm), null = belum ada titik. */
+  lastZ: number | null;
+  view: PipeView;
+  onView: (v: PipeView) => void;
+  floors: number[];
+  floorLabel: (f: number) => string;
+  onFloor: (f: number) => void;
 }) {
   const pl = site.plumbing || { points: [], pipes: [] };
   const sum = plumbingSummary(site);
   const set = (next: typeof pl) => onSave({ ...site, plumbing: next.points.length || next.pipes.length ? next : undefined });
   const pipeKind = tool?.mode === 'pipe' ? tool.kind : null;
-  const pipeDia = tool?.mode === 'pipe' ? tool.dia : 20;
+  const zMax = elevMax(site, floor);
   return (
     <div className="flex flex-col gap-3" data-testid="plumbing-panel">
       {!readOnly && (
@@ -79,7 +105,7 @@ export function PlumbingSection({
             <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Jalur pipa (klik titik demi titik)</div>
             <div className="flex flex-wrap gap-1.5">
               {PIPE_KINDS.map((k) => (
-                <button key={k} type="button" data-testid={`plumb-pipe-${k}`} className={chip(pipeKind === k)} onClick={() => onTool(pipeKind === k ? null : { mode: 'pipe', kind: k, dia: PIPE_DEFAULT_DIA[k] })}>
+                <button key={k} type="button" data-testid={`plumb-pipe-${k}`} className={chip(pipeKind === k)} onClick={() => onTool(pipeKind === k ? null : { mode: 'pipe', kind: k, inch: PIPE_DEFAULT_INCH[k], dia: INCH_MM[PIPE_DEFAULT_INCH[k]], z: tool?.mode === 'pipe' ? tool.z : 0 })}>
                   <span className="mr-1 inline-block h-2 w-3 rounded-sm align-middle" style={{ background: PIPE_COLOR[k] }} />
                   {PIPE_LABEL[k]}
                 </button>
@@ -87,31 +113,29 @@ export function PlumbingSection({
             </div>
             {tool?.mode === 'pipe' && (
               <div className="mt-2 flex flex-col gap-2 text-xs font-semibold text-slate-600">
-                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Arah pipa">
-                  <button type="button" role="radio" aria-checked={!tool.vert} className={chip(!tool.vert)} data-testid="plumb-flat" onClick={() => onTool({ ...tool, vert: undefined })}>
-                    Pipa datar
-                  </button>
-                  <button type="button" role="radio" aria-checked={!!tool.vert} className={chip(!!tool.vert)} data-testid="plumb-vert" onClick={() => onTool({ ...tool, vert: tool.vert || { dir: 'NAIK', h: 3 } })}>
-                    Pipa Tegak (naik/turun)
-                  </button>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  Diameter (mm)
-                  <DraftNumber value={pipeDia} aria-label="Diameter pipa (mm)" className="h-8 w-20 rounded-control border border-slate-200 px-2 text-sm tabular-nums" onCommit={(v) => onTool({ ...tool, dia: Math.max(10, Math.round(v)) })} />
-                </div>
-                {tool.vert ? (
-                  <div className="flex flex-wrap items-center gap-2" data-testid="plumb-vert-opts">
-                    <button type="button" className={chip(tool.vert.dir === 'NAIK')} aria-pressed={tool.vert.dir === 'NAIK'} onClick={() => onTool({ ...tool, vert: { ...tool.vert!, dir: 'NAIK' } })}>
-                      Naik
-                    </button>
-                    <button type="button" className={chip(tool.vert.dir === 'TURUN')} aria-pressed={tool.vert.dir === 'TURUN'} onClick={() => onTool({ ...tool, vert: { ...tool.vert!, dir: 'TURUN' } })}>
-                      Turun
-                    </button>
-                    Tinggi (m)
-                    <DraftNumber value={tool.vert.h} decimals={2} aria-label="Tinggi pipa tegak (m)" className="h-8 w-20 rounded-control border border-slate-200 px-2 text-sm tabular-nums" onCommit={(v) => v > 0 && onTool({ ...tool, vert: { ...tool.vert!, h: Math.round(v * 100) / 100 } })} />
-                    <span className="w-full font-normal text-slate-500">Klik satu titik di denah untuk menaruh pipa tegak. Panjangnya = tinggi yang diisi.</span>
+                <div className="flex flex-col gap-1">
+                  Ukuran pipa (inci)
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Ukuran pipa (inci)">
+                    {INCH_SIZES.map((k) => (
+                      <button key={k} type="button" role="radio" aria-checked={tool.inch === k} className={chip(tool.inch === k)} data-testid={`pipe-inch-${k}`} onClick={() => onTool({ ...tool, inch: k, dia: INCH_MM[k] })}>
+                        {INCH_CHIP[k]}
+                      </button>
+                    ))}
                   </div>
-                ) : (
+                </div>
+                <div className="flex flex-wrap items-center gap-2" data-testid="pipe-elev">
+                  Elevasi titik berikutnya (cm)
+                  <DraftNumber value={tool.z} decimals={0} aria-label="Elevasi pipa (cm)" className="h-8 w-24 rounded-control border border-slate-200 px-2 text-sm tabular-nums" onCommit={(v) => onTool({ ...tool, z: Math.max(-300, Math.min(zMax, Math.round(v))) })} />
+                  <span className="w-full font-normal text-slate-500">
+                    Minus = di bawah lantai. Maks. {zMax} cm (tinggi dinding + ½ tinggi balok). Contoh: −30 lalu 315 → pipa tegak 345 cm.
+                  </span>
+                </div>
+                {lastZ != null && lastZ !== tool.z && (
+                  <button type="button" className={`${btnSecondary} self-start`} data-testid="pipe-rise" onClick={onRise}>
+                    {tool.z > lastZ ? 'Naik' : 'Turun'} di titik terakhir: {lastZ} → {tool.z} cm ({Math.abs(tool.z - lastZ)} cm)
+                  </button>
+                )}
+                {(
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" className={btnPrimary} disabled={draftLen < 2} data-testid="plumb-finish" onClick={onFinish}>
                       Selesai pipa
@@ -120,11 +144,27 @@ export function PlumbingSection({
                       Batal
                     </button>
                     <span className="text-primary">{draftLen} titik</span>
-                    <span className="w-full font-normal text-slate-500">Arah pipa terkunci kelipatan 45° dan menempel ke muka dalam dinding bila didekatkan.</span>
+                    <span className="w-full font-normal text-slate-500">Arah pipa terkunci kelipatan 45° dan menempel ke muka dalam dinding. Klik titik pipa lama untuk melanjutkan dari elevasinya; klik lagi titik terakhir setelah mengubah elevasi untuk membuat ruas naik/turun.</span>
                   </div>
                 )}
               </div>
             )}
+          </div>
+          <div data-testid="pipe-views">
+            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Tampilan pemipaan</div>
+            <div className="flex flex-wrap gap-1.5">
+              {floors.map((f) => (
+                <button key={f} type="button" className={chip(view === 'PLAN' && f === floor)} onClick={() => { onView('PLAN'); onFloor(f); }} data-testid={`pipe-view-floor-${f}`}>
+                  Denah {floorLabel(f)}
+                </button>
+              ))}
+              {(Object.keys(PIPE_VIEW_LABEL) as Exclude<PipeView, 'PLAN'>[]).map((v) => (
+                <button key={v} type="button" className={chip(view === v)} onClick={() => onView(v)} data-testid={`pipe-view-${v}`}>
+                  {PIPE_VIEW_LABEL[v]}
+                </button>
+              ))}
+            </div>
+            {view !== 'PLAN' && <p className="mt-1 text-xs text-slate-500">Seret titik pipa ke atas/bawah untuk mengubah elevasinya (kelipatan 5 cm).</p>}
           </div>
           <div>
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
@@ -148,14 +188,19 @@ export function PlumbingSection({
         </ul>
         {sum.pipes.map((p) => (
           <div key={`${p.kind}${p.dia}`} className="text-sm text-slate-700">
-            Pipa {PIPE_LABEL[p.kind].toLowerCase()} Ø{p.dia}: <b className="tabular-nums">{fmt(p.m)} m</b>
+            Pipa {PIPE_LABEL[p.kind].toLowerCase()} {p.size}: <b className="tabular-nums">{fmt(p.m)} m</b>
+          </div>
+        ))}
+        {sum.knees.map((k) => (
+          <div key={`${k.kind}${k.size}${k.deg}`} className="text-sm text-slate-700" data-testid="plumb-knee">
+            Knee {k.deg}° {PIPE_LABEL[k.kind].toLowerCase()} {k.size}: <b className="tabular-nums">{k.n} bh</b>
           </div>
         ))}
         {!pl.points.length && !pl.pipes.length && <div className="text-xs text-slate-500">Belum ada gambar. Saran RAB memakai taksiran kasar sampai ada titik atau pipa.</div>}
       </div>
 
       {[...pl.points.filter((q) => q.floor === floor).map((q) => ({ id: q.id, label: `${POINT_LABEL[q.kind]} (${fmt(q.x)}, ${fmt(q.y)})`, del: () => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) }) })),
-        ...pl.pipes.filter((q) => q.floor === floor).map((q) => ({ id: q.id, label: `${q.vert ? `Pipa tegak ${q.vert.dir === 'NAIK' ? 'naik' : 'turun'}` : 'Pipa'} ${PIPE_LABEL[q.kind].toLowerCase()} Ø${q.dia} · ${fmt(pipeLen(q))} m`, del: () => set({ ...pl, pipes: pl.pipes.filter((x) => x.id !== q.id) }) }))].map((r) => (
+        ...pl.pipes.filter((q) => q.floor === floor).map((q) => ({ id: q.id, label: `${q.vert ? `Pipa tegak ${q.vert.dir === 'NAIK' ? 'naik' : 'turun'}` : 'Pipa'} ${PIPE_LABEL[q.kind].toLowerCase()} ${pipeSize(q)} · ${fmt(pipeLen(q))} m${q.z?.length ? ` · EL ${zAt(q, 0)}→${zAt(q, q.pts.length - 1)} cm` : ''}`, del: () => set({ ...pl, pipes: pl.pipes.filter((x) => x.id !== q.id) }) }))].map((r) => (
         <div key={r.id} className="flex items-center justify-between gap-2 rounded-control bg-slate-50 px-2 py-1 text-sm" data-testid="plumb-item">
           <span className="min-w-0 truncate">{r.label}</span>
           {!readOnly && (
