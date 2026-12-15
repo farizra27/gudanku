@@ -48,10 +48,11 @@ export function railingTypes(site: Pick<RabSiteModel, 'railing_types'>): RabRail
 
 /** Ukuran efektif: dari tipe (bila type_id masih ada), selain itu field tepi itu sendiri (data lama). */
 export function resolveFinish(site: Pick<RabSiteModel, 'railing_types'>, f: RabEdgeFinish | undefined): RabEdgeFinish | undefined {
-  if (!f || !f.type_id) return f;
+  if (!f) return f;
+  if (!f.type_id) return f.h_custom != null ? { ...f, h: f.h_custom } : f;
   const t = railingTypes(site).find((x) => x.id === f.type_id);
-  if (!t) return f;
-  return { ...f, kind: t.kind, h: t.h, w: t.w, mm: t.mm };
+  if (!t) return f.h_custom != null ? { ...f, h: f.h_custom } : f;
+  return { ...f, kind: t.kind, h: f.h_custom ?? t.h, w: t.w, mm: t.mm };
 }
 
 /** Tepi baru memakai tipe ini (geser & panjang dipertahankan). */

@@ -10,7 +10,7 @@
  * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
-import { rooftopQty } from './rabRooftop';
+import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
@@ -289,9 +289,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const F = sec('ATAP', 'Pekerjaan Atap');
   const RT = rooftopQty(site);
   if (RT && site.rooftop) {
-    // Revisi 14 Des: atap di atas void kuda-kuda rooftop (luas denah tritisan ÷ cos kemiringan) + garis atap.
-    const pitch = site.rooftop.roof.kind === 'DATAR' ? 0 : site.rooftop.roof.pitch;
-    rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek ${f(site.rooftop.roof.overhang)} m) ÷ cos ${pitch}°`);
+    // Revisi 14 Des: atap di atas void kuda-kuda rooftop. Revisi 15 Des: semua rooftop + pelana satu sisi/gabungan (luas per bidang miring).
+    rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek) dihitung per bidang miring`);
     rule(F, 'Penutup atap genteng metal', 'm2', RT.roofArea, 'sama dengan luas rangka');
     rule(F, 'Lisplang GRC', "m'", RT.eaves, 'panjang garis Eaves');
     rule(F, 'Bubungan / nok atap', "m'", RT.ridge + RT.hip, `Ridge ${f(RT.ridge)} m + Hip ${f(RT.hip)} m`);
@@ -299,6 +298,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(F, 'Pasangan bata dinding kuda-kuda (rooftop)', 'm2', RT.kudaWall, RT.kudaParts);
     rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
     rule(F, 'Tutup manhole rooftop', 'unit', RT.manholes, `${RT.manholes} manhole`);
+    rule(F, 'Pasangan bata parapet manhole', 'm2', RT.manholeParapet, 'keliling manhole × tinggi parapet');
+    rule(F, 'Tangga monyet besi manhole', 'unit', RT.ladders, `${RT.ladders} manhole bertangga`);
+    for (const t of RT.topRoofs) rule(F, `Atap ${TOP_ROOF_LABEL[t.material].toLowerCase()} ruangan rooftop`, 'm2', t.area, 'luas denah ruangan beratap ringan di lantai rooftop');
   } else {
     rule(F, 'Rangka atap baja ringan', 'm2', roofArea, `(${f(roofPlan)} m² + overstek 60 cm) ÷ cos 30°`);
     rule(F, 'Penutup atap genteng metal', 'm2', roofArea, 'sama dengan luas rangka');

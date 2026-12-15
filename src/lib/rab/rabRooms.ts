@@ -23,6 +23,7 @@ import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { columnFaceExtra, structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
+import { isRooftopRoom } from './rabRooftopIds';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -203,8 +204,10 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   room.sides.forEach((s, i) => {
     const side = i as number;
     const effLen = roomClosedLength(room, side);
-    bata += effLen * h * BATA_FACTOR[s];
-    faces += effLen * h * FACE_FACTOR[s];
+    // Revisi 15 Des: tinggi per sisi (rooftop); kosong = tinggi ruangan.
+    const hs = room.side_h?.[side] != null && Number(room.side_h[side]) >= 0 ? Number(room.side_h[side]) : h;
+    bata += effLen * hs * BATA_FACTOR[s];
+    faces += effLen * hs * FACE_FACTOR[s];
     keliling += effLen;
   });
   // Revisi 14 Des: radius sudut → keliling/dinding berubah (busur menggantikan potongan dua sisi).
@@ -239,7 +242,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   const bataNet = Math.max(0, bata - opening);
   const faceNet = Math.max(0, faces - opening * 2);
   // Revisi 14 Des: Rooftop — lantai dikurangi void (kuda-kuda, manhole), tanpa plafon.
-  const roof = site.rooftop?.room_id === room.id;
+  const roof = isRooftopRoom(site, room);
   // Revisi 15 Des: luas lantai = luas dikurangi void (semua ruangan). Rooftop = Dak (bukan pasangan lantai) → lantai 0.
   const floorNet = Math.max(0, area - roomVoidArea(room));
   return {
@@ -539,7 +542,7 @@ export function floorInfo(site: RabSiteModel, floor: number): { luas: number; ro
 
 /** Revisi 15 Des: luas dak rooftop (dikurangi void kuda-kuda / manhole); 0 bila tidak ada rooftop. */
 export function rooftopDakArea(site: RabSiteModel): number {
-  return site.rooms.filter((r) => r.id === site.rooftop?.room_id).reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0);
+  return site.rooms.filter((r) => isRooftopRoom(site, r)).reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0);
 }
 
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
