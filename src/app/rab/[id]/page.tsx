@@ -408,23 +408,33 @@ export default function RabWorksheetPage() {
           </h2>
         ) : (
           <div className="flex items-center gap-2">
-            <button type="button" className={btnSecondary} onClick={() => setPage('LEMBAR')}>
-              <ArrowLeft /> Lembar RAB
+            {/* Revisi 15 Des: di HP tombol kembali hanya ikon */}
+            <button type="button" className={btnSecondary} onClick={() => setPage('LEMBAR')} aria-label="Kembali ke Lembar RAB" title="Lembar RAB" data-testid="btn-back-lembar">
+              <ArrowLeft /> <span className="max-sm:hidden">Lembar RAB</span>
             </button>
             <h2 className="text-lg font-bold text-slate-900">{PAGE_LABEL[page]}</h2>
           </div>
         )}
+        {/* Revisi 15 Des: urutan Ruangan dan Ukuran (↔ RAB Klien), Download, | , Simpan; HP = ikon saja */}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" data-testid="btn-ruangan" className={`${btnSecondary} ${page === 'RUANGAN' ? 'border-primary bg-primary-soft' : ''}`} onClick={() => setPage(page === 'RUANGAN' ? 'LEMBAR' : 'RUANGAN')}>
-            <Ruler /> Ruangan dan Ukuran
-          </button>
-          <span aria-hidden className="mx-0.5 h-8 w-px bg-slate-300" />
-          <button type="button" data-testid="btn-simpan" className={btnPrimary} disabled={locked} onClick={() => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.')}>
-            <Save /> Simpan
+          <button
+            type="button"
+            data-testid="btn-ruangan"
+            aria-label={page === 'RUANGAN' ? 'RAB Klien' : 'Ruangan dan Ukuran'}
+            title={page === 'RUANGAN' ? 'RAB Klien' : 'Ruangan dan Ukuran'}
+            className={btnSecondary}
+            onClick={() => {
+              if (page === 'RUANGAN') {
+                setView('RAB');
+                setPage('LEMBAR');
+              } else setPage('RUANGAN');
+            }}
+          >
+            {page === 'RUANGAN' ? <FileSpreadsheet /> : <Ruler />} <span className="max-sm:hidden">{page === 'RUANGAN' ? 'RAB Klien' : 'Ruangan dan Ukuran'}</span>
           </button>
           <div className="relative">
-            <button type="button" data-testid="btn-download" aria-haspopup="menu" aria-expanded={dlOpen} className={btnSecondary} onClick={() => setDlOpen((v) => !v)}>
-              <Download /> Download <ChevronDown />
+            <button type="button" data-testid="btn-download" aria-haspopup="menu" aria-expanded={dlOpen} aria-label="Download" title="Download" className={btnSecondary} onClick={() => setDlOpen((v) => !v)}>
+              <Download /> <span className="max-sm:hidden">Download</span> <ChevronDown className="max-sm:hidden" />
             </button>
             {dlOpen && (
               <>
@@ -436,6 +446,10 @@ export default function RabWorksheetPage() {
               </>
             )}
           </div>
+          <span aria-hidden className="mx-0.5 h-8 w-px bg-slate-300" />
+          <button type="button" data-testid="btn-simpan" aria-label="Simpan" title="Simpan" className={btnPrimary} disabled={locked} onClick={() => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.')}>
+            <Save /> <span className="max-sm:hidden">Simpan</span>
+          </button>
         </div>
       </section>
 

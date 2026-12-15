@@ -4,6 +4,7 @@
  */
 import type { RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { finishFromType, railingTypes, resolveFinish } from './rabFinishing';
+import { applySideFixes, contacts, layoutSite, sideFixes } from './rabPlan';
 
 export type SidePlacement = WallSide | 'SISI_TERBUKA' | 'PARAPET';
 export const SIDE_CYCLE: SidePlacement[] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA', 'SISI_TERBUKA', 'PARAPET', 'TERBUKA'];
@@ -45,11 +46,71 @@ export function setPlacement(site: RabSiteModel, r: RabRoom, side: number, v: Si
   return { sides, open_segments: Object.keys(segs).length ? segs : undefined, open_edges: Object.keys(oe).length ? oe : undefined };
 }
 
+/**
+ * Revisi 15 Des: pasangan sisi yang berbagi dinding (menempel) dengan sisi `side` ruangan `roomId`.
+ */
+export function sharedPartners(site: RabSiteModel, roomId: string, side: number): { room_id: string; side: number }[] {
+  const out: { room_id: string; side: number }[] = [];
+  for (const c of contacts(site, layoutSite(site))) {
+    if (c.a === roomId && c.sa === side) out.push({ room_id: c.b, side: c.sb });
+    else if (c.b === roomId && c.sb === side) out.push({ room_id: c.a, side: c.sa });
+  }
+  return out.filter((x, i, a) => a.findIndex((y) => y.room_id === x.room_id && y.side === x.side) === i);
+}
+
+/**
+ * Revisi 15 Des: terapkan penempatan ke sisi ruangan DAN semua sisi ruangan lain yang berbagi dinding itu,
+ * supaya tampilan & setting dinding sharing selalu sinkron. Railing/parapet hanya dipasang sekali
+ * (di ruangan yang diubah); pasangan menjadi Tanpa Dinding supaya volume tidak terhitung ganda.
+ */
+export function applySharedPlacement(site: RabSiteModel, roomId: string, side: number, v: SidePlacement, keep?: Partial<RabRoom>): RabSiteModel {
+  const r = site.rooms.find((x) => x.id === roomId);
+  if (!r) return site;
+  const partners = sharedPartners(site, roomId, side);
+  const patches = new Map<string, Partial<RabRoom>>();
+  patches.set(roomId, { ...setPlacement(site, r, side, v), ...(keep || {}) });
+  const pv: SidePlacement = v === 'SISI_TERBUKA' || v === 'PARAPET' ? 'TERBUKA' : v;
+  for (const p of partners) {
+    if (p.room_id === roomId) continue;
+    const base = site.rooms.find((x) => x.id === p.room_id);
+    if (!base) continue;
+    const prev = patches.get(p.room_id);
+    const cur = prev ? ({ ...base, ...prev } as RabRoom) : base;
+    patches.set(p.room_id, { ...(prev || {}), ...setPlacement(site, cur, p.side, pv) });
+  }
+  return { ...site, rooms: site.rooms.map((x) => (patches.has(x.id) ? { ...x, ...patches.get(x.id) } : x)) };
+}
+
+/** Penempatan efektif dinding sharing: utamakan railing/parapet milik salah satu ruangan. */
+function sharedPlacementOf(site: RabSiteModel, r: RabRoom, side: number): SidePlacement {
+  const own = placementOf(r, side, site);
+  if (own !== 'TERBUKA') return own;
+  for (const p of sharedPartners(site, r.id, side)) {
+    const o = site.rooms.find((x) => x.id === p.room_id);
+    const pl = o ? placementOf(o, p.side, site) : own;
+    if (pl === 'SISI_TERBUKA' || pl === 'PARAPET') return pl;
+  }
+  return own;
+}
+
 export function cycleSide(site: RabSiteModel, roomId: string, side: number): { site: RabSiteModel; label: string } {
   const r = site.rooms.find((x) => x.id === roomId);
   if (!r) return { site, label: '' };
-  const cur = placementOf(r, side, site);
+  const cur = sharedPlacementOf(site, r, side);
   const next = SIDE_CYCLE[(SIDE_CYCLE.indexOf(cur) + 1) % SIDE_CYCLE.length];
-  const patch = setPlacement(site, r, side, next);
-  return { site: { ...site, rooms: site.rooms.map((x) => (x.id === roomId ? { ...x, ...patch } : x)) }, label: SIDE_CYCLE_LABEL[next] };
+  return { site: applySharedPlacement(site, roomId, side, next), label: SIDE_CYCLE_LABEL[next] };
+}
+
+/**
+ * Revisi 15 Des: ruangan yang baru digabung/ditempel → dinding sharing otomatis Dempet Ruang di kedua ruangan
+ * (hanya sisi berstatus Luar; pilihan lain milik user tidak diubah).
+ */
+export function autoMergeSides(site: RabSiteModel, roomIds: string[]): RabSiteModel {
+  const ids = new Set(roomIds);
+  for (const c of contacts(site, layoutSite(site))) {
+    if (roomIds.includes(c.a)) ids.add(c.b);
+    if (roomIds.includes(c.b)) ids.add(c.a);
+  }
+  const fx = sideFixes(site).filter((f) => ids.has(f.room_id) && f.from === 'LUAR' && f.to === 'DEMPET_RUANG');
+  return fx.length ? applySideFixes(site, fx) : site;
 }

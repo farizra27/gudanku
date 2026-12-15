@@ -280,6 +280,8 @@ export interface RabOpeningType {
   /** Arah default swing/mirror untuk tipe ini. */
   swing_hand?: SwingHand;
   swing_dir?: SwingDir;
+  /** Revisi 15 Des: jendela mepet lantai (kusen bawah di lantai) → memotong plint seperti pintu. */
+  to_floor?: boolean;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */

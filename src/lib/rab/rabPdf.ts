@@ -28,7 +28,7 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   AS: '#ef4444',
   DINDING: '#0f172a',
   PINTU: '#16a34a',
-  JENDELA: '#2563eb',
+  JENDELA: '#ca8a04', // Revisi 15 Des: kuning emas (biru = pipa air bersih, coklat = air kotor)
   TEKS: '#334155',
   KOLOM: '#c026d3',
   PONDASI: '#64748b',

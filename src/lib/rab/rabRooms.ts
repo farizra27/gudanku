@@ -20,7 +20,7 @@ import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
-import { structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
+import { columnFaceExtra, structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 
@@ -240,10 +240,11 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   const faceNet = Math.max(0, faces - opening * 2);
   // Revisi 14 Des: Rooftop — lantai dikurangi void (kuda-kuda, manhole), tanpa plafon.
   const roof = site.rooftop?.room_id === room.id;
-  if (roof) area = Math.max(0, area - roomVoidArea(room));
+  // Revisi 15 Des: luas lantai = luas dikurangi void (semua ruangan). Rooftop = Dak (bukan pasangan lantai) → lantai 0.
+  const floorNet = Math.max(0, area - roomVoidArea(room));
   return {
     // Lantai miring (garasi): luas finishing = panjang miring × lebar.
-    LANTAI: hasPeil(room) ? area * slopeFactor(room) : area,
+    LANTAI: roof ? 0 : hasPeil(room) ? floorNet * slopeFactor(room) : floorNet,
     PLAFON: roof ? 0 : area,
     BATA: bataNet,
     PLESTER: faceNet,
@@ -448,6 +449,14 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
     total += v;
     parts.push(`${w.name}: ${fmt(v / cnt)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
   }
+  // Revisi 15 Des: sisi kolom timbul dari dinding (hanya bila item mencakup seluruh ruangan bangunan).
+  if ((kind === 'PLESTER' || kind === 'ACI' || kind === 'CAT') && rooms.length && rooms.length === site.rooms.length) {
+    const cf = columnFaceExtra(site);
+    if (cf > 0) {
+      total += cf;
+      parts.push(`Sisi kolom timbul: ${fmt(cf)}`);
+    }
+  }
   // Revisi 10 Des malam: pintu/jendela di Area ikut dihitung.
   const areaOps = kind === 'PINTU' || kind === 'JENDELA' ? pickRooms(site.calc_area_rooms || [], item.work_name, heading) : [];
   for (const r of areaOps) {
@@ -496,6 +505,11 @@ export function siteSummary(site: RabSiteModel): Record<QtyKind, number> {
     const c = unitCount(site.unit_types, r.unit_type_id);
     for (const o of roomOpenings(r, site)) if (o.type.kind === 'PINTU' || o.type.kind === 'JENDELA') out[o.type.kind] += o.count * c;
   }
+  // Revisi 15 Des: sisi kolom yang timbul dari dinding ikut diplester, diaci, dan dicat.
+  const cf = site.rooms.length ? columnFaceExtra(site) : 0;
+  out.PLESTER += cf;
+  out.ACI += cf;
+  out.CAT += cf;
   (Object.keys(out) as QtyKind[]).forEach((k) => (out[k] = r2(out[k])));
   return out;
 }
@@ -507,6 +521,8 @@ export interface BuildingSummary {
   /** Luas Bangunan + total luas Area (Area baru ada di tahap berikutnya). */
   luasTanah: number;
   luasArea: number;
+  /** Revisi 15 Des: luas dak rooftop (tidak termasuk pasangan lantai). */
+  dakRooftop: number;
 }
 
 /** DWG Notulen 01 T1: isi card Ringkasan Bangunan. */
@@ -521,10 +537,16 @@ export function floorInfo(site: RabSiteModel, floor: number): { luas: number; ro
   return { luas: r2(luas), rooms, areas };
 }
 
+/** Revisi 15 Des: luas dak rooftop (dikurangi void kuda-kuda / manhole); 0 bila tidak ada rooftop. */
+export function rooftopDakArea(site: RabSiteModel): number {
+  return site.rooms.filter((r) => r.id === site.rooftop?.room_id).reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0);
+}
+
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
+  const raw = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   let b = 0;
   for (const r of site.rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
   const luasArea = groundAreaTotal(site);
-  return { luasBangunan: r2(b), luasArea, luasTanah: r2(b + luasArea) };
+  return { luasBangunan: r2(b), luasArea, luasTanah: r2(b + luasArea), dakRooftop: r2(rooftopDakArea(raw)) };
 }
