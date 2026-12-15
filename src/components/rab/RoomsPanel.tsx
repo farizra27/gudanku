@@ -6,6 +6,7 @@
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
 import { plintSummary } from '@/lib/rab/rabPlint';
+import { waterproofSummary, WP_LABEL, type WpKey } from '@/lib/rab/rabWaterproof';
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -59,6 +60,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
 
   const summary = useMemo(() => siteSummary(site), [site]);
   const plint = useMemo(() => plintSummary(site), [site]);
+  const wp = useMemo(() => waterproofSummary(site), [site]);
   // QA 11 Des 2026: bagian bawah jadi tab
   type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
   const [tab, setTab] = React.useState<TabKey>('STRUKTUR');
@@ -117,7 +119,32 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
               </div>
             );
           })()}
+          {/* Revisi 14 Des: luas waterproofing (lihat rabWaterproof.ts). */}
+          <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-waterproof" title="Dinding luar + kamar mandi + balkon + rooftop + dinding parapet + dak outdoor">
+            <div className="text-xs text-slate-500">Waterproofing</div>
+            <div className="font-bold tabular-nums text-slate-900">
+              {fmt(wp.total)} <span className="text-xs font-normal text-slate-500">m²</span>
+            </div>
+          </div>
         </div>
+        {wp.total > 0 && (
+          <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="waterproof-detail">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-800">Rincian waterproofing · {fmt(wp.total)} m²</summary>
+            <ul className="mt-2 flex flex-col gap-2 text-xs text-slate-600">
+              {(Object.keys(WP_LABEL) as WpKey[]).filter((k) => wp.by[k] > 0).map((k) => (
+                <li key={k}>
+                  <span className="font-semibold text-slate-800">
+                    {WP_LABEL[k]}: {fmt(wp.by[k])} m²
+                  </span>
+                  <div className="text-slate-500">{wp.parts[k].join(' · ')}</div>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[0.6875rem] text-slate-500">
+              Dinding luar = muka luar sisi Luar − bukaan. Kamar mandi, balkon &amp; rooftop = lantai + muka dalam dinding setinggi ruangan. Parapet = panjang × (2 × tinggi + lebar). Dak outdoor = dak beton tanpa atap di atasnya.
+            </p>
+          </details>
+        )}
         <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>

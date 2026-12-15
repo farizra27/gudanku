@@ -117,7 +117,7 @@ export function roomOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpen
 const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-function unitCount(types: RabUnitType[], id: string | null): number {
+export function unitCount(types: RabUnitType[], id: string | null): number {
   if (!id) return 1;
   const t = types.find((u) => u.id === id);
   return t ? Math.max(0, Math.round(n(t.count))) : 1;
