@@ -771,7 +771,18 @@ export function beamFiltersFor(site: RabSiteModel, floor: number): BeamFilter[] 
   if (floor === fl[0]) out.push('SLOOF');
   if (floor !== fl[0] && fl.includes(floor - 1)) out.push('BALOK');
   if (floor === fl[fl.length - 1]) out.push('RING');
+  // Revisi 15 Des: lantai tepat di bawah Rooftop juga punya filter Balok Ring (= Balok Struktur Lantai milik Rooftop).
+  else if (belowRooftop(site, floor)) out.push('RING');
   return out;
+}
+
+/** Revisi 15 Des: lantai tepat di bawah lantai Rooftop → nomor lantai rooftop; selain itu null. */
+export function belowRooftop(site: RabSiteModel, floor: number): number | null {
+  const rf = site.rooftop?.floor;
+  if (rf == null) return null;
+  const fl = floorsOf(site);
+  const i = fl.indexOf(rf);
+  return i > 0 && fl[i - 1] === floor ? rf : null;
 }
 
 /** Tahap 5: gambar sloof / balok struktur lantai / ring balok atap dengan warna berbeda dari dinding. */
@@ -788,7 +799,10 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
     return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
   });
   const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', st.beam_w) : [])];
-  return [...auto, ...extra];
+  // Revisi 15 Des: Balok Ring lantai bawah Rooftop ikut balok induk/anak manual di lantai Rooftop (ukuran sama).
+  const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
+  const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
+  return [...auto, ...extra, ...roofBeams];
 }
 
 /** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */
