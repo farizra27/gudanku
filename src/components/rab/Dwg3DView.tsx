@@ -133,7 +133,18 @@ export function Dwg3DView({
     }
   }, [render, wallMode]);
 
-  const model: Model3 = useMemo(() => buildModel3(site, { struct: showStruct }), [site, showStruct]);
+  // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
+  const { model, modelErr } = useMemo((): { model: Model3; modelErr: string | null } => {
+    try {
+      return { model: buildModel3(site, { struct: showStruct }), modelErr: null };
+    } catch (e) {
+      console.error('[Dwg3D] gagal membangun model 3D', e);
+      return {
+        model: { items: [], walls: [], base: new Map(), height: new Map(), bounds: { x0: 0, y0: 0, x1: 10, y1: 10, z1: 3 }, labels: [] },
+        modelErr: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }, [site, showStruct]);
 
   // Objek three.js yang hidup selama komponen terpasang.
   const ctx = useRef<{
@@ -661,6 +672,11 @@ export function Dwg3DView({
             </span>
           ))}
       </div>
+      {modelErr && (
+        <div className="absolute left-1/2 top-3 z-20 max-w-[90%] -translate-x-1/2 rounded-control border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-md" role="alert" data-testid="dwg3d-error">
+          Model 3D gagal dibuat dari denah ini ({modelErr}). Kembali ke 2D untuk mengedit.
+        </div>
+      )}
       <div ref={tipRef} className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dwg3d-tip" />
 
       {/* Panel mode 3D */}
