@@ -138,6 +138,62 @@ function DiscountBadge({ r }: { r: PriceReference }) {
   return <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[0.625rem] font-semibold ${tone}`}>{formatDiscountBadge(r)}</span>;
 }
 
+/** Update 16 Des 2026: kunci toko — nama beda huruf besar/spasi dianggap satu toko. */
+function storeKey(name: string) {
+  return (name || '').trim().replace(/\s+/g, ' ').toLowerCase() || '-';
+}
+
+interface StoreSummary {
+  key: string;
+  name: string;
+  last: Point;
+  prev: Point | null;
+  lowest: number;
+  avg: number;
+  count: number;
+}
+
+/** Nama tampilan toko: ejaan paling sering; seri → yang memakai huruf besar lebih banyak. */
+function pickStoreName(ps: Point[]) {
+  const freq = new Map<string, number>();
+  for (const p of ps) {
+    const n = (p.supplier || '').trim().replace(/\s+/g, ' ');
+    if (n) freq.set(n, (freq.get(n) || 0) + 1);
+  }
+  const upper = (t: string) => (t.match(/[A-Z]/g) || []).length;
+  let best = '';
+  for (const [n, c] of freq) {
+    const bc = freq.get(best) || 0;
+    if (!best || c > bc || (c === bc && upper(n) > upper(best))) best = n;
+  }
+  return best || '-';
+}
+
+/** Ringkasan harga per toko (points sudah urut tanggal naik). */
+function summarizeStores(points: Point[]): StoreSummary[] {
+  const map = new Map<string, Point[]>();
+  for (const p of points) {
+    const k = storeKey(p.supplier);
+    const arr = map.get(k);
+    if (arr) arr.push(p);
+    else map.set(k, [p]);
+  }
+  return Array.from(map.entries()).map(([key, ps]) => {
+    const last = ps[ps.length - 1];
+    const q = ps.reduce((s, p) => s + Math.max(p.qty, 0), 0);
+    const avg = q > 0 ? ps.reduce((s, p) => s + p.price * Math.max(p.qty, 0), 0) / q : ps.reduce((s, p) => s + p.price, 0) / ps.length;
+    return {
+      key,
+      name: pickStoreName(ps),
+      last,
+      prev: ps.length > 1 ? ps[ps.length - 2] : null,
+      lowest: Math.min(...ps.map((p) => p.price)),
+      avg,
+      count: ps.length,
+    };
+  });
+}
+
 type Kind = 'ASET' | 'MATERIAL';
 type Granularity = 'HARIAN' | 'BULANAN' | 'TAHUNAN';
 
@@ -316,6 +372,8 @@ export default function RiwayatHargaPage() {
   const [gran, setGran] = useState<Granularity>('HARIAN');
   const [estQty, setEstQty] = useState(10);
   const [showTable, setShowTable] = useState(false);
+  const [store, setStore] = useState(''); // '' = Semua toko
+  const [showAllStores, setShowAllStores] = useState(false);
 
   // Update 3 Des 2026: dibuka dari Detail Unit Material (?kind=MATERIAL&id=...) → langsung filter barang itu
   useEffect(() => {
@@ -360,7 +418,7 @@ export default function RiwayatHargaPage() {
 
   const selectedId = itemId && options.some((o) => o.id === itemId) ? itemId : options.find((o) => o.n > 0)?.id || options[0]?.id || '';
   const selected = options.find((o) => o.id === selectedId);
-  const points = useMemo<Point[]>(() => {
+  const allPoints = useMemo<Point[]>(() => {
     if (!snapshot || !selectedId) return [];
     if (view === 'EXTERNAL') return getPriceReferences(snapshot, kind, selectedId, 'EXTERNAL').map(refToPoint);
     // Transaksi & Manual: nota pembelian + harga yang diinput manual
@@ -368,6 +426,13 @@ export default function RiwayatHargaPage() {
       (a, b) => a.date.localeCompare(b.date) || a.ts.localeCompare(b.ts)
     );
   }, [snapshot, kind, selectedId, view]);
+  const stores = useMemo(() => summarizeStores(allPoints), [allPoints]);
+  // Filter toko otomatis kembali ke "Semua" bila toko tidak ada di barang/sumber yang dipilih
+  const activeStore = store && stores.some((s) => s.key === store) ? store : '';
+  const points = useMemo(
+    () => (activeStore ? allPoints.filter((p) => storeKey(p.supplier) === activeStore) : allPoints),
+    [allPoints, activeStore]
+  );
   const buckets = useMemo(() => bucketize(points, gran), [points, gran]);
 
   if (!snapshot || !activeUser) return null;
@@ -392,7 +457,11 @@ export default function RiwayatHargaPage() {
       : points.reduce((s, p) => s + p.price, 0) / points.length;
   const lowest = points.length ? points.reduce((m, p) => (p.price < m.price ? p : m), points[0]) : null;
   const last = points[points.length - 1] || null;
-  const prev = points.length > 1 ? points[points.length - 2] : null;
+  // Update 16 Des 2026: badge +/-% dibanding pembelian sebelumnya di TOKO YANG SAMA
+  const prev = last ? stores.find((s) => s.key === storeKey(last.supplier))?.prev || null : null;
+  const lastByStore = [...stores].sort((a, b) => a.last.price - b.last.price || a.name.localeCompare(b.name));
+  const cheapestLast = lastByStore.length ? lastByStore[0].last.price : 0;
+  const shownStores = showAllStores ? lastByStore : lastByStore.slice(0, 5);
   const changePct = last && prev && prev.price > 0 ? ((last.price - prev.price) / prev.price) * 100 : null;
 
   return (
@@ -461,6 +530,23 @@ export default function RiwayatHargaPage() {
         </div>
       ) : (
         <>
+          {/* Update 16 Des 2026: filter per toko */}
+          {stores.length > 1 && (
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              {[{ key: '', name: 'Semua toko', count: allPoints.length }, ...[...stores].sort((a, b) => a.name.localeCompare(b.name))].map((s) => (
+                <button
+                  key={s.key || 'ALL'}
+                  type="button"
+                  onClick={() => setStore(s.key)}
+                  className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full border px-3 text-[0.6875rem] font-bold ${
+                    activeStore === s.key ? 'border-amber-600 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-700'
+                  }`}
+                >
+                  {s.name} <span className="font-medium text-slate-400">({s.count})</span>
+                </button>
+              ))}
+            </div>
+          )}
           {/* 3 Stat cards — Notulen 5: Harga Terakhir di urutan pertama */}
           {/* Notulen 7 (HP): Card 1 penuh 1 baris di atas, Card 2 | Card 3 berdampingan di bawah */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -479,7 +565,7 @@ export default function RiwayatHargaPage() {
                         ? 'bg-emerald-50 text-emerald-700'
                         : 'bg-slate-100 text-slate-700'
                     }`}
-                    title="Dibanding pembelian sebelumnya"
+                    title="Dibanding pembelian sebelumnya di toko yang sama"
                   >
                     {changePct > 0.05 ? (
                       <TrendingUp className="h-3 w-3" />
@@ -495,11 +581,46 @@ export default function RiwayatHargaPage() {
               </div>
               <div className="text-[0.6875rem] text-slate-500">
                 {formatShortDate(last!.date)} · {last!.supplier}
-                {changePct !== null ? ' · vs pembelian sebelumnya' : ''}
+                {changePct !== null ? ' · vs pembelian sebelumnya di toko ini' : ''}
               </div>
               {last!.ref && (
                 <div className="mt-1">
                   <DiscountBadge r={last!.ref} />
+                </div>
+              )}
+              {/* Update 16 Des 2026: harga terakhir per suplier (teks kecil), urut termurah, maks 5 */}
+              {!activeStore && stores.length > 1 && (
+                <div className="mt-2 border-t border-slate-100 pt-2">
+                  <div className="text-[0.625rem] font-bold uppercase text-slate-400">Terakhir per suplier</div>
+                  <ul className="mt-0.5 flex flex-col gap-0.5">
+                    {shownStores.map((s) => (
+                      <li key={s.key} className="flex items-baseline justify-between gap-2 text-[0.6875rem]">
+                        <button
+                          type="button"
+                          onClick={() => setStore(s.key)}
+                          className="min-w-0 truncate text-left text-slate-600 hover:underline"
+                          title={`Tampilkan ${s.name} saja`}
+                        >
+                          {s.name}
+                        </button>
+                        <span className="shrink-0 whitespace-nowrap">
+                          <strong className={s.last.price === cheapestLast ? 'text-emerald-700' : 'text-slate-800'}>
+                            {formatRupiah(s.last.price)}
+                          </strong>
+                          <span className="text-slate-400"> · {formatShortDate(s.last.date)}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {lastByStore.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllStores((v) => !v)}
+                      className="mt-0.5 text-[0.6875rem] font-bold text-slate-600 underline"
+                    >
+                      {showAllStores ? 'Tampilkan 5 saja' : `Lihat semua (${lastByStore.length} toko)`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -523,11 +644,65 @@ export default function RiwayatHargaPage() {
             </div>
           </div>
 
+          {/* Update 16 Des 2026: perbandingan antar toko (selalu semua toko, tidak ikut filter) */}
+          {stores.length > 1 && (
+            <section className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 className="text-sm font-bold text-slate-900">Perbandingan antar toko</h2>
+              <p className="text-[0.6875rem] text-slate-500">Harga per {unit}, urut dari harga terakhir termurah. Ketuk nama toko untuk memfilter.</p>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b text-[0.625rem] uppercase text-slate-500">
+                    <tr>
+                      <th className="py-1.5 pr-3">Toko / Supplier</th>
+                      <th className="py-1.5 pr-3">Terakhir</th>
+                      <th className="py-1.5 pr-3">Terendah</th>
+                      <th className="py-1.5 pr-3">Rata-rata</th>
+                      <th className="py-1.5 pr-3">Beli</th>
+                      <th className="py-1.5">Tgl Terakhir</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lastByStore.map((s) => {
+                      const cheapest = s.last.price === cheapestLast;
+                      return (
+                        <tr key={s.key} className={activeStore === s.key ? 'bg-amber-50' : ''}>
+                          <td className="py-1.5 pr-3">
+                            <button type="button" onClick={() => setStore(activeStore === s.key ? '' : s.key)} className="text-left font-semibold text-slate-800 hover:underline">
+                              {s.name}
+                            </button>
+                            {cheapest && (
+                              <span className="ml-1 whitespace-nowrap rounded-full bg-emerald-50 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-700">
+                                Termurah
+                              </span>
+                            )}
+                          </td>
+                          <td className={`whitespace-nowrap py-1.5 pr-3 font-bold ${cheapest ? 'text-emerald-700' : 'text-slate-900'}`}>
+                            {formatRupiah(s.last.price)}
+                            {cheapestLast > 0 && !cheapest && (
+                              <span className="ml-1 text-[0.625rem] font-medium text-red-600">
+                                +{(((s.last.price - cheapestLast) / cheapestLast) * 100).toFixed(1)}%
+                              </span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap py-1.5 pr-3">{formatRupiah(s.lowest)}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3">{formatRupiah(Math.round(s.avg))}</td>
+                          <td className="py-1.5 pr-3">{s.count}×</td>
+                          <td className="whitespace-nowrap py-1.5">{formatShortDate(s.last.date)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           {/* Chart */}
           <section className="rounded-card border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
                 Harga beli per {unit} — {selected?.label}
+                {activeStore && <span className="font-medium text-amber-700"> · {stores.find((s) => s.key === activeStore)?.name}</span>}
               </h2>
               <div className="flex gap-1.5">
                 {(
