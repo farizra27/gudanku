@@ -10,11 +10,19 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { ChevronDown, ChevronUp, Keyboard, RotateCcw, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
-import { buildModel3, wallCut, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import { buildModel3, GROUND, wallCut, type Item3, type Model3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 
 export type Render3 = 'WIRE' | 'HIDDEN';
 export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
+export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
+
+/** 0 = sembunyi, 1 = tampil, 2 = bayangan (garis pucat saja, mis. pelat lantai dasar di tampilan Ground). */
+function visOf(it: Item3, level: Level3, floor: number, lowest: number): 0 | 1 | 2 {
+  if (level === 'GROUND') return it.floor === GROUND ? 1 : it.kind === 'FLOOR' && it.floor === lowest ? 2 : 0;
+  if (it.floor === GROUND) return 0;
+  return level === 'ALL' || it.floor <= floor ? 1 : 0;
+}
 
 const LS_RENDER = 'rabku.dwg3d.render';
 const LS_WALL = 'rabku.dwg3d.wall';
@@ -54,6 +62,27 @@ function geomOf(it: Item3): THREE.BufferGeometry {
     g.translate(0, s.z1, 0);
     return g;
   }
+  if (s.type === 'obox') {
+    const g = new THREE.BoxGeometry(Math.max(0.005, s.w), Math.max(0.005, s.z1 - s.z0), Math.max(0.005, s.l));
+    g.rotateY((-s.rot * Math.PI) / 180);
+    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
+    return g;
+  }
+  if (s.type === 'cyl') {
+    const g = new THREE.CylinderGeometry(s.r, s.r, Math.max(0.005, s.z1 - s.z0), 20);
+    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
+    return g;
+  }
+  if (s.type === 'tube') {
+    const A = new THREE.Vector3(s.a[0], s.a[2], s.a[1]);
+    const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
+    const d = B.clone().sub(A);
+    const len = Math.max(0.005, d.length());
+    const g = new THREE.CylinderGeometry(s.r, s.r, len, 6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+    return g;
+  }
   const g = new THREE.BufferGeometry();
   const v: number[] = [];
   for (let i = 1; i + 1 < s.pts.length; i++)
@@ -73,7 +102,7 @@ export function Dwg3DView({
   site,
   showStruct,
   floor,
-  fullHouse,
+  level,
   selectedRoomId,
   onPickRoom,
   mobile,
@@ -82,7 +111,8 @@ export function Dwg3DView({
   showStruct: boolean;
   /** Lantai aktif: lantai ini & di bawahnya tampil (kecuali Seluruh Rumah). */
   floor: number;
-  fullHouse: boolean;
+  /** FLOOR = lantai aktif & di bawahnya · ALL = Seluruh Rumah · GROUND = di bawah ±0,00 (pondasi, sloof, pipa & sanitasi tanam). */
+  level: Level3;
   selectedRoomId: string | null;
   onPickRoom: (roomId: string | null) => void;
   mobile: boolean;
@@ -118,10 +148,10 @@ export function Dwg3DView({
     dirty: boolean;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, fullHouse, selectedRoomId, onPickRoom });
-  live.current = { model, render, wallMode, floor, fullHouse, selectedRoomId, onPickRoom };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom };
 
-  const visibleFloor = (f: number) => fullHouse || f <= floor;
+  const lowestOf = (m: Model3) => (m.base.size ? Math.min(...m.base.keys()) : 1);
 
   /** Kamera awal: dari tenggara atas, memandang ke tengah bangunan. */
   const resetCamera = () => {
@@ -132,7 +162,7 @@ export function Dwg3DView({
     const cy = (b.y0 + b.y1) / 2;
     const size = Math.max(6, b.x1 - b.x0, b.y1 - b.y0);
     const pos = new THREE.Vector3(cx + size * 0.75, Math.max(b.z1, 3) + size * 0.7, cy + size * 1.05);
-    const tgt = new THREE.Vector3(cx, (live.current.model.base.get(live.current.floor) ?? 0) + 0.5, cy);
+    const tgt = new THREE.Vector3(cx, live.current.level === 'GROUND' ? -0.8 : (live.current.model.base.get(live.current.floor) ?? 0) + 0.5, cy);
     const dir = tgt.clone().sub(pos).normalize();
     c.camera.position.copy(pos);
     c.yaw = Math.atan2(-dir.x, -dir.z);
@@ -296,7 +326,7 @@ export function Dwg3DView({
 
     // Kecepatan gerak: makin tinggi kamera makin cepat (seperti kamera kota).
     function speedOf() {
-      const g = live.current.model.base.get(live.current.floor) ?? 0;
+      const g = live.current.level === 'GROUND' ? -0.5 : live.current.model.base.get(live.current.floor) ?? 0;
       const h = Math.abs(camera.position.y - g);
       return Math.max(3, Math.min(60, 3 + h * 0.9));
     }
@@ -383,7 +413,8 @@ export function Dwg3DView({
       }
       camera.rotation.set(c.pitch, c.yaw, 0);
       // Kamera tidak menembus tanah (tetap bisa setinggi mata di dalam ruangan lantai dasar).
-      if (camera.position.y < MIN_Y) camera.position.y = MIN_Y;
+      const minY = live.current.level === 'GROUND' ? -8 : MIN_Y;
+      if (camera.position.y < minY) camera.position.y = minY;
       if (c.dirty) {
         c.dirty = false;
         camera.updateMatrixWorld();
@@ -398,7 +429,9 @@ export function Dwg3DView({
     function applyCut() {
       const b = c.built;
       if (!b) return;
-      const { wallMode: wm, model: m, floor: fl, fullHouse: fh } = live.current;
+      const { wallMode: wm, model: m, floor: fl, level: lv } = live.current;
+      const low0 = lowestOf(m);
+      const fh = lv === 'ALL';
       const cut = new Set<string>();
       if (wm === 'CUT') {
         camera.getWorldDirection(fwd);
@@ -409,11 +442,11 @@ export function Dwg3DView({
           const k = Math.min(200, (camera.position.y - gy) / -fwd.y);
           tgt = [camera.position.x + fwd.x * k, camera.position.z + fwd.z * k];
         } else tgt = [camera.position.x + fwd.x * 15, camera.position.z + fwd.z * 15];
-        for (const w of m.walls) if ((fh || w.floor <= fl) && wallCut(w, cam, tgt)) cut.add(w.key);
+        if (lv !== 'GROUND') for (const w of m.walls) if ((fh || w.floor <= fl) && wallCut(w, cam, tgt)) cut.add(w.key);
       }
       for (const p of b.parts) {
         if (!p.it.wallKey) continue;
-        const vis = (fh || p.it.floor <= fl) && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
+        const vis = visOf(p.it, lv, fl, low0) === 1 && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
         p.mesh.visible = vis && live.current.render === 'HIDDEN';
         p.edges.visible = vis;
       }
@@ -422,8 +455,8 @@ export function Dwg3DView({
     function placeLabels() {
       const host = labelsRef.current;
       if (!host) return;
-      const { model: m, floor: fl, fullHouse: fh } = live.current;
-      const top = fh ? Math.max(...m.base.keys()) : fl;
+      const { model: m, floor: fl, level: lv } = live.current;
+      const top = lv === 'ALL' ? Math.max(...m.base.keys()) : lv === 'GROUND' ? -Infinity : fl;
       const w = box!.clientWidth;
       const h = box!.clientHeight;
       const v = new THREE.Vector3();
@@ -484,29 +517,68 @@ export function Dwg3DView({
         transparent: opacity < 1,
         opacity,
       });
-    const mats = {
-      face: faceMat(0xffffff),
-      floor: faceMat(0xf1f5f9),
-      sel: faceMat(0xfde68a),
-      roof: faceMat(0xe2e8f0),
-      edge: new THREE.LineBasicMaterial({ color: 0x1e293b, depthTest: hidden }),
-      edgeLow: new THREE.LineBasicMaterial({ color: 0x94a3b8, depthTest: hidden }),
-      edgeSel: new THREE.LineBasicMaterial({ color: 0xca8a04, depthTest: hidden }),
-      edgeStruct: new THREE.LineBasicMaterial({ color: 0x2563eb, depthTest: hidden }),
+    const FACE: Partial<Record<Item3['kind'], number>> = {
+      FLOOR: 0xf1f5f9,
+      ROOF: 0xe2e8f0,
+      FRAME: 0xe7e5e4,
+      LEAF: 0xfafaf9,
+      FURN: 0xf5f5f4,
+      SAN: 0xe5e7eb,
+      FOOT: 0xe2e8f0,
+      SLOOF: 0xe2e8f0,
+      FENCE: 0xf8fafc,
     };
-    const top = fullHouse ? Math.max(...model.base.keys()) : floor;
+    const faceCache = new Map<string, THREE.Material>();
+    const faceOf = (it: Item3, sel: boolean): THREE.Material => {
+      const key = sel ? 'sel' : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' ? `pipe${it.color}` : it.kind;
+      let m = faceCache.get(key);
+      if (!m) {
+        m =
+          it.kind === 'GLASS' && !sel
+            ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
+            : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
+        faceCache.set(key, m);
+      }
+      return m;
+    };
+    const edgeCache = new Map<string, THREE.LineBasicMaterial>();
+    const edgeOf = (color: string | number) => {
+      const k = String(color);
+      let m = edgeCache.get(k);
+      if (!m) {
+        m = new THREE.LineBasicMaterial({ color, depthTest: hidden });
+        edgeCache.set(k, m);
+      }
+      return m;
+    };
+    const lowest = lowestOf(model);
+    const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     for (const it of model.items) {
       const g = geomOf(it);
       const sel = it.kind === 'FLOOR' && it.roomId === selectedRoomId;
-      const mesh = new THREE.Mesh(g, sel ? mats.sel : it.kind === 'FLOOR' ? mats.floor : it.kind === 'ROOF' ? mats.roof : mats.face);
+      const mesh = new THREE.Mesh(g, faceOf(it, sel));
       mesh.userData.roomId = it.roomId;
-      const show = fullHouse || it.floor <= floor;
-      // Lantai di bawah lantai aktif digambar lebih pucat (fokus ke lantai aktif).
-      const lm = sel ? mats.edgeSel : it.kind === 'COLUMN' ? mats.edgeStruct : it.floor < top ? mats.edgeLow : mats.edge;
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), lm);
-      mesh.visible = show && hidden;
-      edges.visible = show;
+      const v = visOf(it, level, floor, lowest);
+      const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF';
+      // Lantai di bawah lantai aktif / bayangan digambar pucat (fokus ke lantai aktif).
+      const lm = sel
+        ? edgeOf(0xca8a04)
+        : v === 2
+          ? edgeOf(0xcbd5e1)
+          : it.kind === 'PIPE'
+            ? edgeOf(it.color || '#0284c7')
+            : it.kind === 'GLASS'
+              ? edgeOf(0x7dd3fc)
+              : struct
+                ? edgeOf(0x2563eb)
+                : it.floor < top
+                  ? edgeOf(0x94a3b8)
+                  : edgeOf(0x1e293b);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20), lm);
+      mesh.visible = v === 1 && hidden;
+      edges.visible = v > 0;
       if (sel) edges.renderOrder = 2;
+      if (it.kind === 'GLASS') mesh.renderOrder = 1;
       group.add(mesh, edges);
       parts.push({ it, mesh, edges });
     }
@@ -525,7 +597,7 @@ export function Dwg3DView({
     c.grid = grid;
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
-  }, [model, render, floor, fullHouse, selectedRoomId]);
+  }, [model, render, floor, level, selectedRoomId]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -562,7 +634,7 @@ export function Dwg3DView({
 
   const seg = (on: boolean) =>
     `min-h-[30px] rounded-full px-2.5 text-xs font-semibold ${on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'}`;
-  const topFloor = fullHouse ? Math.max(...model.base.keys()) : floor;
+  const topFloor = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
 
   return (
     <div className="absolute inset-0 z-[35] bg-slate-50" data-testid="dwg3d">

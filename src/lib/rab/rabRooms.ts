@@ -9,6 +9,7 @@
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
+import { holeArea } from './rabOpeningSize';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { hasPoly, localPoly, polySideLen, roomArea } from './rabGeom';
@@ -238,7 +239,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += ex.face;
   }
   const ops = roomOpenings(room, site);
-  const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * n(o.type.width) * n(o.type.height), 0) : 0;
+  const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * holeArea(o.type), 0) : 0;
   const bataNet = Math.max(0, bata - opening);
   const faceNet = Math.max(0, faces - opening * 2);
   // Revisi 14 Des: Rooftop — lantai dikurangi void (kuda-kuda, manhole), tanpa plafon.
@@ -336,7 +337,7 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
     const mult = kind === 'BATA' ? 1 : 2;
     const ops = roomOpenings(r, site);
     for (const k of ['PINTU', 'JENDELA'] as const) {
-      const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * n(o.type.width) * n(o.type.height), 0) * mult;
+      const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * holeArea(o.type), 0) * mult;
       if (a > 0) txt += ` − ${k === 'PINTU' ? 'Pintu' : 'Jendela'} ${fmt(r2(a))} m²`;
     }
   }

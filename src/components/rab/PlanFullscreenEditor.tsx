@@ -567,7 +567,7 @@ export function PlanFullscreenEditor({
   const [addRoomNonce, setAddRoomNonce] = useState(0);
   // Mode 3D Editor DWG: kanvas 2D ↔ 3D (Wireframe / Hidden Line, kamera bebas) + filter Seluruh Rumah.
   const [view3d, setView3d] = useState(false);
-  const [fullHouse, setFullHouse] = useState(false);
+  const [level3d, setLevel3d] = useState<'FLOOR' | 'ALL' | 'GROUND'>('FLOOR');
   const [confirmClose, setConfirmClose] = useState(false);
   const [lastSaved, setLastSaved] = useState<number | null>(null);
   const [fontRoom, setFontRoom] = useDwgFontScale('room');
@@ -1962,11 +1962,26 @@ export function PlanFullscreenEditor({
       ))}
     </div>
   );
+  const tab3d = (on: boolean, small: boolean) =>
+    `min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`;
   const floorTabs = (small: boolean) =>
-    floors.length > 1 && (
+    (floors.length > 1 || view3d) && (
       <div className={`flex gap-1 ${small ? 'min-w-0 overflow-x-auto' : ''}`} role="tablist" aria-label="Lantai DWG">
+        {view3d && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={level3d === 'GROUND'}
+            onClick={() => setLevel3d('GROUND')}
+            className={tab3d(level3d === 'GROUND', small)}
+            title="Di bawah ±0,00: cakar ayam, kolom tanam, sloof, pemipaan & sanitasi"
+            data-testid="dwg3d-ground"
+          >
+            Ground
+          </button>
+        )}
         {floors.map((f) => {
-          const on = f === floor && !(view3d && fullHouse);
+          const on = f === floor && !(view3d && level3d !== 'FLOOR');
           return (
             <button
               key={f}
@@ -1975,7 +1990,7 @@ export function PlanFullscreenEditor({
               aria-selected={on}
               onClick={() => {
                 onFloorChange(f);
-                setFullHouse(false);
+                setLevel3d('FLOOR');
               }}
               className={`min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
             >
@@ -1983,13 +1998,13 @@ export function PlanFullscreenEditor({
             </button>
           );
         })}
-        {view3d && (
+        {view3d && floors.length > 1 && (
           <button
             type="button"
             role="tab"
-            aria-selected={fullHouse}
-            onClick={() => setFullHouse(true)}
-            className={`min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${fullHouse ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
+            aria-selected={level3d === 'ALL'}
+            onClick={() => setLevel3d('ALL')}
+            className={tab3d(level3d === 'ALL', small)}
             title="Tampilkan semua lantai sekaligus"
             data-testid="dwg3d-full-house"
           >
@@ -2564,7 +2579,7 @@ export function PlanFullscreenEditor({
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
-          {view3d && <Dwg3DView site={site} showStruct={showStruct} floor={floor} fullHouse={fullHouse && floors.length > 1} selectedRoomId={selectedRoomId} onPickRoom={pick3d} mobile={mobile} />}
+          {view3d && <Dwg3DView site={site} showStruct={showStruct} floor={floor} level={level3d === 'ALL' && floors.length < 2 ? 'FLOOR' : level3d} selectedRoomId={selectedRoomId} onPickRoom={pick3d} mobile={mobile} />}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
