@@ -163,11 +163,22 @@ type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'p
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
-const SHEET_STOPS = [35, 55, 90] as const;
-const SHEET_MIN = 20;
+const SHEET_STOPS = [55, 90] as const;
+const SHEET_MIN = 30;
 const SHEET_MAX = 92;
 const SHEET_KEY = 'gk_dwg_sheet_pct';
-const SHEET_LABEL: Record<number, string> = { 35: 'Kecil', 55: 'Setengah', 90: 'Penuh' };
+/** Ikon ala tombol jendela Windows: Maximize (satu kotak) & Restore (dua kotak bertumpuk). */
+const WinMaxIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+    <rect x="3" y="3" width="10" height="10" rx="0.5" />
+  </svg>
+);
+const WinRestoreIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+    <rect x="2.5" y="5.5" width="8" height="8" rx="0.5" />
+    <path d="M5.5 5.5V3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-2.5" />
+  </svg>
+);
 /** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
@@ -560,9 +571,10 @@ export function PlanFullscreenEditor({
    * jadi kanvas tetap terlihat di atasnya saat mengedit. Tinggi = persen tinggi area editor, diingat per perangkat.
    */
   const [sheetPct, setSheetPct] = useState<number>(() => {
-    if (typeof window === 'undefined') return SHEET_STOPS[1];
+    if (typeof window === 'undefined') return SHEET_STOPS[0];
     const v = Number(window.localStorage.getItem(SHEET_KEY));
-    return Number.isFinite(v) && v >= SHEET_MIN && v <= SHEET_MAX ? v : SHEET_STOPS[1];
+    // Hanya Setengah (55) atau Penuh (90); nilai lama (mis. 35 "Kecil") kembali ke Setengah.
+    return (SHEET_STOPS as readonly number[]).includes(v) ? v : SHEET_STOPS[0];
   });
   const [sheetDrag, setSheetDrag] = useState<number | null>(null);
   /** Revisi 16 Des (HP): id ruangan yang sedang dibuka di halaman penuh Edit Ruangan. */
@@ -2351,20 +2363,20 @@ export function PlanFullscreenEditor({
                 <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
               </h2>
               <div className="flex shrink-0 items-center gap-0.5">
-                {mobile &&
-                  SHEET_STOPS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`h-7 rounded-control px-1.5 text-[0.6875rem] font-semibold ${sheetPct === s ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'}`}
-                      onClick={() => saveSheetPct(s)}
-                      aria-pressed={sheetPct === s}
-                      title={`Tinggi panel: ${SHEET_LABEL[s]}`}
-                      data-testid={`sheet-size-${s}`}
-                    >
-                      {SHEET_LABEL[s]}
-                    </button>
-                  ))}
+                {mobile && (
+                  // Revisi 16 Des: satu tombol ikon ala Windows — Setengah ⇄ Penuh.
+                  <button
+                    type="button"
+                    className="grid h-8 w-8 place-items-center rounded-control text-slate-600 hover:bg-slate-100"
+                    onClick={() => saveSheetPct(sheetPct >= SHEET_STOPS[1] ? SHEET_STOPS[0] : SHEET_STOPS[1])}
+                    aria-label={sheetPct >= SHEET_STOPS[1] ? 'Kecilkan panel ke setengah layar' : 'Perbesar panel ke layar penuh'}
+                    title={sheetPct >= SHEET_STOPS[1] ? 'Setengah layar' : 'Layar penuh'}
+                    data-testid="sheet-size-toggle"
+                    data-size={sheetPct >= SHEET_STOPS[1] ? 'penuh' : 'setengah'}
+                  >
+                    {sheetPct >= SHEET_STOPS[1] ? <WinRestoreIcon /> : <WinMaxIcon />}
+                  </button>
+                )}
                 <button type="button" className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100" onClick={() => setSidebarOpen(false)} aria-label="Tutup panel" title="Tutup panel">
                   {mobile ? <X className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
                 </button>
