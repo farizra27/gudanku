@@ -2226,16 +2226,27 @@ export function PlanFullscreenEditor({
       )}
 
       {/* Body: Panel Kiri + Kanvas DWG */}
-      <div ref={bodyRef} className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div ref={bodyRef} className={`relative flex min-h-0 flex-1 overflow-hidden ${mobile ? 'flex-col' : ''}`}>
         {/* Sidebar (Notulen 02): rail tab vertikal ber-ikon; klik ikon = panel isi melebar ke kanan */}
-        <nav className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm" aria-label="Panel editor" data-testid="dwg-rail" style={uiZoom}>
+        {/* Revisi 16 Des (HP): rail pindah ke bawah layar jadi bar tab mendatar; bisa digeser bila ikon melebihi layar. */}
+        <nav
+          className={
+            mobile
+              ? 'no-scrollbar order-last z-30 flex w-full shrink-0 flex-row items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-200 bg-white px-2 py-1.5 shadow-[0_-2px_8px_rgba(15,23,42,0.06)]'
+              : 'z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm'
+          }
+          aria-label="Panel editor"
+          data-testid="dwg-rail"
+          data-rail={mobile ? 'bottom' : 'left'}
+          style={uiZoom}
+        >
           {SIDE_TABS.map((t) => {
             const isAdd = t.id === 'add';
             const on = !isAdd && sidebarOpen && sidebarTab === t.id;
             if (isAdd && readOnly) return null;
             return (
               <React.Fragment key={t.id}>
-              {SIDE_SEP_BEFORE.has(t.id) && <span className="my-1 h-px w-8 shrink-0 bg-slate-300" role="separator" data-testid={`rail-sep-${t.id}`} />}
+              {SIDE_SEP_BEFORE.has(t.id) && <span className={mobile ? 'mx-1 h-8 w-px shrink-0 bg-slate-300' : 'my-1 h-px w-8 shrink-0 bg-slate-300'} role="separator" data-testid={`rail-sep-${t.id}`} />}
               <button
                 type="button"
                 title={t.label}
@@ -2260,7 +2271,7 @@ export function PlanFullscreenEditor({
                     setSidebarTab(t.id as SideTab);
                   }
                 }}
-                className={`relative grid h-11 w-11 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
+                className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
                   isAdd ? 'bg-action text-slate-900 shadow-sm hover:brightness-95' : on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
@@ -2277,7 +2288,7 @@ export function PlanFullscreenEditor({
           <aside
             className={
               mobile
-                ? 'absolute bottom-0 left-14 right-0 z-20 flex flex-col overflow-hidden rounded-t-card border-t border-slate-300 bg-slate-50 shadow-[0_-6px_16px_rgba(15,23,42,0.15)]'
+                ? 'relative z-20 flex w-full shrink-0 flex-col overflow-hidden rounded-t-card border-t border-slate-300 bg-slate-50 shadow-[0_-6px_16px_rgba(15,23,42,0.15)]'
                 : 'absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none'
             }
             data-testid="dwg-side-panel"
@@ -2456,10 +2467,10 @@ export function PlanFullscreenEditor({
           style={{
             ...(cursorOverride ? { cursor: cursorOverride } : null),
             // HP: kanvas mengecil ke ruang di atas panel bawah, jadi denah tetap utuh terlihat.
-            ...(mobile && sidebarOpen ? { height: `${100 - (sheetDrag ?? sheetPct)}%`, alignSelf: 'flex-start' } : null),
+            // HP: kanvas = sisa tinggi di atas panel bawah & bar tab (flex kolom), jadi denah tetap utuh terlihat.
           }}
           data-sheet-open={mobile && sidebarOpen ? 'true' : undefined}
-          className={`relative flex-1 overflow-hidden bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
+          className={`relative min-h-0 flex-1 overflow-hidden ${mobile ? 'order-first' : ''} bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
             cursorOverride ? '[&_*]:![cursor:inherit]' : canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
           }`}
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
