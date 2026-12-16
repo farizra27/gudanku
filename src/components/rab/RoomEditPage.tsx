@@ -8,7 +8,7 @@
  * - Di bawah banner: form Edit Ruangan seperti biasa (RoomsListSection mode solo).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, Layers, Menu, X } from 'lucide-react';
+import { Check, ChevronLeft, Layers, Menu, Redo2, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
 import { roomArea, type Pt } from '@/lib/rab/rabGeom';
@@ -31,7 +31,16 @@ export function RoomEditPage({
   onSelect,
   onClose,
   zoomStyle,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
 }: {
+  /** Undo/Redo riwayat editor DWG (sama dengan tombol di top bar editor). */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
   site: RabSiteModel;
   readOnly: boolean;
   onSave: (next: RabSiteModel) => void;
@@ -118,6 +127,17 @@ export function RoomEditPage({
             <ChevronLeft className="h-5 w-5" />
           </button>
           <h2 className="min-w-0 flex-1 truncate text-base font-bold text-slate-900">{title}</h2>
+          {!readOnly && onUndo && (
+            <div className="flex items-center rounded-full bg-white shadow-md" data-testid="room-page-history">
+              <button type="button" onClick={onUndo} disabled={!canUndo} className="grid h-10 w-10 place-items-center rounded-l-full text-slate-800 disabled:text-slate-300" aria-label="Undo" title="Undo" data-testid="room-page-undo">
+                <Undo2 className="h-5 w-5" />
+              </button>
+              <span className="h-5 w-px bg-slate-200" />
+              <button type="button" onClick={onRedo} disabled={!canRedo} className="grid h-10 w-10 place-items-center rounded-r-full text-slate-800 disabled:text-slate-300" aria-label="Redo" title="Redo" data-testid="room-page-redo">
+                <Redo2 className="h-5 w-5" />
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
@@ -182,10 +202,11 @@ export function RoomEditPage({
         </div>
 
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-          {/* Banner denah ruangan */}
+          {/* Banner denah ruangan — menempel di atas (sticky) saat form digulung */}
+          <div className="sticky top-0 z-10 -mx-3 bg-slate-100 px-3 pb-3" data-testid="room-page-banner-wrap">
           <div
             ref={bannerRef}
-            className="relative mb-3 overflow-hidden rounded-card border border-slate-200 bg-white bg-[linear-gradient(#eef2f7_1px,transparent_1px),linear-gradient(90deg,#eef2f7_1px,transparent_1px)] bg-[size:20px_20px] shadow-sm"
+            className="relative overflow-hidden rounded-card border border-slate-200 bg-white bg-[linear-gradient(#eef2f7_1px,transparent_1px),linear-gradient(90deg,#eef2f7_1px,transparent_1px)] bg-[size:20px_20px] shadow-sm"
             style={{ height: BANNER_H }}
             data-testid="room-page-banner"
           >
@@ -220,6 +241,7 @@ export function RoomEditPage({
             <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
               <Layers className="h-3.5 w-3.5" /> {floorName(site, floor)}
             </span>
+          </div>
           </div>
 
           {room && (
