@@ -4156,6 +4156,10 @@ export function PlanFullscreenEditor({
           roomId={roomPage}
           onSelect={setRoomPage}
           zoomStyle={uiZoom}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={pastRef.current.length > 0}
+          canRedo={futureRef.current.length > 0}
           onClose={() => {
             // Kembali ke kanvas: buka lantai ruangan terakhir yang diedit dan tetap pilih ruangan itu.
             const r = site.rooms.find((x) => x.id === roomPage);
