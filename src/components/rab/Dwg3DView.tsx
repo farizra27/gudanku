@@ -1,0 +1,690 @@
+'use client';
+
+/**
+ * Mode 3D Editor DWG (tahap awal): tampilan Wireframe & Hidden Line, kamera bebas (freeroam).
+ * Kontrol: WASD = maju/mundur/kiri/kanan · Q = turun · E = naik · Shift = cepat ·
+ * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
+ * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as THREE from 'three';
+import { ChevronDown, ChevronUp, Keyboard, RotateCcw, X } from 'lucide-react';
+import type { RabSiteModel } from '@/types/rab';
+import { buildModel3, wallCut, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import type { Pt } from '@/lib/rab/rabGeom';
+
+export type Render3 = 'WIRE' | 'HIDDEN';
+export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
+
+const LS_RENDER = 'rabku.dwg3d.render';
+const LS_WALL = 'rabku.dwg3d.wall';
+
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e']);
+/** Batas bawah kamera (m dari ±0,00). */
+const MIN_Y = 0.3;
+
+function readLs<T extends string>(k: string, ok: readonly T[], d: T): T {
+  try {
+    const v = localStorage.getItem(k) as T | null;
+    return v && ok.includes(v) ? v : d;
+  } catch {
+    return d;
+  }
+}
+
+/** Geometri three.js dari satu item model. */
+function geomOf(it: Item3): THREE.BufferGeometry {
+  const s = it.solid;
+  if (s.type === 'box') {
+    const dx = s.p1[0] - s.p0[0];
+    const dy = s.p1[1] - s.p0[1];
+    const len = Math.max(0.005, Math.hypot(dx, dy));
+    const h = Math.max(0.005, s.z1 - s.z0);
+    const g = new THREE.BoxGeometry(len, h, Math.max(0.01, s.t));
+    g.rotateY(-Math.atan2(dy, dx));
+    g.translate((s.p0[0] + s.p1[0]) / 2, (s.z0 + s.z1) / 2, (s.p0[1] + s.p1[1]) / 2);
+    return g;
+  }
+  if (s.type === 'prism') {
+    const shape = new THREE.Shape(s.poly.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of s.holes || []) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.005, s.z1 - s.z0), bevelEnabled: false });
+    // Bidang denah (x, y) diekstrusi ke +z → putar +90° pada sumbu X: (x, y, d) → (x, -d, y), lalu angkat ke z1.
+    g.rotateX(Math.PI / 2);
+    g.translate(0, s.z1, 0);
+    return g;
+  }
+  const g = new THREE.BufferGeometry();
+  const v: number[] = [];
+  for (let i = 1; i + 1 < s.pts.length; i++)
+    for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+interface Built {
+  group: THREE.Group;
+  /** Per item: mesh (muka) + garis tepi. */
+  parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[];
+}
+
+export function Dwg3DView({
+  site,
+  showStruct,
+  floor,
+  fullHouse,
+  selectedRoomId,
+  onPickRoom,
+  mobile,
+}: {
+  site: RabSiteModel;
+  showStruct: boolean;
+  /** Lantai aktif: lantai ini & di bawahnya tampil (kecuali Seluruh Rumah). */
+  floor: number;
+  fullHouse: boolean;
+  selectedRoomId: string | null;
+  onPickRoom: (roomId: string | null) => void;
+  mobile: boolean;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN'] as const, 'HIDDEN'));
+  const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
+  const [help, setHelp] = useState(!mobile);
+  const [glError, setGlError] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_RENDER, render);
+      localStorage.setItem(LS_WALL, wallMode);
+    } catch {
+      /* abaikan */
+    }
+  }, [render, wallMode]);
+
+  const model: Model3 = useMemo(() => buildModel3(site, { struct: showStruct }), [site, showStruct]);
+
+  // Objek three.js yang hidup selama komponen terpasang.
+  const ctx = useRef<{
+    renderer: THREE.WebGLRenderer;
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    yaw: number;
+    pitch: number;
+    keys: Set<string>;
+    built: Built | null;
+    grid: THREE.GridHelper | null;
+    dirty: boolean;
+  } | null>(null);
+  // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
+  const live = useRef({ model, render, wallMode, floor, fullHouse, selectedRoomId, onPickRoom });
+  live.current = { model, render, wallMode, floor, fullHouse, selectedRoomId, onPickRoom };
+
+  const visibleFloor = (f: number) => fullHouse || f <= floor;
+
+  /** Kamera awal: dari tenggara atas, memandang ke tengah bangunan. */
+  const resetCamera = () => {
+    const c = ctx.current;
+    if (!c) return;
+    const b = live.current.model.bounds;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const size = Math.max(6, b.x1 - b.x0, b.y1 - b.y0);
+    const pos = new THREE.Vector3(cx + size * 0.75, Math.max(b.z1, 3) + size * 0.7, cy + size * 1.05);
+    const tgt = new THREE.Vector3(cx, (live.current.model.base.get(live.current.floor) ?? 0) + 0.5, cy);
+    const dir = tgt.clone().sub(pos).normalize();
+    c.camera.position.copy(pos);
+    c.yaw = Math.atan2(-dir.x, -dir.z);
+    c.pitch = Math.asin(dir.y);
+    c.dirty = true;
+  };
+
+  // Pasang renderer, scene, kamera & input sekali.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    } catch {
+      setGlError(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setClearColor(0xf8fafc, 1);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.setAttribute('data-testid', 'dwg3d-canvas');
+    box.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+    camera.rotation.order = 'YXZ';
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true };
+    ctx.current = c;
+    resetCamera();
+
+    const resize = () => {
+      const w = Math.max(1, box.clientWidth);
+      const h = Math.max(1, box.clientHeight);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      c.dirty = true;
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(box);
+
+    // --- Keyboard: WASD / Q / E (+ Shift). Ditangkap lebih dulu supaya pintasan editor 2D tidak ikut jalan.
+    const typing = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (MOVE_KEYS.has(k)) {
+        c.keys.add(k);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else if (k === 'shift') c.keys.add('shift');
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      c.keys.delete(k);
+      if (k === 'shift') c.keys.delete('shift');
+    };
+    const onBlur = () => c.keys.clear();
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+
+    // --- Mouse / sentuh.
+    const el = renderer.domElement;
+    let look: { id: number; x: number; y: number } | null = null;
+    let down: { x: number; y: number; t: number } | null = null;
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch: { d: number; mx: number; my: number } | null = null;
+    const rotateBy = (dx: number, dy: number, k = 0.0045) => {
+      c.yaw -= dx * k;
+      c.pitch = Math.max(-1.55, Math.min(1.55, c.pitch - dy * k));
+      c.dirty = true;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      e.stopPropagation();
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 1) down = { x: e.clientX, y: e.clientY, t: Date.now() };
+        else down = null;
+        el.setPointerCapture?.(e.pointerId);
+        return;
+      }
+      if (e.button === 1 || e.button === 2) {
+        e.preventDefault();
+        look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        el.setPointerCapture?.(e.pointerId);
+        if (tipRef.current) tipRef.current.style.display = 'none';
+      } else if (e.button === 0) down = { x: e.clientX, y: e.clientY, t: Date.now() };
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        const prev = touches.get(e.pointerId);
+        if (!prev) return;
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 1) {
+          rotateBy(e.clientX - prev.x, e.clientY - prev.y, 0.006);
+          if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down = null;
+        } else if (touches.size === 2) {
+          const [a, b] = [...touches.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          if (pinch) {
+            const sp = speedOf();
+            // Cubit = maju/mundur searah pandangan; geser 2 jari = geser kamera mendatar.
+            moveLocal(0, 0, ((d - pinch.d) / 60) * sp * 0.25);
+            moveFlat(-((mx - pinch.mx) / 80) * sp * 0.25, ((my - pinch.my) / 80) * sp * 0.25);
+          }
+          pinch = { d, mx, my };
+        }
+        return;
+      }
+      if (look && e.pointerId === look.id) {
+        rotateBy(e.clientX - look.x, e.clientY - look.y);
+        look = { id: look.id, x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down = null;
+      hover(e.clientX, e.clientY);
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        touches.delete(e.pointerId);
+        if (touches.size < 2) pinch = null;
+        if (down && touches.size === 0 && Date.now() - down.t < 400) pick(e.clientX, e.clientY, true);
+        if (touches.size === 0) down = null;
+        return;
+      }
+      if (look && e.pointerId === look.id) look = null;
+      else if (down && e.button === 0) pick(e.clientX, e.clientY);
+      down = null;
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const sp = speedOf();
+      const amt = -Math.sign(e.deltaY) * Math.min(3, Math.abs(e.deltaY) / 100) * sp * 0.12;
+      const f = new THREE.Vector3();
+      camera.getWorldDirection(f);
+      camera.position.addScaledVector(f, amt);
+      c.dirty = true;
+    };
+    const onCtx = (e: Event) => e.preventDefault();
+    const onLeave = () => {
+      if (tipRef.current) tipRef.current.style.display = 'none';
+    };
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerUp);
+    el.addEventListener('pointerleave', onLeave);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('contextmenu', onCtx);
+    el.addEventListener('auxclick', onCtx);
+
+    // Kecepatan gerak: makin tinggi kamera makin cepat (seperti kamera kota).
+    function speedOf() {
+      const g = live.current.model.base.get(live.current.floor) ?? 0;
+      const h = Math.abs(camera.position.y - g);
+      return Math.max(3, Math.min(60, 3 + h * 0.9));
+    }
+    function moveFlat(dx: number, dz: number) {
+      // dx: kanan (+), dz: maju (+) di bidang datar menurut arah pandang.
+      const fw = new THREE.Vector3(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
+      const rt = new THREE.Vector3(Math.cos(c.yaw), 0, -Math.sin(c.yaw));
+      camera.position.addScaledVector(fw, dz).addScaledVector(rt, dx);
+      c.dirty = true;
+    }
+    function moveLocal(dx: number, dy: number, dz: number) {
+      const f = new THREE.Vector3();
+      camera.getWorldDirection(f);
+      camera.position.addScaledVector(f, dz);
+      camera.position.y += dy;
+      if (dx) moveFlat(dx, 0);
+      c.dirty = true;
+    }
+
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    function floorHit(x: number, y: number): string | null {
+      const r = el.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const meshes = (c.built?.parts || []).filter((p) => p.it.kind === 'FLOOR' && p.mesh.visible).map((p) => p.mesh);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      return (hit?.object.userData.roomId as string | undefined) ?? null;
+    }
+    function pick(x: number, y: number, touch = false) {
+      if (tipRef.current) tipRef.current.style.display = 'none';
+      const id = floorHit(x, y);
+      // Sentuh: tunda sedikit supaya "klik hantu" dari ketukan tidak jatuh ke panel yang baru terbuka.
+      if (touch) window.setTimeout(() => live.current.onPickRoom(id), 380);
+      else live.current.onPickRoom(id);
+    }
+    let hoverRaf = 0;
+    function hover(x: number, y: number) {
+      if (hoverRaf) return;
+      hoverRaf = requestAnimationFrame(() => {
+        hoverRaf = 0;
+        const tip = tipRef.current;
+        if (!tip) return;
+        const id = floorHit(x, y);
+        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : null;
+        if (!lb) {
+          tip.style.display = 'none';
+          el.style.cursor = 'default';
+          return;
+        }
+        const r = box!.getBoundingClientRect();
+        tip.textContent = `${lb.name} · klik untuk edit`;
+        tip.style.display = 'block';
+        tip.style.left = `${x - r.left + 14}px`;
+        tip.style.top = `${y - r.top + 14}px`;
+        el.style.cursor = 'pointer';
+      });
+    }
+
+    // --- Loop animasi.
+    let raf = 0;
+    let last = performance.now();
+    const fwd = new THREE.Vector3();
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (c.keys.size) {
+        const sp = speedOf() * (c.keys.has('shift') ? 3 : 1) * dt;
+        let dx = 0;
+        let dz = 0;
+        let dy = 0;
+        if (c.keys.has('w')) dz += 1;
+        if (c.keys.has('s')) dz -= 1;
+        if (c.keys.has('d')) dx += 1;
+        if (c.keys.has('a')) dx -= 1;
+        if (c.keys.has('e')) dy += 1;
+        if (c.keys.has('q')) dy -= 1;
+        if (dx || dz) moveFlat(dx * sp, dz * sp);
+        if (dy) {
+          camera.position.y += dy * sp;
+          c.dirty = true;
+        }
+      }
+      camera.rotation.set(c.pitch, c.yaw, 0);
+      // Kamera tidak menembus tanah (tetap bisa setinggi mata di dalam ruangan lantai dasar).
+      if (camera.position.y < MIN_Y) camera.position.y = MIN_Y;
+      if (c.dirty) {
+        c.dirty = false;
+        camera.updateMatrixWorld();
+        applyCut();
+        renderer.render(scene, camera);
+        placeLabels();
+      }
+    };
+    raf = requestAnimationFrame(tick);
+
+    /** Filter Potong: pilih varian dinding (penuh / rendah) per garis dinding menurut posisi kamera. */
+    function applyCut() {
+      const b = c.built;
+      if (!b) return;
+      const { wallMode: wm, model: m, floor: fl, fullHouse: fh } = live.current;
+      const cut = new Set<string>();
+      if (wm === 'CUT') {
+        camera.getWorldDirection(fwd);
+        const gy = m.base.get(fl) ?? 0;
+        const cam: Pt = [camera.position.x, camera.position.z];
+        let tgt: Pt;
+        if (fwd.y < -0.05) {
+          const k = Math.min(200, (camera.position.y - gy) / -fwd.y);
+          tgt = [camera.position.x + fwd.x * k, camera.position.z + fwd.z * k];
+        } else tgt = [camera.position.x + fwd.x * 15, camera.position.z + fwd.z * 15];
+        for (const w of m.walls) if ((fh || w.floor <= fl) && wallCut(w, cam, tgt)) cut.add(w.key);
+      }
+      for (const p of b.parts) {
+        if (!p.it.wallKey) continue;
+        const vis = (fh || p.it.floor <= fl) && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
+        p.mesh.visible = vis && live.current.render === 'HIDDEN';
+        p.edges.visible = vis;
+      }
+    }
+    /** Label nama ruangan lantai teratas yang tampil, mengikuti proyeksi kamera. */
+    function placeLabels() {
+      const host = labelsRef.current;
+      if (!host) return;
+      const { model: m, floor: fl, fullHouse: fh } = live.current;
+      const top = fh ? Math.max(...m.base.keys()) : fl;
+      const w = box!.clientWidth;
+      const h = box!.clientHeight;
+      const v = new THREE.Vector3();
+      for (const node of Array.from(host.children) as HTMLElement[]) {
+        const lb = m.labels.find((l) => l.roomId === node.dataset.room);
+        if (!lb || lb.floor !== top) {
+          node.style.display = 'none';
+          continue;
+        }
+        v.set(lb.at[0], lb.at[2], lb.at[1]);
+        const d = v.distanceTo(camera.position);
+        v.project(camera);
+        if (v.z > 1 || v.z < -1 || d > 120) {
+          node.style.display = 'none';
+          continue;
+        }
+        node.style.display = 'block';
+        node.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+      }
+    }
+    (c as unknown as { apply: () => void }).apply = () => {
+      applyCut();
+    };
+
+    return () => {
+      cancelAnimationFrame(raf);
+      if (hoverRaf) cancelAnimationFrame(hoverRaf);
+      ro.disconnect();
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+      el.removeEventListener('wheel', onWheel);
+      disposeBuilt(c.built);
+      c.grid?.geometry.dispose();
+      renderer.dispose();
+      el.remove();
+      ctx.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Bangun ulang mesh saat model / mode berubah.
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    disposeBuilt(c.built);
+    if (c.built) c.scene.remove(c.built.group);
+    const group = new THREE.Group();
+    const parts: Built['parts'] = [];
+    const hidden = render === 'HIDDEN';
+    const faceMat = (color: number, opacity = 1) =>
+      new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+        transparent: opacity < 1,
+        opacity,
+      });
+    const mats = {
+      face: faceMat(0xffffff),
+      floor: faceMat(0xf1f5f9),
+      sel: faceMat(0xfde68a),
+      roof: faceMat(0xe2e8f0),
+      edge: new THREE.LineBasicMaterial({ color: 0x1e293b, depthTest: hidden }),
+      edgeLow: new THREE.LineBasicMaterial({ color: 0x94a3b8, depthTest: hidden }),
+      edgeSel: new THREE.LineBasicMaterial({ color: 0xca8a04, depthTest: hidden }),
+      edgeStruct: new THREE.LineBasicMaterial({ color: 0x2563eb, depthTest: hidden }),
+    };
+    const top = fullHouse ? Math.max(...model.base.keys()) : floor;
+    for (const it of model.items) {
+      const g = geomOf(it);
+      const sel = it.kind === 'FLOOR' && it.roomId === selectedRoomId;
+      const mesh = new THREE.Mesh(g, sel ? mats.sel : it.kind === 'FLOOR' ? mats.floor : it.kind === 'ROOF' ? mats.roof : mats.face);
+      mesh.userData.roomId = it.roomId;
+      const show = fullHouse || it.floor <= floor;
+      // Lantai di bawah lantai aktif digambar lebih pucat (fokus ke lantai aktif).
+      const lm = sel ? mats.edgeSel : it.kind === 'COLUMN' ? mats.edgeStruct : it.floor < top ? mats.edgeLow : mats.edge;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), lm);
+      mesh.visible = show && hidden;
+      edges.visible = show;
+      if (sel) edges.renderOrder = 2;
+      group.add(mesh, edges);
+      parts.push({ it, mesh, edges });
+    }
+    c.scene.add(group);
+    c.built = { group, parts };
+    // Grid tanah.
+    if (c.grid) {
+      c.scene.remove(c.grid);
+      c.grid.geometry.dispose();
+    }
+    const b = model.bounds;
+    const size = Math.ceil(Math.max(b.x1 - b.x0, b.y1 - b.y0) + 20);
+    const grid = new THREE.GridHelper(size, size, 0xcbd5e1, 0xe2e8f0);
+    grid.position.set((b.x0 + b.x1) / 2, -0.11, (b.y0 + b.y1) / 2);
+    c.scene.add(grid);
+    c.grid = grid;
+    (c as unknown as { apply?: () => void }).apply?.();
+    c.dirty = true;
+  }, [model, render, floor, fullHouse, selectedRoomId]);
+
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c) return;
+    (c as unknown as { apply?: () => void }).apply?.();
+    c.dirty = true;
+  }, [wallMode]);
+
+  // Tombol gerak di layar (HP / tanpa keyboard).
+  const hold = (k: string, on: boolean) => {
+    const c = ctx.current;
+    if (!c) return;
+    if (on) c.keys.add(k);
+    else c.keys.delete(k);
+  };
+  const padBtn = (k: string, label: ReactNode, title: string) => (
+    <button
+      type="button"
+      className="grid h-10 w-10 select-none place-items-center rounded-control border border-slate-300 bg-white/95 text-xs font-bold text-slate-800 shadow-sm active:bg-primary/20"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        hold(k, true);
+      }}
+      onPointerUp={() => hold(k, false)}
+      onPointerLeave={() => hold(k, false)}
+      onPointerCancel={() => hold(k, false)}
+      title={title}
+      aria-label={title}
+      data-testid={`dwg3d-pad-${k}`}
+    >
+      {label}
+    </button>
+  );
+
+  const seg = (on: boolean) =>
+    `min-h-[30px] rounded-full px-2.5 text-xs font-semibold ${on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'}`;
+  const topFloor = fullHouse ? Math.max(...model.base.keys()) : floor;
+
+  return (
+    <div className="absolute inset-0 z-[35] bg-slate-50" data-testid="dwg3d">
+      <div ref={boxRef} className="absolute inset-0" />
+      {glError && (
+        <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-slate-600">
+          Perangkat/browser ini tidak mendukung WebGL, jadi tampilan 3D tidak bisa dibuka.
+        </div>
+      )}
+      {/* Label nama ruangan */}
+      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden">
+        {model.labels
+          .filter((l) => l.floor === topFloor)
+          .map((l) => (
+            <span
+              key={l.roomId}
+              data-room={l.roomId}
+              className={`absolute left-0 top-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[0.6875rem] font-semibold shadow-sm ${
+                l.roomId === selectedRoomId ? 'bg-yellow-300 text-slate-900' : 'bg-white/85 text-slate-700'
+              }`}
+              style={{ display: 'none' }}
+            >
+              {l.name}
+            </span>
+          ))}
+      </div>
+      <div ref={tipRef} className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dwg3d-tip" />
+
+      {/* Panel mode 3D */}
+      <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Tampilan 3D">
+          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Tampilan</span>
+          <button type="button" className={seg(render === 'WIRE')} aria-pressed={render === 'WIRE'} onClick={() => setRender('WIRE')} data-testid="dwg3d-wire">
+            Wireframe
+          </button>
+          <button type="button" className={seg(render === 'HIDDEN')} aria-pressed={render === 'HIDDEN'} onClick={() => setRender('HIDDEN')} data-testid="dwg3d-hidden">
+            Hidden Line
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Filter dinding">
+          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Dinding</span>
+          {(
+            [
+              ['UP', 'Tegak', 'Semua dinding setinggi aslinya'],
+              ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'],
+              ['DOWN', 'Rendah', 'Semua dinding dipendekkan'],
+            ] as const
+          ).map(([k, label, title]) => (
+            <button key={k} type="button" className={seg(wallMode === k)} aria-pressed={wallMode === k} onClick={() => setWallMode(k)} title={title} data-testid={`dwg3d-wall-${k.toLowerCase()}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Reset kamera + bantuan kontrol */}
+      <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+        <button
+          type="button"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+          onClick={resetCamera}
+          data-testid="dwg3d-reset"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> Reset kamera
+        </button>
+        {!mobile &&
+          (help ? (
+            <div className="w-60 rounded-card border border-slate-200 bg-white/95 p-2.5 text-[0.6875rem] leading-relaxed text-slate-700 shadow-md backdrop-blur" data-testid="dwg3d-help">
+              <div className="mb-1 flex items-center justify-between">
+                <b className="text-xs text-slate-900">Kontrol 3D</b>
+                <button type="button" className="grid h-6 w-6 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setHelp(false)} aria-label="Tutup bantuan">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div><b>W A S D</b> maju · kiri · mundur · kanan</div>
+              <div><b>Q / E</b> turun / naik</div>
+              <div><b>Shift</b> bergerak lebih cepat</div>
+              <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
+              <div><b>Putar roda</b> maju/mundur searah pandangan</div>
+              <div><b>Klik lantai ruangan</b> buka Edit Ruangan</div>
+            </div>
+          ) : (
+            <button type="button" className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50" onClick={() => setHelp(true)} title="Kontrol 3D" aria-label="Kontrol 3D" data-testid="dwg3d-help-open">
+              <Keyboard className="h-4 w-4" />
+            </button>
+          ))}
+      </div>
+
+      {/* Pad gerak di layar: HP selalu; desktop untuk pengguna tanpa keyboard (kecil, kanan bawah). */}
+      {mobile && (
+        <div className="absolute bottom-3 right-3 z-10 grid grid-cols-3 gap-1" data-testid="dwg3d-pad">
+          <span />
+          {padBtn('w', 'W', 'Maju')}
+          {padBtn('e', <ChevronUp className="h-4 w-4" />, 'Naik (E)')}
+          {padBtn('a', 'A', 'Kiri')}
+          {padBtn('s', 'S', 'Mundur')}
+          {padBtn('d', 'D', 'Kanan')}
+          <span />
+          <span />
+          {padBtn('q', <ChevronDown className="h-4 w-4" />, 'Turun (Q)')}
+        </div>
+      )}
+      {mobile && (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[55%] rounded-control bg-white/90 px-2 py-1 text-[0.625rem] text-slate-600 shadow-sm">
+          Geser 1 jari = putar · 2 jari = maju/mundur & geser · ketuk lantai = edit
+        </div>
+      )}
+    </div>
+  );
+}
+
+function disposeBuilt(b: Built | null) {
+  if (!b) return;
+  for (const p of b.parts) {
+    p.mesh.geometry.dispose();
+    p.edges.geometry.dispose();
+  }
+  const mats = new Set<THREE.Material>();
+  for (const p of b.parts) {
+    mats.add(p.mesh.material as THREE.Material);
+    mats.add(p.edges.material as THREE.Material);
+  }
+  mats.forEach((m) => m.dispose());
+  b.group.parent?.remove(b.group);
+}
