@@ -1078,6 +1078,27 @@ export function PlanFullscreenEditor({
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
     placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+  // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
+  // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
+  // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
+  const sheetRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Mode struktur pasif (mis. sloof/plint dari filter Tampilan) tetap boleh menutup; hanya alat tambah/hapus yang menahan.
+    const activeTool = canvasMode || (typeof structTool === 'string' && /^(add|del)/.test(structTool));
+    if (!mobile || !sidebarOpen || activeTool) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || !t.isConnected) return;
+      if (sheetRef.current?.contains(t) || railRef.current?.contains(t)) return;
+      // Jendela/menu yang dibuka dari panel (bukan pembungkus editor ini sendiri) tidak menutup panel.
+      const pop = t.closest?.('[role="dialog"],[role="menu"],[role="listbox"],[data-sheet-keep]');
+      if (pop && !(sheetRef.current && pop.contains(sheetRef.current))) return;
+      setSidebarOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [mobile, sidebarOpen, canvasMode, structTool]);
   const snapCm = (v: number) => Math.round(v * 100) / 100;
   // Desktop 10 Des: kursor tangan menggenggam saat geser denah; + / sampah saat X ditahan di atas dinding / titik.
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
@@ -2247,6 +2268,7 @@ export function PlanFullscreenEditor({
               ? 'no-scrollbar order-last z-30 flex w-full shrink-0 flex-row items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-200 bg-white px-2 py-1.5 shadow-[0_-2px_8px_rgba(15,23,42,0.06)]'
               : 'z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm'
           }
+          ref={railRef}
           aria-label="Panel editor"
           data-testid="dwg-rail"
           data-rail={mobile ? 'bottom' : 'left'}
@@ -2303,6 +2325,7 @@ export function PlanFullscreenEditor({
                 ? 'relative z-20 flex w-full shrink-0 flex-col overflow-hidden rounded-t-card border-t border-slate-300 bg-slate-50 shadow-[0_-6px_16px_rgba(15,23,42,0.15)]'
                 : 'absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none'
             }
+            ref={sheetRef}
             data-testid="dwg-side-panel"
             data-sheet={mobile ? 'bottom' : undefined}
             style={mobile ? { height: `${sheetDrag ?? sheetPct}%` } : uiZoom}
