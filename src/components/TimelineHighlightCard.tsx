@@ -84,28 +84,6 @@ export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
               <span className="truncate">{info.phase}</span>
             </span>
           )}
-          {(canRename || canEditQty) && (
-            <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-              {canEditQty && (
-                <button
-                  type="button"
-                  onClick={() => setEditingQty(true)}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  <Calculator className="h-3 w-3" /> Edit Jumlah
-                </button>
-              )}
-              {canRename && (
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  <Pencil className="h-3 w-3" /> Edit Nama Task
-                </button>
-              )}
-            </div>
-          )}
         </div>
         {info.task && <strong className="text-slate-900">{info.task}</strong>}
         {info.usageNote && <p className="text-xs text-slate-600 sm:text-sm">{info.usageNote}</p>}
@@ -126,6 +104,28 @@ export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
             )}
           </div>
         ))}
+        {(canRename || canEditQty) && (
+          <div className="mt-1 flex w-full flex-wrap gap-1.5">
+            {canEditQty && (
+              <button
+                type="button"
+                onClick={() => setEditingQty(true)}
+                className="inline-flex min-h-[36px] min-w-[8.5rem] flex-1 items-center justify-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50 sm:flex-none"
+              >
+                <Calculator className="h-3 w-3" /> Edit Jumlah
+              </button>
+            )}
+            {canRename && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="inline-flex min-h-[36px] min-w-[8.5rem] flex-1 items-center justify-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50 sm:flex-none"
+              >
+                <Pencil className="h-3 w-3" /> Edit Nama Task
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {editing && info.trxId && <EditOpnameTaskModal trxId={info.trxId} onClose={() => setEditing(false)} />}
       {editingQty && info.trxId && <EditOpnameQtyModal trxId={info.trxId} onClose={() => setEditingQty(false)} />}
