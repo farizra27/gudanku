@@ -26,6 +26,7 @@ import { calcView } from './rabAreaRoom';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
 import { missingValleyLen } from './rabRoofValley';
+import { tileQty } from './rabPieceQty';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
 
@@ -113,7 +114,7 @@ export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], 
   };
 }
 
-const isWet = (name: string) => /kamar mandi|\bkm\b|wc|toilet/i.test(name);
+export const isWet = (name: string) => /kamar mandi|\bkm\b|wc|toilet/i.test(name);
 const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
 
 /** Susun saran RAB lengkap. */
@@ -260,7 +261,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(D, 'Acian', 'm2');
   if (wet.length) {
     const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
-    rule(D, 'Pasang keramik dinding kamar mandi 25x40 (t=1,8m)', 'm2', kmWall, `keliling kamar mandi × 1,8 m`);
+    const tq = site.mat_pick?.dinding_km ? tileQty(kmWall, site.mat_pick.dinding_km, specs) : null;
+    rule(D, 'Pasang keramik dinding kamar mandi 25x40 (t=1,8m)', 'm2', kmWall, `keliling kamar mandi × 1,8 m${tq ? ` · beli ≈ ${tq.detail}` : ''}`);
   }
 
   // E. Kusen pintu & jendela (per tipe)
@@ -331,6 +333,12 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   // H. Lantai
   const H = sec('LANTAI', 'Pekerjaan Lantai');
   auto(H, 'Pasang keramik lantai 60x60', 'm2');
+  // Revisi 16 Des (B5): jumlah dus keramik lantai dari Master Spesifikasi (volume tetap m²).
+  if (site.mat_pick?.lantai) {
+    const row = H.rows.find((x) => x.name === 'Pasang keramik lantai 60x60');
+    const tq = row ? tileQty(Number(row.volume), site.mat_pick.lantai, specs) : null;
+    if (row && tq) row.explain = `${row.explain} · beli ≈ ${tq.detail}`;
+  }
   auto(H, 'Plint keramik', "m'");
 
   // Revisi 14 Des: waterproofing 2 jenis (lihat rabWaterproof.ts).
@@ -347,7 +355,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');
   if (hasPlumbing(site)) {
     // Tahap 7: dari gambar pemipaan di DWG Builder.
-    for (const [name, unit, vol, why] of plumbingRows(site)) rule(J, name, unit, vol, why);
+    for (const [name, unit, vol, why] of plumbingRows(site, specs)) rule(J, name, unit, vol, why);
   } else {
     if (wet.length) {
       rule(J, 'Kloset duduk', 'unit', wet.length, `${wet.length} kamar mandi`);

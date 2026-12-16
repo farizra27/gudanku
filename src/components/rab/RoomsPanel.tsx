@@ -26,6 +26,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
+import { MaterialPieceSection } from './MaterialPieceSection';
 import { DxfImportSection } from './DxfImportSection';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
@@ -190,6 +191,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
             2 komponen = lantai kamar mandi, balkon, rooftop &amp; dak outdoor + keliling dinding/parapet (sudut dak {fmt(wp.corner)} m&apos;) × tinggi naik dinding. Cat eksterior = muka luar sisi Luar selain fasad − bukaan + dinding parapet (2 muka + atas). Masuk ke RAB lewat baris berisi kata &quot;waterproofing&quot; (m²).
           </p>
         </details>
+        <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
         <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>

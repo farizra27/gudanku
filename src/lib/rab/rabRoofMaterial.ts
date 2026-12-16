@@ -269,7 +269,16 @@ export function roofMaterialQty(site: RabSiteModel, specs?: MasterMaterialSpec[]
 export function matRefOf(spec: MasterMaterialSpec): RoofMatRef {
   const v = activeVersion(spec);
   const e = v ? effectiveCm(v) : { p: 0, l: 0 };
-  return { spec_id: spec.spec_id, name: spec.name, calc: spec.calc, ...(spec.roof_kind ? { roof_kind: spec.roof_kind } : {}), ...(e.p ? { eff_p_cm: r3(e.p) } : {}), ...(e.l ? { eff_l_cm: r3(e.l) } : {}) };
+  return {
+    spec_id: spec.spec_id,
+    name: spec.name,
+    calc: spec.calc,
+    ...(spec.roof_kind ? { roof_kind: spec.roof_kind } : {}),
+    ...(e.p ? { eff_p_cm: r3(e.p) } : {}),
+    ...(e.l ? { eff_l_cm: r3(e.l) } : {}),
+    ...(num(v?.pcs_per_pack) ? { pack: num(v?.pcs_per_pack) } : {}),
+    ...(num(v?.len_m) && spec.calc === 'BATANG' ? { len_m: num(v?.len_m) } : {}),
+  };
 }
 
 /** Pola material di denah (layer ATAP): garis baris (genteng) / garis lembaran. Dibatasi agar ringan. */
