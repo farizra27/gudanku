@@ -113,9 +113,13 @@ async function getHeaderOrThrow(id: string): Promise<RabHeader> {
   return h;
 }
 
+export const APPROVED_RO_MSG = 'RAB ini sudah Disetujui (hanya baca). Buat versi baru untuk mengubahnya.';
+
 async function assertEditable(rabId: string): Promise<RabHeader> {
   const h = await getHeaderOrThrow(rabId);
   if (h.status === 'LOCKED') throw new Error('RAB sudah dikunci (LOCKED). Perubahan dicatat lewat Addendum.');
+  // Revisi 16 Des (B6): versi Disetujui hanya baca. Perubahan lewat versi baru (bisa impor/bandingkan) atau Addendum.
+  if (h.approved_at) throw new Error(APPROVED_RO_MSG);
   // QA 11 Des 2026: semua versi/draft bisa diedit (tidak ada lagi revisi arsip hanya-baca)
   return h;
 }
@@ -243,6 +247,7 @@ export async function updateRabHeader(user: UserRecord | null, id: string, patch
   if (h.status === 'LOCKED' && Object.keys(patch).some((k) => k !== 'notes')) {
     throw new Error('RAB sudah dikunci (LOCKED). Angka kontrak tidak bisa diubah.');
   }
+  if (h.approved_at && Object.keys(patch).some((k) => k !== 'notes')) throw new Error(APPROVED_RO_MSG);
   const next: Partial<RabHeader> = { ...patch, updated_at: nowIso() };
   // Cara A & Cara B tidak boleh bentrok
   if (patch.discount_mode_a_enabled === true) next.discount_mode_b_amount = 0;
@@ -1202,4 +1207,30 @@ export async function updateRabFromDwg(
     await T.items().update(it.id, next);
   }
   return changed;
+}
+
+/**
+ * Revisi 16 Des (B6): impor baris dari versi lain (mis. versi Disetujui) ke versi yang dibuka.
+ * Baris disalin (beserta rincian/breakdown) ke akhir tab tujuan, di bawah judul "Impor dari …".
+ */
+export async function importItemsFrom(user: UserRecord | null, targetRabId: string, srcItemIds: string[], opts: { tabId?: string | null; heading?: string } = {}): Promise<number> {
+  assertOwner(user);
+  await assertEditable(targetRabId);
+  if (!srcItemIds.length) return 0;
+  const src = (await T.items().bulkGet(srcItemIds)).filter((x): x is RabWorkItem => Boolean(x));
+  src.sort((a, b) => a.sort_order - b.sort_order);
+  const list = await sheetItems(targetRabId);
+  const ts = nowIso();
+  const tab = opts.tabId && opts.tabId !== 'main' ? opts.tabId : null;
+  const idMap = new Map(src.map((i) => [i.id, rabUid()]));
+  const copies: RabWorkItem[] = src.map((i) => ({ ...i, id: idMap.get(i.id)!, rab_id: targetRabId, tab_id: tab, created_at: ts, updated_at: ts }));
+  const head: RabWorkItem[] = opts.heading
+    ? [{ id: rabUid(), rab_id: targetRabId, sort_order: 0, work_name: opts.heading, block_group: null, rap_mode: 'CEPAT', is_discountable: false, created_at: ts, updated_at: ts, ...HEADING_DEFAULTS, row_type: 'SUB', tab_id: tab } as RabWorkItem]
+    : [];
+  const bds = await T.breakdowns().where('work_item_id').anyOf(src.map((i) => i.id)).toArray();
+  await db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    await renumber([...list, ...head, ...copies]);
+    if (bds.length) await T.breakdowns().bulkPut(bds.map((b) => ({ ...b, id: rabUid(), work_item_id: idMap.get(b.work_item_id)!, created_at: ts })));
+  });
+  return copies.length;
 }

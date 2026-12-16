@@ -69,6 +69,7 @@ import { NegotiationPanel } from '@/components/rab/NegotiationPanel';
 import { GuardrailPanel } from '@/components/rab/GuardrailPanel';
 import { AddendumPanel } from '@/components/rab/AddendumPanel';
 import { RoomsPanel } from '@/components/rab/RoomsPanel';
+import { VersionCompareModal } from '@/components/rab/VersionCompareModal';
 import { ShoppingPanel } from '@/components/rab/ShoppingPanel';
 import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
@@ -102,6 +103,7 @@ export default function RabWorksheetPage() {
   const [tabMenu, setTabMenu] = useState<string | null>(null);
   const [tabMenuPos, setTabMenuPos] = useState<{ left: number; top: number } | null>(null);
   const [activeTab, setActiveTab] = useState<string>(MAIN_TAB_ID);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [query, setQuery] = useState('');
   /** Modal input nama: versi baru, ganti nama versi, tab baru, ganti nama tab. */
   const [nameAsk, setNameAsk] = useState<null | { kind: 'NEW_VERSION' | 'RENAME_VERSION' | 'NEW_TAB' | 'RENAME_TAB'; id?: string; value: string }>(null);
@@ -187,7 +189,8 @@ export default function RabWorksheetPage() {
 
   const locked = header.status === 'LOCKED';
   const approved = isApproved(header);
-  const readOnly = locked || needsConvert;
+  // Revisi 16 Des (B6): versi Disetujui hanya baca di semua tab; perubahan lewat versi baru.
+  const readOnly = locked || approved || needsConvert;
   const unlinked = items.filter((i) => !i.progress_master_id && i.work_name.trim()).length;
   const saveBadge: { label: string; cls: string } =
     saveState === 'error'
@@ -370,6 +373,7 @@ export default function RabWorksheetPage() {
                         <MenuItem icon={<ClipboardList />} label="Co-Pilot Checklist" hint="Task standar Gudangku yang belum dianggarkan" onClick={() => { setCopilotPhase(phases[0]?.id || null); setMenuOpen(false); }} />
                       </>
                     )}
+                    <MenuItem testid="menu-compare" icon={<Layers />} label="Bandingkan & Impor Versi" hint="Lihat selisih dengan versi lain, impor baris" onClick={() => { setMenuOpen(false); setCompareOpen(true); }} />
                     <MenuItem testid="menu-versions" icon={<Layers />} label="Daftar Versi/Draft RAB" hint={`${versions.length} versi · ganti nama, hapus, setujui`} onClick={() => { setMenuOpen(false); setVersionsOpen(true); }} />
                   </div>
                 </>
@@ -532,6 +536,18 @@ export default function RabWorksheetPage() {
             </>
           )}
 
+          {approved && !locked && (
+            <div data-testid="approved-banner" className="flex flex-wrap items-center gap-2 rounded-card border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+              <BadgeCheck className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 flex-1">Versi ini sudah Disetujui, jadi hanya bisa dibaca. Untuk mengubah, buat versi baru (isi disalin dari versi ini) lalu bandingkan atau impor baris dari versi ini.</span>
+              <button type="button" className="font-semibold underline" onClick={() => setNameAsk({ kind: 'NEW_VERSION', value: '' })} data-testid="approved-new-version">
+                Buat versi baru
+              </button>
+              <button type="button" className="font-semibold underline" onClick={() => setCompareOpen(true)}>
+                Bandingkan
+              </button>
+            </div>
+          )}
           {needsConvert && (
             <p className="rounded-card border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Menyusun ulang RAB lama menjadi satu lembar (judul Bagian = nama fase)…</p>
           )}
@@ -629,8 +645,10 @@ export default function RabWorksheetPage() {
         </RabModal>
       )}
 
+      {compareOpen && <VersionCompareModal header={header} versions={versions} items={items} project={project} tabId={tabId} readOnly={readOnly} onClose={() => setCompareOpen(false)} />}
+
       {versionsOpen && (
-        <RabModal size="md" title="Daftar Versi/Draft RAB" subtitle={`${project?.project_name || ''} · semua versi bisa diedit. Versi disetujui tampil di Dashboard dan membuka Addendum.`} onClose={() => setVersionsOpen(false)}>
+        <RabModal size="md" title="Daftar Versi/Draft RAB" subtitle={`${project?.project_name || ''} · versi Disetujui hanya baca (tampil di Dashboard & membuka Addendum); versi lain bisa diedit.`} onClose={() => setVersionsOpen(false)}>
           <ul data-testid="versions-list" className="flex flex-col divide-y divide-slate-100 rounded-card border border-slate-200">
             {[...versions].reverse().map((v) => {
               const vi = (rab.rab_work_items || []).filter((i) => i.rab_id === v.id && isItemRow(i));
