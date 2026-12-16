@@ -548,7 +548,13 @@ export function RoomsListSection({
   addFloor,
   focusId,
   mode = 'rooms',
+  soloId,
+  onSoloDone,
 }: {
+  /** Revisi 16 Des (HP): tampilkan hanya form Edit Ruangan untuk ruangan ini (halaman penuh Edit Ruangan). */
+  soloId?: string | null;
+  /** Dipanggil saat Simpan/Hapus ditekan di mode solo (kembali ke kanvas). */
+  onSoloDone?: () => void;
   /** Revisi 10 Des malam: 'areas' = sub-tab Area (ruangan ber-area, ditambah Pengaturan Area). */
   mode?: 'rooms' | 'areas';
   site: RabSiteModel;
@@ -1235,10 +1241,24 @@ export function RoomsListSection({
         <div className="flex flex-wrap items-center justify-end gap-3">
           {!readOnly && (
             <div className="flex gap-2">
-              <button type="button" className={`${btnSecondary} text-red-700`} onClick={() => removeRoom(r.id)}>
+              <button
+                type="button"
+                className={`${btnSecondary} text-red-700`}
+                onClick={() => {
+                  removeRoom(r.id);
+                  if (soloId) onSoloDone?.();
+                }}
+              >
                 <Trash2 /> Hapus
               </button>
-              <button type="button" className={btnPrimary} onClick={() => closeRoom(r.id)}>
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => {
+                  closeRoom(r.id);
+                  if (soloId) onSoloDone?.();
+                }}
+              >
                 <Check /> Simpan
               </button>
             </div>
@@ -1247,6 +1267,12 @@ export function RoomsListSection({
       </div>
     );
   };
+
+  if (soloId) {
+    const solo = site.rooms.find((x) => x.id === soloId);
+    if (!solo) return null;
+    return readOnly ? collapsedRoom(solo, 0, 1) : openRoom(solo);
+  }
 
   return (
     <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">

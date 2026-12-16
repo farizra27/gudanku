@@ -103,6 +103,7 @@ import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
+import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
@@ -161,6 +162,23 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
 type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
+/** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
+const SHEET_STOPS = [55, 90] as const;
+const SHEET_MIN = 30;
+const SHEET_MAX = 92;
+const SHEET_KEY = 'gk_dwg_sheet_pct';
+/** Ikon ala tombol jendela Windows: Maximize (satu kotak) & Restore (dua kotak bertumpuk). */
+const WinMaxIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+    <rect x="3" y="3" width="10" height="10" rx="0.5" />
+  </svg>
+);
+const WinRestoreIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+    <rect x="2.5" y="5.5" width="8" height="8" rx="0.5" />
+    <path d="M5.5 5.5V3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-2.5" />
+  </svg>
+);
 /** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
@@ -548,6 +566,29 @@ export function PlanFullscreenEditor({
   const mobile = useMaxWidth(767);
   /** Layar < 1920 px: tombol kanan top bar 1 jadi ikon saja (label lewat tooltip/aria-label). */
   const iconOnlyBar1 = useMaxWidth(1919);
+  /**
+   * Revisi 16 Des (HP): panel samping menjadi panel bawah (bottom sheet) yang tingginya bisa ditarik,
+   * jadi kanvas tetap terlihat di atasnya saat mengedit. Tinggi = persen tinggi area editor, diingat per perangkat.
+   */
+  const [sheetPct, setSheetPct] = useState<number>(() => {
+    if (typeof window === 'undefined') return SHEET_STOPS[0];
+    const v = Number(window.localStorage.getItem(SHEET_KEY));
+    // Hanya Setengah (55) atau Penuh (90); nilai lama (mis. 35 "Kecil") kembali ke Setengah.
+    return (SHEET_STOPS as readonly number[]).includes(v) ? v : SHEET_STOPS[0];
+  });
+  const [sheetDrag, setSheetDrag] = useState<number | null>(null);
+  /** Revisi 16 Des (HP): id ruangan yang sedang dibuka di halaman penuh Edit Ruangan. */
+  const [roomPage, setRoomPage] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const sheetDragRef = useRef<{ id: number; startY: number; startPct: number; moved: boolean } | null>(null);
+  const saveSheetPct = (p: number) => {
+    setSheetPct(p);
+    try {
+      window.localStorage.setItem(SHEET_KEY, String(p));
+    } catch {
+      /* abaikan */
+    }
+  };
   const [uiScale, setUiScale] = useDwgFontScale('ui');
   const uiZoom: React.CSSProperties | undefined = mobile && uiScale !== 100 ? { zoom: uiScale / 100 } : undefined;
   const [kebabOpen, setKebabOpen] = useState(false);
@@ -910,7 +951,17 @@ export function PlanFullscreenEditor({
     left = Math.max(8, Math.min(left, br.width - W - 8));
     const top = Math.max(8, Math.min(minY, br.height - 300));
     setFloatPos({ left, top });
-  }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, vb.x, vb.y, vb.w, vb.h]);
+  }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, sheetPct, sheetDrag, vb.x, vb.y, vb.w, vb.h]);
+  // Revisi 16 Des (HP): saat panel bawah dibuka untuk ruangan terpilih, ruangan itu digeser ke tengah kanvas yang terlihat.
+  useEffect(() => {
+    if (!mobile || !sidebarOpen || !selectedRoom || !selectedRc) return;
+    const pts = roomPolyOf(selectedRoom, selectedRc);
+    if (!pts.length) return;
+    const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length;
+    const cy = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+    setPan({ x: cx - vb.cx, y: cy - vb.cy });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobile, sidebarOpen, selectedRoomId]);
 
   // Revisi 14 Des: Ctrl+C = salin ruangan terpilih (struktur & tampilan), Ctrl+V = tempel di posisi kursor, lantai aktif.
   const lastWorldRef = useRef<{ x: number; y: number } | null>(null);
@@ -1027,6 +1078,27 @@ export function PlanFullscreenEditor({
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
     placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+  // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
+  // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
+  // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
+  const sheetRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Mode struktur pasif (mis. sloof/plint dari filter Tampilan) tetap boleh menutup; hanya alat tambah/hapus yang menahan.
+    const activeTool = canvasMode || (typeof structTool === 'string' && /^(add|del)/.test(structTool));
+    if (!mobile || !sidebarOpen || activeTool) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || !t.isConnected) return;
+      if (sheetRef.current?.contains(t) || railRef.current?.contains(t)) return;
+      // Jendela/menu yang dibuka dari panel (bukan pembungkus editor ini sendiri) tidak menutup panel.
+      const pop = t.closest?.('[role="dialog"],[role="menu"],[role="listbox"],[data-sheet-keep]');
+      if (pop && !(sheetRef.current && pop.contains(sheetRef.current))) return;
+      setSidebarOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [mobile, sidebarOpen, canvasMode, structTool]);
   const snapCm = (v: number) => Math.round(v * 100) / 100;
   // Desktop 10 Des: kursor tangan menggenggam saat geser denah; + / sampah saat X ditahan di atas dinding / titik.
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
@@ -2187,16 +2259,28 @@ export function PlanFullscreenEditor({
       )}
 
       {/* Body: Panel Kiri + Kanvas DWG */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div ref={bodyRef} className={`relative flex min-h-0 flex-1 overflow-hidden ${mobile ? 'flex-col' : ''}`}>
         {/* Sidebar (Notulen 02): rail tab vertikal ber-ikon; klik ikon = panel isi melebar ke kanan */}
-        <nav className="z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm" aria-label="Panel editor" data-testid="dwg-rail" style={uiZoom}>
+        {/* Revisi 16 Des (HP): rail pindah ke bawah layar jadi bar tab mendatar; bisa digeser bila ikon melebihi layar. */}
+        <nav
+          className={
+            mobile
+              ? 'no-scrollbar order-last z-30 flex w-full shrink-0 flex-row items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-200 bg-white px-2 py-1.5 shadow-[0_-2px_8px_rgba(15,23,42,0.06)]'
+              : 'z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm'
+          }
+          ref={railRef}
+          aria-label="Panel editor"
+          data-testid="dwg-rail"
+          data-rail={mobile ? 'bottom' : 'left'}
+          style={uiZoom}
+        >
           {SIDE_TABS.map((t) => {
             const isAdd = t.id === 'add';
             const on = !isAdd && sidebarOpen && sidebarTab === t.id;
             if (isAdd && readOnly) return null;
             return (
               <React.Fragment key={t.id}>
-              {SIDE_SEP_BEFORE.has(t.id) && <span className="my-1 h-px w-8 shrink-0 bg-slate-300" role="separator" data-testid={`rail-sep-${t.id}`} />}
+              {SIDE_SEP_BEFORE.has(t.id) && <span className={mobile ? 'mx-1 h-8 w-px shrink-0 bg-slate-300' : 'my-1 h-px w-8 shrink-0 bg-slate-300'} role="separator" data-testid={`rail-sep-${t.id}`} />}
               <button
                 type="button"
                 title={t.label}
@@ -2205,10 +2289,14 @@ export function PlanFullscreenEditor({
                 data-testid={`rail-${t.id}`}
                 onClick={() => {
                   if (isAdd) {
+                    // Revisi 16 Des: bila daftar ruangan belum tampil, tunggu panel terpasang dulu, baru tambah ruangan
+                    // (kalau tidak, daftar yang baru dipasang menganggap nonce ini sudah diproses dan ruangan tidak bertambah).
+                    const mounted = sidebarOpen && sidebarTab === 'rooms' && areaSub === 'ruangan';
                     setSidebarOpen(true);
                     setSidebarTab('rooms');
                     setAreaSub('ruangan');
-                    setAddRoomNonce((n) => n + 1);
+                    if (mounted) setAddRoomNonce((n) => n + 1);
+                    else window.setTimeout(() => setAddRoomNonce((n) => n + 1), 0);
                     return;
                   }
                   if (on) setSidebarOpen(false);
@@ -2217,7 +2305,7 @@ export function PlanFullscreenEditor({
                     setSidebarTab(t.id as SideTab);
                   }
                 }}
-                className={`relative grid h-11 w-11 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
+                className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
                   isAdd ? 'bg-action text-slate-900 shadow-sm hover:brightness-95' : on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
@@ -2231,15 +2319,91 @@ export function PlanFullscreenEditor({
           })}
         </nav>
         {sidebarOpen && (
-          <aside className="absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none" data-testid="dwg-side-panel" style={uiZoom}>
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-primary">
+          <aside
+            className={
+              mobile
+                ? 'relative z-20 flex w-full shrink-0 flex-col overflow-hidden rounded-t-card border-t border-slate-300 bg-slate-50 shadow-[0_-6px_16px_rgba(15,23,42,0.15)]'
+                : 'absolute inset-y-0 left-14 z-20 flex w-[min(85vw,390px)] flex-col border-r border-slate-200 bg-slate-50 shadow-xl md:static md:w-[370px] lg:w-[400px] md:shadow-none'
+            }
+            ref={sheetRef}
+            data-testid="dwg-side-panel"
+            data-sheet={mobile ? 'bottom' : undefined}
+            style={mobile ? { height: `${sheetDrag ?? sheetPct}%` } : uiZoom}
+          >
+            {mobile && (
+              // Pegangan tarik: geser naik/turun untuk mengubah tinggi panel; ketuk = ganti Kecil → Setengah → Penuh.
+              <div
+                className="flex h-5 shrink-0 cursor-row-resize touch-none items-center justify-center bg-white"
+                data-testid="sheet-handle"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Tarik untuk mengubah tinggi panel"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    /* abaikan */
+                  }
+                  sheetDragRef.current = { id: e.pointerId, startY: e.clientY, startPct: sheetPct, moved: false };
+                }}
+                onPointerMove={(e) => {
+                  const g = sheetDragRef.current;
+                  const body = bodyRef.current;
+                  if (!g || g.id !== e.pointerId || !body) return;
+                  const dy = e.clientY - g.startY;
+                  if (!g.moved && Math.abs(dy) < 6) return;
+                  g.moved = true;
+                  const h = body.getBoundingClientRect().height || 1;
+                  setSheetDrag(Math.max(SHEET_MIN, Math.min(SHEET_MAX, g.startPct - (dy / h) * 100)));
+                }}
+                onPointerUp={(e) => {
+                  const g = sheetDragRef.current;
+                  sheetDragRef.current = null;
+                  if (!g || g.id !== e.pointerId) return;
+                  if (!g.moved) {
+                    const i = SHEET_STOPS.findIndex((s) => s > sheetPct + 1);
+                    saveSheetPct(i < 0 ? SHEET_STOPS[0] : SHEET_STOPS[i]);
+                  } else if (sheetDrag != null) {
+                    // Lepas: menempel ke titik henti terdekat.
+                    const near = SHEET_STOPS.reduce((a, b) => (Math.abs(b - sheetDrag) < Math.abs(a - sheetDrag) ? b : a), SHEET_STOPS[0] as number);
+                    saveSheetPct(near);
+                  }
+                  setSheetDrag(null);
+                }}
+                onPointerCancel={() => {
+                  sheetDragRef.current = null;
+                  setSheetDrag(null);
+                }}
+              >
+                <span className="h-1.5 w-10 rounded-full bg-slate-300" />
+              </div>
+            )}
+            <div className="flex min-h-0 flex-1 flex-col" style={mobile ? uiZoom : undefined}>
+            <div className={`flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 ${mobile ? 'pb-1.5 pt-0' : 'py-2'}`}>
+              <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-primary">
                 {SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
-                {SIDE_TABS.find((t) => t.id === sidebarTab)?.label}
+                <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
               </h2>
-              <button type="button" className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100" onClick={() => setSidebarOpen(false)} aria-label="Tutup panel" title="Tutup panel">
-                <PanelLeftClose className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                {mobile && (
+                  // Revisi 16 Des: satu tombol ikon ala Windows — Setengah ⇄ Penuh.
+                  <button
+                    type="button"
+                    className="grid h-8 w-8 place-items-center rounded-control text-slate-600 hover:bg-slate-100"
+                    onClick={() => saveSheetPct(sheetPct >= SHEET_STOPS[1] ? SHEET_STOPS[0] : SHEET_STOPS[1])}
+                    aria-label={sheetPct >= SHEET_STOPS[1] ? 'Kecilkan panel ke setengah layar' : 'Perbesar panel ke layar penuh'}
+                    title={sheetPct >= SHEET_STOPS[1] ? 'Setengah layar' : 'Layar penuh'}
+                    data-testid="sheet-size-toggle"
+                    data-size={sheetPct >= SHEET_STOPS[1] ? 'penuh' : 'setengah'}
+                  >
+                    {sheetPct >= SHEET_STOPS[1] ? <WinRestoreIcon /> : <WinMaxIcon />}
+                  </button>
+                )}
+                <button type="button" className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100" onClick={() => setSidebarOpen(false)} aria-label="Tutup panel" title="Tutup panel">
+                  {mobile ? <X className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 flex flex-col gap-3">
               {sidebarTab === 'rooms' ? (
@@ -2322,6 +2486,7 @@ export function PlanFullscreenEditor({
                 <BukaanPagarSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />
               )}
             </div>
+            </div>
           </aside>
         )}
 
@@ -2334,8 +2499,13 @@ export function PlanFullscreenEditor({
           onMouseDown={(e) => {
             if (e.button === 1) e.preventDefault(); // cegah auto-scroll browser saat klik roda
           }}
-          style={cursorOverride ? { cursor: cursorOverride } : undefined}
-          className={`relative flex-1 overflow-hidden bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
+          style={{
+            ...(cursorOverride ? { cursor: cursorOverride } : null),
+            // HP: kanvas mengecil ke ruang di atas panel bawah, jadi denah tetap utuh terlihat.
+            // HP: kanvas = sisa tinggi di atas panel bawah & bar tab (flex kolom), jadi denah tetap utuh terlihat.
+          }}
+          data-sheet-open={mobile && sidebarOpen ? 'true' : undefined}
+          className={`relative min-h-0 flex-1 overflow-hidden ${mobile ? 'order-first' : ''} bg-[linear-gradient(#e2e8f0_1px,transparent_1px),linear-gradient(90deg,#e2e8f0_1px,transparent_1px)] bg-[size:24px_24px] bg-white ${
             cursorOverride ? '[&_*]:![cursor:inherit]' : canvasMode ? (overlay.moving && ovFloor != null ? 'cursor-move' : 'cursor-crosshair') : drag?.kind === 'rotate' ? 'cursor-alias' : 'cursor-grab'
           }`}
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
@@ -3921,6 +4091,11 @@ export function PlanFullscreenEditor({
                   className="absolute z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-slate-50"
                   style={{ left: floatPos.left, top: floatPos.top }}
                   onClick={() => {
+                    // HP: buka halaman penuh Edit Ruangan (banner denah + form), bukan panel samping.
+                    if (mobile) {
+                      setRoomPage(selectedRoom.id);
+                      return;
+                    }
                     setSidebarTab('rooms');
                     setAreaSub(selectedRoom.area ? 'area' : 'ruangan');
                     setSidebarOpen(true);
@@ -3973,6 +4148,24 @@ export function PlanFullscreenEditor({
         </div>
       </div>
 
+      {mobile && roomPage && site.rooms.some((r) => r.id === roomPage) && (
+        <RoomEditPage
+          site={site}
+          readOnly={readOnly}
+          onSave={onChange}
+          roomId={roomPage}
+          onSelect={setRoomPage}
+          zoomStyle={uiZoom}
+          onClose={() => {
+            // Kembali ke kanvas: buka lantai ruangan terakhir yang diedit dan tetap pilih ruangan itu.
+            const r = site.rooms.find((x) => x.id === roomPage);
+            setRoomPage(null);
+            if (!r) return;
+            if (floorKey(r) !== floor) onFloorChange(floorKey(r));
+            setSelectedRoomId(r.id);
+          }}
+        />
+      )}
       {/* Modal edit catatan */}
       {pdfOpen && (
         <PdfDownloadModal
