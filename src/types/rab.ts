@@ -394,6 +394,15 @@ export interface RoofMatRef {
   /** Ukuran efektif saat dipilih (cm). */
   eff_p_cm?: number;
   eff_l_cm?: number;
+  /** Revisi 16 Des (B5): salinan isi per dus & panjang per batang saat dipilih. */
+  pack?: number;
+  len_m?: number;
+}
+/** Revisi 16 Des (B5): pilihan material berukuran (bijian) untuk finishing & pemipaan. Kunci pipa = `${kind}|${size}`, '*' = semua pipa. */
+export interface RabMaterialPick {
+  lantai?: RoofMatRef;
+  dinding_km?: RoofMatRef;
+  pipe?: Record<string, RoofMatRef>;
 }
 
 export interface RabFreeWall {
@@ -692,6 +701,8 @@ export interface RabDxfImport {
 }
 
 export interface RabSiteModel {
+  /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
+  mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */
   dxf_imports?: RabDxfImport[];
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
