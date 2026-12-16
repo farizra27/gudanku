@@ -4,7 +4,7 @@
  * serta garis Ridge (nok), Hip (jurai luar), Valley (jurai dalam) dan Eaves (tepi tritisan/lisplank).
  */
 import type { ManholeDoor, RabRoof, RabRoofLine, RabRoom, RabSiteModel, RabVoid, RoofKind, RoofLineKind, TopRoofMaterial } from '@/types/rab';
-import { isRooftopRoom as isRoofRoom, roofOf } from './rabRooftopIds';
+import { isRooftopRoom as isRoofRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { floorKey, layoutSite, roomPolyOf, type Layer, type Prim } from './rabPlan';
 import { rabUid } from './rabStore';
 import type { Pt } from './rabGeom';
@@ -34,6 +34,7 @@ export const rooftopRoom = (site: RabSiteModel): RabRoom | undefined => (site.ro
 /** Revisi 15 Des: semua rooftop (utama + tambahan) di lantai rooftop. */
 export const rooftopRooms = (site: RabSiteModel): RabRoom[] => (site.rooftop ? site.rooms.filter((r) => isRoofRoom(site, r)) : []);
 export const kudaVoid = (r: RabRoom | undefined): RabVoid | undefined => r?.voids?.find((v) => v.kind === 'KUDA');
+export { kudaWallH };
 export const manholeVoid = (r: RabRoom | undefined): RabVoid | undefined => r?.voids?.find((v) => v.kind === 'MANHOLE');
 
 /** Titik void persegi (relatif ruangan), titik A..D searah denah. */
@@ -302,7 +303,7 @@ export function rooftopPrims(site: RabSiteModel, floor: number, t2: number, pos 
     if (!rc || !roof) continue;
     const hide = !!roof.hide_kuda;
     const kv = kudaVoid(r);
-    if (kv?.wall?.on && !hide) {
+    if (kv && kudaWallH(kv) > 0 && !hide) {
       // Dinding kuda-kuda di dalam tepi void (as dinding = tepi void + t/2 ke luar void).
       const b = voidBox(kv);
       const X0 = rc.x + b.x;
@@ -318,7 +319,7 @@ export function rooftopPrims(site: RabSiteModel, floor: number, t2: number, pos 
         ];
         for (let i = 0; i < 4; i++) out.push(L('DINDING', q[i], q[(i + 1) % 4]));
       }
-      out.push(T('TEKS', (X0 + X1) / 2, Y1 - 0.25, 0.14, `Dinding kuda-kuda T ${num(kv.wall.h).toLocaleString('id-ID')} m`));
+      out.push(T('TEKS', (X0 + X1) / 2, Y1 - 0.25, 0.14, `Dinding kuda-kuda T ${kudaWallH(kv).toLocaleString('id-ID')} m`));
     }
     for (const mh of (r.voids || []).filter((v) => v.kind === 'MANHOLE')) {
       if (mh.pts.length < 3) continue;
@@ -446,11 +447,11 @@ export function rooftopQty(site: RabSiteModel): {
       }
     }
     const kv = kudaVoid(r);
-    if (kv?.wall?.on) {
+    if (kv && kudaWallH(kv) > 0) {
       const b = voidBox(kv);
       const per = 2 * (b.w + b.l);
-      kudaWall += per * num(kv.wall.h);
-      parts.push(`${r.name}: keliling void ${(Math.round(per * 100) / 100).toLocaleString('id-ID')} m × ${num(kv.wall.h).toLocaleString('id-ID')} m`);
+      kudaWall += per * kudaWallH(kv);
+      parts.push(`${r.name}: keliling void ${(Math.round(per * 100) / 100).toLocaleString('id-ID')} m × ${kudaWallH(kv).toLocaleString('id-ID')} m`);
     }
     for (const mh of (r.voids || []).filter((v) => v.kind === 'MANHOLE')) {
       manholes++;

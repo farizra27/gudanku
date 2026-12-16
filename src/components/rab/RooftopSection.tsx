@@ -118,10 +118,6 @@ export function RooftopRoofTab(props: P) {
             </label>
           </>
         )}
-        <label className="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
-          <input type="checkbox" disabled={readOnly} checked={!roof.hide_kuda} onChange={(e) => set({ hide_kuda: !e.target.checked || undefined })} data-testid="roof-show-kuda" />
-          Tampilkan kuda-kuda &amp; atap di denah (hitungan RAB tetap)
-        </label>
       </div>
       {bx && (
         <p className="rounded-control bg-white p-2 text-xs leading-relaxed text-slate-600" data-testid="roof-info">
@@ -201,6 +197,7 @@ export function RooftopKudaTab(props: P & { children?: React.ReactNode }) {
   const { room: r, readOnly } = props;
   const { setV, addVoid, delVoid } = voidHelpers(props);
   const kv = kudaVoid(r);
+  const roof = roofOf(props.site, r);
   return (
     <div className="flex flex-col gap-3" data-testid="rooftop-kuda-tab">
       <div className="flex items-center justify-between">
@@ -228,13 +225,17 @@ export function RooftopKudaTab(props: P & { children?: React.ReactNode }) {
           </label>
           <label className={lbl}>
             T (m)
-            <DraftNumber value={kv.wall?.h ?? 1.2} decimals={2} disabled={readOnly || !kv.wall?.on} onCommit={(v) => setV(kv, (x) => ({ ...x, wall: { on: true, h: Math.max(0, v) } }))} className={`${field} text-right`} aria-label="Tinggi kuda-kuda" data-testid="kuda-h" />
-          </label>
-          <label className="col-span-3 flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" disabled={readOnly} checked={!!kv.wall?.on} onChange={(e) => setV(kv, (x) => ({ ...x, wall: { on: e.target.checked, h: x.wall?.h ?? 1.2 } }))} data-testid="kuda-wall-on" />
-            Ada dinding kuda-kuda (matikan bila rooftop dipakai sebagai ruang outdoor)
+            <DraftNumber value={kv.wall?.h ?? 1.2} decimals={2} disabled={readOnly} onCommit={(v) => setV(kv, (x) => ({ ...x, wall: { on: true, h: Math.max(0, v) } }))} className={`${field} text-right`} aria-label="Tinggi kuda-kuda" data-testid="kuda-h" />
           </label>
         </div>
+      )}
+      {/* Revisi 16 Des: centang "Ada dinding kuda-kuda" diganti filter tampilan saja; dinding kuda-kuda tetap masuk RAB. */}
+      {roof && (
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input type="checkbox" disabled={readOnly} checked={!roof.hide_kuda} onChange={(e) => props.onSite(patchRoof(props.site, r.id, { hide_kuda: !e.target.checked || undefined }))} data-testid="roof-show-kuda" />
+          Tampilkan Kuda2
+          <span className="font-normal text-slate-500">(filter tampilan denah; hitungan RAB tetap)</span>
+        </label>
       )}
       {kv && <KudaAlignBox {...props} />}
       {props.children}

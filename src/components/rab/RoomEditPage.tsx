@@ -5,10 +5,12 @@
  * - Top bar: tombol kembali + judul (kiri), tombol menu (kanan) berisi tab Lantai dan daftar ruangan tiap lantai.
  * - Banner: denah lantai yang dipusatkan ke ruangan yang diedit, penanda (nama + ukuran) menempel ke ruangan,
  *   badge Lantai melayang di pojok kanan atas.
+ * - Revisi 16 Des sore: banner bisa di-zoom (roda mouse, cubit 2 jari, tombol +/−) dan digeser (drag 1 jari / mouse);
+ *   tombol ⤢ mengembalikan tampilan awal. Penanda ikut menempel ke ruangan.
  * - Di bawah banner: form Edit Ruangan seperti biasa (RoomsListSection mode solo).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, Layers, Menu, Redo2, Undo2, X } from 'lucide-react';
+import { Check, ChevronLeft, Layers, Maximize2, Menu, Minus, Plus, Redo2, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
 import { roomArea, type Pt } from '@/lib/rab/rabGeom';
@@ -16,6 +18,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { fmt } from '@/lib/rab/rabRooms';
 import { RoomsListSection } from './SiteFormSections';
 import { renderPrim } from './PlanFullscreenEditor';
+import { useSideFocus } from '@/lib/rab/sideFocus';
 
 const BANNER_H = 220;
 
@@ -73,6 +76,74 @@ export function RoomEditPage({
     return () => ro.disconnect();
   }, []);
 
+  // Zoom & geser banner: layar = (dunia − (vx,vy)) × s × k + (ox,oy). Reset saat ganti ruangan.
+  const [zp, setZp] = useState({ k: 1, ox: 0, oy: 0 });
+  useEffect(() => setZp({ k: 1, ox: 0, oy: 0 }), [roomId]);
+  const zoomAt = (px: number, py: number, f: number) =>
+    setZp((z) => {
+      const k = Math.min(12, Math.max(0.25, z.k * f));
+      const r = k / z.k;
+      return { k, ox: px - (px - z.ox) * r, oy: py - (py - z.oy) * r };
+    });
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number } | null>(null);
+  const localPt = (e: { clientX: number; clientY: number }) => {
+    const el = bannerRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const b = el.getBoundingClientRect();
+    // Skala UI (CSS zoom) membuat ukuran tampil ≠ clientWidth; ubah ke koordinat banner.
+    const fx = el.clientWidth ? b.width / el.clientWidth : 1;
+    const fy = el.clientHeight ? b.height / el.clientHeight : 1;
+    return { x: (e.clientX - b.left) / (fx || 1), y: (e.clientY - b.top) / (fy || 1) };
+  };
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = localPt(e);
+      zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onPtrDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    ptrs.current.set(e.pointerId, localPt(e));
+    if (ptrs.current.size === 2) {
+      const [a, b] = [...ptrs.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+    }
+  };
+  const onPtrMove = (e: React.PointerEvent) => {
+    const prev = ptrs.current.get(e.pointerId);
+    if (!prev) return;
+    const p = localPt(e);
+    if (ptrs.current.size >= 2 && pinch.current) {
+      const others = [...ptrs.current.entries()].filter(([id]) => id !== e.pointerId).map(([, v]) => v);
+      const o = others[0];
+      const d = Math.hypot(p.x - o.x, p.y - o.y) || 1;
+      const mid = { x: (p.x + o.x) / 2, y: (p.y + o.y) / 2 };
+      const pmid = { x: (prev.x + o.x) / 2, y: (prev.y + o.y) / 2 };
+      const f = d / pinch.current.d;
+      pinch.current = { d };
+      setZp((z) => {
+        const k = Math.min(12, Math.max(0.25, z.k * f));
+        const r = k / z.k;
+        return { k, ox: mid.x - (pmid.x - z.ox) * r, oy: mid.y - (pmid.y - z.oy) * r };
+      });
+    } else {
+      setZp((z) => ({ ...z, ox: z.ox + p.x - prev.x, oy: z.oy + p.y - prev.y }));
+    }
+    ptrs.current.set(e.pointerId, p);
+  };
+  const onPtrUp = (e: React.PointerEvent) => {
+    ptrs.current.delete(e.pointerId);
+    if (ptrs.current.size < 2) pinch.current = null;
+  };
+
   const vs = useMemo(() => viewSite(site, 'canvas'), [site]);
   const dr = useMemo(() => drawFloor(vs, floor, { stairLabel: null }), [vs, floor]);
   const rc = room ? dr.pos.get(room.id) : undefined;
@@ -92,18 +163,24 @@ export function RoomEditPage({
     const areaW = W * 0.46;
     const areaH = H * 0.6;
     const s = Math.min(areaW / Math.max(0.5, x1 - x0), areaH / Math.max(0.5, y1 - y0));
-    const vw = W / s;
-    const vh = H / s;
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     const vx = cx - (W * 0.36) / s;
-    const vy = cy - vh / 2 + 6 / s;
-    const toPx = (q: Pt) => [(q[0] - vx) * s, (q[1] - vy) * s] as const;
+    const vy = cy - H / s / 2 + 6 / s;
+    // Zoom & geser pengguna.
+    const S = s * zp.k;
+    const fvx = vx - zp.ox / S;
+    const fvy = vy - zp.oy / S;
+    const toPx = (q: Pt) => [(q[0] - fvx) * S, (q[1] - fvy) * S] as const;
     // Titik tempel penanda: titik paling kanan ruangan (tengah sisi kanan).
     const rightY = (y0 + y1) / 2;
     const anchor = toPx([x1, rightY]);
-    return { vx, vy, vw, vh, s, anchor, roomPx: toPx([x1, y0]) };
-  }, [poly, bw]);
+    return { vx: fvx, vy: fvy, vw: W / S, vh: H / S, s: S, anchor, roomPx: toPx([x1, y0]) };
+  }, [poly, bw, zp]);
+
+  // Sisi yang sedang diedit di form (panjang / penempatan / tinggi parapet) → disorot kuning juga di banner.
+  const sf = useSideFocus();
+  const hotSide = room && sf && sf.roomId === room.id && poly.length > 1 ? [poly[sf.side % poly.length], poly[(sf.side + 1) % poly.length]] : null;
 
   const floors = floorsOf(site);
   const menuRooms = site.rooms.filter((r) => floorKey(r) === menuFloor);
@@ -207,14 +284,19 @@ export function RoomEditPage({
           <div
             ref={bannerRef}
             className="relative overflow-hidden rounded-card border border-slate-200 bg-white bg-[linear-gradient(#eef2f7_1px,transparent_1px),linear-gradient(90deg,#eef2f7_1px,transparent_1px)] bg-[size:20px_20px] shadow-sm"
-            style={{ height: BANNER_H }}
+            style={{ height: BANNER_H, touchAction: 'none', cursor: ptrs.current.size ? 'grabbing' : 'grab' }}
             data-testid="room-page-banner"
+            onPointerDown={onPtrDown}
+            onPointerMove={onPtrMove}
+            onPointerUp={onPtrUp}
+            onPointerCancel={onPtrUp}
           >
             {view && room ? (
               <>
                 <svg viewBox={`${view.vx} ${view.vy} ${view.vw} ${view.vh}`} className="absolute inset-0 h-full w-full" pointerEvents="none">
                   <g opacity={0.55}>{dr.prims.map((p, i) => renderPrim(p, i))}</g>
                   <polygon points={poly.map((q) => q.join(',')).join(' ')} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={3 / view.s} strokeLinejoin="round" />
+                  {hotSide && <line x1={hotSide[0][0]} y1={hotSide[0][1]} x2={hotSide[1][0]} y2={hotSide[1][1]} stroke="#f59e0b" strokeWidth={8 / view.s} strokeLinecap="round" opacity={0.9} data-testid="room-page-hot-side" />}
                 </svg>
                 {/* Penanda menempel ke ruangan: garis + titik dari sisi kanan ruangan ke label */}
                 {(() => {
@@ -227,7 +309,7 @@ export function RoomEditPage({
                         <path d={`M${ax},${ay} L${(ax + tx) / 2},${ty + 22} L${tx},${ty + 22}`} fill="none" stroke="#0f172a" strokeWidth={1.5} />
                         <circle cx={ax} cy={ay} r={4.5} fill="#0f172a" stroke="#fff" strokeWidth={2} />
                       </svg>
-                      <div className="absolute rounded-control border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur" style={{ left: tx, top: ty, width: tagW }} data-testid="room-page-tag">
+                      <div className="pointer-events-none absolute rounded-control border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur" style={{ left: tx, top: ty, width: tagW }} data-testid="room-page-tag">
                         <div className="truncate text-sm font-bold text-slate-900">{room.name}</div>
                         <div className="text-[0.6875rem] leading-tight text-slate-600">{sizeLabel(room)}</div>
                       </div>
@@ -238,7 +320,22 @@ export function RoomEditPage({
             ) : (
               <p className="grid h-full place-items-center text-sm text-slate-500">Ruangan tidak ditemukan.</p>
             )}
-            <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
+            {view && room && (
+              <div className="absolute bottom-2.5 left-2.5 flex items-center overflow-hidden rounded-full border border-slate-200 bg-white/95 shadow-md" data-testid="room-page-zoom">
+                <button type="button" className="grid h-9 w-9 place-items-center text-slate-700 active:bg-slate-100" aria-label="Perkecil" title="Perkecil" onClick={() => zoomAt(bw / 2, BANNER_H / 2, 1 / 1.4)} data-testid="room-page-zoom-out">
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span className="min-w-[2.75rem] text-center text-[0.6875rem] font-semibold tabular-nums text-slate-600" data-testid="room-page-zoom-val">{Math.round(zp.k * 100)}%</span>
+                <button type="button" className="grid h-9 w-9 place-items-center text-slate-700 active:bg-slate-100" aria-label="Perbesar" title="Perbesar" onClick={() => zoomAt(bw / 2, BANNER_H / 2, 1.4)} data-testid="room-page-zoom-in">
+                  <Plus className="h-4 w-4" />
+                </button>
+                <span className="h-5 w-px bg-slate-200" />
+                <button type="button" className="grid h-9 w-9 place-items-center text-slate-700 active:bg-slate-100 disabled:text-slate-300" aria-label="Tampilan awal" title="Tampilan awal" disabled={zp.k === 1 && zp.ox === 0 && zp.oy === 0} onClick={() => setZp({ k: 1, ox: 0, oy: 0 })} data-testid="room-page-zoom-reset">
+                  <Maximize2 className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
               <Layers className="h-3.5 w-3.5" /> {floorName(site, floor)}
             </span>
           </div>

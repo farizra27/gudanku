@@ -550,7 +550,10 @@ export function RoomsListSection({
   mode = 'rooms',
   soloId,
   onSoloDone,
+  onOpenEdit,
 }: {
+  /** Revisi 16 Des sore (HP): tombol Edit pada kartu ruangan membuka halaman penuh Edit Ruangan (bukan form di panel bawah). */
+  onOpenEdit?: (id: string) => void;
   /** Revisi 16 Des (HP): tampilkan hanya form Edit Ruangan untuk ruangan ini (halaman penuh Edit Ruangan). */
   soloId?: string | null;
   /** Dipanggil saat Simpan/Hapus ditekan di mode solo (kembali ke kanvas). */
@@ -728,7 +731,7 @@ export function RoomsListSection({
     // Notulen 02 (C): Edit & Hapus di menu hamburger (layar lebar) atau di bawah data (≤ 1920 px); ikon Print dihapus
     // (pengaturan ikut ekspor tetap ada di jendela Unduh PDF).
     const actions: CardAction[] = [
-      { label: 'Edit', icon: <PencilLine />, aria: `Edit ${r.name}`, onClick: () => setOpenIds((s) => new Set(s).add(r.id)) },
+      { label: 'Edit', icon: <PencilLine />, aria: `Edit ${r.name}`, onClick: () => (onOpenEdit ? onOpenEdit(r.id) : setOpenIds((s) => new Set(s).add(r.id))) },
       // Revisi 14 Des: salin struktur & tampilan; tempel dengan Ctrl+V di kanvas Editor DWG (lantai yang dibuka).
       { label: 'Salin', icon: <Copy />, aria: `Salin ${r.name}`, testId: 'room-copy', onClick: () => copyRoom(cur(), r.id) },
       { label: 'Hapus', icon: <Trash2 />, aria: `Hapus ${r.name}`, danger: true, onClick: () => removeRoom(r.id) },
@@ -995,8 +998,23 @@ export function RoomsListSection({
               const side = i as number;
               const sLen = sideLen(r, i);
               const partial = Boolean(r.open_segments?.[side]?.length);
+              // Revisi 16 Des: dropdown sisi & input T disorot kuning saat diedit (sisi ikut disorot di kanvas).
+              const hot = sideFocus?.roomId === r.id && sideFocus.side === side;
               return (
-                <label key={nm} className={lbl}>
+                <label
+                  key={nm}
+                  className={`${lbl} rounded-control p-1 transition-shadow ${hot ? 'outline outline-1 outline-amber-400 bg-amber-50/60 [&_input]:border-amber-400 [&_select]:border-amber-400' : ''}`}
+                  onFocus={() => {
+                    setSideFocusLocal({ roomId: r.id, side });
+                    emitSideFocus({ roomId: r.id, side });
+                  }}
+                  onBlur={() => {
+                    setSideFocusLocal(null);
+                    emitSideFocus(null);
+                  }}
+                  data-testid="side-place-field"
+                  data-hot={hot ? '1' : undefined}
+                >
                   <span className="flex items-center justify-between gap-1">
                     <span>
                       {label} ({fmt(sLen)} m)

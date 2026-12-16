@@ -2409,10 +2409,10 @@ export function PlanFullscreenEditor({
               {sidebarTab === 'rooms' ? (
                 <>
                   <AreaSubTabs value={areaSub} onChange={setAreaSub} site={site} />
-                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} focusId={selectedRoomId} />}
+                  {areaSub === 'ruangan' && <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addNonce={addRoomNonce} addFloor={floors.length > 1 ? floor : null} focusId={selectedRoomId} onOpenEdit={mobile ? setRoomPage : undefined} />}
                   {areaSub === 'area' && (
                     <>
-                      <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addFloor={floor} focusId={selectedRoomId} mode="areas" />
+                      <RoomsListSection site={site} readOnly={readOnly} onSave={onChange} compact addFloor={floor} focusId={selectedRoomId} mode="areas" onOpenEdit={mobile ? setRoomPage : undefined} />
                       {(site.areas || []).length > 0 && <AreasSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} compact focusId={selectedAreaId} />}
                     </>
                   )}
