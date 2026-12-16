@@ -11,7 +11,7 @@
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
 import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
-import type { RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
@@ -24,6 +24,8 @@ import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, 
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { finishTotals } from './rabFinishing';
+import { roofMaterialQty } from './rabRoofMaterial';
+import { missingValleyLen } from './rabRoofValley';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
 
@@ -115,13 +117,14 @@ const isWet = (name: string) => /kamar mandi|\bkm\b|wc|toilet/i.test(name);
 const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
 
 /** Susun saran RAB lengkap. */
-export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
+/** Revisi 16 Des: `specs` = Master Spesifikasi Material (untuk material atap). Kosong = pakai salinan ukuran di rujukan. */
+export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null, specs?: MasterMaterialSpec[]): DraftSection[] {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
-  const base = buildAutoRab1(site, priceOf);
+  const base = buildAutoRab1(site, priceOf, specs);
   // Update 10 Des: unit duplikat ber-RAB → tambah (m − 1) × volume unit asli (baris lumpsum TETAP tidak dikali).
   const m = rabUnitMultiplier(site);
   if (m === 1) return base;
-  const par = buildAutoRab1(parentUnitSite(site), priceOf);
+  const par = buildAutoRab1(parentUnitSite(site), priceOf, specs);
   for (const s of base) {
     const ps = par.find((q) => q.key === s.key);
     if (!ps) continue;
@@ -141,7 +144,7 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
   return base;
 }
 
-function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null): DraftSection[] {
+function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null, specs?: MasterMaterialSpec[]): DraftSection[] {
   if (!site.rooms.length) return [];
   const S = siteSummary(site);
   const st = structureOf(site);
@@ -292,10 +295,18 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   if (RT && site.rooftop) {
     // Revisi 14 Des: atap di atas void kuda-kuda rooftop. Revisi 15 Des: semua rooftop + pelana satu sisi/gabungan (luas per bidang miring).
     rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek) dihitung per bidang miring`);
-    rule(F, 'Penutup atap genteng metal', 'm2', RT.roofArea, 'sama dengan luas rangka');
+    // Revisi 16 Des: material atap dari Master Spesifikasi (hitungan bertumpuk per bidang); kosong = baris m² lama.
+    const RM = roofMaterialQty(site, specs);
+    if (RM.totals.length) {
+      for (const t of RM.totals) rule(F, `Penutup atap ${t.ref.name}`, t.unit === 'm²' ? 'm2' : t.unit, t.qty, t.parts.join(' + '));
+      const reng = RM.totals.reduce((a, t) => a + t.reng, 0);
+      rule(F, 'Reng atap (jarak = panjang efektif genteng)', "m'", Math.ceil(reng), RM.totals.filter((t) => t.reng > 0).map((t) => `${t.ref.name}: luas ${f(t.area)} m² ÷ jarak reng`).join(' + '));
+    } else rule(F, 'Penutup atap genteng metal', 'm2', RT.roofArea, 'sama dengan luas rangka');
     rule(F, 'Lisplang GRC', "m'", RT.eaves, 'panjang garis Eaves');
     rule(F, 'Bubungan / nok atap', "m'", RT.ridge + RT.hip, `Ridge ${f(RT.ridge)} m + Hip ${f(RT.hip)} m`);
-    rule(F, 'Talang jurai dalam (valley)', "m'", RT.valley, 'panjang garis Valley');
+    // Revisi 16 Des: sudut dalam 90° tanpa garis Valley tetap dihitung talang (perkiraan garis bagi 45°).
+    const MV = missingValleyLen(site);
+    rule(F, 'Talang jurai dalam (valley)', "m'", RT.valley + MV.len, MV.n ? `garis Valley ${f(RT.valley)} m + ${MV.n} sudut dalam belum digambar ${f(MV.len)} m` : 'panjang garis Valley');
     rule(F, 'Pasangan bata dinding kuda-kuda (rooftop)', 'm2', RT.kudaWall, RT.kudaParts);
     rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
     rule(F, 'Tutup manhole rooftop', 'unit', RT.manholes, `${RT.manholes} manhole`);

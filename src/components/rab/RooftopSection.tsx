@@ -32,6 +32,7 @@ import {
 } from '@/lib/rab/rabRooftop';
 import { rabUid } from '@/lib/rab/rabStore';
 import { DraftNumber } from './RabUi';
+import { RoofElevationView, RoofMaterialSection } from './RoofMaterialSection';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -125,6 +126,8 @@ export function RooftopRoofTab(props: P) {
           {sl.length ? ` · ${sl.map((q, i) => `bidang ${i + 1}: ${fmt(q.len)} × √(${fmt(q.run)}² + ${fmt(q.rise)}²)`).join(' · ')}` : ` ÷ cos ${roof.kind === 'DATAR' ? 0 : roof.pitch}°`}
         </p>
       )}
+      <RoofMaterialSection {...props} />
+      <RoofElevationView site={site} />
       <p className="text-xs text-slate-500">Garis Eaves, Ridge &amp; Hip dibuat otomatis dari void + overstek. Tambah garis manual (mis. Valley untuk atap bentuk L); koordinat meter denah.</p>
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2 rounded-control bg-violet-50 p-2 text-xs text-violet-800" data-testid="roof-edit-mode">

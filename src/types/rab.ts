@@ -378,6 +378,22 @@ export interface RabRoof {
   ridge_at?: number;
   /** Revisi 15 Des: garis atap otomatis sudah diubah jadi garis manual (bebas diedit; garis otomatis tidak digambar). */
   manual_only?: boolean;
+  /** Revisi 16 Des: material penutup atap (Master Spesifikasi Material). Kosong = belum dipilih (RAB memakai baris m² lama). */
+  mat?: RoofMatRef;
+  /** Revisi 16 Des: switch "Pisah material atap" — material per bidang (kunci = id bidang, mis. 'S', 'U', 'T', 'B'). */
+  split_mat?: boolean;
+  plane_mat?: Record<string, RoofMatRef>;
+}
+
+/** Revisi 16 Des: rujukan material atap + salinan ukuran efektif (untuk gambar bila master belum termuat). */
+export interface RoofMatRef {
+  spec_id: string;
+  name: string;
+  calc: MaterialSpecCalc;
+  roof_kind?: RoofMaterialKind;
+  /** Ukuran efektif saat dipilih (cm). */
+  eff_p_cm?: number;
+  eff_l_cm?: number;
 }
 
 export interface RabFreeWall {

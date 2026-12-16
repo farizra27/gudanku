@@ -41,6 +41,7 @@ import { calcView } from './rabAreaRoom';
 import { arcAngles, hasRadius, roomFillets } from './rabRadius';
 import { extraWallSegs } from './rabExtraWall';
 import { rooftopPrims } from './rabRooftop';
+import { roofPatternPrims } from './rabRoofMaterial';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 
@@ -1224,7 +1225,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
 
   for (const o of ops) prims.push(...openingPrims(o, t2));
   // Revisi 14 Des: rooftop (atap + garis atap, dinding kuda-kuda, manhole).
-  if (site.rooftop?.floor === floor) prims.push(...rooftopPrims(site, floor, t2, pos));
+  if (site.rooftop?.floor === floor) prims.push(...rooftopPrims(site, floor, t2, pos), ...roofPatternPrims(site, floor, pos));
 
   // Tahap 4: tangga di lantai ini + void tangga dari lantai di bawahnya.
   const stairsHere = stairsOn(site.stairs, floor);
