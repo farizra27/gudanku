@@ -9,6 +9,7 @@ import { PhotoPopup } from '@/components/PhotoPopup';
 import { OpnameEntryDetail, TimelineHighlightCard } from '@/components/TimelineHighlightCard';
 import { MaterialFormModal } from '@/components/MaterialFormModal';
 import { getLastMaterialPurchase, MaterialPriceHistoryModal, MaterialStockSection } from '@/components/MaterialDetailTools';
+import { MaterialSpecInfo } from '@/components/MasterMaterialSpecPanel';
 import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
 import { SuperDeleteDialog, type SuperDeleteTarget } from '@/components/Notulen9Shared';
 import { QrStickerModal } from '@/components/QrStickerModal';
@@ -364,6 +365,7 @@ export default function DetailBarangPage() {
 
       {/* Update 3 Des 2026: Total Stok + Stok Gudang/Proyek + tombol Opname (pilih proyek) */}
       {target.kind === 'MATERIAL' && <MaterialStockSection material={target.material} canEdit={canEdit} />}
+      {target.kind === 'MATERIAL' && <MaterialSpecInfo materialId={target.material.material_id} variant="section" />}
 
       {/* Update 2 Des 2026: daftar Unit Set (isi kelengkapan) + status per barang, di bawah Informasi Unit */}
       {target.kind === 'ASET' && <UnitSetSection unit={target.unit} sku={target.sku} />}

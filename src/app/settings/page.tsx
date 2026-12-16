@@ -12,6 +12,8 @@ import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
 import { MasterStructureSizePanel } from '@/components/MasterStructureSizePanel';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { MasterFinishingPanel } from '@/components/MasterFinishingPanel';
+import { MasterMaterialSpecPanel } from '@/components/MasterMaterialSpecPanel';
+import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { SkuArchivePanel } from '@/components/SkuArchivePanel';
 import { AppSettingsPanel } from '@/components/AppSettingsPanel';
@@ -61,7 +63,8 @@ export default function SettingsPage() {
   }, []);
   const structureCount = useStructureTemplates().length;
   const finishingCount = useFinishAssets().rows.length;
-  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses' | 'structure' | 'finishing'>('items');
+  const specCount = useMaterialSpecs().filter((r) => !r.is_archived).length;
+  const [masterSub, setMasterSub] = useState<'items' | 'photos' | 'scales' | 'categories' | 'positions' | 'rooms' | 'warehouses' | 'structure' | 'finishing' | 'specs'>('items');
 
   // Account Profile Form
   const [fullName, setFullName] = useState('');
@@ -587,6 +590,7 @@ export default function SettingsPage() {
       {/* TAB 3: MASTER DATA (khusus ADMIN, Update 3 Des 2026) — Master Kategori + Master Posisi Akurat + Gudang (Notulen 8.1) */}
       {tab === 'masterdata' && ownerRabMaster && <MasterStructureSizePanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterFinishingPanel />}
+      {tab === 'masterdata' && ownerRabMaster && <MasterMaterialSpecPanel />}
       {tab === 'masterdata' && canManageCategories && (
         <div className="flex flex-col gap-4">
           {/* Notulen 9: Master Data = Master Barang, Master Skala Satuan, Master Kategori, Posisi Akurat, Gudang */}
@@ -608,6 +612,7 @@ export default function SettingsPage() {
                 { id: 'warehouses', label: 'Gudang', icon: Boxes, count: getWarehouses(snapshot).length },
                 { id: 'structure', label: 'Master Ukuran Struktur', icon: Ruler, count: structureCount },
                 { id: 'finishing', label: 'Master Finishing', icon: ImageIcon, count: finishingCount },
+                { id: 'specs', label: 'Master Spesifikasi Material', icon: Ruler, count: specCount },
               ] as const
             ).map((m) => (
               <button
@@ -631,6 +636,7 @@ export default function SettingsPage() {
           {masterSub === 'warehouses' && <WarehousePanel />}
           {masterSub === 'structure' && <MasterStructureSizePanel />}
           {masterSub === 'finishing' && <MasterFinishingPanel />}
+          {masterSub === 'specs' && <MasterMaterialSpecPanel />}
         </div>
       )}
 

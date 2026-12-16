@@ -77,6 +77,8 @@ export const SYNC_TABLES = [
   'master_structure_sizes',
   // Revisi DWG 10 Des malam: Master Finishing
   'master_finishing_assets',
+  // Revisi 16 Des: Master Spesifikasi Material (dibaca juga oleh GudanKu)
+  'master_material_specs',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */

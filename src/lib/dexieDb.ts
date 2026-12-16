@@ -54,6 +54,7 @@ import type {
   RabHeader,
   MasterStructureSize,
   MasterFinishingAsset,
+  MasterMaterialSpec,
   RabHistoricalImport,
   RabRapBreakdown,
   RabWorkItem,
@@ -114,6 +115,7 @@ export class GudanKuDexieDB extends Dexie {
   floor_masters!: Table<FloorMaster, string>;
   master_structure_sizes!: Table<MasterStructureSize, string>;
   master_finishing_assets!: Table<MasterFinishingAsset, string>;
+  master_material_specs!: Table<MasterMaterialSpec, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -333,6 +335,11 @@ export class GudanKuDexieDB extends Dexie {
     // Revisi DWG 10 Des malam: Master Finishing (aset gambar furnitur/sanitasi). Hanya MENAMBAH tabel.
     this.version(14).stores({
       master_finishing_assets: 'asset_id, target',
+    });
+
+    // Revisi 16 Des: Master Spesifikasi Material (ukuran per biji + riwayat versi). Hanya MENAMBAH tabel.
+    this.version(15).stores({
+      master_material_specs: 'spec_id, group, material_id',
     });
   }
 }
