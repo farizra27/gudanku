@@ -250,7 +250,12 @@ export interface RabEdgeFinish {
   len?: number;
   /** Revisi 11 Des: tipe railing (site.railing_types). Ada = jenis & ukuran diambil dari tipe. Kosong = data lama (pakai field sendiri). */
   type_id?: string;
+  /** Revisi 16 Des: parapet dari pasangan bata (DINDING: bata + plester/aci 2 muka + atas) atau BETON (P×L×T seperti kolom/balok). Kosong = tipe / DINDING. */
+  pmat?: ParapetMat;
 }
+
+/** Revisi 16 Des: material parapet. */
+export type ParapetMat = 'DINDING' | 'BETON';
 
 /** Revisi 11 Des: tipe railing (data di tab Finishing, dipilih per tepi di Edit Ruangan seperti tipe pintu/jendela). */
 export interface RabRailingType {
@@ -264,6 +269,8 @@ export interface RabRailingType {
   w?: number;
   /** Kaca: tebal (mm). */
   mm?: number;
+  /** Revisi 16 Des: material bawaan parapet tipe ini. Kosong = DINDING. */
+  pmat?: ParapetMat;
 }
 
 /** Notulen 02 (B): PAGAR (pagar besi/railing) & ROSTER dipasang di dinding ruangan seperti jendela. */
@@ -305,6 +312,10 @@ export interface RabExtraWall {
   h: number;
   /** Lanjut dari titik awal (START) atau titik akhir (END) sisi. */
   at: 'START' | 'END';
+  /** Revisi 16 Des: BETON = dinding/parapet beton (P×L×T, tidak masuk bata). Kosong = pasangan bata. */
+  mat?: ParapetMat;
+  /** Tebal (m) untuk BETON. Kosong = 0,15. */
+  w?: number;
 }
 
 /** Void (lubang dak) ruangan. Revisi 14 Des: jenis khusus rooftop (void kuda-kuda & manhole). */
@@ -320,7 +331,7 @@ export interface RabVoid {
   /** Revisi 15 Des (MANHOLE): jenis pintu manhole (tampak tidur di denah). Kosong = SWING_1. */
   door?: ManholeDoor;
   /** Revisi 15 Des (MANHOLE): dinding parapet keliling manhole (tinggi m). Kosong = tanpa. */
-  parapet?: { on: boolean; h: number };
+  parapet?: { on: boolean; h: number; mat?: ParapetMat; w?: number };
   /** Revisi 15 Des (MANHOLE): tangga bantu / tangga monyet. */
   ladder?: boolean;
 }

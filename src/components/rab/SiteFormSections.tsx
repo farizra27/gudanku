@@ -3,7 +3,7 @@
 /**
  * Komponen bagian form Tipe Pintu & Jendela serta Ruangan (shared antara RoomsPanel dan Editor DWG Fullscreen).
  */
-import { finishFromType, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
+import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
@@ -36,6 +36,7 @@ import type {
   SwingHand,
   WallSide,
   WindowVariant,
+  ParapetMat,
 } from '@/types/rab';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
@@ -1072,6 +1073,20 @@ export function RoomsListSection({
                       </>
                     )}
                   </select>
+                  {placementOf(r, side, site) === 'PARAPET' && r.open_edges?.[side] && (
+                    // Revisi 16 Des: Parapet Dinding (bata + plester/aci + waterproof) atau Parapet Beton (P×L×T).
+                    <select
+                      className={`${field} mt-1 h-8 text-xs`}
+                      disabled={readOnly}
+                      value={parapetMatOf(resolveFinish(site, r.open_edges[side]))}
+                      aria-label={`Material parapet sisi ${nm}`}
+                      data-testid={`side-pmat-${side}`}
+                      onChange={(e) => setRoom(r.id, { open_edges: { ...(r.open_edges || {}), [side]: { ...r.open_edges![side]!, pmat: e.target.value as ParapetMat } } })}
+                    >
+                      <option value="DINDING">Parapet Dinding</option>
+                      <option value="BETON">Parapet Beton</option>
+                    </select>
+                  )}
                   {isRooftopRoom(site, r) && (() => {
                     // Revisi 15 Des: tinggi -T (m) per sisi rooftop. Parapet/railing → tinggi finishing tepi; Luar/Tetangga → tinggi dinding sisi.
                     const pl = placementOf(r, side, site);

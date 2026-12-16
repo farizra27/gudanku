@@ -322,13 +322,29 @@ export function RooftopManholeTab(props: P) {
             </select>
           </label>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" disabled={readOnly} checked={!!mh.parapet?.on} onChange={(e) => setV(mh, (x) => ({ ...x, parapet: { on: e.target.checked, h: x.parapet?.h ?? 0.6 } }))} data-testid="manhole-parapet" />
+            <input type="checkbox" disabled={readOnly} checked={!!mh.parapet?.on} onChange={(e) => setV(mh, (x) => ({ ...x, parapet: { ...x.parapet, on: e.target.checked, h: x.parapet?.h ?? 0.6 } }))} data-testid="manhole-parapet" />
             Dinding parapet
           </label>
           <label className={lbl}>
             Tinggi parapet (m)
-            <DraftNumber value={mh.parapet?.h ?? 0.6} decimals={2} disabled={readOnly || !mh.parapet?.on} onCommit={(v) => setV(mh, (x) => ({ ...x, parapet: { on: true, h: Math.max(0, v) } }))} className={`${field} text-right`} aria-label="Tinggi parapet manhole" />
+            <DraftNumber value={mh.parapet?.h ?? 0.6} decimals={2} disabled={readOnly || !mh.parapet?.on} onCommit={(v) => setV(mh, (x) => ({ ...x, parapet: { ...x.parapet, on: true, h: Math.max(0, v) } }))} className={`${field} text-right`} aria-label="Tinggi parapet manhole" />
           </label>
+          {mh.parapet?.on && (
+            <>
+              {/* Revisi 16 Des: Parapet Dinding (bata) atau Parapet Beton (P×L×T). */}
+              <label className={lbl}>
+                Material parapet
+                <select className={field} disabled={readOnly} value={mh.parapet.mat === 'BETON' ? 'BETON' : 'DINDING'} onChange={(e) => setV(mh, (x) => ({ ...x, parapet: { ...x.parapet!, mat: e.target.value === 'BETON' ? 'BETON' : undefined } }))} data-testid="manhole-parapet-mat">
+                  <option value="DINDING">Parapet Dinding</option>
+                  <option value="BETON">Parapet Beton</option>
+                </select>
+              </label>
+              <label className={lbl}>
+                Tebal parapet (cm)
+                <DraftNumber value={Math.round((mh.parapet.w ?? 0.15) * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => setV(mh, (x) => ({ ...x, parapet: { ...x.parapet!, w: v > 0 ? v / 100 : undefined } }))} className={`${field} text-right`} aria-label="Tebal parapet manhole" />
+              </label>
+            </>
+          )}
           <label className="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
             <input type="checkbox" disabled={readOnly} checked={!!mh.ladder} onChange={(e) => setV(mh, (x) => ({ ...x, ladder: e.target.checked || undefined }))} data-testid="manhole-ladder" />
             Tangga bantu / tangga monyet

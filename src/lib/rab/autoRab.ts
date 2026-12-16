@@ -24,6 +24,7 @@ import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, 
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { finishTotals } from './rabFinishing';
+import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
 
 export type VolumeSource = 'AUTO' | 'RUMUS' | 'TETAP';
@@ -299,6 +300,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
     rule(F, 'Tutup manhole rooftop', 'unit', RT.manholes, `${RT.manholes} manhole`);
     rule(F, 'Pasangan bata parapet manhole', 'm2', RT.manholeParapet, 'keliling manhole × tinggi parapet');
+    // Revisi 16 Des: parapet manhole bisa Beton (P×L×T); plester & acian 2 muka + atas untuk keduanya.
+    rule(F, 'Beton parapet manhole', 'm3', RT.manholeParapetBeton, 'keliling manhole × tebal × tinggi parapet');
+    rule(F, 'Plester & acian parapet manhole (2 muka + atas)', 'm2', RT.manholeParapetFace, 'keliling manhole × (2 × tinggi + tebal)');
     rule(F, 'Tangga monyet besi manhole', 'unit', RT.ladders, `${RT.ladders} manhole bertangga`);
     for (const t of RT.topRoofs) rule(F, `Atap ${TOP_ROOF_LABEL[t.material].toLowerCase()} ruangan rooftop`, 'm2', t.area, 'luas denah ruangan beratap ringan di lantai rooftop');
   } else {
@@ -361,8 +365,13 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const FN = sec('FINISHING', 'Pekerjaan Railing, Parapet, Kaca & Meja Beton');
   const fin = finishTotals(site, site.calc_area_rooms || []);
   rule(FN, 'Railing / guardrail besi', "m'", fin.guard, fin.guardParts.join(' + '));
-  rule(FN, 'Beton parapet', 'm3', fin.parapet.m3, fin.parapet.parts.join(' + '));
-  rule(FN, 'Plester & acian parapet (2 muka)', 'm2', fin.parapet.m2 * 2, `${f(fin.parapet.m2)} m² × 2 muka`);
+  // Revisi 16 Des: Parapet Dinding (bata) & Parapet Beton (P×L×T seperti kolom/balok); plester & acian 2 muka + atas.
+  // Waterproofing parapet (cat waterproof) ada di bagian Waterproofing.
+  rule(FN, 'Pasangan bata parapet dinding', 'm2', fin.parapetWall.m2, fin.parapetWall.parts.join(' + '));
+  rule(FN, 'Plester & acian parapet dinding (2 muka + atas)', 'm2', fin.parapetWall.face, `panjang × (2 × tinggi + lebar atas): ${fin.parapetWall.parts.join(' + ')}`);
+  const xb = site.rooms.map(extraWallBeton).reduce((a, x) => ({ m3: a.m3 + x.m3, face: a.face + x.face, parts: [...a.parts, ...x.parts] }), { m3: 0, face: 0, parts: [] as string[] });
+  rule(FN, 'Beton parapet', 'm3', fin.parapet.m3 + xb.m3, [...fin.parapet.parts, ...xb.parts].join(' + '));
+  rule(FN, 'Plester & acian parapet beton (2 muka + atas)', 'm2', fin.parapet.face + xb.face, `panjang × (2 × tinggi + lebar atas): ${[...fin.parapet.parts, ...xb.parts].join(' + ')}`);
   const fr = furnitureRab(site);
   rule(FN, 'Meja beton (pelat beton bertulang)', 'm3', fr.betonM3, fr.betonParts.join(' + '));
   rule(FN, 'Pasangan bata dinding meja beton', 'm2', fr.bataM2, fr.bataParts.join(' + '));

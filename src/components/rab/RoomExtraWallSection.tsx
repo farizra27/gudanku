@@ -60,8 +60,24 @@ export function RoomExtraWallSection({ room: r, readOnly, onPatch }: { room: Rab
               Tinggi (m)
               <DraftNumber value={w.h} decimals={2} disabled={readOnly} onCommit={(v) => patch(w.id, { h: Math.max(0, v) })} className={`${field} text-right`} aria-label="Tinggi dinding tambahan" />
             </label>
+            {/* Revisi 16 Des: dinding/parapet tambahan dari bata (Dinding) atau Beton (P×L×T). */}
+            <label className={lbl}>
+              Material
+              <select className={field} disabled={readOnly} value={w.mat === 'BETON' ? 'BETON' : 'DINDING'} onChange={(e) => patch(w.id, { mat: e.target.value === 'BETON' ? 'BETON' : undefined })} aria-label="Material dinding tambahan" data-testid="extra-wall-mat">
+                <option value="DINDING">Dinding (bata)</option>
+                <option value="BETON">Beton</option>
+              </select>
+            </label>
+            {w.mat === 'BETON' ? (
+              <label className={lbl}>
+                Tebal (cm)
+                <DraftNumber value={Math.round((w.w ?? 0.15) * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => patch(w.id, { w: v > 0 ? v / 100 : undefined })} className={`${field} text-right`} aria-label="Tebal dinding beton" />
+              </label>
+            ) : (
+              <span />
+            )}
             <div className="col-span-2 flex items-center justify-between gap-2 text-xs text-slate-500">
-              <span>Jenis: {KIND_LABEL[extraWallKind(r, w.side)] ?? 'Luar'}</span>
+              <span>Jenis: {KIND_LABEL[extraWallKind(r, w.side)] ?? 'Luar'}{w.mat === 'BETON' ? ' · beton P×L×T + plester/aci 2 muka + atas' : ''}</span>
               {!readOnly && (
                 <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-red-600 hover:bg-red-50" aria-label="Hapus dinding tambahan" onClick={() => save(list.filter((x) => x.id !== w.id))}>
                   <Trash2 size={16} />

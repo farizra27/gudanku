@@ -420,6 +420,9 @@ export function rooftopQty(site: RabSiteModel): {
   kudaParts: string;
   manholes: number;
   manholeParapet: number;
+  /** Revisi 16 Des: parapet manhole Beton (m3) & plester/aci parapet manhole (2 muka + atas, m2). */
+  manholeParapetBeton: number;
+  manholeParapetFace: number;
   ladders: number;
   /** Atap ringan ruangan lain di lantai rooftop (m² denah) per material. */
   topRoofs: { material: TopRoofMaterial; area: number }[];
@@ -432,6 +435,8 @@ export function rooftopQty(site: RabSiteModel): {
   const parts: string[] = [];
   let manholes = 0;
   let manholeParapet = 0;
+  let manholeParapetBeton = 0;
+  let manholeParapetFace = 0;
   let ladders = 0;
   for (const r of rooftopRooms(site)) {
     const roof = roofOf(site, r)!;
@@ -458,7 +463,12 @@ export function rooftopQty(site: RabSiteModel): {
       if (mh.ladder) ladders++;
       if (mh.parapet?.on) {
         const b = voidBox(mh);
-        manholeParapet += 2 * (b.w + b.l) * num(mh.parapet.h);
+        const per = 2 * (b.w + b.l);
+        const ph = num(mh.parapet.h);
+        const pw = num(mh.parapet.w, 0.15);
+        if (mh.parapet.mat === 'BETON') manholeParapetBeton += per * pw * ph;
+        else manholeParapet += per * ph;
+        manholeParapetFace += per * (2 * ph + pw);
       }
     }
   }
@@ -482,6 +492,8 @@ export function rooftopQty(site: RabSiteModel): {
     kudaParts: parts.join(' + '),
     manholes,
     manholeParapet,
+    manholeParapetBeton,
+    manholeParapetFace,
     ladders,
     topRoofs: [...tops.entries()].map(([material, area]) => ({ material, area })),
   };

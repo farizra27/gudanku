@@ -5,7 +5,7 @@
  * - Tepi garis luar dak yang menghadap void: RabRoom.dak_rail[i].
  * Jenis: guardrail (tinggi), parapet (L × T), kaca (tebal mm, tinggi). Bisa digeser (from) dan dipendekkan (len) seperti pintu.
  */
-import type { EdgeFinishKind, RabEdgeFinish, RabRailingType, RabRoom, RabSiteModel } from '@/types/rab';
+import type { EdgeFinishKind, ParapetMat, RabEdgeFinish, RabRailingType, RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { sideFromTo, type Pt } from './rabGeom';
 
@@ -52,8 +52,12 @@ export function resolveFinish(site: Pick<RabSiteModel, 'railing_types'>, f: RabE
   if (!f.type_id) return f.h_custom != null ? { ...f, h: f.h_custom } : f;
   const t = railingTypes(site).find((x) => x.id === f.type_id);
   if (!t) return f.h_custom != null ? { ...f, h: f.h_custom } : f;
-  return { ...f, kind: t.kind, h: f.h_custom ?? t.h, w: t.w, mm: t.mm };
+  return { ...f, kind: t.kind, h: f.h_custom ?? t.h, w: t.w, mm: t.mm, pmat: f.pmat ?? t.pmat };
 }
+
+/** Revisi 16 Des: material parapet efektif (tepi → tipe → DINDING). */
+export const parapetMatOf = (f: Pick<RabEdgeFinish, 'pmat'> | undefined): ParapetMat => (f?.pmat === 'BETON' ? 'BETON' : 'DINDING');
+export const PARAPET_MAT_LABEL: Record<ParapetMat, string> = { DINDING: 'Parapet Dinding', BETON: 'Parapet Beton' };
 
 /** Tepi baru memakai tipe ini (geser & panjang dipertahankan). */
 export const finishFromType = (t: RabRailingType, keep?: RabEdgeFinish): RabEdgeFinish => ({ kind: t.kind, type_id: t.id, ...(keep?.from != null ? { from: keep.from } : {}), ...(keep?.len != null ? { len: keep.len } : {}) });
@@ -201,9 +205,19 @@ export function finishPrims(site: RabSiteModel, floor: number, pos?: Map<string,
   return out;
 }
 
+/** Revisi 16 Des: parapet dipisah Dinding (bata) & Beton. face = plester/aci = panjang × (2 × tinggi + lebar atas). */
+export interface ParapetTotals {
+  m3: number;
+  m2: number;
+  face: number;
+  parts: string[];
+}
 export interface FinishTotals {
   guard: number;
-  parapet: { m3: number; m2: number; parts: string[] };
+  /** Parapet Beton (m3 = P×L×T). */
+  parapet: ParapetTotals;
+  /** Revisi 16 Des: Parapet Dinding (m2 bata = P×T). */
+  parapetWall: ParapetTotals;
   kaca: Map<number, number>;
   guardParts: string[];
   kacaParts: string[];
@@ -214,7 +228,7 @@ export function finishTotals(site: RabSiteModel, extraRooms: RabRoom[] = []): Fi
   const s2 = extraRooms.length ? { ...site, rooms: [...site.rooms, ...extraRooms] } : site;
   const pos = layoutSite(s2);
   const floors = [...new Set(s2.rooms.map(floorKey))];
-  const t: FinishTotals = { guard: 0, parapet: { m3: 0, m2: 0, parts: [] }, kaca: new Map(), guardParts: [], kacaParts: [] };
+  const t: FinishTotals = { guard: 0, parapet: { m3: 0, m2: 0, face: 0, parts: [] }, parapetWall: { m3: 0, m2: 0, face: 0, parts: [] }, kaca: new Map(), guardParts: [], kacaParts: [] };
   const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
   for (const fl of floors)
     for (const e of finishEdges(s2, fl, pos, true)) {
@@ -227,9 +241,11 @@ export function finishTotals(site: RabSiteModel, extraRooms: RabRoom[] = []): Fi
       } else if (f.kind === 'PARAPET') {
         const w = num(f.w, 0.15);
         const h = num(f.h, 1);
-        t.parapet.m3 += len * w * h;
-        t.parapet.m2 += len * h;
-        t.parapet.parts.push(`${e.label} ${f2(len)} × ${f2(w)} × ${f2(h)} m`);
+        const k = parapetMatOf(f) === 'BETON' ? t.parapet : t.parapetWall;
+        k.m3 += len * w * h;
+        k.m2 += len * h;
+        k.face += len * (2 * h + w);
+        k.parts.push(`${e.label} ${f2(len)} × ${f2(w)} × ${f2(h)} m`);
       } else {
         const mm = Math.round(num(f.mm, 10));
         const h = num(f.h, 1);
