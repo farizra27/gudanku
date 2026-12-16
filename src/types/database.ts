@@ -706,6 +706,19 @@ export interface MaterialTransaction {
   task_renamed_from?: string | null;
   task_renamed_by?: string | null;
   task_renamed_at?: string | null;
+  // Update 16 Des 2026: Edit Jumlah opname (perlu TTD Owner/Admin) — riwayat perubahan jumlah
+  qty_edits?: OpnameQtyEdit[] | null;
+}
+
+/** Update 16 Des 2026: satu perubahan jumlah opname (Stok Setelah) beserta TTD penyetuju. */
+export interface OpnameQtyEdit {
+  from_after: number;
+  to_after: number;
+  reason: string;
+  edited_by: string;
+  approved_by: string;
+  signature_url: string;
+  at: string;
 }
 
 export interface SuratJalanBatch {

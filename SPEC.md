@@ -564,6 +564,14 @@ Lanjutan Master Ruangan → bagian 3s.
 * Centang **`Ganti juga di Master Task`** (default mati, hanya untuk task Input Manual): nama task Input Manual di Master Task ikut diganti dan semua riwayat opname yang memakainya ikut berganti; bila nama baru sudah ada di Master Task, task Input Manual digabung (`mergeTaskMasters`).
 * Task Input Manual lama yang tidak dipakai lagi disembunyikan (`merged_into_task_id`), riwayatnya tetap ada. Kalimat pemakaian (`usage_note`) & catatan ikut memakai nama baru. Jejak di entri: `Nama task diubah dari "X" oleh Nama, tanggal` (`task_renamed_from/_by/_at` di `material_transactions`). Kode: `src/lib/opnameTaskRename.ts`, `EditOpnameTaskModal`. Tidak ada migrasi (field baru tersimpan di `sync_records`). SW cache `gudanku-next-pwa-v41`.
 
+## 3an. Edit Jumlah Opname dengan TTD Owner/Admin (Update 16 Des 2026)
+
+- Tombol **Edit Jumlah** di entri opname (Riwayat Opname & timeline Detail Material), untuk opname proyek dan gudang. Dibuka oleh Staff Gudang, Owner, Admin.
+- Hanya **opname terakhir** untuk material + lokasi yang sama (proyek, atau kantong stok gudang) yang bisa diedit.
+- Yang diubah: Stok Setelah Opname (jumlah fisik). Tidak boleh melebihi Stok Sebelum, tidak boleh < 0; opname proyek wajib tetap ada pemakaian (< Stok Sebelum).
+- Wajib alasan + pilih penyetuju (Owner/Admin aktif) + TTD penyetuju. Selisih (`quantity`), `qty_after`, catatan "a -> b", kalimat pemakaian ikut diperbarui; opname gudang juga menyesuaikan `material_stocks.qty_available` dan status material.
+- Jejak di `material_transactions.qty_edits[]` (from_after, to_after, reason, edited_by, approved_by, signature_url, at), tampil di entri: "Jumlah diubah dari X ke Y oleh A, disetujui B, tgl" + alasan + gambar TTD. Tanpa SQL (disimpan di sync_records).
+
 ## 3a. Master Kategori, Stand-by Proyek & Saran Kategori (Notulen 3)
 
 * **14 kategori standar** (Aset: Alat Berat `ALB`, Mesin & Power Tools `MSN`, Perkakas Tangan `PKT`, Alat Ukur `ALU`, Scaffolding & Bekisting `SCF`; Material: Semen & Agregat `SMN`, Besi & Kawat `BSI`, Hebel & Bata Dinding `HBL`, Bambu & Kayu `BMB`, Pemipaan & Sanitasi `PMP`, Keramik & Granit `KRM`, Cat & Kimia Bangunan `CAT`, Consumable & Aksesoris Kerja `CSM`, Finishing & Aksesoris Umum `FNS`).

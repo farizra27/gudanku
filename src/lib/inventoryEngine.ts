@@ -1622,7 +1622,7 @@ export function previewMaterialAllocation(
   };
 }
 
-function computeMaterialStatus(mat: MaterialRecord, totalAvail: number): MaterialRecord['status'] {
+export function computeMaterialStatus(mat: MaterialRecord, totalAvail: number): MaterialRecord['status'] {
   if (mat.status === 'Dibuang' || mat.status === 'Hilang') return mat.status;
   if (mat.qty_damaged > 0) return 'Sebagian Rusak';
   if (totalAvail <= mat.min_stock_alert) return 'Stok Menipis';

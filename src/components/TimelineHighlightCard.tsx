@@ -2,11 +2,13 @@
 
 /** Update 3 Des 2026: card sorotan di atas data riwayat (Opname / Suplier / Sopir / Status). */
 import React, { useState } from 'react';
-import { Pencil, PenLine, SlidersHorizontal, Store, Truck, RefreshCw } from 'lucide-react';
+import { Calculator, Pencil, PenLine, SlidersHorizontal, Store, Truck, RefreshCw } from 'lucide-react';
 import type { OpnameEntryInfo, TimelineHighlight } from '@/lib/notulen9Engine';
 import { useAppData } from '@/context/AppDataContext';
 import { isOwnerLike } from '@/lib/roles';
 import { EditOpnameTaskModal } from '@/components/EditOpnameTaskModal';
+import { EditOpnameQtyModal } from '@/components/EditOpnameQtyModal';
+import { canOpenOpnameQtyEdit } from '@/lib/opnameQtyEdit';
 
 const KIND_STYLE: Record<TimelineHighlight['kind'], { label: string; box: string; icon: React.ReactNode }> = {
   OPNAME: {
@@ -66,6 +68,9 @@ export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
   const [editing, setEditing] = useState(false);
   // Update 10 Des 2026: Edit Nama Task (ADMIN & OWNER) — hanya opname proyek, jumlah tidak berubah
   const canRename = Boolean(info.canRenameTask && info.trxId && isOwnerLike(activeUser?.role));
+  // Update 16 Des 2026: Edit Jumlah (Staff Gudang/Owner/Admin, TTD Owner/Admin) — hanya opname terakhir di lokasi itu
+  const [editingQty, setEditingQty] = useState(false);
+  const canEditQty = Boolean(info.canEditQty && info.trxId && canOpenOpnameQtyEdit(activeUser?.role));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col items-start gap-1 rounded-control border border-slate-200 px-3 py-2.5 text-sm text-slate-700">
@@ -79,21 +84,51 @@ export function OpnameEntryDetail({ info }: { info: OpnameEntryInfo }) {
               <span className="truncate">{info.phase}</span>
             </span>
           )}
-          {canRename && (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Pencil className="h-3 w-3" /> Edit Nama Task
-            </button>
+          {(canRename || canEditQty) && (
+            <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+              {canEditQty && (
+                <button
+                  type="button"
+                  onClick={() => setEditingQty(true)}
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <Calculator className="h-3 w-3" /> Edit Jumlah
+                </button>
+              )}
+              {canRename && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-[0.6875rem] font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  <Pencil className="h-3 w-3" /> Edit Nama Task
+                </button>
+              )}
+            </div>
           )}
         </div>
         {info.task && <strong className="text-slate-900">{info.task}</strong>}
         {info.usageNote && <p className="text-xs text-slate-600 sm:text-sm">{info.usageNote}</p>}
         {info.renamedNote && <p className="text-[0.6875rem] italic text-slate-500">{info.renamedNote}</p>}
+        {info.qtyEdits?.map((e, i) => (
+          <div key={i} className="flex w-full items-start gap-2 border-t border-slate-200 pt-1.5">
+            <div className="min-w-0 flex-1 text-[0.6875rem] text-slate-500">
+              <p className="italic">{e.text}</p>
+              <p>Alasan: {e.reason}</p>
+            </div>
+            {e.signature && (
+              <img
+                src={e.signature}
+                alt={`TTD ${e.approver}`}
+                title={`TTD ${e.approver}`}
+                className="h-10 w-20 shrink-0 rounded border border-slate-200 bg-[#fff] object-contain"
+              />
+            )}
+          </div>
+        ))}
       </div>
       {editing && info.trxId && <EditOpnameTaskModal trxId={info.trxId} onClose={() => setEditing(false)} />}
+      {editingQty && info.trxId && <EditOpnameQtyModal trxId={info.trxId} onClose={() => setEditingQty(false)} />}
       {(info.mutation || info.remain) && (
         <div className="flex flex-col overflow-hidden rounded-control border border-slate-200 text-sm">
           {info.mutation && (
