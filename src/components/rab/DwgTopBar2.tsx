@@ -400,7 +400,7 @@ export function DwgTopBar2(p: TopBar2Props) {
       <BarCard icon={<Settings2 />} title="Settings" compact={compact} mobile={mobile} testId="bar-settings">
         <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
         <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
-        {mobile && p.onUiScale && <FontSlider label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
+        {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
       </BarCard>
       {mobile && (
         <button type="button" className="ml-auto grid h-9 w-7 place-items-center self-center rounded-control text-slate-700 hover:bg-slate-200" aria-label="Gulung top bar 2" title="Gulung" onClick={() => setRolled(true)} data-testid="bar2-roll">
@@ -414,6 +414,34 @@ export function DwgTopBar2(p: TopBar2Props) {
 /** Revisi 10 Des malam: kotak warna yang sama di setiap filter Tampilan. */
 function Swatch({ c }: { c: string }) {
   return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/10" style={{ background: c }} aria-hidden />;
+}
+
+/** 16 Des 2026: Skala UI pakai tombol pilihan, bukan slider, agar tidak berubah karena geser tak sengaja. */
+const UI_SCALE_CHOICES = [70, 80, 90, 100, 110, 120];
+
+function ScaleChoice({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
+  const opts = UI_SCALE_CHOICES.includes(value) ? UI_SCALE_CHOICES : [...UI_SCALE_CHOICES, value].sort((a, b) => a - b);
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700" data-testid={testId}>
+      <span className="whitespace-nowrap">{label}</span>
+      {opts.map((v) => {
+        const active = v === value;
+        return (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            data-testid={`${testId}-${v}`}
+            onClick={() => !active && onChange(v)}
+            className={`min-h-[32px] min-w-[44px] rounded-control border-[1.5px] px-2 tabular-nums ${active ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-primary'}`}
+          >
+            {v}%
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function FontSlider({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
