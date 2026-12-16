@@ -14,13 +14,15 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { appendDraftSections, applyAutoVolumes, updateRabFromDwg } from '@/lib/rab/rabStore';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
+import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
 
 export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean }) {
   const { activeUser } = useAppData();
   const { rab, run } = useRabData();
   const site = header.site;
   const priceOf = useMemo(() => makePriceFinder(rab?.rab_work_masters || [], rab?.rab_work_items || [], header.id), [rab, header.id]);
-  const sections = useMemo(() => (site ? buildAutoRab(site, priceOf) : []), [site, priceOf]);
+  const specs = useMaterialSpecs();
+  const sections = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<number | null>(null);
