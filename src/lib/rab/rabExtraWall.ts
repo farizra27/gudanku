@@ -45,9 +45,28 @@ export function extraWallQty(r: RabRoom): { bata: number; face: number } {
   let bata = 0;
   let face = 0;
   for (const w of r.extra_walls || []) {
+    if (w.mat === 'BETON') continue; // Revisi 16 Des: dinding beton dihitung terpisah (extraWallBeton)
     const a = Math.max(0, n(w.len)) * Math.max(0, n(w.h) || n(r.height));
     bata += a;
     face += a * (extraWallKind(r, w.side) === 'DEMPET_TETANGGA' ? 1 : 2);
   }
   return { bata, face };
+}
+
+/** Revisi 16 Des: Dinding Tambahan ber-material BETON (P×L×T) + plester/aci 2 muka + atas. */
+export function extraWallBeton(r: RabRoom): { m3: number; face: number; parts: string[] } {
+  let m3 = 0;
+  let face = 0;
+  const parts: string[] = [];
+  const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
+  for (const w of r.extra_walls || []) {
+    if (w.mat !== 'BETON') continue;
+    const L = Math.max(0, n(w.len));
+    const h = Math.max(0, n(w.h) || n(r.height));
+    const t = n(w.w) > 0 ? n(w.w) : 0.15;
+    m3 += L * t * h;
+    face += L * (2 * h + t);
+    parts.push(`${r.name} dinding tambahan ${f2(L)} × ${f2(t)} × ${f2(h)} m`);
+  }
+  return { m3, face, parts };
 }

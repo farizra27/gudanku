@@ -11,9 +11,9 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
-import { FINISH_LABEL, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
+import { FINISH_LABEL, PARAPET_MAT_LABEL, parapetMatOf, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
 import { floorKey } from '@/lib/rab/rabPlan';
-import type { EdgeFinishKind, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
+import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 
 const field =
@@ -120,6 +120,18 @@ function RailingTypesSection({ site, readOnly, onSave }: { site: RabSiteModel; r
                     </select>
                   </label>
                   {draft.kind === 'PARAPET' && (
+                    <label className={`${lbl} col-span-2`}>
+                      Material parapet (bawaan)
+                      <select className={field} value={parapetMatOf(draft)} onChange={(e) => setDraft({ ...draft, pmat: e.target.value === 'BETON' ? 'BETON' : undefined })} aria-label="Material parapet bawaan" data-testid="railing-pmat">
+                        {(Object.keys(PARAPET_MAT_LABEL) as ParapetMat[]).map((m) => (
+                          <option key={m} value={m}>
+                            {PARAPET_MAT_LABEL[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {draft.kind === 'PARAPET' && (
                     <label className={lbl}>
                       Lebar L (cm)
                       <DraftNumber value={cm(draft.w, 0.15)} decimals={1} onCommit={(v) => v > 0 && setDraft({ ...draft, w: v / 100 })} className={`${field} text-right`} aria-label="Lebar parapet" />
@@ -207,6 +219,22 @@ export function RoomRailingSection({ site, roomId, readOnly, onSave }: { site: R
                 </option>
               ))}
             </select>
+            {f?.kind === 'PARAPET' && (
+              <select
+                className={fieldSm}
+                disabled={readOnly}
+                value={parapetMatOf(f)}
+                aria-label={`Material parapet ${e.label}`}
+                data-testid="room-railing-pmat"
+                onChange={(ev) => patch({ pmat: ev.target.value as ParapetMat })}
+              >
+                {(Object.keys(PARAPET_MAT_LABEL) as ParapetMat[]).map((m) => (
+                  <option key={m} value={m}>
+                    {PARAPET_MAT_LABEL[m]}
+                  </option>
+                ))}
+              </select>
+            )}
             {f && sp && (
               <span className="inline-flex items-center gap-0.5" data-testid="room-railing-pos">
                 {!readOnly && (
