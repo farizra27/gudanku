@@ -12,6 +12,7 @@ import { cleanUnitList, isManualScale, materialFieldsFromScale } from './unitSca
 import { verifyOwnerPasswordOnline } from './onlineAuth';
 import { ENTRY_SOURCE_LABEL } from './entrySource';
 import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
+import { canEditOpnameQty, getOpnameQtyEditNotes } from './opnameQtyEdit';
 import {
   assertRole,
   formatPcsBreakdown,
@@ -170,6 +171,9 @@ export interface OpnameEntryInfo {
   trxId?: string;
   canRenameTask?: boolean;
   renamedNote?: string | null;
+  /** Update 16 Des 2026: Edit Jumlah opname (opname terakhir di lokasi itu) + jejak edit dengan TTD. */
+  canEditQty?: boolean;
+  qtyEdits?: { text: string; reason: string; signature: string; approver: string }[];
 }
 
 /** Fase proyek asal task opname, atau "Input Manual" (task diketik manual / opname gudang). */
@@ -197,6 +201,8 @@ export function getOpnameEntryInfo(snapshot: AppDatabaseSnapshot, mat: MaterialR
           t.task_renamed_at ? `, ${formatShortDate(t.task_renamed_at)}` : ''
         }`
       : null,
+    canEditQty: canEditOpnameQty(snapshot, t),
+    qtyEdits: getOpnameQtyEditNotes(snapshot, mat, t),
   };
 }
 
