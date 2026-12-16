@@ -306,11 +306,13 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
       const { P: p0, Q: p1, len } = finishSpan(e, fin);
       if (len < 0.05) continue;
       const r = e.room;
+      // Ruangan yang disembunyikan (ikon mata) tidak digambar, termasuk railing/parapetnya.
+      const poly = polys.get(r.id);
+      if (!poly || r.view_hidden) continue;
       const rz = roomZ(r);
       const h = num(fin.h_custom ?? fin.h, fin.kind === 'PARAPET' ? 1 : 1);
       const wk = `${f}|rail|${r.id}|${e.ref.src}|${e.ref.vid || ''}|${e.ref.idx}`;
       for (const low of [false, true]) railParts(fin.kind, p0, p1, rz, low ? Math.min(h, LOW_WALL_H) : h, num(fin.w, 0.15), f, wk, low, add);
-      const poly = polys.get(r.id)!;
       const ux = (p1[0] - p0[0]) / len;
       const uy = (p1[1] - p0[1]) / len;
       const inL = pointInPoly(poly, (p0[0] + p1[0]) / 2 - uy * 0.3, (p0[1] + p1[1]) / 2 + ux * 0.3);
