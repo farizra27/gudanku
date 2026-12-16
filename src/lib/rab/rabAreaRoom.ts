@@ -4,6 +4,7 @@
  * RabArea (pekerjaan Area lama: atap garasi, rabat, struktur area) + dinding tambahan untuk sisi yang berdinding,
  * sehingga ruangan bangunan dan hitungan Area lama tidak berubah.
  */
+import { holeArea } from './rabOpeningSize';
 import type { RabArea, RabFreeWall, RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { isAttachedBalkon } from './rabBalkon';
 import { roomPolyOf } from './rabPlan';
@@ -100,7 +101,7 @@ function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
       if (!t) continue;
       const side = o.side != null && walled[o.side] ? o.side : firstWalled;
       if (side < 0) continue;
-      deduct.set(side, (deduct.get(side) || 0) + t.count * num(t.type.width) * num(t.type.height));
+      deduct.set(side, (deduct.get(side) || 0) + t.count * holeArea(t.type));
     }
   r.sides.forEach((s, i) => {
     if (!walled[i]) return;

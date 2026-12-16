@@ -9,6 +9,7 @@
  * Ruangan 4 titik tetap memakai acuan jarak lama (lihat rabGeom: sisi 1 & 2 diukur dari ujung akhirnya),
  * jadi denah lama identik. Saat 4 → 5 titik (atau 5 → 4) data relatif sisi 1 & 2 dibalik arahnya.
  */
+import { holeW } from './rabOpeningSize';
 import type { RabOpeningType, RabRoom, RabRoomOpening } from '@/types/rab';
 import { fromWorldPoly, hasPoly, localPoly, normRot, roomWorldPoly, sideCount, type Pt, type RectLike } from './rabGeom';
 
@@ -94,7 +95,10 @@ function baseSides(r: RabRoom, N: number): RabRoom['sides'] {
  * `openingsOf` memberi daftar bukaan ruangan saat ini (termasuk data lama doors/windows).
  */
 export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
-  const widthOf: WidthOf = (id) => Number(types.find((x) => x.id === id)?.width) || 0.8;
+  const widthOf: WidthOf = (id) => {
+    const t = types.find((x) => x.id === id);
+    return t ? holeW(t) : 0.8;
+  };
   let lp = withLocalPoly(r);
   const N = lp.length;
   if (i < 0 || i >= N) return r;
@@ -138,7 +142,10 @@ export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabR
 
 /** Hapus titik sudut ke-j (minimal tersisa 3 titik). Dua sisi yang bertemu di titik itu menjadi satu sisi. */
 export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
-  const widthOf: WidthOf = (id) => Number(types.find((x) => x.id === id)?.width) || 0.8;
+  const widthOf: WidthOf = (id) => {
+    const t = types.find((x) => x.id === id);
+    return t ? holeW(t) : 0.8;
+  };
   const lp0 = withLocalPoly(r);
   const N = lp0.length;
   if (N <= 3 || j < 0 || j >= N) return r;

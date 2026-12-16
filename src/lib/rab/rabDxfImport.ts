@@ -14,6 +14,7 @@
  *
  * Koordinat hasil: meter, sumbu y ke bawah (sama dengan denah RaB.Ku), titik (0,0) = pojok kiri-atas bangunan.
  */
+import { KUSEN } from './rabOpeningSize';
 import type { RabDxfImport, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel } from '@/types/rab';
 import { polyArea, centroidOf, pointInPoly, sideFromTo, localPoly, type Pt } from './rabGeom';
 import { applySideFixes, floorKey, sideFixes } from './rabPlan';
@@ -1002,7 +1003,9 @@ export function importBaseSite(main: RabSiteModel): RabSiteModel {
 export function buildImportSite(main: RabSiteModel, det: Detection, o: BuildOpts): RabSiteModel {
   const site = importBaseSite(main);
   const types: RabOpeningType[] = site.opening_types!;
-  const typeFor = (kind: 'PINTU' | 'JENDELA', w: number, code?: string): RabOpeningType => {
+  const typeFor = (kind: 'PINTU' | 'JENDELA', gap: number, code?: string): RabOpeningType => {
+    // Revisi 16 Des: celah dinding DXF = bolongan (daun + kusen 2 × 5 cm); ukuran tipe = daun.
+    const w = gap > 0.4 ? r3(gap - 2 * KUSEN) : gap;
     if (code) {
       const c = types.find((t) => t.code.toUpperCase() === code.toUpperCase() && Math.abs(t.width - w) <= 0.05);
       if (c) return c;

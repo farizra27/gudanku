@@ -115,6 +115,13 @@ import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/li
 import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { getUiZoom, toCssPx } from '@/lib/uiScale';
+import dynamic from 'next/dynamic';
+
+// Mode 3D (three.js) dimuat terpisah hanya saat dibuka, supaya editor 2D tetap ringan.
+const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 z-[35] grid place-items-center bg-slate-50 text-sm text-slate-500">Memuat tampilan 3D…</div>,
+});
 
 const SNAP = 0.05;
 const STICK = 0.25;
@@ -558,6 +565,9 @@ export function PlanFullscreenEditor({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SideTab>('rooms');
   const [addRoomNonce, setAddRoomNonce] = useState(0);
+  // Mode 3D Editor DWG: kanvas 2D ↔ 3D (Wireframe / Hidden Line, kamera bebas) + filter Seluruh Rumah.
+  const [view3d, setView3d] = useState(false);
+  const [level3d, setLevel3d] = useState<'FLOOR' | 'ALL' | 'GROUND'>('FLOOR');
   const [confirmClose, setConfirmClose] = useState(false);
   const [lastSaved, setLastSaved] = useState<number | null>(null);
   const [fontRoom, setFontRoom] = useDwgFontScale('room');
@@ -1934,6 +1944,94 @@ export function PlanFullscreenEditor({
 
   const floorContacts = cs.filter((c) => rooms.some((r) => r.id === c.a));
 
+  // Mode 3D: tombol 2D / 3D dan tab lantai (+ Seluruh Rumah saat 3D).
+  const view2d3d = (small: boolean) => (
+    <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Mode kanvas">
+      {([false, true] as const).map((v) => (
+        <button
+          key={String(v)}
+          type="button"
+          aria-pressed={view3d === v}
+          onClick={() => setView3d(v)}
+          className={`min-h-[28px] rounded-full ${small ? 'px-2' : 'px-2.5'} text-xs font-bold ${view3d === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-primary' : 'text-slate-500 hover:text-slate-800'}`}
+          title={v ? 'Tampilan 3D (Wireframe / Hidden Line, jelajah bebas dengan WASD)' : 'Denah 2D'}
+          data-testid={v ? 'dwg-view-3d' : 'dwg-view-2d'}
+        >
+          {v ? '3D' : '2D'}
+        </button>
+      ))}
+    </div>
+  );
+  const tab3d = (on: boolean, small: boolean) =>
+    `min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`;
+  const floorTabs = (small: boolean) =>
+    (floors.length > 1 || view3d) && (
+      <div className={`flex gap-1 ${small ? 'min-w-0 overflow-x-auto' : ''}`} role="tablist" aria-label="Lantai DWG">
+        {view3d && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={level3d === 'GROUND'}
+            onClick={() => setLevel3d('GROUND')}
+            className={tab3d(level3d === 'GROUND', small)}
+            title="Di bawah ±0,00: cakar ayam, kolom tanam, sloof, pemipaan & sanitasi"
+            data-testid="dwg3d-ground"
+          >
+            Ground
+          </button>
+        )}
+        {floors.map((f) => {
+          const on = f === floor && !(view3d && level3d !== 'FLOOR');
+          return (
+            <button
+              key={f}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                onFloorChange(f);
+                setLevel3d('FLOOR');
+              }}
+              className={`min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
+            >
+              {site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f))}
+            </button>
+          );
+        })}
+        {view3d && floors.length > 1 && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={level3d === 'ALL'}
+            onClick={() => setLevel3d('ALL')}
+            className={tab3d(level3d === 'ALL', small)}
+            title="Tampilkan semua lantai sekaligus"
+            data-testid="dwg3d-full-house"
+          >
+            Seluruh Rumah
+          </button>
+        )}
+      </div>
+    );
+  /** Klik lantai ruangan di 3D: pilih ruangan lalu buka Edit Ruangan (sidebar; HP = halaman penuh). */
+  const pick3d = (id: string | null) => {
+    if (!id) {
+      setSelectedRoomId(null);
+      return;
+    }
+    const r = site.rooms.find((x) => x.id === id);
+    if (!r) return;
+    if (floorKey(r) !== floor) onFloorChange(floorKey(r));
+    setSelectedRoomId(id);
+    if (mobile) {
+      setRoomPage(id);
+      return;
+    }
+    setSidebarTab('rooms');
+    setAreaSub(r.area ? 'area' : 'ruangan');
+    setSidebarOpen(true);
+  };
+
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
       {selRoofLine &&
@@ -1994,22 +2092,8 @@ export function PlanFullscreenEditor({
           >
             <ArrowLeft />
           </button>
-          {floors.length > 1 && (
-            <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
-              {floors.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="tab"
-                  aria-selected={f === floor}
-                  onClick={() => onFloorChange(f)}
-                  className={`min-h-[32px] rounded-full border px-2.5 text-xs font-semibold ${f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`}
-                >
-                  {site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f))}
-                </button>
-              ))}
-            </div>
-          )}
+          {view2d3d(true)}
+          {floorTabs(true)}
           <div className="ml-auto flex items-center gap-1">
             <button type="button" className={`grid h-9 w-9 place-items-center rounded-control border-[1.5px] text-slate-900 [&_svg]:h-4 [&_svg]:w-4 ${normalMode ? 'border-primary bg-primary/15' : 'border-transparent hover:bg-slate-100'}`} onClick={setNormalMode} aria-pressed={normalMode} aria-label="Normal" title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
               <Eye />
@@ -2073,24 +2157,8 @@ export function PlanFullscreenEditor({
               Jiplakan DXF {showUnderlay ? 'tampil' : 'mati'}
             </button>
           )}
-          {floors.length > 1 && (
-            <div className="flex gap-1" role="tablist" aria-label="Lantai DWG">
-              {floors.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="tab"
-                  aria-selected={f === floor}
-                  onClick={() => onFloorChange(f)}
-                  className={`min-h-[32px] rounded-full border px-3 text-xs font-semibold ${
-                    f === floor ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f))}
-                </button>
-              ))}
-            </div>
-          )}
+          {view2d3d(false)}
+          {floorTabs(false)}
           <span className="rounded-control border border-slate-200 bg-white px-2.5 py-1">
             <Switch on={showStruct} label="Tampilkan Struktur" onChange={onShowStructChange} testId="show-struct" title="Tampilkan kolom, cakar ayam, sloof dan balok" />
           </span>
@@ -2511,6 +2579,7 @@ export function PlanFullscreenEditor({
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
+          {view3d && <Dwg3DView site={site} showStruct={showStruct} floor={floor} level={level3d === 'ALL' && floors.length < 2 ? 'FLOOR' : level3d} selectedRoomId={selectedRoomId} onPickRoom={pick3d} mobile={mobile} />}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool && !readOnly && (() => {
             const T: Record<string, [string, string]> = {

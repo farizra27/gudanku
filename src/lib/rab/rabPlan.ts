@@ -5,6 +5,7 @@
  * Ruangan = kotak x..x+lebar, y..y+panjang. Sisi: 0 depan (bawah), 1 kanan, 2 belakang (atas), 3 kiri.
  * Satu geometri (garis, busur, teks) dipakai untuk gambar di layar dan ekspor DXF.
  */
+import { holeW, KUSEN } from './rabOpeningSize';
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import {
@@ -531,7 +532,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
 
       items.forEach((it) => {
         const hasManual = it.placement?.offset != null && Number.isFinite(it.placement.offset);
-        const rawW = num(it.type.width) || 0.8;
+        const rawW = holeW(it.type);
         const w = hasManual ? Math.min(rawW, Math.max(0.2, len)) : Math.min(rawW, Math.max(0.2, len / Math.max(1, autoItems.length) - 0.1));
         let a: number;
         let b: number;
@@ -884,6 +885,11 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
   if ((op.type.kind === 'PAGAR' && !gate) || op.type.kind === 'ROSTER') return [...fenceOpeningPrims(op, t2, layer), ...openingLabel(op)];
   // Kusen (garis tegak lurus dinding di kedua ujung).
   for (const p of [op.a, op.b]) out.push(op.o === 'H' ? line(layer, 'V', p, op.c - t2, op.c + t2) : line(layer, 'H', p, op.c - t2, op.c + t2));
+  // Revisi 16 Des: bolongan = daun + kusen 5 cm tiap sisi → garis dalam kusen, daun digambar di antara kusen.
+  if (!gate && op.b - op.a > 2 * KUSEN + 0.1) {
+    for (const p of [op.a + KUSEN, op.b - KUSEN]) out.push(op.o === 'H' ? line(layer, 'V', p, op.c - t2, op.c + t2) : line(layer, 'H', p, op.c - t2, op.c + t2));
+    op = { ...op, a: op.a + KUSEN, b: op.b - KUSEN };
+  }
 
   if (op.type.kind === 'PINTU' || gate) {
     const variant = op.type.door_variant || 'SWING';
