@@ -22,6 +22,7 @@ import {
 } from '@/lib/notulen9Engine';
 import type { AssetRecord, ImportInfo, MaterialRecord } from '@/types/database';
 import { SearchInput } from '@/components/ui/search-input';
+import { MaterialSpecInfo } from '@/components/MasterMaterialSpecPanel';
 
 type Kind = 'ASET' | 'MATERIAL';
 
@@ -343,6 +344,8 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
                     {r.id} · {r.size || '-'} · {r.category}
                   </div>
                   <div className="truncate text-slate-400">{r.info}</div>
+                  {/* Revisi 16 Des: spek ukuran per biji dari RaB.Ku (baca saja) + riwayat versi */}
+                  {kind === 'MATERIAL' && <MaterialSpecInfo materialId={r.id} />}
                   {showPrices && r.initialPrice > 0 && (
                     <div className="truncate text-slate-500">
                       Harga Awal: {formatRupiah(r.initialPrice)}

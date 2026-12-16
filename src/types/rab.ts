@@ -984,3 +984,63 @@ export const RAB_TABLES = [
   'rab_addendum_items',
 ] as const;
 export type RabTableName = (typeof RAB_TABLES)[number];
+
+/**
+ * Revisi 16 Des (Rooftop & material): Master Spesifikasi Material — ukuran per biji/lembar/batang + overlap, berversi.
+ * Milik RaB.Ku (CRUD + riwayat), ditautkan ke Master Barang GudanKu (material_id) dan ikut tampil di GudanKu.
+ * Aturan SKU: SKU tetap sama selama produknya sama (merek/tipe/ukuran nominal/kode pabrik); perubahan ukuran nyata
+ * (mis. menyusut) = versi spek baru dengan tanggal berlaku. Batch stok memakai versi yang berlaku pada tanggal masuknya.
+ */
+export type MaterialSpecGroup = 'ATAP' | 'FINISHING' | 'PEMIPAAN' | 'SANITASI' | 'LISTRIK' | 'LAIN';
+/** Cara hitung: BIJI = grid bertumpuk (genteng); LEMBAR = lembaran selebar efektif × panjang sisi; LUAS = per m²; BATANG = panjang per batang; UNIT = per buah. */
+export type MaterialSpecCalc = 'BIJI' | 'LEMBAR' | 'LUAS' | 'BATANG' | 'UNIT';
+export type RoofMaterialKind =
+  | 'GENTENG_BETON'
+  | 'GENTENG_TANAH_LIAT'
+  | 'UPVC'
+  | 'SPANDEK'
+  | 'ZINCALUME'
+  | 'GENTENG_METAL'
+  | 'KACA_MEMBRAN'
+  | 'POLIKARBONAT';
+
+export interface MaterialSpecVersion {
+  id: string;
+  /** Tanggal berlaku (YYYY-MM-DD). Versi aktif = valid_from terbaru yang ≤ hari ini. */
+  valid_from: string;
+  /** Panjang (arah kemiringan atap / arah pasang) & lebar per biji/lembar (cm). */
+  p_cm?: number;
+  l_cm?: number;
+  /** Tumpang (overlap) arah panjang & arah lebar (cm). Efektif = ukuran − overlap. */
+  overlap_p_cm?: number;
+  overlap_l_cm?: number;
+  /** LEMBAR: panjang maksimum per lembar (m); lebih panjang = disambung dengan overlap_p. BATANG: panjang per batang (m). */
+  len_m?: number;
+  /** Isi per kemasan (mis. keramik per dus), bila belum ada di Master Barang. */
+  pcs_per_pack?: number;
+  /** % sisa potong / pecah. */
+  waste_pct?: number;
+  /** Kemiringan atap minimum (derajat). */
+  min_pitch_deg?: number;
+  /** Berat per biji/lembar (kg). */
+  weight_kg?: number;
+  note?: string;
+  created_at: string;
+  created_by?: string | null;
+}
+
+export interface MasterMaterialSpec {
+  spec_id: string;
+  name: string;
+  group: MaterialSpecGroup;
+  calc: MaterialSpecCalc;
+  /** Jenis material atap (khusus group ATAP). */
+  roof_kind?: RoofMaterialKind;
+  /** Tautan ke Master Barang GudanKu. Kosong = belum ditautkan. */
+  material_id?: string | null;
+  /** Riwayat versi (urut valid_from naik). Minimal 1. */
+  versions: MaterialSpecVersion[];
+  is_archived?: boolean;
+  created_at: string;
+  updated_at: string;
+}
