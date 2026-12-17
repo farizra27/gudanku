@@ -486,6 +486,8 @@ export interface PlacedOpening {
   dside?: number;
   /** Revisi 17 Des: Topian di atas bukaan (hanya bila sisi dinding = Luar). */
   topian?: RabTopian;
+  /** Revisi 17 Des: elevasi jendela ini sendiri (m dari lantai jadi). Kosong = ikut tipe. */
+  sill?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -571,6 +573,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           dir,
           is_auto: !hasManual,
           through: c ? names.get(c.a === r.id ? c.b : c.a) || null : null,
+          ...(it.type.kind === 'JENDELA' && it.placement?.sill != null && Number(it.placement.sill) >= 0 ? { sill: Number(it.placement.sill) } : {}),
           ...(it.placement?.topian && r.sides[s] === 'LUAR' && Number(it.placement.topian.depth) > 0 ? { topian: it.placement.topian } : {}),
           ...(free ? { ang: e.ang, rev: e.rev, dside: drawSideOf(e, poly) } : {}),
         });
@@ -616,6 +619,10 @@ export function patchOpeningPlacement(
       if ('topian' in patch) {
         if (patch.topian) cur.topian = patch.topian;
         else delete cur.topian;
+      }
+      if ('sill' in patch) {
+        if (patch.sill != null && Number.isFinite(patch.sill)) cur.sill = r3(Math.max(0, patch.sill));
+        else delete cur.sill;
       }
       placements[unitIdx] = cur;
       list[targetIdx] = { ...chip, placements };

@@ -113,6 +113,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection, defaultStairHeight } from './StairsPanel';
 import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
+import { holeH, windowSill } from '@/lib/rab/rabOpeningSize';
 import { pipeDeletePt, pipeDeleteSeg, pipeInsertPt, pipeLinked, pipeMovePt, pipeSegHit } from '@/lib/rab/rabPipeEdit';
 import { FinishingSection } from './FinishingPanel';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
@@ -670,6 +671,8 @@ export function PlanFullscreenEditor({
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
+  // Revisi 17 Des: Shift + klik bukaan bertumpuk → pilih salah satu.
+  const [opPick, setOpPick] = useState<{ left: number; top: number; keys: string[] } | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   /** Revisi 15 Des B4b: garis atap manual yang dipilih di kanvas. */
@@ -1042,11 +1045,12 @@ export function PlanFullscreenEditor({
       else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
       else if (stairPick) setStairPick(null);
+      else if (opPick) setOpPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pdfOpen, editingNote, placingNote, stairPick, onClose]);
+  }, [pdfOpen, editingNote, placingNote, stairPick, opPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1136,6 +1140,7 @@ export function PlanFullscreenEditor({
 
   const clearSelection = () => {
     setSelectedOpKey(null);
+    setOpPick(null);
     setSelectedRoomId(null);
     setSelectedStairId(null);
     setSelectedCol(null);
@@ -1573,6 +1578,18 @@ export function PlanFullscreenEditor({
   const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
+    // Revisi 17 Des: Shift + klik = daftar semua bukaan yang bertumpuk di titik ini (beda elevasi), pilih satu.
+    if (e.shiftKey) {
+      e.preventDefault();
+      const p = toWorld(e.clientX, e.clientY);
+      const ang = op.ang ?? (op.o === 'V' ? 90 : 0);
+      const t = lineParam(op.o, op.c, p.x, p.y, ang).t;
+      const stack = d.openings.filter((x) => x.o === op.o && Math.abs(x.c - op.c) < 0.02 && (x.o !== 'D' || Math.abs((x.ang ?? 0) - ang) < 0.5) && x.a - 0.02 <= t && t <= x.b + 0.02);
+      const box = canvasBoxRef.current?.getBoundingClientRect();
+      if (box) setOpPick({ left: toCssPx(e.clientX - box.left) + 12, top: toCssPx(e.clientY - box.top) + 12, keys: (stack.length ? stack : [op]).map(opKey) });
+      return;
+    }
+    setOpPick(null);
     setSelectedOpKey(opKey(op));
     if (readOnly) return;
     const p = toWorld(e.clientX, e.clientY);
@@ -2976,6 +2993,38 @@ export function PlanFullscreenEditor({
                     </>
                   );
                 })()}
+                {/* Revisi 17 Des: elevasi & ambang atas per jendela (bukan per tipe) — jendela bisa ditumpuk vertikal. */}
+                {selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (() => {
+                  const own = selectedOp.sill != null;
+                  const sill = own ? selectedOp.sill! : windowSill(site, selectedOp.type);
+                  const hh = holeH(selectedOp.type);
+                  const put = (v: number | undefined) => onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { sill: v }));
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2" data-testid="opening-elev">
+                      <label className="inline-flex items-center gap-1 font-semibold text-slate-700" title="Sisi bawah bolongan jendela ini dari lantai jadi">
+                        Elevasi
+                        <DraftNumber value={Math.round(sill * 100)} disabled={readOnly} onCommit={(v) => put(Math.max(0, v) / 100)} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Elevasi jendela ini (cm)" data-testid="op-sill" />
+                        cm
+                      </label>
+                      <label className="inline-flex items-center gap-1 font-semibold text-slate-700" title="Sisi atas bolongan jendela ini dari lantai jadi">
+                        Ambang atas
+                        <DraftNumber value={Math.round((sill + hh) * 100)} disabled={readOnly} onCommit={(v) => put(Math.max(0, v / 100 - hh))} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Ambang atas jendela ini (cm)" data-testid="op-head" />
+                        cm
+                      </label>
+                      <button
+                        type="button"
+                        disabled={readOnly || !own}
+                        className={`min-h-[32px] rounded-full border px-2.5 font-semibold ${!own ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                        onClick={() => put(undefined)}
+                        title="Kembali ke elevasi tipe jendela (tab Bukaan & Pagar)"
+                        data-testid="op-sill-type"
+                      >
+                        Ikut tipe
+                      </button>
+                      <span className="w-full text-[0.6875rem] text-slate-500">Jendela lain di dinding yang sama boleh ditumpuk di posisi yang sama dengan elevasi berbeda. Shift + klik jendela untuk memilih yang bertumpuk.</span>
+                    </div>
+                  );
+                })()}
                 {/* Revisi 17 Des: Topian (kanopi beton) — hanya bukaan di dinding Luar. */}
                 {(() => {
                   const ro = rooms.find((r) => r.id === selectedOp.room_id);
@@ -3571,8 +3620,18 @@ export function PlanFullscreenEditor({
                     : null;
                 const labelPt: Pt =
                   op.o === 'D' ? linePoint('D', op.c, (curA + curB) / 2, angOp, -0.28) : op.o === 'H' ? [(curA + curB) / 2, op.c - 0.28] : [op.c + 0.34, (curA + curB) / 2];
+                // Revisi 17 Des: bukaan bertumpuk (beda elevasi) di dinding yang sama → lencana jumlah, Shift + klik untuk memilih.
+                const stack = d.openings.filter((x) => x.o === op.o && Math.abs(x.c - op.c) < 0.02 && (x.o !== 'D' || Math.abs((x.ang ?? 0) - angOp) < 0.5) && x.a < op.b - 0.01 && x.b > op.a + 0.01);
+                const stackLead = stack.length > 1 && opKey(stack[0]) === k;
+                const badgePt: Pt =
+                  op.o === 'D' ? linePoint('D', op.c, (curA + curB) / 2, angOp, 0.3) : op.o === 'H' ? [(curA + curB) / 2, op.c + 0.3] : [op.c - 0.36, (curA + curB) / 2];
                 return (
                   <g key={k} onPointerDown={(e) => beginOpeningDown(e, op)} className={readOnly ? 'cursor-pointer' : 'cursor-ew-resize'} data-testid="plan-opening-hit">
+                    {stackLead && (
+                      <text x={badgePt[0]} y={badgePt[1]} fontSize={0.13} fontWeight={800} textAnchor="middle" dominantBaseline="middle" fill="#7c3aed" pointerEvents="none" data-testid="op-stack-badge">
+                        {`⇅${stack.length}`}
+                      </text>
+                    )}
                     {hitPoly ? (
                       <polygon
                         points={hitPoly.map((q) => q.join(',')).join(' ')}
@@ -4395,6 +4454,46 @@ export function PlanFullscreenEditor({
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
               onClose={() => setMultiRoomIds([])}
             />
+          )}
+
+          {opPick && (
+            <div className="absolute z-40 w-64 rounded-card border border-sky-200 bg-white p-2 text-xs shadow-xl" style={{ left: opPick.left, top: opPick.top }} role="menu" data-testid="op-pick">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">Pilih bukaan ({opPick.keys.length})</span>
+                <button type="button" aria-label="Tutup" className="grid h-6 w-6 place-items-center rounded text-slate-400 hover:bg-slate-100" onClick={() => setOpPick(null)}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {opPick.keys.map((k) => {
+                const o = d.openings.find((x) => opKey(x) === k);
+                if (!o) return null;
+                const ang = o.ang ?? (o.o === 'V' ? 90 : 0);
+                const [cx, cy] = linePoint(o.o, o.c, (o.a + o.b) / 2, ang);
+                const win = o.type.kind === 'JENDELA';
+                const sill = win ? (o.sill ?? windowSill(site, o.type)) : 0;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="menuitem"
+                    className={`flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left hover:bg-sky-50 ${selectedOpKey === k ? 'bg-sky-100' : ''}`}
+                    onClick={() => {
+                      setSelectedOpKey(k);
+                      setSelectedRoomId(null);
+                      setOpPick(null);
+                    }}
+                    data-testid="op-pick-item"
+                  >
+                    <span className="font-semibold text-slate-900">
+                      {o.type.code} · {o.type.name} <span className="font-normal text-slate-500">({names.get(o.room_id)})</span>
+                    </span>
+                    <span className="text-[0.6875rem] text-slate-600">
+                      {win ? `EL ${Math.round(sill * 100)}–${Math.round((sill + holeH(o.type)) * 100)} cm` : 'EL 0 cm'} · X {fmt2(cx)} · Y {fmt2(cy)} m
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {stairPick && !readOnly && (

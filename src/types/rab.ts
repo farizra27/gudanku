@@ -207,6 +207,8 @@ export interface RabOpeningPlacement {
   dir?: SwingDir;
   /** Revisi 17 Des: Topian / kanopi beton di atas bukaan ini (hanya di dinding Luar). */
   topian?: RabTopian;
+  /** Revisi 17 Des: elevasi sisi bawah jendela ini dari lantai jadi (m). Kosong = ikut tipe jendela. */
+  sill?: number;
 }
 
 /** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */

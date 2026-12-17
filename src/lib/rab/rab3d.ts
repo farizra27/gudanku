@@ -124,8 +124,9 @@ export function floorLevels(site: RabSiteModel): { base: Map<number, number>; he
 }
 
 /** Rentang tegak bolongan (dari lantai): pintu 0..T+kusen; jendela & roster sejajar ambang atas pintu (lihat rabOpeningSize). */
-export function openingZ(o: Pick<PlacedOpening, 'type'>, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
-  const t = o.type;
+export function openingZ(o: Pick<PlacedOpening, 'type' | 'sill'>, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
+  // Revisi 17 Des: elevasi per jendela (placement) mengalahkan elevasi tipe.
+  const t = o.sill != null ? { ...o.type, sill: o.sill, to_floor: undefined } : o.type;
   const hh = holeH(t);
   if (t.kind === 'PINTU') return [0, Math.min(hh, wallH - 0.02)];
   if (t.kind === 'PAGAR') return [0, wallH];
