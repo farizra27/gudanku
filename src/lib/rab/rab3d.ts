@@ -17,6 +17,7 @@ import { finishEdges, finishSpan } from './rabFinishing';
 import { INCH_MM, PIPE_COLOR, SAN_KINDS, sanBox, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { stairGeometry, stairsOn } from './rabStairs';
+import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { extraWallSegs } from './rabExtraWall';
 import { kudaVoid, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
@@ -34,6 +35,8 @@ export type Solid3 =
   | { type: 'prism'; poly: Pt[]; holes?: Pt[][]; z0: number; z1: number }
   /** Bidang datar 3D (cembung), mis. bidang atap. */
   | { type: 'face'; pts: P3[] }
+  /** Revisi 17 Des: balok/pelat miring — 4 titik bawah + 4 titik atas yang bersesuaian. */
+  | { type: 'hexa'; bot: SP3[]; top: SP3[] }
   /** Batang bulat dari a ke b (pipa, pegangan tangga), jari-jari r. */
   | { type: 'tube'; a: P3; b: P3; r: number }
   /** Balok kotak diputar di titik pusat (furnitur, cakar ayam, sanitasi): P × L, rot derajat. */
@@ -373,13 +376,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     for (const stx of stairsOn(site.stairs, f)) {
       const g = stairGeometry(stx);
       const rise = above != null ? (base.get(above) ?? z0 + num(stx.height, 3)) - z0 : num(stx.height, 3);
-      const R = g.risers > 0 ? rise / g.risers : g.riser > 0 ? g.riser : 0.175;
-      let k = 0;
-      for (const p of g.pieces) {
-        if (p.poly.length < 3) continue;
-        if (p.kind !== 'BORDES') k++;
-        add({ kind: 'STAIR', floor: f, solid: { type: 'prism', poly: p.poly, z0, z1: z0 + Math.min(rise, Math.max(R, k * R)) } });
-      }
+      // Revisi 17 Des: profil bawah (soffit) — pelat miring, zig-zag, balok tengah/samping, kantilever.
+      for (const pt of stairParts(stx, rise, z0)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
       if (stx.kind !== 'PUTAR' && g.walk.length >= 2) stairRails(g.walk, num(stx.width, 1), z0, rise, f, add);
     }
 
@@ -507,6 +505,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
       grow(s.p1[0], s.p1[1], s.z1);
     } else if (s.type === 'prism') s.poly.forEach((q) => grow(q[0], q[1], s.z1));
     else if (s.type === 'face') s.pts.forEach((q) => grow(q[0], q[1], q[2]));
+    else if (s.type === 'hexa') s.top.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'tube') {
       grow(s.a[0], s.a[1], s.a[2]);
       grow(s.b[0], s.b[1], s.b[2]);

@@ -22,6 +22,8 @@ import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, roomElev } from './rabElevation';
 import { topianTotals } from './rabTopian';
+import { SOFFIT_LABEL, soffitOf, stairConcrete } from './rabStairSoffit';
+import { floorToFloor } from './rabStairAuto';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
@@ -267,6 +269,18 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const T = topianTotals(site);
     rule(C, 'Beton topian (kanopi beton) bertulang', 'm3', T.m3, `${T.n} topian: ${T.why}`);
     rule(C, 'Bekisting topian', 'm2', T.m2 * 1.3, `luas bawah ${f(T.m2)} m² + sisi (×1,3)`);
+  }
+  // Revisi 17 Des: beton tangga sesuai profil bawah (soffit) — tangga struktur LURUS saja.
+  {
+    const list = (site.stairs || []).filter((x) => !x.view_only && x.kind === 'LURUS');
+    let m3 = 0;
+    const why: string[] = [];
+    for (const x of list) {
+      const v = stairConcrete(x, floorToFloor(site, x.floor ?? 1, Number(x.height) || 3));
+      m3 += v;
+      why.push(`${x.name} (${SOFFIT_LABEL[soffitOf(x)]}) ${f(v)} m³`);
+    }
+    rule(C, 'Beton tangga bertulang', 'm3', m3, why.join(' · '));
   }
 
   // D. Dinding

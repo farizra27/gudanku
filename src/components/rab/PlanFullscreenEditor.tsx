@@ -111,7 +111,8 @@ import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
-import { StairsSection } from './StairsPanel';
+import { StairsSection, defaultStairHeight } from './StairsPanel';
+import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { FinishingSection } from './FinishingPanel';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
@@ -660,6 +661,9 @@ export function PlanFullscreenEditor({
   const [angle, setAngle] = useState(0);
   const [angleDraft, setAngleDraft] = useState('0');
   const [placingNote, setPlacingNote] = useState(false);
+  // Revisi 17 Des: tangga otomatis — menunggu klik titik awal di kanvas.
+  const [stairPick, setStairPick] = useState<{ voidKey: string; shape: AutoShape } | null>(null);
+  useEffect(() => setStairPick(null), [floor]);
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
@@ -1034,11 +1038,12 @@ export function PlanFullscreenEditor({
       if (pdfOpen) setPdfOpen(false);
       else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
+      else if (stairPick) setStairPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pdfOpen, editingNote, placingNote, onClose]);
+  }, [pdfOpen, editingNote, placingNote, stairPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1100,7 +1105,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && stairPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1380,6 +1385,17 @@ export function PlanFullscreenEditor({
       setPlacingNote(false);
       setEditingNote(created);
       setNoteText(created.text);
+      return;
+    }
+    if (stairPick && !readOnly) {
+      const p = toWorld(e.clientX, e.clientY);
+      const res = createAutoStair(site, floor, stairPick.voidKey, stairPick.shape, [snapCm(p.x), snapCm(p.y)], defaultStairHeight(site, floor));
+      setStairPick(null);
+      if (res) {
+        onChange(res.site);
+        setSelectedStairId(res.id);
+        setSelectedRoomId(null);
+      }
       return;
     }
     if (handleStructClick(e)) return;
@@ -2525,6 +2541,8 @@ export function PlanFullscreenEditor({
                     if (id) setSelectedRoomId(null);
                   }}
                   anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
+                  picking={stairPick != null}
+                  onPickStart={setStairPick}
                 />
               ) : sidebarTab === 'pipe' ? (
                 <PlumbingSection
@@ -4305,6 +4323,15 @@ export function PlanFullscreenEditor({
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
               onClose={() => setMultiRoomIds([])}
             />
+          )}
+
+          {stairPick && !readOnly && (
+            <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="stair-pick-banner">
+              Klik titik awal (anak tangga pertama) di Lt. {floor}. Ujung atas otomatis menempel ke void.
+              <button type="button" className="rounded-control border border-amber-400 bg-white px-2 py-0.5" onClick={() => setStairPick(null)}>
+                Batal
+              </button>
+            </div>
           )}
 
           {/* Info pintu tembus */}

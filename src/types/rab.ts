@@ -571,7 +571,17 @@ export interface RabStair {
   unit_k?: number;
   /** Revisi 14 Des: plint tangga. Kosong/AUTO = sisi yang menempel dinding; NONE = tanpa plint. */
   plint?: 'AUTO' | 'NONE';
+  /** Revisi 17 Des: profil bawah tangga (soffit). Kosong = PLAT_MIRING. Hanya tangga LURUS. */
+  soffit?: RabStairSoffit;
+  /** Revisi 17 Des: tebal pelat miring / pelat zig-zag / injakan (m). Kosong = bawaan per profil. */
+  soffit_t?: number;
+  /** Revisi 17 Des: ukuran balok tangga (m) untuk Balok Tengah / Balok Samping. Kosong = 0,20 × 0,30 (samping 0,15 × 0,30). */
+  soffit_bw?: number;
+  soffit_bh?: number;
 }
+
+/** Revisi 17 Des: profil bawah tangga. */
+export type RabStairSoffit = 'PLAT_MIRING' | 'ZIGZAG' | 'BALOK_TENGAH' | 'BALOK_SAMPING' | 'KANTILEVER';
 
 /** Tahap 5: ubahan user atas jenis kolom saran sistem (K1 ↔ KP) beserta saran awalnya. */
 export interface RabColumnOverride {
