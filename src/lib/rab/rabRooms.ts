@@ -545,7 +545,7 @@ export function floorInfo(site: RabSiteModel, floor: number): { luas: number; ro
 export function rooftopDakArea(site: RabSiteModel): number {
   const rs = site.rooms.filter((r) => isRooftopRoom(site, r));
   // Revisi 17 Des: dak rooftop sampai sisi luar dinding (bukan as).
-  return rs.reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0) + (site.gross_dims ? 0 : outerSlabExtra(site, rs));
+  return rs.reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0) + outerSlabExtra(site, rs); // Revisi 3D 17 Des: juga di mode Ukuran gross
 }
 
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
