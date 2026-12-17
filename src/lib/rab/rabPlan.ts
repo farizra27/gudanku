@@ -1255,7 +1255,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   const stairsBelow = stairsOn(site.stairs, floor - 1);
   for (const st of stairsHere) prims.push(...stairPrims(st, Number(site.structure?.sloof_w) || 0.15, opts.stairLabel === undefined || opts.stairLabel === st.id));
   // Revisi 10 Des malam: indikator tangga lantai bawah bisa disembunyikan (Tampilan → Sembunyikan Indikator Tangga).
-  if (opts.stairInd !== false) for (const st of stairsBelow) prims.push(...stairVoidPrims(st, opts.stairLabel === undefined || opts.stairLabel === st.id));
+  if (opts.stairInd !== false) for (const st of stairsBelow.filter((x) => x.kind !== 'TRAP')) prims.push(...stairVoidPrims(st, opts.stairLabel === undefined || opts.stairLabel === st.id));
   // Tahap 7: pemipaan & sanitasi (kosong bila belum digambar).
   prims.push(...plumbingPrims(site, floor));
   prims.push(...neighborWallPrims(rooms, pos, t2));

@@ -16,13 +16,19 @@ import {
   STAIR_RULE_MAX,
   STAIR_RULE_MIN,
   autoSegments,
+  railingGeom,
+  RAIL_H,
   stairAdvice,
+  TRAP_MAX_H,
+  TRAP_MAX_STEPS,
+  TRAP_MIN_H,
+  trapSegment,
   stairGeometry,
   stairSloofLen,
   type StairPreset,
 } from '@/lib/rab/rabStairs';
-import type { RabSiteModel, RabStair, RabStairSegment, RabStairSoffit } from '@/types/rab';
-import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete } from '@/lib/rab/rabStairSoffit';
+import type { RabSiteModel, RabStair, RabStairRailing, RabStairSegment, RabStairSoffit } from '@/types/rab';
+import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete, trapQty } from '@/lib/rab/rabStairSoffit';
 import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 
@@ -48,6 +54,8 @@ export function StairsSection({
   anchor,
   onPickStart,
   picking,
+  railPicking,
+  onRailPick,
 }: {
   site: RabSiteModel;
   floor: number;
@@ -60,6 +68,9 @@ export function StairsSection({
   /** Revisi 17 Des: minta editor menunggu klik titik awal tangga otomatis di kanvas. */
   onPickStart?: (cfg: { voidKey: string; shape: AutoShape } | null) => void;
   picking?: boolean;
+  /** Revisi 3D 17 Des: railing yang sedang ditaruh tiangnya di kanvas. */
+  railPicking?: { stairId: string; railId: string } | null;
+  onRailPick?: (v: { stairId: string; railId: string } | null) => void;
 }) {
   const stairs = (site.stairs || []).filter((s) => (s.floor ?? 1) === floor);
   const setStairs = (list: RabStair[]) => onSave({ ...site, stairs: list });
@@ -69,6 +80,25 @@ export function StairsSection({
     onSelect?.(null);
   };
   const addStair = (kind: RabStair['kind']) => {
+    if (kind === 'TRAP') {
+      // Revisi 3D 17 Des: trap tangga / split level — 1 anak tangga 20 cm, isi pasangan bata.
+      const tr: RabStair = {
+        id: rabUid(),
+        name: `Trap ${(site.stairs || []).filter((x) => x.kind === 'TRAP').length + 1}`,
+        floor,
+        kind,
+        x: Math.round((anchor?.x ?? 0.5) * 100) / 100,
+        y: Math.round((anchor?.y ?? 0.5) * 100) / 100,
+        rot: 0,
+        height: 0.2,
+        width: 1,
+        segments: [{ id: rabUid(), kind: 'FLIGHT', steps: 1, tread: 0.3 }],
+        trap_mat: 'BATA',
+      };
+      setStairs([...(site.stairs || []), tr]);
+      onSelect?.(tr.id);
+      return;
+    }
     const height = defaultStairHeight(site, floor);
     const width = kind === 'PUTAR' ? 0.8 : 1;
     const st: RabStair = {
@@ -151,6 +181,9 @@ export function StairsSection({
             <button type="button" className={btnSecondary} onClick={() => addStair('PUTAR')}>
               <Plus /> Tangga putar
             </button>
+            <button type="button" className={btnSecondary} onClick={() => addStair('TRAP')} data-testid="stair-add-trap" title="Trap tangga / split level / floor step: 1–3 anak tangga, tinggi 20–50 cm">
+              <Plus /> Trap tangga
+            </button>
           </>
         )}
       </div>
@@ -229,7 +262,8 @@ export function StairsSection({
             <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => onSelect?.(open ? null : st.id)}>
               <span className="text-sm font-bold text-slate-900">{st.name}</span>
               <span className="text-xs text-slate-500">
-                {st.kind === 'PUTAR' ? 'Putar' : 'Lurus'} · {g.treads} anak tangga · {st.view_only ? 'tidak dihitung RAB' : `void ${fmt(g.area)} m²`}
+                {st.kind === 'PUTAR' ? 'Putar' : st.kind === 'TRAP' ? 'Trap' : 'Lurus'} · {g.treads} anak tangga ·{' '}
+                {st.view_only ? 'tidak dihitung RAB' : st.kind === 'TRAP' ? `tinggi ${fmt(g.riser * g.treads * 100, 0)} cm` : `void ${fmt(g.area)} m²`}
               </span>
             </button>
             {st.view_only && (
@@ -299,11 +333,11 @@ export function StairsSection({
               </div>
             )}
             {!view && (<>
-            <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+            {st.kind !== 'TRAP' && <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
               {g.risers} optrede × {fmt(g.riser * 100, 1)} cm · antrede {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} · 2R + G ={' '}
               {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} {okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}
               {g.spiral && ` · putaran ${fmt(g.spiral.sweep, 0)}°`}
-            </div>
+            </div>}
 
             <div
               className={`rounded-control border px-2 py-1 text-xs font-semibold ${advice.ok ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
@@ -386,7 +420,52 @@ export function StairsSection({
                     <span className="font-normal text-slate-500">· sisi yang menempel dinding: injakan + optrede tiap anak tangga, bordes sepanjang dinding</span>
                   </label>
                 )}
-                {onLowest && !view && (
+                {!view && st.kind !== 'TRAP' && (
+                  <RailingBox
+                    st={st}
+                    readOnly={readOnly}
+                    rise={floorToFloor(site, st.floor ?? 1, st.height)}
+                    picking={railPicking?.stairId === st.id ? railPicking.railId : null}
+                    onPatch={(p) => patch(st.id, p)}
+                    onPick={(railId) => onRailPick?.(railId ? { stairId: st.id, railId } : null)}
+                  />
+                )}
+                {st.kind === 'TRAP' && (() => {
+                  const ts = trapSegment(st);
+                  const q = trapQty(st);
+                  const setTs = (p: Partial<RabStairSegment>) => patch(st.id, { segments: [{ ...ts, ...p }] });
+                  return (
+                    <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-trap">
+                      <div className="grid grid-cols-3 gap-2">
+                        <label className={lbl}>
+                          Anak tangga
+                          <select disabled={lock} value={ts.steps} onChange={(e) => setTs({ steps: Number(e.target.value) })} className={field} aria-label="Jumlah anak tangga trap" data-testid="trap-steps">
+                            {Array.from({ length: TRAP_MAX_STEPS }, (_, i) => i + 1).map((n) => (
+                              <option key={n} value={n}>
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className={lbl}>
+                          Injakan P (cm)
+                          <DraftNumber value={Math.round((ts.tread ?? 0.3) * 1000) / 10} decimals={1} disabled={lock} onCommit={(v) => v > 0 && setTs({ tread: v / 100 })} className={`${field} text-right`} aria-label="Injakan trap" />
+                        </label>
+                        <label className={lbl}>
+                          Bahan isi
+                          <select disabled={lock} value={st.trap_mat === 'BETON' ? 'BETON' : 'BATA'} onChange={(e) => patch(st.id, { trap_mat: e.target.value as 'BETON' | 'BATA' })} className={field} aria-label="Bahan trap" data-testid="trap-mat">
+                            <option value="BATA">Pasangan bata</option>
+                            <option value="BETON">Beton</option>
+                          </select>
+                        </label>
+                      </div>
+                      <span className="text-[0.6875rem] text-slate-500" data-testid="trap-info">
+                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
+                      </span>
+                    </div>
+                  );
+                })()}
+                {onLowest && !view && st.kind !== 'TRAP' && (
                   <div className="flex flex-wrap items-end gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-sloof">
                     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <input
@@ -445,8 +524,20 @@ export function StairsSection({
                     <DraftText value={st.name} disabled={lock} onCommit={(v) => patch(st.id, { name: v || st.name })} className={field} aria-label="Nama tangga" />
                   </label>
                   <label className={lbl}>
-                    Tinggi lantai–lantai (m)
-                    <DraftNumber value={st.height} decimals={2} disabled={lock} onCommit={(v) => v > 0 && patch(st.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi lantai ke lantai" />
+                    {st.kind === 'TRAP' ? 'Tinggi trap (cm)' : 'Tinggi lantai–lantai (m)'}
+                    {st.kind === 'TRAP' ? (
+                      <DraftNumber
+                        value={Math.round(st.height * 1000) / 10}
+                        decimals={1}
+                        disabled={lock}
+                        onCommit={(v) => v > 0 && patch(st.id, { height: Math.min(TRAP_MAX_H, Math.max(TRAP_MIN_H, v / 100)) })}
+                        className={`${field} text-right`}
+                        aria-label="Tinggi trap"
+                        data-testid="trap-height"
+                      />
+                    ) : (
+                      <DraftNumber value={st.height} decimals={2} disabled={lock} onCommit={(v) => v > 0 && patch(st.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi lantai ke lantai" />
+                    )}
                   </label>
                   <label className={lbl}>
                     {st.kind === 'PUTAR' ? 'Lebar anak tangga (m)' : 'Lebar tangga L (m)'}
@@ -456,7 +547,7 @@ export function StairsSection({
                     Putar (°)
                     <DraftNumber value={Number(st.rot) || 0} decimals={1} disabled={readOnly} onCommit={(v) => patch(st.id, { rot: ((v % 360) + 360) % 360 })} className={`${field} text-right`} aria-label="Putar tangga" />
                   </label>
-                  <label className={lbl}>
+                  {st.kind !== 'TRAP' && <label className={lbl}>
                     Void dak atas
                     <select
                       disabled={lock}
@@ -469,7 +560,7 @@ export function StairsSection({
                       <option value="Y">Ya</option>
                       <option value="N">Tidak</option>
                     </select>
-                  </label>
+                  </label>}
                   <label className={lbl}>
                     X (m)
                     <DraftNumber value={st.x} decimals={2} disabled={readOnly} onCommit={(v) => patch(st.id, { x: v })} className={`${field} text-right`} aria-label="Posisi X tangga" />
@@ -497,7 +588,7 @@ export function StairsSection({
                   )}
                 </div>
 
-                {st.kind === 'PUTAR' ? (
+                {st.kind === 'TRAP' ? null : st.kind === 'PUTAR' ? (
                   <div className="grid grid-cols-3 gap-2">
                     <label className={lbl}>
                       Diameter (m)
@@ -603,6 +694,112 @@ export function StairsSection({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Revisi 3D 17 Des: Railing Tangga — default tidak ada; Tambah (kiri/kanan), Edit (sisi, tinggi, titik tiang), Hapus. */
+function RailingBox({
+  st,
+  readOnly,
+  rise,
+  picking,
+  onPatch,
+  onPick,
+}: {
+  st: RabStair;
+  readOnly: boolean;
+  rise: number;
+  picking: string | null;
+  onPatch: (p: Partial<RabStair>) => void;
+  onPick: (railId: string | null) => void;
+}) {
+  const list = st.railings || [];
+  const geo = new Map(railingGeom(st, rise).map((g) => [g.id, g]));
+  const setRail = (id: string, p: Partial<RabStairRailing>) => onPatch({ railings: list.map((r) => (r.id === id ? { ...r, ...p } : r)) });
+  const add = (side: RabStairRailing['side']) => {
+    const r: RabStairRailing = { id: rabUid(), side, posts: [] };
+    onPatch({ railings: [...list, r] });
+    onPick(r.id);
+  };
+  const del = (id: string) => {
+    if (picking === id) onPick(null);
+    const next = list.filter((r) => r.id !== id);
+    onPatch({ railings: next.length ? next : undefined });
+  };
+  const free = (['KIRI', 'KANAN'] as const).filter((sd) => !list.some((r) => r.side === sd));
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2 text-xs" data-testid="stair-railing">
+      <span className="font-bold text-slate-800">Railing tangga</span>
+      {list.length === 0 && <span className="text-[0.6875rem] text-slate-500">Belum ada railing. Tambah railing lalu klik titik-titik tiangnya di kanvas.</span>}
+      {list.map((r) => {
+        const g = geo.get(r.id);
+        const on = picking === r.id;
+        return (
+          <div key={r.id} className={`flex flex-col gap-1.5 rounded-control border p-2 ${on ? 'border-amber-400 bg-amber-50' : 'border-slate-200'}`} data-testid="railing-item">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className={lbl}>
+                Sisi
+                <select
+                  disabled={readOnly}
+                  value={r.side}
+                  onChange={(e) => setRail(r.id, { side: e.target.value as RabStairRailing['side'] })}
+                  className={`${field} w-24`}
+                  aria-label="Sisi railing"
+                  data-testid="railing-side"
+                >
+                  <option value="KIRI" disabled={r.side !== 'KIRI' && list.some((x) => x.side === 'KIRI')}>
+                    Kiri
+                  </option>
+                  <option value="KANAN" disabled={r.side !== 'KANAN' && list.some((x) => x.side === 'KANAN')}>
+                    Kanan
+                  </option>
+                </select>
+              </label>
+              <label className={lbl}>
+                Tinggi (cm)
+                <DraftNumber
+                  value={Math.round((r.h ?? RAIL_H) * 1000) / 10}
+                  decimals={1}
+                  disabled={readOnly}
+                  onCommit={(v) => v > 0 && setRail(r.id, { h: v / 100 })}
+                  className={`${field} w-20 text-right`}
+                  aria-label="Tinggi railing"
+                  data-testid="railing-h"
+                />
+              </label>
+              <span className="pb-2 text-slate-600" data-testid="railing-info">
+                {r.posts.length} tiang{g ? ` · pegangan ${fmt(g.len)} m` : r.posts.length === 1 ? ' · butuh ≥ 2 tiang' : ''}
+              </span>
+            </div>
+            {!readOnly && (
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={`${btnGhostSm} ${on ? '!bg-amber-200' : ''}`} onClick={() => onPick(on ? null : r.id)} data-testid="railing-pick">
+                  {on ? 'Selesai taruh tiang' : r.posts.length ? 'Edit titik tiang' : 'Taruh tiang di kanvas'}
+                </button>
+                {r.posts.length > 0 && (
+                  <button type="button" className={btnGhostSm} onClick={() => setRail(r.id, { posts: [] })} data-testid="railing-clear">
+                    Ulang tiang
+                  </button>
+                )}
+                <button type="button" className={`${btnGhostSm} text-red-700`} onClick={() => del(r.id)} data-testid="railing-del">
+                  <Trash2 /> Hapus railing
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {!readOnly && free.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {free.map((sd) => (
+            <button key={sd} type="button" className={btnGhostSm} onClick={() => add(sd)} data-testid={`railing-add-${sd.toLowerCase()}`}>
+              <Plus /> Tambah railing {sd === 'KIRI' ? 'kiri' : 'kanan'}
+            </button>
+          ))}
+        </div>
+      )}
+      <span className="text-[0.6875rem] text-slate-500">Klik kanvas = tiang di titik itu (tinggi mengikuti injakan). Shift + klik = sudut 45° / 90° / 135° … dari tiang sebelumnya. Pegangan otomatis menyambung antar tiang.</span>
     </div>
   );
 }

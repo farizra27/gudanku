@@ -82,6 +82,17 @@ export function stairParts(st: RabStair, rise: number, z0 = 0): StairPart[] {
     }
     return out;
   }
+  if (st.kind === 'TRAP') {
+    // Revisi 3D 17 Des: trap tangga = blok pejal dari lantai sampai muka tiap anak tangga.
+    const Rt = g.riser;
+    let k = 0;
+    for (const p of g.pieces) {
+      if (p.poly.length < 3) continue;
+      k++;
+      out.push({ role: 'STEP', vol: polyArea(p.poly) * k * Rt, shape: { type: 'prism', poly: p.poly, z0, z1: z0 + k * Rt } });
+    }
+    return out;
+  }
   const sf = soffitOf(st);
   const t = soffitT(st);
   const { bw, bh } = soffitBeam(st);
@@ -149,4 +160,19 @@ export function stairParts(st: RabStair, rise: number, z0 = 0): StairPart[] {
 export function stairConcrete(st: RabStair, rise?: number): number {
   if (st.kind === 'PUTAR') return 0;
   return stairParts(st, posN(rise, posN(st.height, 3))).reduce((a, p) => a + p.vol, 0);
+}
+
+/**
+ * Revisi 3D 17 Des: kebutuhan trap tangga — isi (m³, beton atau pasangan bata), keramik injakan + optrede (m²).
+ * Plint trap dihitung bersama plint tangga (sisi yang menempel dinding).
+ */
+export function trapQty(st: RabStair): { vol: number; keramik: number; n: number; h: number; mat: 'BETON' | 'BATA' } {
+  if (st.kind !== 'TRAP') return { vol: 0, keramik: 0, n: 0, h: 0, mat: 'BATA' };
+  const g = stairGeometry(st);
+  const vol = stairParts(st, g.riser * g.treads).reduce((a, p) => a + p.vol, 0);
+  const W = posN(st.width, 1);
+  const H = g.riser * g.treads;
+  const keramik = g.area + W * H;
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return { vol: r(vol), keramik: r(keramik), n: g.treads, h: r(H), mat: st.trap_mat === 'BETON' ? 'BETON' : 'BATA' };
 }

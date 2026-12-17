@@ -143,9 +143,22 @@ function winderPieces(Pi: Pt, A: Pt, Q: Pt, B: Pt, n: number): Pt[][] {
   return out;
 }
 
+/** Revisi 3D 17 Des: batas trap tangga. */
+export const TRAP_MIN_H = 0.2;
+export const TRAP_MAX_H = 0.5;
+export const TRAP_MAX_STEPS = 3;
+
+/** Revisi 3D 17 Des: trap tangga = satu rangkaian 1–3 anak tangga (tanpa bordes / belokan). */
+export function trapSegment(st: RabStair): RabStairSegment {
+  const s0 = (st.segments || []).find((x) => x.kind === 'FLIGHT');
+  const n = Math.max(1, Math.min(TRAP_MAX_STEPS, Math.round(Number(s0?.steps) || 1)));
+  return { id: s0?.id || 'trap', kind: 'FLIGHT', steps: n, tread: pos(s0?.tread, 0.3) };
+}
+
 function straightGeometry(st: RabStair): StairGeometry {
   const W = pos(st.width, 1);
-  const segs = (st.segments && st.segments.length ? st.segments : autoSegments(st.height, W, 'LURUS')) as RabStairSegment[];
+  const trap = st.kind === 'TRAP';
+  const segs = (trap ? [trapSegment(st)] : st.segments && st.segments.length ? st.segments : autoSegments(st.height, W, 'LURUS')) as RabStairSegment[];
   const autoG = autoRiseGoing(st.height).going;
   const pieces: StairPiece[] = [];
   const walk: Pt[] = [];
@@ -232,8 +245,9 @@ function straightGeometry(st: RabStair): StairGeometry {
   });
 
   const treads = pieces.length;
-  const risers = treads + 1;
-  const riser = pos(st.height, 3) / risers;
+  // Revisi 3D 17 Des: trap — tiap anak tangga satu optrede; puncak anak tangga teratas = tinggi trap.
+  const risers = trap ? treads : treads + 1;
+  const riser = pos(st.height, trap ? 0.2 : 3) / risers;
   const area = pieces.reduce((a, p) => a + polyArea(p.poly), 0);
   return {
     pieces,
@@ -355,7 +369,8 @@ export function stairPrims(st: RabStair, sloofW = 0.15, label = true): Prim[] {
     for (const p of g.pieces) out.push(...polyLines(layer, p.poly));
   }
   out.push(...arrowPrims(layer, g.walk));
-  if (st.sloof) out.push(...stairSloofPrims(st, sloofW));
+  if (st.sloof && st.kind !== 'TRAP') out.push(...stairSloofPrims(st, sloofW));
+  out.push(...railingPrims(st));
   // Revisi 10 Des malam: di kanvas nama & info tangga hanya tampil saat tangga dipilih.
   if (!label) return out;
   const [cx, cy] = stairCenter(g);
@@ -368,6 +383,74 @@ export function stairPrims(st: RabStair, sloofW = 0.15, label = true): Prim[] {
     h: 0.12,
     text: `${g.risers} optrede ${fmt2(g.riser * 100)} cm · antrede ${fmt2((g.goings[0] || 0) * 100)} cm`,
   });
+  return out;
+}
+
+/** Revisi 3D 17 Des: tinggi pegangan railing bawaan (m dari muka injakan). */
+export const RAIL_H = 0.9;
+
+/**
+ * Revisi 3D 17 Des: tinggi muka injakan (m, relatif lantai tangga) di titik denah (x, y).
+ * Di atas anak tangga/bordes ke-i = (i + 1) × optrede. Di luar tapak: titik terdekat — sebelum anak tangga
+ * pertama = 0, setelah teratas = tinggi lantai ke lantai (rise).
+ */
+export function stairSurfaceZ(st: RabStair, x: number, y: number, rise?: number): number {
+  const g = stairGeometry(st);
+  const H = pos(rise, pos(st.height, 3));
+  const R = st.kind === 'TRAP' ? g.riser : H / g.risers;
+  let best = -1;
+  for (let i = 0; i < g.pieces.length; i++) if (pointInPoly(g.pieces[i].poly, x, y)) best = Math.max(best, i);
+  if (best >= 0) return (best + 1) * R;
+  // Di luar tapak: piece terdekat (pusat), atau ujung garis jalan.
+  let d0 = Infinity;
+  let zi = 0;
+  g.pieces.forEach((p, i) => {
+    const c = p.poly.reduce((a, q) => [a[0] + q[0] / p.poly.length, a[1] + q[1] / p.poly.length] as Pt, [0, 0] as Pt);
+    const d = Math.hypot(c[0] - x, c[1] - y);
+    if (d < d0) {
+      d0 = d;
+      zi = i;
+    }
+  });
+  const w0 = g.walk[0];
+  const w1 = g.walk[g.walk.length - 1];
+  const dStart = w0 ? Math.hypot(w0[0] - x, w0[1] - y) : Infinity;
+  const dEnd = w1 ? Math.hypot(w1[0] - x, w1[1] - y) : Infinity;
+  if (dStart < d0 && dStart <= dEnd) return 0;
+  if (dEnd < d0) return st.kind === 'TRAP' ? g.treads * R : H;
+  return (zi + 1) * R;
+}
+
+/** Revisi 3D 17 Des: railing tangga yang berlaku (minimal 2 tiang; bukan trap). */
+export function stairRailings(st: RabStair): NonNullable<RabStair['railings']> {
+  if (st.kind === 'TRAP') return [];
+  return (st.railings || []).filter((r) => (r.posts || []).length >= 2);
+}
+
+/** Revisi 3D 17 Des: geometri railing — tiang (titik denah + z injakan) & panjang pegangan miring (m). */
+export function railingGeom(st: RabStair, rise?: number): { id: string; side: 'KIRI' | 'KANAN'; h: number; posts: { p: Pt; z: number }[]; len: number }[] {
+  return stairRailings(st).map((r) => {
+    const h = pos(r.h, RAIL_H);
+    const posts = r.posts.map((p) => ({ p: [Number(p[0]) || 0, Number(p[1]) || 0] as Pt, z: stairSurfaceZ(st, Number(p[0]) || 0, Number(p[1]) || 0, rise) }));
+    let len = 0;
+    for (let i = 1; i < posts.length; i++) len += Math.hypot(posts[i].p[0] - posts[i - 1].p[0], posts[i].p[1] - posts[i - 1].p[1], posts[i].z - posts[i - 1].z);
+    return { id: r.id, side: r.side, h, posts, len: r3(len) };
+  });
+}
+
+/** Revisi 3D 17 Des: gambar denah railing — tiang (kotak 6 cm) + garis pegangan antar tiang. */
+export function railingPrims(st: RabStair): Prim[] {
+  const layer = 'TANGGA' as Prim['layer'];
+  const out: Prim[] = [];
+  const s = 0.03;
+  for (const r of stairRailings(st)) {
+    r.posts.forEach((p, i) => {
+      const [x, y] = [Number(p[0]) || 0, Number(p[1]) || 0];
+      out.push(...polyLines(layer, [rnd([x - s, y - s]), rnd([x + s, y - s]), rnd([x + s, y + s]), rnd([x - s, y + s])]));
+      const q = r.posts[i + 1];
+      if (q) out.push({ k: 'L', layer, x1: r3(x), y1: r3(y), x2: r3(Number(q[0]) || 0), y2: r3(Number(q[1]) || 0) });
+    });
+  }
   return out;
 }
 
@@ -464,6 +547,21 @@ export function stairSloofLen(st: RabStair): number {
  */
 export function stairAdvice(st: RabStair): { ok: boolean; risers: number; riser: number; going: number; text: string } {
   const g = stairGeometry(st);
+  if (st.kind === 'TRAP') {
+    // Revisi 3D 17 Des: trap tangga — tinggi 20–50 cm, optrede ≤ 20 cm terasa nyaman.
+    const H = pos(st.height, 0.2);
+    const hOk = H >= TRAP_MIN_H - 1e-6 && H <= TRAP_MAX_H + 1e-6;
+    const need = Math.max(1, Math.min(TRAP_MAX_STEPS, Math.ceil(H / 0.2 - 1e-6)));
+    const cm1 = (v: number) => (Math.round(v * 1000) / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+    const ok = hOk && g.riser <= 0.2 + 1e-6;
+    return {
+      ok,
+      risers: need,
+      riser: H / need,
+      going: 0.3,
+      text: !hOk ? `Tinggi trap sebaiknya ${cm1(TRAP_MIN_H)}–${cm1(TRAP_MAX_H)} cm.` : ok ? `Optrede ${cm1(g.riser)} cm per anak tangga.` : `Saran: ${need} anak tangga × ${cm1(H / need)} cm.`,
+    };
+  }
   const auto = autoRiseGoing(st.height);
   const ruleOk = g.rule.every((r) => r >= STAIR_RULE_MIN - 1e-6 && r <= STAIR_RULE_MAX + 1e-6);
   const riserOk = g.riser >= 0.15 - 1e-6 && g.riser <= 0.19 + 1e-6;

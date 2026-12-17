@@ -22,7 +22,8 @@ import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, roomElev } from './rabElevation';
 import { topianTotals } from './rabTopian';
-import { SOFFIT_LABEL, soffitOf, stairConcrete } from './rabStairSoffit';
+import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
+import { railingGeom } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { roofless, structureOf, structureSummary } from './rabStructure';
@@ -282,6 +283,15 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     }
     rule(C, 'Beton tangga bertulang', 'm3', m3, why.join(' · '));
   }
+  // Revisi 3D 17 Des: trap tangga / split level — isi beton atau pasangan bata (keramik di Pekerjaan Lantai).
+  const traps = (site.stairs || []).filter((x) => !x.view_only && x.kind === 'TRAP').map((x) => ({ x, q: trapQty(x) }));
+  {
+    const bt = traps.filter((t) => t.q.mat === 'BETON');
+    const bb = traps.filter((t) => t.q.mat === 'BATA');
+    const why = (l: typeof traps) => l.map((t) => `${t.x.name} (${t.q.n} anak tangga, tinggi ${f(t.q.h * 100)} cm) ${f(t.q.vol)} m³`).join(' · ');
+    rule(C, 'Beton trap tangga (split level)', 'm3', bt.reduce((a, t) => a + t.q.vol, 0), why(bt));
+    rule(C, 'Pasangan bata isi trap tangga (split level)', 'm3', bb.reduce((a, t) => a + t.q.vol, 0), why(bb));
+  }
 
   // D. Dinding
   const D = sec('DINDING', 'Pekerjaan Dinding');
@@ -374,6 +384,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     if (row && tq) row.explain = `${row.explain} · beli ≈ ${tq.detail}`;
   }
   auto(H, 'Plint keramik', "m'");
+  rule(H, 'Pasang keramik trap tangga (injakan + optrede)', 'm2', traps.reduce((a, t) => a + t.q.keramik, 0), traps.map((t) => `${t.x.name} ${f(t.q.keramik)} m²`).join(' · '));
 
   // Revisi 14 Des: waterproofing 2 jenis (lihat rabWaterproof.ts).
   const WP = sec('WATERPROOF', 'Pekerjaan Waterproofing');
@@ -418,6 +429,19 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const FN = sec('FINISHING', 'Pekerjaan Railing, Parapet, Kaca & Meja Beton');
   const fin = finishTotals(site, site.calc_area_rooms || []);
   rule(FN, 'Railing / guardrail besi', "m'", fin.guard, fin.guardParts.join(' + '));
+  // Revisi 3D 17 Des: railing tangga — panjang pegangan miring antar tiang yang ditaruh user.
+  {
+    const parts: string[] = [];
+    let len = 0;
+    for (const st of (site.stairs || []).filter((x) => !x.view_only)) {
+      const rise = floorToFloor(site, st.floor ?? 1, Number(st.height) || 3);
+      for (const r of railingGeom(st, rise)) {
+        len += r.len;
+        parts.push(`${st.name} ${r.side === 'KIRI' ? 'kiri' : 'kanan'} ${f(r.len)} m (${r.posts.length} tiang, tinggi ${f(r.h)} m)`);
+      }
+    }
+    rule(FN, 'Railing tangga besi (pegangan + tiang)', "m'", len, parts.join(' + '));
+  }
   // Revisi 16 Des: Parapet Dinding (bata) & Parapet Beton (P×L×T seperti kolom/balok); plester & acian 2 muka + atas.
   // Waterproofing parapet (cat waterproof) ada di bagian Waterproofing.
   rule(FN, 'Pasangan bata parapet dinding', 'm2', fin.parapetWall.m2, fin.parapetWall.parts.join(' + '));
