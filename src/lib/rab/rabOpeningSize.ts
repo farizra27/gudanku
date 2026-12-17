@@ -38,3 +38,17 @@ export function headHeight(site: Pick<RabSiteModel, 'opening_types'>): number {
   const doors = (site.opening_types || []).filter((t) => t.kind === 'PINTU');
   return doors.length ? Math.max(...doors.map(holeH)) : 2.1 + KUSEN;
 }
+
+/**
+ * Revisi 17 Des: elevasi jendela = sisi bawah bolongan (kusen bawah) dari lantai/keramik jadi (m).
+ * `t.sill` kosong = sejajar ambang atas pintu (ambang atas = headHeight). Mepet lantai = 0.
+ */
+export function windowSill(site: Pick<RabSiteModel, 'opening_types'>, t: Pick<RabOpeningType, 'kind' | 'height' | 'sill' | 'to_floor'>): number {
+  if (t.to_floor) return 0;
+  if (t.sill != null && Number(t.sill) >= 0) return Number(t.sill);
+  return Math.max(0, Math.round((headHeight(site) - holeH(t)) * 1000) / 1000);
+}
+
+/** Revisi 17 Des: ambang atas jendela = sisi atas bolongan (kusen atas) dari lantai jadi (m). */
+export const windowHead = (site: Pick<RabSiteModel, 'opening_types'>, t: Pick<RabOpeningType, 'kind' | 'height' | 'sill' | 'to_floor'>) =>
+  Math.round((windowSill(site, t) + holeH(t)) * 1000) / 1000;

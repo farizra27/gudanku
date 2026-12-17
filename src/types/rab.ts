@@ -173,6 +173,10 @@ export interface RabRoom {
   peil_galian?: boolean;
   /** Update 10 Des: milik unit berbeda ke-k (hasil "Jadikan Unit Berbeda"). Kosong = unit asli. */
   unit_k?: number;
+  /** Revisi 17 Des: pasangan lantai/keramik (tebal dari dak). Kosong = jenis bawaan proyek. */
+  floor_finish?: RabRoomFloorFinish;
+  /** Revisi 17 Des: Ceiling Clearance (cm) = jarak bawah balok induk ke plafon. Kosong = 0 (plafon di bawah balok). */
+  ceiling_cm?: number;
 }
 
 export type RetainKind = 'SLOOF' | 'BETON' | 'BATU_KALI';
@@ -201,6 +205,8 @@ export interface RabOpeningPlacement {
   hand?: SwingHand;
   /** Arah ayun ke dalam atau ke luar ruangan. */
   dir?: SwingDir;
+  /** Revisi 17 Des: Topian / kanopi beton di atas bukaan ini (hanya di dinding Luar). */
+  topian?: RabTopian;
 }
 
 /** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */
@@ -299,6 +305,18 @@ export interface RabOpeningType {
   swing_dir?: SwingDir;
   /** Revisi 15 Des: jendela mepet lantai (kusen bawah di lantai) → memotong plint seperti pintu. */
   to_floor?: boolean;
+  /** Revisi 17 Des (jendela/roster): elevasi sisi bawah bolongan dari lantai jadi (m). Kosong = sejajar ambang atas pintu. */
+  sill?: number;
+}
+
+/** Revisi 17 Des: Topian (sun shading / kanopi beton / cantilever slab) di atas pintu/jendela pada dinding Luar. */
+export interface RabTopian {
+  /** Lebar keluar dari muka dinding (m). */
+  depth: number;
+  /** Tebal pelat (m). Kosong = 0,08. */
+  t?: number;
+  /** Lebih panjang dari bolongan di tiap sisi (m). Kosong = 0,15. */
+  side?: number;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
@@ -700,6 +718,24 @@ export interface RabDxfImport {
   underlay?: number[];
 }
 
+/** Revisi 17 Des: jenis tebal pasangan lantai (keramik + spesi) dari dak/lantai struktur, CRUD per proyek. */
+export interface RabFloorFinishType {
+  id: string;
+  name: string;
+  /** Tebal total dari dak sampai keramik jadi (cm), mis. 5. */
+  t_cm: number;
+}
+
+/** Revisi 17 Des: pasangan lantai ruangan — jenis/tebal + kemiringan ke satu sisi (outdoor, air tidak mengendap). */
+export interface RabRoomFloorFinish {
+  type_id?: string;
+  /** Tebal sendiri (cm); kosong = tebal jenis. */
+  t_cm?: number;
+  /** Miring: sisi yang lebih rendah & selisih tebal di sisi itu (cm). */
+  slope_side?: number;
+  slope_cm?: number;
+}
+
 /** Revisi 17 Des: kelandaian tanah — miring `slope_pct` % turun ke arah `dir` (sisi denah). */
 export interface RabGroundSlope {
   slope_pct: number;
@@ -714,6 +750,8 @@ export interface RabSiteModel {
   elev0?: number;
   /** Revisi 17 Des: kelandaian tanah (kosong = datar). */
   ground?: RabGroundSlope;
+  /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
+  floor_finish_types?: RabFloorFinishType[];
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

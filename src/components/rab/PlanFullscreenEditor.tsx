@@ -73,6 +73,7 @@ import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, room
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { RoomInfoCard } from './RoomInfoCard';
+import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
 import { elev0, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
@@ -104,7 +105,7 @@ import { PdfDownloadModal } from './PdfDownloadModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
-import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
+import type { DimMode, RabPlanNote, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
@@ -131,6 +132,7 @@ const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border bord
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
+  TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   AS: '#ef4444',
   DINDING: '#0f172a',
   PINTU: '#16a34a',
@@ -2927,6 +2929,42 @@ export function PlanFullscreenEditor({
                         Acuan jarak diukur dari <b>tepi luar kusen</b> (panjang sisi: {fmt2(wallLen)} m, lebar bukaan: {fmt2(w)} m).
                       </div>
                     </>
+                  );
+                })()}
+                {/* Revisi 17 Des: Topian (kanopi beton) — hanya bukaan di dinding Luar. */}
+                {(() => {
+                  const ro = rooms.find((r) => r.id === selectedOp.room_id);
+                  if (!ro || selectedOp.opening_idx < 0 || selectedOp.type.kind === 'PAGAR') return null;
+                  const luar = ro.sides[selectedOp.side] === 'LUAR';
+                  const cur = ro.openings?.[selectedOp.opening_idx]?.placements?.[selectedOp.unit_idx]?.topian;
+                  const put = (tp: RabTopian | undefined) => onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { topian: tp }));
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2" data-testid="opening-topian">
+                      <label className={`inline-flex items-center gap-1.5 font-semibold ${luar ? 'text-slate-700' : 'text-slate-400'}`} title={luar ? 'Pelat beton di atas ambang atas bukaan, menonjol keluar' : 'Topian hanya untuk bukaan di dinding Luar'}>
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly || !luar} checked={!!cur && luar} onChange={(e) => put(e.target.checked ? { depth: 0.6 } : undefined)} data-testid="topian-toggle" />
+                        Topian
+                      </label>
+                      {cur && luar && (
+                        <>
+                          <label className="inline-flex items-center gap-1 text-slate-600">
+                            Lebar keluar
+                            <DraftNumber value={Math.round(cur.depth * 100)} disabled={readOnly} onCommit={(v) => v > 0 && put({ ...cur, depth: v / 100 })} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Lebar topian keluar (cm)" data-testid="topian-depth" />
+                            cm
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-slate-600">
+                            Tebal
+                            <DraftNumber value={Math.round((cur.t ?? TOPIAN_T) * 100)} disabled={readOnly} onCommit={(v) => v > 0 && put({ ...cur, t: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Tebal topian (cm)" />
+                            cm
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-slate-600">
+                            Lebih panjang tiap sisi
+                            <DraftNumber value={Math.round((cur.side ?? TOPIAN_SIDE) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, side: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Topian lebih panjang tiap sisi (cm)" />
+                            cm
+                          </label>
+                        </>
+                      )}
+                      {!luar && <span className="text-[0.6875rem] text-slate-400">Hanya untuk dinding Luar.</span>}
+                    </div>
                   );
                 })()}
               </div>

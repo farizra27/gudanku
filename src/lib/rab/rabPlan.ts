@@ -6,7 +6,7 @@
  * Satu geometri (garis, busur, teks) dipakai untuk gambar di layar dan ekspor DXF.
  */
 import { holeW, KUSEN } from './rabOpeningSize';
-import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, SwingDir, SwingHand, WallSide } from '@/types/rab';
+import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import {
   centroidOf,
@@ -36,6 +36,7 @@ import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras'
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
+import { topianPrims } from './rabTopian';
 import { finishPrims } from './rabFinishing';
 import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
@@ -482,6 +483,8 @@ export interface PlacedOpening {
   ang?: number;
   rev?: boolean;
   dside?: number;
+  /** Revisi 17 Des: Topian di atas bukaan (hanya bila sisi dinding = Luar). */
+  topian?: RabTopian;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -567,6 +570,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           dir,
           is_auto: !hasManual,
           through: c ? names.get(c.a === r.id ? c.b : c.a) || null : null,
+          ...(it.placement?.topian && r.sides[s] === 'LUAR' && Number(it.placement.topian.depth) > 0 ? { topian: it.placement.topian } : {}),
           ...(free ? { ang: e.ang, rev: e.rev, dside: drawSideOf(e, poly) } : {}),
         });
       });
@@ -608,6 +612,10 @@ export function patchOpeningPlacement(
       else if (patch.offset !== undefined) cur.offset = r3(Math.max(0, patch.offset));
       if (patch.hand !== undefined) cur.hand = patch.hand;
       if (patch.dir !== undefined) cur.dir = patch.dir;
+      if ('topian' in patch) {
+        if (patch.topian) cur.topian = patch.topian;
+        else delete cur.topian;
+      }
       placements[unitIdx] = cur;
       list[targetIdx] = { ...chip, placements };
       return { ...r, openings: list, doors: 0, windows: 0 };
@@ -649,7 +657,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP';
+export type Layer = 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1335,6 +1343,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     const rc = pos.get(r.id);
     if (rc && hasPeil(r) && !mergeParentOf(site, r)) prims.push(...peilPrims(r, roomPolyOf(r, rc)));
   }
+  // Revisi 17 Des: topian di atas bukaan dinding Luar.
+  prims.push(...topianPrims(site, ops, pos));
   // Revisi 17 Des: elevasi lantai dari tanah (layer PEIL) bila bangunan dielevasi / berlantai atas.
   {
     const bases = floorBases(site);
@@ -1421,7 +1431,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22 };
+const LAYER_COLOR: Record<Layer, number> = { TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.

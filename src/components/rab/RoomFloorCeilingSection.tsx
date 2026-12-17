@@ -1,0 +1,194 @@
+'use client';
+/**
+ * Revisi 17 Des: tab "Lantai & Plafon" di Edit Ruangan — tebal pasangan lantai/keramik (jenis CRUD per proyek,
+ * tebal sendiri, miring ke satu sisi) dan Ceiling Clearance + ringkasan tinggi bersih ruangan.
+ */
+import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import type { RabFloorFinishType, RabRoom, RabRoomFloorFinish, RabSiteModel } from '@/types/rab';
+import { finishTypes, roomFinishType, roomHeights } from '@/lib/rab/rabFloorFinish';
+import { fmtElev } from '@/lib/rab/rabElevation';
+import { roomSideLabels } from '@/lib/rab/rabRoomShape';
+import { DraftNumber } from './RabUi';
+
+const field =
+  'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
+const cm = (m: number) => Math.round(m * 1000) / 10;
+const fm = (m: number) => m.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function RoomFloorCeilingSection({
+  site,
+  room: r,
+  readOnly,
+  onSite,
+}: {
+  site: RabSiteModel;
+  room: RabRoom;
+  readOnly?: boolean;
+  onSite: (s: RabSiteModel) => void;
+}) {
+  const types = finishTypes(site);
+  const type = roomFinishType(site, r);
+  const ff = r.floor_finish || {};
+  const H = roomHeights(site, r);
+  const [manage, setManage] = React.useState(false);
+  const setRoom = (p: Partial<RabRoom>) => onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, ...p } : x)) });
+  const setFF = (p: Partial<RabRoomFloorFinish>) => {
+    const next: RabRoomFloorFinish = { ...ff, ...p };
+    (Object.keys(next) as (keyof RabRoomFloorFinish)[]).forEach((k) => next[k] === undefined && delete next[k]);
+    setRoom({ floor_finish: Object.keys(next).length ? next : undefined });
+  };
+  const setTypes = (list: RabFloorFinishType[]) => onSite({ ...site, floor_finish_types: list });
+  const sides = roomSideLabels(r);
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="room-floor-ceiling">
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
+        <b className="text-xs text-slate-900">Pasangan lantai / keramik (tebal dari dak)</b>
+        <div className="grid grid-cols-2 gap-2">
+          <label className={lbl}>
+            Jenis
+            <select className={field} disabled={readOnly} value={type.id} onChange={(e) => setFF({ type_id: e.target.value })} data-testid="finish-type">
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · {t.t_cm} cm
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={lbl}>
+            Tebal ruangan ini (cm)
+            <DraftNumber
+              value={ff.t_cm ?? type.t_cm}
+              decimals={1}
+              disabled={readOnly}
+              onCommit={(v) => setFF({ t_cm: v >= 0 && v !== type.t_cm ? v : undefined })}
+              className={`${field} text-right`}
+              aria-label="Tebal pasangan lantai ruangan (cm)"
+              data-testid="finish-t"
+            />
+          </label>
+          <label className={lbl}>
+            Miring ke sisi
+            <select
+              className={field}
+              disabled={readOnly}
+              value={ff.slope_side == null ? '' : String(ff.slope_side)}
+              onChange={(e) => setFF(e.target.value === '' ? { slope_side: undefined, slope_cm: undefined } : { slope_side: Number(e.target.value), slope_cm: ff.slope_cm ?? 2 })}
+              data-testid="finish-slope-side"
+            >
+              <option value="">Datar</option>
+              {sides.map((s, i) => (
+                <option key={i} value={i}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={lbl}>
+            Lebih tipis di sisi itu (cm)
+            <DraftNumber
+              value={ff.slope_cm ?? 0}
+              decimals={1}
+              disabled={readOnly || ff.slope_side == null}
+              onCommit={(v) => setFF({ slope_cm: v > 0 ? v : undefined })}
+              className={`${field} text-right`}
+              aria-label="Selisih tebal di sisi miring (cm)"
+              data-testid="finish-slope-cm"
+            />
+          </label>
+        </div>
+        <p className="text-[0.6875rem] leading-snug text-slate-500">Biasanya 5 cm dari dak sudah termasuk keramik. Miring dipakai untuk ruang luar (teras, balkon) supaya air tidak mengendap.</p>
+        <button type="button" className="self-start text-xs font-semibold text-primary underline" onClick={() => setManage((v) => !v)} data-testid="finish-manage">
+          {manage ? 'Tutup kelola jenis' : 'Kelola jenis tebal lantai'}
+        </button>
+        {manage && (
+          <div className="flex flex-col gap-1.5 rounded-control bg-slate-50 p-2" data-testid="finish-types">
+            {types.map((t, i) => (
+              <div key={t.id} className="flex items-center gap-1.5">
+                <input
+                  className={`${field} h-8 flex-1`}
+                  disabled={readOnly}
+                  defaultValue={t.name}
+                  aria-label={`Nama jenis ${i + 1}`}
+                  onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && setTypes(types.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)))}
+                />
+                <DraftNumber
+                  value={t.t_cm}
+                  decimals={1}
+                  disabled={readOnly}
+                  onCommit={(v) => v >= 0 && setTypes(types.map((x) => (x.id === t.id ? { ...x, t_cm: v } : x)))}
+                  className={`${field} h-8 w-20 text-right`}
+                  aria-label={`Tebal jenis ${i + 1} (cm)`}
+                />
+                <span className="text-xs text-slate-500">cm</span>
+                <button
+                  type="button"
+                  className="grid h-8 w-8 place-items-center rounded-full text-red-600 hover:bg-red-50 disabled:opacity-30"
+                  disabled={readOnly || types.length < 2}
+                  onClick={() =>
+                    onSite({
+                      ...site,
+                      floor_finish_types: types.filter((x) => x.id !== t.id),
+                      rooms: site.rooms.map((x) => (x.floor_finish?.type_id === t.id ? { ...x, floor_finish: { ...x.floor_finish, type_id: undefined } } : x)),
+                    })
+                  }
+                  aria-label={`Hapus jenis ${t.name}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            {!readOnly && (
+              <button
+                type="button"
+                className="inline-flex min-h-[32px] items-center gap-1 self-start rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => setTypes([...types, { id: `FF_${Date.now().toString(36)}`, name: 'Jenis baru', t_cm: 5 }])}
+                data-testid="finish-add"
+              >
+                <Plus className="h-3.5 w-3.5" /> Tambah jenis
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
+        <b className="text-xs text-slate-900">Plafon</b>
+        <label className={`${lbl} w-48`}>
+          Ceiling Clearance (cm)
+          <DraftNumber
+            value={r.ceiling_cm ?? 0}
+            decimals={1}
+            disabled={readOnly}
+            onCommit={(v) => setRoom({ ceiling_cm: v > 0 ? v : undefined })}
+            className={`${field} text-right`}
+            aria-label="Ceiling Clearance (cm)"
+            data-testid="ceiling-cm"
+          />
+        </label>
+        <p className="text-[0.6875rem] leading-snug text-slate-500">Diukur dari bawah balok induk ke plafon. Makin tebal lantai dan makin besar Ceiling Clearance, makin rendah tinggi bersih ruangan.</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-card border border-slate-200 bg-slate-50 p-3 text-xs" data-testid="room-heights">
+        <span className="text-slate-500">Tinggi dinding (s/d bawah balok)</span>
+        <b className="text-right tabular-nums">{fm(H.wall)} m</b>
+        <span className="text-slate-500">Tebal lantai</span>
+        <b className="text-right tabular-nums">
+          {cm(H.finish)} cm{H.finishLow < H.finish ? ` → ${cm(H.finishLow)} cm` : ''}
+        </b>
+        <span className="text-slate-500">Ceiling Clearance</span>
+        <b className="text-right tabular-nums">{cm(H.ceiling)} cm</b>
+        <span className="font-semibold text-slate-800">Tinggi bersih (keramik → plafon)</span>
+        <b className="text-right text-sm tabular-nums text-slate-900" data-testid="room-clear-h">
+          {fm(H.clear)} m
+        </b>
+        <span className="text-slate-500">Elevasi keramik jadi / plafon</span>
+        <b className="text-right tabular-nums">
+          {fmtElev(H.elevFinish)} / {fmtElev(H.elevCeiling)}
+        </b>
+      </div>
+    </div>
+  );
+}
