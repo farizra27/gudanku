@@ -33,7 +33,7 @@ import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as Co
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
-import { beamAngleEnd } from '@/lib/rab/rabBeamSnap';
+import { beamAngleEnd, snapAngleStep } from '@/lib/rab/rabBeamSnap';
 import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
@@ -668,6 +668,36 @@ export function PlanFullscreenEditor({
   // Revisi 17 Des: tangga otomatis — menunggu klik titik awal di kanvas.
   const [stairPick, setStairPick] = useState<{ voidKey: string; shape: AutoShape } | null>(null);
   useEffect(() => setStairPick(null), [floor]);
+  // Revisi 3D 17 Des: taruh tiang railing tangga di kanvas (klik = tiang; Shift + klik = sudut 45° dari tiang sebelumnya).
+  const [railPick, setRailPick] = useState<{ stairId: string; railId: string } | null>(null);
+  const [railCursor, setRailCursor] = useState<{ q: Pt; deg: number | null } | null>(null);
+  useEffect(() => setRailPick(null), [floor]);
+  const railActive = railPick ? (site.stairs || []).find((x) => x.id === railPick.stairId)?.railings?.find((r) => r.id === railPick.railId) || null : null;
+  const railPointAt = (p: { x: number; y: number }, shift: boolean): { q: Pt; deg: number | null } => {
+    const cur = railBuf.current ?? railActive?.posts ?? [];
+    const last = cur[cur.length - 1];
+    if (shift && last) {
+      const { u, deg, t } = snapAngleStep(last, [p.x, p.y]);
+      const tt = Math.max(0.05, Math.round(t * 20) / 20);
+      return { q: [Math.round((last[0] + u[0] * tt) * 1000) / 1000, Math.round((last[1] + u[1] * tt) * 1000) / 1000], deg };
+    }
+    return { q: [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100], deg: null };
+  };
+  // Klik beruntun sebelum denah tersimpan ulang: tiang terakhir disimpan di ref agar tidak saling menimpa.
+  const railBuf = useRef<[number, number][] | null>(null);
+  useEffect(() => {
+    railBuf.current = null;
+  }, [railActive?.posts]);
+  const setRailPosts = (posts: [number, number][]) => {
+    if (!railPick) return;
+    railBuf.current = posts;
+    onChange({
+      ...site,
+      stairs: (site.stairs || []).map((st) =>
+        st.id === railPick.stairId ? { ...st, railings: (st.railings || []).map((r) => (r.id === railPick.railId ? { ...r, posts } : r)) } : st
+      ),
+    });
+  };
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
@@ -1045,12 +1075,13 @@ export function PlanFullscreenEditor({
       else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
       else if (stairPick) setStairPick(null);
+      else if (railPick) setRailPick(null);
       else if (opPick) setOpPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pdfOpen, editingNote, placingNote, stairPick, opPick, onClose]);
+  }, [pdfOpen, editingNote, placingNote, stairPick, railPick, opPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1112,7 +1143,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && stairPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1395,6 +1426,10 @@ export function PlanFullscreenEditor({
       setNoteText(created.text);
       return;
     }
+    if (railPick && !readOnly) {
+      if (railActive) setRailPosts([...(railBuf.current ?? railActive.posts), railPointAt(toWorld(e.clientX, e.clientY), e.shiftKey).q]);
+      return;
+    }
     if (stairPick && !readOnly) {
       const p = toWorld(e.clientX, e.clientY);
       const res = createAutoStair(site, floor, stairPick.voidKey, stairPick.shape, [snapCm(p.x), snapCm(p.y)], defaultStairHeight(site, floor));
@@ -1651,6 +1686,8 @@ export function PlanFullscreenEditor({
     } else if (xHover) setXHover(null);
     updateDotTip(e);
     lastWorldRef.current = toWorld(e.clientX, e.clientY);
+    if (railPick && railActive?.posts.length) setRailCursor(railPointAt(toWorld(e.clientX, e.clientY), e.shiftKey));
+    else if (railCursor) setRailCursor(null);
     if (sloofDraft && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing')) {
       const wp = toWorld(e.clientX, e.clientY);
       if (e.shiftKey) {
@@ -2607,6 +2644,11 @@ export function PlanFullscreenEditor({
                   anchor={{ x: Math.round((d.bounds.x0 + 0.5) * 100) / 100, y: Math.round((d.bounds.y0 + 0.5) * 100) / 100 }}
                   picking={stairPick != null}
                   onPickStart={setStairPick}
+                  railPicking={railPick}
+                  onRailPick={(v) => {
+                    setRailPick(v);
+                    setRailCursor(null);
+                  }}
                 />
               ) : sidebarTab === 'pipe' ? (
                 <PlumbingSection
@@ -3838,6 +3880,28 @@ export function PlanFullscreenEditor({
                     <line x1={hb.x1} y1={hb.y1} x2={hb.x2} y2={hb.y2} stroke="#ef4444" strokeOpacity={0.45} strokeWidth={bw + 0.08} strokeLinecap="square" pointerEvents="none" data-testid="beam-del-hover" />
                   );
                 })()}
+              {railPick && railActive && (
+                <g pointerEvents="none" data-testid="rail-draft">
+                  {railActive.posts.map((q, i) => {
+                    const n = railActive.posts[i + 1];
+                    return n ? <line key={`l${i}`} x1={q[0]} y1={q[1]} x2={n[0]} y2={n[1]} stroke="#b45309" strokeWidth={0.05} /> : null;
+                  })}
+                  {railActive.posts.map((q, i) => (
+                    <rect key={`p${i}`} x={q[0] - 0.05} y={q[1] - 0.05} width={0.1} height={0.1} fill="#b45309" />
+                  ))}
+                  {railCursor && railActive.posts.length > 0 && (() => {
+                    const l = railActive.posts[railActive.posts.length - 1];
+                    return (
+                      <>
+                        <line x1={l[0]} y1={l[1]} x2={railCursor.q[0]} y2={railCursor.q[1]} stroke="#b45309" strokeWidth={0.04} strokeDasharray="0.1 0.07" />
+                        <text x={railCursor.q[0] + 0.12} y={railCursor.q[1] - 0.12} fontSize={0.15} fontWeight={700} fill="#78350f">
+                          {fmt2(Math.hypot(railCursor.q[0] - l[0], railCursor.q[1] - l[1]))} m{railCursor.deg != null ? ` · ${railCursor.deg}°` : ''}
+                        </text>
+                      </>
+                    );
+                  })()}
+                </g>
+              )}
               {sloofDraft && beamCursor && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') && (
                 <g pointerEvents="none" data-testid="beam-draft">
                   <line x1={sloofDraft[0]} y1={sloofDraft[1]} x2={beamCursor.q[0]} y2={beamCursor.q[1]} stroke={structTool === 'addRing' ? '#ea580c' : '#7c3aed'} strokeWidth={0.06} strokeDasharray="0.12 0.08" />
@@ -4530,6 +4594,17 @@ export function PlanFullscreenEditor({
             </div>
           )}
 
+          {railPick && !readOnly && railActive && (
+            <div className="absolute left-1/2 top-3 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="rail-pick-banner">
+              Klik titik tiang railing ({railActive.side === 'KIRI' ? 'kiri' : 'kanan'}) di anak tangga, urut dari bawah. Shift + klik = sudut 45° / 90° / 135° … dari tiang sebelumnya. {railActive.posts.length} tiang.
+              <button type="button" className="rounded-control border border-amber-400 bg-white px-2 py-0.5" disabled={!railActive.posts.length} onClick={() => setRailPosts(railActive.posts.slice(0, -1))} data-testid="rail-pick-undo">
+                Hapus tiang terakhir
+              </button>
+              <button type="button" className="rounded-control border border-amber-500 bg-amber-400 px-2 py-0.5 text-slate-900" onClick={() => setRailPick(null)} data-testid="rail-pick-done">
+                Selesai
+              </button>
+            </div>
+          )}
           {stairPick && !readOnly && (
             <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="stair-pick-banner">
               Klik titik awal (anak tangga pertama) di Lt. {floor}. Ujung atas otomatis menempel ke void.

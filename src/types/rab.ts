@@ -541,7 +541,8 @@ export interface RabStair {
   id: string;
   name: string;
   floor: number | null;
-  kind: 'LURUS' | 'PUTAR';
+  /** Revisi 3D 17 Des: TRAP = trap tangga / split level / floor step (1–3 anak tangga, 20–50 cm, tanpa bordes/void/railing). */
+  kind: 'LURUS' | 'PUTAR' | 'TRAP';
   /** Titik naik (m): tengah tepi anak tangga pertama (LURUS) atau pusat tangga putar (PUTAR). */
   x: number;
   y: number;
@@ -580,6 +581,21 @@ export interface RabStair {
   /** Revisi 17 Des: ukuran balok tangga (m) untuk Balok Tengah / Balok Samping. Kosong = 0,20 × 0,30 (samping 0,15 × 0,30). */
   soffit_bw?: number;
   soffit_bh?: number;
+  /** Revisi 3D 17 Des: TRAP — bahan isi trap (Beton atau Pasangan Bata). Kosong = BATA. */
+  trap_mat?: 'BETON' | 'BATA';
+  /** Revisi 3D 17 Des: railing tangga (default tidak ada); maksimal satu per sisi. Tiang ditaruh user. */
+  railings?: RabStairRailing[];
+}
+
+/** Revisi 3D 17 Des: railing tangga — tiang di titik yang ditaruh user, pegangan menyambung otomatis antar tiang. */
+export interface RabStairRailing {
+  id: string;
+  /** Sisi tangga dilihat dari arah naik. */
+  side: 'KIRI' | 'KANAN';
+  /** Tinggi pegangan dari muka injakan (m). Kosong = 0,9. */
+  h?: number;
+  /** Titik tiang (m, denah), urut dari bawah ke atas. */
+  posts: [number, number][];
 }
 
 /** Revisi 17 Des: profil bawah tangga. */

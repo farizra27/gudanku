@@ -16,7 +16,7 @@ import { hasInnerSlab } from './rabRoomExtras';
 import { finishEdges, finishSpan } from './rabFinishing';
 import { INCH_MM, PIPE_COLOR, SAN_KINDS, sanBox, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
-import { stairGeometry, stairsOn } from './rabStairs';
+import { railingGeom, stairGeometry, stairsOn } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { roadGeom } from './rabRoad';
 import { extraWallSegs } from './rabExtraWall';
@@ -343,7 +343,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const doneOps = new Set<string>();
     // Revisi 3D 17 Des: dinding di bawah tangga (mis. kamar mandi bawah tangga) dipotong mengikuti bidang bawah tangga.
     const aboveF = floors.find((x) => x > f);
-    const ceils = stairs3(f).map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3)));
+    const ceils = stairs3(f).filter((sx) => sx.kind !== 'TRAP').map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3)));
     const ceilAt = (q: Pt): number | null => {
       let b: number | null = null;
       for (const c of ceils) {
@@ -528,10 +528,29 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const above = floors.find((x) => x > f);
     for (const stx of sh3.noStair ? [] : stairs3(f)) {
       const g = stairGeometry(stx);
+      if (stx.kind === 'TRAP') {
+        // Revisi 3D 17 Des: trap tangga berdiri di lantai ruangan tempat anak tangga pertama (ikut peil ruangan itu).
+        const p0 = g.pieces[0]?.poly;
+        const c0: Pt = p0 ? [p0.reduce((a, q) => a + q[0], 0) / p0.length, p0.reduce((a, q) => a + q[1], 0) / p0.length] : [stx.x, stx.y];
+        const pe = rooms.filter((r) => !r.area && polys.get(r.id) && pointInPoly(polys.get(r.id)!, c0[0], c0[1])).map((r) => Number(r.peil) || 0);
+        const zt = z0 + (pe.length ? Math.min(...pe) : 0);
+        for (const pt of stairParts(stx, g.riser * g.treads, zt)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
+        continue;
+      }
       const rise = above != null ? (base.get(above) ?? z0 + num(stx.height, 3)) - z0 : num(stx.height, 3);
       // Revisi 17 Des: profil bawah (soffit) — pelat miring, zig-zag, balok tengah/samping, kantilever.
       for (const pt of stairParts(stx, rise, z0)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
-      if (stx.kind !== 'PUTAR' && g.walk.length >= 2) stairRails(g.walk, num(stx.width, 1), z0, rise, f, add);
+      // Revisi 3D 17 Des: railing hanya yang dibuat user (tiang di titik pilihan, pegangan menyambung antar tiang).
+      for (const rg of railingGeom(stx, rise)) {
+        rg.posts.forEach((q, i) => {
+          add({ kind: 'RAIL', floor: f, solid: { type: 'obox', x: q.p[0], y: q.p[1], w: 0.05, l: 0.05, rot: 0, z0: z0 + q.z, z1: z0 + q.z + rg.h } });
+          const n = rg.posts[i + 1];
+          if (n) {
+            add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h], b: [n.p[0], n.p[1], z0 + n.z + rg.h], r: 0.025 } });
+            add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h / 2], b: [n.p[0], n.p[1], z0 + n.z + rg.h / 2], r: 0.012 } });
+          }
+        });
+      }
     }
 
     // 5) Furnitur & sanitasi (finishing).
@@ -946,29 +965,6 @@ function fenceSpan(kind: string, A: Pt, B: Pt, z: number, h: number, f: number, 
   }
 }
 const fenceParts = fenceSpan;
-
-/** Pegangan tangga kiri & kanan mengikuti garis jalan, naik linear dari lantai ke lantai di atasnya. */
-function stairRails(walk: Pt[], W: number, z0: number, rise: number, f: number, add: Add) {
-  const cum = [0];
-  for (let i = 1; i < walk.length; i++) cum.push(cum[i - 1] + Math.hypot(walk[i][0] - walk[i - 1][0], walk[i][1] - walk[i - 1][1]));
-  const total = cum[cum.length - 1] || 1;
-  const HR = 0.9;
-  for (const sgn of [1, -1]) {
-    for (let i = 0; i + 1 < walk.length; i++) {
-      const [x0, y0] = walk[i];
-      const [x1, y1] = walk[i + 1];
-      const L = Math.hypot(x1 - x0, y1 - y0);
-      if (L < 0.02) continue;
-      const nx = (-(y1 - y0) / L) * (W / 2 - 0.04) * sgn;
-      const ny = ((x1 - x0) / L) * (W / 2 - 0.04) * sgn;
-      const za = z0 + (rise * cum[i]) / total;
-      const zb = z0 + (rise * cum[i + 1]) / total;
-      add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [x0 + nx, y0 + ny, za + HR], b: [x1 + nx, y1 + ny, zb + HR], r: 0.02 } });
-      add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [x0 + nx, y0 + ny, za], b: [x0 + nx, y0 + ny, za + HR], r: 0.015 } });
-      if (i + 2 === walk.length) add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [x1 + nx, y1 + ny, zb], b: [x1 + nx, y1 + ny, zb + HR], r: 0.015 } });
-    }
-  }
-}
 
 /** Furnitur & perlengkapan sanitasi sebagai massa sederhana (tinggi umum per jenis). */
 function furnParts(fu: RabFurniture, z0: number, f: number, add: Add) {
