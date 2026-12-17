@@ -752,6 +752,22 @@ export interface RabGroundSlope {
   dir: 'DEPAN' | 'KANAN' | 'BELAKANG' | 'KIRI';
 }
 
+/** Revisi 17 Des: jalan di depan/samping kavling (tampilan denah & 3D). */
+export interface RabRoad {
+  /** Sisi bangunan yang menghadap jalan. */
+  side: 'DEPAN' | 'KANAN' | 'BELAKANG' | 'KIRI';
+  /** Lebar jalan (m). Kosong = 5. */
+  width?: number;
+  /** Jarak tepi jalan ke muka luar bangunan (m). Kosong = 2. */
+  gap?: number;
+  /** Kelandaian memanjang jalan (%). */
+  slope_pct?: number;
+  /** Ujung jalan yang lebih tinggi: AWAL = kiri (jalan mendatar) / atas (jalan tegak) di denah, AKHIR = kanan / bawah. */
+  up?: 'AWAL' | 'AKHIR';
+  /** Elevasi jalan di depan tengah bangunan terhadap tanah di tengah bangunan (cm). Kosong = ikut kelandaian tanah. */
+  elev_cm?: number;
+}
+
 export interface RabSiteModel {
   /**
    * Revisi 17 Des: elevasi ±0,00 (lantai utama Lt. 1) dari muka tanah (m). Elevasi ruangan = elev0 + peil ruangan.
@@ -760,6 +776,8 @@ export interface RabSiteModel {
   elev0?: number;
   /** Revisi 17 Des: kelandaian tanah (kosong = datar). */
   ground?: RabGroundSlope;
+  /** Revisi 17 Des: jalan + kelandaian. Kosong = tanpa jalan. */
+  road?: RabRoad;
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */

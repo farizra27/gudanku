@@ -37,6 +37,7 @@ import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { topianPrims } from './rabTopian';
+import { roadPrims } from './rabRoad';
 import { finishPrims } from './rabFinishing';
 import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
@@ -657,7 +658,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP';
+export type Layer = 'JALAN' | 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1399,6 +1400,18 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       y1 = Math.max(y1, py);
     }
   }
+  // Revisi 17 Des: jalan + kelandaian (lantai terbawah), ikut batas gambar.
+  if (floor === floorsOf(site)[0] && site.road) {
+    const rp = roadPrims(site, pos);
+    prims.push(...rp);
+    for (const q of rp) {
+      if (q.k !== 'L') continue;
+      x0 = Math.min(x0, q.x1, q.x2);
+      y0 = Math.min(y0, q.y1, q.y2);
+      x1 = Math.max(x1, q.x1, q.x2);
+      y1 = Math.max(y1, q.y1, q.y2);
+    }
+  }
   if (!Number.isFinite(x0)) {
     x0 = 0;
     y0 = 0;
@@ -1431,7 +1444,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22 };
+const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
