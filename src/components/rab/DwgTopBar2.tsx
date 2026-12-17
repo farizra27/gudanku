@@ -513,7 +513,7 @@ function RoadField({ road, onChange }: { road?: RabRoad; onChange: (r: RabRoad |
           </label>
           <label className="inline-flex items-center gap-1 whitespace-nowrap" title="Elevasi jalan di depan tengah bangunan terhadap tanah di tengah bangunan. Kosongkan = ikut kelandaian tanah.">
             EL
-            <DraftNumber value={r.elev_cm ?? 0} decimals={0} onCommit={(v) => set({ elev_cm: v })} className={num} aria-label="Elevasi jalan (cm)" data-testid="road-elev" />cm
+            <DraftNumber value={r.elev_cm ?? 0} decimals={0} onCommit={(v) => set({ elev_cm: v })} allowNegative className={num} aria-label="Elevasi jalan (cm), boleh minus" title="Elevasi muka jalan dari ±0,00 tanah (cm). Ketik minus bila jalan lebih rendah, mis. -20" data-testid="road-elev" />cm
           </label>
         </>
       )}

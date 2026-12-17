@@ -408,6 +408,47 @@ export function manholePrims(mh: RabVoid, ox: number, oy: number, t2: number): P
   return out;
 }
 
+/** Revisi 3D 17 Des: tinggi ring balok di atas dinding kuda-kuda (m). */
+export const KUDA_RING_H = 0.15;
+
+/**
+ * Revisi 3D 17 Des: ring balok & kolom praktis dinding kuda-kuda (void KUDA rooftop).
+ * Ring = bagian atas dinding setinggi KUDA_RING_H sepanjang keliling void, lebar = max(tebal dinding, ukuran KP).
+ * KP di tiap sudut + tiap bentang > bentang maks struktur (bawaan 3 m). Koordinat dunia; null bila tanpa dinding kuda.
+ */
+export function kudaFrame(site: RabSiteModel, r: RabRoom, pos = layoutSite(site)): {
+  ring: [Pt, Pt][];
+  kp: Pt[];
+  ringW: number;
+  ringH: number;
+  kpW: number;
+  h: number;
+  per: number;
+} | null {
+  const kv = kudaVoid(r);
+  const rc = pos.get(r.id);
+  const h = kv ? kudaWallH(kv) : 0;
+  if (!kv || !rc || !(h > 0)) return null;
+  const b = voidBox(kv);
+  const x0 = rc.x + b.x;
+  const y0 = rc.y + b.y;
+  const x1 = x0 + b.w;
+  const y1 = y0 + b.l;
+  const corners: Pt[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const ring: [Pt, Pt][] = corners.map((q, i) => [q, corners[(i + 1) % 4]] as [Pt, Pt]);
+  const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
+  const span = Math.max(1, num(st.max_span, 3));
+  const kpW = num(st.prac_size, 0.13);
+  const wallT = num(site.wall_t, 0.15);
+  const kp: Pt[] = [];
+  for (const [A, B] of ring) {
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const n = Math.max(1, Math.ceil(L / span - 1e-6));
+    for (let i = 0; i < n; i++) kp.push([A[0] + ((B[0] - A[0]) * i) / n, A[1] + ((B[1] - A[1]) * i) / n]);
+  }
+  return { ring, kp, ringW: Math.max(wallT, kpW), ringH: Math.min(KUDA_RING_H, h), kpW, h, per: 2 * (b.w + b.l) };
+}
+
 /** Kuantitas rooftop untuk RAB (semua rooftop di lantai rooftop). */
 export function rooftopQty(site: RabSiteModel): {
   roofPlan: number;
@@ -426,6 +467,13 @@ export function rooftopQty(site: RabSiteModel): {
   ladders: number;
   /** Atap ringan ruangan lain di lantai rooftop (m² denah) per material. */
   topRoofs: { material: TopRoofMaterial; area: number }[];
+  /** Revisi 3D 17 Des: ring balok & kolom praktis dinding kuda-kuda — beton (m3), bekisting (m2), keterangan. */
+  kudaRingBeton: number;
+  kudaRingForm: number;
+  kudaKpBeton: number;
+  kudaKpForm: number;
+  kudaKpN: number;
+  kudaFrameParts: string;
 } | null {
   if (!site.rooftop) return null;
   const pos = layoutSite(site);
@@ -438,7 +486,24 @@ export function rooftopQty(site: RabSiteModel): {
   let manholeParapetBeton = 0;
   let manholeParapetFace = 0;
   let ladders = 0;
+  let kudaRingBeton = 0;
+  let kudaRingForm = 0;
+  let kudaKpBeton = 0;
+  let kudaKpForm = 0;
+  let kudaKpN = 0;
+  const frameParts: string[] = [];
   for (const r of rooftopRooms(site)) {
+    const fr = kudaFrame(site, r, pos);
+    if (fr) {
+      const kh = Math.max(0, fr.h - fr.ringH);
+      kudaRingBeton += fr.per * fr.ringW * fr.ringH;
+      kudaRingForm += fr.per * fr.ringH * 2;
+      kudaKpBeton += fr.kp.length * fr.kpW * fr.kpW * kh;
+      kudaKpForm += fr.kp.length * fr.kpW * kh * 2;
+      kudaKpN += fr.kp.length;
+      const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
+      frameParts.push(`${r.name}: ring ${f2(fr.per)} m × ${f2(fr.ringW)} × ${f2(fr.ringH)} m; ${fr.kp.length} KP × ${f2(fr.kpW)}² × ${f2(kh)} m`);
+    }
     const roof = roofOf(site, r)!;
     const bx = roofBox(site, pos, r);
     if (bx) {
@@ -496,6 +561,12 @@ export function rooftopQty(site: RabSiteModel): {
     manholeParapetFace,
     ladders,
     topRoofs: [...tops.entries()].map(([material, area]) => ({ material, area })),
+    kudaRingBeton,
+    kudaRingForm,
+    kudaKpBeton,
+    kudaKpForm,
+    kudaKpN,
+    kudaFrameParts: frameParts.join(' · '),
   };
 }
 
