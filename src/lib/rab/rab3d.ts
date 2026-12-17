@@ -21,6 +21,8 @@ import { extraWallSegs } from './rabExtraWall';
 import { kudaVoid, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
+import { finishT } from './rabFloorFinish';
+import { topianGeom } from './rabTopian';
 import { buildingCenter, elev0, floorBases, floorWallH, GROUND_DIR, groundAt } from './rabElevation';
 
 export type P3 = [number, number, number];
@@ -56,6 +58,7 @@ export type Kind3 =
   | 'FOOT'
   | 'SLOOF'
   | 'BEAM'
+  | 'TOPIAN'
   | 'FENCE';
 
 /** Kunci lantai khusus untuk tampilan Ground (di bawah ±0,00: pondasi, sloof, pipa & sanitasi tanam). */
@@ -122,6 +125,11 @@ export function openingZ(o: Pick<PlacedOpening, 'type'>, wallH: number, head = W
   if (t.kind === 'PINTU') return [0, Math.min(hh, wallH - 0.02)];
   if (t.kind === 'PAGAR') return [0, wallH];
   if (t.to_floor) return [0, Math.min(hh, wallH - 0.02)];
+  // Revisi 17 Des: elevasi jendela sendiri (dari lantai jadi; `head` sudah memuat ambang atas pintu).
+  if (t.sill != null && Number(t.sill) >= 0) {
+    const zb = Math.min(Number(t.sill), Math.max(0, wallH - 0.02 - hh));
+    return [zb, Math.min(zb + hh, wallH - 0.02)];
+  }
   const top = Math.min(Math.max(head, hh), wallH - 0.02);
   return [Math.max(0, top - hh), top];
 }
@@ -226,8 +234,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
         const cy = h.reduce((a, q) => a + q[1], 0) / h.length;
         return pointInPoly(poly, cx, cy);
       });
-      const top = roomZ(r);
-      const thick = r.area ? 0.03 : f === lowest ? 0.1 : slabT;
+      // Revisi 17 Des: atas pelat = keramik jadi (lantai struktur + tebal pasangan lantai).
+      const fin = r.area || isRooftopRoom(site, r) ? 0 : finishT(site, r);
+      const top = roomZ(r) + fin;
+      const thick = (r.area ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
       add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top } });
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
@@ -285,6 +295,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
         const iR = inside(-1);
         walls.push({ key: wk, floor: f, a: pa, b: pb, out: iL && iR ? null : iL ? [-n[0], -n[1]] : iR ? n : [0, 0] });
       });
+    }
+
+    // 2a) Revisi 17 Des: topian (kanopi beton) di atas ambang atas bukaan dinding Luar.
+    for (const o of fOps) {
+      const g = topianGeom(site, o, pos);
+      const zz = g && openingZ(o, height.get(f) ?? 3, head);
+      if (!g || !zz) continue;
+      add({ kind: 'TOPIAN', floor: f, solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1], z1: z0 + zz[1] + g.t } });
     }
 
     // 2b) Dinding Tambahan (lanjutan sisi).

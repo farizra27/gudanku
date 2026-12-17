@@ -25,6 +25,7 @@ export interface PdfViewOpts {
 }
 
 export const PDF_STROKE: Record<Prim['layer'], string> = {
+  TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   AS: '#ef4444',
   DINDING: '#0f172a',
   PINTU: '#16a34a',

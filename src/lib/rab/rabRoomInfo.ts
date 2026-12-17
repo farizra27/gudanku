@@ -9,6 +9,7 @@ import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { roomQty, sideLen } from './rabRooms';
 import { roomVoidArea } from './rabRoomExtras';
 import { isWet } from './autoRab';
+import { roomHeights } from './rabFloorFinish';
 
 export interface RoomInfo {
   /** Luas lantai sebelum & sesudah dikurangi void (m²). */
@@ -26,6 +27,8 @@ export interface RoomInfo {
   lampu: number;
   saklar: number;
   stopkontak: number;
+  /** Revisi 17 Des: tinggi bersih keramik jadi → plafon (m). */
+  tinggiBersih: number;
 }
 
 const isOpenRoom = (name: string) => /balkon|teras|carport|garasi/i.test(name);
@@ -51,5 +54,6 @@ export function roomInfo(site: RabSiteModel, room: RabRoom): RoomInfo {
     lampu: room.area ? 0 : Math.max(1, Math.round(luasBersih / 9)),
     saklar: room.area ? 0 : 1,
     stopkontak: room.area || isWet(room.name) || isOpenRoom(room.name) ? 0 : 2,
+    tinggiBersih: roomHeights(site, room).clear,
   };
 }

@@ -21,6 +21,7 @@ import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, roomElev } from './rabElevation';
+import { topianTotals } from './rabTopian';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
@@ -261,6 +262,12 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(C, `Beton kolom praktis ${Math.round(st.prac_size * 100)}/${Math.round(st.prac_size * 100)}`, 'm3');
   auto(C, `Beton ring balok ${Math.round(st.beam_w * 100)}/${Math.round(st.beam_h * 100)}`, 'm3');
   auto(C, `Plat lantai dak beton t=${Math.round(st.slab_t * 100)}cm`, 'm3');
+  // Revisi 17 Des: topian / kanopi beton di atas pintu & jendela dinding Luar.
+  {
+    const T = topianTotals(site);
+    rule(C, 'Beton topian (kanopi beton) bertulang', 'm3', T.m3, `${T.n} topian: ${T.why}`);
+    rule(C, 'Bekisting topian', 'm2', T.m2 * 1.3, `luas bawah ${f(T.m2)} m² + sisi (×1,3)`);
+  }
 
   // D. Dinding
   const D = sec('DINDING', 'Pekerjaan Dinding');

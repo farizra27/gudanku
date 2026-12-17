@@ -538,6 +538,7 @@ export function Dwg3DView({
       FOOT: 0xe2e8f0,
       SLOOF: 0xe2e8f0,
       BEAM: 0xe2e8f0,
+      TOPIAN: 0xe9d5ff,
       FENCE: 0xf8fafc,
     };
     const faceCache = new Map<string, THREE.Material>();

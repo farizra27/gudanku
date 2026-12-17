@@ -41,6 +41,7 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
             <Row label="Luas lantai" value={`${f2(info.luasBersih)} m²`} testId="info-luas" />
           )}
           <Row label="Luas plafon" value={`${f2(info.plafon)} m²`} />
+          <Row label="Tinggi bersih" value={`${f2(info.tinggiBersih)} m`} testId="info-tinggi-bersih" />
           <Row label="Plester / aci / cat" value={`${f2(info.plester)} m²`} testId="info-plester" />
         </div>
         <div className="py-1">

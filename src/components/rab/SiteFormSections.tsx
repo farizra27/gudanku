@@ -6,7 +6,7 @@
 import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -42,6 +42,8 @@ import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from '.
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
+import { RoomFloorCeilingSection } from './RoomFloorCeilingSection';
+import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningSize';
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
@@ -303,6 +305,45 @@ export function OpeningTypesSection({
           <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly} checked={Boolean(t.to_floor)} onChange={(e) => put({ to_floor: e.target.checked || undefined })} data-testid="window-to-floor" />
           Mepet lantai
         </label>
+        {/* Revisi 17 Des: elevasi (sisi bawah) & ambang atas (sisi atas) jendela dari lantai jadi, cm. */}
+        {!t.to_floor && (
+          <>
+            <label className="inline-flex items-center gap-1 text-slate-600" title="Sisi bawah bolongan (kusen bawah) dari lantai/keramik jadi">
+              Elevasi
+              <DraftNumber
+                value={Math.round(windowSill(site, t) * 100)}
+                disabled={readOnly}
+                aria-label={`Elevasi ${t.code} (cm)`}
+                data-testid="window-sill"
+                onCommit={(v) => put({ sill: Math.max(0, v) / 100 })}
+                className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold"
+              />
+              cm
+            </label>
+            <label className="inline-flex items-center gap-1 text-slate-600" title="Sisi atas bolongan (kusen atas) dari lantai jadi">
+              Ambang atas
+              <DraftNumber
+                value={Math.round(windowHead(site, t) * 100)}
+                disabled={readOnly}
+                aria-label={`Ambang atas ${t.code} (cm)`}
+                data-testid="window-head"
+                onCommit={(v) => put({ sill: Math.max(0, v / 100 - holeH(t)) })}
+                className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold"
+              />
+              cm
+            </label>
+            <button
+              type="button"
+              disabled={readOnly || t.sill == null}
+              className={`min-h-[32px] rounded-full border px-2.5 font-semibold ${t.sill == null ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              onClick={() => put({ sill: undefined })}
+              title={`Ambang atas jendela sejajar ambang atas pintu (${Math.round(headHeight(site) * 100)} cm)`}
+              data-testid="window-snap-door"
+            >
+              Snap ambang pintu
+            </button>
+          </>
+        )}
       </div>
     );
   };
@@ -1252,6 +1293,7 @@ export function RoomsListSection({
           const railTab = { id: 'railing', title: 'Railing tepi (Sisi Terbuka & tepi void)', icon: <Fence />, content: <RoomRailingSection site={site} roomId={r.id} readOnly={readOnly} onSave={commit} /> };
           const dakTab = { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> };
           const dindingTab = { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
+          const lantaiTab = { id: 'lantai', title: 'Lantai & Plafon', icon: <PanelTopDashed />, content: <RoomFloorCeilingSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
           const tabs = roofRoom
             ? [
@@ -1274,6 +1316,7 @@ export function RoomsListSection({
               ]
             : [
                 bukaanTab,
+                lantaiTab,
                 railTab,
                 dakTab,
                 dindingTab,
