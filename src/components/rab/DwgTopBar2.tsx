@@ -28,7 +28,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
-import type { RabGroundSlope } from '@/types/rab';
+import type { RabGroundSlope, RabRoad } from '@/types/rab';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
@@ -187,6 +187,9 @@ export interface TopBar2Props {
   elev0Cm?: number;
   ground?: RabGroundSlope;
   onGround?: (g: RabGroundSlope | undefined) => void;
+  /** Revisi 17 Des: jalan + kelandaian. */
+  road?: RabRoad;
+  onRoad?: (r: RabRoad | undefined) => void;
   /** Update 10 Des: tampilan mobile (ikon saja, bisa digulung, slider Skala UI). */
   mobile?: boolean;
   uiScale?: number;
@@ -406,6 +409,7 @@ export function DwgTopBar2(p: TopBar2Props) {
         <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
         <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
         {p.onGround && <GroundSlopeField elev0Cm={p.elev0Cm ?? 0} ground={p.ground} onChange={p.onGround} />}
+        {p.onRoad && <RoadField road={p.road} onChange={p.onRoad} />}
         {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
       </BarCard>
       {mobile && (
@@ -462,6 +466,58 @@ function FontSlider({ label, value, onChange, testId }: { label: string; value: 
         </button>
       )}
     </label>
+  );
+}
+
+/** Revisi 17 Des: jalan di sisi bangunan — lebar, jarak, kelandaian memanjang & ujung yang naik. */
+function RoadField({ road, onChange }: { road?: RabRoad; onChange: (r: RabRoad | undefined) => void }) {
+  const on = !!road;
+  const r: RabRoad = road || { side: 'DEPAN' };
+  const set = (p: Partial<RabRoad>) => onChange({ ...r, ...p });
+  const horiz = r.side === 'DEPAN' || r.side === 'BELAKANG';
+  const num = 'h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-bold tabular-nums';
+  const sel = 'h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700" data-testid="road-field" role="group" aria-label="Jalan">
+      <label className="inline-flex items-center gap-1 whitespace-nowrap">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? { side: 'DEPAN', width: 5, gap: 2 } : undefined)} className="h-4 w-4 accent-primary" data-testid="road-on" />
+        Jalan
+      </label>
+      {on && (
+        <>
+          <select value={r.side} onChange={(e) => set({ side: e.target.value as RabRoad['side'] })} className={sel} aria-label="Sisi jalan" data-testid="road-side">
+            {(Object.keys(GROUND_DIR_LABEL) as RabRoad['side'][]).map((k) => (
+              <option key={k} value={k}>
+                {GROUND_DIR_LABEL[k]}
+              </option>
+            ))}
+          </select>
+          <label className="inline-flex items-center gap-1 whitespace-nowrap">
+            lebar
+            <DraftNumber value={Number(r.width ?? 5)} decimals={2} onCommit={(v) => v > 0 && set({ width: v })} className={num} aria-label="Lebar jalan (m)" data-testid="road-width" />m
+          </label>
+          <label className="inline-flex items-center gap-1 whitespace-nowrap">
+            jarak
+            <DraftNumber value={Number(r.gap ?? 2)} decimals={2} onCommit={(v) => v >= 0 && set({ gap: v })} className={num} aria-label="Jarak jalan ke bangunan (m)" data-testid="road-gap" />m
+          </label>
+          <label className="inline-flex items-center gap-1 whitespace-nowrap">
+            Kelandaian
+            <DraftNumber value={Number(r.slope_pct ?? 0)} decimals={1} onCommit={(v) => set({ slope_pct: Math.min(30, Math.max(0, v)) || undefined })} className={num} aria-label="Kelandaian jalan (%)" data-testid="road-slope" />%
+          </label>
+          <label className="inline-flex items-center gap-1 whitespace-nowrap">
+            naik ke
+            <select value={r.up || 'AKHIR'} onChange={(e) => set({ up: e.target.value as RabRoad['up'] })} className={sel} aria-label="Ujung jalan yang naik" data-testid="road-up">
+              <option value="AWAL">{horiz ? 'Kiri' : 'Atas'}</option>
+              <option value="AKHIR">{horiz ? 'Kanan' : 'Bawah'}</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1 whitespace-nowrap" title="Elevasi jalan di depan tengah bangunan terhadap tanah di tengah bangunan. Kosongkan = ikut kelandaian tanah.">
+            EL
+            <DraftNumber value={r.elev_cm ?? 0} decimals={0} onCommit={(v) => set({ elev_cm: v })} className={num} aria-label="Elevasi jalan (cm)" data-testid="road-elev" />cm
+          </label>
+        </>
+      )}
+    </div>
   );
 }
 

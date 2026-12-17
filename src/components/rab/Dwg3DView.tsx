@@ -550,6 +550,7 @@ export function Dwg3DView({
       SLOOF: 0xe2e8f0,
       BEAM: 0xe2e8f0,
       TOPIAN: 0xe9d5ff,
+      ROAD: 0xd6d3d1,
       FENCE: 0xf8fafc,
     };
     const faceCache = new Map<string, THREE.Material>();

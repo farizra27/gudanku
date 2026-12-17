@@ -27,7 +27,7 @@ export const AREA_KIND_LABEL: Record<RabAreaKind, string> = {
 };
 
 /** Area di tanah (masuk Luas Tanah). Balkon, Rooftop, Atap, Topian adalah bagian bangunan. */
-export const EXTERIOR_LAYERS: Prim['layer'][] = ['AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR'];
+export const EXTERIOR_LAYERS: Prim['layer'][] = ['AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR', 'JALAN'];
 
 export const GROUND_AREA_KINDS: RabAreaKind[] = ['PARKIR', 'TAMAN', 'GARASI', 'LAINNYA'];
 

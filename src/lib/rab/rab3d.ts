@@ -18,6 +18,7 @@ import { INCH_MM, PIPE_COLOR, SAN_KINDS, sanBox, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { stairGeometry, stairsOn } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
+import { roadGeom } from './rabRoad';
 import { extraWallSegs } from './rabExtraWall';
 import { kudaVoid, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
@@ -62,6 +63,7 @@ export type Kind3 =
   | 'SLOOF'
   | 'BEAM'
   | 'TOPIAN'
+  | 'ROAD'
   | 'FENCE';
 
 /** Kunci lantai khusus untuk tampilan Ground (di bawah ±0,00: pondasi, sloof, pipa & sanitasi tanam). */
@@ -516,6 +518,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     y0 = 0;
     x1 = 10;
     y1 = 10;
+  }
+  // Revisi 17 Des: jalan miring (pelat 15 cm, muka atas mengikuti kelandaian).
+  const rg = roadGeom(site, pos);
+  if (rg) {
+    const top = rg.poly.map((q, i) => [q[0], q[1], rg.z[i]] as SP3);
+    items.push({ kind: 'ROAD', floor: lowest, solid: { type: 'hexa', top, bot: top.map((q) => [q[0], q[1], q[2] - 0.15] as SP3) } });
   }
   const gs = site.ground;
   const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0) };

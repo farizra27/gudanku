@@ -105,7 +105,7 @@ import { PdfDownloadModal } from './PdfDownloadModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
-import type { DimMode, RabPlanNote, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
+import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
@@ -113,6 +113,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import { StairsSection, defaultStairHeight } from './StairsPanel';
 import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
+import { pipeDeletePt, pipeDeleteSeg, pipeInsertPt, pipeLinked, pipeMovePt, pipeSegHit } from '@/lib/rab/rabPipeEdit';
 import { FinishingSection } from './FinishingPanel';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
@@ -134,6 +135,7 @@ const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
   TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
+  JALAN: '#57534e', // Revisi 17 Des: jalan
   AS: '#ef4444',
   DINDING: '#0f172a',
   PINTU: '#16a34a',
@@ -290,6 +292,7 @@ type DragState =
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
   | { kind: 'sanPt'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
+  | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
   | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
 
@@ -1594,6 +1597,10 @@ export function PlanFullscreenEditor({
       if (tid === 'plan-vertex' || tid === 'inner-dot') {
         const what = tid === 'inner-dot' ? 'titik dak' : 'titik ruangan';
         text = x ? `Klik kiri: hapus ${what} ini` : `Drag: geser ${what} · Tahan X + klik: hapus`;
+      } else if (tid === 'pipe-pt') {
+        text = x ? 'Klik: hapus titik pipa ini' : 'Drag: geser titik pipa (elevasi tetap) · Shift: 45° · Tahan X + klik: hapus';
+      } else if (tid === 'pipe-filtered-hit') {
+        text = x ? 'Klik kiri: tambah titik · Klik kanan: hapus ruas ini' : 'Tahan X + klik: tambah titik · X + klik kanan: hapus ruas';
       } else if (selectedRoom && edgeHitAt(e.clientX, e.clientY)) {
         text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik kiri: tambah titik di dinding ini';
       }
@@ -1622,7 +1629,7 @@ export function PlanFullscreenEditor({
   const onMove = (e: React.PointerEvent) => {
     if (xHeldRef.current && !drag && e.pointerType === 'mouse') {
       const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-      const next = tid === 'plan-vertex' || tid === 'inner-dot' ? 'del' : edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
+      const next = tid === 'plan-vertex' || tid === 'inner-dot' || tid === 'pipe-pt' ? 'del' : tid === 'pipe-filtered-hit' || edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
     updateDotTip(e);
@@ -1689,6 +1696,21 @@ export function PlanFullscreenEditor({
       const nx = snapCm(Math.round((p.x - drag.dx) * 20) / 20);
       const ny = snapCm(Math.round((p.y - drag.dy) * 20) / 20);
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
+      return;
+    }
+    if (drag.kind === 'pipePt') {
+      // Revisi 17 Des: geser titik pipa — menempel ke titik sanitasi, Shift = kelipatan 45° dari titik tetangga.
+      const p = toWorld(e.clientX, e.clientY);
+      const pp = site.plumbing?.pipes.find((x) => x.id === drag.id);
+      let q: Pt = [Math.round(p.x * 20) / 20, Math.round(p.y * 20) / 20];
+      const sp = nearestSnap(plumbSnapPts(site, floor), [p.x, p.y]);
+      if (sp) q = [sp[0], sp[1]];
+      else if (e.shiftKey && pp) {
+        const linked = pipeLinked(pp, drag.idx);
+        const nb = pp.pts[linked[0] - 1] || pp.pts[linked[linked.length - 1] + 1];
+        if (nb) q = snapPipe45(nb, [p.x, p.y]);
+      }
+      setDrag({ ...drag, x: q[0], y: q[1], moved: drag.moved || !pp || Math.hypot(q[0] - pp.pts[drag.idx][0], q[1] - pp.pts[drag.idx][1]) > 0.01 });
       return;
     }
     if (drag.kind === 'sanPt') {
@@ -1885,6 +1907,9 @@ export function PlanFullscreenEditor({
         else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
       }
+    } else if (drag.kind === 'pipePt') {
+      const pl = site.plumbing;
+      if (drag.moved && pl) onChange({ ...site, plumbing: { ...pl, pipes: pl.pipes.map((x) => (x.id === drag.id ? pipeMovePt(x, drag.idx, drag.x, drag.y) : x)) } });
     } else if (drag.kind === 'sanPt') {
       const pl = site.plumbing;
       if (drag.moved && pl) {
@@ -2337,6 +2362,8 @@ export function PlanFullscreenEditor({
         elev0Cm={Math.round(elev0(site) * 100)}
         ground={site.ground}
         onGround={readOnly ? undefined : (g) => onChange({ ...site, ground: g })}
+        road={site.road}
+        onRoad={readOnly ? undefined : (r) => onChange({ ...site, road: r })}
         mobile={mobile}
         uiScale={uiScale}
         onUiScale={setUiScale}
@@ -4038,8 +4065,16 @@ export function PlanFullscreenEditor({
                 <g data-testid="pipe-filter-layer">
                   {(site.plumbing?.pipes || [])
                     .filter((pp) => pp.floor === floor && pp.kind === pipeFilter && !pp.vert)
-                    .map((pp) => {
+                    .map((pp0) => {
+                      const mvP = drag?.kind === 'pipePt' && drag.id === pp0.id ? drag : null;
+                      const pp = mvP ? pipeMovePt(pp0, mvP.idx, mvP.x, mvP.y) : pp0;
                       const sel = selPipe === pp.id;
+                      const editPipe = (next: RabPlumbPipe[] | RabPlumbPipe | null) => {
+                        const pl = site.plumbing;
+                        if (!pl) return;
+                        const list = next == null ? [] : Array.isArray(next) ? next : [next];
+                        onChange({ ...site, plumbing: { ...pl, pipes: pl.pipes.flatMap((x) => (x.id === pp0.id ? list : [x])) } });
+                      };
                       const k = fontDot / 100;
                       const col = PIPE_COLOR[pp.kind];
                       return (
@@ -4060,9 +4095,19 @@ export function PlanFullscreenEditor({
                             strokeWidth={0.25}
                             className="cursor-pointer"
                             data-testid="pipe-filtered-hit"
+                            onContextMenu={(e) => xHeldRef.current && e.preventDefault()}
                             onPointerDown={(e) => {
                               if (plumbTool) return;
                               e.stopPropagation();
+                              // Revisi 17 Des: X + klik = tambah titik di ruas ini; X + klik kanan = hapus ruas ini saja.
+                              if (xHeldRef.current && !readOnly && (e.button === 0 || e.button === 2)) {
+                                e.preventDefault();
+                                const w = toWorld(e.clientX, e.clientY);
+                                const hit = pipeSegHit(pp0, w.x, w.y);
+                                if (!hit) return;
+                                editPipe(e.button === 0 ? pipeInsertPt(pp0, hit.seg, hit.t) : pipeDeleteSeg(pp0, hit.seg, rabUid));
+                                return;
+                              }
                               setSelPipe(sel ? null : pp.id);
                             }}
                           />
@@ -4084,8 +4129,35 @@ export function PlanFullscreenEditor({
                             const z = pipeZAt(pp, i);
                             const same = i > 0 && Math.hypot(pp.pts[i - 1][0] - q[0], pp.pts[i - 1][1] - q[1]) < 0.005;
                             return (
-                              <g key={`p${i}`} pointerEvents="none">
-                                <circle cx={q[0]} cy={q[1]} r={0.05 * k} fill="#ffffff" stroke={col} strokeWidth={0.025} />
+                              <g key={`p${i}`}>
+                                <circle cx={q[0]} cy={q[1]} r={0.05 * k} fill="#ffffff" stroke={col} strokeWidth={0.025} pointerEvents="none" />
+                                {!readOnly && !plumbTool && (
+                                  <circle
+                                    cx={q[0]}
+                                    cy={q[1]}
+                                    r={Math.max(0.1, 0.08 * k)}
+                                    fill="#ffffff"
+                                    fillOpacity={0.001}
+                                    className="cursor-move"
+                                    data-testid="pipe-pt"
+                                    aria-label={`Titik pipa ${i + 1}`}
+                                    onContextMenu={(e) => xHeldRef.current && e.preventDefault()}
+                                    onPointerDown={(e) => {
+                                      if (e.ctrlKey || e.metaKey) return;
+                                      e.stopPropagation();
+                                      // X + klik (kiri/kanan) = hapus titik; ruas naik/turun di titik ini ikut terhapus satu titik.
+                                      if (xHeldRef.current && (e.button === 0 || e.button === 2)) {
+                                        e.preventDefault();
+                                        editPipe(pipeDeletePt(pp0, i));
+                                        return;
+                                      }
+                                      if (e.button !== 0) return;
+                                      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                                      setSelPipe(pp0.id);
+                                      setDrag({ kind: 'pipePt', id: pp0.id, idx: i, x: q[0], y: q[1], moved: false });
+                                    }}
+                                  />
+                                )}
                                 <text x={q[0] + 0.09} y={q[1] + 0.16 + (same ? 0.14 : 0)} fontSize={0.1 * k} fill="#0f172a" data-testid="pipe-pt-el">
                                   EL {z > 0 ? '+' : ''}
                                   {z}
