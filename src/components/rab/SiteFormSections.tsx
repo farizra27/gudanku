@@ -42,6 +42,7 @@ import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from '.
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
+import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
@@ -946,6 +947,25 @@ export function RoomsListSection({
         </div>
         )}
         {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit')}
+
+        {/* Revisi 17 Des: elevasi lantai ruangan dari muka tanah (cm). Lt. atas ikut naik bila Lt. 1 naik. */}
+        <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="room-elev-row">
+          <label className={`${lbl} w-40`}>
+            Elevasi lantai (cm dari tanah)
+            <DraftNumber
+              value={roomElevCm(site, r)}
+              decimals={0}
+              disabled={readOnly}
+              onCommit={(v) => commit(setRoomsElevCm(site, [r.id], v))}
+              className={`${field} text-right`}
+              aria-label="Elevasi lantai ruangan (cm dari tanah)"
+              data-testid="room-elev"
+            />
+          </label>
+          <span className="pb-2 text-[0.6875rem] leading-snug text-slate-500">
+            {floorKey(r) === floorsOf(site)[0] ? 'Shift + klik ruangan di kanvas untuk mengatur elevasi beberapa ruangan sekaligus.' : 'Otomatis ikut Lt. bawah (dinding + balok + dak); ubah bila lantai ruangan ini beda.'}
+          </span>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
           <label className="inline-flex items-center gap-1 font-semibold text-slate-600">

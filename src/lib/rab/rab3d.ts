@@ -10,6 +10,7 @@ import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, 
 import { lineKey, linePoint, pointInPoly, relToWorld, type LineO, type Pt } from './rabGeom';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { columnDims, columnsOf, footCenter, sloofSegments, structureOf } from './rabStructure';
+import { wallLines } from './rabPlan';
 import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
 import { finishEdges, finishSpan } from './rabFinishing';
@@ -20,6 +21,7 @@ import { extraWallSegs } from './rabExtraWall';
 import { kudaVoid, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
+import { buildingCenter, elev0, floorBases, floorWallH, GROUND_DIR, groundAt } from './rabElevation';
 
 export type P3 = [number, number, number];
 
@@ -53,6 +55,7 @@ export type Kind3 =
   | 'SAN'
   | 'FOOT'
   | 'SLOOF'
+  | 'BEAM'
   | 'FENCE';
 
 /** Kunci lantai khusus untuk tampilan Ground (di bawah ±0,00: pondasi, sloof, pipa & sanitasi tanam). */
@@ -90,6 +93,8 @@ export interface Model3 {
   bounds: { x0: number; y0: number; x1: number; y1: number; z1: number };
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
+  /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
+  ground?: { e0: number; center: Pt; dir: Pt; pct: number };
 }
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -99,20 +104,14 @@ export const WINDOW_HEAD = 2.1;
 /** Tinggi dinding varian rendah (filter Dinding Rendah / Potong), m. */
 export const LOW_WALL_H = 0.45;
 
-/** Ketinggian dasar tiap lantai: lantai terbawah = 0, naik sebesar tinggi dinding tertinggi + tebal dak. */
+/**
+ * Ketinggian dasar tiap lantai dari muka tanah. Revisi 17 Des: lantai terbawah = elevasi ±0,00 (site.elev0);
+ * naik sebesar tinggi dinding tertinggi + balok induk + tebal dak (lihat rabElevation.floorBases).
+ */
 export function floorLevels(site: RabSiteModel): { base: Map<number, number>; height: Map<number, number>; slab: number } {
-  const fl = [...new Set(site.rooms.map(floorKey))].sort((a, b) => a - b);
   const slab = num(site.structure?.slab_t, 0.12);
-  const base = new Map<number, number>();
-  const height = new Map<number, number>();
-  let z = 0;
-  for (const f of fl) {
-    const hs = site.rooms.filter((r) => floorKey(r) === f && !r.area).map((r) => num(r.height));
-    const h = hs.length ? Math.max(...hs) : 3;
-    base.set(f, z);
-    height.set(f, h);
-    z += h + slab;
-  }
+  const base = floorBases(site);
+  const height = new Map<number, number>([...base.keys()].map((f) => [f, floorWallH(site, f)]));
   return { base, height, slab };
 }
 
@@ -339,6 +338,16 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
         const h = Math.max(0.2, num(c.height, height.get(f) ?? 3));
         add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot: Number(c.rot) || 0, z0, z1: z0 + h } });
       }
+      // Revisi 17 Des: balok induk / ring di atas dinding (tidak melewati dinding; dak lantai atas tepat di atasnya).
+      const wTop = z0 + (height.get(f) ?? 3);
+      const bh = num(st.beam_h, 0.3);
+      const bw = num(st.beam_w, 0.15);
+      for (const wl of wallLines(site, f, pos)) {
+        if (wl.b - wl.a < 0.05) continue;
+        const A = linePoint(wl.o, wl.c, wl.a, wl.ang);
+        const B = linePoint(wl.o, wl.c, wl.b, wl.ang);
+        add({ kind: 'BEAM', floor: f, solid: { type: 'box', p0: A, p1: B, t: bw, z0: wTop, z1: wTop + bh } });
+      }
     }
 
     // 4) Tangga: blok per anak tangga, optrede disesuaikan supaya tepat menyambung ke lantai di atasnya + pegangan.
@@ -402,13 +411,16 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     const ft = num(st.foot_t, 0.2);
     const sh = num(st.sloof_h, 0.2);
     const sw = num(st.sloof_w, 0.15);
+    // Revisi 17 Des: galian diukur dari muka tanah (bukan dari lantai); kolom tanam naik sampai lantai yang dielevasi.
+    const gc = buildingCenter(site, pos);
     for (const c of columnsOf(site, lowest, pos)) {
       const { w, l } = columnDims(st, c);
       const rot = Number(c.rot) || 0;
       if (c.kind === 'K1') {
         const fc = footCenter(site, st, c, pos);
-        add({ kind: 'FOOT', floor: GROUND, solid: { type: 'obox', x: fc.x, y: fc.y, w: st.foot_size, l: st.foot_size, rot, z0: z0 - depth, z1: z0 - depth + ft } });
-        add({ kind: 'COLUMN', floor: GROUND, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: z0 - depth + ft, z1: z0 - sh } });
+        const zf = groundAt(site, fc.x, fc.y, gc) - depth;
+        add({ kind: 'FOOT', floor: GROUND, solid: { type: 'obox', x: fc.x, y: fc.y, w: st.foot_size, l: st.foot_size, rot, z0: zf, z1: zf + ft } });
+        if (z0 - sh > zf + ft + 0.01) add({ kind: 'COLUMN', floor: GROUND, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: zf + ft, z1: z0 - sh } });
       }
     }
     for (const sg of sloofSegments(site, pos)) {
@@ -488,7 +500,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     x1 = 10;
     y1 = 10;
   }
-  return { items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels };
+  const gs = site.ground;
+  const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0) };
+  return { items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground };
 }
 
 type Add = (it: Item3) => void;

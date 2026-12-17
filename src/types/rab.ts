@@ -700,7 +700,20 @@ export interface RabDxfImport {
   underlay?: number[];
 }
 
+/** Revisi 17 Des: kelandaian tanah — miring `slope_pct` % turun ke arah `dir` (sisi denah). */
+export interface RabGroundSlope {
+  slope_pct: number;
+  dir: 'DEPAN' | 'KANAN' | 'BELAKANG' | 'KIRI';
+}
+
 export interface RabSiteModel {
+  /**
+   * Revisi 17 Des: elevasi ±0,00 (lantai utama Lt. 1) dari muka tanah (m). Elevasi ruangan = elev0 + peil ruangan.
+   * Kosong/0 = lantai sejajar tanah (perilaku lama).
+   */
+  elev0?: number;
+  /** Revisi 17 Des: kelandaian tanah (kosong = datar). */
+  ground?: RabGroundSlope;
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

@@ -80,11 +80,16 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
               <tr key={f.floor} className="border-b border-slate-100 tabular-nums">
                 <td className="py-1.5 pr-2">Lantai {f.floor}</td>
                 <td className="py-1.5 pr-2 text-right">{f.k1}</td>
-                <td className="py-1.5 pr-2 text-right">{f.k1_heights.map((h) => `${fmt(h)} m`).join(' / ') || '-'}</td>
+                <td className="py-1.5 pr-2 text-right">
+                  {f.k1_heights.map((h) => `${fmt(h)} m`).join(' / ') || '-'}
+                  {f.tanam_len ? <span className="block text-[0.6875rem] text-slate-500">+ kolom tanam {fmt(f.tanam_len)} m&apos;</span> : null}
+                  <span className="block text-[0.6875rem] text-slate-500">besi K1 {fmt(f.rebar_k1)} m&apos;{f.kp ? ` · KP ${fmt(f.rebar_kp)} m'` : ''}</span>
+                </td>
                 <td className="py-1.5 pr-2 text-right">{f.kp}</td>
                 <td className="py-1.5 pr-2 text-right">{fmt(f.wall_len)}</td>
                 <td className="py-1.5 text-right">
                   {fmt(f.slab_area)}
+                  {f.slab_ext ? <span className="block text-[0.6875rem] text-slate-500">termasuk s/d sisi luar dinding +{fmt(f.slab_ext)}</span> : null}
                   {f.void_area ? <span className="block text-[0.6875rem] text-amber-700">void tangga −{fmt(f.void_area)}</span> : null}
                 </td>
               </tr>
@@ -93,7 +98,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         </table>
       </div>
       <p className="text-xs text-slate-500">
-        Tinggi kolom induk = tinggi dinding + balok induk {fmt(st.beam_h * 100)} cm + dak {fmt(st.slab_t * 100)} cm (bila ruangan di sekitarnya berdak). Kolom praktis setinggi dinding. Ruangan tanpa
+        Tinggi cor kolom induk & kolom praktis = tinggi dinding + balok induk/ring {fmt(st.beam_h * 100)} cm + dak {fmt(st.slab_t * 100)} cm di atasnya (bila berdak). Kolom tanam K1 lantai terbawah = galian − tebal plat cakar ayam + elevasi lantai dari tanah. Panjang besi = tinggi cor + 35 cm di tiap ujung. Dak dihitung sampai sisi luar dinding. Ruangan tanpa
         lantai di atasnya dan balkon dianggap tanpa dak; ubah di kartu ruangan. Baris RAB seperti &quot;Pondasi footplat&quot; (titik/m³), &quot;Kolom K1&quot; (m³/m&apos;), &quot;Kolom
         praktis&quot;, &quot;Sloof&quot;, &quot;Ring balok&quot; dan &quot;Plat lantai dak&quot; (m²/m³) terisi otomatis.
       </p>

@@ -20,6 +20,7 @@ import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
+import { elev0, floorBases, roomElev } from './rabElevation';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { roofless, structureOf, structureSummary } from './rabStructure';
 import { calcView } from './rabAreaRoom';
@@ -232,8 +233,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   if (low.length) {
     // Luas galian = luas lantai datar (sudah dikurangi objek yang menimpa), bukan luas miring.
     const flat = (r: (typeof low)[number]) => roomQty(r, site).LANTAI / slopeFactor(r);
-    const gal = low.filter((r) => peilGalian(r, flat(r)) > 0);
-    rule(B, 'Galian tanah ruangan rendah (beda peil)', 'm3', gal.reduce((a, r) => a + peilGalian(r, flat(r)), 0), gal.map((r) => `${r.name}: ${f(flat(r))} m² × ${f(avgDepth(r))} m`).join(' + '));
+    const e0 = elev0(site);
+    const gal = low.filter((r) => peilGalian(r, flat(r), e0) > 0);
+    rule(B, 'Galian tanah ruangan rendah (beda peil)', 'm3', gal.reduce((a, r) => a + peilGalian(r, flat(r), e0), 0), gal.map((r) => `${r.name}: ${f(flat(r))} m² × ${f(Math.max(0, avgDepth(r) - Math.max(0, e0)))} m`).join(' + '));
     const rows = low.flatMap((r) => retainRows(r, st).map((x) => ({ r, x })));
     const byKind = (k: 'SLOOF' | 'BETON' | 'BATU_KALI') => rows.filter((q) => q.x.kind === k);
     const why = (list: typeof rows) => list.map(({ r, x }) => `${r.name} ${peilSideName(r, x.side)}: ${f(x.len)} m × ${f(x.w)} × ${f(x.h)} m`).join(' + ');
@@ -241,6 +243,12 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(B, `${RETAIN_LABEL.SLOOF} penahan tanah (beda peil)`, 'm3', sum(byKind('SLOOF')), why(byKind('SLOOF')));
     rule(B, `${RETAIN_LABEL.BETON} penahan tanah (beda peil)`, 'm3', sum(byKind('BETON')), why(byKind('BETON')));
     rule(B, `Pasangan batu kali penahan tanah 1:5 (beda peil)`, 'm3', sum(byKind('BATU_KALI')), why(byKind('BATU_KALI')) + ' (lebar = rata-rata trapesium)');
+  }
+  // Revisi 17 Des: lantai Lt. terbawah ditinggikan dari tanah (elevasi ruangan) → urugan tanah peninggian.
+  {
+    const bases = floorBases(site);
+    const up = site.rooms.filter((r) => floorKey(r) === lowest && !r.area && roomElev(site, r, bases) > 0.005);
+    rule(B, 'Urugan tanah peninggian lantai (elevasi)', 'm3', up.reduce((a, r) => a + roomQty(r, site).LANTAI * roomElev(site, r, bases), 0), up.map((r) => `${r.name}: ${f(roomQty(r, site).LANTAI)} m² × ${f(roomElev(site, r, bases))} m`).join(' + '));
   }
   auto(B, 'Pondasi footplat 80x80', 'titik');
   rule(B, 'Urugan tanah kembali', 'm3', (SS.foot_count * fs * fs * st.foot_depth + sloofLen * 0.64) / 3, '⅓ volume galian');

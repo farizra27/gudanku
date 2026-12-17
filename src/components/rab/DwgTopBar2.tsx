@@ -28,8 +28,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
+import type { RabGroundSlope } from '@/types/rab';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
-import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
 
 /** true bila lebar jendela ≤ px (default 1920). */
@@ -182,6 +183,10 @@ export interface TopBar2Props {
   onFontRoom: (v: number) => void;
   fontDot: number;
   onFontDot: (v: number) => void;
+  /** Revisi 17 Des: muka tanah — elevasi ±0,00 (cm, hanya info) & kelandaian tanah. */
+  elev0Cm?: number;
+  ground?: RabGroundSlope;
+  onGround?: (g: RabGroundSlope | undefined) => void;
   /** Update 10 Des: tampilan mobile (ikon saja, bisa digulung, slider Skala UI). */
   mobile?: boolean;
   uiScale?: number;
@@ -400,6 +405,7 @@ export function DwgTopBar2(p: TopBar2Props) {
       <BarCard icon={<Settings2 />} title="Settings" compact={compact} mobile={mobile} testId="bar-settings">
         <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
         <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+        {p.onGround && <GroundSlopeField elev0Cm={p.elev0Cm ?? 0} ground={p.ground} onChange={p.onGround} />}
         {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
       </BarCard>
       {mobile && (
@@ -456,5 +462,36 @@ function FontSlider({ label, value, onChange, testId }: { label: string; value: 
         </button>
       )}
     </label>
+  );
+}
+
+const GROUND_DIR_LABEL: Record<RabGroundSlope['dir'], string> = { DEPAN: 'Depan', KANAN: 'Kanan', BELAKANG: 'Belakang', KIRI: 'Kiri' };
+
+/** Revisi 17 Des: kelandaian tanah (%) + arah turun; elevasi ±0,00 dari tanah ditampilkan sebagai info. */
+function GroundSlopeField({ elev0Cm, ground, onChange }: { elev0Cm: number; ground?: RabGroundSlope; onChange: (g: RabGroundSlope | undefined) => void }) {
+  const pct = Number(ground?.slope_pct) || 0;
+  const dir = ground?.dir || 'DEPAN';
+  const set = (p: number, d: RabGroundSlope['dir']) => onChange(p > 0 ? { slope_pct: Math.min(100, Math.round(p * 10) / 10), dir: d } : undefined);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-700" data-testid="ground-slope" role="group" aria-label="Tanah">
+      <span className="whitespace-nowrap">Tanah</span>
+      <span className="whitespace-nowrap font-normal text-slate-500" title="Elevasi lantai utama Lt. 1 dari muka tanah (atur di Edit Ruangan)">
+        ±0,00 = +{elev0Cm} cm
+      </span>
+      <label className="inline-flex items-center gap-1 whitespace-nowrap">
+        Kelandaian
+        <DraftNumber value={pct} decimals={1} onCommit={(v) => set(Math.max(0, v), dir)} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-bold tabular-nums" aria-label="Kelandaian tanah (%)" data-testid="ground-slope-pct" />%
+      </label>
+      <label className="inline-flex items-center gap-1 whitespace-nowrap">
+        turun ke
+        <select value={dir} onChange={(e) => set(pct || 1, e.target.value as RabGroundSlope['dir'])} className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs" aria-label="Arah tanah turun" data-testid="ground-slope-dir">
+          {(Object.keys(GROUND_DIR_LABEL) as RabGroundSlope['dir'][]).map((k) => (
+            <option key={k} value={k}>
+              {GROUND_DIR_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }

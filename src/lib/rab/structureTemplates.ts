@@ -67,14 +67,14 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
       { key: 'col_size', label: 'Panjang P (cm)', cm: true, dims: ['l'] },
       { key: 'col_l', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
     ],
-    note: 'Tinggi otomatis = tinggi dinding + tinggi balok induk + tebal dak + tinggi kolom/balok tanam.',
+    note: 'Tinggi cor otomatis = tinggi dinding + tinggi balok induk + tebal dak di atasnya. Besi = tinggi cor + 35 cm tiap ujung. Kolom tanam dihitung terpisah.',
   },
   {
     id: 'kolom_tanam',
     type: 'KOLOM_TANAM',
     label: 'Kolom Tanam',
-    fields: [{ key: 'tanam_h', label: 'Tinggi dari dasar tanah (cm)', cm: true, dims: ['h'], fallback: 0 }],
-    note: 'Diukur dari dasar tanah, bukan sambungan dari cakar ayam. 0 = tidak dihitung.',
+    fields: [{ key: 'tanam_h', label: 'Tinggi dasar kolom tanam (cm)', cm: true, dims: ['h'], fallback: 0 }],
+    note: 'Revisi 17 Des: kolom tanam = atas plat cakar ayam s/d lantai. 0 = otomatis (galian − tebal plat cakar ayam). Elevasi lantai dari tanah ditambahkan otomatis.',
   },
   {
     id: 'kolom_praktis',

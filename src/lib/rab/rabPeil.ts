@@ -121,10 +121,13 @@ export function avgDepth(r: PeilRoom): number {
   return allBelow ? depthAt(r, poly, cx, cy) : ds.reduce((a, b) => a + b, 0) / ds.length;
 }
 
-/** Galian tanah ruangan rendah (m³, satu unit). 0 bila dimatikan atau tidak lebih rendah. */
-export function peilGalian(r: PeilRoom, area = polyArea(localPoly(r))): number {
+/**
+ * Galian tanah ruangan rendah (m³, satu unit). 0 bila dimatikan atau tidak lebih rendah.
+ * Revisi 17 Des: `e0` = elevasi ±0,00 dari tanah (m); yang digali hanya bagian di bawah muka tanah.
+ */
+export function peilGalian(r: PeilRoom, area = polyArea(localPoly(r)), e0 = 0): number {
   if (!hasPeil(r) || r.peil_galian === false) return 0;
-  return area * avgDepth(r);
+  return area * Math.max(0, avgDepth(r) - Math.max(0, e0));
 }
 
 /** Nama sisi untuk keterangan: Depan/Kanan/Belakang/Kiri (4 sisi) atau Sisi n. */
