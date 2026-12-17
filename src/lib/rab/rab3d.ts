@@ -26,6 +26,9 @@ import { roofPlanesOf } from './rabRoofMaterial';
 import { finishT } from './rabFloorFinish';
 import { topianGeom } from './rabTopian';
 import { buildingCenter, elev0, floorBases, floorWallH, GROUND_DIR, groundAt } from './rabElevation';
+import { clipUnder, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt } from './rab3dGeom';
+import { peilAt } from './rabPeil';
+import { lineParam } from './rabGeom';
 
 export type P3 = [number, number, number];
 
@@ -33,7 +36,7 @@ export type Solid3 =
   /** Balok tegak dari p0 ke p1 (denah), tebal t, tinggi z0..z1. */
   | { type: 'box'; p0: Pt; p1: Pt; t: number; z0: number; z1: number }
   /** Prisma poligon denah (boleh berlubang), z0..z1. */
-  | { type: 'prism'; poly: Pt[]; holes?: Pt[][]; z0: number; z1: number }
+  | { type: 'prism'; poly: Pt[]; holes?: Pt[][]; z0: number; z1: number; tilt?: [number, number, number] }
   /** Bidang datar 3D (cembung), mis. bidang atap. */
   | { type: 'face'; pts: P3[] }
   /** Revisi 17 Des: balok/pelat miring — 4 titik bawah + 4 titik atas yang bersesuaian. */
@@ -206,6 +209,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
   const st = structureOf(site);
   const visibleRooms = site.rooms.filter((r) => !r.view_hidden && pos.get(r.id));
   const roomZ = (r: RabRoom) => (base.get(floorKey(r)) ?? 0) + (Number(r.peil) || 0);
+  // Revisi 3D 17 Des: Tangga Tampilan (view_only) hanya gambar 2D — tidak dibuat 3D-nya.
+  const stairs3 = (fl: number) => stairsOn(site.stairs, fl).filter((sx) => !sx.view_only);
+  const bh0 = num(st.beam_h, 0.3);
+  const bw0 = num(st.beam_w, 0.15);
   const add = (it: Item3) => items.push(it);
 
   // Void: dak_lantai → lubang di lantai ruangan itu sendiri; aturan lama (dak di atas ruangan) → lubang di lantai di atasnya.
@@ -229,12 +236,24 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     const polys = new Map<string, Pt[]>(rooms.map((r) => [r.id, roomPolyOf(r, pos.get(r.id) as Rect)]));
     const solidPolys = rooms.filter((r) => !r.area).map((r) => polys.get(r.id)!);
 
-    // 1) Pelat lantai per ruangan: bolong void (benar-benar lubang) & void tangga lantai bawah.
-    const holesHere = [...(voidHoles.get(f) || []), ...stairsOn(site.stairs, f - 1).flatMap((sx) => stairGeometry(sx).footprint).filter((fp) => fp.length >= 3)];
+    // 1) Pelat lantai per ruangan: bolong hanya oleh void (Revisi 3D 17 Des: tapak tangga lantai bawah tidak lagi
+    //    melubangi dak — tangga terlihat dari atas hanya lewat void).
+    const holesHere = [...(voidHoles.get(f) || [])];
+    // Revisi 3D 17 Des: dak lantai 2 ke atas (termasuk rooftop) sampai sisi luar dinding, bukan as.
+    const wallsHereBelow = f === lowest ? [] : [...wallLines(site, f, pos), ...(floors.includes(f - 1) ? wallLines(site, f - 1, pos) : [])];
     for (const r of rooms) {
       const rc = pos.get(r.id)!;
       const room = polys.get(r.id)!;
-      const poly = site.dak_lantai && hasInnerSlab(r) ? r.inner_slab_polygon!.map((d) => [rc.x + d.x, rc.y + d.y] as Pt) : room;
+      const poly0 = site.dak_lantai && hasInnerSlab(r) ? r.inner_slab_polygon!.map((d) => [rc.x + d.x, rc.y + d.y] as Pt) : room;
+      const poly =
+        f !== lowest && !r.area
+          ? slabToOuterFace(
+              poly0,
+              rooms.filter((o) => o.id !== r.id && !o.area).map((o) => polys.get(o.id)!),
+              wallsHereBelow,
+              t2
+            )
+          : poly0;
       const holes = holesHere.filter((h) => {
         const cx = h.reduce((a, q) => a + q[0], 0) / h.length;
         const cy = h.reduce((a, q) => a + q[1], 0) / h.length;
@@ -244,10 +263,34 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
       const fin = r.area || isRooftopRoom(site, r) ? 0 : finishT(site, r);
       const top = roomZ(r) + fin;
       const thick = (r.area ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
-      add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top } });
+      // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
+      const tilt = r.area ? null : floorTilt(site, r, room, fin > 0);
+      add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
+      // Revisi 3D 17 Des: penahan peil — ruangan yang lebih rendah dari lantai dasarnya ditutup dinding penahan
+      // di sekelilingnya (dari bawah pelat sampai muka lantai bangunan), mengikuti kelandaian.
+      if (!r.area && !isRooftopRoom(site, r)) {
+        const zAt = (q: Pt) => top + floorDz(site, r, room, q[0], q[1], fin > 0) - thick;
+        for (let i = 0; i < room.length; i++) {
+          const A = room[i];
+          const B = room[(i + 1) % room.length];
+          const za = zAt(A);
+          const zb = zAt(B);
+          if (z0 - Math.min(za, zb) < thick + 0.01) continue;
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+          const nx = (-(B[1] - A[1]) / L) * t2;
+          const ny = ((B[0] - A[0]) / L) * t2;
+          const bot: SP3[] = [
+            [A[0] + nx, A[1] + ny, Math.min(za, z0)],
+            [B[0] + nx, B[1] + ny, Math.min(zb, z0)],
+            [B[0] - nx, B[1] - ny, Math.min(zb, z0)],
+            [A[0] - nx, A[1] - ny, Math.min(za, z0)],
+          ];
+          add({ kind: 'WALL', floor: f, solid: { type: 'hexa', bot, top: bot.map((q) => [q[0], q[1], z0] as SP3) } });
+        }
+      }
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
-      labels.push({ roomId: r.id, floor: f, name: r.name, at: [cx, cy, top + 0.05] });
+      labels.push({ roomId: r.id, floor: f, name: r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05] });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
@@ -266,13 +309,28 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     }
     const fOps = ops.filter((o) => rooms.some((r) => r.id === o.room_id));
     const doneOps = new Set<PlacedOpening>();
+    // Revisi 3D 17 Des: dinding di bawah tangga (mis. kamar mandi bawah tangga) dipotong mengikuti bidang bawah tangga.
+    const aboveF = floors.find((x) => x > f);
+    const ceils = stairs3(f).map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3)));
+    const ceilAt = (q: Pt): number | null => {
+      let b: number | null = null;
+      for (const c of ceils) {
+        const z = c.at(q[0], q[1]);
+        if (z != null) b = b == null ? z : Math.min(b, z);
+      }
+      return b;
+    };
     for (const [key, L] of lines) {
       const segs = subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open));
       segs.forEach(([a, b], si) => {
         if (b - a < 0.01) return;
         const mid = (a + b) / 2;
         const H = Math.max(0.05, ...L.hs.filter((x) => x.a - EPS <= mid && mid <= x.b + EPS).map((x) => x.h));
-        const here = fOps.filter((o) => sameLine(o, L) && o.b > a - EPS && o.a < b + EPS);
+        // Revisi 3D 17 Des: bukaan dicocokkan secara geometri (garis hampir sejajar & berimpit, mis. sisi ruangan
+        // yang miring 0,2°) supaya bolongan jendela/pintu tidak tertutup dinding ruangan sebelah.
+        const here = fOps
+          .map((o) => (sameLine(o, L) ? o : projOpening(o, L, t2 + EPS)))
+          .filter((o): o is PlacedOpening => !!o && o.b > a - EPS && o.a < b + EPS);
         const holes = here
           .map((o) => ({ a: o.a, b: o.b, z: openingZ(o, H, head) }))
           .filter((h): h is { a: number; b: number; z: [number, number] } => !!h.z);
@@ -280,8 +338,23 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
         const P = (s: number, off = 0): Pt => linePoint(L.o, L.c, s, L.ang, off);
         for (const low of [false, true]) {
           const HH = low ? Math.min(H, LOW_WALL_H) : H;
-          for (const [sa, sb, za, zb] of wallPieces(a - t2, b + t2, HH, holes))
-            add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t, z0: z0 + za, z1: z0 + zb } });
+          for (const [sa, sb, za, zb] of wallPieces(a - t2, b + t2, HH, holes)) {
+            const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => ceilAt(P(sv))) : null;
+            if (!under || (under.length === 1 && Math.abs(under[0][3] - zb) < 1e-6 && Math.abs(under[0][4] - zb) < 1e-6)) {
+              add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t, z0: z0 + za, z1: z0 + zb } });
+              continue;
+            }
+            for (const [s0, s1, zz, zt0, zt1] of under) {
+              const bot: SP3[] = [
+                [...P(s0, t2), z0 + zz],
+                [...P(s1, t2), z0 + zz],
+                [...P(s1, -t2), z0 + zz],
+                [...P(s0, -t2), z0 + zz],
+              ] as SP3[];
+              const tops = [zt0, zt1, zt1, zt0];
+              add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'hexa', bot, top: bot.map((q, k) => [q[0], q[1], z0 + tops[k]] as SP3) } });
+            }
+          }
         }
         // Kusen & daun pintu/jendela, pagar & roster di bolongan dinding.
         for (const o of here) {
@@ -357,26 +430,41 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
 
     // 3) Kolom (bila struktur ditampilkan).
     if (opts.struct) {
-      for (const c of columnsOf(site, f, pos)) {
-        const { w, l } = columnDims(st, c);
-        const h = Math.max(0.2, num(c.height, height.get(f) ?? 3));
-        add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot: Number(c.rot) || 0, z0, z1: z0 + h } });
-      }
       // Revisi 17 Des: balok induk / ring di atas dinding (tidak melewati dinding; dak lantai atas tepat di atasnya).
       const wTop = z0 + (height.get(f) ?? 3);
-      const bh = num(st.beam_h, 0.3);
-      const bw = num(st.beam_w, 0.15);
+      const bh = bh0;
+      const bw = bw0;
+      // Revisi 3D 17 Des: kolom berhenti di bawah balok; di atas kolom balok dibuat selebar kolom (balok membungkus
+      // kolom penuh) sehingga ujung kolom tidak lagi menembus dak / terlihat sebagai garis di atas rooftop.
+      // Kolom yang menempel ruangan lebih rendah (beda peil) turun ke lantai ruangan itu, bukan naik ke atas.
+      const lowRooms = f === lowest ? rooms.filter((r) => !r.area && ((Number(r.peil) || 0) < -1e-6 || !!r.peil_slope)) : [];
+      const dropAt = (x: number, y: number) => {
+        let d = 0;
+        for (const r of lowRooms) {
+          const pl = polys.get(r.id)!;
+          const near = [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([dx, dy]) => pointInPoly(pl, x + dx, y + dy));
+          if (near) d = Math.max(d, -peilAt(r, pl, x, y));
+        }
+        return d;
+      };
+      for (const c of columnsOf(site, f, pos)) {
+        const { w, l } = columnDims(st, c);
+        const rot = Number(c.rot) || 0;
+        add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: z0 - dropAt(c.x, c.y), z1: wTop } });
+        add({ kind: 'BEAM', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
+      }
+      // Revisi 3D 17 Des: ujung balok diperpanjang ½ lebar balok sehingga sisi luar balok bertemu membentuk siku 90°.
       for (const wl of wallLines(site, f, pos)) {
         if (wl.b - wl.a < 0.05) continue;
-        const A = linePoint(wl.o, wl.c, wl.a, wl.ang);
-        const B = linePoint(wl.o, wl.c, wl.b, wl.ang);
+        const A = linePoint(wl.o, wl.c, wl.a - bw / 2, wl.ang);
+        const B = linePoint(wl.o, wl.c, wl.b + bw / 2, wl.ang);
         add({ kind: 'BEAM', floor: f, solid: { type: 'box', p0: A, p1: B, t: bw, z0: wTop, z1: wTop + bh } });
       }
     }
 
     // 4) Tangga: blok per anak tangga, optrede disesuaikan supaya tepat menyambung ke lantai di atasnya + pegangan.
     const above = floors.find((x) => x > f);
-    for (const stx of stairsOn(site.stairs, f)) {
+    for (const stx of stairs3(f)) {
       const g = stairGeometry(stx);
       const rise = above != null ? (base.get(above) ?? z0 + num(stx.height, 3)) - z0 : num(stx.height, 3);
       // Revisi 17 Des: profil bawah (soffit) — pelat miring, zig-zag, balok tengah/samping, kantilever.
@@ -776,4 +864,21 @@ export function wallCut(w: Wall3, cam: Pt, target: Pt): boolean {
     if ((cam[0] - m[0]) * w.out[0] + (cam[1] - m[1]) * w.out[1] > 0) return true;
   }
   return segCross(cam, target, w.a, w.b);
+}
+
+/**
+ * Revisi 3D 17 Des: bukaan di garis lain yang hampir sejajar & berimpit dengan garis dinding L (selisih sudut < 2°,
+ * jarak ≤ tol) → bukaan dengan rentang a..b diproyeksikan ke parameter garis L. null bila tidak berimpit.
+ */
+function projOpening(o: PlacedOpening, L: { o: LineO; c: number; ang: number }, tol: number): PlacedOpening | null {
+  const oang = o.o === 'D' ? (o.ang ?? 0) : o.o === 'V' ? 90 : 0;
+  const lang = L.o === 'D' ? L.ang : L.o === 'V' ? 90 : 0;
+  const d = Math.abs((((oang - lang) % 180) + 180) % 180);
+  if (!(d < 2 || d > 178)) return null;
+  const A = linePoint(o.o, o.c, o.a, oang);
+  const B = linePoint(o.o, o.c, o.b, oang);
+  const pa = lineParam(L.o, L.c, A[0], A[1], lang);
+  const pb = lineParam(L.o, L.c, B[0], B[1], lang);
+  if (Math.abs(pa.off) > tol || Math.abs(pb.off) > tol) return null;
+  return { ...o, a: Math.min(pa.t, pb.t), b: Math.max(pa.t, pb.t) };
 }

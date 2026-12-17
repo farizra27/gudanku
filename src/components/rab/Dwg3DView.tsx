@@ -60,6 +60,14 @@ function geomOf(it: Item3): THREE.BufferGeometry {
     // Bidang denah (x, y) diekstrusi ke +z → putar +90° pada sumbu X: (x, y, d) → (x, -d, y), lalu angkat ke z1.
     g.rotateX(Math.PI / 2);
     g.translate(0, s.z1, 0);
+    // Revisi 3D 17 Des: pelat miring (kelandaian lantai) — geser tegak tiap titik menurut bidang a + gx·x + gy·y.
+    if (s.tilt) {
+      const [ta, gx, gy] = s.tilt;
+      const pa = g.getAttribute('position');
+      for (let i = 0; i < pa.count; i++) pa.setY(i, pa.getY(i) + ta + gx * pa.getX(i) + gy * pa.getZ(i));
+      pa.needsUpdate = true;
+      g.computeVertexNormals();
+    }
     return g;
   }
   if (s.type === 'obox') {
@@ -467,6 +475,14 @@ export function Dwg3DView({
         if (lv !== 'GROUND') for (const w of m.walls) if ((fh || w.floor <= fl) && wallCut(w, cam, tgt)) cut.add(w.key);
       }
       for (const p of b.parts) {
+        // Revisi 3D 17 Des: mode Rendah — balok lantai teratas yang tampil ikut disembunyikan (tidak melayang).
+        if (p.it.kind === 'BEAM') {
+          const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
+          const vis = visOf(p.it, lv, fl, low0) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
+          p.mesh.visible = vis && live.current.render === 'HIDDEN';
+          p.edges.visible = vis;
+          continue;
+        }
         if (!p.it.wallKey) continue;
         const vis = visOf(p.it, lv, fl, low0) === 1 && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
         p.mesh.visible = vis && live.current.render === 'HIDDEN';
@@ -502,6 +518,19 @@ export function Dwg3DView({
     (c as unknown as { apply: () => void }).apply = () => {
       applyCut();
     };
+    // Pengujian otomatis (hanya bila localStorage rabku.dwg3d.debug = 1): atur kamera ke posisi & titik pandang tertentu.
+    try {
+      if (localStorage.getItem('rabku.dwg3d.debug') === '1')
+        (window as unknown as { __dwg3dCam?: (p: number[], t: number[]) => void }).__dwg3dCam = (p, t) => {
+          camera.position.set(p[0], p[2], p[1]);
+          const dir = new THREE.Vector3(t[0], t[2], t[1]).sub(camera.position).normalize();
+          c.yaw = Math.atan2(-dir.x, -dir.z);
+          c.pitch = Math.asin(dir.y);
+          c.dirty = true;
+        };
+    } catch {
+      /* abaikan */
+    }
 
     return () => {
       cancelAnimationFrame(raf);

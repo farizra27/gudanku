@@ -572,7 +572,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const kp = cols.filter((c) => c.kind === 'KP');
     const of = slabOwnerFloor(site, f);
     const slabRooms = site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site));
-    const slabExt = site.gross_dims ? 0 : outerSlabExtra(site, slabRooms, pos);
+    // Revisi 3D 17 Des: sisi luar dak lantai 2 ke atas sampai sisi luar dinding juga di mode Ukuran gross (ukuran ruangan = as).
+    const slabExt = outerSlabExtra(site, slabRooms, pos);
     const slab = slabRooms.reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0) + slabExt;
     const tanamLen = k1.reduce((a, c) => a + (Number(c.tanam) || 0), 0);
     const voidArea = stairVoidArea(site, f, pos);
