@@ -83,6 +83,17 @@ function geomOf(it: Item3): THREE.BufferGeometry {
     g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
     return g;
   }
+  if (s.type === 'hexa') {
+    // 8 titik: 0–3 bawah, 4–7 atas (urut sama) → 6 muka.
+    const P = [...s.bot, ...s.top].map((q) => [q[0], q[2], q[1]]);
+    const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    const v: number[] = [];
+    for (const [a, b, c, d] of quads) for (const i of [a, b, c, a, c, d]) v.push(...P[i]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    return g;
+  }
   const g = new THREE.BufferGeometry();
   const v: number[] = [];
   for (let i = 1; i + 1 < s.pts.length; i++)

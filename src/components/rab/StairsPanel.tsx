@@ -21,7 +21,9 @@ import {
   stairSloofLen,
   type StairPreset,
 } from '@/lib/rab/rabStairs';
-import type { RabSiteModel, RabStair, RabStairSegment } from '@/types/rab';
+import type { RabSiteModel, RabStair, RabStairSegment, RabStairSoffit } from '@/types/rab';
+import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete } from '@/lib/rab/rabStairSoffit';
+import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 
 const field =
@@ -44,6 +46,8 @@ export function StairsSection({
   selectedId,
   onSelect,
   anchor,
+  onPickStart,
+  picking,
 }: {
   site: RabSiteModel;
   floor: number;
@@ -53,6 +57,9 @@ export function StairsSection({
   onSelect?: (id: string | null) => void;
   /** Titik awal tangga baru (m). */
   anchor?: { x: number; y: number };
+  /** Revisi 17 Des: minta editor menunggu klik titik awal tangga otomatis di kanvas. */
+  onPickStart?: (cfg: { voidKey: string; shape: AutoShape } | null) => void;
+  picking?: boolean;
 }) {
   const stairs = (site.stairs || []).filter((s) => (s.floor ?? 1) === floor);
   const setStairs = (list: RabStair[]) => onSave({ ...site, stairs: list });
@@ -111,6 +118,26 @@ export function StairsSection({
     patch(st.id, { segments: segs });
   };
   const delSeg = (st: RabStair, idx: number) => patch(st.id, { segments: (st.segments || []).filter((_, i) => i !== idx) });
+  // Revisi 17 Des: tangga otomatis ke void lantai atas.
+  const up = floorAbove(site, floor);
+  const voids = React.useMemo(() => upperVoids(site, floor), [site, floor]);
+  const [autoVoid, setAutoVoid] = React.useState('');
+  const [autoShape, setAutoShape] = React.useState<AutoShape>('AUTO');
+  const [autoMsg, setAutoMsg] = React.useState<string | null>(null);
+  const voidKey = voids.some((v) => v.key === autoVoid) ? autoVoid : voids[0]?.key || '';
+  const runAuto = () => {
+    const res = createAutoStair(site, floor, voidKey, autoShape, null, defaultStairHeight(site, floor));
+    if (!res) return setAutoMsg('Tangga tidak bisa dipasang ke void ini (tepi void terlalu pendek).');
+    setAutoMsg(null);
+    onSave(res.site);
+    onSelect?.(res.id);
+  };
+  const attach = (id: string) => {
+    const next = attachStairToVoid(site, id);
+    if (!next) return setAutoMsg('Belum ada void di lantai atas untuk ditempeli.');
+    setAutoMsg(null);
+    onSave(next);
+  };
 
   return (
     <div className="flex flex-col gap-3" data-testid="stairs-section">
@@ -127,6 +154,61 @@ export function StairsSection({
           </>
         )}
       </div>
+      {!readOnly && up != null && (
+        <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-sky-200 bg-sky-50/60 p-2.5" data-testid="stair-auto">
+          <span className="text-xs font-bold text-sky-900">Tangga otomatis ke void Lt. {up}</span>
+          {voids.length === 0 ? (
+            <p className="text-[0.6875rem] text-slate-600">Belum ada void di Lt. {up}. Buat void di ruangan Lt. {up} (tab Void) dulu, lalu pilih di sini.</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <label className={`${lbl} col-span-2`}>
+                  Void tujuan
+                  <select value={voidKey} onChange={(e) => setAutoVoid(e.target.value)} className={field} aria-label="Void tujuan" data-testid="stair-auto-void">
+                    {voids.map((v) => (
+                      <option key={v.key} value={v.key}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={lbl}>
+                  Bentuk
+                  <select value={autoShape} onChange={(e) => setAutoShape(e.target.value as AutoShape)} className={field} aria-label="Bentuk tangga otomatis" data-testid="stair-auto-shape">
+                    <option value="AUTO">Otomatis (terbaik)</option>
+                    {(Object.keys(STAIR_PRESET_LABEL) as StairPreset[]).map((k) => (
+                      <option key={k} value={k}>
+                        {STAIR_PRESET_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={lbl}>
+                  Tinggi lantai–lantai
+                  <span className="flex min-h-[38px] items-center text-sm font-semibold text-slate-800">{fmt(floorToFloor(site, floor, defaultStairHeight(site, floor)))} m</span>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  className={`${btnSecondary} !min-h-[34px] !text-xs ${picking ? '!border-amber-400 !bg-amber-100' : ''}`}
+                  onClick={() => onPickStart?.(picking ? null : { voidKey, shape: autoShape })}
+                  data-testid="stair-auto-pick"
+                >
+                  {picking ? 'Batal pilih titik' : 'Pilih titik awal di kanvas'}
+                </button>
+                <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={runAuto} data-testid="stair-auto-run">
+                  Buat otomatis
+                </button>
+              </div>
+              <span className="text-[0.6875rem] text-slate-500">
+                Jumlah anak tangga dihitung dari tinggi lantai ke lantai (2R + G ≈ 63 cm). Anak tangga teratas menempel ke pinggir void; tangga dipasang sedekat mungkin dengan titik awal yang Anda klik.
+              </span>
+            </>
+          )}
+          {autoMsg && <span className="text-[0.6875rem] font-semibold text-amber-800" data-testid="stair-auto-msg">{autoMsg}</span>}
+        </div>
+      )}
       {stairs.length === 0 && <p className="text-xs text-slate-500">Belum ada tangga di lantai ini. Area tangga otomatis menjadi void dak lantai di atasnya.</p>}
 
       {stairs.map((st) => {
@@ -235,6 +317,61 @@ export function StairsSection({
 
             {open && (
               <>
+                {!view && st.kind === 'LURUS' && (
+                  <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="stair-soffit">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className={`${lbl} min-w-[180px] flex-1`}>
+                        Profil bawah tangga (soffit)
+                        <select
+                          disabled={readOnly}
+                          value={soffitOf(st)}
+                          onChange={(e) => patch(st.id, { soffit: e.target.value as RabStairSoffit, soffit_t: undefined })}
+                          className={field}
+                          aria-label="Profil bawah tangga"
+                          data-testid="stair-soffit-select"
+                        >
+                          {(Object.keys(SOFFIT_LABEL) as RabStairSoffit[]).map((k) => (
+                            <option key={k} value={k}>
+                              {SOFFIT_LABEL[k]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={lbl}>
+                        {soffitOf(st) === 'PLAT_MIRING' || soffitOf(st) === 'ZIGZAG' ? 'Tebal pelat (cm)' : 'Tebal injakan (cm)'}
+                        <DraftNumber
+                          value={Math.round(soffitT(st) * 1000) / 10}
+                          decimals={1}
+                          disabled={readOnly}
+                          onCommit={(v) => v > 0 && patch(st.id, { soffit_t: v / 100 })}
+                          className={`${field} w-20 text-right`}
+                          aria-label="Tebal pelat tangga"
+                          data-testid="stair-soffit-t"
+                        />
+                      </label>
+                      {(soffitOf(st) === 'BALOK_TENGAH' || soffitOf(st) === 'BALOK_SAMPING') && (
+                        <>
+                          <label className={lbl}>
+                            Balok L (cm)
+                            <DraftNumber value={Math.round(soffitBeam(st).bw * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { soffit_bw: v / 100 })} className={`${field} w-20 text-right`} aria-label="Lebar balok tangga" />
+                          </label>
+                          <label className={lbl}>
+                            Balok T (cm)
+                            <DraftNumber value={Math.round(soffitBeam(st).bh * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && patch(st.id, { soffit_bh: v / 100 })} className={`${field} w-20 text-right`} aria-label="Tinggi balok tangga" />
+                          </label>
+                        </>
+                      )}
+                    </div>
+                    <span className="text-[0.6875rem] text-slate-500" data-testid="stair-soffit-info">
+                      {SOFFIT_HINT[soffitOf(st)]} Perkiraan beton ≈ {fmt(stairConcrete(st, floorToFloor(site, st.floor ?? 1, st.height)), 3)} m³ (lihat di Mode 3D).
+                    </span>
+                    {!readOnly && up != null && (
+                      <button type="button" className={`${btnGhostSm} self-start`} onClick={() => attach(st.id)} data-testid="stair-attach-void" title="Geser & putar tangga agar anak tangga teratas menempel ke pinggir void terdekat di lantai atas">
+                        Tempel ujung atas ke void Lt. {up}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {!view && (
                   <label className="inline-flex items-center gap-1.5 rounded-control border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700" data-testid="stair-plint">
                     <input
