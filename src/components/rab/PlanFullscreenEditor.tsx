@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, Info, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
@@ -72,6 +72,7 @@ import type { RabPipeKind } from '@/types/rab';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
+import { RoomInfoCard } from './RoomInfoCard';
 import type { RoofLineKind } from '@/types/rab';
 import {
   beamFiltersFor,
@@ -98,7 +99,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
@@ -123,6 +124,8 @@ const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), 
   loading: () => <div className="absolute inset-0 z-[35] grid place-items-center bg-slate-50 text-sm text-slate-500">Memuat tampilan 3D…</div>,
 });
 
+/** Revisi 17 Des: tombol ikon bulat di samping ruangan terpilih. */
+const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
@@ -553,7 +556,8 @@ export function PlanFullscreenEditor({
   // Notulen 02: "View Tangga" dibuang dari toolbar (selalu mati).
   const viewStair = false as boolean;
   const [viewRoom, setViewRoom] = useState(false);
-  const [extraShow, setExtraShow] = useState<ShowExtra[]>([]);
+  // Revisi 17 Des: bawaan tampilan = Indikator Tangga disembunyikan & Peil dimatikan (hanya tampilan).
+  const [extraShow, setExtraShow] = useState<ShowExtra[]>(() => [...DEFAULT_EXTRA]);
   const [pdfOpen, setPdfOpen] = useState(false);
 
   const floors = floorsOf(site);
@@ -671,8 +675,8 @@ export function PlanFullscreenEditor({
       onChangeRaw(nx);
     }
   };  // Revisi 11 Des: tombol mode Normal pindah ke top bar 1 (kiri Undo).
-  const normalMode = !extraShow.includes('BERSIH') && beamView.length === 0 && extraShow.length === 0 && !viewRoom;
-  const setNormalMode = () => { setExtraShow([]); setBeamView([]); setViewRoom(false); };
+  const normalMode = beamView.length === 0 && extraShow.length === DEFAULT_EXTRA.length && DEFAULT_EXTRA.every((k) => extraShow.includes(k)) && !viewRoom;
+  const setNormalMode = () => { setExtraShow([...DEFAULT_EXTRA]); setBeamView([]); setViewRoom(false); };
 
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
@@ -891,6 +895,8 @@ export function PlanFullscreenEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
+  /** Revisi 17 Des: kartu Informasi Ruangan di samping tombol floating. */
+  const [infoOpen, setInfoOpen] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   useEffect(() => setPopupOpen(false), [selectedRoomId]);
   // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
@@ -2763,7 +2769,8 @@ export function PlanFullscreenEditor({
           )}
 
           {/* Banner info & Inspektor Bukaan bawah-kiri */}
-          <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1.5">
+          {/* Revisi 17 Des: di HP, Edit Kolom tampil sebagai panel bawah selebar layar. */}
+          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : 'pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1.5'}>
             {selectedOp && (
               <div
                 className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur"
@@ -2929,6 +2936,7 @@ export function PlanFullscreenEditor({
 
             {selectedColumn && (
               <ColumnInspector
+                sheet={mobile}
                 col={selectedColumn}
                 lowest={floor === lowestFloor}
                 readOnly={readOnly}
@@ -3109,6 +3117,9 @@ export function PlanFullscreenEditor({
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
                 if (!rc || hiddenRoomIds.has(r.id) || r.view_hidden) return null;
+                // Revisi 17 Des: void kuda-kuda memotong warna kuning dak rooftop.
+                const kv = isRooftopRoom(site, r) ? kudaVoid(r) : undefined;
+                const kudaHole = kv && kv.pts.length >= 3 ? ` M${kv.pts.map((q) => `${rc.x + q.x},${rc.y + q.y}`).join(' L')} Z` : '';
                 // Notulen 02 (A.1): ruangan ber-void → warna kuning ruangan = bentuk dak (ikut tergeser saat titik dak digeser).
                 if (hasInnerSlab(r)) {
                   const dak = (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid
@@ -3127,7 +3138,7 @@ export function PlanFullscreenEditor({
                         data-testid="plan-room"
                         aria-label={r.name}
                       />
-                      <polygon points={dak.join(' ')} fill="#fef9c3" fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)} pointerEvents="none" data-testid="plan-room-dak-fill" />
+                      <path d={`M${dak.join(' L')} Z${kudaHole}`} fillRule="evenodd" fill="#fef9c3" fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)} pointerEvents="none" data-testid="plan-room-dak-fill" />
                     </g>
                   );
                 }
@@ -3137,7 +3148,8 @@ export function PlanFullscreenEditor({
                   return (
                     <path
                       key={r.id}
-                      d={roundedPolyPath(rp, roomFillets(r, rp))}
+                      d={roundedPolyPath(rp, roomFillets(r, rp)) + kudaHole}
+                      fillRule="evenodd"
                       fill={r.area ? '#dcfce7' : '#fef9c3'}
                       fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                       stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
@@ -3149,11 +3161,12 @@ export function PlanFullscreenEditor({
                     />
                   );
                 }
-                if (isFreeRoom(r))
+                if (isFreeRoom(r) || kudaHole)
                   return (
-                    <polygon
+                    <path
                       key={r.id}
-                      points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                      d={`M${roomPolyOf(r, rc).map((p) => p.join(',')).join(' L')} Z${kudaHole}`}
+                      fillRule="evenodd"
                       fill={r.area ? "#dcfce7" : "#fef9c3"}
                       fillOpacity={(dimOthers ? 0.15 : 0.55) * (pipeDraw ? plumbFade : 1)}
                       stroke={selectedRoomId === r.id ? '#ca8a04' : 'none'}
@@ -4155,10 +4168,11 @@ export function PlanFullscreenEditor({
               </div>
               ) : (
                 <>
+                {/* Revisi 17 Des: tombol floating ruangan hanya ikon (2 × 2): Edit · Salin / Pengaturan · Informasi. */}
+                <div className="absolute z-20 grid grid-cols-2 gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-float-btns">
                 <button
                   type="button"
-                  className="absolute z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-slate-50"
-                  style={{ left: floatPos.left, top: floatPos.top }}
+                  className={FLOAT_ICON_BTN}
                   onClick={() => {
                     // HP: buka halaman penuh Edit Ruangan (banner denah + form), bukan panel samping.
                     if (mobile) {
@@ -4169,29 +4183,29 @@ export function PlanFullscreenEditor({
                     setAreaSub(selectedRoom.area ? 'area' : 'ruangan');
                     setSidebarOpen(true);
                   }}
-                  title={`Edit ${selectedRoom.name} di sidebar`}
+                  title={`${selectedRoom.area ? 'Edit Area' : 'Edit Ruangan'} ${selectedRoom.name}`}
                   aria-label={`Edit Ruangan ${selectedRoom.name}`}
                   data-testid="room-edit-float"
                 >
-                  <PencilLine className="h-4 w-4" /> {selectedRoom.area ? 'Edit Area' : 'Edit Ruangan'}
+                  <PencilLine className="h-4 w-4" />
                 </button>
-                {!readOnly && (
+                {!readOnly ? (
                   <button
                     type="button"
-                    className="absolute z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-slate-50"
-                    style={{ left: floatPos.left + 44, top: floatPos.top + 44 }}
+                    className={FLOAT_ICON_BTN}
                     onClick={() => copySelectedRoom(selectedRoom.id)}
                     title="Salin struktur & tampilan ruangan ini (Ctrl+C), tempel dengan Ctrl+V di kanvas"
                     aria-label={`Salin ${selectedRoom.name}`}
                     data-testid="room-copy-float"
                   >
-                    <Copy className="h-4 w-4" /> Salin
+                    <Copy className="h-4 w-4" />
                   </button>
+                ) : (
+                  <span />
                 )}
                 <button
                   type="button"
-                  className="absolute z-20 grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50"
-                  style={{ left: floatPos.left, top: floatPos.top + 44 }}
+                  className={FLOAT_ICON_BTN}
                   onClick={() => setPopupOpen(true)}
                   title={`Pengaturan bentuk ${selectedRoom.name}`}
                   aria-label={`Buka pengaturan bentuk ${selectedRoom.name}`}
@@ -4199,6 +4213,23 @@ export function PlanFullscreenEditor({
                 >
                   <Settings2 className="h-4 w-4" />
                 </button>
+                <button
+                  type="button"
+                  className={`${FLOAT_ICON_BTN} ${infoOpen ? 'ring-2 ring-primary' : ''}`}
+                  onClick={() => setInfoOpen((v) => !v)}
+                  aria-pressed={infoOpen}
+                  title={`Informasi ${selectedRoom.name}`}
+                  aria-label={`Informasi Ruangan ${selectedRoom.name}`}
+                  data-testid="room-info-float"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
+                </div>
+                {infoOpen && (
+                  <div className="absolute z-20 w-[min(17rem,70%)]" style={{ left: floatPos.left + 88, top: floatPos.top }}>
+                    <RoomInfoCard site={site} room={selectedRoom} onClose={() => setInfoOpen(false)} />
+                  </div>
+                )}
                 </>
               )
             )}
