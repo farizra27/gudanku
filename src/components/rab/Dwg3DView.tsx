@@ -10,12 +10,25 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { ChevronDown, ChevronUp, Keyboard, RotateCcw, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
-import { buildModel3, GROUND, wallCut, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 
 export type Render3 = 'WIRE' | 'HIDDEN';
 export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
 export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
+/** Revisi 3D 17 Des: pintu — terbuka saat kamera mendekat (Otomatis), selalu terbuka, atau selalu tertutup. */
+export type DoorMode3 = 'AUTO' | 'OPEN' | 'CLOSED';
+const LS_DOOR = 'rabku.dwg3d.door';
+/** Jarak kamera (m) ke tengah pintu agar pintu terbuka otomatis. */
+const DOOR_NEAR = 2.4;
+
+/** Matriks gerak daun pintu pada progres e (0 = tertutup … 1 = terbuka penuh). Denah (x, y) = three (x, z). */
+function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
+  if (a.mode === 'SLIDE') return out.makeTranslation(a.dx * e, 0, a.dy * e);
+  // Putar berlawanan jarum jam di denah = putar −sudut terhadap sumbu Y three.js.
+  const r = new THREE.Matrix4().makeRotationY(-a.ang * e);
+  return out.makeTranslation(a.px, 0, a.py).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, 0, -a.py));
+}
 
 /** 0 = sembunyi, 1 = tampil, 2 = bayangan (garis pucat saja, mis. pelat lantai dasar di tampilan Ground). */
 function visOf(it: Item3, level: Level3, floor: number, lowest: number): 0 | 1 | 2 {
@@ -131,6 +144,8 @@ interface Built {
   group: THREE.Group;
   /** Per item: mesh (muka) + garis tepi. */
   parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[];
+  /** Revisi 3D 17 Des: pintu beranimasi — titik tengah (three) & daun yang bergerak. */
+  doors: { key: string; at: THREE.Vector3; parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[] }[];
 }
 
 export function Dwg3DView({
@@ -141,6 +156,9 @@ export function Dwg3DView({
   selectedRoomId,
   onPickRoom,
   mobile,
+  show,
+  selectedOpKey,
+  onPickOpening,
 }: {
   site: RabSiteModel;
   showStruct: boolean;
@@ -151,6 +169,11 @@ export function Dwg3DView({
   selectedRoomId: string | null;
   onPickRoom: (roomId: string | null) => void;
   mobile: boolean;
+  /** Revisi 3D 17 Des: filter Tampilan 2D (Kolom, Balok, Ring, Hanya Tampilkan Ruangan) ikut berlaku di 3D. */
+  show?: Show3;
+  /** Revisi 3D 17 Des: bukaan terpilih (disorot) & klik kusen/daun = Edit Pintu/Jendela. */
+  selectedOpKey?: string | null;
+  onPickOpening?: (key: string, floor: number) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -158,20 +181,23 @@ export function Dwg3DView({
   const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN'] as const, 'HIDDEN'));
   const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
+  const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [glError, setGlError] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(LS_RENDER, render);
       localStorage.setItem(LS_WALL, wallMode);
+      localStorage.setItem(LS_DOOR, doorMode);
     } catch {
       /* abaikan */
     }
-  }, [render, wallMode]);
+  }, [render, wallMode, doorMode]);
+  const showKey = JSON.stringify(show || {});
 
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
   const { model, modelErr } = useMemo((): { model: Model3; modelErr: string | null } => {
     try {
-      return { model: buildModel3(site, { struct: showStruct }), modelErr: null };
+      return { model: buildModel3(site, { struct: showStruct, show }), modelErr: null };
     } catch (e) {
       console.error('[Dwg3D] gagal membangun model 3D', e);
       return {
@@ -179,7 +205,8 @@ export function Dwg3DView({
         modelErr: e instanceof Error ? e.message : String(e),
       };
     }
-  }, [site, showStruct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [site, showStruct, showKey]);
 
   // Objek three.js yang hidup selama komponen terpasang.
   const ctx = useRef<{
@@ -194,8 +221,10 @@ export function Dwg3DView({
     dirty: boolean;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode };
+  /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
+  const doorP = useRef(new Map<string, number>());
 
   const lowestOf = (m: Model3) => (m.base.size ? Math.min(...m.base.keys()) : 1);
 
@@ -394,20 +423,29 @@ export function Dwg3DView({
 
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
-    function floorHit(x: number, y: number): string | null {
+    /** Revisi 3D 17 Des: yang terkena klik — lantai ruangan, atau kusen/daun/kaca pintu/jendela (yang terdekat). */
+    function hitAt(x: number, y: number): { room?: string; op?: string; floor?: number } | null {
       const r = el.getBoundingClientRect();
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const meshes = (c.built?.parts || []).filter((p) => p.it.kind === 'FLOOR' && p.mesh.visible).map((p) => p.mesh);
+      const meshes = (c.built?.parts || [])
+        .filter((p) => (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.op && p.edges.visible && !!live.current.onPickOpening))
+        .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
-      return (hit?.object.userData.roomId as string | undefined) ?? null;
+      if (!hit) return null;
+      const u = hit.object.userData as { roomId?: string; op?: string; floor?: number };
+      return u.op ? { op: u.op, floor: u.floor } : u.roomId ? { room: u.roomId } : null;
+    }
+    function floorHit(x: number, y: number): string | null {
+      return hitAt(x, y)?.room ?? null;
     }
     function pick(x: number, y: number, touch = false) {
       if (tipRef.current) tipRef.current.style.display = 'none';
-      const id = floorHit(x, y);
+      const h = hitAt(x, y);
       // Sentuh: tunda sedikit supaya "klik hantu" dari ketukan tidak jatuh ke panel yang baru terbuka.
-      if (touch) window.setTimeout(() => live.current.onPickRoom(id), 380);
-      else live.current.onPickRoom(id);
+      const go = () => (h?.op && h.floor != null ? live.current.onPickOpening?.(h.op, h.floor) : live.current.onPickRoom(h?.room ?? null));
+      if (touch) window.setTimeout(go, 380);
+      else go();
     }
     let hoverRaf = 0;
     function hover(x: number, y: number) {
@@ -416,8 +454,10 @@ export function Dwg3DView({
         hoverRaf = 0;
         const tip = tipRef.current;
         if (!tip) return;
-        const id = floorHit(x, y);
-        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : null;
+        const h = hitAt(x, y);
+        const id = h?.room ?? null;
+        const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
+        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
@@ -458,6 +498,20 @@ export function Dwg3DView({
         }
       }
       camera.rotation.set(c.pitch, c.yaw, 0);
+      // Revisi 3D 17 Des: animasi buka/tutup pintu (putar di engsel / geser) menurut mode Pintu & jarak kamera.
+      if (c.built) {
+        const dm = live.current.doorMode;
+        for (const d of c.built.doors) {
+          const vis = d.parts.some((p) => p.edges.visible);
+          const want = dm === 'OPEN' ? 1 : dm === 'CLOSED' || !vis ? 0 : camera.position.distanceTo(d.at) < DOOR_NEAR ? 1 : 0;
+          const p0 = doorP.current.get(d.key) ?? 0;
+          if (p0 === want) continue;
+          const p1 = want > p0 ? Math.min(1, p0 + dt * 1.4) : Math.max(0, p0 - dt * 1.4);
+          doorP.current.set(d.key, p1);
+          setDoor(d, p1);
+          c.dirty = true;
+        }
+      }
       // Kamera tidak menembus tanah (tetap bisa setinggi mata di dalam ruangan lantai dasar).
       const minY = live.current.level === 'GROUND' ? -8 : MIN_Y;
       if (camera.position.y < minY) camera.position.y = minY;
@@ -471,6 +525,19 @@ export function Dwg3DView({
     };
     raf = requestAnimationFrame(tick);
 
+    /** Daun pintu pada progres p (dihaluskan). */
+    function setDoor(d: Built['doors'][number], p: number) {
+      const e = p * p * (3 - 2 * p);
+      const m = new THREE.Matrix4();
+      for (const q of d.parts) {
+        doorMatrix(q.it.anim!, e, m);
+        for (const o of [q.mesh, q.edges]) {
+          o.matrix.copy(m);
+          o.matrixWorldNeedsUpdate = true;
+        }
+      }
+    }
+    (c as unknown as { setDoor: typeof setDoor }).setDoor = setDoor;
     /** Filter Potong: pilih varian dinding (penuh / rendah) per garis dinding menurut posisi kamera. */
     function applyCut() {
       const b = c.built;
@@ -627,9 +694,13 @@ export function Dwg3DView({
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     for (const it of model.items) {
       const g = geomOf(it);
-      const sel = it.kind === 'FLOOR' && it.roomId === selectedRoomId;
+      const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
       const mesh = new THREE.Mesh(g, faceOf(it, sel));
       mesh.userData.roomId = it.roomId;
+      if (it.op) {
+        mesh.userData.op = it.op;
+        mesh.userData.floor = it.floor;
+      }
       const v = visOf(it, level, floor, lowest);
       const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF' || it.kind === 'BEAM';
       // Lantai di bawah lantai aktif / bayangan digambar pucat (fokus ke lantai aktif).
@@ -652,11 +723,30 @@ export function Dwg3DView({
       edges.visible = v > 0;
       if (sel) edges.renderOrder = 2;
       if (it.kind === 'GLASS') mesh.renderOrder = 1;
+      if (it.anim) {
+        mesh.matrixAutoUpdate = false;
+        edges.matrixAutoUpdate = false;
+      }
       group.add(mesh, edges);
       parts.push({ it, mesh, edges });
     }
+    // Revisi 3D 17 Des: kelompokkan daun bergerak per pintu; progres buka sebelumnya dipertahankan.
+    const doorMap = new Map<string, Built['doors'][number]>();
+    for (const p of parts) {
+      if (!p.it.anim || !p.it.op) continue;
+      let d = doorMap.get(p.it.op);
+      if (!d) {
+        const o = model.openings?.find((x) => x.key === p.it.op);
+        d = { key: p.it.op, at: o ? new THREE.Vector3(o.at[0], o.at[2], o.at[1]) : new THREE.Vector3(), parts: [] };
+        doorMap.set(p.it.op, d);
+      }
+      d.parts.push(p);
+    }
+    const doors = [...doorMap.values()];
     c.scene.add(group);
-    c.built = { group, parts };
+    c.built = { group, parts, doors };
+    const sd = (c as unknown as { setDoor?: (d: Built['doors'][number], p: number) => void }).setDoor;
+    for (const d of doors) sd?.(d, doorP.current.get(d.key) ?? 0);
     // Grid tanah.
     if (c.grid) {
       c.scene.remove(c.grid);
@@ -681,14 +771,15 @@ export function Dwg3DView({
     c.grid = grid;
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
-  }, [model, render, floor, level, selectedRoomId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey]);
 
   useEffect(() => {
     const c = ctx.current;
     if (!c) return;
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
-  }, [wallMode]);
+  }, [wallMode, doorMode]);
 
   // Tombol gerak di layar (HP / tanpa keyboard).
   const hold = (k: string, on: boolean) => {
@@ -777,6 +868,20 @@ export function Dwg3DView({
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Pintu">
+          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Pintu</span>
+          {(
+            [
+              ['AUTO', 'Otomatis', 'Pintu terbuka saat kamera mendekat'],
+              ['OPEN', 'Buka', 'Semua pintu terbuka'],
+              ['CLOSED', 'Tutup', 'Semua pintu tertutup'],
+            ] as const
+          ).map(([k, label, title]) => (
+            <button key={k} type="button" className={seg(doorMode === k)} aria-pressed={doorMode === k} onClick={() => setDoorMode(k)} title={title} data-testid={`dwg3d-door-${k.toLowerCase()}`}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Reset kamera + bantuan kontrol */}
@@ -804,6 +909,8 @@ export function Dwg3DView({
               <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
               <div><b>Putar roda</b> maju/mundur searah pandangan</div>
               <div><b>Klik lantai ruangan</b> buka Edit Ruangan</div>
+              <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
+              <div><b>Pintu</b> terbuka sendiri saat didekati (mode Otomatis)</div>
             </div>
           ) : (
             <button type="button" className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50" onClick={() => setHelp(true)} title="Kontrol 3D" aria-label="Kontrol 3D" data-testid="dwg3d-help-open">

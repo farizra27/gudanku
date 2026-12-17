@@ -2096,11 +2096,31 @@ export function PlanFullscreenEditor({
       </div>
     );
   /** Klik lantai ruangan di 3D: pilih ruangan lalu buka Edit Ruangan (sidebar; HP = halaman penuh). */
+  // Revisi 3D 17 Des: filter Tampilan 2D yang ikut berlaku di 3D.
+  const show3 = useMemo(
+    () => ({
+      kolom: extraShow.includes('KOLOM'),
+      cakar: extraShow.includes('CAKAR'),
+      sloof: beamView.includes('SLOOF'),
+      balok: beamView.includes('BALOK'),
+      ring: beamView.includes('RING'),
+      noStair: viewRoom,
+    }),
+    [extraShow, beamView, viewRoom]
+  );
+  /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
+  const pickOp3d = (key: string, f: number) => {
+    if (f !== floor) onFloorChange(f);
+    setSelectedRoomId(null);
+    setSelectedOpKey(key);
+  };
   const pick3d = (id: string | null) => {
     if (!id) {
       setSelectedRoomId(null);
+      setSelectedOpKey(null);
       return;
     }
+    setSelectedOpKey(null);
     const r = site.rooms.find((x) => x.id === id);
     if (!r) return;
     if (floorKey(r) !== floor) onFloorChange(floorKey(r));
@@ -2668,7 +2688,20 @@ export function PlanFullscreenEditor({
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
-          {view3d && <Dwg3DView site={site} showStruct={showStruct} floor={floor} level={level3d === 'ALL' && floors.length < 2 ? 'FLOOR' : level3d} selectedRoomId={selectedRoomId} onPickRoom={pick3d} mobile={mobile} />}
+          {view3d && (
+            <Dwg3DView
+              site={site}
+              showStruct={showStruct}
+              floor={floor}
+              level={level3d === 'ALL' && floors.length < 2 ? 'FLOOR' : level3d}
+              selectedRoomId={selectedRoomId}
+              onPickRoom={pick3d}
+              mobile={mobile}
+              show={show3}
+              selectedOpKey={selectedOpKey}
+              onPickOpening={pickOp3d}
+            />
+          )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
@@ -2853,7 +2886,8 @@ export function PlanFullscreenEditor({
 
           {/* Banner info & Inspektor Bukaan bawah-kiri */}
           {/* Revisi 17 Des: di HP, Edit Kolom tampil sebagai panel bawah selebar layar. */}
-          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : 'pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-13rem)] flex-col gap-1.5'}>
+          {/* Revisi 3D 17 Des: di mode 3D, inspektor bukaan tampil di atas kanvas 3D (z-40). */}
+          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] flex-col gap-1.5`}>
             {selectedOp && (
               <div
                 className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur"
