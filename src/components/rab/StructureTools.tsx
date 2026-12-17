@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
-import type { BeamFilter, ColumnPoint, SloofSeg } from '@/lib/rab/rabStructure';
+import { rebarLen, type BeamFilter, type ColumnPoint, type SloofSeg } from '@/lib/rab/rabStructure';
 import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -213,8 +213,13 @@ export function ColumnInspector({
             <b className="truncate text-sm text-slate-900">Edit Kolom</b>
           </div>
           <div className="mt-0.5 text-slate-500">
-            {cm(w)}×{cm(l)} cm · tinggi {col.height.toLocaleString('id-ID')} m{rot ? ` · ${rot}°` : ''}
+            {cm(w)}×{cm(l)} cm · tinggi cor {col.height.toLocaleString('id-ID')} m · besi {rebarLen(col.height).toLocaleString('id-ID')} m{rot ? ` · ${rot}°` : ''}
           </div>
+          {Number(col.tanam) > 0 && (
+            <div className="text-slate-500" data-testid="column-tanam">
+              Kolom tanam {Number(col.tanam).toLocaleString('id-ID')} m · besi {rebarLen(Number(col.tanam)).toLocaleString('id-ID')} m
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 items-center">
           {!readOnly && (col.suggested || col.key) && !col.manual_id && (

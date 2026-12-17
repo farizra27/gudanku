@@ -35,6 +35,7 @@ import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel } from './rabPeil';
+import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { finishPrims } from './rabFinishing';
 import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
@@ -1333,6 +1334,18 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (rc && hasPeil(r) && !mergeParentOf(site, r)) prims.push(...peilPrims(r, roomPolyOf(r, rc)));
+  }
+  // Revisi 17 Des: elevasi lantai dari tanah (layer PEIL) bila bangunan dielevasi / berlantai atas.
+  {
+    const bases = floorBases(site);
+    const showEl = elev0(site) !== 0 || floor !== floorsOf(site)[0] || rooms.some((r) => hasPeil(r));
+    if (showEl)
+      for (const r of rooms) {
+        const rc = pos.get(r.id);
+        if (!rc || mergeParentOf(site, r)) continue;
+        const [cx, cy] = centroidOf(roomPolyOf(r, rc));
+        prims.push({ k: 'T', layer: 'PEIL', x: r3(cx), y: r3(cy + (hasPeil(r) ? 0.66 : 0.44)), h: 0.13, text: `EL ${fmtElev(roomElev(site, r, bases))}` });
+      }
   }
 
   let x0 = Infinity;

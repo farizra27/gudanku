@@ -21,7 +21,7 @@ import { groundAreaTotal } from './rabExterior';
 import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
-import { columnFaceExtra, structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
+import { columnFaceExtra, outerSlabExtra, structKindOf, structQtyForUnit, structureSummary, type StructKind } from './rabStructure';
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
@@ -543,7 +543,9 @@ export function floorInfo(site: RabSiteModel, floor: number): { luas: number; ro
 
 /** Revisi 15 Des: luas dak rooftop (dikurangi void kuda-kuda / manhole); 0 bila tidak ada rooftop. */
 export function rooftopDakArea(site: RabSiteModel): number {
-  return site.rooms.filter((r) => isRooftopRoom(site, r)).reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0);
+  const rs = site.rooms.filter((r) => isRooftopRoom(site, r));
+  // Revisi 17 Des: dak rooftop sampai sisi luar dinding (bukan as).
+  return rs.reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0) + (site.gross_dims ? 0 : outerSlabExtra(site, rs));
 }
 
 export function buildingSummary(site: RabSiteModel): BuildingSummary {

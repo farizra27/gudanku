@@ -11,11 +11,13 @@
 import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
-import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
-import { isFreeRoom, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
+import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
+import { isFreeRoom, lineKey, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
+import { buildingCenter, elev0, groundAt } from './rabElevation';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
+import { mergeIntervals, subtractIntervals } from './rabRooms';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -105,7 +107,13 @@ export interface ColumnPoint {
   key?: { x: number; y: number };
   /** Notulen 02: letak kolom di cakar ayam 0..8 pilihan user (kosong = otomatis). */
   foot_anchor?: number;
+  /** Revisi 17 Des: panjang kolom tanam di bawahnya (m) — K1 lantai terbawah: atas plat cakar ayam s/d lantai. */
+  tanam?: number;
 }
+
+/** Revisi 17 Des: tambahan panjang besi kolom di tiap ujung (m) — panjang besi = tinggi cor + 2 × 0,35. */
+export const REBAR_END = 0.35;
+export const rebarLen = (castH: number) => Math.round((castH + 2 * REBAR_END) * 100) / 100;
 
 function onLine(w: WallLine, x: number, y: number): boolean {
   if (w.o === 'D') {
@@ -188,10 +196,20 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     const rs = roomsAt(site, floor, pos, x, y);
     const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
     const ex = peilExtra(rs, x, y);
-    if (kind === 'KP') return r2(wall + ex);
+    // Revisi 17 Des: K1 & KP mengikuti dinding — tinggi cor = dinding + balok induk/ring + tebal dak di atasnya (bila ada).
+    // Kolom tanam (di bawah lantai terbawah) dihitung terpisah (`tanam`).
+    void kind;
     const of = slabOwnerFloor(site, floor);
     const slab = (of === floor ? rs : of == null ? [] : roomsAt(site, of, pos, x, y)).some((r) => hasSlab(r, site)) ? st.slab_t : 0;
-    return r2(wall + st.beam_h + slab + (Number(st.tanam_h) || 0) + ex);
+    return r2(wall + st.beam_h + slab + ex);
+  };
+  const center = buildingCenter(site, pos);
+  const e0 = elev0(site);
+  /** Revisi 17 Des: kolom tanam K1 lantai terbawah = atas plat cakar ayam s/d lantai (otomatis + elevasi lantai dari tanah). */
+  const tanamAt = (x: number, y: number) => {
+    if (floor !== lowestFloor) return undefined;
+    const base = Number(st.tanam_h) > 0 ? Number(st.tanam_h) : Math.max(0, st.foot_depth - st.foot_t);
+    return r2(Math.max(0, base + e0 - groundAt(site, x, y, center) - peilExtra(roomsAt(site, floor, pos, x, y), x, y)));
   };
   const out: ColumnPoint[] = pts.map((p) => ({ ...p, kind: 'K1', floor, height: heightAt(p.x, p.y, 'K1') }));
   // Kolom praktis di sepanjang dinding (Notulen 02: bawaannya mati untuk semua proyek; nyalakan lewat auto_kp).
@@ -214,7 +232,13 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   // Tahap 5: ubahan user K1 ↔ KP (simpan saran awal) dan kolom praktis manual.
   const ovs = (site.column_overrides || []).filter((o) => o.floor === floor);
   const mans = (site.manual_columns || []).filter((m) => m.floor === floor);
-  if (!ovs.length && !mans.length) return out;
+  // Revisi 17 Des: kolom tanam hanya di bawah K1 lantai terbawah (posisi akhir setelah digeser).
+  const withTanam = (list: ColumnPoint[]): ColumnPoint[] =>
+    list.map((c) => {
+      const t = c.kind === 'K1' ? tanamAt(c.x, c.y) : undefined;
+      return t == null ? c : { ...c, tanam: t };
+    });
+  if (!ovs.length && !mans.length) return withTanam(out);
   const res: ColumnPoint[] = [];
   for (const c0 of out) {
     const ov = ovs.find((o) => Math.abs(o.x - c0.x) < EPS && Math.abs(o.y - c0.y) < EPS);
@@ -248,7 +272,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       ...(m.foot_anchor != null ? { foot_anchor: m.foot_anchor } : {}),
     });
   }
-  return res;
+  return withTanam(res);
 }
 
 /** Tahap 5: ubah jenis kolom di titik (x, y) — simpan saran sistem; kembali ke saran = hapus ubahan. */
@@ -472,6 +496,13 @@ export interface FloorStructure {
   /** Tinggi kolom induk yang dipakai (unik), untuk keterangan. */
   k1_heights: number[];
   columns: ColumnPoint[];
+  /** Revisi 17 Des: total kolom tanam di bawah K1 (m'), sudah termasuk di k1_len. */
+  tanam_len?: number;
+  /** Revisi 17 Des: panjang besi kolom (m', tiap kolom = tinggi cor + 2 × 0,35) — K1 (termasuk tanam) & KP. */
+  rebar_k1: number;
+  rebar_kp: number;
+  /** Revisi 17 Des: tambahan dak sampai sisi luar dinding (m²), sudah termasuk di slab_area. */
+  slab_ext?: number;
 }
 
 export type StructKind = 'FOOTPLAT' | 'KOLOM' | 'KOLOM_PRAKTIS' | 'SLOOF' | 'RING_BALOK' | 'DAK';
@@ -509,6 +540,25 @@ export function columnFaceExtra(site: RabSiteModel): number {
   return r2(a);
 }
 
+/**
+ * Revisi 17 Des: P × L dak sampai sisi LUAR dinding bangunan (bukan as). Tambahan = panjang tepi luar × ½ tebal dinding
+ * + 4 pojok (½ t)². Tepi luar = bagian sisi ruangan berdak yang tidak berimpit dengan sisi ruangan berdak lain.
+ */
+export function outerSlabExtra(site: RabSiteModel, rooms: RabRoom[], pos = layoutSite(site)): number {
+  if (!rooms.length) return 0;
+  const h = drawWallT(site) / 2;
+  const edges = rooms.flatMap((r) => {
+    const rc = pos.get(r.id);
+    return rc ? roomEdges(r, rc).map((e) => ({ id: r.id, k: lineKey(e.o, e.c, e.ang), a: e.a, b: e.b })) : [];
+  });
+  let ext = 0;
+  for (const e of edges) {
+    const cover = mergeIntervals(edges.filter((o) => o.id !== e.id && o.k === e.k).map((o) => [o.a, o.b] as [number, number]));
+    ext += subtractIntervals([[e.a, e.b]], cover).reduce((a, [x, y]) => a + Math.max(0, y - x), 0);
+  }
+  return ext > 0 ? ext * h + 4 * h * h : 0;
+}
+
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
@@ -521,13 +571,20 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
     const of = slabOwnerFloor(site, f);
-    const slab = site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site)).reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0);
+    const slabRooms = site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site));
+    const slabExt = site.gross_dims ? 0 : outerSlabExtra(site, slabRooms, pos);
+    const slab = slabRooms.reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0) + slabExt;
+    const tanamLen = k1.reduce((a, c) => a + (Number(c.tanam) || 0), 0);
     const voidArea = stairVoidArea(site, f, pos);
     return {
       floor: f,
       k1: k1.length,
       kp: kp.length,
-      k1_len: r2(k1.reduce((a, c) => a + c.height, 0)),
+      k1_len: r2(k1.reduce((a, c) => a + c.height, 0) + tanamLen),
+      ...(tanamLen > 0 ? { tanam_len: r2(tanamLen) } : {}),
+      rebar_k1: r2(k1.reduce((a, c) => a + rebarLen(c.height) + (Number(c.tanam) > 0 ? rebarLen(Number(c.tanam)) : 0), 0)),
+      rebar_kp: r2(kp.reduce((a, c) => a + rebarLen(c.height), 0)),
+      ...(slabExt > 0 ? { slab_ext: r2(slabExt) } : {}),
       kp_len: r2(kp.reduce((a, c) => a + c.height, 0)),
       wall_len: r2(walls.reduce((a, w) => a + (w.b - w.a), 0)),
       slab_area: voidArea > 0 ? r2(Math.max(0, slab - voidArea)) : r2(slab),
@@ -555,7 +612,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const custom = fs.some((f) => f.columns.some((c) => Number(c.w) > 0 || Number(c.l) > 0));
   const colM3 = (kind: 'K1' | 'KP') =>
     custom
-      ? fs.reduce((a, f) => a + f.columns.filter((c) => c.kind === kind).reduce((b, c) => { const d = columnDims(st, c); return b + c.height * d.w * d.l; }, 0), 0)
+      ? fs.reduce((a, f) => a + f.columns.filter((c) => c.kind === kind).reduce((b, c) => { const d = columnDims(st, c); return b + (c.height + (Number(c.tanam) || 0)) * d.w * d.l; }, 0), 0)
       : (kind === 'K1' ? k1Len * st.col_size * (Number(st.col_l) || st.col_size) : kpLen * st.prac_size * (Number(st.prac_l) || st.prac_size));
   // Notulen 02 (F): catatan kaki — berapa KP otomatis yang hilang karena fitur dimatikan (bawaan).
   let kpOff = 0;

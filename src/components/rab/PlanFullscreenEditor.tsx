@@ -73,6 +73,8 @@ import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, room
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { RoomInfoCard } from './RoomInfoCard';
+import { MultiElevBar } from './MultiElevBar';
+import { elev0, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
 import {
   beamFiltersFor,
@@ -895,6 +897,9 @@ export function PlanFullscreenEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
+  /** Revisi 17 Des: ruangan terpilih banyak (Shift + klik) untuk atur elevasi sekaligus. */
+  const [multiRoomIds, setMultiRoomIds] = useState<string[]>([]);
+  useEffect(() => setMultiRoomIds([]), [floor]);
   /** Revisi 17 Des: kartu Informasi Ruangan di samping tombol floating. */
   const [infoOpen, setInfoOpen] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
@@ -1387,6 +1392,17 @@ export function PlanFullscreenEditor({
     if (e.ctrlKey || e.metaKey || canvasMode) return; // biarkan ditangani SVG (rotate / place note / alat Tahap 5)
     if (trySplitEdge(e)) return;
     e.stopPropagation();
+    // Revisi 17 Des: Shift + klik ruangan = pilih banyak ruangan (atur elevasi sekaligus).
+    if (e.shiftKey && !readOnly) {
+      setMultiRoomIds((cur) => {
+        const base = cur.length ? cur : selectedRoomId && selectedRoomId !== r.id && rooms.some((x) => x.id === selectedRoomId) ? [selectedRoomId] : [];
+        return base.includes(r.id) ? base.filter((x) => x !== r.id) : [...base, r.id];
+      });
+      setSelectedRoomId(null);
+      setSelectedOpKey(null);
+      return;
+    }
+    if (multiRoomIds.length) setMultiRoomIds([]);
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
     setSelectedStairId(null);
@@ -2300,6 +2316,9 @@ export function PlanFullscreenEditor({
         onFontRoom={setFontRoom}
         fontDot={fontDot}
         onFontDot={setFontDot}
+        elev0Cm={Math.round(elev0(site) * 100)}
+        ground={site.ground}
+        onGround={readOnly ? undefined : (g) => onChange({ ...site, ground: g })}
         mobile={mobile}
         uiScale={uiScale}
         onUiScale={setUiScale}
@@ -3194,6 +3213,13 @@ export function PlanFullscreenEditor({
                     aria-label={r.name}
                   />
                 );
+              })}
+              {/* Revisi 17 Des: ruangan terpilih banyak (Shift + klik). */}
+              {multiRoomIds.map((id) => {
+                const r = rooms.find((x) => x.id === id);
+                const rc = r && d.pos.get(id);
+                if (!r || !rc) return null;
+                return <polygon key={`multi-${id}`} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="#f59e0b" fillOpacity={0.18} stroke="#d97706" strokeWidth={0.06} strokeDasharray="0.18 0.1" pointerEvents="none" data-testid="room-multi" />;
               })}
 
               {showBersih && d.bands && d.bands.length > 0 && (
@@ -4233,6 +4259,15 @@ export function PlanFullscreenEditor({
                 </>
               )
             )}
+
+          {multiRoomIds.length > 0 && !readOnly && (
+            <MultiElevBar
+              rooms={multiRoomIds.map((id) => site.rooms.find((x) => x.id === id)).filter((x): x is RabRoom => !!x)}
+              site={site}
+              onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
+              onClose={() => setMultiRoomIds([])}
+            />
+          )}
 
           {/* Info pintu tembus */}
           {!mobile && d.openings.some((o) => o.through) && (

@@ -537,6 +537,7 @@ export function Dwg3DView({
       SAN: 0xe5e7eb,
       FOOT: 0xe2e8f0,
       SLOOF: 0xe2e8f0,
+      BEAM: 0xe2e8f0,
       FENCE: 0xf8fafc,
     };
     const faceCache = new Map<string, THREE.Material>();
@@ -570,7 +571,7 @@ export function Dwg3DView({
       const mesh = new THREE.Mesh(g, faceOf(it, sel));
       mesh.userData.roomId = it.roomId;
       const v = visOf(it, level, floor, lowest);
-      const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF';
+      const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF' || it.kind === 'BEAM';
       // Lantai di bawah lantai aktif / bayangan digambar pucat (fokus ke lantai aktif).
       const lm = sel
         ? edgeOf(0xca8a04)
@@ -603,7 +604,18 @@ export function Dwg3DView({
     const b = model.bounds;
     const size = Math.ceil(Math.max(b.x1 - b.x0, b.y1 - b.y0) + 20);
     const grid = new THREE.GridHelper(size, size, 0xcbd5e1, 0xe2e8f0);
-    grid.position.set((b.x0 + b.x1) / 2, -0.11, (b.y0 + b.y1) / 2);
+    // Revisi 17 Des: grid = muka tanah (0). Lantai sejajar tanah → sedikit di bawah pelat lantai (seperti dulu).
+    // Kelandaian tanah: grid dimiringkan di titik tengah bangunan, turun ke arah sisi yang dipilih.
+    const gr = model.ground;
+    const gy = !gr || gr.e0 < 0.11 ? Math.min(0, (gr?.e0 ?? 0) - 0.11) : 0;
+    if (gr && gr.pct > 0) {
+      const th = Math.atan(gr.pct / 100);
+      grid.position.set(gr.center[0], gy, gr.center[1]);
+      // Denah (x, y) → three (x, z). Turun ke +z (depan) = putar +X; ke +x (kanan) = putar −Z.
+      grid.rotation.set(gr.dir[1] * th, 0, -gr.dir[0] * th);
+    } else {
+      grid.position.set((b.x0 + b.x1) / 2, gy, (b.y0 + b.y1) / 2);
+    }
     c.scene.add(grid);
     c.grid = grid;
     (c as unknown as { apply?: () => void }).apply?.();
