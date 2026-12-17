@@ -17,6 +17,8 @@ export interface NumberInputProps
   min?: number | string;
   max?: number | string;
   step?: number | string;
+  /** Revisi 3D 17 Des: boleh angka minus (ketik "-" di depan), mis. elevasi jalan. */
+  allowNegative?: boolean;
 }
 
 function groupThousands(intDigits: string): string {
@@ -47,7 +49,7 @@ export function parseNumberDisplay(display: string, decimals = 0): string {
 }
 
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
-  ({ value, onChange, decimals = 0, min, max, step: _step, onBlur, ...props }, ref) => {
+  ({ value, onChange, decimals = 0, min, max, step: _step, onBlur, allowNegative, ...props }, ref) => {
     const external = value === null || value === undefined ? '' : String(value);
     const [display, setDisplay] = React.useState(() => formatNumberDisplay(external, decimals));
     const lastRaw = React.useRef(external);
@@ -70,10 +72,12 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         autoComplete="off"
         value={display}
         onChange={(e) => {
-          const raw = parseNumberDisplay(e.target.value, decimals);
+          const abs = parseNumberDisplay(e.target.value, decimals);
+          const neg = !!allowNegative && /^\s*-/.test(e.target.value);
+          const raw = neg ? `-${abs}` : abs;
           const endsWithComma = decimals > 0 && /,$/.test(e.target.value.replace(/[^\d,]/g, ''));
           lastRaw.current = raw;
-          setDisplay(formatNumberDisplay(raw, decimals) + (endsWithComma && !raw.includes('.') ? ',' : ''));
+          setDisplay((neg && !abs ? '-' : formatNumberDisplay(raw, decimals)) + (endsWithComma && !raw.includes('.') ? ',' : ''));
           onChange?.({ target: { value: raw } });
         }}
         onBlur={(e) => {

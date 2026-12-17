@@ -8,7 +8,7 @@ import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { kudaVoid, rooftopRooms, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { planeMat, roofPlanesOf, widthAt, type RoofPlane } from './rabRoofMaterial';
-import type { Pt } from './rabGeom';
+import { sideFromTo, type Pt } from './rabGeom';
 
 export type ElevView = 'S' | 'U' | 'T' | 'B';
 export const ELEV_LABEL: Record<ElevView, string> = { S: 'Tampak Selatan', U: 'Tampak Utara', T: 'Tampak Timur', B: 'Tampak Barat' };
@@ -25,6 +25,8 @@ export interface ElevLine {
   b: [number, number];
   c: string;
   w: number;
+  /** Revisi 3D 17 Des: urutan gambar (indeks poligon saat garis dibuat) — untuk dipotong poligon di depannya. */
+  z?: number;
 }
 export interface Elevation {
   polys: ElevPoly[];
@@ -112,6 +114,9 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
     vMax = Math.max(vMax, v1);
   };
   const rtFloor = site.rooftop?.floor;
+  // Revisi 3D 17 Des: lantai rooftop digambar dengan urutan kedalaman (jauh → dekat) bersama bidang atap,
+  // sehingga dinding/parapet di depan atap (mis. sisi selatan) menutup atap di belakangnya.
+  const deferred: { d: number; draw: () => void }[] = [];
   // Massa lantai (ruangan diurutkan jauh → dekat).
   const rooms = site.rooms
     .filter((r) => !r.view_hidden && pos.get(r.id))
@@ -123,9 +128,25 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
     const [a, b] = span(poly);
     if (rtFloor != null && f === rtFloor) {
       if (isRooftopRoom(site, r)) {
-        const eh = rooftopEdgeH(r);
-        if (eh > 0) rect(a, b, z, z + eh, '#f1f5f9', '#64748b', 'PARAPET');
-      } else rect(a, b, z, z + num(r.height, 3), r.area ? '#f8fafc' : '#f1f5f9', '#64748b', 'WALL');
+        // Per sisi: tinggi dinding/parapet sisi itu, kedalaman = titik tengah sisi.
+        const N = poly.length;
+        for (let i = 0; i < N; i++) {
+          const e = r.open_edges?.[i];
+          const eh = e ? num(e.h_custom ?? e.h, 1) : r.sides[i] !== 'TERBUKA' ? num(r.side_h?.[i], num(r.height, 1)) : 0;
+          if (!(eh > 0)) continue;
+          const [ia, ib] = sideFromTo(N, i);
+          const A = poly[ia];
+          const B = poly[ib];
+          if (!A || !B) continue;
+          const [ha, hb] = span([A, B]);
+          if (hb - ha < 0.01) continue;
+          const d = (P(A).d + P(B).d) / 2;
+          deferred.push({ d, draw: () => rect(ha, hb, z, z + eh, '#f1f5f9', '#64748b', 'PARAPET') });
+        }
+      } else {
+        const d = Math.max(...poly.map((q) => P(q).d));
+        deferred.push({ d, draw: () => rect(a, b, z, z + num(r.height, 3), r.area ? '#f8fafc' : '#f1f5f9', '#64748b', 'WALL') });
+      }
       continue;
     }
     const h = r.area ? num(r.height, 0) : height.get(f) ?? num(r.height, 3);
@@ -149,14 +170,16 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
       ];
       const [a, c] = span([pts[0], pts[1], [pts[0][0], pts[1][1]], [pts[1][0], pts[0][1]]]);
       const kh = kudaWallH(kv);
-      if (kh > 0) rect(a, c, z, z + kh, '#e2e8f0', '#475569', 'KUDA');
+      const kd = Math.max(P(pts[0]).d, P(pts[1]).d);
+      if (kh > 0) deferred.push({ d: kd, draw: () => rect(a, c, z, z + kh, '#e2e8f0', '#475569', 'KUDA') });
       eaveZ = z + kh;
     }
     const planes = roofPlanesOf(site, r, pos)
       .filter((p) => !p.approx)
       .map((p) => ({ p, d: depthOf(p, P) }))
       .sort((a, b) => a.d - b.d);
-    for (const { p } of planes) drawPlane(p, eaveZ);
+    const ez = eaveZ;
+    for (const { p, d } of planes) deferred.push({ d, draw: () => drawPlane(p, ez) });
     const top = eaveZ + Math.max(0, ...planes.map((x) => x.p.rise));
     if (planes.length) labels.push({ x: (h0 + h1) / 2, y: top, text: `puncak +${top.toFixed(2).replace('.', ',')} m` });
     function drawPlane(p: RoofPlane, z0: number) {
@@ -185,7 +208,7 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
         for (let i = 1; i <= n; i++) {
           const t = i * step;
           const w = widthAt(p, t);
-          lines.push({ a: at((p.eave - w) / 2, t), b: at((p.eave + w) / 2, t), c: col.line, w: 0.6 });
+          lines.push({ a: at((p.eave - w) / 2, t), b: at((p.eave + w) / 2, t), c: col.line, w: 0.6, z: polys.length });
         }
         // Sambungan antar-genteng (selang-seling per baris).
         if (effL > 0 && p.eave / effL < 160) {
@@ -193,7 +216,7 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
             const t0 = i * step;
             const w = widthAt(p, t0);
             const s0 = (p.eave - w) / 2;
-            for (let s = s0 + ((i % 2) * effL) / 2 + effL; s < s0 + w - 0.02; s += effL) lines.push({ a: at(s, t0), b: at(s, Math.min(p.run, t0 + step)), c: col.line, w: 0.3 });
+            for (let s = s0 + ((i % 2) * effL) / 2 + effL; s < s0 + w - 0.02; s += effL) lines.push({ a: at(s, t0), b: at(s, Math.min(p.run, t0 + step)), c: col.line, w: 0.3, z: polys.length });
           }
         }
       } else if (m.calc === 'LEMBAR' && effL > 0) {
@@ -201,11 +224,28 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
         for (let j = 1; j <= n; j++) {
           const s = j * effL;
           const reach = off > 1e-9 ? Math.min(p.run, (Math.min(s, p.eave - s) / off) * p.run) : p.run;
-          if (reach > 0.01) lines.push({ a: at(s, 0), b: at(s, reach), c: col.line, w: 0.6 });
+          if (reach > 0.01) lines.push({ a: at(s, 0), b: at(s, reach), c: col.line, w: 0.6, z: polys.length });
         }
       }
     }
   }
+  deferred.sort((x, y) => x.d - y.d).forEach((x) => x.draw());
+  // Revisi 3D 17 Des: motif atap yang tertutup dinding/parapet di depannya dipotong (tidak tembus pandang).
+  const clipped: ElevLine[] = [];
+  for (const ln of lines) {
+    let parts: [[number, number], [number, number]][] = [[ln.a, ln.b]];
+    if (ln.z != null)
+      for (let i = ln.z; i < polys.length; i++) {
+        const pg = polys[i];
+        if (pg.kind === 'ROOF' || pg.pts.length !== 4) continue;
+        const hs = pg.pts.map((q) => q[0]);
+        const vs = pg.pts.map((q) => q[1]);
+        parts = parts.flatMap(([a, b]) => cutRect(a, b, Math.min(...hs), Math.max(...hs), Math.min(...vs), Math.max(...vs)));
+      }
+    for (const [a, b] of parts) clipped.push({ ...ln, a, b });
+  }
+  lines.length = 0;
+  lines.push(...clipped);
   if (!Number.isFinite(h0)) {
     h0 = 0;
     h1 = 1;
@@ -217,4 +257,30 @@ function depthOf(p: RoofPlane, P: (q: Pt) => { h: number; d: number }): number {
   const mid: Pt = [(p.A[0] + p.B[0]) / 2 + (p.n[0] * p.run) / 2, (p.A[1] + p.B[1]) / 2 + (p.n[1] * p.run) / 2];
   // Bidang yang lisplangnya menghadap penonton berada di depan.
   return P(mid).d + (P([(p.A[0] + p.B[0]) / 2, (p.A[1] + p.B[1]) / 2]).d - P(mid).d) * 0.5;
+}
+
+/** Bagian ruas a→b di luar persegi [h0,h1]×[v0,v1] (Liang–Barsky). */
+function cutRect(a: [number, number], b: [number, number], h0: number, h1: number, v0: number, v1: number): [[number, number], [number, number]][] {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let t0 = 0;
+  let t1 = 1;
+  const clip = (p: number, q: number) => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  if (!(clip(-dx, a[0] - h0) && clip(dx, h1 - a[0]) && clip(-dy, a[1] - v0) && clip(dy, v1 - a[1])) || t1 - t0 < 1e-9) return [[a, b]];
+  const P = (t: number): [number, number] => [a[0] + dx * t, a[1] + dy * t];
+  const out: [[number, number], [number, number]][] = [];
+  if (t0 > 1e-6) out.push([a, P(t0)]);
+  if (t1 < 1 - 1e-6) out.push([P(t1), b]);
+  return out;
 }

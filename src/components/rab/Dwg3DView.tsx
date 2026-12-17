@@ -104,10 +104,26 @@ function geomOf(it: Item3): THREE.BufferGeometry {
   }
   const g = new THREE.BufferGeometry();
   const v: number[] = [];
+  if (s.type === 'line') {
+    // Garis saja: mesh kosong; garis dibuat di lineGeomOf.
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    return g;
+  }
   for (let i = 1; i + 1 < s.pts.length; i++)
     for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.computeVertexNormals();
+  return g;
+}
+
+/** Revisi 3D 17 Des: geometri garis untuk solid 'line' (motif material atap). */
+function lineGeomOf(it: Item3): THREE.BufferGeometry | null {
+  const s = it.solid;
+  if (s.type !== 'line') return null;
+  const v: number[] = [];
+  for (const [a, b] of s.segs) v.push(a[0], a[2], a[1], b[0], b[2], b[1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   return g;
 }
 
@@ -475,8 +491,8 @@ export function Dwg3DView({
         if (lv !== 'GROUND') for (const w of m.walls) if ((fh || w.floor <= fl) && wallCut(w, cam, tgt)) cut.add(w.key);
       }
       for (const p of b.parts) {
-        // Revisi 3D 17 Des: mode Rendah — balok lantai teratas yang tampil ikut disembunyikan (tidak melayang).
-        if (p.it.kind === 'BEAM') {
+        // Revisi 3D 17 Des: mode Rendah — balok & kolom lantai teratas yang tampil ikut disembunyikan (tidak melayang).
+        if (p.it.kind === 'BEAM' || (p.it.kind === 'COLUMN' && p.it.floor !== GROUND)) {
           const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
           const vis = visOf(p.it, lv, fl, low0) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
           p.mesh.visible = vis && live.current.render === 'HIDDEN';
@@ -584,13 +600,15 @@ export function Dwg3DView({
     };
     const faceCache = new Map<string, THREE.Material>();
     const faceOf = (it: Item3, sel: boolean): THREE.Material => {
-      const key = sel ? 'sel' : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' ? `pipe${it.color}` : it.kind;
+      // Revisi 3D 17 Des: warna sendiri (material atap, balok ring/anak, pondasi) untuk muka ROOF/BEAM/FOOT.
+      const own = it.color && (it.kind === 'ROOF' || it.kind === 'FOOT' || it.kind === 'BEAM');
+      const key = sel ? 'sel' : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m) {
         m =
           it.kind === 'GLASS' && !sel
             ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
-            : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
+            : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
         faceCache.set(key, m);
       }
       return m;
@@ -628,7 +646,8 @@ export function Dwg3DView({
                 : it.floor < top
                   ? edgeOf(0x94a3b8)
                   : edgeOf(0x1e293b);
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20), lm);
+      const lg = lineGeomOf(it);
+      const edges = new THREE.LineSegments(lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20), lg ? edgeOf(it.color || 0x475569) : lm);
       mesh.visible = v === 1 && hidden;
       edges.visible = v > 0;
       if (sel) edges.renderOrder = 2;

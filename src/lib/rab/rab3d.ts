@@ -20,7 +20,9 @@ import { stairGeometry, stairsOn } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { roadGeom } from './rabRoad';
 import { extraWallSegs } from './rabExtraWall';
-import { kudaVoid, voidBox } from './rabRooftop';
+import { kudaFrame, kudaVoid, roofLinesOf, voidBox } from './rabRooftop';
+import { planeMat } from './rabRoofMaterial';
+import { ROOF_COLOR } from './rabRoofElevation';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { finishT } from './rabFloorFinish';
@@ -46,7 +48,9 @@ export type Solid3 =
   /** Balok kotak diputar di titik pusat (furnitur, cakar ayam, sanitasi): P × L, rot derajat. */
   | { type: 'obox'; x: number; y: number; w: number; l: number; rot: number; z0: number; z1: number }
   /** Tabung tegak (tower air). */
-  | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number };
+  | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
+  /** Revisi 3D 17 Des: garis saja (motif material atap: baris genteng, sambungan lembaran). */
+  | { type: 'line'; segs: [P3, P3][] };
 
 export type Kind3 =
   | 'WALL'
@@ -460,6 +464,24 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
         const B = linePoint(wl.o, wl.c, wl.b + bw / 2, wl.ang);
         add({ kind: 'BEAM', floor: f, solid: { type: 'box', p0: A, p1: B, t: bw, z0: wTop, z1: wTop + bh } });
       }
+      // Revisi 3D 17 Des: balok induk / anak / ring yang digambar manual. Menumpu kolom lantai ini (SAME) →
+      // di atas dinding lantai ini; menumpu kolom lantai bawah (BELOW) → milik lantai di atasnya, digambar di sini.
+      for (const mb of site.beams_added || []) {
+        const at = mb.attach === 'BELOW' ? mb.floor - 1 : mb.floor;
+        if (at !== f || mb.unit_k) continue;
+        const L = Math.hypot(mb.x2 - mb.x1, mb.y2 - mb.y1);
+        if (!(L > 0.02)) continue;
+        const w = num(mb.w, bw);
+        const h = num(mb.h, bh);
+        const ux = (mb.x2 - mb.x1) / L;
+        const uy = (mb.y2 - mb.y1) / L;
+        add({
+          kind: 'BEAM',
+          floor: f,
+          color: mb.kind === 'RING' ? '#dc2626' : mb.kind === 'ANAK' ? '#0d9488' : undefined,
+          solid: { type: 'box', p0: [mb.x1 - (ux * w) / 2, mb.y1 - (uy * w) / 2], p1: [mb.x2 + (ux * w) / 2, mb.y2 + (uy * w) / 2], t: w, z0: wTop + bh - h, z1: wTop + bh },
+        });
+      }
     }
 
     // 4) Tangga: blok per anak tangga, optrede disesuaikan supaya tepat menyambung ke lantai di atasnya + pegangan.
@@ -536,6 +558,24 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
       const uy = (sg.y2 - sg.y1) / L;
       const e = sw / 2;
       add({ kind: 'SLOOF', floor: GROUND, solid: { type: 'box', p0: [sg.x1 - ux * e, sg.y1 - uy * e], p1: [sg.x2 + ux * e, sg.y2 + uy * e], t: sw, z0: z0 - sh, z1: z0 } });
+      // Revisi 3D 17 Des: pondasi batu kali menerus di bawah sloof — trapesium atas 30 / bawah 60 cm (sama dengan RAB),
+      // dasar = dasar galian 80 cm − urugan pasir 5 cm dari muka tanah, atas = bawah sloof.
+      const gz = Math.min(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc));
+      const zb = gz - 0.75;
+      const zt = z0 - sh;
+      if (zt - zb > 0.05) {
+        const nx = -uy;
+        const ny = ux;
+        const A: Pt = [sg.x1 - ux * 0.15, sg.y1 - uy * 0.15];
+        const B: Pt = [sg.x2 + ux * 0.15, sg.y2 + uy * 0.15];
+        const quad = (w: number, z: number): SP3[] => [
+          [A[0] + nx * w, A[1] + ny * w, z],
+          [B[0] + nx * w, B[1] + ny * w, z],
+          [B[0] - nx * w, B[1] - ny * w, z],
+          [A[0] - nx * w, A[1] - ny * w, z],
+        ];
+        add({ kind: 'FOOT', floor: GROUND, color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, zt) } });
+      }
     }
   }
 
@@ -563,7 +603,20 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
           [[x1, y1], [x0, y1]],
           [[x0, y1], [x0, y0]],
         ];
-        for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, solid: { type: 'box', p0, p1, t, z0: z, z1: z + kh } });
+        // Revisi 3D 17 Des: dinding kuda-kuda di bawah ring balok, ring balok di atasnya + kolom praktis.
+        const fr = kudaFrame(site, r, pos);
+        const rh = fr ? fr.ringH : 0;
+        for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, solid: { type: 'box', p0, p1, t, z0: z, z1: z + kh - rh } });
+        if (fr && opts.struct !== false) {
+          for (const [A, B] of fr.ring) {
+            const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+            const ex = fr.ringW / 2;
+            const ux = (B[0] - A[0]) / L;
+            const uy = (B[1] - A[1]) / L;
+            add({ kind: 'BEAM', floor: f, solid: { type: 'box', p0: [A[0] - ux * ex, A[1] - uy * ex], p1: [B[0] + ux * ex, B[1] + uy * ex], t: fr.ringW, z0: z + kh - rh, z1: z + kh } });
+          }
+          for (const q of fr.kp) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: q[0], y: q[1], w: fr.kpW, l: fr.kpW, rot: 0, z0: z, z1: z + kh - rh } });
+        } else if (fr) for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, solid: { type: 'box', p0, p1, t, z0: z + kh - rh, z1: z + kh } });
       }
       eave = z + kh;
     }
@@ -572,7 +625,53 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
       const off = (p.eave - p.top) / 2;
       const at = (sv: number, tt: number): P3 => [p.A[0] + u[0] * sv + p.n[0] * tt, p.A[1] + u[1] * sv + p.n[1] * tt, eave + (p.run > 0 ? (tt / p.run) * p.rise : 0)];
       const pts = p.top > 1e-6 ? [at(0, 0), at(p.eave, 0), at(p.eave - off, p.run), at(off, p.run)] : [at(0, 0), at(p.eave, 0), at(p.eave / 2, p.run)];
-      add({ kind: 'ROOF', floor: f, solid: { type: 'face', pts } });
+      // Revisi 3D 17 Des: warna & motif material atap (baris genteng / sambungan lembaran), lisplang.
+      const m = planeMat(roof, p.id);
+      const col = ROOF_COLOR[m?.roof_kind || 'NONE'];
+      add({ kind: 'ROOF', floor: f, color: col.fill, solid: { type: 'face', pts } });
+      add({ kind: 'ROOF', floor: f, color: '#f8fafc', solid: { type: 'box', p0: p.A, p1: p.B, t: 0.03, z0: eave - 0.2, z1: eave + 0.02 } });
+      if (m && !p.approx) {
+        const lift = (q: P3): P3 => [q[0], q[1], q[2] + 0.004];
+        const segs: [P3, P3][] = [];
+        const k = p.run > 0 ? p.slope / p.run : 1;
+        const effP = num(m.eff_p_cm) / 100;
+        const effL = num(m.eff_l_cm) / 100;
+        const wAt = (tt: number) => (p.run > 0 ? p.eave - ((p.eave - p.top) * tt) / p.run : p.eave);
+        if (m.calc === 'BIJI' && effP > 0) {
+          const step = effP / k;
+          const n = Math.min(120, Math.floor(p.run / step));
+          for (let i = 1; i <= n; i++) {
+            const tt = i * step;
+            const w = wAt(tt);
+            segs.push([lift(at((p.eave - w) / 2, tt)), lift(at((p.eave + w) / 2, tt))]);
+          }
+        } else if ((m.calc === 'LEMBAR' || m.calc === 'BATANG') && effL > 0) {
+          const n = Math.min(160, Math.floor(p.eave / effL));
+          for (let j = 1; j <= n; j++) {
+            const sv = j * effL;
+            const reach = off > 1e-9 ? Math.min(p.run, (Math.min(sv, p.eave - sv) / off) * p.run) : p.run;
+            if (reach > 0.01) segs.push([lift(at(sv, 0)), lift(at(sv, reach))]);
+          }
+        }
+        if (segs.length) add({ kind: 'ROOF', floor: f, color: col.line, solid: { type: 'line', segs } });
+      }
+    }
+    // Revisi 3D 17 Des: wuwungan (nok & jurai) — tinggi titik = permukaan atap terendah dari semua bidang.
+    const planes = roofPlanesOf(site, r, pos);
+    const roofZ = (q: Pt) => {
+      let zz = Infinity;
+      for (const p of planes) {
+        const tt = (q[0] - p.A[0]) * p.n[0] + (q[1] - p.A[1]) * p.n[1];
+        zz = Math.min(zz, eave + (p.run > 0 ? (Math.max(0, tt) / p.run) * p.rise : 0));
+      }
+      return Number.isFinite(zz) ? zz : eave;
+    };
+    const capCol = ROOF_COLOR[roof.mat?.roof_kind || 'NONE'].line;
+    for (const ln of roofLinesOf(site, r, pos)) {
+      if (ln.kind !== 'RIDGE' && ln.kind !== 'HIP') continue;
+      const a: P3 = [ln.A[0], ln.A[1], roofZ(ln.A) + 0.05];
+      const b: P3 = [ln.B[0], ln.B[1], roofZ(ln.B) + 0.05];
+      add({ kind: 'ROOF', floor: f, color: capCol, solid: { type: 'tube', a, b, r: 0.06 } });
     }
   }
 
@@ -597,6 +696,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean } = {})
     } else if (s.type === 'prism') s.poly.forEach((q) => grow(q[0], q[1], s.z1));
     else if (s.type === 'face') s.pts.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'hexa') s.top.forEach((q) => grow(q[0], q[1], q[2]));
+    else if (s.type === 'line') s.segs.forEach(([a, b]) => (grow(a[0], a[1], a[2]), grow(b[0], b[1], b[2])));
     else if (s.type === 'tube') {
       grow(s.a[0], s.a[1], s.a[2]);
       grow(s.b[0], s.b[1], s.b[2]);

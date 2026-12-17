@@ -167,6 +167,8 @@ export function DraftNumber({
   onCommit: (v: number) => void;
   decimals?: number;
   className?: string;
+  /** Revisi 3D 17 Des: boleh minus. */
+  allowNegative?: boolean;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max' | 'step'>) {
   const [draft, setDraft] = React.useState<string>(String(value ?? 0));
   const committed = React.useRef(Number(value ?? 0));

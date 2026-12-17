@@ -340,6 +340,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(F, 'Talang jurai dalam (valley)', "m'", RT.valley + MV.len, MV.n ? `garis Valley ${f(RT.valley)} m + ${MV.n} sudut dalam belum digambar ${f(MV.len)} m` : 'panjang garis Valley');
     rule(F, 'Pasangan bata dinding kuda-kuda (rooftop)', 'm2', RT.kudaWall, RT.kudaParts);
     rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
+    // Revisi 3D 17 Des: ring balok + kolom praktis dinding kuda-kuda rooftop.
+    rule(F, 'Beton ring balok dinding kuda-kuda (rooftop)', 'm3', RT.kudaRingBeton, RT.kudaFrameParts);
+    rule(F, 'Bekisting ring balok dinding kuda-kuda (2 sisi)', 'm2', RT.kudaRingForm, 'keliling void × tinggi ring × 2 sisi');
+    rule(F, 'Beton kolom praktis dinding kuda-kuda (rooftop)', 'm3', RT.kudaKpBeton, `${RT.kudaKpN} KP (sudut + tiap bentang maks)`);
+    rule(F, 'Bekisting kolom praktis dinding kuda-kuda (2 muka)', 'm2', RT.kudaKpForm, `${RT.kudaKpN} KP × lebar × tinggi × 2 muka`);
     rule(F, 'Tutup manhole rooftop', 'unit', RT.manholes, `${RT.manholes} manhole`);
     rule(F, 'Pasangan bata parapet manhole', 'm2', RT.manholeParapet, 'keliling manhole × tinggi parapet');
     // Revisi 16 Des: parapet manhole bisa Beton (P×L×T); plester & acian 2 muka + atas untuk keduanya.
