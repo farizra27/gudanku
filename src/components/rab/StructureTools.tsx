@@ -162,7 +162,10 @@ export function ColumnInspector({
   footAnchor,
   stepCm = 10,
   onStepCm,
+  sheet = false,
 }: {
+  /** Revisi 17 Des: tampil sebagai panel bawah (HP). */
+  sheet?: boolean;
   col: ColumnPoint;
   lowest: boolean;
   readOnly: boolean;
@@ -185,17 +188,56 @@ export function ColumnInspector({
   const tpls = templates.filter((t) => t.component_type === (col.kind === 'K1' ? 'KOLOM_INDUK' : 'KOLOM_PRAKTIS'));
   const rot = Number(col.rot) || 0;
   const inp = 'h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
+  const hasFoot = lowest && col.kind === 'K1' && footAnchor != null;
+  const [tab, setTab] = React.useState<'size' | 'pos' | 'foot'>('size');
+  const curTab = tab === 'foot' && !hasFoot ? 'size' : tab;
+  const iconBtn = 'grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 [&_svg]:h-4 [&_svg]:w-4';
+  const tabs: [typeof tab, string][] = [
+    ['size', 'Ukuran & Rotasi'],
+    ['pos', 'Posisi'],
+    ...(hasFoot ? ([['foot', 'Cakar Ayam']] as [typeof tab, string][]) : []),
+  ];
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="column-inspector">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-slate-900">
-          {KIND_NAME[col.kind]} · {cm(w)}×{cm(l)} cm · tinggi {col.height.toLocaleString('id-ID')} m
-        </span>
-        <button type="button" aria-label="Tutup inspektor kolom" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
-          <X className="h-4 w-4" />
-        </button>
+    <div
+      className={`pointer-events-auto flex flex-col gap-2 border-fuchsia-200 bg-white/95 text-xs shadow-lg backdrop-blur ${
+        sheet ? 'max-h-[55vh] w-full overflow-y-auto rounded-t-card border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'w-full max-w-md rounded-card border p-3'
+      }`}
+      data-testid="column-inspector"
+      data-sheet={sheet ? '1' : undefined}
+    >
+      {/* Revisi 17 Des: kepala ringkas — judul + ukuran/tinggi, aksi berupa ikon di kanan. */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${col.kind === 'K1' ? 'bg-fuchsia-600 text-white' : 'bg-fuchsia-100 text-fuchsia-800'}`}>{col.kind}</span>
+            <b className="truncate text-sm text-slate-900">Edit Kolom</b>
+          </div>
+          <div className="mt-0.5 text-slate-500">
+            {cm(w)}×{cm(l)} cm · tinggi {col.height.toLocaleString('id-ID')} m{rot ? ` · ${rot}°` : ''}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center">
+          {!readOnly && (col.suggested || col.key) && !col.manual_id && (
+            <button type="button" className={iconBtn} onClick={onReset} data-testid="column-reset" title="Kembalikan jenis ke saran sistem" aria-label="Kembalikan jenis ke saran sistem">
+              <Undo2 />
+            </button>
+          )}
+          {!readOnly && onAttach && (
+            <button type="button" className={iconBtn} onClick={onAttach} data-testid="column-attach" title="Attach ke kolom lantai bawah (tempel ke titik koordinat kolom lantai di bawahnya)" aria-label="Attach ke kolom lantai bawah">
+              <Anchor />
+            </button>
+          )}
+          {!readOnly && (
+            <button type="button" className={`${iconBtn} text-red-600 hover:bg-red-50 hover:text-red-700`} onClick={() => onPatch({ removed: true })} data-testid="column-delete" title="Hapus kolom" aria-label="Hapus kolom">
+              <Trash2 />
+            </button>
+          )}
+          <button type="button" aria-label="Tutup inspektor kolom" className={iconBtn} onClick={onClose}>
+            <X />
+          </button>
+        </div>
       </div>
-      <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-700" data-testid="column-history">
+      <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-600" data-testid="column-history">
         {col.manual_id
           ? 'Kolom tambahan user (bukan saran sistem). Drag untuk menggeser di sepanjang dinding.'
           : col.suggested
@@ -205,77 +247,150 @@ export function ColumnInspector({
       </div>
       {!readOnly && (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="w-14 font-semibold text-slate-600">Jenis</span>
-            <div role="radiogroup" aria-label="Jenis kolom" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
-              {(['KP', 'K1'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={col.kind === k}
-                  data-testid={`column-kind-${k}`}
-                  onClick={() => col.kind !== k && onPatch({ kind: k })}
-                  className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${col.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                >
-                  {k === 'KP' ? 'Kolom Praktis' : 'Kolom Induk'}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-end gap-2" data-testid="column-size">
-            <span className="w-14 self-center font-semibold text-slate-600">Ukuran</span>
-            {tpls.length > 1 && (
-              <select
-                aria-label="Pilih ukuran kolom"
-                value=""
-                onChange={(e) => {
-                  const t = tpls.find((x) => x.structure_size_id === e.target.value);
-                  if (t) onPatch({ w: t.length_cm / 100, l: (t.width_cm || t.length_cm) / 100 });
-                }}
-                className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs"
-              >
-                <option value="">Pilih ukuran…</option>
-                {tpls.map((t) => (
-                  <option key={t.structure_size_id} value={t.structure_size_id}>
-                    {t.template_name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-              P (cm)
-              <DraftNumber value={cm(w)} decimals={1} onCommit={(v) => onPatch({ w: v > 0 ? v / 100 : 0, l })} className={inp} aria-label="Panjang kolom" />
-            </label>
-            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-              L (cm)
-              <DraftNumber value={cm(l)} decimals={1} onCommit={(v) => onPatch({ l: v > 0 ? v / 100 : 0, w })} className={inp} aria-label="Lebar kolom" />
-            </label>
-            {own && (
-              <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: 0, l: 0 })} data-testid="column-size-reset">
-                Ikut ukuran proyek
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" data-testid="column-rotation">
-            <span className="w-14 font-semibold text-slate-600">Rotasi</span>
-            <DraftNumber value={rot} decimals={0} onCommit={(v) => onPatch({ rot: v })} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums" aria-label="Rotasi kolom (derajat)" />
-            <span className="text-slate-500">°</span>
-            {ROT_PRESETS.map((d) => (
+          <div role="radiogroup" aria-label="Jenis kolom" className="grid grid-cols-2 rounded-control border border-slate-200 bg-slate-50 p-0.5">
+            {(['K1', 'KP'] as const).map((k) => (
               <button
-                key={d}
+                key={k}
                 type="button"
-                aria-pressed={rot === d}
-                onClick={() => onPatch({ rot: d })}
-                className={`min-h-[28px] rounded-full border px-2 font-semibold ${rot === d ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                role="radio"
+                aria-checked={col.kind === k}
+                data-testid={`column-kind-${k}`}
+                onClick={() => col.kind !== k && onPatch({ kind: k })}
+                className={`min-h-[32px] rounded-[6px] px-2.5 font-semibold ${col.kind === k ? 'bg-white text-fuchsia-800 shadow-sm ring-1 ring-fuchsia-300' : 'text-slate-500 hover:text-slate-800'}`}
               >
-                {d}°
+                {k === 'KP' ? 'Kolom Praktis' : 'Kolom Induk'}
               </button>
             ))}
           </div>
-          {lowest && col.kind === 'K1' && footAnchor != null && (
-            <div className="flex flex-wrap items-center gap-2" data-testid="foot-anchor">
-              <span className="w-14 font-semibold text-slate-600">Cakar ayam</span>
+          <div role="tablist" aria-label="Bagian Edit Kolom" className="flex gap-1 border-b border-slate-200">
+            {tabs.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={curTab === k}
+                data-testid={`column-tab-${k}`}
+                onClick={() => setTab(k)}
+                className={`-mb-px min-h-[32px] border-b-2 px-2.5 font-semibold ${curTab === k ? 'border-fuchsia-600 text-fuchsia-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {curTab === 'size' && (
+            <>
+              <div className="flex flex-wrap items-end gap-2" data-testid="column-size">
+                {tpls.length > 1 && (
+                  <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+                    Ukuran master
+                    <select
+                      aria-label="Pilih ukuran kolom"
+                      value=""
+                      onChange={(e) => {
+                        const t = tpls.find((x) => x.structure_size_id === e.target.value);
+                        if (t) onPatch({ w: t.length_cm / 100, l: (t.width_cm || t.length_cm) / 100 });
+                      }}
+                      className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs"
+                    >
+                      <option value="">Pilih…</option>
+                      {tpls.map((t) => (
+                        <option key={t.structure_size_id} value={t.structure_size_id}>
+                          {t.template_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+                  P (cm)
+                  <DraftNumber value={cm(w)} decimals={1} onCommit={(v) => onPatch({ w: v > 0 ? v / 100 : 0, l })} className={inp} aria-label="Panjang kolom" />
+                </label>
+                <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
+                  L (cm)
+                  <DraftNumber value={cm(l)} decimals={1} onCommit={(v) => onPatch({ l: v > 0 ? v / 100 : 0, w })} className={inp} aria-label="Lebar kolom" />
+                </label>
+                {own && (
+                  <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: 0, l: 0 })} data-testid="column-size-reset">
+                    <RotateCcw /> Ikut ukuran proyek
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="column-rotation">
+                <span className="font-semibold text-slate-600">Rotasi</span>
+                <DraftNumber value={rot} decimals={0} onCommit={(v) => onPatch({ rot: v })} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums" aria-label="Rotasi kolom (derajat)" />
+                <span className="text-slate-500">°</span>
+                {ROT_PRESETS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={rot === d}
+                    onClick={() => onPatch({ rot: d })}
+                    className={`min-h-[28px] rounded-full border px-2 font-semibold ${rot === d ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                  >
+                    {d}°
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {curTab === 'pos' && (
+            <div className="flex flex-wrap items-start gap-4">
+              <div className="flex flex-col gap-2" data-testid="column-position">
+                <label className="flex items-center justify-between gap-2 font-semibold text-slate-600">
+                  X (m)
+                  <DraftNumber value={col.x} decimals={2} onCommit={(v) => onPatch({ x: v, y: col.y })} className={`${inp} w-24`} aria-label="Posisi X kolom" />
+                </label>
+                <label className="flex items-center justify-between gap-2 font-semibold text-slate-600">
+                  Y (m)
+                  <DraftNumber value={col.y} decimals={2} onCommit={(v) => onPatch({ x: col.x, y: v })} className={`${inp} w-24`} aria-label="Posisi Y kolom" />
+                </label>
+                {onStepCm && (
+                  <label className="flex items-center justify-between gap-2 font-semibold text-slate-600">
+                    Step (cm)
+                    <DraftNumber value={stepCm} onCommit={(v) => onStepCm(Math.max(1, Math.min(100, Math.round(v) || 10)))} className={`${inp} w-24`} aria-label="Step geser kolom (cm)" />
+                  </label>
+                )}
+              </div>
+              {/* Notulen 02 revisi: geser per langkah (seperti pintu/jendela); kolom tetap di as dinding. Revisi 17 Des: tombol panah. */}
+              <div className="grid grid-cols-3 gap-1" data-testid="column-nudge" aria-label={`Geser kolom ${stepCm} cm`}>
+                {(
+                  [
+                    [null, 0, 0],
+                    ['Atas', 0, -1],
+                    [null, 0, 0],
+                    ['Kiri', -1, 0],
+                    [null, 0, 0],
+                    ['Kanan', 1, 0],
+                    [null, 0, 0],
+                    ['Bawah', 0, 1],
+                    [null, 0, 0],
+                  ] as const
+                ).map(([lbl, dx, dy], i) =>
+                  lbl ? (
+                    <button
+                      key={i}
+                      type="button"
+                      className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 bg-white text-slate-700 hover:bg-fuchsia-50 [&_svg]:h-4 [&_svg]:w-4"
+                      data-testid={`column-nudge-${lbl.toLowerCase()}`}
+                      title={`Geser ${lbl.toLowerCase()} ${stepCm} cm`}
+                      aria-label={`Geser ${lbl.toLowerCase()} ${stepCm} cm`}
+                      onClick={() => onPatch({ x: Math.round((col.x + (dx * stepCm) / 100) * 1000) / 1000, y: Math.round((col.y + (dy * stepCm) / 100) * 1000) / 1000 })}
+                    >
+                      <MoveHorizontal className={dy ? 'rotate-90' : ''} />
+                    </button>
+                  ) : i === 4 ? (
+                    <span key={i} className="grid h-9 w-9 place-items-center text-[0.625rem] font-bold text-slate-400">
+                      {stepCm}cm
+                    </span>
+                  ) : (
+                    <span key={i} />
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+          {curTab === 'foot' && hasFoot && (
+            <div className="flex flex-wrap items-center gap-3" data-testid="foot-anchor">
               <div className="grid grid-cols-3 gap-0.5 rounded-control border border-slate-300 bg-slate-100 p-0.5" role="radiogroup" aria-label="Letak kolom di cakar ayam">
                 {Array.from({ length: 9 }, (_, i) => (
                   <button
@@ -286,79 +401,23 @@ export function ColumnInspector({
                     aria-label={`Kolom di titik ${['kiri atas', 'atas', 'kanan atas', 'kiri', 'tengah', 'kanan', 'kiri bawah', 'bawah', 'kanan bawah'][i]} cakar ayam`}
                     data-testid={`foot-anchor-${i}`}
                     onClick={() => onPatch({ foot_anchor: i })}
-                    className={`grid h-6 w-6 place-items-center rounded-[4px] ${footAnchor === i ? 'bg-fuchsia-600' : 'bg-white hover:bg-fuchsia-50'}`}
+                    className={`grid h-7 w-7 place-items-center rounded-[4px] ${footAnchor === i ? 'bg-fuchsia-600' : 'bg-white hover:bg-fuchsia-50'}`}
                   >
                     <span className={`h-2 w-2 rounded-[2px] ${footAnchor === i ? 'bg-white' : 'bg-slate-300'}`} />
                   </button>
                 ))}
               </div>
-              <span className="text-slate-500">
-                Titik ungu = letak kolom di cakar ayam.
-                <br />
-                {col.foot_anchor == null ? 'Otomatis (tepi bangunan → dibuang ke dalam)' : 'Diatur manual'}
-              </span>
-              {col.foot_anchor != null && (
-                <button type="button" className={btnGhostSm} onClick={() => onPatch({ foot_anchor: null })}>
-                  Otomatis
-                </button>
-              )}
+              <div className="flex flex-col gap-1 text-slate-500">
+                <span>Titik ungu = letak kolom di cakar ayam.</span>
+                <span>{col.foot_anchor == null ? 'Otomatis (tepi bangunan → dibuang ke dalam)' : 'Diatur manual'}</span>
+                {col.foot_anchor != null && (
+                  <button type="button" className={`${btnGhostSm} self-start`} onClick={() => onPatch({ foot_anchor: null })}>
+                    Otomatis
+                  </button>
+                )}
+              </div>
             </div>
           )}
-          <div className="flex items-end gap-2" data-testid="column-position">
-            <span className="w-14 self-center font-semibold text-slate-600">Posisi</span>
-            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-              X (m)
-              <DraftNumber value={col.x} decimals={2} onCommit={(v) => onPatch({ x: v, y: col.y })} className={`${inp} w-24`} aria-label="Posisi X kolom" />
-            </label>
-            <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
-              Y (m)
-              <DraftNumber value={col.y} decimals={2} onCommit={(v) => onPatch({ x: col.x, y: v })} className={`${inp} w-24`} aria-label="Posisi Y kolom" />
-            </label>
-          </div>
-          {/* Notulen 02 revisi: geser kiri-kanan / atas-bawah per langkah (seperti pintu/jendela); kolom tetap di as dinding. */}
-          <div className="flex flex-wrap items-center gap-1.5" data-testid="column-nudge">
-            <span className="w-14 font-semibold text-slate-600">Geser</span>
-            {(
-              [
-                ['Kiri', -1, 0],
-                ['Kanan', 1, 0],
-                ['Atas', 0, -1],
-                ['Bawah', 0, 1],
-              ] as const
-            ).map(([lbl, dx, dy]) => (
-              <button
-                key={lbl}
-                type="button"
-                className={btnGhostSm}
-                data-testid={`column-nudge-${lbl.toLowerCase()}`}
-                title={`Geser ${lbl.toLowerCase()} ${stepCm} cm`}
-                onClick={() => onPatch({ x: Math.round((col.x + (dx * stepCm) / 100) * 1000) / 1000, y: Math.round((col.y + (dy * stepCm) / 100) * 1000) / 1000 })}
-              >
-                <MoveHorizontal className={dy ? 'rotate-90' : ''} /> {lbl} {stepCm}cm
-              </button>
-            ))}
-            {onStepCm && (
-              <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
-                Step (cm)
-                <DraftNumber value={stepCm} onCommit={(v) => onStepCm(Math.max(1, Math.min(100, Math.round(v) || 10)))} className={`${inp} w-14`} aria-label="Step geser kolom (cm)" />
-              </label>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(col.suggested || col.key) && !col.manual_id && (
-              <button type="button" className={btnGhostSm} onClick={onReset} data-testid="column-reset">
-                <Undo2 /> Kembalikan jenis ke saran sistem
-              </button>
-            )}
-            {onAttach && (
-              <button type="button" className={btnGhostSm} onClick={onAttach} data-testid="column-attach" title="Tempel ke titik koordinat kolom lantai di bawahnya">
-                <Anchor /> Attach ke kolom lantai bawah
-              </button>
-            )}
-            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={() => onPatch({ removed: true })} data-testid="column-delete">
-              <Trash2 /> Hapus kolom
-            </button>
-          </div>
         </>
       )}
     </div>
@@ -506,6 +565,8 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
 };
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND'];
+/** Revisi 17 Des: tampilan bawaan saat editor dibuka & tombol Normal. */
+export const DEFAULT_EXTRA: ShowExtra[] = ['NO_PEIL', 'NO_STAIR_IND'];
 
 export interface ToolMenuItem {
   label: string;
