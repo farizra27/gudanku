@@ -16,6 +16,23 @@ const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 const cm = (m: number | undefined) => Math.round(Math.max(0, -(Number(m) || 0)) * 100);
 
+/**
+ * QA 18 Des: kelandaian di sekitar titik tumpu. d = beda tinggi (bibir lebih rendah dari sisi terjauh, m).
+ * Peil di titik tumpu (bibir t=0, tengah t=½, sisi terjauh t=1) dipertahankan; peil & bibir dihitung ulang.
+ */
+export function slopeAround(r: Pick<RabRoom, 'peil' | 'peil_slope'>, d: number): Partial<RabRoom> {
+  const s = r.peil_slope;
+  if (!s) return {};
+  const far = Number(r.peil) || 0;
+  const lip = Number(s.lip) || 0;
+  const t = s.anchor === 'LIP' ? 0 : s.anchor === 'MID' ? 0.5 : 1;
+  const pA = lip + (far - lip) * t;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const nLip = r3(pA - d * t);
+  const nFar = r3(pA + d * (1 - t));
+  return { peil: Math.abs(nFar) < 1e-6 ? undefined : nFar, peil_slope: { ...s, lip: nLip } };
+}
+
 export function RoomPeilSection({
   room: r,
   readOnly,
@@ -79,7 +96,7 @@ export function RoomPeilSection({
                 onChange={(e) => {
                   const v = e.target.value;
                   if (!v) set({ peil_slope: undefined });
-                  else set({ peil_slope: { side: Number(v), lip: r.peil_slope?.lip ?? (Number(r.peil) || 0) - 0.1 } });
+                  else set({ peil_slope: { ...(r.peil_slope || {}), side: Number(v), lip: r.peil_slope?.lip ?? (Number(r.peil) || 0) - 0.1 } });
                 }}
               >
                 <option value="">Datar</option>
@@ -98,9 +115,42 @@ export function RoomPeilSection({
                   disabled={readOnly}
                   data-testid="peil-lip-cm"
                   className={field}
-                  onCommit={(v) => set({ peil_slope: { side: r.peil_slope!.side, lip: -Math.max(0, v) / 100 } })}
+                  onCommit={(v) => set({ peil_slope: { ...r.peil_slope!, lip: -Math.max(0, v) / 100 } })}
                 />
               </label>
+            )}
+            {r.peil_slope && (
+              <label className={lbl}>
+                Titik tumpu kelandaian
+                <select
+                  className={field}
+                  disabled={readOnly}
+                  data-testid="peil-anchor"
+                  value={r.peil_slope.anchor || 'FAR'}
+                  onChange={(e) => set({ peil_slope: { ...r.peil_slope!, anchor: e.target.value === 'FAR' ? undefined : (e.target.value as 'LIP' | 'MID') } })}
+                >
+                  <option value="LIP">Di bibir</option>
+                  <option value="MID">Di tengah ruangan</option>
+                  <option value="FAR">Di sisi terjauh dari bibir</option>
+                </select>
+              </label>
+            )}
+            {r.peil_slope && (
+              <label className={lbl}>
+                Kelandaian: bibir lebih rendah (cm)
+                <DraftNumber
+                  value={Math.round(((Number(r.peil) || 0) - (Number(r.peil_slope.lip) || 0)) * 100)}
+                  disabled={readOnly}
+                  data-testid="peil-slope-cm"
+                  className={field}
+                  onCommit={(v) => set(slopeAround(r, v / 100))}
+                />
+              </label>
+            )}
+            {r.peil_slope && (
+              <span className="col-span-2 text-[0.6875rem] leading-snug text-slate-500" data-testid="peil-anchor-hint">
+                Ubah kelandaian → titik tumpu ({r.peil_slope.anchor === 'LIP' ? 'bibir' : r.peil_slope.anchor === 'MID' ? 'tengah ruangan' : 'sisi terjauh'}) tetap di peilnya, sisi lain naik/turun mengikuti.
+              </span>
             )}
             <label className="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-600">
               <input

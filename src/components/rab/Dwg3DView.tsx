@@ -19,12 +19,21 @@ export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
 /** Revisi 3D 17 Des: pintu — terbuka saat kamera mendekat (Otomatis), selalu terbuka, atau selalu tertutup. */
 export type DoorMode3 = 'AUTO' | 'OPEN' | 'CLOSED';
 const LS_DOOR = 'rabku.dwg3d.door';
+/** QA 18 Des: atap — penutup saja, rangka saja (kuda-kuda, gording, kaso), atau keduanya. */
+export type RoofMode3 = 'COVER' | 'FRAME' | 'BOTH';
+const LS_ROOF = 'rabku.dwg3d.roof';
 /** Jarak kamera (m) ke tengah pintu agar pintu terbuka otomatis. */
 const DOOR_NEAR = 2.4;
 
 /** Matriks gerak daun pintu pada progres e (0 = tertutup … 1 = terbuka penuh). Denah (x, y) = three (x, z). */
 function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
   if (a.mode === 'SLIDE') return out.makeTranslation(a.dx * e, 0, a.dy * e);
+  if (a.mode === 'AXIS') {
+    // QA 18 Des: sumbu mendatar (jendela top-hung). Denah (x, y, z) → three (x, z, y) membalik orientasi → sudut −ang.
+    const ax = new THREE.Vector3(a.ax, 0, a.ay).normalize();
+    const r = new THREE.Matrix4().makeRotationAxis(ax, -a.ang * e);
+    return out.makeTranslation(a.px, a.pz, a.py).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, -a.pz, -a.py));
+  }
   // Putar berlawanan jarum jam di denah = putar −sudut terhadap sumbu Y three.js.
   const r = new THREE.Matrix4().makeRotationY(-a.ang * e);
   return out.makeTranslation(a.px, 0, a.py).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, 0, -a.py));
@@ -182,16 +191,18 @@ export function Dwg3DView({
   const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
+  const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
   const [glError, setGlError] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(LS_RENDER, render);
       localStorage.setItem(LS_WALL, wallMode);
       localStorage.setItem(LS_DOOR, doorMode);
+      localStorage.setItem(LS_ROOF, roofMode);
     } catch {
       /* abaikan */
     }
-  }, [render, wallMode, doorMode]);
+  }, [render, wallMode, doorMode, roofMode]);
   const showKey = JSON.stringify(show || {});
 
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
@@ -668,7 +679,8 @@ export function Dwg3DView({
     const faceCache = new Map<string, THREE.Material>();
     const faceOf = (it: Item3, sel: boolean): THREE.Material => {
       // Revisi 3D 17 Des: warna sendiri (material atap, balok ring/anak, pondasi) untuk muka ROOF/BEAM/FOOT.
-      const own = it.color && (it.kind === 'ROOF' || it.kind === 'FOOT' || it.kind === 'BEAM');
+      // QA 18 Des: semua jenis boleh berwarna sendiri (tower air biru, penahan batu kali, dll.).
+      const own = !!it.color;
       const key = sel ? 'sel' : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m) {
@@ -701,7 +713,9 @@ export function Dwg3DView({
         mesh.userData.op = it.op;
         mesh.userData.floor = it.floor;
       }
-      const v = visOf(it, level, floor, lowest);
+      const v0 = visOf(it, level, floor, lowest);
+      // QA 18 Des: opsi atap — rangka disembunyikan di mode Penutup; penutup atap disembunyikan di mode Rangka.
+      const v = (it.kind === 'TRUSS' && roofMode === 'COVER') || (it.kind === 'ROOF' && roofMode === 'FRAME') ? 0 : v0;
       const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF' || it.kind === 'BEAM';
       // Lantai di bawah lantai aktif / bayangan digambar pucat (fokus ke lantai aktif).
       const lm = sel
@@ -772,7 +786,7 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -868,13 +882,13 @@ export function Dwg3DView({
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Pintu">
-          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Pintu</span>
+        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Pintu, jendela & pagar">
+          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500" title="Pintu, jendela (swing) & pintu pagar">Bukaan</span>
           {(
             [
-              ['AUTO', 'Otomatis', 'Pintu terbuka saat kamera mendekat'],
-              ['OPEN', 'Buka', 'Semua pintu terbuka'],
-              ['CLOSED', 'Tutup', 'Semua pintu tertutup'],
+              ['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'],
+              ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'],
+              ['CLOSED', 'Tutup', 'Semua tertutup'],
             ] as const
           ).map(([k, label, title]) => (
             <button key={k} type="button" className={seg(doorMode === k)} aria-pressed={doorMode === k} onClick={() => setDoorMode(k)} title={title} data-testid={`dwg3d-door-${k.toLowerCase()}`}>
@@ -882,6 +896,22 @@ export function Dwg3DView({
             </button>
           ))}
         </div>
+        {model.items.some((it) => it.kind === 'TRUSS') ? (
+          <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Atap">
+            <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Atap</span>
+            {(
+              [
+                ['COVER', 'Penutup', 'Penutup atap saja'],
+                ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'],
+                ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya'],
+              ] as const
+            ).map(([k, label, title]) => (
+              <button key={k} type="button" className={seg(roofMode === k)} aria-pressed={roofMode === k} onClick={() => setRoofMode(k)} title={title} data-testid={`dwg3d-roof-${k.toLowerCase()}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* Reset kamera + bantuan kontrol */}
@@ -910,7 +940,7 @@ export function Dwg3DView({
               <div><b>Putar roda</b> maju/mundur searah pandangan</div>
               <div><b>Klik lantai ruangan</b> buka Edit Ruangan</div>
               <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
-              <div><b>Pintu</b> terbuka sendiri saat didekati (mode Otomatis)</div>
+              <div><b>Pintu, jendela & pagar</b> terbuka sendiri saat didekati (mode Otomatis)</div>
             </div>
           ) : (
             <button type="button" className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50" onClick={() => setHelp(true)} title="Kontrol 3D" aria-label="Kontrol 3D" data-testid="dwg3d-help-open">

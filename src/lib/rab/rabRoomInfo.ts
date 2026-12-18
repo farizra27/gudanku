@@ -10,6 +10,8 @@ import { roomQty, sideLen } from './rabRooms';
 import { roomVoidArea } from './rabRoomExtras';
 import { isWet } from './autoRab';
 import { roomHeights } from './rabFloorFinish';
+import { isRooftopRoom } from './rabRooftopIds';
+import { roomArea } from './rabGeom';
 
 export interface RoomInfo {
   /** Luas lantai sebelum & sesudah dikurangi void (m²). */
@@ -29,6 +31,8 @@ export interface RoomInfo {
   stopkontak: number;
   /** Revisi 17 Des: tinggi bersih keramik jadi → plafon (m). */
   tinggiBersih: number;
+  /** QA 18 Des: ruangan Rooftop → luas = luas dak (tanpa pasangan lantai). */
+  rooftop?: boolean;
 }
 
 const isOpenRoom = (name: string) => /balkon|teras|carport|garasi/i.test(name);
@@ -40,7 +44,26 @@ export function roomInfo(site: RabSiteModel, room: RabRoom): RoomInfo {
   const poly = rc ? roomPolyOf(room, rc) : [];
   const f = floorKey(room);
   const furnitur = poly.length >= 3 ? (site.furniture || []).filter((fu) => (fu.floor ?? 1) === f && pointInPoly(poly, fu.x, fu.y)).length : 0;
-  const luasBersih = q.LANTAI;
+  // QA 18 Des: Rooftop tidak punya pasangan lantai (LANTAI = 0) → tampilkan luas dak (luas ruangan − void).
+  const rooftop = isRooftopRoom(site, room);
+  const luasBersih = rooftop ? Math.max(0, roomArea(room) - voidA) : q.LANTAI;
+  if (rooftop)
+    return {
+      luasKotor: roomArea(room),
+      luasBersih,
+      hasVoid: voidA > 0,
+      pintu: q.PINTU,
+      jendela: q.JENDELA,
+      sides: room.sides.map((_, i) => sideLen(room, i)),
+      plester: q.PLESTER,
+      plafon: 0,
+      furnitur,
+      lampu: 0,
+      saklar: 0,
+      stopkontak: 0,
+      tinggiBersih: 0,
+      rooftop: true,
+    };
   return {
     luasKotor: luasBersih + voidA,
     luasBersih,

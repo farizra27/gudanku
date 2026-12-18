@@ -21,12 +21,14 @@ import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, roomElev } from './rabElevation';
-import { topianTotals } from './rabTopian';
+import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
-import { roofless, structureOf, structureSummary } from './rabStructure';
+import { parapetSkip, roofless, structureOf, structureSummary } from './rabStructure';
+import { parapetFrameQty } from './rabParapetFrame';
+import { voidBeamQty } from './rabVoidBeam';
 import { calcView } from './rabAreaRoom';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
@@ -270,6 +272,14 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const T = topianTotals(site);
     rule(C, 'Beton topian (kanopi beton) bertulang', 'm3', T.m3, `${T.n} topian: ${T.why}`);
     rule(C, 'Bekisting topian', 'm2', T.m2 * 1.3, `luas bawah ${f(T.m2)} m² + sisi (×1,3)`);
+    // QA 18 Des: balok gantung (lintel) tiap pintu & jendela; beton topian menempel ke balok gantung ini.
+    const LT = lintelTotals(site);
+    rule(C, 'Beton balok gantung (lintel) pintu & jendela', 'm3', LT.m3, LT.why);
+    rule(C, 'Bekisting balok gantung (2 sisi + bawah)', 'm2', LT.form, `panjang ${f(LT.len)} m × tinggi × 2 sisi + alas bolongan`);
+    // QA 18 Des: balok tepi void (dak terpotong void ditutup penuh).
+    const VB = voidBeamQty(site);
+    rule(C, 'Beton balok tepi void', 'm3', VB.m3, `${VB.n} ruas, panjang ${f(VB.len)} m (tepi void yang tidak di atas dinding)`);
+    rule(C, 'Bekisting balok tepi void (2 sisi + bawah)', 'm2', VB.form, `panjang ${f(VB.len)} m × (2 × tinggi + lebar)`);
   }
   // Revisi 17 Des: beton tangga sesuai profil bawah (soffit) — tangga struktur LURUS saja.
   {
@@ -446,6 +456,14 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   // Waterproofing parapet (cat waterproof) ada di bagian Waterproofing.
   rule(FN, 'Pasangan bata parapet dinding', 'm2', fin.parapetWall.m2, fin.parapetWall.parts.join(' + '));
   rule(FN, 'Plester & acian parapet dinding (2 muka + atas)', 'm2', fin.parapetWall.face, `panjang × (2 × tinggi + lebar atas): ${fin.parapetWall.parts.join(' + ')}`);
+  // QA 18 Des: rangka parapet bata ≥ 50 cm — kolom praktis (ujung, sudut, tiap bentang maks) + ring balok di puncak.
+  {
+    const PF = parapetFrameQty(site, parapetSkip(site));
+    rule(FN, 'Beton ring balok parapet', 'm3', PF.ringM3, PF.parts);
+    rule(FN, 'Bekisting ring balok parapet (2 sisi)', 'm2', PF.ringForm, `panjang ring ${f(PF.ringLen)} m × tinggi ring × 2 sisi`);
+    rule(FN, 'Beton kolom praktis parapet', 'm3', PF.kpM3, `${PF.kpN} KP (ujung, sudut, tiap bentang maks; titik kolom struktur yang diteruskan tidak dihitung lagi)`);
+    rule(FN, 'Bekisting kolom praktis parapet (2 muka)', 'm2', PF.kpForm, `${PF.kpN} KP × lebar × tinggi × 2 muka`);
+  }
   const xb = site.rooms.map(extraWallBeton).reduce((a, x) => ({ m3: a.m3 + x.m3, face: a.face + x.face, parts: [...a.parts, ...x.parts] }), { m3: 0, face: 0, parts: [] as string[] });
   rule(FN, 'Beton parapet', 'm3', fin.parapet.m3 + xb.m3, [...fin.parapet.parts, ...xb.parts].join(' + '));
   rule(FN, 'Plester & acian parapet beton (2 muka + atas)', 'm2', fin.parapet.face + xb.face, `panjang × (2 × tinggi + lebar atas): ${[...fin.parapet.parts, ...xb.parts].join(' + ')}`);

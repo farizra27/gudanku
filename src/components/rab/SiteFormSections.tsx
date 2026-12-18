@@ -1148,6 +1148,23 @@ export function RoomsListSection({
                       <option value="BETON">Parapet Beton</option>
                     </select>
                   )}
+                  {!isRooftopRoom(site, r) && placementOf(r, side, site) === 'PARAPET' && r.open_edges?.[side] && (
+                    // QA 18 Des: tinggi Dinding Parapet per sisi ruangan (menimpa tinggi tipe railing parapet).
+                    <span className="mt-1 inline-flex items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
+                      Tinggi parapet (cm)
+                      <DraftNumber
+                        value={Math.round((resolveFinish(site, r.open_edges[side])?.h ?? 1) * 100)}
+                        disabled={readOnly}
+                        aria-label={`Tinggi parapet sisi ${nm}`}
+                        data-testid={`side-ph-${side}`}
+                        className="h-8 w-20 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs tabular-nums"
+                        onCommit={(v) => {
+                          const h = Math.max(0, Math.min(1000, v)) / 100;
+                          setRoom(r.id, { open_edges: { ...(r.open_edges || {}), [side]: { ...r.open_edges![side]!, h_custom: h > 0 ? h : undefined } } });
+                        }}
+                      />
+                    </span>
+                  )}
                   {isRooftopRoom(site, r) && (() => {
                     // Revisi 15 Des: tinggi -T (m) per sisi rooftop. Parapet/railing → tinggi finishing tepi; Luar/Tetangga → tinggi dinding sisi.
                     const pl = placementOf(r, side, site);

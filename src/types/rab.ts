@@ -166,7 +166,12 @@ export interface RabRoom {
    */
   peil?: number;
   /** Lantai miring (garasi): sisi bibir luar + peil di bibir itu (m). Peil berubah linear dari sisi dalam ke bibir. */
-  peil_slope?: { side: number; lip: number };
+  peil_slope?: {
+    side: number;
+    lip: number;
+    /** QA 18 Des: titik tumpu kelandaian (tetap saat beda tinggi diubah): bibir, tengah, atau sisi terjauh (bawaan). */
+    anchor?: 'LIP' | 'MID' | 'FAR';
+  };
   /** Penahan tanah per sisi untuk ruangan yang lebih rendah. */
   retain?: RabRetainSide[];
   /** Hitung galian tanah ruangan rendah (luas × kedalaman rata-rata). Kosong = ya. */
@@ -319,6 +324,8 @@ export interface RabTopian {
   t?: number;
   /** Lebih panjang dari bolongan di tiap sisi (m). Kosong = 0,15. */
   side?: number;
+  /** QA 18 Des: jarak bawah topian dari ambang atas bolongan pintu/jendela (m). Kosong = 0 (tepat di atas kusen). */
+  gap?: number;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
@@ -583,6 +590,8 @@ export interface RabStair {
   soffit_bh?: number;
   /** Revisi 3D 17 Des: TRAP — bahan isi trap (Beton atau Pasangan Bata). Kosong = BATA. */
   trap_mat?: 'BETON' | 'BATA';
+  /** QA 18 Des: trap menonjol (blok naik dari lantai, bawaan) atau terbenam (lantai ruangan diturunkan seukuran trap). */
+  trap_mode?: 'MENONJOL' | 'TERBENAM';
   /** Revisi 3D 17 Des: railing tangga (default tidak ada); maksimal satu per sisi. Tiang ditaruh user. */
   railings?: RabStairRailing[];
 }
@@ -662,8 +671,9 @@ export interface RabBeamAdded {
   /** Notulen 02: ukuran L × T sendiri (m). Kosong = ukuran balok proyek. */
   w?: number;
   h?: number;
-  /** Revisi 14 Des: ujung balok menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai di bawahnya (BELOW). */
-  attach?: 'SAME' | 'BELOW';
+  /** Revisi 14 Des: ujung balok menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai di bawahnya (BELOW).
+   * QA 18 Des: FREE = dibuat bebas (tidak menempel kolom, hanya ke sesama balok). */
+  attach?: 'SAME' | 'BELOW' | 'FREE';
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }
@@ -881,7 +891,7 @@ export interface RabSiteModel {
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
   /** Revisi 14 Des: balok struktur lantai baru menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai bawah (BELOW). */
-  beam_attach?: 'SAME' | 'BELOW';
+  beam_attach?: 'SAME' | 'BELOW' | 'FREE';
   /** Revisi 14 Des: segmen plint otomatis yang dihapus user (kunci "x1,y1-x2,y2" cm, per lantai "f:kunci"). */
   plint_removed?: string[];
   /** Revisi 14 Des: plint tambahan manual (m). */
@@ -930,6 +940,8 @@ export interface RabStructure {
   tanam_h?: number;
   /** Lebar dudukan kiri/kanan balok gantung (m). Dipakai di Tahap 6. */
   hang_seat?: number;
+  /** QA 18 Des: tinggi balok gantung (m). Kosong = 0,15. */
+  hang_h?: number;
   /** Balok anak lebar × tinggi (m). */
   anak_w?: number;
   anak_h?: number;

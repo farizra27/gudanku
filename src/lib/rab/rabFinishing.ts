@@ -97,7 +97,7 @@ export function setFinish(r: RabRoom, ref: FinishRef, f: RabEdgeFinish | undefin
   return { ...r, voids: (r.voids || []).map((v) => (v.id === ref.vid ? { ...v, rail: setRec(v.rail, ref.idx, f) } : v)) };
 }
 
-function distToPoly(p: Pt, poly: Pt[]): number {
+export function distToPoly(p: Pt, poly: Pt[]): number {
   let best = Infinity;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];

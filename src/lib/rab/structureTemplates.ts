@@ -108,8 +108,11 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     id: 'balok_gantung',
     type: 'BALOK_GANTUNG',
     label: 'Balok Gantung',
-    fields: [{ key: 'hang_seat', label: 'Dudukan kiri/kanan (cm)', cm: true, dims: ['l'], fallback: 0.15 }],
-    note: 'Panjang balok gantung = lebar kusen + 2 × dudukan.',
+    fields: [
+      { key: 'hang_seat', label: 'Dudukan kiri/kanan (cm)', cm: true, dims: ['l'], fallback: 0.15 },
+      { key: 'hang_h', label: 'Tinggi T (cm)', cm: true, dims: ['h'], fallback: 0.15 },
+    ],
+    note: 'Panjang balok gantung = lebar kusen + 2 × dudukan. Lebar = tebal dinding. Topian menempel ke balok gantung.',
   },
   {
     id: 'balok_anak',

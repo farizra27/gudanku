@@ -169,7 +169,8 @@ export function stairConcrete(st: RabStair, rise?: number): number {
 export function trapQty(st: RabStair): { vol: number; keramik: number; n: number; h: number; mat: 'BETON' | 'BATA' } {
   if (st.kind !== 'TRAP') return { vol: 0, keramik: 0, n: 0, h: 0, mat: 'BATA' };
   const g = stairGeometry(st);
-  const vol = stairParts(st, g.riser * g.treads).reduce((a, p) => a + p.vol, 0);
+  // QA 18 Des: trap terbenam (lantai ruangan diturunkan) tidak punya isi pasangan/beton di atas lantai.
+  const vol = st.trap_mode === 'TERBENAM' ? 0 : stairParts(st, g.riser * g.treads).reduce((a, p) => a + p.vol, 0);
   const W = posN(st.width, 1);
   const H = g.riser * g.treads;
   const keramik = g.area + W * H;

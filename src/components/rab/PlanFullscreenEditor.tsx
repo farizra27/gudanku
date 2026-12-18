@@ -31,9 +31,10 @@ import {
 } from 'lucide-react';
 import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, Info, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
+import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
-import { beamAngleEnd, snapAngleStep } from '@/lib/rab/rabBeamSnap';
+import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap';
 import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
@@ -295,7 +296,9 @@ type DragState =
   | { kind: 'sanPt'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
-  | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
+  | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
+  | { kind: 'beamPt'; id: string; end: 1 | 2; x: number; y: number; moved: boolean }
+  | { kind: 'beamLine'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
 
 /** Urutan titik sudut poligon (P0..P3) = keliling: sisi ke-i (traversal) dari P[i] ke P[i+1]. */
 const SNAP_PT = 0.2;
@@ -516,7 +519,10 @@ export function PlanFullscreenEditor({
     setLastSaved(now);
     bumpHistory((n) => n + 1);
   };
+  const { notify } = useAppData();
   const markSaved = () => {
+    // QA 18 Des: pop-up feedback CRUD saat file DWG disimpan.
+    notify('Gambar DWG berhasil disimpan.', 'success', { title: 'DWG tersimpan', lines: [site.rooms.length + ' ruangan · ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })] });
     setLastSaved(Date.now());
     setSavedAt(Date.now());
     setTimeout(() => setSavedAt(null), 2500);
@@ -703,6 +709,8 @@ export function PlanFullscreenEditor({
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
   // Revisi 17 Des: Shift + klik bukaan bertumpuk → pilih salah satu.
   const [opPick, setOpPick] = useState<{ left: number; top: number; keys: string[] } | null>(null);
+  /** QA 18 Des: menu Shift + klik kanan — mode tumpuan balok induk/anak/ring baru. */
+  const [attachMenu, setAttachMenu] = useState<{ left: number; top: number } | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   /** Revisi 15 Des B4b: garis atap manual yang dipilih di kanvas. */
@@ -1077,11 +1085,12 @@ export function PlanFullscreenEditor({
       else if (stairPick) setStairPick(null);
       else if (railPick) setRailPick(null);
       else if (opPick) setOpPick(null);
+      else if (attachMenu) setAttachMenu(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pdfOpen, editingNote, placingNote, stairPick, railPick, opPick, onClose]);
+  }, [pdfOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1347,22 +1356,29 @@ export function PlanFullscreenEditor({
     }
     if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
       // Revisi 14 Des: ujung balok struktur lantai bisa menumpu kolom lantai bawah (setting di menu Balok).
-      const below = structTool !== 'addRing' && site.beam_attach === 'BELOW' && lowerCols.length > 0;
-      const pts = (below ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
-      const c = nearestPoint(pts, p.x, p.y, 0.4);
-      const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
-      let q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
+      // QA 18 Des: klik kanan setelah titik pertama = batalkan balok ini; klik kanan lain tidak meletakkan titik.
+      if (e.button === 2) {
+        if (sloofDraft) {
+          setSloofDraft(null);
+          setBeamCursor(null);
+          setStructHint('Balok dibatalkan. Klik titik awal balok baru.');
+        }
+        return true;
+      }
+      const mode = beamModeOf(structTool);
+      const below = mode === 'BELOW';
+      let q: Pt = beamSnapAt([p.x, p.y], mode);
       // Revisi 15 Des: Shift ditahan → ujung kedua dikunci 0/45/90/135…° dari titik awal & menempel ke dinding/balok yang dilintasi.
       if (sloofDraft && e.shiftKey) q = beamAngleEnd(site, floor, sloofDraft, [p.x, p.y]).q;
       if (!sloofDraft) {
         setSloofDraft(q);
-        setStructHint('Klik titik akhir balok. Tahan Shift untuk mengunci sudut 0°/45°/90°/135°.');
+        setStructHint('Klik titik akhir balok. Tahan Shift untuk mengunci sudut 0°/45°/90°/135°. Klik kanan = batal.');
         return true;
       }
       if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
       const id = rabUid();
       const kind = structTool === 'addBeamAnak' ? 'ANAK' : structTool === 'addRing' ? 'RING' : 'INDUK';
-      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : {}) }] });
+      onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : mode === 'FREE' ? { attach: 'FREE' as const } : {}) }] });
       setSloofDraft(null);
       setStructHint('');
       return true;
@@ -1378,6 +1394,22 @@ export function PlanFullscreenEditor({
     }
     return false;
   };
+
+  /** QA 18 Des: mode tumpuan balok baru — kolom lantai ini, kolom lantai bawah, atau bebas (hanya menempel ke balok). */
+  function beamModeOf(tool: typeof structTool): 'SAME' | 'BELOW' | 'FREE' {
+    const m = site.beam_attach || 'SAME';
+    if (m === 'BELOW' && (tool === 'addRing' || !lowerCols.length)) return 'SAME';
+    return m;
+  }
+  /** Titik ujung balok sesuai mode tumpuan: kolom (lantai ini / bawah) → dinding → grid 5 cm; bebas → sesama balok → grid. */
+  function beamSnapAt(p: Pt, mode: 'SAME' | 'BELOW' | 'FREE', excludeId?: string): Pt {
+    if (mode === 'FREE') return beamFreeSnap(site, floor, p, excludeId);
+    const pts = (mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
+    const c = nearestPoint(pts, p[0], p[1], 0.4);
+    if (c) return c;
+    const w = snapToWall(site, floor, p[0], p[1], 0.3);
+    return w ? [w.x, w.y] : [snap(p[0]), snap(p[1])];
+  }
 
   /** Revisi 14 Des: balok tambahan di bawah kursor (hapus balok + sorot saat hover). */
   function beamHitAt(p: { x: number; y: number }) {
@@ -1654,8 +1686,46 @@ export function PlanFullscreenEditor({
       } else if (tid === 'pipe-filtered-hit') {
         text = x ? 'Klik kiri: tambah titik · Klik kanan: hapus ruas ini' : 'Tahan X + klik: tambah titik · X + klik kanan: hapus ruas';
       } else if (selectedRoom && edgeHitAt(e.clientX, e.clientY)) {
-        text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik kiri: tambah titik di dinding ini';
+        text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik kiri: tambah titik/sudut · Tahan Shift + klik: ganti Penempatan Dinding';
+      } else if (tid === 'plan-wall') {
+        // QA 18 Des: tutorial singkat per objek saat hover.
+        text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik: tambah titik/sudut · Tahan Shift + klik: ganti Penempatan Dinding';
+      } else if (tid === 'plan-opening-hit') {
+        text = 'Klik: Edit Pintu/Jendela · Drag: geser sepanjang dinding · Shift + klik: pilih bukaan bertumpuk (beda elevasi)';
+      } else if (tid === 'plan-column') {
+        text = 'Klik: Edit Kolom · Drag: geser kolom praktis di sepanjang dinding';
+      } else if (tid === 'plan-stair') {
+        text = 'Klik: pilih tangga (panel Tangga) · Drag: geser tangga';
+      } else if (tid === 'beam-dot') {
+        text = 'Drag: geser ujung balok (menempel ke kolom/balok sesuai mode) · Shift: kunci sudut';
+      } else if (tid === 'void-dot') {
+        text = 'Drag: geser titik void';
+      } else if (tid === 'roof-line-hit') {
+        text = 'Klik: edit garis atap (jenis, pecah, hapus) · Drag: geser garis';
+      } else if (tid === 'plan-sloof-seg') {
+        text = 'Klik: pilih sloof (Edit Sloof)';
+      } else if (tid === 'plan-note') {
+        text = 'Klik: edit catatan · Drag: geser catatan';
+      } else if (tid === 'san-drag') {
+        text = 'Drag: geser sanitasi/tower';
+      } else if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
+        text = sloofDraft ? 'Klik: titik akhir balok · Shift: kunci sudut · Klik kanan: batal' : 'Klik: titik awal balok · Shift + klik kanan: ganti mode tumpuan';
+      } else if (tid === 'plan-room') {
+        text = 'Klik: pilih ruangan · Shift + klik: pilih banyak (atur elevasi) · Drag: geser ruangan';
       }
+    }
+    // Balok manual di bawah kursor (tanpa elemen khusus): tunjukkan cara edit.
+    if (!text && !drag && e.pointerType === 'mouse' && !readOnly && !canvasMode && !structTool && showStruct && (site.beams_added || []).length) {
+      const p = toWorld(e.clientX, e.clientY);
+      const on = (site.beams_added || []).some((b) => {
+        if (b.floor !== floor || !beamView.includes(manualBeamLayer(site, floor, b))) return false;
+        const dx = b.x2 - b.x1;
+        const dy = b.y2 - b.y1;
+        const L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
+        return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.12;
+      });
+      if (on) text = 'Klik: Edit Balok · Drag: geser balok (kedua ujung) · Drag titik ujung: ubah panjang/arah';
     }
     const box = canvasBoxRef.current?.getBoundingClientRect();
     if (!text || !box) {
@@ -1771,6 +1841,32 @@ export function PlanFullscreenEditor({
       const p = toWorld(e.clientX, e.clientY);
       const dx = Math.round((p.x - drag.sx) * 20) / 20;
       const dy = Math.round((p.y - drag.sy) * 20) / 20;
+      setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
+      return;
+    }
+    if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
+      // QA 18 Des: dots balok — ujung menempel sesuai mode tumpuan balok itu; seret garis = geser kedua ujung.
+      const p = toWorld(e.clientX, e.clientY);
+      const b = (site.beams_added || []).find((x) => x.id === drag.id);
+      if (!b) return;
+      const mode: 'SAME' | 'BELOW' | 'FREE' = b.attach === 'FREE' ? 'FREE' : b.attach === 'BELOW' && lowerCols.length ? 'BELOW' : 'SAME';
+      if (drag.kind === 'beamPt') {
+        const other: Pt = drag.end === 1 ? [b.x2, b.y2] : [b.x1, b.y1];
+        const q = e.shiftKey ? beamAngleEnd(site, floor, other, [p.x, p.y]).q : beamSnapAt([p.x, p.y], mode, b.id);
+        setDrag({ ...drag, x: q[0], y: q[1], moved: true });
+        return;
+      }
+      let dx = Math.round((p.x - drag.sx) * 20) / 20;
+      let dy = Math.round((p.y - drag.sy) * 20) / 20;
+      for (const q of [[b.x1, b.y1], [b.x2, b.y2]] as Pt[]) {
+        const c: Pt = [q[0] + (p.x - drag.sx), q[1] + (p.y - drag.sy)];
+        const sq = beamSnapAt(c, mode, b.id);
+        if (Math.hypot(sq[0] - c[0], sq[1] - c[1]) < 0.12 && (sq[0] * 20) % 1 !== 0) {
+          dx = sq[0] - q[0];
+          dy = sq[1] - q[1];
+          break;
+        }
+      }
       setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
       return;
     }
@@ -1970,6 +2066,17 @@ export function PlanFullscreenEditor({
         const r3v = (v: number) => Math.round(v * 1000) / 1000;
         onChange({ ...site, plumbing: { ...pl, points: pl.points.map((q) => (q.id === drag.id ? { ...q, x: r3v(q.x + drag.dx), y: r3v(q.y + drag.dy) } : q)) } });
       }
+    } else if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
+      const r3v = (v: number) => Math.round(v * 1000) / 1000;
+      if (drag.moved)
+        onChange({
+          ...site,
+          beams_added: (site.beams_added || []).map((b) => {
+            if (b.id !== drag.id) return b;
+            if (drag.kind === 'beamLine') return { ...b, x1: r3v(b.x1 + drag.dx), y1: r3v(b.y1 + drag.dy), x2: r3v(b.x2 + drag.dx), y2: r3v(b.y2 + drag.dy) };
+            return drag.end === 1 ? { ...b, x1: r3v(drag.x), y1: r3v(drag.y) } : { ...b, x2: r3v(drag.x), y2: r3v(drag.y) };
+          }),
+        });
     } else if (drag.kind === 'roofPt') {
       if (drag.moved) onChange(patchRoofLine(site, drag.rid, drag.lid, (l) => (drag.end === 1 ? { ...l, x1: drag.x, y1: drag.y } : { ...l, x2: drag.x, y2: drag.y })));
       setGuide(null);
@@ -2713,7 +2820,7 @@ export function PlanFullscreenEditor({
         <div
           ref={canvasBoxRef}
           onContextMenu={(e) => {
-            if (e.ctrlKey || drag?.kind === 'rotate' || xHeldRef.current) e.preventDefault();
+            if (e.ctrlKey || drag?.kind === 'rotate' || xHeldRef.current || e.shiftKey || canvasMode) e.preventDefault();
           }}
           onMouseDown={(e) => {
             if (e.button === 1) e.preventDefault(); // cegah auto-scroll browser saat klik roda
@@ -3127,6 +3234,11 @@ export function PlanFullscreenEditor({
                             cm
                           </label>
                           <label className="inline-flex items-center gap-1 text-slate-600">
+                            Jarak dari pintu/jendela
+                            <DraftNumber value={Math.round((cur.gap ?? 0) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, gap: v > 0 ? v / 100 : undefined })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Jarak topian dari ambang atas pintu/jendela (cm)" data-testid="topian-gap" />
+                            cm
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-slate-600">
                             Lebih panjang tiap sisi
                             <DraftNumber value={Math.round((cur.side ?? TOPIAN_SIDE) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, side: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Topian lebih panjang tiap sisi (cm)" />
                             cm
@@ -3259,6 +3371,15 @@ export function PlanFullscreenEditor({
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
             onPointerDownCapture={(e) => {
+              // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
+              if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
+                e.stopPropagation();
+                e.preventDefault();
+                const box = canvasBoxRef.current?.getBoundingClientRect();
+                if (box) setAttachMenu({ left: toCssPx(e.clientX - box.left) + 8, top: toCssPx(e.clientY - box.top) + 8 });
+                return;
+              }
+              if (attachMenu) setAttachMenu(null);
               // Desktop 10 Des: klik & tahan roda scroll (tombol tengah) = geser denah, di atas objek apa pun.
               if (e.pointerType === 'mouse' && e.button === 1) {
                 e.stopPropagation();
@@ -3316,10 +3437,17 @@ export function PlanFullscreenEditor({
                   const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
                   return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.12;
                 });
-                if (hit) {
+                if (hit && (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid') !== 'beam-dot') {
                   e.stopPropagation();
                   clearSelection();
                   setSelectedBeamId(hit.id);
+                  // QA 18 Des: seret balok = geser kedua ujung sekaligus (seperti sisi dinding ruangan).
+                  try {
+                    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                  } catch {
+                    /* abaikan */
+                  }
+                  setDrag({ kind: 'beamLine', id: hit.id, sx: p.x, sy: p.y, dx: 0, dy: 0, moved: false });
                   return;
                 }
               }
@@ -4327,6 +4455,52 @@ export function PlanFullscreenEditor({
                     })}
                 </g>
               )}
+              {/* QA 18 Des: dots balok manual terpilih — seret ujung (dot) atau seret balok (kedua ujung ikut). */}
+              {selectedBeam && !readOnly && !canvasMode && (() => {
+                const b = selectedBeam;
+                const mvL = drag?.kind === 'beamLine' && drag.id === b.id ? drag : null;
+                const mvP = drag?.kind === 'beamPt' && drag.id === b.id ? drag : null;
+                let A: Pt = [b.x1 + (mvL?.dx || 0), b.y1 + (mvL?.dy || 0)];
+                let B: Pt = [b.x2 + (mvL?.dx || 0), b.y2 + (mvL?.dy || 0)];
+                if (mvP) {
+                  if (mvP.end === 1) A = [mvP.x, mvP.y];
+                  else B = [mvP.x, mvP.y];
+                }
+                const k = fontDot / 100;
+                const bw = Math.max(0.12, Number(b.w) || Number(site.structure?.beam_w) || 0.15);
+                const col = b.kind === 'RING' ? '#dc2626' : b.kind === 'ANAK' ? '#0d9488' : '#7c3aed';
+                return (
+                  <g data-testid="beam-edit">
+                    <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={col} strokeOpacity={0.35} strokeWidth={bw + 0.06} strokeLinecap="square" pointerEvents="none" />
+                    <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={col} strokeWidth={0.025} strokeDasharray="0.08 0.05" pointerEvents="none" />
+                    {([A, B] as Pt[]).map((q, qi) => (
+                      <circle
+                        key={qi}
+                        cx={q[0]}
+                        cy={q[1]}
+                        r={0.11 * k}
+                        fill="#ffffff"
+                        stroke={col}
+                        strokeWidth={0.04 * k}
+                        className="cursor-move"
+                        data-testid="beam-dot"
+                        aria-label={`Ujung balok ${qi + 1}`}
+                        onPointerDown={(e) => {
+                          if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                          e.stopPropagation();
+                          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                          setDrag({ kind: 'beamPt', id: b.id, end: (qi + 1) as 1 | 2, x: q[0], y: q[1], moved: false });
+                        }}
+                      />
+                    ))}
+                    {(mvL || mvP) && (
+                      <text x={(A[0] + B[0]) / 2} y={(A[1] + B[1]) / 2 - 0.2} fontSize={0.13 * k} fontWeight={700} textAnchor="middle" fill={col} pointerEvents="none" data-testid="beam-edit-len">
+                        {fmt2(Math.hypot(B[0] - A[0], B[1] - A[1]))} m
+                      </text>
+                    )}
+                  </g>
+                );
+              })()}
               {/* Revisi 15 Des B4b: edit garis atap manual di kanvas (drag garis, drag titik, snap). */}
               {site.rooftop?.floor === floor && !readOnly && !canvasMode && (
                 <g data-testid="roof-line-edit">
@@ -4552,6 +4726,44 @@ export function PlanFullscreenEditor({
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
               onClose={() => setMultiRoomIds([])}
             />
+          )}
+
+          {attachMenu && (
+            <div className="absolute z-40 w-72 rounded-card border border-violet-200 bg-white p-2 text-xs shadow-xl" style={{ left: attachMenu.left, top: attachMenu.top }} role="menu" data-testid="beam-attach-menu">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">Mode tumpuan balok induk / anak / ring</span>
+                <button type="button" aria-label="Tutup" className="grid h-6 w-6 place-items-center rounded text-slate-400 hover:bg-slate-100" onClick={() => setAttachMenu(null)}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {(
+                [
+                  ['SAME', 'Ujung Balok di Kolom Ini', 'Ujung menempel ke kolom lantai ini, lalu dinding.'],
+                  ['BELOW', 'Ujung Balok di Kolom Lantai Bawah', 'Ujung menempel ke kolom lantai di bawahnya (balok induk/anak).'],
+                  ['FREE', 'Buat Secara Bebas', 'Tanpa menempel ke kolom; hanya menempel ke sesama balok induk/anak/ring.'],
+                ] as const
+              ).map(([v, label, hint]) => {
+                const on = (site.beam_attach || 'SAME') === v;
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    className={`flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left hover:bg-violet-50 ${on ? 'bg-violet-100' : ''}`}
+                    onClick={() => {
+                      onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v });
+                      setAttachMenu(null);
+                      setStructHint(`Mode tumpuan balok: ${label}.`);
+                    }}
+                    data-testid={`attach-menu-${v.toLowerCase()}`}
+                  >
+                    <span className="font-semibold text-slate-900">{on ? '● ' : ''}{label}</span>
+                    <span className="text-[0.6875rem] text-slate-600">{hint}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {opPick && (

@@ -18,6 +18,7 @@ import { buildingCenter, elev0, groundAt } from './rabElevation';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
+import { parapetColExtra, parapetSpans } from './rabParapetFrame';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -192,8 +193,12 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     }
     return d;
   };
+  // QA 18 Des: kolom lantai tepat di bawah Rooftop yang berdiri di garis parapet rooftop diteruskan setinggi parapet.
+  const rfl = site.rooftop?.floor;
+  const pSpans = rfl != null && rfl === floor + 1 ? parapetSpans(site, rfl, pos) : [];
   const heightAt = (x: number, y: number, kind: 'K1' | 'KP') => {
     const rs = roomsAt(site, floor, pos, x, y);
+    const pex = pSpans.length ? parapetColExtra(site, floor, x, y, pSpans) : 0;
     const wall = Math.max(0, ...rs.map((r) => Number(r.height) || 0));
     const ex = peilExtra(rs, x, y);
     // Revisi 17 Des: K1 & KP mengikuti dinding — tinggi cor = dinding + balok induk/ring + tebal dak di atasnya (bila ada).
@@ -201,7 +206,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     void kind;
     const of = slabOwnerFloor(site, floor);
     const slab = (of === floor ? rs : of == null ? [] : roomsAt(site, of, pos, x, y)).some((r) => hasSlab(r, site)) ? st.slab_t : 0;
-    return r2(wall + st.beam_h + slab + ex);
+    return r2(wall + st.beam_h + slab + ex + pex);
   };
   const center = buildingCenter(site, pos);
   const e0 = elev0(site);
@@ -644,11 +649,17 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   };
 }
 
+/** QA 18 Des: balok manual yang ikut dihitung — balok induk/anak di lantai terbawah (bangunan bertingkat) tidak tampil
+ * di denah (lantai terbawah tidak punya Balok Struktur Lantai) dan tidak digambar 3D, jadi tidak dihitung. */
+function countedBeams(site: RabSiteModel) {
+  const fl = floorsOf(site);
+  return (site.beams_added || []).filter((b) => b.kind === 'RING' || fl.length < 2 || b.floor !== fl[0]);
+}
 function beamAddLen(site: RabSiteModel): number {
-  return (site.beams_added || []).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 0);
+  return countedBeams(site).reduce((a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 0);
 }
 function beamAddM3(site: RabSiteModel): number {
-  return (site.beams_added || []).reduce(
+  return countedBeams(site).reduce(
     (a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * (Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)) * (Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind)),
     0
   );
@@ -904,7 +915,7 @@ export function moveAttachedToColumn(site: RabSiteModel, floor: number, from: [n
     if (near(b.x2, b.y2)) n = { ...n, x2: to[0], y2: to[1] };
     return n;
   };
-  const beams = site.beams_added?.map((b) => (b.floor === floor || (b.floor === floor + 1 && b.attach === 'BELOW') ? mv(b) : b));
+  const beams = site.beams_added?.map((b) => (b.attach !== 'FREE' && ((b.floor === floor && b.attach !== 'BELOW') || (b.floor === floor + 1 && b.attach === 'BELOW')) ? mv(b) : b));
   const lowest = floorsOf(site)[0];
   const sloof = floor === lowest ? site.sloof_added?.map(mv) : site.sloof_added;
   return { ...site, ...(beams ? { beams_added: beams } : {}), ...(sloof ? { sloof_added: sloof } : {}) };
@@ -935,4 +946,11 @@ export function snapToWallOrOpen(site: RabSiteModel, floor: number, x: number, y
     });
   }
   return best ? { x: best.x, y: best.y } : null;
+}
+
+/** QA 18 Des: titik parapet rooftop yang sudah ditempati kolom lantai bawah yang diteruskan (tidak dibuatkan KP parapet). */
+export function parapetSkip(site: RabSiteModel, pos = layoutSite(site)): (floor: number, p: [number, number]) => boolean {
+  const rf = site.rooftop?.floor;
+  const below = rf != null ? columnsOf(site, rf - 1, pos) : [];
+  return (f, p) => f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25);
 }

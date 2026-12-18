@@ -22,6 +22,7 @@ function Row({ label, value, testId }: { label: string; value: string; testId?: 
 export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room: RabRoom; onClose: () => void }) {
   const info = useMemo(() => roomInfo(site, room), [site, room]);
   const n = info.sides.length;
+  const lu = info.rooftop ? 'dak' : 'lantai';
   return (
     <div className="rounded-card border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg" role="dialog" aria-label={`Informasi ${room.name}`} data-testid="room-info-card">
       <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -34,14 +35,18 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
         <div className="pb-1">
           {info.hasVoid ? (
             <>
-              <Row label="Luas lantai (sebelum void)" value={`${f2(info.luasKotor)} m²`} testId="info-luas-kotor" />
-              <Row label="Luas lantai (sesudah void)" value={`${f2(info.luasBersih)} m²`} testId="info-luas" />
+              <Row label={`Luas ${lu} (sebelum void)`} value={`${f2(info.luasKotor)} m²`} testId="info-luas-kotor" />
+              <Row label={`Luas ${lu} (sesudah void)`} value={`${f2(info.luasBersih)} m²`} testId="info-luas" />
             </>
           ) : (
-            <Row label="Luas lantai" value={`${f2(info.luasBersih)} m²`} testId="info-luas" />
+            <Row label={`Luas ${lu}`} value={`${f2(info.luasBersih)} m²`} testId="info-luas" />
           )}
-          <Row label="Luas plafon" value={`${f2(info.plafon)} m²`} />
-          <Row label="Tinggi bersih" value={`${f2(info.tinggiBersih)} m`} testId="info-tinggi-bersih" />
+          {info.rooftop ? null : (
+            <>
+              <Row label="Luas plafon" value={`${f2(info.plafon)} m²`} />
+              <Row label="Tinggi bersih" value={`${f2(info.tinggiBersih)} m`} testId="info-tinggi-bersih" />
+            </>
+          )}
           <Row label="Plester / aci / cat" value={`${f2(info.plester)} m²`} testId="info-plester" />
         </div>
         <div className="py-1">

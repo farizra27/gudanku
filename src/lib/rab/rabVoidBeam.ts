@@ -1,0 +1,112 @@
+/**
+ * QA 18 Des: balok tepi void — dak yang terpotong void ditutup penuh di sekeliling lubang (sebelumnya tepi lubang
+ * bolong: tidak ada balok bila tepi void tidak berada di atas dinding lantai bawah). Balok berada di bawah dak yang
+ * dilubangi, di puncak dinding lantai di bawahnya, setinggi & selebar balok standar (Struktur). Bagian tepi void yang
+ * sudah berada di atas garis dinding lantai bawah (sudah ada balok induk) dilewati. Void KUDA (rooftop): balok tepat
+ * di bawah dinding kuda-kuda (as di tepi void) sehingga dinding kuda-kuda tertutup penuh sampai plafon lantai bawah.
+ */
+import type { RabSiteModel } from '@/types/rab';
+import { floorKey, floorsOf, layoutSite, wallLines, type Rect } from './rabPlan';
+import { linePoint, type Pt } from './rabGeom';
+import { structureOf } from './rabStructure';
+
+export interface VoidBeam {
+  /** Lantai tempat balok digambar (puncak dinding lantai ini = di bawah dak yang dilubangi). */
+  floor: number;
+  p0: Pt;
+  p1: Pt;
+  w: number;
+  h: number;
+}
+
+const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+
+function distSeg(p: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const L2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+  return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+}
+
+export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layoutSite(site)): VoidBeam[] {
+  const st = structureOf(site);
+  const w = num(st.beam_w, 0.15);
+  const h = num(st.beam_h, 0.3);
+  const floors = floorsOf(site);
+  const wallCache = new Map<number, [Pt, Pt][]>();
+  const wallsOf = (f: number) => {
+    let v = wallCache.get(f);
+    if (!v) {
+      v = wallLines(site, f, pos).map((wl) => [linePoint(wl.o, wl.c, wl.a, wl.ang), linePoint(wl.o, wl.c, wl.b, wl.ang)] as [Pt, Pt]);
+      wallCache.set(f, v);
+    }
+    return v;
+  };
+  const out: VoidBeam[] = [];
+  for (const r of site.rooms) {
+    if (r.view_hidden) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    const f = floorKey(r);
+    const target = site.dak_lantai ? f : floors.find((x) => x > f);
+    if (target == null) continue;
+    const at = [...floors].reverse().find((x) => x < target);
+    if (at == null) continue;
+    const walls = wallsOf(at);
+    for (const v of r.voids || []) {
+      if (v.pts.length < 3) continue;
+      const pts = v.pts.map((q) => [rc.x + q.x, rc.y + q.y] as Pt);
+      for (let i = 0; i < pts.length; i++) {
+        const A = pts[i];
+        const B = pts[(i + 1) % pts.length];
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (L < 0.05) continue;
+        const ux = (B[0] - A[0]) / L;
+        const uy = (B[1] - A[1]) / L;
+        // Balok di luar lubang: as balok digeser ½ lebar ke arah dak (bukan ke dalam void).
+        const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+        const cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+        let nx = -uy;
+        let ny = ux;
+        const mx = (A[0] + B[0]) / 2;
+        const my = (A[1] + B[1]) / 2;
+        if ((cx - mx) * nx + (cy - my) * ny > 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const off = v.kind === 'KUDA' ? 0 : w / 2;
+        const ext = w / 2;
+        const n = Math.max(1, Math.ceil(L / 0.05));
+        const ptAt = (s: number): Pt => [A[0] + ux * s + nx * off, A[1] + uy * s + ny * off];
+        let s0: number | null = null;
+        for (let k = 0; k <= n; k++) {
+          const s = (L * k) / n;
+          const onWall = walls.some(([a, b]) => distSeg(ptAt(s), a, b) < w / 2 + 0.06);
+          if (!onWall && s0 == null) s0 = s;
+          if ((onWall || k === n) && s0 != null) {
+            const s1 = onWall ? Math.max(s0, s - L / n) : s;
+            // perpanjang ½ lebar di kedua ujung supaya sudut tertutup
+            if (s1 - s0 > 0.1) out.push({ floor: at, p0: ptAt(s0 - ext), p1: ptAt(s1 + ext), w, h });
+            s0 = null;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function voidBeamQty(site: RabSiteModel): { n: number; len: number; m3: number; form: number } {
+  const list = voidEdgeBeams(site);
+  let len = 0;
+  let m3 = 0;
+  let form = 0;
+  for (const b of list) {
+    const L = Math.hypot(b.p1[0] - b.p0[0], b.p1[1] - b.p0[1]);
+    len += L;
+    m3 += L * b.w * b.h;
+    form += L * (2 * b.h + b.w);
+  }
+  return { n: list.length, len, m3, form };
+}
