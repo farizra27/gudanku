@@ -32,6 +32,23 @@ import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete
 import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 
+/**
+ * QA 18 Des (revisi): Menonjol ↔ Terbenam. Menonjol = trap di lantai ruangan bawah, ujung atasnya di tepi ruangan
+ * yang lebih tinggi. Terbenam = trap digeser sepanjang arah naik sejauh panjang trap, masuk ke ruangan yang lebih
+ * tinggi; lantai/dak ruangan itu turun seukuran trap. Mengganti mode memindahkan trap bolak-balik.
+ */
+function trapModePatch(st: RabStair, sink: boolean): Partial<RabStair> {
+  const was = st.trap_mode === 'TERBENAM';
+  if (was === sink) return {};
+  const a = ((Number(st.rot) || 0) * Math.PI) / 180;
+  const d: [number, number] = [Math.cos(a), Math.sin(a)];
+  const ts = stairGeometry(st).pieces.flatMap((p) => p.poly.map((q) => q[0] * d[0] + q[1] * d[1]));
+  const run = ts.length ? Math.max(...ts) - Math.min(...ts) : 0;
+  const k = sink ? run : -run;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  return { trap_mode: sink ? 'TERBENAM' : undefined, x: r3((Number(st.x) || 0) + d[0] * k), y: r3((Number(st.y) || 0) + d[1] * k) };
+}
+
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
@@ -464,7 +481,7 @@ export function StairsSection({
                         <select
                           disabled={lock}
                           value={st.trap_mode === 'TERBENAM' ? 'TERBENAM' : 'MENONJOL'}
-                          onChange={(e) => patch(st.id, { trap_mode: e.target.value === 'TERBENAM' ? 'TERBENAM' : undefined })}
+                          onChange={(e) => patch(st.id, trapModePatch(st, e.target.value === 'TERBENAM'))}
                           className={field}
                           aria-label="Posisi trap"
                           data-testid="trap-mode"
@@ -474,7 +491,7 @@ export function StairsSection({
                         </select>
                       </label>
                       <span className="text-[0.6875rem] text-slate-500" data-testid="trap-info">
-                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. {st.trap_mode === 'TERBENAM' ? 'Terbenam: lantai ruangan tempat anak tangga teratas diturunkan seukuran trap (tanpa isi). ' : ''}RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
+                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. {st.trap_mode === 'TERBENAM' ? 'Terbenam: trap digeser masuk ke ruangan yang lebih tinggi (di balik tepi ruangan), lantai/dak ruangan itu diturunkan seukuran trap (tanpa isi). ' : 'Menonjol: trap berdiri di lantai ruangan bawah, di depan tepi ruangan yang lebih tinggi. '}RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
                       </span>
                     </div>
                   );
