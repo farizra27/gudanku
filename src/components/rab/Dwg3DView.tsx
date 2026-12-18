@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Mode 3D Editor DWG (tahap awal): tampilan Wireframe & Hidden Line, kamera bebas (freeroam).
+ * Mode 3D Editor DWG: tampilan Wireframe, Hidden Line & Realistis (PBR + bayangan), kamera bebas (freeroam).
  * Kontrol: WASD = maju/mundur/kiri/kanan · Q = turun · E = naik · Shift = cepat ·
  * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
@@ -12,8 +12,10 @@ import { ChevronDown, ChevronUp, Keyboard, RotateCcw, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
+import { planeUV, RealKit, worldUV } from './dwg3dReal';
 
-export type Render3 = 'WIRE' | 'HIDDEN';
+/** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
+export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL';
 export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
 export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
 /** Revisi 3D 17 Des: pintu — terbuka saat kamera mendekat (Otomatis), selalu terbuka, atau selalu tertutup. */
@@ -187,7 +189,7 @@ export function Dwg3DView({
   const boxRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
-  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN'] as const, 'HIDDEN'));
+  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL'] as const, 'HIDDEN'));
   const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
@@ -230,6 +232,8 @@ export function Dwg3DView({
     built: Built | null;
     grid: THREE.GridHelper | null;
     dirty: boolean;
+    /** Sumber daya mode Realistis (dibuat saat pertama kali dipakai). */
+    kit: RealKit | null;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
   const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode });
@@ -269,6 +273,7 @@ export function Dwg3DView({
     }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setClearColor(0xf8fafc, 1);
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -277,7 +282,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null };
     ctx.current = c;
     resetCamera();
 
@@ -573,13 +578,13 @@ export function Dwg3DView({
         if (p.it.kind === 'BEAM' || (p.it.kind === 'COLUMN' && p.it.floor !== GROUND)) {
           const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
           const vis = visOf(p.it, lv, fl, low0) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
-          p.mesh.visible = vis && live.current.render === 'HIDDEN';
+          p.mesh.visible = vis && live.current.render !== 'WIRE';
           p.edges.visible = vis;
           continue;
         }
         if (!p.it.wallKey) continue;
         const vis = visOf(p.it, lv, fl, low0) === 1 && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
-        p.mesh.visible = vis && live.current.render === 'HIDDEN';
+        p.mesh.visible = vis && live.current.render !== 'WIRE';
         p.edges.visible = vis;
       }
     }
@@ -635,6 +640,7 @@ export function Dwg3DView({
       window.removeEventListener('blur', onBlur);
       el.removeEventListener('wheel', onWheel);
       disposeBuilt(c.built);
+      c.kit?.dispose();
       c.grid?.geometry.dispose();
       renderer.dispose();
       el.remove();
@@ -652,6 +658,16 @@ export function Dwg3DView({
     const group = new THREE.Group();
     const parts: Built['parts'] = [];
     const hidden = render === 'HIDDEN';
+    // Mode Realistis: material PBR, tone mapping & bayangan matahari.
+    const real = render === 'REAL';
+    if (real && !c.kit) c.kit = new RealKit(c.renderer, mobile);
+    const kit = real ? c.kit : null;
+    c.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    c.renderer.toneMappingExposure = 0.95;
+    c.renderer.shadowMap.enabled = real;
+    if (!real) c.kit?.detach(c.scene);
+    // Garis tepi tidak digambar di mode Realistis (objek tetap ada supaya klik & filter bekerja).
+    const noEdge = new THREE.LineBasicMaterial({ visible: false });
     const faceMat = (color: number, opacity = 1) =>
       new THREE.MeshBasicMaterial({
         color,
@@ -705,9 +721,20 @@ export function Dwg3DView({
     const lowest = lowestOf(model);
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     for (const it of model.items) {
+      if (kit?.skip(it)) continue;
       const g = geomOf(it);
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
-      const mesh = new THREE.Mesh(g, faceOf(it, sel));
+      if (kit?.textured(it)) {
+        const sf = it.solid;
+        if (it.kind === 'ROOF' && sf.type === 'face' && sf.pts.length >= 3)
+          planeUV(g, new THREE.Vector3(sf.pts[0][0], sf.pts[0][2], sf.pts[0][1]), new THREE.Vector3(sf.pts[1][0], sf.pts[1][2], sf.pts[1][1]));
+        else worldUV(g);
+      }
+      const mesh = new THREE.Mesh(g, kit ? kit.matOf(it, sel) : faceOf(it, sel));
+      if (kit) {
+        mesh.castShadow = it.kind !== 'GLASS';
+        mesh.receiveShadow = true;
+      }
       mesh.userData.roomId = it.roomId;
       if (it.op) {
         mesh.userData.op = it.op;
@@ -732,8 +759,11 @@ export function Dwg3DView({
                   ? edgeOf(0x94a3b8)
                   : edgeOf(0x1e293b);
       const lg = lineGeomOf(it);
-      const edges = new THREE.LineSegments(lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20), lg ? edgeOf(it.color || 0x475569) : lm);
-      mesh.visible = v === 1 && hidden;
+      const edges = new THREE.LineSegments(
+        lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20),
+        kit && !sel && v !== 2 ? noEdge : lg ? edgeOf(it.color || 0x475569) : lm,
+      );
+      mesh.visible = v === 1 && (hidden || real);
       edges.visible = v > 0;
       if (sel) edges.renderOrder = 2;
       if (it.kind === 'GLASS') mesh.renderOrder = 1;
@@ -783,6 +813,12 @@ export function Dwg3DView({
     }
     c.scene.add(grid);
     c.grid = grid;
+    if (kit) {
+      grid.visible = false;
+      kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
+      // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
+      if (kit.ground) kit.ground.visible = level !== 'GROUND';
+    }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -866,6 +902,16 @@ export function Dwg3DView({
           </button>
           <button type="button" className={seg(render === 'HIDDEN')} aria-pressed={render === 'HIDDEN'} onClick={() => setRender('HIDDEN')} data-testid="dwg3d-hidden">
             Hidden Line
+          </button>
+          <button
+            type="button"
+            className={seg(render === 'REAL')}
+            aria-pressed={render === 'REAL'}
+            onClick={() => setRender('REAL')}
+            title="Material bertekstur, cahaya matahari & bayangan"
+            data-testid="dwg3d-real"
+          >
+            Realistis
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Filter dinding">
@@ -983,6 +1029,7 @@ function disposeBuilt(b: Built | null) {
     mats.add(p.mesh.material as THREE.Material);
     mats.add(p.edges.material as THREE.Material);
   }
-  mats.forEach((m) => m.dispose());
+  // Material mode Realistis dipakai ulang (cache RealKit) — tidak dibuang di sini.
+  mats.forEach((m) => !m.userData.kit && m.dispose());
   b.group.parent?.remove(b.group);
 }
