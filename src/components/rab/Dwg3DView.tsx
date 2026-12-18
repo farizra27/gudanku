@@ -8,11 +8,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { ChevronDown, ChevronUp, Keyboard, RotateCcw, X } from 'lucide-react';
+import { Camera, ChevronDown, ChevronUp, Download, Keyboard, RotateCcw, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { planeUV, RealKit, worldUV } from './dwg3dReal';
+import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL';
@@ -195,6 +196,11 @@ export function Dwg3DView({
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
   const [glError, setGlError] = useState(false);
+  /** Mode Realistis: tekstur foto & langit sudah dimuat (null = belum dicoba, false = sedang dimuat). */
+  const [photoOk, setPhotoOk] = useState<boolean | null>(null);
+  /** Render Foto (path tracing) yang sedang berjalan / selesai; null = tidak ada. */
+  const [shot, setShot] = useState<PhotoProgress | null>(null);
+  const [shotErr, setShotErr] = useState<string | null>(null);
   useEffect(() => {
     try {
       localStorage.setItem(LS_RENDER, render);
@@ -234,10 +240,12 @@ export function Dwg3DView({
     dirty: boolean;
     /** Sumber daya mode Realistis (dibuat saat pertama kali dipakai). */
     kit: RealKit | null;
+    /** Render Foto aktif (path tracing). */
+    photo: PhotoRender | null;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
 
@@ -273,7 +281,7 @@ export function Dwg3DView({
     }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setClearColor(0xf8fafc, 1);
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -282,7 +290,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null };
     ctx.current = c;
     resetCamera();
 
@@ -290,6 +298,7 @@ export function Dwg3DView({
       const w = Math.max(1, box.clientWidth);
       const h = Math.max(1, box.clientHeight);
       renderer.setSize(w, h, false);
+      c.kit?.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       c.dirty = true;
@@ -491,6 +500,7 @@ export function Dwg3DView({
     // --- Loop animasi.
     let raf = 0;
     let last = performance.now();
+    let shotTick = 0;
     const fwd = new THREE.Vector3();
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -515,7 +525,7 @@ export function Dwg3DView({
       }
       camera.rotation.set(c.pitch, c.yaw, 0);
       // Revisi 3D 17 Des: animasi buka/tutup pintu (putar di engsel / geser) menurut mode Pintu & jarak kamera.
-      if (c.built) {
+      if (c.built && !c.photo) {
         const dm = live.current.doorMode;
         for (const d of c.built.doors) {
           const vis = d.parts.some((p) => p.edges.visible);
@@ -531,11 +541,29 @@ export function Dwg3DView({
       // Kamera tidak menembus tanah (tetap bisa setinggi mata di dalam ruangan lantai dasar).
       const minY = live.current.level === 'GROUND' ? -8 : MIN_Y;
       if (camera.position.y < minY) camera.position.y = minY;
+      // Render Foto: hitung sampel path tracing; kamera bergerak = batal, kembali ke tampilan real time.
+      if (c.photo) {
+        camera.updateMatrixWorld();
+        if (c.photo.moved()) {
+          c.photo.dispose();
+          c.photo = null;
+          c.dirty = true;
+          live.current.setShot(null);
+        } else {
+          const ph = c.photo;
+          if (!ph.done && ph.samples >= 0) {
+            ph.step();
+            if (++shotTick % 8 === 0 || ph.done) live.current.setShot({ samples: ph.samples, target: ph.target, preparing: false });
+          }
+          return;
+        }
+      }
       if (c.dirty) {
         c.dirty = false;
         camera.updateMatrixWorld();
         applyCut();
-        renderer.render(scene, camera);
+        if (live.current.render === 'REAL' && c.kit) c.kit.render(scene, camera);
+        else renderer.render(scene, camera);
         placeLabels();
       }
     };
@@ -639,6 +667,7 @@ export function Dwg3DView({
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
       el.removeEventListener('wheel', onWheel);
+      c.photo?.dispose();
       disposeBuilt(c.built);
       c.kit?.dispose();
       c.grid?.geometry.dispose();
@@ -653,6 +682,11 @@ export function Dwg3DView({
   useEffect(() => {
     const c = ctx.current;
     if (!c) return;
+    if (c.photo) {
+      c.photo.dispose();
+      c.photo = null;
+      setShot(null);
+    }
     disposeBuilt(c.built);
     if (c.built) c.scene.remove(c.built.group);
     const group = new THREE.Group();
@@ -660,8 +694,16 @@ export function Dwg3DView({
     const hidden = render === 'HIDDEN';
     // Mode Realistis: material PBR, tone mapping & bayangan matahari.
     const real = render === 'REAL';
-    if (real && !c.kit) c.kit = new RealKit(c.renderer, mobile);
+    if (real && !c.kit) {
+      c.kit = new RealKit(c.renderer, mobile);
+      const box = boxRef.current;
+      if (box) c.kit.setSize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
+    }
     const kit = real ? c.kit : null;
+    if (kit && !kit.photoReady && photoOk === null) {
+      setPhotoOk(false);
+      void kit.load().then(() => setPhotoOk(true));
+    }
     c.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     c.renderer.toneMappingExposure = 0.95;
     c.renderer.shadowMap.enabled = real;
@@ -822,7 +864,7 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -830,6 +872,45 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
   }, [wallMode, doorMode]);
+
+  /** Render Foto: path tracing dari posisi kamera sekarang (mode Realistis). */
+  const startShot = async () => {
+    const c = ctx.current;
+    if (!c || c.photo || !c.kit) return;
+    setShotErr(null);
+    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile);
+    c.photo = ph;
+    setShot({ samples: 0, target: ph.target, preparing: true });
+    try {
+      // Satu frame real time dulu supaya bayangan & matriks terbaru, lalu bangun BVH.
+      c.kit.render(c.scene, c.camera);
+      const ok = await ph.prepare();
+      if (ok && c.photo === ph) setShot({ samples: 0, target: ph.target, preparing: false });
+    } catch (e) {
+      console.error('[Dwg3D] Render Foto gagal', e);
+      ph.dispose();
+      if (c.photo === ph) c.photo = null;
+      c.dirty = true;
+      setShot(null);
+      setShotErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const stopShot = () => {
+    const c = ctx.current;
+    if (!c) return;
+    c.photo?.dispose();
+    c.photo = null;
+    c.dirty = true;
+    setShot(null);
+  };
+  const downloadShot = () => {
+    const c = ctx.current;
+    if (!c) return;
+    const a = document.createElement('a');
+    a.href = c.renderer.domElement.toDataURL('image/png');
+    a.download = `RaBKu-render-3d-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+    a.click();
+  };
 
   // Tombol gerak di layar (HP / tanpa keyboard).
   const hold = (k: string, on: boolean) => {
@@ -870,7 +951,7 @@ export function Dwg3DView({
         </div>
       )}
       {/* Label nama ruangan */}
-      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" style={shot ? { display: 'none' } : undefined}>
         {model.labels
           .filter((l) => l.floor === topFloor)
           .map((l) => (
@@ -886,6 +967,60 @@ export function Dwg3DView({
             </span>
           ))}
       </div>
+      {render === 'REAL' && photoOk === false && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow" data-testid="dwg3d-real-loading">
+          Memuat tekstur foto…
+        </div>
+      )}
+      {shot && (
+        <div
+          className="absolute bottom-3 left-1/2 z-20 flex w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs text-slate-700 shadow-lg backdrop-blur"
+          data-testid="dwg3d-shot-panel"
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold text-slate-900">
+            <span>
+              {shot.preparing
+                ? 'Menyiapkan Render Foto…'
+                : shot.samples >= shot.target
+                  ? 'Render Foto selesai'
+                  : `Render Foto: ${shot.samples} / ${shot.target} sampel`}
+            </span>
+            <span data-testid="dwg3d-shot-pct">{shot.preparing ? '' : `${Math.min(100, Math.round((shot.samples / shot.target) * 100))}%`}</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+            <div className="h-full bg-primary transition-[width]" style={{ width: `${shot.preparing ? 2 : Math.min(100, (shot.samples / shot.target) * 100)}%` }} />
+          </div>
+          <div className="text-[0.6875rem] text-slate-500">
+            {shot.samples >= shot.target
+              ? 'Unduh gambarnya, atau tutup untuk kembali bergerak.'
+              : 'Gambar makin halus seiring waktu. Jangan gerakkan kamera; bergerak = render dibatalkan.'}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50 disabled:opacity-50"
+              onClick={downloadShot}
+              disabled={shot.preparing}
+              data-testid="dwg3d-shot-download"
+            >
+              <Download className="h-3.5 w-3.5" /> Unduh PNG
+            </button>
+            <button
+              type="button"
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50"
+              onClick={stopShot}
+              data-testid="dwg3d-shot-close"
+            >
+              <X className="h-3.5 w-3.5" /> Tutup
+            </button>
+          </div>
+        </div>
+      )}
+      {shotErr && !shot && (
+        <div className="absolute bottom-3 left-1/2 z-20 max-w-[90%] -translate-x-1/2 rounded-control border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-md" role="alert">
+          Render Foto tidak bisa dijalankan di perangkat ini ({shotErr}).
+        </div>
+      )}
       {modelErr && (
         <div className="absolute left-1/2 top-3 z-20 max-w-[90%] -translate-x-1/2 rounded-control border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-md" role="alert" data-testid="dwg3d-error">
           Model 3D gagal dibuat dari denah ini ({modelErr}). Kembali ke 2D untuk mengedit.
@@ -970,6 +1105,17 @@ export function Dwg3DView({
         >
           <RotateCcw className="h-3.5 w-3.5" /> Reset kamera
         </button>
+        {render === 'REAL' && !shot && (
+          <button
+            type="button"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-primary/40 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-primary/10"
+            onClick={() => void startShot()}
+            title="Render foto realistis (path tracing) dari posisi kamera sekarang. Kamera jangan digerakkan selama proses."
+            data-testid="dwg3d-shot"
+          >
+            <Camera className="h-3.5 w-3.5" /> Render Foto
+          </button>
+        )}
         {!mobile &&
           (help ? (
             <div className="w-60 rounded-card border border-slate-200 bg-white/95 p-2.5 text-[0.6875rem] leading-relaxed text-slate-700 shadow-md backdrop-blur" data-testid="dwg3d-help">
