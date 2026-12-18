@@ -1,11 +1,17 @@
 /**
  * Mode 3D Realistis (photorealistic) untuk Editor DWG.
- * Material PBR (MeshStandard/Physical) dengan tekstur prosedural (dibuat di canvas, tanpa unduhan),
- * cahaya matahari + bayangan, cahaya langit, pantulan lingkungan, langit, kabut jarak jauh & tanah rumput.
+ * Material PBR (MeshStandard/Physical) dengan tekstur foto Poly Haven CC0 (public/rab3d: warna + normal + roughness;
+ * tekstur prosedural canvas dipakai sambil menunggu / bila gagal dimuat), langit foto (HDRI tonemapped) sebagai latar &
+ * pantulan, matahari + bayangan lembut, ambient occlusion (GTAO), bloom halus, kabut jarak jauh & tanah rumput.
  * Koordinat: denah (x, y, z) = three (x, z, y); satuan meter.
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 
 /** Generator angka acak berbiji (pola tekstur sama setiap kali dibuka). */
@@ -180,6 +186,48 @@ function makeTex(name: TexName): THREE.CanvasTexture {
   return t;
 }
 
+/** Normal map nat keramik (2 × 2 keping per tekstur, sama dengan tekstur 'tile'): nat sedikit cekung. */
+function makeTileNormal(): THREE.CanvasTexture {
+  const n = 512;
+  const s = n / 2;
+  const [c, g] = canvas(n);
+  const img = g.createImageData(n, n);
+  // Tinggi: 1 di keping, turun ke 0 di nat (lebar ±4 px, tepi membulat).
+  const h = (x: number, y: number) => {
+    const dx = Math.min(x % s, s - (x % s));
+    const dy = Math.min(y % s, s - (y % s));
+    const d = Math.min(dx, dy);
+    return d < 2 ? 0 : d < 6 ? (d - 2) / 4 : 1;
+  };
+  const k = 1.6;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const nx = (h((x - 1 + n) % n, y) - h((x + 1) % n, y)) * k;
+      const ny = (h(x, (y - 1 + n) % n) - h(x, (y + 1) % n)) * k;
+      const l = Math.hypot(nx, ny, 1);
+      const i = (y * n + x) * 4;
+      img.data[i] = ((nx / l) * 0.5 + 0.5) * 255;
+      img.data[i + 1] = ((-ny / l) * 0.5 + 0.5) * 255;
+      img.data[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / TEX_M.tile, 1 / TEX_M.tile);
+  return t;
+}
+
+/** Set tekstur foto (public/rab3d/<nama>_diff|nor|rough.jpg) & ukuran satu ulangan di dunia (m). */
+export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate';
+const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2 };
+const ASSET = '/rab3d';
+interface PhotoSet {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+}
+
 /** UV per titik dari koordinat dunia (m), diproyeksikan menurut sumbu normal yang dominan (box mapping). */
 export function worldUV(g: THREE.BufferGeometry) {
   const pa = g.getAttribute('position');
@@ -231,27 +279,77 @@ export function planeUV(g: THREE.BufferGeometry, a: THREE.Vector3, b: THREE.Vect
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
-/** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah). Dibuat sekali, dibuang saat keluar mode. */
+/** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
+  private tileNormal: THREE.CanvasTexture | null = null;
+  private photos = new Map<PhotoName, PhotoSet>();
   private mats = new Map<string, THREE.Material>();
   private envRT: THREE.WebGLRenderTarget | null = null;
-  private sky: THREE.CanvasTexture | null = null;
+  private skyEnvRT: THREE.WebGLRenderTarget | null = null;
+  private gradSky: THREE.CanvasTexture | null = null;
+  private skyTex: THREE.Texture | null = null;
+  private composer: EffectComposer | null = null;
+  private gtao: GTAOPass | null = null;
+  private loading: Promise<void> | null = null;
   readonly lights = new THREE.Group();
   readonly sun: THREE.DirectionalLight;
   ground: THREE.Mesh | null = null;
+  /** true setelah tekstur foto & langit selesai dimuat (material dibuat ulang dengan foto). */
+  photoReady = false;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
-    mobile: boolean,
+    private mobile: boolean,
   ) {
-    const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5d4a, 0.55);
-    this.sun = new THREE.DirectionalLight(0xffefd6, 2.4);
+    const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5d4a, 0.45);
+    this.sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.mapSize.set(mobile ? 1024 : 4096, mobile ? 1024 : 4096);
+    this.sun.shadow.bias = -0.0003;
+    this.sun.shadow.normalBias = 0.025;
+    this.sun.shadow.radius = 3;
     this.lights.add(hemi, this.sun, this.sun.target);
+  }
+
+  /** Muat tekstur foto & langit (sekali). Selesai → material lama dibuang supaya dibuat ulang dengan foto. */
+  load(): Promise<void> {
+    if (this.loading) return this.loading;
+    const ld = new THREE.TextureLoader();
+    const one = (url: string, srgb: boolean, rep: number) =>
+      ld.loadAsync(url).then((t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+        t.repeat.set(1 / rep, 1 / rep);
+        return t;
+      });
+    const names = Object.keys(PHOTO_M) as PhotoName[];
+    const sets = names.map((n) =>
+      Promise.all([one(`${ASSET}/${n}_diff.jpg`, true, PHOTO_M[n]), one(`${ASSET}/${n}_nor.jpg`, false, PHOTO_M[n]), one(`${ASSET}/${n}_rough.jpg`, false, PHOTO_M[n])]).then(
+        ([map, normalMap, roughnessMap]) => this.photos.set(n, { map, normalMap, roughnessMap }),
+      ),
+    );
+    const sky = ld.loadAsync(`${ASSET}/sky.jpg`).then((t) => {
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      this.skyTex = t;
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.skyEnvRT = pm.fromEquirectangular(t);
+      pm.dispose();
+    });
+    this.loading = Promise.all([...sets, sky]).then(
+      () => {
+        for (const m of this.mats.values()) m.dispose();
+        this.mats.clear();
+        this.photoReady = true;
+      },
+      (e) => {
+        // Gagal (mis. offline tanpa cache): tetap pakai tekstur prosedural.
+        console.warn('[Dwg3D] tekstur foto gagal dimuat, memakai tekstur sederhana', e);
+      },
+    );
+    return this.loading;
   }
 
   texOf(n: TexName) {
@@ -261,6 +359,13 @@ export class RealKit {
       this.tex.set(n, t);
     }
     return t;
+  }
+
+  /** Peta warna/normal/roughness foto bila sudah dimuat; selain itu tekstur prosedural sebagai pengganti. */
+  private pbr(n: PhotoName, fb: TexName, normalScale = 1): THREE.MeshStandardMaterialParameters {
+    const p = this.photos.get(n);
+    if (!p) return { map: this.texOf(fb) };
+    return { map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, normalScale: new THREE.Vector2(normalScale, normalScale) };
   }
 
   /** Material PBR untuk satu item model. */
@@ -288,70 +393,78 @@ export class RealKit {
   /** Apakah item ini memakai tekstur (perlu UV dunia). */
   textured(it: Item3) {
     const m = this.matOf(it, false) as THREE.MeshStandardMaterial;
-    return !!m.map;
+    return !!(m.map || m.normalMap);
   }
 
   private std(key: string, p: THREE.MeshStandardMaterialParameters) {
     return { key, make: () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...p }) };
   }
 
+  private tileMat(key: string, roughness: number) {
+    if (!this.tileNormal) this.tileNormal = makeTileNormal();
+    return this.std(key, { map: this.texOf('tile'), normalMap: this.tileNormal, normalScale: new THREE.Vector2(0.8, 0.8), roughness, metalness: 0 });
+  }
+
   private specOf(it: Item3): { key: string; make: () => THREE.Material } {
     const col = (d: number) => (it.color ? new THREE.Color(it.color) : new THREE.Color(d));
     switch (it.kind) {
       case 'WALL':
+      case 'KUDA':
+        // Dinding dicat: warna cat + tekstur plester halus (foto) + normal map plester.
         return it.color
-          ? this.std('wall-stone', { map: this.texOf('stone'), roughness: 0.95 })
-          : this.std('wall', { map: this.texOf('plaster'), roughness: 0.92 });
+          ? this.std('wall-stone', { ...this.pbr('stone', 'stone', 1.2), roughness: 1 })
+          : this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
+      case 'TOPIAN':
+        return this.std('topian', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xf2ece2, roughness: 1 });
       case 'FLOOR':
-        return this.std('floor', { map: this.texOf('tile'), roughness: 0.32, metalness: 0 });
+        // Keramik mengilap 60 × 60: pantulan langit/ruang dari environment map.
+        return this.tileMat('floor', 0.16);
       case 'STAIR':
-        return this.std('stair', { map: this.texOf('tile'), roughness: 0.4 });
+        return this.tileMat('stair', 0.22);
       case 'COLUMN':
       case 'BEAM':
-      case 'KUDA':
       case 'SLOOF':
-        return this.std('concrete', { map: this.texOf('concrete'), roughness: 0.9 });
+        return this.std('concrete', { ...this.pbr('concrete', 'concrete'), roughness: 1 });
       case 'FOOT':
-        return it.color ? this.std('stone', { map: this.texOf('stone'), roughness: 0.95 }) : this.std('concrete', { map: this.texOf('concrete'), roughness: 0.9 });
+        return it.color ? this.std('stone', { ...this.pbr('stone', 'stone', 1.2), roughness: 1 }) : this.std('concrete', { ...this.pbr('concrete', 'concrete'), roughness: 1 });
       case 'ROOF':
-        if (it.solid.type === 'face') return this.std(`roof${it.color}`, { color: col(0xb45309), map: this.texOf('roof'), roughness: 0.62, metalness: 0.05 });
+        // Genteng: foto abu-abu diwarnai warna material atap.
+        if (it.solid.type === 'face') return this.std(`roof${it.color}`, { ...this.pbr('roof', 'roof', 1.4), color: col(0xb45309), roughness: 1, metalness: 0 });
         if (it.solid.type === 'tube') return this.std(`ridge${it.color}`, { color: col(0x7c2d12), roughness: 0.6 });
-        return this.std(`roofx${it.color}`, { color: col(0xf8fafc), roughness: 0.7 });
+        return this.std(`roofx${it.color}`, { ...this.pbr('plaster', 'plaster', 0.3), color: col(0xf8fafc), roughness: 1 });
       case 'TRUSS':
-        return this.std('truss', { map: this.texOf('wood'), color: 0xc8a27a, roughness: 0.75 });
+        return this.std('truss', { ...this.pbr('laminate', 'wood'), color: 0xc9a07a, roughness: 1 });
       case 'RAIL':
       case 'FENCE':
-        return this.std('metal', { color: 0x3f3f46, roughness: 0.35, metalness: 0.85 });
+        return this.std('metal', { color: 0x2f2f33, roughness: 0.32, metalness: 0.9 });
       case 'GLASS':
         return {
           key: 'glass',
           make: () =>
             new THREE.MeshPhysicalMaterial({
               color: 0xd6ecf5,
-              roughness: 0.04,
+              roughness: 0.03,
               metalness: 0,
               transparent: true,
-              opacity: 0.28,
+              opacity: 0.25,
               depthWrite: false,
               side: THREE.DoubleSide,
-              envMapIntensity: 1.4,
+              envMapIntensity: 1.6,
               specularIntensity: 1,
             }),
         };
       case 'FRAME':
-        return this.std('frame', { map: this.texOf('wood'), color: 0x8a6a4c, roughness: 0.55 });
+        return this.std('frame', { ...this.pbr('laminate', 'wood'), color: 0x8a6446, roughness: 1 });
       case 'LEAF':
-        return this.std('leaf', { map: this.texOf('wood'), color: 0xd9b48c, roughness: 0.5 });
+        return this.std('leaf', { ...this.pbr('laminate', 'wood', 0.6), color: 0xd9b896, roughness: 1 });
       case 'FURN':
-        return this.std('furn', { map: this.texOf('wood'), color: 0xe8dccb, roughness: 0.6 });
+        return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':
-        return this.std('san', { color: 0xf8fafc, roughness: 0.12, metalness: 0 });
+        return this.std('san', { color: 0xf8fafc, roughness: 0.08, metalness: 0 });
       case 'PIPE':
-        return this.std(`pipe${it.color}`, { color: col(0x0284c7), roughness: 0.45 });
-      case 'TOPIAN':
-        return this.std('topian', { map: this.texOf('plaster'), color: 0xece6dc, roughness: 0.9 });
+        return this.std(`pipe${it.color}`, { color: col(0x0284c7), roughness: 0.4 });
       case 'ROAD':
-        return this.std('road', { map: this.texOf('asphalt'), roughness: 0.95 });
+        return this.std('road', { ...this.pbr('asphalt', 'asphalt'), roughness: 1 });
       default:
         return this.std('def', { color: 0xe5e7eb, roughness: 0.8 });
     }
@@ -359,30 +472,38 @@ export class RealKit {
 
   /** Pasang lingkungan (pantulan), langit, kabut, cahaya & tanah ke scene. */
   attach(scene: THREE.Scene, model: Model3, groundY: number, groundRot: THREE.Euler | null, groundCenter: THREE.Vector3) {
-    if (!this.envRT) {
-      const pm = new THREE.PMREMGenerator(this.renderer);
-      this.envRT = pm.fromScene(new RoomEnvironment(), 0.04);
-      pm.dispose();
+    if (this.skyTex && this.skyEnvRT) {
+      scene.background = this.skyTex;
+      scene.backgroundIntensity = 1;
+      scene.environment = this.skyEnvRT.texture;
+      scene.environmentIntensity = 0.45;
+    } else {
+      if (!this.envRT) {
+        const pm = new THREE.PMREMGenerator(this.renderer);
+        this.envRT = pm.fromScene(new RoomEnvironment(), 0.04);
+        pm.dispose();
+      }
+      if (!this.gradSky) {
+        const [c, g] = canvas(256);
+        const gr = g.createLinearGradient(0, 0, 0, 256);
+        gr.addColorStop(0, '#5b8fd1');
+        gr.addColorStop(0.55, '#a9c8ea');
+        gr.addColorStop(1, '#e6eef6');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, 256, 256);
+        this.gradSky = new THREE.CanvasTexture(c);
+        this.gradSky.colorSpace = THREE.SRGBColorSpace;
+      }
+      scene.background = this.gradSky;
+      scene.environment = this.envRT.texture;
+      scene.environmentIntensity = 0.3;
     }
-    scene.environment = this.envRT.texture;
-    scene.environmentIntensity = 0.3;
-    if (!this.sky) {
-      const [c, g] = canvas(256);
-      const gr = g.createLinearGradient(0, 0, 0, 256);
-      gr.addColorStop(0, '#5b8fd1');
-      gr.addColorStop(0.55, '#a9c8ea');
-      gr.addColorStop(1, '#e6eef6');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, 256, 256);
-      this.sky = new THREE.CanvasTexture(c);
-      this.sky.colorSpace = THREE.SRGBColorSpace;
-    }
-    scene.background = this.sky;
     const b = model.bounds;
     const cx = (b.x0 + b.x1) / 2;
     const cy = (b.y0 + b.y1) / 2;
     const half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 6;
-    scene.fog = new THREE.Fog(0xdfe8f2, half * 6, half * 20);
+    // Kabut senada cakrawala langit foto supaya batas tanah menyatu dengan langit.
+    scene.fog = new THREE.Fog(this.skyTex ? 0xb4bccb : 0xdfe8f2, half * 5, half * 18);
     // Matahari dari kiri-depan atas (±45°) supaya fasad depan terang & bayangan jatuh ke kanan-belakang (terlihat dari kamera awal).
     const dir = new THREE.Vector3(-0.7, 1.05, 0.45).normalize();
     const dist = half * 3 + Math.max(b.z1, 3);
@@ -402,9 +523,15 @@ export class RealKit {
       const g = new THREE.PlaneGeometry(size, size);
       g.rotateX(-Math.PI / 2);
       worldUV(g);
-      this.ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.texOf('grass'), roughness: 1 }));
+      this.ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 1 }));
       this.ground.receiveShadow = true;
       this.ground.name = 'real-ground';
+    }
+    const gm = this.ground.material as THREE.MeshStandardMaterial;
+    const gp = this.pbr('grass', 'grass', 1);
+    if (gm.map !== gp.map) {
+      Object.assign(gm, gp);
+      gm.needsUpdate = true;
     }
     this.ground.position.copy(groundCenter);
     this.ground.position.y = groundY - 0.01;
@@ -421,13 +548,52 @@ export class RealKit {
     if (this.ground) scene.remove(this.ground);
   }
 
+  /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    if (this.mobile) {
+      this.renderer.render(scene, camera);
+      return;
+    }
+    if (!this.composer) {
+      const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+      const cp = new EffectComposer(this.renderer, rt);
+      cp.addPass(new RenderPass(scene, camera));
+      const ao = new GTAOPass(scene, camera, size.x, size.y);
+      ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 16, distanceFallOff: 1 });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+      ao.blendIntensity = 0.85;
+      cp.addPass(ao);
+      cp.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.12, 0.4, 0.92));
+      cp.addPass(new OutputPass());
+      this.composer = cp;
+      this.gtao = ao;
+    }
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.composer.render();
+  }
+
+  /** Ukuran kanvas berubah (piksel CSS). */
+  setSize(w: number, h: number) {
+    if (!this.composer) return;
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
+  }
+
   dispose() {
     for (const t of this.tex.values()) t.dispose();
     for (const m of this.mats.values()) m.dispose();
+    for (const p of this.photos.values()) for (const t of [p.map, p.normalMap, p.roughnessMap]) t.dispose();
     this.tex.clear();
     this.mats.clear();
+    this.photos.clear();
+    this.tileNormal?.dispose();
     this.envRT?.dispose();
-    this.sky?.dispose();
+    this.skyEnvRT?.dispose();
+    this.skyTex?.dispose();
+    this.gradSky?.dispose();
+    this.composer?.dispose();
+    this.gtao?.dispose();
     this.sun.shadow.map?.dispose();
     if (this.ground) {
       this.ground.geometry.dispose();
