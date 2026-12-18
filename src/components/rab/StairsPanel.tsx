@@ -459,8 +459,22 @@ export function StairsSection({
                           </select>
                         </label>
                       </div>
+                      <label className={lbl}>
+                        Posisi trap di tepi ruangan
+                        <select
+                          disabled={lock}
+                          value={st.trap_mode === 'TERBENAM' ? 'TERBENAM' : 'MENONJOL'}
+                          onChange={(e) => patch(st.id, { trap_mode: e.target.value === 'TERBENAM' ? 'TERBENAM' : undefined })}
+                          className={field}
+                          aria-label="Posisi trap"
+                          data-testid="trap-mode"
+                        >
+                          <option value="MENONJOL">Menonjol (blok naik dari lantai)</option>
+                          <option value="TERBENAM">Terbenam (lantai ruangan turun seukuran trap)</option>
+                        </select>
+                      </label>
                       <span className="text-[0.6875rem] text-slate-500" data-testid="trap-info">
-                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
+                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. {st.trap_mode === 'TERBENAM' ? 'Terbenam: lantai ruangan tempat anak tangga teratas diturunkan seukuran trap (tanpa isi). ' : ''}RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
                       </span>
                     </div>
                   );

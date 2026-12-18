@@ -52,3 +52,35 @@ export function beamAngleEnd(site: RabSiteModel, floor: number, from: Pt, p: Pt,
   const tt = Math.max(0.05, Math.round(t * 20) / 20);
   return { q: [r3(from[0] + u[0] * tt), r3(from[1] + u[1] * tt)], deg };
 }
+
+/**
+ * QA 18 Des: mode "Buat Secara Bebas" — ujung balok tidak menempel ke kolom, hanya ke sesama balok
+ * (ujung balok manual lain, lalu titik terdekat di balok manual / balok di as dinding). Selain itu grid 5 cm.
+ */
+export function beamFreeSnap(site: RabSiteModel, floor: number, p: Pt, excludeId?: string, tolEnd = 0.3, tolLine = 0.2): Pt {
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  let best: { q: Pt; d: number } | null = null;
+  for (const b of site.beams_added || []) {
+    if (b.floor !== floor || b.id === excludeId) continue;
+    for (const q of [[b.x1, b.y1], [b.x2, b.y2]] as Pt[]) {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d <= tolEnd && (!best || d < best.d)) best = { q, d };
+    }
+  }
+  if (best) return [r3(best.q[0]), r3(best.q[1])];
+  const segs = refSegments(site, floor);
+  const own = (site.beams_added || []).find((b) => b.id === excludeId);
+  for (const [A, B] of segs) {
+    if (own && ((A[0] === own.x1 && A[1] === own.y1 && B[0] === own.x2 && B[1] === own.y2) || (A[0] === own.x2 && A[1] === own.y2 && B[0] === own.x1 && B[1] === own.y1))) continue;
+    const dx = B[0] - A[0];
+    const dy = B[1] - A[1];
+    const L2 = dx * dx + dy * dy;
+    if (L2 < 1e-9) continue;
+    const t = Math.max(0, Math.min(1, ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2));
+    const q: Pt = [A[0] + dx * t, A[1] + dy * t];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d <= tolLine && (!best || d < best.d)) best = { q, d };
+  }
+  if (best) return [r3(best.q[0]), r3(best.q[1])];
+  return [r3(Math.round(p[0] * 20) / 20), r3(Math.round(p[1] * 20) / 20)];
+}

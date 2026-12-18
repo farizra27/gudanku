@@ -167,8 +167,8 @@ export interface TopBar2Props {
   tool: StructTool;
   onTool: (t: StructTool) => void;
   /** Revisi 14 Des: tumpuan balok struktur lantai baru. */
-  beamAttach?: 'SAME' | 'BELOW';
-  onBeamAttach?: (v: 'SAME' | 'BELOW') => void;
+  beamAttach?: 'SAME' | 'BELOW' | 'FREE';
+  onBeamAttach?: (v: 'SAME' | 'BELOW' | 'FREE') => void;
   /** Buka tab Struktur di sidebar (ubah ukuran). */
   onEditSizes: () => void;
   /** Petunjuk klik di denah (mis. "Klik kolom di denah"). */
@@ -300,6 +300,7 @@ export function DwgTopBar2(p: TopBar2Props) {
                 { label: 'Hapus balok', hint: 'Klik balok manual', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
                 { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
                 { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
+                { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'beam-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
                 { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
                 { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
               ]}
@@ -328,6 +329,8 @@ export function DwgTopBar2(p: TopBar2Props) {
               { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addRing', testId: 'tool-add-ring', onClick: () => toggleTool('addRing') },
               { label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
               { label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
+              { label: 'Ujung ring di kolom lantai ini', hint: 'Tumpuan ring baru', on: p.beamAttach !== 'FREE', testId: 'ring-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
+              { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'ring-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
               { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
             ]}
           />
