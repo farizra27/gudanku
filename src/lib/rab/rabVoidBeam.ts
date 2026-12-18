@@ -6,8 +6,9 @@
  * di bawah dinding kuda-kuda (as di tepi void) sehingga dinding kuda-kuda tertutup penuh sampai plafon lantai bawah.
  */
 import type { RabSiteModel } from '@/types/rab';
-import { floorKey, floorsOf, layoutSite, wallLines, type Rect } from './rabPlan';
-import { linePoint, type Pt } from './rabGeom';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Rect } from './rabPlan';
+import { linePoint, pointInPoly, type Pt } from './rabGeom';
+import { hasInnerSlab } from './rabRoomExtras';
 import { structureOf } from './rabStructure';
 
 export interface VoidBeam {
@@ -53,20 +54,47 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
     if (target == null) continue;
     const at = [...floors].reverse().find((x) => x < target);
     if (at == null) continue;
-    const walls = wallsOf(at);
+    // garis dinding lantai bawah + balok manual (induk/anak) di bawah dak ini → sudah ada balok, tidak digandakan
+    const walls = [
+      ...wallsOf(at),
+      ...(site.beams_added || []).filter((b) => !b.unit_k && b.kind !== 'RING' && b.floor === target).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
+    ];
+    // Tepi void: tiap tepi poligon void manual, ditambah tepi dak dalam (void otomatis dari bentuk dak) yang tidak
+    // berimpit dengan sisi ruangan. inward = arah ke tengah lubang (balok digeser ke arah dak).
+    const edges: { A: Pt; B: Pt; c: Pt; kuda: boolean }[] = [];
     for (const v of r.voids || []) {
       if (v.pts.length < 3) continue;
       const pts = v.pts.map((q) => [rc.x + q.x, rc.y + q.y] as Pt);
-      for (let i = 0; i < pts.length; i++) {
-        const A = pts[i];
-        const B = pts[(i + 1) % pts.length];
+      const c: Pt = [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length];
+      for (let i = 0; i < pts.length; i++) edges.push({ A: pts[i], B: pts[(i + 1) % pts.length], c, kuda: v.kind === 'KUDA' });
+    }
+    if (site.dak_lantai && hasInnerSlab(r)) {
+      const room = roomPolyOf(r, rc);
+      const inner = r.inner_slab_polygon!.map((q) => [rc.x + q.x, rc.y + q.y] as Pt);
+      for (let i = 0; i < inner.length; i++) {
+        const A = inner[i];
+        const B = inner[(i + 1) % inner.length];
+        const m: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+        let onRoom = false;
+        for (let j = 0; j < room.length && !onRoom; j++) if (distSeg(m, room[j], room[(j + 1) % room.length]) < 0.02) onRoom = true;
+        if (onRoom) continue;
+        // titik di luar dak (sisi lubang): coba kedua sisi tepi
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+        const n: Pt = [-(B[1] - A[1]) / L, (B[0] - A[0]) / L];
+        const p1: Pt = [m[0] + n[0] * 0.05, m[1] + n[1] * 0.05];
+        const out1 = !pointInPoly(inner, p1[0], p1[1]);
+        const c: Pt = out1 ? [m[0] + n[0], m[1] + n[1]] : [m[0] - n[0], m[1] - n[1]];
+        edges.push({ A, B, c, kuda: false });
+      }
+    }
+    {
+      for (const { A, B, c: hc, kuda } of edges) {
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
         if (L < 0.05) continue;
         const ux = (B[0] - A[0]) / L;
         const uy = (B[1] - A[1]) / L;
         // Balok di luar lubang: as balok digeser ½ lebar ke arah dak (bukan ke dalam void).
-        const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length;
-        const cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+        const [cx, cy] = hc;
         let nx = -uy;
         let ny = ux;
         const mx = (A[0] + B[0]) / 2;
@@ -75,14 +103,15 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
           nx = -nx;
           ny = -ny;
         }
-        const off = v.kind === 'KUDA' ? 0 : w / 2;
+        const off = kuda ? 0 : w / 2;
         const ext = w / 2;
         const n = Math.max(1, Math.ceil(L / 0.05));
         const ptAt = (s: number): Pt => [A[0] + ux * s + nx * off, A[1] + uy * s + ny * off];
         let s0: number | null = null;
         for (let k = 0; k <= n; k++) {
           const s = (L * k) / n;
-          const onWall = walls.some(([a, b]) => distSeg(ptAt(s), a, b) < w / 2 + 0.06);
+          const onEdge: Pt = [A[0] + ux * s, A[1] + uy * s];
+          const onWall = walls.some(([a, b]) => distSeg(onEdge, a, b) < w / 2 + 0.06);
           if (!onWall && s0 == null) s0 = s;
           if ((onWall || k === n) && s0 != null) {
             const s1 = onWall ? Math.max(s0, s - L / n) : s;

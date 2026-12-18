@@ -169,7 +169,7 @@ export interface StairCeil {
  * ≈ (k − 1)·R + u·R − t·√(1 + (R/G)²) (u = 0 di depan, 1 di belakang injakan); bordes = atas − t.
  * Titik harus di dalam tapak (≥ 1 cm dari tepi) supaya dinding di sepanjang tangga tidak ikut terpotong.
  */
-export function stairCeil(st: RabStair, rise: number): StairCeil {
+export function stairCeil(st: RabStair, rise: number, edge = 0.01): StairCeil {
   const g = stairGeometry(st);
   const R = g.risers > 0 ? rise / g.risers : g.riser > 0 ? g.riser : 0.175;
   const t = soffitT(st);
@@ -198,7 +198,7 @@ export function stairCeil(st: RabStair, rise: number): StairCeil {
     at: (x, y) => {
       let best: number | null = null;
       for (const p of pieces) {
-        if (!pointInPoly(p.poly, x, y) || edgeDist(p.poly, x, y) < 0.01) continue;
+        if (!pointInPoly(p.poly, x, y) || edgeDist(p.poly, x, y) < edge) continue;
         const z = Math.max(0, p.f(x, y));
         best = best == null ? z : Math.min(best, z);
       }

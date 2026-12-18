@@ -372,7 +372,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const doneOps = new Set<string>();
     // Revisi 3D 17 Des: dinding di bawah tangga (mis. kamar mandi bawah tangga) dipotong mengikuti bidang bawah tangga.
     const aboveF = floors.find((x) => x > f);
-    const ceils = stairs3(f).filter((sx) => sx.kind !== 'TRAP').map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3)));
+    const ceils = stairs3(f).filter((sx) => sx.kind !== 'TRAP').map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3), t2 + 0.03));
+    // QA 18 Des (revisi): dinding yang berimpit tepi tangga (≤ ½ tebal dinding + 3 cm) tetap penuh — tangga menempel di dinding, bukan di atasnya.
     const ceilAt = (q: Pt): number | null => {
       let b: number | null = null;
       for (const c of ceils) {
@@ -529,8 +530,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const flights = stairs3(f)
         .filter((sx) => sx.kind !== 'TRAP')
         .map((sx) => ({ sx, rise: aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3), pcs: stairGeometry(sx).pieces.filter((p) => p.poly.length >= 3) }));
+      // QA 18 Des (revisi): balok di atas dinding yang menempel tepi tangga tidak dipotong (hanya bila as balok di dalam badan tangga).
       const stairHit = (q: Pt) =>
-        flights.some((fl) => fl.pcs.some((p) => pointInPoly(p.poly, q[0], q[1])) && stairSurfaceZ(fl.sx, q[0], q[1], fl.rise) > wallH + 0.005);
+        flights.some((fl) => fl.pcs.some((p) => pointInPoly(p.poly, q[0], q[1]) && edgeDistPoly(p.poly, q) > t2 + 0.03) && stairSurfaceZ(fl.sx, q[0], q[1], fl.rise) > wallH + 0.005);
       const beamSpans = (A: Pt, B: Pt, w: number): [Pt, Pt][] => {
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
         if (!flights.length || L < 0.02) return [[A, B]];
@@ -542,7 +544,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         let s0: number | null = null;
         for (let i = 0; i <= n; i++) {
           const sv = (L * i) / n;
-          const hit = [0, w / 2 - 0.01, -(w / 2 - 0.01)].some((off) => stairHit(at(sv, off)));
+          const hit = stairHit(at(sv, 0));
           if (!hit && s0 == null) s0 = sv;
           if ((hit || i === n) && s0 != null) {
             const s1 = hit ? Math.max(s0, sv - L / n) : sv;
@@ -759,6 +761,21 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         }
       }
     };
+    // Penurunan (m, ≥ 0) di titik q: ruangan lantai terbawah di kedua sisi (arah n). Ruangan normal / tanpa ruangan
+    // di satu sisi → tidak turun bila sisi lain ruangan normal; hanya turun bila semua ruangan yang disentuh lebih rendah.
+    const lowPolys = visibleRooms.filter((r) => floorKey(r) === lowest && !r.area && !isRooftopRoom(site, r)).map((r) => ({ r, pl: roomPolyOf(r, pos.get(r.id) as Rect) }));
+    const lowDrop = (q: Pt, n: Pt): number => {
+      let d: number | null = null;
+      for (const sg of [0.2, -0.2]) {
+        const x = q[0] + n[0] * sg;
+        const y = q[1] + n[1] * sg;
+        const hit = lowPolys.find((o) => pointInPoly(o.pl, x, y));
+        if (!hit) continue;
+        const v = Math.max(0, -peilAt(hit.r, hit.pl, q[0], q[1]));
+        d = d == null ? v : Math.min(d, v);
+      }
+      return d ?? 0;
+    };
     for (const c of columnsOf(site, lowest, pos)) {
       const { w, l } = columnDims(st, c);
       const rot = Number(c.rot) || 0;
@@ -766,32 +783,75 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const fc = footCenter(site, st, c, pos);
         const zf = groundAt(site, fc.x, fc.y, gc) - depth;
         add({ kind: 'FOOT', floor: GROUND, solid: { type: 'obox', x: fc.x, y: fc.y, w: st.foot_size, l: st.foot_size, rot, z0: zf, z1: zf + ft } });
-        if (z0 - sh > zf + ft + 0.01) addG({ kind: 'COLUMN', floor: GROUND, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: zf + ft, z1: z0 - sh } }, groundAt(site, c.x, c.y, gc));
+        const cd = Math.min(lowDrop([c.x, c.y], [1, 0]), lowDrop([c.x, c.y], [0, 1]));
+        if (z0 - cd - sh > zf + ft + 0.01) addG({ kind: 'COLUMN', floor: GROUND, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: zf + ft, z1: z0 - cd - sh } }, groundAt(site, c.x, c.y, gc));
       }
     }
-    for (const sg of sloofSegments(site, pos)) {
+    // Pecah sloof di titik pergantian ruangan rendah ↔ normal supaya tiap potongan punya elevasinya sendiri.
+    const sloofPieces: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    for (const s0 of sloofSegments(site, pos)) {
+      const L0 = Math.hypot(s0.x2 - s0.x1, s0.y2 - s0.y1);
+      if (!lowPolys.some((o) => (Number(o.r.peil) || 0) < -1e-6 || !!o.r.peil_slope) || L0 < 0.1) {
+        sloofPieces.push(s0);
+        continue;
+      }
+      const n0: Pt = [-(s0.y2 - s0.y1) / L0, (s0.x2 - s0.x1) / L0];
+      const N = Math.max(2, Math.ceil(L0 / 0.05));
+      const at = (k: number): Pt => [s0.x1 + ((s0.x2 - s0.x1) * k) / N, s0.y1 + ((s0.y2 - s0.y1) * k) / N];
+      let k0 = 0;
+      let st0 = lowDrop(at(0.5), n0) > 0.005;
+      for (let k = 1; k <= N; k++) {
+        const stk = k === N ? !st0 : lowDrop(at(k + 0.5 > N ? N : k + 0.5), n0) > 0.005;
+        if (stk !== st0 || k === N) {
+          const a = at(k0);
+          const b = at(k);
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) sloofPieces.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+          k0 = k;
+          st0 = stk;
+        }
+      }
+    }
+    for (const sg of sloofPieces) {
       const L = Math.hypot(sg.x2 - sg.x1, sg.y2 - sg.y1) || 1;
       const ux = (sg.x2 - sg.x1) / L;
       const uy = (sg.y2 - sg.y1) / L;
       const e = sw / 2;
-      addG({ kind: 'SLOOF', floor: GROUND, solid: { type: 'box', p0: [sg.x1 - ux * e, sg.y1 - uy * e], p1: [sg.x2 + ux * e, sg.y2 + uy * e], t: sw, z0: z0 - sh, z1: z0 } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
+      // QA 18 Des (revisi): sloof & pondasi ruangan yang lebih rendah (peil minus / miring) ikut elevasi ruangan itu.
+      // Sloof di batas dengan ruangan normal tetap di elevasi normal (menahan ruangan yang lebih tinggi).
+      const ins = Math.min(0.03, L / 4);
+      const da = lowDrop([sg.x1 + ux * ins, sg.y1 + uy * ins], [-uy, ux]);
+      const db = lowDrop([sg.x2 - ux * ins, sg.y2 - uy * ins], [-uy, ux]);
+      const sA: Pt = [sg.x1 - ux * e, sg.y1 - uy * e];
+      const sB: Pt = [sg.x2 + ux * e, sg.y2 + uy * e];
+      if (da > 0.005 || db > 0.005) {
+        const nx0 = -uy * (sw / 2);
+        const ny0 = ux * (sw / 2);
+        const q4 = (za: number, zb2: number): SP3[] => [
+          [sA[0] + nx0, sA[1] + ny0, za],
+          [sB[0] + nx0, sB[1] + ny0, zb2],
+          [sB[0] - nx0, sB[1] - ny0, zb2],
+          [sA[0] - nx0, sA[1] - ny0, za],
+        ];
+        addG({ kind: 'SLOOF', floor: GROUND, solid: { type: 'hexa', bot: q4(z0 - da - sh, z0 - db - sh), top: q4(z0 - da, z0 - db) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
+      } else
+        addG({ kind: 'SLOOF', floor: GROUND, solid: { type: 'box', p0: sA, p1: sB, t: sw, z0: z0 - sh, z1: z0 } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
       // Revisi 3D 17 Des: pondasi batu kali menerus di bawah sloof — trapesium atas 30 / bawah 60 cm (sama dengan RAB),
       // dasar = dasar galian 80 cm − urugan pasir 5 cm dari muka tanah, atas = bawah sloof.
       const gz = Math.min(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc));
       const zb = gz - 0.75;
-      const zt = z0 - sh;
+      const zt = z0 - sh - Math.max(da, db);
       if (zt - zb > 0.05) {
         const nx = -uy;
         const ny = ux;
         const A: Pt = [sg.x1 - ux * 0.15, sg.y1 - uy * 0.15];
         const B: Pt = [sg.x2 + ux * 0.15, sg.y2 + uy * 0.15];
-        const quad = (w: number, z: number): SP3[] => [
+        const quad = (w: number, z: number, z2 = z): SP3[] => [
           [A[0] + nx * w, A[1] + ny * w, z],
-          [B[0] + nx * w, B[1] + ny * w, z],
-          [B[0] - nx * w, B[1] - ny * w, z],
+          [B[0] + nx * w, B[1] + ny * w, z2],
+          [B[0] - nx * w, B[1] - ny * w, z2],
           [A[0] - nx * w, A[1] - ny * w, z],
         ];
-        addG({ kind: 'FOOT', floor: GROUND, color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, zt) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
+        addG({ kind: 'FOOT', floor: GROUND, color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, z0 - sh - da, z0 - sh - db) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
       }
     }
   }
@@ -1029,6 +1089,20 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 }
 
 type Add = (it: Item3) => void;
+
+function edgeDistPoly(poly: Pt[], q: Pt): number {
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const L2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
+    d = Math.min(d, Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t));
+  }
+  return d;
+}
 
 /** Jari-jari pipa (m) dari ukuran inci / Ø mm; minimal 1,2 cm agar terlihat. */
 function pipeR(pp: Pick<RabPlumbPipe, 'inch' | 'dia'>): number {
