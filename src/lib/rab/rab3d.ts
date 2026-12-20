@@ -106,6 +106,8 @@ export interface Item3 {
   mat?: 'KAYU' | 'ALUMINIUM' | 'BESI';
   /** Revisi 20 Des: desain pintu (asset_id Master Desain Pintu) — foto ditempel di muka daun. */
   design?: string;
+  /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
+  furn?: { id: string; kind: string; x: number; y: number; rot: number; w: number; l: number; z0: number; part: number };
 }
 
 /** Gerak daun pintu terbuka penuh: ROT = putar sudut ang (rad, berlawanan jarum jam di denah) di engsel (px, py); SLIDE = geser (dx, dy) m. */
@@ -1542,9 +1544,11 @@ function fenceSpan(kind: string, A: Pt, B: Pt, z: number, h: number, f: number, 
 const fenceParts = fenceSpan;
 
 /** Furnitur & perlengkapan sanitasi sebagai massa sederhana (tinggi umum per jenis). */
-function furnParts(fu: RabFurniture, z0: number, f: number, add: Add) {
+function furnParts(fu: RabFurniture, z0: number, f: number, add0: Add) {
   const { w, l } = furnSize(fu);
   const rot = Number(fu.rot) || 0;
+  let part = 0;
+  const add: Add = (x) => add0({ ...x, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot, w, l, z0, part: part++ } });
   const it = (u: number, v: number, ww: number, ll: number, za: number, zb: number) => add({ kind: 'FURN', floor: f, solid: oboxAt(fu.x, fu.y, rot, u, v, ww, ll, z0 + za, z0 + zb) });
   switch (fu.kind) {
     case 'KASUR_110':

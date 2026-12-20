@@ -57,6 +57,9 @@ export class PhotoRender {
   /** Environment real time (PMREM) disimpan; path tracer memakai langit equirect langsung. */
   private envSaved: THREE.Texture | null | undefined = undefined;
   private envTex: THREE.DataTexture | null = null;
+  /** Objek yang disembunyikan selama path tracing (mis. rumput instanced) & status tampil semula. */
+  private hidden: [THREE.Object3D, boolean][] = [];
+  private denoise: import('three-gpu-pathtracer').DenoiseMaterial | null = null;
   readonly target: number;
 
   constructor(
@@ -64,18 +67,38 @@ export class PhotoRender {
     private scene: THREE.Scene,
     private camera: THREE.PerspectiveCamera,
     private mobile: boolean,
+    /** Super Realistis: lebih banyak sampel & pantulan, hasil dihaluskan (denoise) dan di-tone-map seperti tampilan real time. */
+    private opts: { hq?: boolean; hide?: THREE.Object3D[] } = {},
   ) {
-    this.target = mobile ? 128 : 600;
+    this.target = opts.hq ? (mobile ? 256 : 2000) : mobile ? 128 : 600;
   }
 
   /** Siapkan path tracer (dimuat terpisah supaya halaman tidak bertambah berat sebelum dipakai). */
   async prepare(): Promise<boolean> {
-    const { WebGLPathTracer } = await import('three-gpu-pathtracer');
+    const { WebGLPathTracer, DenoiseMaterial } = await import('three-gpu-pathtracer');
     if (this.cancelled) return false;
     const pt = new WebGLPathTracer(this.renderer);
     pt.renderScale = this.mobile ? 0.6 : 1;
     pt.tiles.set(this.mobile ? 3 : 2, this.mobile ? 3 : 2);
-    pt.bounces = this.mobile ? 4 : 8;
+    pt.bounces = this.opts.hq ? (this.mobile ? 6 : 10) : this.mobile ? 4 : 8;
+    if (this.opts.hq) {
+      // Denoise (smart denoise) + tone mapping ACES & sRGB dari renderer, sama seperti tampilan real time.
+      const dm = new DenoiseMaterial({ sigma: 2.5, kSigma: 1, threshold: 0.12, blending: THREE.NoBlending });
+      this.denoise = dm;
+      pt.renderToCanvasCallback = (target, renderer, quad) => {
+        const q = quad as unknown as { material: THREE.Material; render: (r: THREE.WebGLRenderer) => void };
+        const prev = q.material;
+        // Makin banyak sampel → derau makin sedikit → penghalusan makin ringan (detail tetap tajam).
+        dm.threshold = Math.max(0.025, 0.12 / Math.sqrt(Math.max(1, pt.samples / 16)));
+        dm.map = target.texture;
+        q.material = dm;
+        const ac = renderer.autoClear;
+        renderer.autoClear = false;
+        q.render(renderer);
+        renderer.autoClear = ac;
+        q.material = prev;
+      };
+    }
     pt.transmissiveBounces = 6;
     pt.filterGlossyFactor = 0.4;
     pt.minSamples = 0;
@@ -89,6 +112,10 @@ export class PhotoRender {
     if (this.cancelled) {
       pt.dispose();
       return false;
+    }
+    for (const o of this.opts.hide || []) {
+      this.hidden.push([o, o.visible]);
+      o.visible = false;
     }
     const bg = this.scene.background as THREE.Texture | null;
     if (bg && bg.isTexture && bg.mapping === THREE.EquirectangularReflectionMapping && bg.image) {
@@ -138,6 +165,10 @@ export class PhotoRender {
     }
     this.envTex?.dispose();
     this.envTex = null;
+    for (const [o, v] of this.hidden) o.visible = v;
+    this.hidden = [];
+    this.denoise?.dispose();
+    this.denoise = null;
     this.pt?.dispose();
     this.pt = null;
   }

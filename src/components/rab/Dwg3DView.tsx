@@ -12,12 +12,14 @@ import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, Hou
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { designTexture, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 import { makePainter, PAINT_CEIL } from '@/lib/rab/rabPaint';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
-export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL';
+/** SUPER = Super Realistis: Realistis + pohon, semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
+export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL' | 'SUPER';
 export type WallMode3 = 'UP' | 'CUT' | 'DOWN';
 export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
 /** Revisi 3D 17 Des: pintu — terbuka saat kamera mendekat (Otomatis), selalu terbuka, atau selalu tertutup. */
@@ -291,7 +293,7 @@ export function Dwg3DView({
   const boxRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
-  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL'] as const, 'HIDDEN'));
+  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, 'HIDDEN'));
   const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
@@ -312,6 +314,9 @@ export function Dwg3DView({
   const [glError, setGlError] = useState(false);
   /** Mode Realistis: tekstur foto & langit sudah dimuat (null = belum dicoba, false = sedang dimuat). */
   const [photoOk, setPhotoOk] = useState<boolean | null>(null);
+  /** Mode Super Realistis: model pohon & perabot sudah dimuat (null = belum dicoba, false = sedang dimuat). */
+  const [superOk, setSuperOk] = useState<boolean | null>(null);
+  const isReal = render === 'REAL' || render === 'SUPER';
   /** Render Foto (path tracing) yang sedang berjalan / selesai; null = tidak ada. */
   const [shot, setShot] = useState<PhotoProgress | null>(null);
   const [shotErr, setShotErr] = useState<string | null>(null);
@@ -366,6 +371,8 @@ export function Dwg3DView({
     /** Revisi 20 Des: analog kanan (gerak) & kiri (kamera), −1..1. */
     stickMove: [number, number];
     stickLook: [number, number];
+    /** Lingkungan & perabot mode Super Realistis. */
+    sup?: SuperKit | null;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
   const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' });
@@ -414,7 +421,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number] };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null };
     ctx.current = c;
     resetCamera();
 
@@ -704,7 +711,7 @@ export function Dwg3DView({
         c.dirty = false;
         camera.updateMatrixWorld();
         applyCut();
-        if (live.current.render === 'REAL' && c.kit) c.kit.render(scene, camera);
+        if ((live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit) c.kit.render(scene, camera);
         else renderer.render(scene, camera);
         placeLabels();
       }
@@ -813,6 +820,7 @@ export function Dwg3DView({
       c.photo?.dispose();
       disposeBuilt(c.built);
       c.kit?.dispose();
+      c.sup?.dispose();
       c.grid?.geometry.dispose();
       renderer.dispose();
       el.remove();
@@ -836,7 +844,8 @@ export function Dwg3DView({
     const parts: Built['parts'] = [];
     const hidden = render === 'HIDDEN';
     // Mode Realistis: material PBR, tone mapping & bayangan matahari.
-    const real = render === 'REAL';
+    const superMode = render === 'SUPER';
+    const real = render === 'REAL' || superMode;
     if (real && !c.kit) {
       c.kit = new RealKit(c.renderer, mobile);
       const box = boxRef.current;
@@ -846,6 +855,24 @@ export function Dwg3DView({
     if (kit && !kit.photoReady && photoOk === null) {
       setPhotoOk(false);
       void kit.load().then(() => setPhotoOk(true));
+    }
+    if (superMode && !c.sup) c.sup = new SuperKit(mobile);
+    const sup = superMode ? c.sup! : null;
+    if (sup && !sup.ready && superOk === null) {
+      setSuperOk(false);
+      void sup.load().then(
+        () => setSuperOk(true),
+        (e) => {
+          console.error('[Dwg3D] model Super Realistis gagal dimuat', e);
+          setSuperOk(true);
+        },
+      );
+    }
+    if (c.sup && c.sup.group.parent) c.sup.group.parent.remove(c.sup.group);
+    // Super Realistis: jenis lantai per ruangan (ditebak dari nama ruangan).
+    if (kit) {
+      kit.floorStyle.clear();
+      if (superMode) for (const lb of model.labels) kit.floorStyle.set(lb.roomId, floorStyleOf(lb.name));
     }
     c.renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     c.renderer.toneMappingExposure = 0.95;
@@ -911,6 +938,7 @@ export function Dwg3DView({
       }
       return m;
     };
+    const furnRep: Item3[] = [];
     const lowest = lowestOf(model);
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     // Revisi 20 Des: mode Dicat — dinding & struktur diberi warna cat per muka (ruangan/sisi yang dihadap).
@@ -1019,6 +1047,12 @@ export function Dwg3DView({
       );
       mesh.visible = v === 1 && (hidden || real);
       edges.visible = v > 0;
+      // Super Realistis: massa sederhana perabot yang diganti model 3D disembunyikan.
+      if (sup?.ready && it.kind === 'FURN' && it.furn && FURN_MODEL[it.furn.kind]) {
+        mesh.visible = false;
+        edges.visible = false;
+        furnRep.push(it);
+      }
       if (sel) edges.renderOrder = 2;
       if (it.kind === 'GLASS') mesh.renderOrder = 1;
       if (it.anim) {
@@ -1080,10 +1114,23 @@ export function Dwg3DView({
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';
     }
+    if (sup?.ready) {
+      // Jalan/akses tidak ditanami pohon & semak.
+      const blocked: [number, number, number, number][] = [];
+      for (const it of model.items)
+        if (it.kind === 'ROAD' && it.solid.type === 'hexa') {
+          const xs = it.solid.top.map((q) => q[0]);
+          const ys = it.solid.top.map((q) => q[1]);
+          blocked.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+        }
+      sup.populate(model, gy, furnRep, blocked, level !== 'GROUND');
+      sup.setFloorVisible((f) => visOf({ floor: f, kind: 'FURN' } as Item3, level, floor, lowest) === 1);
+      c.scene.add(sup.group);
+    }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -1100,7 +1147,7 @@ export function Dwg3DView({
       /* abaikan */
     }
     const c = ctx.current;
-    if (!c?.kit || render !== 'REAL') return;
+    if (!c?.kit || !isReal) return;
     if (c.photo) {
       c.photo.dispose();
       c.photo = null;
@@ -1117,7 +1164,8 @@ export function Dwg3DView({
     const c = ctx.current;
     if (!c || c.photo || !c.kit) return;
     setShotErr(null);
-    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile);
+    const sup = live.current.render === 'SUPER' ? c.sup : null;
+    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: sup ? sup.grass : [] });
     c.photo = ph;
     setShot({ samples: 0, target: ph.target, preparing: true });
     try {
@@ -1234,9 +1282,9 @@ export function Dwg3DView({
             </span>
           ))}
       </div>
-      {render === 'REAL' && photoOk === false && (
+      {isReal && (photoOk === false || (render === 'SUPER' && superOk === false)) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow" data-testid="dwg3d-real-loading">
-          Memuat tekstur foto…
+          {photoOk === false ? 'Memuat tekstur foto…' : 'Memuat pohon & perabot 3D…'}
         </div>
       )}
       {shot && (
@@ -1300,7 +1348,7 @@ export function Dwg3DView({
         {(() => {
           type Cat = { k: string; name: string; icon: ReactNode; opts: readonly (readonly [string, string, string])[]; cur: string; set: (v: string) => void };
           const cats: Cat[] = [
-            { k: 'render', name: 'Tampilan', icon: <Box />, cur: render, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan']] },
+            { k: 'render', name: 'Tampilan', icon: <Box />, cur: render, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan'], ['SUPER', 'Super Realistis', 'Realistis + pohon, semak & rumput 3D, perabot sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi']] },
             { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallMode, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
             { k: 'door', name: 'Bukaan', icon: <DoorOpen />, cur: doorMode, set: (v) => setDoorMode(v as DoorMode3), opts: [['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'], ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'], ['CLOSED', 'Tutup', 'Semua tertutup']] },
             ...(model.items.some((it) => it.kind === 'TRUSS')
@@ -1341,7 +1389,7 @@ export function Dwg3DView({
           });
         })()}
         {/* Revisi 20 Des: panel Matahari (siang/malam) dibuka/tutup lewat ikon matahari di mode Realistis. */}
-        {render === 'REAL' && (
+        {isReal && (
           <button
             type="button"
             className={`relative grid h-10 w-10 place-items-center rounded-card border bg-white/95 text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${sunOpen ? 'border-primary ring-2 ring-primary/60' : 'border-slate-200'}`}
@@ -1354,7 +1402,7 @@ export function Dwg3DView({
             <SunMedium />
           </button>
         )}
-        {render === 'REAL' && sunOpen && (
+        {isReal && sunOpen && (
           <div className="absolute left-14 top-0 flex w-[17rem] max-w-[calc(100vw-5rem)] flex-col gap-1 rounded-card border border-slate-200 bg-white/95 p-2 shadow-md backdrop-blur" role="group" aria-label="Matahari" data-testid="dwg3d-sun">
             <div className="flex items-center gap-1">
               <span className="px-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Matahari</span>
@@ -1504,7 +1552,7 @@ export function Dwg3DView({
         >
           <RotateCcw className={mobile ? 'h-[1.125rem] w-[1.125rem]' : 'h-3.5 w-3.5'} /> {!mobile && 'Reset kamera'}
         </button>
-        {render === 'REAL' && !shot && (
+        {isReal && !shot && (
           <button
             type="button"
             className={mobile ? 'grid h-10 w-10 place-items-center rounded-card border border-primary/50 bg-white/95 text-slate-800 shadow-md hover:bg-primary/10' : 'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-primary/40 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-primary/10'}

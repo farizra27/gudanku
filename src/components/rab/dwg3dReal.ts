@@ -220,8 +220,8 @@ function makeTileNormal(): THREE.CanvasTexture {
 }
 
 /** Set tekstur foto (public/rab3d/<nama>_diff|nor|rough.jpg) & ukuran satu ulangan di dunia (m). */
-export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate';
-const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2 };
+export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile';
+const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6 };
 const ASSET = '/rab3d';
 interface PhotoSet {
   map: THREE.Texture;
@@ -346,6 +346,19 @@ function makeNightSky(): THREE.CanvasTexture {
   return t;
 }
 
+/** Jenis lantai Super Realistis: keramik 60 × 60, keramik kamar mandi 30 × 30, batu alam (teras/garasi), parket kayu, beton. */
+export type FloorStyle = 'tile' | 'bath' | 'stone' | 'wood' | 'concrete';
+
+/** Tebak jenis lantai dari nama ruangan (data finishing belum menyimpan warna/jenis permukaan). */
+export function floorStyleOf(name: string): FloorStyle {
+  const n = name.toLowerCase();
+  if (/rooftop|dak|atap|jemur/.test(n)) return 'concrete';
+  if (/kamar mandi|\bkm\b|wc|toilet|bilas|shower/.test(n)) return 'bath';
+  if (/teras|garasi|carport|parkir|balkon|halaman|taman|selasar/.test(n)) return 'stone';
+  if (/kamar|tidur|bedroom/.test(n)) return 'wood';
+  return 'tile';
+}
+
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
@@ -375,6 +388,9 @@ export class RealKit {
   /** Elevasi matahari terakhir (°): < 0 = malam. */
   elev = 45;
   ground: THREE.Mesh | null = null;
+  /** Mode Super Realistis: jenis lantai per ruangan (dari nama ruangan). Kosong = keramik 60 × 60. */
+  floorStyle = new Map<string, FloorStyle>();
+  private bathTex: THREE.Texture | null = null;
   /** true setelah tekstur foto & langit selesai dimuat (material dibuat ulang dengan foto). */
   photoReady = false;
 
@@ -498,9 +514,26 @@ export class RealKit {
           : this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
       case 'TOPIAN':
         return this.std('topian', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xf2ece2, roughness: 1 });
-      case 'FLOOR':
+      case 'FLOOR': {
+        const st = it.roomId ? this.floorStyle.get(it.roomId) : undefined;
+        if (st === 'stone') return this.std('floor-stone', { ...this.pbr('stonetile', 'concrete'), roughness: 1 });
+        if (st === 'wood') return this.std('floor-wood', { ...this.pbr('laminate', 'wood', 0.6), color: 0xe8d2b6, roughness: 0.75 });
+        if (st === 'concrete') return this.std('floor-conc', { ...this.pbr('concrete', 'concrete'), color: 0xd4d4d4, roughness: 1 });
+        if (st === 'bath') {
+          if (!this.bathTex) {
+            this.bathTex = this.texOf('tile').clone();
+            this.bathTex.repeat.set(1 / 0.6, 1 / 0.6);
+            this.bathTex.needsUpdate = true;
+          }
+          if (!this.tileNormal) this.tileNormal = makeTileNormal();
+          const nm = this.tileNormal.clone();
+          nm.repeat.set(1 / 0.6, 1 / 0.6);
+          nm.needsUpdate = true;
+          return this.std('floor-bath', { map: this.bathTex, normalMap: nm, color: 0xc9d3da, roughness: 0.35 });
+        }
         // Keramik mengilap 60 × 60: pantulan langit/ruang dari environment map.
         return this.tileMat('floor', 0.16);
+      }
       case 'STAIR':
         return this.tileMat('stair', 0.22);
       case 'COLUMN':
