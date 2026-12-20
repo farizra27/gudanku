@@ -136,7 +136,8 @@ export interface Model3 {
   height: Map<number, number>;
   bounds: { x0: number; y0: number; x1: number; y1: number; z1: number };
   /** Label ruangan (pusat denah & tinggi lantai). */
-  labels: { roomId: string; floor: number; name: string; at: P3 }[];
+  /** lamp: tinggi plafon dari muka lantai (m) untuk lampu ruangan mode malam; kosong = tanpa lampu (rooftop/area). */
+  labels: { roomId: string; floor: number; name: string; at: P3; lamp?: number }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
@@ -350,7 +351,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       }
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
-      labels.push({ roomId: r.id, floor: f, name: r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05] });
+      labels.push({ roomId: r.id, floor: f, name: r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || isRooftopRoom(site, r) ? undefined : num(r.height, 3) });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
