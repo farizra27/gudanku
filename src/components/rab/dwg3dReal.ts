@@ -279,6 +279,72 @@ export function planeUV(g: THREE.BufferGeometry, a: THREE.Vector3, b: THREE.Vect
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+/** Posisi matahari: jam lokal (0–24, waktu matahari), hari ke-n dalam tahun (1–365), lintang (°, selatan negatif) & arah utara denah (° searah jarum jam dari atas denah). */
+export interface SunOpts {
+  hour: number;
+  day: number;
+  lat: number;
+  north: number;
+}
+
+/** Arah ke matahari di koordinat three (x = denah x, z = denah y, y = atas) & elevasinya (°). Rumus deklinasi + sudut jam sederhana. */
+export function sunDirection(o: SunOpts): { dir: THREE.Vector3; elev: number; az: number } {
+  const rad = Math.PI / 180;
+  const dec = 23.44 * Math.sin(((2 * Math.PI) / 365) * (284 + o.day)) * rad;
+  const H = (o.hour - 12) * 15 * rad;
+  const lat = o.lat * rad;
+  const sinA = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
+  const elev = Math.asin(Math.max(-1, Math.min(1, sinA)));
+  // Azimut dari utara searah jarum jam.
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI;
+  const E = Math.cos(elev) * Math.sin(az);
+  const N = Math.cos(elev) * Math.cos(az);
+  // Denah: atas = −y. Utara diputar o.north° searah jarum jam dari atas denah.
+  const th = o.north * rad;
+  const nx = Math.sin(th);
+  const ny = -Math.cos(th);
+  const ex = Math.cos(th);
+  const ey = Math.sin(th);
+  const dir = new THREE.Vector3(E * ex + N * nx, Math.sin(elev), E * ey + N * ny).normalize();
+  return { dir, elev: elev / rad, az: az / rad };
+}
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Langit malam (equirect): gradien biru gelap + bintang. */
+function makeNightSky(): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#02040c');
+  gr.addColorStop(0.42, '#0a1230');
+  gr.addColorStop(0.5, '#1c2648');
+  gr.addColorStop(0.52, '#0c1022');
+  gr.addColorStop(1, '#05070d');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, w, h);
+  const r = rng(91);
+  for (let i = 0; i < 2600; i++) {
+    const x = r() * w;
+    const y = r() * h * 0.48;
+    const b = r();
+    g.fillStyle = `rgba(255,255,255,${0.25 + b * 0.75})`;
+    const s = b > 0.97 ? 2 : 1;
+    g.fillRect(x, y, s, s);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
@@ -294,6 +360,19 @@ export class RealKit {
   private loading: Promise<void> | null = null;
   readonly lights = new THREE.Group();
   readonly sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private nightTex: THREE.CanvasTexture | null = null;
+  private nightEnvRT: THREE.WebGLRenderTarget | null = null;
+  /** Lampu plafon tiap ruangan (mode malam). */
+  private lamps = new THREE.Group();
+  private lampGeo = new THREE.CircleGeometry(0.14, 20).rotateX(Math.PI / 2);
+  private lampMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2, side: THREE.DoubleSide });
+  private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
+  sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
+  /** Paparan (exposure) tone mapping — naik di malam hari. */
+  exposure = 0.95;
+  /** Elevasi matahari terakhir (°): < 0 = malam. */
+  elev = 45;
   ground: THREE.Mesh | null = null;
   /** true setelah tekstur foto & langit selesai dimuat (material dibuat ulang dengan foto). */
   photoReady = false;
@@ -303,13 +382,14 @@ export class RealKit {
     private mobile: boolean,
   ) {
     const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5d4a, 0.45);
+    this.hemi = hemi;
     this.sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(mobile ? 1024 : 4096, mobile ? 1024 : 4096);
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.025;
     this.sun.shadow.radius = 3;
-    this.lights.add(hemi, this.sun, this.sun.target);
+    this.lights.add(hemi, this.sun, this.sun.target, this.lamps);
   }
 
   /** Muat tekstur foto & langit (sekali). Selesai → material lama dibuang supaya dibuat ulang dengan foto. */
@@ -472,50 +552,25 @@ export class RealKit {
 
   /** Pasang lingkungan (pantulan), langit, kabut, cahaya & tanah ke scene. */
   attach(scene: THREE.Scene, model: Model3, groundY: number, groundRot: THREE.Euler | null, groundCenter: THREE.Vector3) {
-    if (this.skyTex && this.skyEnvRT) {
-      scene.background = this.skyTex;
-      scene.backgroundIntensity = 1;
-      scene.environment = this.skyEnvRT.texture;
-      scene.environmentIntensity = 0.45;
-    } else {
-      if (!this.envRT) {
-        const pm = new THREE.PMREMGenerator(this.renderer);
-        this.envRT = pm.fromScene(new RoomEnvironment(), 0.04);
-        pm.dispose();
-      }
-      if (!this.gradSky) {
-        const [c, g] = canvas(256);
-        const gr = g.createLinearGradient(0, 0, 0, 256);
-        gr.addColorStop(0, '#5b8fd1');
-        gr.addColorStop(0.55, '#a9c8ea');
-        gr.addColorStop(1, '#e6eef6');
-        g.fillStyle = gr;
-        g.fillRect(0, 0, 256, 256);
-        this.gradSky = new THREE.CanvasTexture(c);
-        this.gradSky.colorSpace = THREE.SRGBColorSpace;
-      }
-      scene.background = this.gradSky;
-      scene.environment = this.envRT.texture;
-      scene.environmentIntensity = 0.3;
+    if (!this.skyTex && !this.envRT) {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.envRT = pm.fromScene(new RoomEnvironment(), 0.04);
+      pm.dispose();
+    }
+    if (!this.skyTex && !this.gradSky) {
+      const [c, g] = canvas(256);
+      const gr = g.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#5b8fd1');
+      gr.addColorStop(0.55, '#a9c8ea');
+      gr.addColorStop(1, '#e6eef6');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 256, 256);
+      this.gradSky = new THREE.CanvasTexture(c);
+      this.gradSky.colorSpace = THREE.SRGBColorSpace;
     }
     const b = model.bounds;
-    const cx = (b.x0 + b.x1) / 2;
-    const cy = (b.y0 + b.y1) / 2;
-    const half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 6;
-    // Kabut senada cakrawala langit foto supaya batas tanah menyatu dengan langit.
-    scene.fog = new THREE.Fog(this.skyTex ? 0xb4bccb : 0xdfe8f2, half * 5, half * 18);
-    // Matahari dari kiri-depan atas (±45°) supaya fasad depan terang & bayangan jatuh ke kanan-belakang (terlihat dari kamera awal).
-    const dir = new THREE.Vector3(-0.7, 1.05, 0.45).normalize();
-    const dist = half * 3 + Math.max(b.z1, 3);
-    this.sun.position.set(cx + dir.x * dist, dir.y * dist, cy + dir.z * dist);
-    this.sun.target.position.set(cx, 0, cy);
-    const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -half * 1.25;
-    sc.right = sc.top = half * 1.25;
-    sc.near = 0.5;
-    sc.far = dist * 2 + b.z1;
-    sc.updateProjectionMatrix();
-    this.sun.shadow.needsUpdate = true;
+    this.frame = { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, half: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 6, z1: Math.max(b.z1, 3) };
+    this.applySun(scene);
     if (!this.lights.parent) scene.add(this.lights);
     // Tanah rumput (luas), dimiringkan seperti grid bila tanah berkelandaian.
     if (!this.ground) {
@@ -540,6 +595,83 @@ export class RealKit {
     if (!this.ground.parent) scene.add(this.ground);
   }
 
+  /** Terapkan posisi matahari (jam, tanggal, lintang, arah utara): cahaya, warna, langit siang/malam, kabut, lampu. */
+  applySun(scene: THREE.Scene) {
+    const { cx, cy, half, z1 } = this.frame;
+    const { dir, elev } = sunDirection(this.sunOpts);
+    this.elev = elev;
+    const day = smooth(-5, 8, elev); // 0 malam … 1 siang
+    const dist = half * 3 + z1;
+    // Matahari di atas cakrawala; malam: cahaya bulan redup dari arah berlawanan.
+    const sunUp = elev > -1;
+    const L = sunUp ? dir : new THREE.Vector3(-dir.x, Math.max(0.6, Math.abs(dir.y)), -dir.z).normalize();
+    // Matahari sangat rendah: arah cahaya dinaikkan sedikit agar bayangan tidak tak terhingga.
+    if (sunUp && L.y < 0.08) L.setY(0.08).normalize();
+    this.sun.position.set(cx + L.x * dist, L.y * dist, cy + L.z * dist);
+    this.sun.target.position.set(cx, 0, cy);
+    this.sun.target.updateMatrixWorld();
+    if (sunUp) {
+      this.sun.intensity = 2.7 * smooth(-1, 10, elev);
+      this.sun.color.setHex(0xff9a4d).lerp(new THREE.Color(0xfff0dc), smooth(2, 30, elev));
+    } else {
+      this.sun.intensity = 0.22;
+      this.sun.color.setHex(0x9fb6ff);
+    }
+    this.hemi.intensity = 0.04 + 0.41 * day;
+    this.hemi.color.setHex(0x1b2440).lerp(new THREE.Color(0xcfe0f5), day);
+    this.hemi.groundColor.setHex(0x0b0d12).lerp(new THREE.Color(0x6b5d4a), day);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -half * 1.25;
+    sc.right = sc.top = half * 1.25;
+    sc.near = 0.5;
+    sc.far = dist * 2 + z1;
+    sc.updateProjectionMatrix();
+    this.sun.shadow.needsUpdate = true;
+    // Langit: foto siang (diredupkan & senja) ↔ langit malam berbintang.
+    if (day > 0.15 || (!this.skyTex && !this.gradSky)) {
+      scene.background = this.skyTex ?? this.gradSky;
+      scene.backgroundIntensity = 0.12 + 0.88 * day;
+      scene.environment = (this.skyEnvRT ?? this.envRT)?.texture ?? null;
+      scene.environmentIntensity = (this.skyTex ? 0.45 : 0.3) * Math.max(0.15, day);
+    } else {
+      if (!this.nightTex) {
+        this.nightTex = makeNightSky();
+        const pm = new THREE.PMREMGenerator(this.renderer);
+        this.nightEnvRT = pm.fromEquirectangular(this.nightTex);
+        pm.dispose();
+      }
+      scene.background = this.nightTex;
+      scene.backgroundIntensity = 1;
+      scene.environment = this.nightEnvRT!.texture;
+      scene.environmentIntensity = 0.6;
+    }
+    const fogDay = new THREE.Color(this.skyTex ? 0xb4bccb : 0xdfe8f2);
+    scene.fog = new THREE.Fog(new THREE.Color(0x0b1022).lerp(fogDay, day).getHex(), half * 5, half * 18);
+    this.exposure = 0.95 + 0.1 * (1 - day);
+    // Lampu ruangan menyala saat senja/malam.
+    const lampK = 1 - smooth(-3, 6, elev);
+    for (const o of this.lamps.children) {
+      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * lampK;
+      else o.visible = lampK > 0.05;
+    }
+  }
+
+  /** Lampu plafon di tengah tiap ruangan yang tampil (titik three: x, y = tinggi, z). */
+  setLamps(pts: THREE.Vector3[]) {
+    for (const o of [...this.lamps.children]) {
+      this.lamps.remove(o);
+      (o as THREE.PointLight).dispose?.();
+    }
+    const max = this.mobile ? 6 : 24;
+    for (const p of pts.slice(0, max)) {
+      const l = new THREE.PointLight(0xffcf94, 0, 7, 2);
+      l.position.set(p.x, p.y - 0.12, p.z);
+      const m = new THREE.Mesh(this.lampGeo, this.lampMat);
+      m.position.set(p.x, p.y - 0.02, p.z);
+      this.lamps.add(l, m);
+    }
+  }
+
   detach(scene: THREE.Scene) {
     scene.environment = null;
     scene.background = null;
@@ -550,6 +682,7 @@ export class RealKit {
 
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.renderer.toneMappingExposure = this.exposure;
     if (this.mobile) {
       this.renderer.render(scene, camera);
       return;
@@ -595,6 +728,10 @@ export class RealKit {
     this.composer?.dispose();
     this.gtao?.dispose();
     this.sun.shadow.map?.dispose();
+    this.nightTex?.dispose();
+    this.nightEnvRT?.dispose();
+    this.lampGeo.dispose();
+    this.lampMat.dispose();
     if (this.ground) {
       this.ground.geometry.dispose();
       (this.ground.material as THREE.Material).dispose();

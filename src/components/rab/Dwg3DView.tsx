@@ -12,7 +12,7 @@ import { Camera, ChevronDown, ChevronUp, Download, Keyboard, RotateCcw, X } from
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { planeUV, RealKit, worldUV } from './dwg3dReal';
+import { planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
@@ -50,6 +50,31 @@ function visOf(it: Item3, level: Level3, floor: number, lowest: number): 0 | 1 |
 }
 
 const LS_RENDER = 'rabku.dwg3d.render';
+/** Posisi matahari mode Realistis (jam, tanggal, lintang, arah utara) — disimpan per perangkat. */
+const LS_SUN = 'rabku.dwg3d.sun';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function dayOfYear(d = new Date()) {
+  return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 86400000);
+}
+function dayLabel(n: number) {
+  const d = new Date(Date.UTC(2026, 0, 1) + (n - 1) * 86400000);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+function hourLabel(h: number) {
+  const m = Math.round(h * 60) % (24 * 60);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+function readSun(): SunOpts {
+  const d: SunOpts = { hour: 10, day: dayOfYear(), lat: -5.1, north: 0 };
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_SUN) || 'null') as Partial<SunOpts> | null;
+    if (!v) return d;
+    const n = (x: unknown, lo: number, hi: number, df: number) => (typeof x === 'number' && isFinite(x) ? Math.max(lo, Math.min(hi, x)) : df);
+    return { hour: n(v.hour, 0, 24, d.hour), day: n(v.day, 1, 365, d.day), lat: n(v.lat, -60, 60, d.lat), north: n(v.north, 0, 359, d.north) };
+  } catch {
+    return d;
+  }
+}
 const LS_WALL = 'rabku.dwg3d.wall';
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e']);
@@ -201,6 +226,11 @@ export function Dwg3DView({
   /** Render Foto (path tracing) yang sedang berjalan / selesai; null = tidak ada. */
   const [shot, setShot] = useState<PhotoProgress | null>(null);
   const [shotErr, setShotErr] = useState<string | null>(null);
+  const [sun, setSun] = useState<SunOpts>(readSun);
+  const [sunLoc, setSunLoc] = useState(false);
+  const sunElev = useMemo(() => sunDirection(sun).elev, [sun]);
+  const sunRef = useRef(sun);
+  sunRef.current = sun;
   useEffect(() => {
     try {
       localStorage.setItem(LS_RENDER, render);
@@ -857,6 +887,13 @@ export function Dwg3DView({
     c.grid = grid;
     if (kit) {
       grid.visible = false;
+      kit.sunOpts = sunRef.current;
+      // Lampu plafon ruangan yang tampil (menyala saat malam).
+      const lampPts: THREE.Vector3[] = [];
+      if (level !== 'GROUND')
+        for (const lb of model.labels)
+          if (lb.lamp != null && (level === 'ALL' || lb.floor <= floor)) lampPts.push(new THREE.Vector3(lb.at[0], lb.at[2] - 0.05 + Math.max(2.2, lb.lamp), lb.at[1]));
+      kit.setLamps(lampPts);
       kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';
@@ -872,6 +909,26 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
   }, [wallMode, doorMode]);
+
+  // Slider matahari: atur ulang cahaya tanpa membangun ulang model.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_SUN, JSON.stringify(sun));
+    } catch {
+      /* abaikan */
+    }
+    const c = ctx.current;
+    if (!c?.kit || render !== 'REAL') return;
+    if (c.photo) {
+      c.photo.dispose();
+      c.photo = null;
+      setShot(null);
+    }
+    c.kit.sunOpts = sun;
+    c.kit.applySun(c.scene);
+    c.dirty = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sun]);
 
   /** Render Foto: path tracing dari posisi kamera sekarang (mode Realistis). */
   const startShot = async () => {
@@ -1093,6 +1150,96 @@ export function Dwg3DView({
             ))}
           </div>
         ) : null}
+        {render === 'REAL' && (
+          <div className="flex w-[17rem] max-w-full flex-col gap-1 rounded-card border border-slate-200 bg-white/95 p-2 shadow-md backdrop-blur" role="group" aria-label="Matahari" data-testid="dwg3d-sun">
+            <div className="flex items-center gap-1">
+              <span className="px-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Matahari</span>
+              <button type="button" className={seg(sunElev > 0)} aria-pressed={sunElev > 0} onClick={() => setSun((v) => ({ ...v, hour: 10 }))} data-testid="dwg3d-day">
+                Siang
+              </button>
+              <button type="button" className={seg(sunElev <= 0)} aria-pressed={sunElev <= 0} onClick={() => setSun((v) => ({ ...v, hour: 20 }))} data-testid="dwg3d-night">
+                Malam
+              </button>
+              <button
+                type="button"
+                className="ml-auto text-[0.6875rem] font-semibold text-slate-500 underline-offset-2 hover:underline"
+                onClick={() => setSunLoc((v) => !v)}
+                aria-expanded={sunLoc}
+                data-testid="dwg3d-sun-loc"
+              >
+                Lokasi
+              </button>
+            </div>
+            <label className="flex items-center gap-2 text-[0.6875rem] text-slate-600">
+              <span className="w-12 shrink-0">Jam</span>
+              <input
+                type="range"
+                min={0}
+                max={24}
+                step={0.25}
+                value={sun.hour}
+                onChange={(e) => setSun((v) => ({ ...v, hour: Number(e.target.value) }))}
+                className="min-w-0 flex-1 accent-primary"
+                aria-label="Jam (posisi matahari harian)"
+                data-testid="dwg3d-sun-hour"
+              />
+              <span className="w-10 text-right font-semibold tabular-nums text-slate-800">{hourLabel(sun.hour)}</span>
+            </label>
+            <label className="flex items-center gap-2 text-[0.6875rem] text-slate-600">
+              <span className="w-12 shrink-0">Tanggal</span>
+              <input
+                type="range"
+                min={1}
+                max={365}
+                step={1}
+                value={sun.day}
+                onChange={(e) => setSun((v) => ({ ...v, day: Number(e.target.value) }))}
+                className="min-w-0 flex-1 accent-primary"
+                aria-label="Tanggal (posisi matahari tahunan)"
+                data-testid="dwg3d-sun-day"
+              />
+              <span className="w-10 text-right font-semibold tabular-nums text-slate-800">{dayLabel(sun.day)}</span>
+            </label>
+            {sunLoc && (
+              <>
+                <label className="flex items-center gap-2 text-[0.6875rem] text-slate-600">
+                  <span className="w-12 shrink-0">Utara</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={359}
+                    step={1}
+                    value={sun.north}
+                    onChange={(e) => setSun((v) => ({ ...v, north: Number(e.target.value) }))}
+                    className="min-w-0 flex-1 accent-primary"
+                    aria-label="Arah utara denah (derajat searah jarum jam dari atas denah)"
+                    data-testid="dwg3d-sun-north"
+                  />
+                  <span className="w-10 text-right font-semibold tabular-nums text-slate-800">{sun.north}°</span>
+                </label>
+                <label className="flex items-center gap-2 text-[0.6875rem] text-slate-600">
+                  <span className="w-12 shrink-0">Lintang</span>
+                  <input
+                    type="number"
+                    min={-60}
+                    max={60}
+                    step={0.1}
+                    value={sun.lat}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (isFinite(n)) setSun((v) => ({ ...v, lat: Math.max(-60, Math.min(60, n)) }));
+                    }}
+                    className="w-20 rounded-control border border-slate-300 px-1.5 py-0.5 text-right text-xs"
+                    aria-label="Lintang lokasi (derajat, selatan negatif)"
+                    data-testid="dwg3d-sun-lat"
+                  />
+                  <span className="text-[0.625rem] text-slate-400">° (LS negatif, mis. Makassar −5,1)</span>
+                </label>
+                <div className="text-[0.625rem] leading-snug text-slate-400">Utara 0° = arah atas denah. Jam = waktu matahari setempat.</div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Reset kamera + bantuan kontrol */}
