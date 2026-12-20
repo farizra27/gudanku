@@ -13,6 +13,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
+import { assetById } from '@/lib/rab/rabAssets';
 
 /** Generator angka acak berbiji (pola tekstur sama setiap kali dibuka). */
 function rng(seed: number) {
@@ -473,6 +474,7 @@ export class RealKit {
   /** Apakah item ini memakai tekstur (perlu UV dunia). */
   textured(it: Item3) {
     const m = this.matOf(it, false) as THREE.MeshStandardMaterial;
+    if (m.userData.ownUV) return false;
     return !!(m.map || m.normalMap);
   }
 
@@ -515,8 +517,14 @@ export class RealKit {
       case 'TRUSS':
         return this.std('truss', { ...this.pbr('laminate', 'wood'), color: 0xc9a07a, roughness: 1 });
       case 'RAIL':
-      case 'FENCE':
+        // Revisi 20 Des: parapet = dinding bata berplester (sebelumnya ikut logam railing → tampak hitam).
+        if (it.sub === 'PARAPET') return this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
         return this.std('metal', { color: 0x2f2f33, roughness: 0.32, metalness: 0.9 });
+      case 'FENCE':
+        // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
+        if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
+        if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });
+        return this.std(`metal${it.color ?? ''}`, { color: col(0x2f2f33), roughness: 0.32, metalness: 0.9 });
       case 'GLASS':
         return {
           key: 'glass',
@@ -534,9 +542,23 @@ export class RealKit {
             }),
         };
       case 'FRAME':
-        return this.std('frame', { ...this.pbr('laminate', 'wood'), color: 0x8a6446, roughness: 1 });
-      case 'LEAF':
-        return this.std('leaf', { ...this.pbr('laminate', 'wood', 0.6), color: 0xd9b896, roughness: 1 });
+      case 'LEAF': {
+        // Revisi 20 Des: aluminium (hitam/putih, sedikit mengilap); kayu diwarnai warna pilihan; desain pintu = foto.
+        if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });
+        if (it.kind === 'LEAF' && it.design) {
+          const d = it.design;
+          return {
+            key: `design-${d}-${assetById(d)?.image ? 1 : 0}`,
+            make: () => {
+              const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xffffff, roughness: 0.85, map: designTexture(d) ?? undefined });
+              m.userData.ownUV = true;
+              return m;
+            },
+          };
+        }
+        if (it.kind === 'FRAME') return this.std(`frame${it.color ?? ''}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
+        return this.std(`leaf${it.color ?? ''}`, { ...this.pbr('laminate', 'wood', 0.6), color: col(0xd9b896), roughness: 1 });
+      }
       case 'FURN':
         return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':
@@ -737,4 +759,21 @@ export class RealKit {
       (this.ground.material as THREE.Material).dispose();
     }
   }
+}
+
+/**
+ * Revisi 20 Des: tekstur foto desain pintu (Master Desain Pintu, data URL) — dipakai ulang per asset_id.
+ * UV kotak bawaan: muka depan/belakang daun = seluruh foto.
+ */
+const designTex = new Map<string, THREE.Texture>();
+export function designTexture(assetId: string): THREE.Texture | null {
+  const hit = designTex.get(assetId);
+  if (hit) return hit;
+  const a = assetById(assetId);
+  if (!a?.image) return null;
+  const tx = new THREE.TextureLoader().load(a.image);
+  tx.colorSpace = THREE.SRGBColorSpace;
+  tx.anisotropy = 4;
+  designTex.set(assetId, tx);
+  return tx;
 }

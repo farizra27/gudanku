@@ -22,6 +22,30 @@ function beamSlab(site: RabSiteModel): { beam: number; slab: number } {
   return { beam: n(st?.beam_h) > 0 ? n(st?.beam_h) : 0.3, slab: n(st?.slab_t) > 0 ? n(st?.slab_t) : 0.12 };
 }
 
+/**
+ * Revisi 20 Des: balok di puncak dinding lantai `f` = Ring Balok bila lantai teratas atau tepat di bawah lantai Rooftop;
+ * selain itu Balok Induk (balok struktur lantai di atasnya).
+ */
+export function isRingFloor(site: Pick<RabSiteModel, 'rooms' | 'rooftop'> & Partial<RabSiteModel>, f: number): boolean {
+  const fl = floorsOf(site as RabSiteModel);
+  const up = fl.filter((x) => x > f).sort((a, b) => a - b);
+  return !up.length || (site.rooftop?.floor != null && site.rooftop.floor === up[0]);
+}
+
+/** Revisi 20 Des: ukuran Ring Balok (m); kosong = sama dengan balok induk. */
+export function ringDims(st: { beam_w?: number; beam_h?: number; ring_w?: number; ring_h?: number } | undefined): { w: number; h: number } {
+  const bw = n(st?.beam_w) > 0 ? n(st?.beam_w) : 0.15;
+  const bh = n(st?.beam_h) > 0 ? n(st?.beam_h) : 0.3;
+  return { w: n(st?.ring_w) > 0 ? n(st?.ring_w) : bw, h: n(st?.ring_h) > 0 ? n(st?.ring_h) : bh };
+}
+
+/** Revisi 20 Des: ukuran balok di puncak dinding lantai `f` (ring balok atau balok induk), m. */
+export function beamDimsAt(site: RabSiteModel, f: number): { w: number; h: number } {
+  const st = site.structure;
+  if (isRingFloor(site, f)) return ringDims(st);
+  return { w: n(st?.beam_w) > 0 ? n(st?.beam_w) : 0.15, h: n(st?.beam_h) > 0 ? n(st?.beam_h) : 0.3 };
+}
+
 /** Tinggi dinding lantai (m): tertinggi dari ruangan bukan Area, bawaan 3 m. */
 export function floorWallH(site: RabSiteModel, f: number): number {
   const hs = site.rooms.filter((r) => floorKey(r) === f && !r.area).map((r) => n(r.height)).filter((h) => h > 0);
@@ -30,12 +54,12 @@ export function floorWallH(site: RabSiteModel, f: number): number {
 
 /** Dasar (atas lantai jadi struktur) tiap lantai dari muka tanah (m). */
 export function floorBases(site: RabSiteModel): Map<number, number> {
-  const { beam, slab } = beamSlab(site);
+  const { slab } = beamSlab(site);
   const out = new Map<number, number>();
   let z = elev0(site);
   for (const f of floorsOf(site)) {
     out.set(f, r3(z));
-    z += floorWallH(site, f) + beam + slab;
+    z += floorWallH(site, f) + beamDimsAt(site, f).h + slab;
   }
   return out;
 }

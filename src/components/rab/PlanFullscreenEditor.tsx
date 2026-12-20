@@ -73,6 +73,8 @@ import type { RabPipeKind } from '@/types/rab';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
+import { SlopeAnchorEdit } from './SlopeAnchorEdit';
+import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard } from './RoomInfoCard';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
@@ -2249,6 +2251,10 @@ export function PlanFullscreenEditor({
       balok: beamView.includes('BALOK'),
       ring: beamView.includes('RING'),
       noStair: viewRoom,
+      // Revisi 20 Des: filter Balok Gantung, Plint & Peil juga berlaku di 3D.
+      gantung: extraShow.includes('GANTUNG'),
+      plint: extraShow.includes('PLINT'),
+      peil: !extraShow.includes('NO_PEIL'),
     }),
     [extraShow, beamView, viewRoom]
   );
@@ -2268,6 +2274,12 @@ export function PlanFullscreenEditor({
     const r = site.rooms.find((x) => x.id === id);
     if (!r) return;
     if (floorKey(r) !== floor) onFloorChange(floorKey(r));
+    // Revisi 20 Des: klik ruangan di 3D hanya memilih; Edit Ruangan lewat tombol di kartu kecil 3D (edit3d).
+    setSelectedRoomId(id);
+  };
+  const edit3d = (id: string) => {
+    const r = site.rooms.find((x) => x.id === id);
+    if (!r) return;
     setSelectedRoomId(id);
     if (mobile) {
       setRoomPage(id);
@@ -2849,6 +2861,11 @@ export function PlanFullscreenEditor({
               show={show3}
               selectedOpKey={selectedOpKey}
               onPickOpening={pickOp3d}
+              onEditRoom={edit3d}
+              renderRoomInfo={(id, close) => {
+                const r = site.rooms.find((x) => x.id === id);
+                return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
+              }}
             />
           )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
@@ -4140,6 +4157,28 @@ export function PlanFullscreenEditor({
                     </g>
                   );
                 })()}
+
+              {/* Revisi 20 Des: anchor point kelandaian — drag garis, snap 5 cm & tengah */}
+              {selectedRoom && selectedRc && !readOnly && !canvasMode && selectedRoom.peil_slope && (() => {
+                const anchorStart = (r: RabRoom, S: number | undefined) => {
+                  const D = slopeAnchor(r, roomPolyOf(r, selectedRc))?.D ?? 0;
+                  return slopeStartFor(r.peil_slope?.start_ref, S ?? D, D);
+                };
+                return (
+                <SlopeAnchorEdit
+                  room={selectedRoom}
+                  poly={roomPolyOf(selectedRoom, selectedRc)}
+                  toWorld={toWorld}
+                  k={fontDot / 100}
+                  onCommit={(S) =>
+                    onChange({
+                      ...site,
+                      rooms: site.rooms.map((r) => (r.id === selectedRoom.id && r.peil_slope ? { ...r, peil_slope: { ...r.peil_slope, start: anchorStart(r, S) } } : r)),
+                    })
+                  }
+                />
+                );
+              })()}
 
               {/* T6d: titik dak dalam ruangan terpilih bisa digeser; klik sisi menambah titik */}
               {selectedRoom && selectedRc && !readOnly && !canvasMode && hasInnerSlab(selectedRoom) && (() => {

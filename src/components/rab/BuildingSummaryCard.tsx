@@ -13,9 +13,9 @@ import { Toggle } from './RabUi';
 export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (next: RabSiteModel) => void }) {
   const sum = useMemo(() => buildingSummary(site), [site]);
   const dims = useMemo(() => buildingDims(site).all, [site]);
-  // Ukuran gross: sisi terluar bangunan = tepi ruangan. Ukuran lama (as ke as): tambah ketebalan dinding luar.
-  const p = dims ? (site.gross_dims ? dims.p_axis : dims.p_outer) : 0;
-  const l = dims ? (site.gross_dims ? dims.l_axis : dims.l_outer) : 0;
+  // Revisi 20 Des: selalu sudut luar ketemu sudut luar (as dinding + tebal dinding), bukan as ke as.
+  const p = dims ? dims.p_outer : 0;
+  const l = dims ? dims.l_outer : 0;
   if (!site.rooms.length) return null;
   return (
     <div className="flex flex-col gap-2" data-testid="building-summary">
@@ -28,7 +28,7 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
           </div>
         </div>
         <div className="rounded-card border border-slate-200 bg-white p-3">
-          <div className="text-xs text-slate-500">Panjang × Lebar (Kolom Luar – Kolom Luar)</div>
+          <div className="text-xs text-slate-500">Panjang × Lebar (Sudut Luar – Sudut Luar)</div>
           <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-pxl">
             {dims ? `${fmt(p)} m × ${fmt(l)} m` : '-'}
           </div>
@@ -38,7 +38,7 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
           <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-luas-tanah">
             {fmt(sum.luasTanah)} <span className="text-xs font-normal text-slate-500">m²</span>
           </div>
-          <div className="text-xs text-slate-500">Bangunan + Area</div>
+          <div className="text-xs text-slate-500">Lantai 1 (ruangan + Area)</div>
         </div>
         {sum.dakRooftop > 0 && (
           <div className="rounded-card border border-slate-200 bg-white p-3">

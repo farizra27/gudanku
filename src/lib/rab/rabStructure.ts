@@ -14,11 +14,11 @@ import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/
 import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineKey, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
-import { buildingCenter, elev0, groundAt } from './rabElevation';
+import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } from './rabElevation';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
-import { parapetColExtra, parapetSpans } from './rabParapetFrame';
+import { parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -206,7 +206,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     void kind;
     const of = slabOwnerFloor(site, floor);
     const slab = (of === floor ? rs : of == null ? [] : roomsAt(site, of, pos, x, y)).some((r) => hasSlab(r, site)) ? st.slab_t : 0;
-    return r2(wall + st.beam_h + slab + ex + pex);
+    return r2(wall + beamDimsAt(site, floor).h + slab + ex + pex);
   };
   const center = buildingCenter(site, pos);
   const e0 = elev0(site);
@@ -430,7 +430,8 @@ export interface BuildingDims {
 /** Tahap 5: total panjang & lebar bangunan dari denah (per lantai + keseluruhan). */
 export function buildingDims(site: RabSiteModel, pos = layoutSite(site)): { floors: BuildingDims[]; all: BuildingDims | null } {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
-  const t = 0.15;
+  // Revisi 20 Des: P × L dari sudut luar ke sudut luar = as ke as + tebal dinding (setengah di tiap sisi).
+  const t = drawWallT(site);
   const ext = (rooms: RabRoom[]) => {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -495,6 +496,8 @@ export interface FloorStructure {
   kp_len: number;
   /** Panjang as dinding (ring balok di lantai ini; sloof bila lantai terbawah). */
   wall_len: number;
+  /** Revisi 20 Des: panjang balok di puncak dinding lantai ini (tanpa sisi ruangan yang Balok Lantainya OFF). */
+  beam_len: number;
   slab_area: number;
   /** Tahap 4: luas void tangga yang sudah dikurangi dari dak lantai ini (m²). */
   void_area?: number;
@@ -593,6 +596,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       ...(slabExt > 0 ? { slab_ext: r2(slabExt) } : {}),
       kp_len: r2(kp.reduce((a, c) => a + c.height, 0)),
       wall_len: r2(walls.reduce((a, w) => a + (w.b - w.a), 0)),
+      beam_len: r2(walls.reduce((a, w) => a + slabBeamSpans(site, f, w, pos).reduce((s2, [x, y]) => s2 + (y - x), 0), 0)),
       slab_area: voidArea > 0 ? r2(Math.max(0, slab - voidArea)) : r2(slab),
       ...(voidArea > 0 ? { void_area: r2(Math.min(slab, voidArea)) } : {}),
       k1_heights: Array.from(new Set(k1.map((c) => c.height))).sort((a, b) => a - b),
@@ -610,7 +614,10 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const AT = areaStructTotals(site); // Area dengan pilihan struktur (balkon menempel: induk + dak); nol bila tidak ada
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
-  const ringLen = fs.reduce((a, f) => a + f.wall_len, 0);
+  const ringLen = fs.reduce((a, f) => a + f.beam_len, 0);
+  // Revisi 20 Des: volume balok di puncak dinding per lantai dengan ukurannya sendiri (balok induk vs ring balok).
+  const topBeamM3 = fs.reduce((a, f) => { const d = beamDimsAt(site, f.floor); return a + f.beam_len * d.w * d.h; }, 0);
+  const RD = ringDims(st);
   const slabA = fs.reduce((a, f) => a + f.slab_area, 0);
   const k1Count = fs.reduce((a, f) => a + f.k1, 0);
   const kpCount = fs.reduce((a, f) => a + f.kp, 0);
@@ -632,8 +639,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     floors: fs,
     foot_count: foot,
     beams: {
-      floor_m: r2(fs.filter((f) => f.floor !== all[all.length - 1]).reduce((a, f) => a + f.wall_len, 0)),
-      roof_m: r2(fs.filter((f) => f.floor === all[all.length - 1]).reduce((a, f) => a + f.wall_len, 0)),
+      floor_m: r2(fs.filter((f) => !isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0)),
+      roof_m: r2(fs.filter((f) => isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0)),
     },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
@@ -642,7 +649,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
         m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
-        m3: r2(ringLen * st.beam_w * st.beam_h + beamAddM3(site) + (AT.indukM + AT.ringM) * st.beam_w * st.beam_h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
+        m3: r2(topBeamM3 + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
       },
       DAK: { m2: r2(slabA + AT.dakM2), m3: r2((slabA + AT.dakM2) * st.slab_t) },
     },
@@ -663,6 +670,35 @@ function beamAddM3(site: RabSiteModel): number {
     (a, b) => a + Math.hypot(b.x2 - b.x1, b.y2 - b.y1) * (Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind)) * (Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind)),
     0
   );
+}
+
+/**
+ * Revisi 20 Des: bagian garis dinding `wl` (lantai `floor`) yang diberi balok di puncaknya. Ruangan dengan opsi
+ * "Balok Lantai untuk Dak Di Atas Ruangan Ini" OFF (slab_beam = false) tidak memberi balok di sisi-sisinya; sisi yang
+ * dipakai bersama ruangan lain yang ON tetap berbalok.
+ */
+export function slabBeamSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
+  const rooms = site.rooms.filter((r) => floorKey(r) === floor);
+  if (!rooms.some((r) => r.slab_beam === false)) return [[wl.a, wl.b]];
+  const k = lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0));
+  const iv: [number, number][] = [];
+  for (const r of rooms) {
+    if (r.slab_beam === false) continue;
+    const rc = pos.get(r.id);
+    if (!rc) continue;
+    for (const e of roomEdges(r, rc)) {
+      if (lineKey(e.o, e.c, e.ang) !== k) continue;
+      const a = Math.max(e.a, wl.a);
+      const b = Math.min(e.b, wl.b);
+      if (b - a > 0.01) iv.push([a, b]);
+    }
+  }
+  return mergeIntervals(iv);
+}
+
+/** Revisi 20 Des: panjang balok di puncak dinding lantai ini (as dinding dikurangi ruangan yang Balok Lantainya OFF). */
+export function slabBeamLen(site: RabSiteModel, floor: number, pos = layoutSite(site)): number {
+  return wallLines(site, floor, pos).reduce((a, w) => a + slabBeamSpans(site, floor, w, pos).reduce((s, [x, y]) => s + (y - x), 0), 0);
 }
 
 /** Tebak jenis pekerjaan struktur dari uraian. */
@@ -770,6 +806,19 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
     out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));
   }
   out.push(...areaColumnPrims(site, floor, st.col_size));
+  // Revisi 20 Des: semua Dinding Parapet punya kolom — KP parapet (termasuk Rooftop) ikut tampil di denah; di Rooftop,
+  // kolom lantai bawah yang diteruskan ke dalam parapet juga digambar.
+  const fr = parapetFrames(site, pos, parapetSkip(site, pos)).find((x) => x.floor === floor);
+  if (fr) for (const k of fr.kp) out.push(...square('KOLOM', r3(k.p[0]), r3(k.p[1]), fr.kpW, false));
+  if (site.rooftop?.floor === floor) {
+    const sp = parapetSpans(site, floor, pos);
+    if (sp.length)
+      for (const c of columnsOf(site, floor - 1, pos)) {
+        if (!(parapetColExtra(site, floor - 1, c.x, c.y, sp) > 0)) continue;
+        const { w, l } = columnDims(st, c);
+        out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));
+      }
+  }
   return out;
 }
 
@@ -863,11 +912,14 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   const src = kind === 'BALOK' ? floor - 1 : floor;
   const auto = wallLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
-    const [x1, y1] = linePoint(w.o, w.c, w.a, ang);
-    const [x2, y2] = linePoint(w.o, w.c, w.b, ang);
-    return bandPrims(kind, x1, y1, x2, y2, st.beam_w);
+    // Revisi 20 Des: sisi ruangan yang Balok Lantainya OFF tidak digambar.
+    return slabBeamSpans(site, src, w, pos).flatMap(([a, b]) => {
+      const [x1, y1] = linePoint(w.o, w.c, a, ang);
+      const [x2, y2] = linePoint(w.o, w.c, b, ang);
+      return bandPrims(kind, x1, y1, x2, y2, beamDimsAt(site, src).w);
+    });
   });
-  const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', st.beam_w) : [])];
+  const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', kind === 'RING' ? ringDims(st).w : st.beam_w) : [])];
   // Revisi 15 Des: Balok Ring lantai bawah Rooftop ikut balok induk/anak manual di lantai Rooftop (ukuran sama).
   const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
   const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
@@ -883,12 +935,12 @@ export function manualBeamKind(site: RabSiteModel, floor: number): BeamFilter | 
 /** T6d: lebar balok manual — induk = lebar balok struktur, anak = anak_w (bawaan 12 cm). */
 export function manualBeamW(site: RabSiteModel, kind: 'INDUK' | 'ANAK' | 'RING'): number {
   const st = structureOf(site);
-  return kind === 'ANAK' ? Number(st.anak_w ?? 0.12) : st.beam_w;
+  return kind === 'ANAK' ? Number(st.anak_w ?? 0.12) : kind === 'RING' ? ringDims(st).w : st.beam_w;
 }
 
 export function manualBeamH(site: RabSiteModel, kind: 'INDUK' | 'ANAK' | 'RING'): number {
   const st = structureOf(site);
-  return kind === 'ANAK' ? Number(st.anak_h ?? 0.2) : st.beam_h;
+  return kind === 'ANAK' ? Number(st.anak_h ?? 0.2) : kind === 'RING' ? ringDims(st).h : st.beam_h;
 }
 
 /** Lapisan gambar balok manual: ring balok tambahan = RING; balok induk/anak = BALOK (lantai teratas tanpa BALOK = RING, data lama). */

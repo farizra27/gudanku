@@ -98,11 +98,23 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
   {
     id: 'balok_induk',
     type: 'BALOK_INDUK',
-    label: 'Balok Induk / Ring Balok',
+    label: 'Balok Induk',
     fields: [
       { key: 'beam_w', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
       { key: 'beam_h', label: 'Tinggi T (cm)', cm: true, dims: ['h'] },
     ],
+    note: 'Balok di puncak dinding yang menopang dak lantai di atasnya (Balok Struktur Lantai).',
+  },
+  {
+    // Revisi 20 Des: ukuran Ring Balok dipisah dari Balok Induk.
+    id: 'ring_balok',
+    type: 'RING_BALOK',
+    label: 'Ring Balok',
+    fields: [
+      { key: 'ring_w', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
+      { key: 'ring_h', label: 'Tinggi T (cm)', cm: true, dims: ['h'] },
+    ],
+    note: 'Balok di puncak dinding lantai teratas / lantai tepat di bawah Rooftop. Kosong = sama dengan Balok Induk.',
   },
   {
     id: 'balok_gantung',
@@ -139,7 +151,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export function fieldValue(st: RabStructure, wallT: number, f: SpecField): number {
   const rec = st as unknown as Record<string, number | undefined>;
   // Notulen 02 (F): lebar kolom kosong = sama dengan panjangnya.
-  const rawL = f.key === 'col_l' || f.key === 'prac_l' ? (Number(rec[f.key]) > 0 ? rec[f.key] : rec[f.key === 'col_l' ? 'col_size' : 'prac_size']) : rec[f.key as string];
+  // Revisi 20 Des: ring balok kosong = ukuran balok induk.
+  const FB: Record<string, string> = { col_l: 'col_size', prac_l: 'prac_size', ring_w: 'beam_w', ring_h: 'beam_h' };
+  const rawL = FB[f.key as string] ? (Number(rec[f.key]) > 0 ? rec[f.key] : rec[FB[f.key as string]]) : rec[f.key as string];
   const raw = f.key === 'wall_t' ? wallT : Number(rawL);
   const v = Number.isFinite(raw) && raw !== undefined ? raw : f.fallback ?? 0;
   return f.cm ? r2(v * 100) : v;
