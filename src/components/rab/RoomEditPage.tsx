@@ -8,11 +8,15 @@
  * - Revisi 16 Des sore: banner bisa di-zoom (roda mouse, cubit 2 jari, tombol +/−) dan digeser (drag 1 jari / mouse);
  *   tombol ⤢ mengembalikan tampilan awal. Penanda ikut menempel ke ruangan.
  * - Di bawah banner: form Edit Ruangan seperti biasa (RoomsListSection mode solo).
+ * - 20 Des: tombol "Tambah Dots" (HP belum punya X + klik): pilih dua dots yang bersebelahan + jarak dari dots pertama,
+ *   pratinjau di banner, lalu "Taruh". Huruf dots ditampilkan di banner.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, Layers, Maximize2, Menu, Minus, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
-import { drawFloor, floorKey, floorsOf, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
+import { drawFloor, floorKey, floorsOf, layoutFloor, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
+import { dotName, insertRoomDot } from '@/lib/rab/rabRoomShape';
+import { openingTypes, roomOpenings } from '@/lib/rab/rabRooms';
 import { roomArea, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { fmt } from '@/lib/rab/rabRooms';
@@ -182,6 +186,57 @@ export function RoomEditPage({
   const sf = useSideFocus();
   const hotSide = room && sf && sf.roomId === room.id && poly.length > 1 ? [poly[sf.side % poly.length], poly[(sf.side + 1) % poly.length]] : null;
 
+  // Tambah Dots (HP): a = dots pertama, b = dots kedua (harus bersebelahan), d = jarak dari a (m).
+  const [dotAdd, setDotAdd] = useState<{ a: number; b: number; d: number } | null>(null);
+  useEffect(() => setDotAdd(null), [roomId]);
+  const N = poly.length;
+  const sideLen = (i: number) => (N ? Math.hypot(poly[(i + 1) % N][0] - poly[i][0], poly[(i + 1) % N][1] - poly[i][1]) : 0);
+  const neighbours = (a: number) => (N ? Array.from(new Set([(a + N - 1) % N, (a + 1) % N])) : []);
+  /** Sisi (indeks Pi→Pi+1) dan posisi t (0..1 dari Pi) untuk pilihan saat ini. */
+  const dotPlan = (() => {
+    if (!dotAdd || N < 3) return null;
+    const { a, b } = dotAdd;
+    const fwd = b === (a + 1) % N;
+    const back = a === (b + 1) % N;
+    if (!fwd && !back) return null;
+    const side = fwd ? a : b;
+    const L = sideLen(side);
+    if (L <= 0.1) return null;
+    const d = Math.min(L - 0.05, Math.max(0.05, Number(dotAdd.d) || 0));
+    const t = fwd ? d / L : 1 - d / L;
+    const p0 = poly[side];
+    const p1 = poly[(side + 1) % N];
+    return { side, t, L, d, at: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t] as Pt, seg: [p0, p1] as [Pt, Pt] };
+  })();
+  const openDotAdd = () => {
+    if (N < 3) return;
+    const a = 0;
+    const b = 1 % N;
+    setDotAdd({ a, b, d: Math.round((sideLen(0) / 2) * 100) / 100 });
+  };
+  const pickDot = (which: 'a' | 'b', v: number) =>
+    setDotAdd((cur) => {
+      if (!cur) return cur;
+      let { a, b } = cur;
+      if (which === 'a') {
+        a = v;
+        if (!neighbours(a).includes(b)) b = (a + 1) % N;
+      } else b = v;
+      const side = b === (a + 1) % N ? a : b;
+      return { a, b, d: Math.round((sideLen(side) / 2) * 100) / 100 };
+    });
+  const placeDot = () => {
+    if (!dotPlan || !room || readOnly) return;
+    // Sama seperti X + klik di kanvas: posisi denah ruangan lantai ini dibekukan dulu agar tidak bergeser.
+    const pos = layoutFloor(site.rooms.filter((r) => floorKey(r) === floor));
+    const s0: RabSiteModel = { ...site, rooms: site.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
+    const r0 = s0.rooms.find((x) => x.id === room.id);
+    if (!r0) return;
+    const next = insertRoomDot(r0, dotPlan.side, dotPlan.t, r0.openings ?? roomOpenings(r0, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0));
+    onSave({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === r0.id ? next : x)) });
+    setDotAdd(null);
+  };
+
   const floors = floorsOf(site);
   const menuRooms = site.rooms.filter((r) => floorKey(r) === menuFloor);
 
@@ -296,6 +351,21 @@ export function RoomEditPage({
                 <svg viewBox={`${view.vx} ${view.vy} ${view.vw} ${view.vh}`} className="absolute inset-0 h-full w-full" pointerEvents="none">
                   <g opacity={0.55}>{dr.prims.map((p, i) => renderPrim(p, i))}</g>
                   <polygon points={poly.map((q) => q.join(',')).join(' ')} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={3 / view.s} strokeLinejoin="round" />
+                  {dotPlan && (
+                    <g data-testid="room-page-dot-preview">
+                      <line x1={dotPlan.seg[0][0]} y1={dotPlan.seg[0][1]} x2={dotPlan.seg[1][0]} y2={dotPlan.seg[1][1]} stroke="#2563eb" strokeWidth={6 / view.s} strokeLinecap="round" opacity={0.55} />
+                      <circle cx={dotPlan.at[0]} cy={dotPlan.at[1]} r={9 / view.s} fill="#2563eb" stroke="#fff" strokeWidth={2.5 / view.s} />
+                      <text x={dotPlan.at[0]} y={dotPlan.at[1]} fontSize={11 / view.s} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#fff">+</text>
+                    </g>
+                  )}
+                  {poly.map((q, i) => (
+                    <g key={i} data-testid="room-page-dot">
+                      <circle cx={q[0]} cy={q[1]} r={8 / view.s} fill="#fff" stroke="#ca8a04" strokeWidth={2 / view.s} />
+                      <text x={q[0]} y={q[1]} fontSize={9.5 / view.s} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207">
+                        {dotName(i)}
+                      </text>
+                    </g>
+                  ))}
                   {hotSide && <line x1={hotSide[0][0]} y1={hotSide[0][1]} x2={hotSide[1][0]} y2={hotSide[1][1]} stroke="#f59e0b" strokeWidth={8 / view.s} strokeLinecap="round" opacity={0.9} data-testid="room-page-hot-side" />}
                 </svg>
                 {/* Penanda menempel ke ruangan: garis + titik dari sisi kanan ruangan ke label */}
@@ -335,10 +405,81 @@ export function RoomEditPage({
                 </button>
               </div>
             )}
+            {view && room && !readOnly && N >= 3 && (
+              <button
+                type="button"
+                onClick={() => (dotAdd ? setDotAdd(null) : openDotAdd())}
+                className={`absolute bottom-2.5 right-2.5 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-md ${dotAdd ? 'bg-primary/25 text-slate-900 ring-1 ring-primary' : 'border border-slate-200 bg-white/95 text-slate-800'}`}
+                aria-expanded={!!dotAdd}
+                data-testid="room-page-add-dot"
+              >
+                <CirclePlus className="h-4 w-4" /> Tambah Dots
+              </button>
+            )}
             <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
               <Layers className="h-3.5 w-3.5" /> {floorName(site, floor)}
             </span>
           </div>
+          {dotAdd && room && N >= 3 && (
+            <div className="mt-2 flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 text-sm shadow-sm" data-testid="room-page-dot-panel">
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-800">
+                <span className="font-semibold">Taruh Dots antara</span>
+                <label className="inline-flex items-center gap-1">
+                  <span className="sr-only">Dots pertama</span>
+                  <select className="h-9 rounded-control border border-slate-300 bg-white px-2 font-bold" value={dotAdd.a} onChange={(e) => pickDot('a', Number(e.target.value))} data-testid="room-page-dot-a">
+                    {poly.map((_, i) => (
+                      <option key={i} value={i}>
+                        {dotName(i)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span className="font-semibold">dan</span>
+                <label className="inline-flex items-center gap-1">
+                  <span className="sr-only">Dots kedua</span>
+                  <select className="h-9 rounded-control border border-slate-300 bg-white px-2 font-bold" value={dotAdd.b} onChange={(e) => pickDot('b', Number(e.target.value))} data-testid="room-page-dot-b">
+                    {neighbours(dotAdd.a).map((i) => (
+                      <option key={i} value={i}>
+                        {dotName(i)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {dotPlan && (
+                <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+                  <span>Jarak dari Dots {dotName(dotAdd.a)}</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step={0.05}
+                    min={0.05}
+                    max={Math.round((dotPlan.L - 0.05) * 100) / 100}
+                    className="h-9 w-20 rounded-control border border-slate-300 px-2 text-right tabular-nums"
+                    value={dotAdd.d}
+                    onChange={(e) => setDotAdd((c) => (c ? { ...c, d: e.target.value === '' ? 0 : Number(e.target.value) } : c))}
+                    aria-label={`Jarak dari Dots ${dotName(dotAdd.a)} (m)`}
+                    data-testid="room-page-dot-dist"
+                  />
+                  <span>m</span>
+                  <button type="button" className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 active:bg-slate-100" onClick={() => setDotAdd((c) => (c ? { ...c, d: Math.round((dotPlan.L / 2) * 100) / 100 } : c))} data-testid="room-page-dot-mid">
+                    Tengah
+                  </button>
+                  <span className="w-full text-xs text-slate-500">
+                    Sisi {dotName(dotAdd.a)}–{dotName(dotAdd.b)} panjang {fmt(dotPlan.L)} m. Dots baru tampil biru di denah; huruf dots sesudahnya ikut bergeser.
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" className="h-9 rounded-control px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300" onClick={() => setDotAdd(null)} data-testid="room-page-dot-cancel">
+                  Batal
+                </button>
+                <button type="button" disabled={!dotPlan} className="h-9 rounded-control bg-primary px-4 text-sm font-bold text-primary-fg disabled:opacity-50" onClick={placeDot} data-testid="room-page-dot-place">
+                  Taruh Dots
+                </button>
+              </div>
+            </div>
+          )}
           </div>
 
           {room && (
