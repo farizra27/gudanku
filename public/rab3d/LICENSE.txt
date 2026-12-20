@@ -2,3 +2,6 @@ Tekstur & langit di folder ini berasal dari Poly Haven (https://polyhaven.com), 
 painted_plaster_wall, roof_09 (diubah ke abu-abu untuk diwarnai), leafy_grass, asphalt_02, stone_wall,
 concrete_wall_008, laminate_floor_02, langit: kloofendal_48d_partly_cloudy_puresky.
 Diperkecil ke 512 px (langit 2048 × 1024) untuk aplikasi.
+Lantai teras/garasi: floor_tiles_02. Model 3D (models/, Poly Haven CC0, disederhanakan & dikompres meshopt/webp):
+island_tree_02, tree_small_02, shrub_01, shrub_03, grass_medium_01, potted_plant_04, sofa_02, ArmChair_01,
+round_wooden_table_01, WoodenTable_01.
