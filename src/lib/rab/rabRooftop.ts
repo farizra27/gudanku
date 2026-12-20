@@ -8,6 +8,7 @@ import { isRooftopRoom as isRoofRoom, kudaWallH, roofOf } from './rabRooftopIds'
 import { floorKey, layoutSite, roomPolyOf, type Layer, type Prim } from './rabPlan';
 import { rabUid } from './rabStore';
 import type { Pt } from './rabGeom';
+import { wallTOf } from './rabWallDefaults';
 
 export const ROOF_KIND_LABEL: Record<RoofKind, string> = {
   PERISAI: 'Perisai (limasan)',
@@ -439,7 +440,7 @@ export function kudaFrame(site: RabSiteModel, r: RabRoom, pos = layoutSite(site)
   const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
   const span = Math.max(1, num(st.max_span, 3));
   const kpW = num(st.prac_size, 0.13);
-  const wallT = num(site.wall_t, 0.15);
+  const wallT = wallTOf(site);
   const kp: Pt[] = [];
   for (const [A, B] of ring) {
     const L = Math.hypot(B[0] - A[0], B[1] - A[1]);

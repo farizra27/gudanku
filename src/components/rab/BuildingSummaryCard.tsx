@@ -9,6 +9,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { buildingDims } from '@/lib/rab/rabStructure';
 import { buildingSummary, fmt } from '@/lib/rab/rabRooms';
 import { Toggle } from './RabUi';
+import { isGrossDims } from '@/lib/rab/rabWallDefaults';
 
 export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (next: RabSiteModel) => void }) {
   const sum = useMemo(() => buildingSummary(site), [site]);
@@ -51,7 +52,7 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-        <Toggle checked={!!site.gross_dims} disabled={readOnly} label="Ukuran gross" onChange={(v) => onChange({ ...site, gross_dims: v })} />
+        <Toggle checked={isGrossDims(site)} disabled={readOnly} label="Ukuran gross" onChange={(v) => onChange({ ...site, gross_dims: v })} />
         <span>Ukuran ruangan sudah termasuk dinding (gross / out-to-out); ukuran dalam = P − 2 × tebal dinding</span>
       </div>
     </div>
