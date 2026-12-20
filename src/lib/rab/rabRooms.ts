@@ -17,7 +17,7 @@ import { hasRadius, roomFillets } from './rabRadius';
 import { extraWallQty } from './rabExtraWall';
 import { waterproofExplain, waterproofSummary, WP_TYPE_LABEL, type WpType } from './rabWaterproof';
 import { floorOf } from './rabSheet';
-import { groundAreaTotal } from './rabExterior';
+import { areaSize, groundAreaTotal } from './rabExterior';
 import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
@@ -25,6 +25,9 @@ import { columnFaceExtra, outerSlabExtra, structKindOf, structQtyForUnit, struct
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
+import { layoutSite, roomPolyOf } from './rabPlan';
+import { areaPoly } from './rabAreaStruct';
+import type { Pt } from './rabGeom';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -548,11 +551,60 @@ export function rooftopDakArea(site: RabSiteModel): number {
   return rs.reduce((a, r) => a + Math.max(0, roomArea(r) - roomVoidArea(r)), 0) + outerSlabExtra(site, rs); // Revisi 3D 17 Des: juga di mode Ukuran gross
 }
 
+/** Revisi 20 Des: luas gabungan beberapa poligon (scanline; tepat untuk sisi tegak/datar, sisi miring dihampiri halus). */
+export function unionArea(polys: Pt[][]): number {
+  const ps = polys.filter((p) => p.length >= 3);
+  if (!ps.length) return 0;
+  const ev = [...new Set(ps.flatMap((p) => p.map((q) => Math.round(q[1] * 1e4) / 1e4)))].sort((a, b) => a - b);
+  let area = 0;
+  const widthAt = (y: number) => {
+    const iv: [number, number][] = [];
+    for (const p of ps) {
+      const xs: number[] = [];
+      for (let i = 0; i < p.length; i++) {
+        const [x1, y1] = p[i];
+        const [x2, y2] = p[(i + 1) % p.length];
+        if (y1 > y !== y2 > y) xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) iv.push([xs[k], xs[k + 1]]);
+    }
+    return mergeIntervals(iv).reduce((s, [a, b]) => s + (b - a), 0);
+  };
+  for (let i = 0; i + 1 < ev.length; i++) {
+    const y0 = ev[i];
+    const y1 = ev[i + 1];
+    if (y1 - y0 < 1e-6) continue;
+    // Simpson per irisan (tepat untuk lebar linear, cukup untuk sisi miring yang saling memotong).
+    area += ((y1 - y0) / 6) * (widthAt(y0 + 1e-7) + 4 * widthAt((y0 + y1) / 2) + widthAt(y1 - 1e-7));
+  }
+  return area;
+}
+
 export function buildingSummary(site: RabSiteModel): BuildingSummary {
   const raw = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
+  // Revisi 20 Des: Luas Bangunan tanpa ruangan Rooftop; Luas Tanah hanya Lantai 1 (ruangan + Area di Lantai 1).
+  const rooms = site.rooms.filter((r) => !isRooftopRoom(raw, r));
+  const lt1 = Math.min(1, ...rooms.map((r) => r.floor ?? 1));
   let b = 0;
-  for (const r of site.rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
+  for (const r of rooms) b += roomArea(r) * unitCount(site.unit_types, r.unit_type_id);
   const luasArea = groundAreaTotal(site);
-  return { luasBangunan: r2(b), luasArea, luasTanah: r2(b + luasArea), dakRooftop: r2(rooftopDakArea(raw)) };
+  // Luas Tanah = tapak Lantai 1 (gabungan ruangan + Area di Lantai 1; ruangan bertumpuk/overlay tidak dihitung dua kali).
+  const pos = layoutSite(site);
+  const polys: Pt[][] = [];
+  let mult = 1;
+  for (const r of rooms) {
+    if ((r.floor ?? 1) !== lt1) continue;
+    const rc = pos.get(r.id);
+    if (rc) polys.push(roomPolyOf(r, rc));
+    mult = Math.max(mult, unitCount(site.unit_types, r.unit_type_id));
+  }
+  for (const a of site.areas || []) {
+    if ((a.floor ?? 1) !== lt1 || a.kind === 'ROOFTOP' || a.kind === 'ATAP' || a.kind === 'TOPIAN') continue;
+    const pl = areaPoly(site, a, pos);
+    if (pl && pl.length >= 3) polys.push(pl);
+    else if (areaSize(a) > 0) polys.push([[a.x, a.y], [a.x + (Number(a.w) || 0), a.y], [a.x + (Number(a.w) || 0), a.y + (Number(a.h) || 0)], [a.x, a.y + (Number(a.h) || 0)]]);
+  }
+  return { luasBangunan: r2(b), luasArea, luasTanah: r2(unionArea(polys) * mult), dakRooftop: r2(rooftopDakArea(raw)) };
 }

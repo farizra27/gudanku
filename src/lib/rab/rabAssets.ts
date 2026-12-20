@@ -312,3 +312,90 @@ export function useFinishAssets(): { rows: MasterFinishingAsset[]; version: numb
   }, []);
   return state;
 }
+
+// ---------- Revisi 20 Des: Master Desain Pintu ----------
+/** target aset desain pintu (banyak baris boleh memakai target yang sama). */
+export const DOOR_DESIGN_TARGET = 'DESAIN_PINTU';
+
+/** Gambar (data URL / object URL) → JPEG terkompresi, sisi terpanjang ≤ max px. */
+async function shrinkImage(src: string, max = 768, q = 0.82): Promise<{ url: string; w: number; h: number }> {
+  const img: HTMLImageElement = await new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error('Gambar tidak bisa dibaca. Pakai JPG atau PNG.'));
+    im.src = src;
+  });
+  const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+  const w = Math.max(1, Math.round((img.naturalWidth || 1) * k));
+  const h = Math.max(1, Math.round((img.naturalHeight || 1) * k));
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w, h);
+  g.drawImage(img, 0, 0, w, h);
+  return { url: cv.toDataURL('image/jpeg', q), w, h };
+}
+
+/** Garis DXF/SVG ternormalisasi → gambar PNG (garis gelap di atas warna kayu muda) untuk tekstur daun pintu. */
+function rasterizeLines(lines: Seg[], arcs: Arc[], ratio: number): string {
+  const h = 1024;
+  const w = Math.max(64, Math.round(h / Math.max(0.2, ratio)));
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#e8d2b0';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#4b3621';
+  g.lineWidth = Math.max(2, w / 160);
+  g.beginPath();
+  for (const [u1, v1, u2, v2] of lines) {
+    g.moveTo(u1 * w, v1 * h);
+    g.lineTo(u2 * w, v2 * h);
+  }
+  for (const [cu, cv2, r, a0, a1, rh] of arcs) {
+    const span = ((a1 - a0 + 360) % 360) || 360;
+    const n = Math.max(8, Math.round(span / 10));
+    for (let i = 0; i <= n; i++) {
+      const ang = ((a0 + (span * i) / n) * Math.PI) / 180;
+      const x = (cu + r * Math.cos(ang)) * w;
+      const y = (cv2 + (rh ?? r) * Math.sin(ang)) * h;
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+  }
+  g.stroke();
+  return cv.toDataURL('image/png');
+}
+
+/**
+ * Revisi 20 Des: impor desain pintu. Foto JPG/PNG/WEBP (berapa pun ukurannya, otomatis diperkecil ±768 px JPEG),
+ * atau gambar garis DXF/SVG (dirender jadi gambar). DWG harus disimpan ulang sebagai DXF.
+ */
+export async function importDoorDesign(file: File, name?: string): Promise<MasterFinishingAsset> {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (ext === 'dwg') throw new Error('File DWG tidak bisa dibaca langsung. Simpan ulang sebagai DXF (AutoCAD/LibreCAD: Save As → DXF), atau pakai foto JPG/PNG.');
+  const now = new Date().toISOString();
+  const base = { asset_id: rabUid(), name: name || file.name.replace(/\.[^.]+$/, ''), target: DOOR_DESIGN_TARGET, created_at: now };
+  let row: MasterFinishingAsset;
+  if (ext === 'dxf' || ext === 'svg') {
+    const txt = await file.text();
+    const gm = ext === 'dxf' ? parseDxf(txt) : parseSvg(txt);
+    const ratio = gm.h / (gm.w || 1);
+    const url = rasterizeLines(gm.lines, gm.arcs, ratio);
+    const shr = await shrinkImage(url, 768, 0.85);
+    row = { ...base, format: ext === 'dxf' ? 'DXF' : 'SVG', w_m: 0.9, l_m: Math.round(0.9 * ratio * 100) / 100 || 2.1, image: shr.url };
+  } else if (['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif'].includes(ext) || file.type.startsWith('image/')) {
+    const obj = URL.createObjectURL(file);
+    try {
+      const shr = await shrinkImage(obj);
+      row = { ...base, format: 'IMG', w_m: 0.9, l_m: Math.round(0.9 * (shr.h / shr.w) * 100) / 100, image: shr.url };
+    } finally {
+      URL.revokeObjectURL(obj);
+    }
+  } else throw new Error('Format belum didukung. Pakai foto JPG/PNG, atau gambar garis DXF/SVG.');
+  await db.master_finishing_assets.put(row);
+  return row;
+}

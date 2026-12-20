@@ -8,12 +8,13 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Camera, ChevronDown, ChevronUp, Download, Keyboard, RotateCcw, X } from 'lucide-react';
+import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { designTexture, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
+import { makePainter, PAINT_CEIL } from '@/lib/rab/rabPaint';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 export type Render3 = 'WIRE' | 'HIDDEN' | 'REAL';
@@ -43,8 +44,15 @@ function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
 }
 
 /** 0 = sembunyi, 1 = tampil, 2 = bayangan (garis pucat saja, mis. pelat lantai dasar di tampilan Ground). */
-function visOf(it: Item3, level: Level3, floor: number, lowest: number): 0 | 1 | 2 {
+function visOf(it: Item3, level: Level3, floor: number, lowest: number, sh?: Show3): 0 | 1 | 2 {
   if (level === 'GROUND') return it.floor === GROUND ? 1 : it.kind === 'FLOOR' && it.floor === lowest ? 2 : 0;
+  // Revisi 20 Des: filter Tampilan 2D Cakar Ayam / Sloof / Kolom → pondasi, sloof & kolom tanam ikut tampil di tab lantai
+  // (utuh dari tab Ground; potongan di atas tanah yang dobel disembunyikan).
+  if (it.gsub && sh) {
+    const on = it.gsub === 'CAKAR' ? !!sh.cakar : it.gsub === 'SLOOF' ? !!sh.sloof : !!sh.kolom;
+    if (it.floor === GROUND) return on ? 1 : 0;
+    if (on) return 0;
+  }
   if (it.floor === GROUND) return 0;
   return level === 'ALL' || it.floor <= floor ? 1 : 0;
 }
@@ -76,6 +84,68 @@ function readSun(): SunOpts {
   }
 }
 const LS_WALL = 'rabku.dwg3d.wall';
+/** Revisi 20 Des: tampilan rumah dicat / tidak dicat. */
+export type PaintMode3 = 'OFF' | 'ON';
+const LS_PAINT = 'rabku.dwg3d.paint';
+/** Jenis item yang tertutup cat di mode Dicat (dinding + semua struktur di dalam/atas dinding). */
+const PAINTED = new Set<Item3['kind']>(['WALL', 'COLUMN', 'BEAM', 'KUDA']);
+
+/** Revisi 20 Des: analog sentuh (joystick). onMove(x, y) dengan x kanan +, y atas +, masing-masing −1..1. */
+function Stick({ onMove, label, testId }: { onMove: (x: number, y: number) => void; label: string; testId: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pid = useRef<number | null>(null);
+  const [k, setK] = useState<[number, number]>([0, 0]);
+  const at = (e: React.PointerEvent) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const R = r.width / 2;
+    let dx = (e.clientX - (r.left + R)) / (R * 0.72);
+    let dy = (e.clientY - (r.top + R)) / (R * 0.72);
+    const m = Math.hypot(dx, dy);
+    if (m > 1) {
+      dx /= m;
+      dy /= m;
+    }
+    setK([dx, dy]);
+    // Zona mati kecil supaya tidak bergeser sendiri.
+    const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : v);
+    onMove(dz(dx), dz(-dy));
+  };
+  const end = () => {
+    pid.current = null;
+    setK([0, 0]);
+    onMove(0, 0);
+  };
+  return (
+    <div
+      ref={ref}
+      className="relative h-[7.5rem] w-[7.5rem] touch-none select-none rounded-full border-2 border-white/80 bg-slate-900/25 shadow-lg backdrop-blur-sm"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pid.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        at(e);
+      }}
+      onPointerMove={(e) => {
+        if (pid.current === e.pointerId) at(e);
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      role="application"
+      aria-label={label}
+      data-testid={testId}
+    >
+      <span className="pointer-events-none absolute inset-x-0 top-1.5 text-center text-[0.5625rem] font-bold uppercase tracking-wide text-white drop-shadow">{label}</span>
+      <span
+        className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full border-2 border-slate-300 bg-white/95 shadow-md"
+        style={{ transform: `translate(calc(-50% + ${k[0] * 2.7}rem), calc(-50% + ${k[1] * 2.7}rem))` }}
+      />
+    </div>
+  );
+}
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e']);
 /** Batas bawah kamera (m dari ±0,00). */
@@ -91,14 +161,15 @@ function readLs<T extends string>(k: string, ok: readonly T[], d: T): T {
 }
 
 /** Geometri three.js dari satu item model. */
-function geomOf(it: Item3): THREE.BufferGeometry {
+function geomOf(it: Item3, seg = 0): THREE.BufferGeometry {
   const s = it.solid;
   if (s.type === 'box') {
     const dx = s.p1[0] - s.p0[0];
     const dy = s.p1[1] - s.p0[1];
     const len = Math.max(0.005, Math.hypot(dx, dy));
     const h = Math.max(0.005, s.z1 - s.z0);
-    const g = new THREE.BoxGeometry(len, h, Math.max(0.01, s.t));
+    // Revisi 20 Des: mode Dicat — muka dibagi tiap ±seg m supaya warna bisa berganti di batas ruangan sepanjang dinding.
+    const g = seg > 0 ? new THREE.BoxGeometry(len, h, Math.max(0.01, s.t), Math.max(1, Math.ceil(len / seg))) : new THREE.BoxGeometry(len, h, Math.max(0.01, s.t));
     g.rotateY(-Math.atan2(dy, dx));
     g.translate((s.p0[0] + s.p1[0]) / 2, (s.z0 + s.z1) / 2, (s.p0[1] + s.p1[1]) / 2);
     return g;
@@ -196,6 +267,8 @@ export function Dwg3DView({
   show,
   selectedOpKey,
   onPickOpening,
+  onEditRoom,
+  renderRoomInfo,
 }: {
   site: RabSiteModel;
   showStruct: boolean;
@@ -211,6 +284,9 @@ export function Dwg3DView({
   /** Revisi 3D 17 Des: bukaan terpilih (disorot) & klik kusen/daun = Edit Pintu/Jendela. */
   selectedOpKey?: string | null;
   onPickOpening?: (key: string, floor: number) => void;
+  /** Revisi 20 Des: klik ruangan di 3D hanya memilih + memunculkan tombol Edit Ruangan & Informasi. */
+  onEditRoom?: (roomId: string) => void;
+  renderRoomInfo?: (roomId: string, close: () => void) => ReactNode;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -220,6 +296,19 @@ export function Dwg3DView({
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
+  const [paintMode, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, 'OFF'));
+  /** Revisi 20 Des: ruangan yang baru diklik di 3D → kartu kecil Edit Ruangan / Informasi di titik klik. */
+  const [roomPop, setRoomPop] = useState<{ id: string; x: number; y: number; info: boolean } | null>(null);
+  /** Revisi 20 Des: notifikasi singkat mode yang baru dipilih (ikon kategori). */
+  const [toast, setToast] = useState<string | null>(null);
+  const toastT = useRef(0);
+  const flash = (t: string) => {
+    setToast(t);
+    window.clearTimeout(toastT.current);
+    toastT.current = window.setTimeout(() => setToast(null), 1400);
+  };
+  /** Revisi 20 Des: Render Foto siap diunduh (gambar & berkas). */
+  const [shotImg, setShotImg] = useState<{ url: string; file: File } | null>(null);
   const [glError, setGlError] = useState(false);
   /** Mode Realistis: tekstur foto & langit sudah dimuat (null = belum dicoba, false = sedang dimuat). */
   const [photoOk, setPhotoOk] = useState<boolean | null>(null);
@@ -228,6 +317,7 @@ export function Dwg3DView({
   const [shotErr, setShotErr] = useState<string | null>(null);
   const [sun, setSun] = useState<SunOpts>(readSun);
   const [sunLoc, setSunLoc] = useState(false);
+  const [sunOpen, setSunOpen] = useState(!mobile);
   const sunElev = useMemo(() => sunDirection(sun).elev, [sun]);
   const sunRef = useRef(sun);
   sunRef.current = sun;
@@ -237,10 +327,11 @@ export function Dwg3DView({
       localStorage.setItem(LS_WALL, wallMode);
       localStorage.setItem(LS_DOOR, doorMode);
       localStorage.setItem(LS_ROOF, roofMode);
+      localStorage.setItem(LS_PAINT, paintMode);
     } catch {
       /* abaikan */
     }
-  }, [render, wallMode, doorMode, roofMode]);
+  }, [render, wallMode, doorMode, roofMode, paintMode]);
   const showKey = JSON.stringify(show || {});
 
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
@@ -272,10 +363,13 @@ export function Dwg3DView({
     kit: RealKit | null;
     /** Render Foto aktif (path tracing). */
     photo: PhotoRender | null;
+    /** Revisi 20 Des: analog kanan (gerak) & kiri (kamera), −1..1. */
+    stickMove: [number, number];
+    stickLook: [number, number];
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
 
@@ -320,7 +414,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number] };
     ctx.current = c;
     resetCamera();
 
@@ -498,7 +592,18 @@ export function Dwg3DView({
       if (tipRef.current) tipRef.current.style.display = 'none';
       const h = hitAt(x, y);
       // Sentuh: tunda sedikit supaya "klik hantu" dari ketukan tidak jatuh ke panel yang baru terbuka.
-      const go = () => (h?.op && h.floor != null ? live.current.onPickOpening?.(h.op, h.floor) : live.current.onPickRoom(h?.room ?? null));
+      const go = () => {
+        if (h?.op && h.floor != null) {
+          live.current.setRoomPop(null);
+          live.current.onPickOpening?.(h.op, h.floor);
+          return;
+        }
+        live.current.onPickRoom(h?.room ?? null);
+        // Revisi 20 Des: tidak langsung membuka Edit Ruangan — munculkan tombol Edit Ruangan & Informasi di titik klik.
+        const r = box!.getBoundingClientRect();
+        const zx = r.width > 0 ? box!.clientWidth / r.width : 1;
+        live.current.setRoomPop(h?.room ? { id: h.room, x: (x - r.left) * zx, y: (y - r.top) * zx, info: false } : null);
+      };
       if (touch) window.setTimeout(go, 380);
       else go();
     }
@@ -519,7 +624,7 @@ export function Dwg3DView({
           return;
         }
         const r = box!.getBoundingClientRect();
-        tip.textContent = `${lb.name} · klik untuk edit`;
+        tip.textContent = `${lb.name} · klik untuk ${ob ? 'edit' : 'pilih'}`;
         tip.style.display = 'block';
         tip.style.left = `${x - r.left + 14}px`;
         tip.style.top = `${y - r.top + 14}px`;
@@ -552,6 +657,13 @@ export function Dwg3DView({
           camera.position.y += dy * sp;
           c.dirty = true;
         }
+      }
+      // Revisi 20 Des: analog kanan = gerak (seperti WASD), analog kiri = putar/tilting kamera.
+      if (c.stickMove[0] || c.stickMove[1]) moveFlat(c.stickMove[0] * speedOf() * dt, c.stickMove[1] * speedOf() * dt);
+      if (c.stickLook[0] || c.stickLook[1]) {
+        c.yaw -= c.stickLook[0] * 1.9 * dt;
+        c.pitch = Math.max(-1.55, Math.min(1.55, c.pitch + c.stickLook[1] * 1.3 * dt));
+        c.dirty = true;
       }
       camera.rotation.set(c.pitch, c.yaw, 0);
       // Revisi 3D 17 Des: animasi buka/tutup pintu (putar di engsel / geser) menurut mode Pintu & jarak kamera.
@@ -635,13 +747,14 @@ export function Dwg3DView({
         // Revisi 3D 17 Des: mode Rendah — balok & kolom lantai teratas yang tampil ikut disembunyikan (tidak melayang).
         if (p.it.kind === 'BEAM' || (p.it.kind === 'COLUMN' && p.it.floor !== GROUND)) {
           const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
-          const vis = visOf(p.it, lv, fl, low0) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
+          const vis = visOf(p.it, lv, fl, low0, live.current.show) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
           p.mesh.visible = vis && live.current.render !== 'WIRE';
-          p.edges.visible = vis;
+          // Revisi 20 Des: mode Dicat — struktur tertutup cat, garis tepinya tidak digambar.
+          p.edges.visible = vis && !(live.current.paint && live.current.render !== 'WIRE' && p.it.floor !== GROUND);
           continue;
         }
         if (!p.it.wallKey) continue;
-        const vis = visOf(p.it, lv, fl, low0) === 1 && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
+        const vis = visOf(p.it, lv, fl, low0, live.current.show) === 1 && (wm === 'DOWN' ? !!p.it.low : wm === 'UP' ? !p.it.low : cut.has(p.it.wallKey!) === !!p.it.low);
         p.mesh.visible = vis && live.current.render !== 'WIRE';
         p.edges.visible = vis;
       }
@@ -769,8 +882,16 @@ export function Dwg3DView({
       // Revisi 3D 17 Des: warna sendiri (material atap, balok ring/anak, pondasi) untuk muka ROOF/BEAM/FOOT.
       // QA 18 Des: semua jenis boleh berwarna sendiri (tower air biru, penahan batu kali, dll.).
       const own = !!it.color;
-      const key = sel ? 'sel' : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
+      const dtx = !sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null;
+      const key = sel ? 'sel' : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
+      if (!m && dtx) {
+        const dm = faceMat(0xffffff);
+        dm.map = dtx;
+        m = dm;
+        faceCache.set(key, m);
+      }
       if (!m) {
         m =
           it.kind === 'GLASS' && !sel
@@ -792,17 +913,78 @@ export function Dwg3DView({
     };
     const lowest = lowestOf(model);
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
+    // Revisi 20 Des: mode Dicat — dinding & struktur diberi warna cat per muka (ruangan/sisi yang dihadap).
+    const painter = paintMode === 'ON' && render !== 'WIRE' ? makePainter(site) : null;
+    const paintFlat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const paintReal = new Map<string, THREE.Material>();
+    const paintMatOf = (base: THREE.Material) => {
+      let m = paintReal.get(base.uuid);
+      if (!m) {
+        const cl = base.clone() as THREE.MeshStandardMaterial;
+        cl.vertexColors = true;
+        cl.color?.set(0xffffff);
+        cl.userData = {};
+        m = cl;
+        paintReal.set(base.uuid, m);
+      }
+      return m;
+    };
+    const tmpC = new THREE.Color();
+    const paintGeom = (g0: THREE.BufferGeometry, shade: boolean): THREE.BufferGeometry => {
+      const g = g0.index ? g0.toNonIndexed() : g0;
+      if (g !== g0) g0.dispose();
+      const pa = g.getAttribute('position');
+      // RGBA (itemSize 4): path tracer (Render Foto) hanya menyalin warna titik 4 komponen dengan benar.
+      const col = new Float32Array(pa.count * 4);
+      const A = new THREE.Vector3();
+      const B = new THREE.Vector3();
+      const C = new THREE.Vector3();
+      const n = new THREE.Vector3();
+      for (let i = 0; i + 2 < pa.count; i += 3) {
+        A.fromBufferAttribute(pa, i);
+        B.fromBufferAttribute(pa, i + 1);
+        C.fromBufferAttribute(pa, i + 2);
+        n.subVectors(C, B).cross(B.clone().sub(A)).normalize();
+        const cx = (A.x + B.x + C.x) / 3;
+        const cy = (A.y + B.y + C.y) / 3;
+        const cz = (A.z + B.z + C.z) / 3;
+        let hex = PAINT_CEIL;
+        if (Math.abs(n.y) < 0.7) {
+          // Muka tegak: coba kedua arah normal (urutan titik tiap geometri berbeda) — ambil yang berada di ruangan.
+          // Titik uji dekat sekali dengan muka (2 cm, < ½ tebal dinding): muka luar → kedua titik di luar ruangan (warna
+          // luar), muka dalam → kedua titik di ruangan itu. 6 cm dulu jatuh tepat di garis as → muka luar ikut warna ruangan.
+          const h1 = painter!(cx + n.x * 0.02, cz + n.z * 0.02, cy);
+          const h2 = painter!(cx - n.x * 0.02, cz - n.z * 0.02, cy);
+          const ext = painter!(1e6, 1e6, 0);
+          hex = h1 !== ext ? h1 : h2;
+        }
+        tmpC.set(hex);
+        if (shade) {
+          const f = Math.abs(n.y) >= 0.7 ? 1 : 0.8 + 0.2 * Math.abs(n.x * 0.55 + n.z * 0.83);
+          tmpC.multiplyScalar(f);
+        }
+        for (let k = 0; k < 3; k++) {
+          col[(i + k) * 4] = tmpC.r;
+          col[(i + k) * 4 + 1] = tmpC.g;
+          col[(i + k) * 4 + 2] = tmpC.b;
+          col[(i + k) * 4 + 3] = 1;
+        }
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+      return g;
+    };
     for (const it of model.items) {
       if (kit?.skip(it)) continue;
-      const g = geomOf(it);
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
+      const painted = !!painter && (PAINTED.has(it.kind) || it.sub === 'PARAPET') && it.floor !== GROUND && !sel;
+      const g = painted ? paintGeom(geomOf(it, 0.1), !kit) : geomOf(it);
       if (kit?.textured(it)) {
         const sf = it.solid;
         if (it.kind === 'ROOF' && sf.type === 'face' && sf.pts.length >= 3)
           planeUV(g, new THREE.Vector3(sf.pts[0][0], sf.pts[0][2], sf.pts[0][1]), new THREE.Vector3(sf.pts[1][0], sf.pts[1][2], sf.pts[1][1]));
         else worldUV(g);
       }
-      const mesh = new THREE.Mesh(g, kit ? kit.matOf(it, sel) : faceOf(it, sel));
+      const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(it, false)) : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
       if (kit) {
         mesh.castShadow = it.kind !== 'GLASS';
         mesh.receiveShadow = true;
@@ -812,7 +994,7 @@ export function Dwg3DView({
         mesh.userData.op = it.op;
         mesh.userData.floor = it.floor;
       }
-      const v0 = visOf(it, level, floor, lowest);
+      const v0 = visOf(it, level, floor, lowest, show);
       // QA 18 Des: opsi atap — rangka disembunyikan di mode Penutup; penutup atap disembunyikan di mode Rangka.
       const v = (it.kind === 'TRUSS' && roofMode === 'COVER') || (it.kind === 'ROOF' && roofMode === 'FRAME') ? 0 : v0;
       const struct = it.kind === 'COLUMN' || it.kind === 'FOOT' || it.kind === 'SLOOF' || it.kind === 'BEAM';
@@ -833,7 +1015,7 @@ export function Dwg3DView({
       const lg = lineGeomOf(it);
       const edges = new THREE.LineSegments(
         lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20),
-        kit && !sel && v !== 2 ? noEdge : lg ? edgeOf(it.color || 0x475569) : lm,
+        (kit && !sel && v !== 2) || (painted && it.kind !== 'WALL') ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.visible = v === 1 && (hidden || real);
       edges.visible = v > 0;
@@ -901,7 +1083,7 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -960,13 +1142,41 @@ export function Dwg3DView({
     c.dirty = true;
     setShot(null);
   };
+  /**
+   * Revisi 20 Des: unduh Render Foto. Dulu memakai <a download> dengan data URL yang tidak dipasang ke halaman → di
+   * Safari/iPhone & beberapa browser tidak terjadi apa-apa. Sekarang: gambar diambil sebagai Blob → berkas PNG, lalu
+   * (1) HP: lembar Bagikan (Simpan Gambar / Files), (2) selain itu unduhan lewat URL objek yang dipasang ke dokumen,
+   * dan (3) pratinjau gambar yang bisa ditekan lama / disimpan manual bila keduanya diblokir browser.
+   */
   const downloadShot = () => {
     const c = ctx.current;
     if (!c) return;
+    const name = `RaBKu-render-3d-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+    // Revisi 20 Des: gambar diambil SINKRON (masih dalam ketukan pengguna) supaya unduhan tidak diblokir browser.
+    let blob: Blob;
+    try {
+      const data = c.renderer.domElement.toDataURL('image/png');
+      const bin = atob(data.slice(data.indexOf(',') + 1));
+      const buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      blob = new Blob([buf], { type: 'image/png' });
+    } catch {
+      return;
+    }
+    const file = new File([blob], name, { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    if (shotImg) URL.revokeObjectURL(shotImg.url);
+    setShotImg({ url, file });
+    // HP (Safari iOS): unduhan blob sering tidak muncul → tampilkan pratinjau dengan Bagikan / Simpan ke Foto (tekan lama).
+    if (mobile) return;
     const a = document.createElement('a');
-    a.href = c.renderer.domElement.toDataURL('image/png');
-    a.download = `RaBKu-render-3d-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
     a.click();
+    window.setTimeout(() => a.remove(), 1000);
   };
 
   // Tombol gerak di layar (HP / tanpa keyboard).
@@ -1085,73 +1295,67 @@ export function Dwg3DView({
       )}
       <div ref={tipRef} className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dwg3d-tip" />
 
-      {/* Panel mode 3D */}
-      <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Tampilan 3D">
-          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Tampilan</span>
-          <button type="button" className={seg(render === 'WIRE')} aria-pressed={render === 'WIRE'} onClick={() => setRender('WIRE')} data-testid="dwg3d-wire">
-            Wireframe
-          </button>
-          <button type="button" className={seg(render === 'HIDDEN')} aria-pressed={render === 'HIDDEN'} onClick={() => setRender('HIDDEN')} data-testid="dwg3d-hidden">
-            Hidden Line
-          </button>
+      {/* Revisi 20 Des: mode 3D per kategori = 1 tombol ikon; ketuk/klik berulang untuk berganti mode. Desktop: hover = nama. */}
+      <div className="absolute left-3 top-3 z-10 flex flex-col gap-1.5" role="toolbar" aria-label="Mode 3D" data-testid="dwg3d-modes">
+        {(() => {
+          type Cat = { k: string; name: string; icon: ReactNode; opts: readonly (readonly [string, string, string])[]; cur: string; set: (v: string) => void };
+          const cats: Cat[] = [
+            { k: 'render', name: 'Tampilan', icon: <Box />, cur: render, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan']] },
+            { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallMode, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
+            { k: 'door', name: 'Bukaan', icon: <DoorOpen />, cur: doorMode, set: (v) => setDoorMode(v as DoorMode3), opts: [['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'], ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'], ['CLOSED', 'Tutup', 'Semua tertutup']] },
+            ...(model.items.some((it) => it.kind === 'TRUSS')
+              ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
+              : []),
+            { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintMode, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya'], ['ON', 'Dicat', 'Dinding dicat (warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
+          ];
+          return cats.map((c) => {
+            const i = Math.max(0, c.opts.findIndex((o) => o[0] === c.cur));
+            const [, label, desc] = c.opts[i];
+            const next = c.opts[(i + 1) % c.opts.length];
+            const on = c.k === 'paint' ? c.cur === 'ON' : false;
+            return (
+              <div key={c.k} className="group relative flex items-center">
+                <button
+                  type="button"
+                  className={`relative grid h-10 w-10 place-items-center rounded-card border bg-white/95 text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${on ? 'border-primary ring-2 ring-primary/60' : 'border-slate-200'}`}
+                  onClick={() => {
+                    c.set(next[0]);
+                    flash(`${c.name}: ${next[1]}`);
+                  }}
+                  aria-label={`${c.name}: ${label}. Ketuk untuk ganti ke ${next[1]}`}
+                  data-testid={`dwg3d-mode-${c.k}`}
+                  data-mode={c.cur}
+                >
+                  {c.icon}
+                  <span className="absolute -bottom-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-slate-800 px-1 text-[0.5625rem] font-bold text-white">{i + 1}</span>
+                </button>
+                {!mobile && (
+                  <span className="pointer-events-none absolute left-12 top-1/2 z-20 hidden -translate-y-1/2 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] text-slate-700 shadow-md group-hover:block" data-testid={`dwg3d-mode-${c.k}-tip`}>
+                    <b className="text-slate-900">{c.name}: {label}</b>
+                    <span className="block text-slate-500">{desc}</span>
+                    <span className="block text-slate-400">Klik → {next[1]}</span>
+                  </span>
+                )}
+              </div>
+            );
+          });
+        })()}
+        {/* Revisi 20 Des: panel Matahari (siang/malam) dibuka/tutup lewat ikon matahari di mode Realistis. */}
+        {render === 'REAL' && (
           <button
             type="button"
-            className={seg(render === 'REAL')}
-            aria-pressed={render === 'REAL'}
-            onClick={() => setRender('REAL')}
-            title="Material bertekstur, cahaya matahari & bayangan"
-            data-testid="dwg3d-real"
+            className={`relative grid h-10 w-10 place-items-center rounded-card border bg-white/95 text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 [&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${sunOpen ? 'border-primary ring-2 ring-primary/60' : 'border-slate-200'}`}
+            onClick={() => setSunOpen((v) => !v)}
+            aria-pressed={sunOpen}
+            aria-label={sunOpen ? 'Tutup panel Matahari' : 'Buka panel Matahari (siang/malam, posisi matahari)'}
+            title="Matahari: siang/malam & posisi matahari"
+            data-testid="dwg3d-sun-toggle"
           >
-            Realistis
+            <SunMedium />
           </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Filter dinding">
-          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Dinding</span>
-          {(
-            [
-              ['UP', 'Tegak', 'Semua dinding setinggi aslinya'],
-              ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'],
-              ['DOWN', 'Rendah', 'Semua dinding dipendekkan'],
-            ] as const
-          ).map(([k, label, title]) => (
-            <button key={k} type="button" className={seg(wallMode === k)} aria-pressed={wallMode === k} onClick={() => setWallMode(k)} title={title} data-testid={`dwg3d-wall-${k.toLowerCase()}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Pintu, jendela & pagar">
-          <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500" title="Pintu, jendela (swing) & pintu pagar">Bukaan</span>
-          {(
-            [
-              ['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'],
-              ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'],
-              ['CLOSED', 'Tutup', 'Semua tertutup'],
-            ] as const
-          ).map(([k, label, title]) => (
-            <button key={k} type="button" className={seg(doorMode === k)} aria-pressed={doorMode === k} onClick={() => setDoorMode(k)} title={title} data-testid={`dwg3d-door-${k.toLowerCase()}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {model.items.some((it) => it.kind === 'TRUSS') ? (
-          <div className="flex flex-wrap items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" role="group" aria-label="Atap">
-            <span className="px-1.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Atap</span>
-            {(
-              [
-                ['COVER', 'Penutup', 'Penutup atap saja'],
-                ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'],
-                ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya'],
-              ] as const
-            ).map(([k, label, title]) => (
-              <button key={k} type="button" className={seg(roofMode === k)} aria-pressed={roofMode === k} onClick={() => setRoofMode(k)} title={title} data-testid={`dwg3d-roof-${k.toLowerCase()}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {render === 'REAL' && (
-          <div className="flex w-[17rem] max-w-full flex-col gap-1 rounded-card border border-slate-200 bg-white/95 p-2 shadow-md backdrop-blur" role="group" aria-label="Matahari" data-testid="dwg3d-sun">
+        )}
+        {render === 'REAL' && sunOpen && (
+          <div className="absolute left-14 top-0 flex w-[17rem] max-w-[calc(100vw-5rem)] flex-col gap-1 rounded-card border border-slate-200 bg-white/95 p-2 shadow-md backdrop-blur" role="group" aria-label="Matahari" data-testid="dwg3d-sun">
             <div className="flex items-center gap-1">
               <span className="px-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">Matahari</span>
               <button type="button" className={seg(sunElev > 0)} aria-pressed={sunElev > 0} onClick={() => setSun((v) => ({ ...v, hour: 10 }))} data-testid="dwg3d-day">
@@ -1241,26 +1445,75 @@ export function Dwg3DView({
           </div>
         )}
       </div>
+      {toast && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow-lg" role="status" data-testid="dwg3d-toast">
+          {toast}
+        </div>
+      )}
 
-      {/* Reset kamera + bantuan kontrol */}
+      {/* Revisi 20 Des: klik ruangan → pilih + tombol Edit Ruangan & Informasi (tidak langsung membuka Edit Ruangan). */}
+      {roomPop && selectedRoomId === roomPop.id && !shot && (
+        <div
+          className="absolute z-30 flex flex-col gap-1.5"
+          style={{ left: Math.max(8, Math.min(roomPop.x + 10, (boxRef.current?.clientWidth ?? 400) - 290)), top: Math.max(8, Math.min(roomPop.y + 10, (boxRef.current?.clientHeight ?? 400) - (roomPop.info ? 360 : 60))) }}
+          data-testid="dwg3d-room-pop"
+        >
+          <div className="flex items-center gap-1 rounded-card border border-slate-200 bg-white p-1 shadow-lg">
+            <span className="max-w-[9rem] truncate px-1.5 text-xs font-bold text-slate-800">{model.labels.find((l) => l.roomId === roomPop.id)?.name.split(' · ')[0] ?? 'Ruangan'}</span>
+            {onEditRoom && (
+              <button
+                type="button"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-primary px-3 text-xs font-bold text-slate-900 hover:brightness-95"
+                onClick={() => {
+                  setRoomPop(null);
+                  onEditRoom(roomPop.id);
+                }}
+                data-testid="dwg3d-room-edit"
+              >
+                <PencilLine className="h-3.5 w-3.5" /> Edit Ruangan
+              </button>
+            )}
+            {renderRoomInfo && (
+              <button
+                type="button"
+                className={`inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 text-xs font-semibold hover:bg-slate-50 ${roomPop.info ? 'border-primary bg-primary/10 text-slate-900' : 'border-slate-300 bg-white text-slate-700'}`}
+                aria-pressed={roomPop.info}
+                onClick={() => setRoomPop({ ...roomPop, info: !roomPop.info })}
+                data-testid="dwg3d-room-info"
+              >
+                <Info className="h-3.5 w-3.5" /> Informasi
+              </button>
+            )}
+            <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setRoomPop(null)} aria-label="Tutup">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {roomPop.info && renderRoomInfo && <div className="w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
+        </div>
+      )}
+
+      {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}
       <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
         <button
           type="button"
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+          className={mobile ? 'grid h-10 w-10 place-items-center rounded-card border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50' : 'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50'}
           onClick={resetCamera}
+          title="Reset kamera"
+          aria-label="Reset kamera"
           data-testid="dwg3d-reset"
         >
-          <RotateCcw className="h-3.5 w-3.5" /> Reset kamera
+          <RotateCcw className={mobile ? 'h-[1.125rem] w-[1.125rem]' : 'h-3.5 w-3.5'} /> {!mobile && 'Reset kamera'}
         </button>
         {render === 'REAL' && !shot && (
           <button
             type="button"
-            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-primary/40 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-primary/10"
+            className={mobile ? 'grid h-10 w-10 place-items-center rounded-card border border-primary/50 bg-white/95 text-slate-800 shadow-md hover:bg-primary/10' : 'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-primary/40 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md hover:bg-primary/10'}
             onClick={() => void startShot()}
             title="Render foto realistis (path tracing) dari posisi kamera sekarang. Kamera jangan digerakkan selama proses."
+            aria-label="Render Foto"
             data-testid="dwg3d-shot"
           >
-            <Camera className="h-3.5 w-3.5" /> Render Foto
+            <Camera className={mobile ? 'h-[1.125rem] w-[1.125rem]' : 'h-3.5 w-3.5'} /> {!mobile && 'Render Foto'}
           </button>
         )}
         {!mobile &&
@@ -1277,9 +1530,9 @@ export function Dwg3DView({
               <div><b>Shift</b> bergerak lebih cepat</div>
               <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
               <div><b>Putar roda</b> maju/mundur searah pandangan</div>
-              <div><b>Klik lantai ruangan</b> buka Edit Ruangan</div>
+              <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
               <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
-              <div><b>Pintu, jendela & pagar</b> terbuka sendiri saat didekati (mode Otomatis)</div>
+              <div><b>Ikon kiri atas</b> klik berulang untuk ganti Tampilan · Dinding · Bukaan · Atap · Cat</div>
             </div>
           ) : (
             <button type="button" className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50" onClick={() => setHelp(true)} title="Kontrol 3D" aria-label="Kontrol 3D" data-testid="dwg3d-help-open">
@@ -1288,23 +1541,62 @@ export function Dwg3DView({
           ))}
       </div>
 
-      {/* Pad gerak di layar: HP selalu; desktop untuk pengguna tanpa keyboard (kecil, kanan bawah). */}
-      {mobile && (
-        <div className="absolute bottom-3 right-3 z-10 grid grid-cols-3 gap-1" data-testid="dwg3d-pad">
-          <span />
-          {padBtn('w', 'W', 'Maju')}
-          {padBtn('e', <ChevronUp className="h-4 w-4" />, 'Naik (E)')}
-          {padBtn('a', 'A', 'Kiri')}
-          {padBtn('s', 'S', 'Mundur')}
-          {padBtn('d', 'D', 'Kanan')}
-          <span />
-          <span />
-          {padBtn('q', <ChevronDown className="h-4 w-4" />, 'Turun (Q)')}
-        </div>
+      {/* Revisi 20 Des: HP = 2 analog — kiri putar/tilting kamera, kanan gerak (pengganti W A S D) + naik/turun. */}
+      {mobile && !shot && (
+        <>
+          <div className="absolute bottom-4 left-3 z-10" data-testid="dwg3d-stick-look-wrap">
+            <Stick
+              label="Kamera"
+              testId="dwg3d-stick-look"
+              onMove={(x, y) => {
+                const c = ctx.current;
+                if (c) c.stickLook = [x, y];
+              }}
+            />
+          </div>
+          <div className="absolute bottom-4 right-3 z-10 flex items-end gap-1.5" data-testid="dwg3d-pad">
+            <div className="flex flex-col gap-1.5">
+              {padBtn('e', <ChevronUp className="h-4 w-4" />, 'Naik')}
+              {padBtn('q', <ChevronDown className="h-4 w-4" />, 'Turun')}
+            </div>
+            <Stick
+              label="Gerak"
+              testId="dwg3d-stick-move"
+              onMove={(x, y) => {
+                const c = ctx.current;
+                if (c) c.stickMove = [x, y];
+              }}
+            />
+          </div>
+        </>
       )}
-      {mobile && (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[55%] rounded-control bg-white/90 px-2 py-1 text-[0.625rem] text-slate-600 shadow-sm">
-          Geser 1 jari = putar · 2 jari = maju/mundur & geser · ketuk lantai = edit
+      {shotImg && (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-slate-900/70 p-4" data-testid="dwg3d-shot-preview">
+          <div className="flex max-h-full w-[min(40rem,100%)] flex-col gap-2 rounded-card bg-white p-3 shadow-xl">
+            <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+              <span>Render Foto</span>
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => { URL.revokeObjectURL(shotImg.url); setShotImg(null); }} aria-label="Tutup pratinjau">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shotImg.url} alt="Render Foto 3D" className="max-h-[60vh] w-full rounded-control object-contain" />
+            <div className="text-[0.6875rem] text-slate-500">{mobile ? 'Tekan Bagikan › Simpan Gambar, atau tekan lama gambar lalu pilih Simpan ke Foto.' : 'Berkas PNG sudah diunduh. Bila tidak muncul, klik kanan gambar › Simpan gambar.'}</div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <a href={shotImg.url} download={shotImg.file.name} className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-bold text-slate-900" data-testid="dwg3d-shot-save">
+                <Download className="h-3.5 w-3.5" /> Unduh PNG
+              </a>
+              {typeof navigator !== 'undefined' && 'share' in navigator && (
+                <button
+                  type="button"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
+                  onClick={() => void navigator.share({ files: [shotImg.file], title: 'Render Foto RaB.Ku' }).catch(() => undefined)}
+                >
+                  <Share2 className="h-3.5 w-3.5" /> Bagikan
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@
 import { assetFor, assetPrims } from './rabAssets';
 import type { Prim } from './rabPlan';
 import type { Pt } from './rabGeom';
+import { beamDimsAt } from './rabElevation';
 import type { MasterMaterialSpec, RabPipeKind, RabPlumbPipe, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
 import { pipeBatang, pipeRef } from './rabPieceQty';
 import { floorKey } from './rabPlan';
@@ -98,7 +99,7 @@ export const zAt = (p: Pick<RabPlumbPipe, 'z'>, i: number) => Number(p.z?.[i]) |
 export function elevMax(site: RabSiteModel, floor: number): number {
   const hs = site.rooms.filter((r) => floorKey(r) === floor).map((r) => Number(r.height) || 0);
   const wall = hs.length ? Math.max(...hs) : 3;
-  const beam = Number(site.structure?.beam_h) || 0.3;
+  const beam = beamDimsAt(site, floor).h;
   return Math.round((wall + beam / 2) * 100);
 }
 

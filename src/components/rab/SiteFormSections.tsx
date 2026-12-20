@@ -6,7 +6,7 @@
 import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -43,6 +43,8 @@ import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabU
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomFloorCeilingSection } from './RoomFloorCeilingSection';
+import { OpeningLookControls } from './OpeningLookControls';
+import { RoomPaintSection } from './RoomPaintSection';
 import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningSize';
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
@@ -401,6 +403,7 @@ export function OpeningTypesSection({
                     </label>
                   </div>
                   {renderVariantControls(d, putDraft)}
+                  <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />
                   <div className="flex justify-end gap-2">
                     <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
                       Batal
@@ -461,7 +464,10 @@ export function OpeningTypesSection({
                   <span />
                 )}
               </div>
-              <div className="pl-[72px]">{renderVariantControls(t)}</div>
+              <div className="flex flex-col gap-1.5 pl-[72px]">
+                {renderVariantControls(t)}
+                <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />
+              </div>
             </div>
           ))}
         </div>
@@ -1311,6 +1317,7 @@ export function RoomsListSection({
           const dakTab = { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> };
           const dindingTab = { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
           const lantaiTab = { id: 'lantai', title: 'Lantai & Plafon', icon: <PanelTopDashed />, content: <RoomFloorCeilingSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
+          const catTab = { id: 'cat', title: 'Warna Cat', icon: <PaintRoller />, badge: r.paint ? '●' : undefined, content: <RoomPaintSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
           const tabs = roofRoom
             ? [
@@ -1334,6 +1341,7 @@ export function RoomsListSection({
             : [
                 bukaanTab,
                 lantaiTab,
+                catTab,
                 railTab,
                 dakTab,
                 dindingTab,

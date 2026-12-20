@@ -96,6 +96,10 @@ export interface RabRoomArea {
 }
 
 export interface RabRoom {
+  /** Revisi 20 Des: Balok Lantai untuk dak di atas ruangan ini (balok di puncak dinding ruangan). false = OFF; kosong = ON. */
+  slab_beam?: boolean;
+  /** Revisi 20 Des: warna cat dinding (mode 3D Dicat). */
+  paint?: RabRoomPaint;
   id: string;
   /** Revisi 10 Des malam: diisi = ruangan ini adalah Area (sub-tab Area). Kosong = ruangan biasa. */
   area?: RabRoomArea;
@@ -171,9 +175,26 @@ export interface RabRoom {
     lip: number;
     /** QA 18 Des: titik tumpu kelandaian (tetap saat beda tinggi diubah): bibir, tengah, atau sisi terjauh (bawaan). */
     anchor?: 'LIP' | 'MID' | 'FAR';
+    /**
+     * Revisi 20 Des: anchor point awal kelandaian — garis melintang sejajar sisi bibir, berjarak `start` m dari bibir.
+     * Antara bibir dan garis ini lantai miring; di seberangnya datar di peil ruangan. Kosong = sisi terjauh (miring penuh).
+     */
+    start?: number;
+    /**
+     * Revisi 20 Des: acuan `start` (perataan anchor): LIP = jarak dari sisi bibir (bawaan), FAR = jarak dari sisi
+     * seberang, MID = geser dari tengah (+ ke arah sisi seberang). Posisi tetap ikut acuan saat ukuran ruangan berubah.
+     */
+    start_ref?: 'LIP' | 'MID' | 'FAR';
   };
   /** Penahan tanah per sisi untuk ruangan yang lebih rendah. */
   retain?: RabRetainSide[];
+  /**
+   * Revisi 20 Des: sisi (indeks) yang sloof perbatasannya dengan ruangan lain (peil berbeda) ikut turun ke elevasi
+   * ruangan rendah ini. Kosong = sloof perbatasan tetap di elevasi ruangan yang lebih tinggi.
+   */
+  sloof_drop?: number[];
+  /** Revisi 20 Des: elevasi atas sloof di sisi bibir lantai miring (m relatif ±0,00 ruangan, ≤ 0). Kosong = ikut bibir. */
+  sloof_lip?: number;
   /** Hitung galian tanah ruangan rendah (luas × kedalaman rata-rata). Kosong = ya. */
   peil_galian?: boolean;
   /** Update 10 Des: milik unit berbeda ke-k (hasil "Jadikan Unit Berbeda"). Kosong = unit asli. */
@@ -314,6 +335,21 @@ export interface RabOpeningType {
   to_floor?: boolean;
   /** Revisi 17 Des (jendela/roster): elevasi sisi bawah bolongan dari lantai jadi (m). Kosong = sejajar ambang atas pintu. */
   sill?: number;
+  /**
+   * Revisi 20 Des: material kusen/daun. Pintu & jendela: KAYU (bawaan) / ALUMINIUM (warna hanya hitam/putih; pintu
+   * aluminium berkaca di tengah). Pagar: BESI (bawaan) / KAYU / ALUMINIUM.
+   */
+  mat?: 'KAYU' | 'ALUMINIUM' | 'BESI';
+  /** Revisi 20 Des: warna kusen/daun (hex). Aluminium: '#1f2937' (hitam) atau '#f8fafc' (putih). Kosong = warna bawaan. */
+  color?: string;
+  /** Revisi 20 Des: desain pintu dari Master Data (Desain Pintu) — foto dipakai sebagai muka daun di 3D Realistis. */
+  design_id?: string;
+}
+
+/** Revisi 20 Des: warna cat dinding ruangan (muka dalam). all = semua sisi; sides = per sisi (kunci = indeks sisi). */
+export interface RabRoomPaint {
+  all?: string;
+  sides?: Record<string, string>;
 }
 
 /** Revisi 17 Des: Topian (sun shading / kanopi beton / cantilever slab) di atas pintu/jendela pada dinding Luar. */
@@ -797,6 +833,8 @@ export interface RabRoad {
 }
 
 export interface RabSiteModel {
+  /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
+  paint_ext?: string;
   /**
    * Revisi 17 Des: elevasi ±0,00 (lantai utama Lt. 1) dari muka tanah (m). Elevasi ruangan = elev0 + peil ruangan.
    * Kosong/0 = lantai sejajar tanah (perilaku lama).
@@ -924,9 +962,12 @@ export interface RabStructure {
   auto_kp?: boolean;
   /** Jarak maksimum antar kolom di sepanjang dinding (m). */
   max_span: number;
-  /** Tinggi balok induk / ring balok. */
+  /** Tinggi balok induk (dan ring balok bila ring_h kosong). */
   beam_h: number;
   beam_w: number;
+  /** Revisi 20 Des: ukuran Ring Balok (di atas dinding lantai teratas / tepat di bawah Rooftop). Kosong = sama dengan balok induk. */
+  ring_w?: number;
+  ring_h?: number;
   /** Tebal dak / plat lantai beton. */
   slab_t: number;
   /** Cakar ayam (foot plat): sisi, tebal plat, kedalaman galian. */

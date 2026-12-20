@@ -3,8 +3,9 @@
  *
  * - Kolom lantai tepat di bawah Rooftop yang berdiri di garis parapet rooftop diperpanjang setinggi parapet itu
  *   (`parapetColExtra`), di denah/RAB (tinggi kolom) maupun 3D.
- * - Dinding Parapet (pasangan bata, tinggi ≥ 50 cm) di semua ruangan/area otomatis diberi kolom praktis di ujung, sudut
+ * - Dinding Parapet (pasangan bata) di semua ruangan/area otomatis diberi kolom praktis di ujung, sudut
  *   & tiap bentang maks, serta ring balok di atasnya (`parapetFrames`) → 3D + RAB.
+ *   Revisi 20 Des: SEMUA parapet bata (berapa pun tingginya, termasuk Rooftop) punya kolom; tinggi ring per ruas.
  *
  * Modul ini hanya bergantung ke rabPlan/rabFinishing/rabGeom supaya bisa dipakai rabStructure tanpa impor melingkar.
  */
@@ -15,8 +16,10 @@ import type { Pt } from './rabGeom';
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 
-/** Tinggi minimal parapet yang diberi kolom praktis + ring balok (m). */
-export const PARAPET_FRAME_MIN_H = 0.5;
+/** Tinggi minimal parapet yang diberi kolom praktis + ring balok (m). Revisi 20 Des: semua parapet (> 0). */
+export const PARAPET_FRAME_MIN_H = 0.001;
+/** Tinggi ring balok satu ruas parapet setinggi h (m). */
+export const parapetRingH = (h: number) => Math.min(PARAPET_RING_H, h / 2);
 /** Tinggi ring balok parapet (m). */
 export const PARAPET_RING_H = 0.12;
 
@@ -70,9 +73,9 @@ export interface ParapetFrame {
   floor: number;
   label: string;
   /** Ruas ring balok (di puncak parapet). */
-  ring: { A: Pt; B: Pt; len: number; h: number }[];
-  /** Kolom praktis parapet (tidak termasuk titik kolom struktur dari lantai bawah yang diteruskan). */
-  kp: { p: Pt; h: number }[];
+  ring: { A: Pt; B: Pt; len: number; h: number; rh: number }[];
+  /** Kolom praktis parapet (tidak termasuk titik kolom struktur dari lantai bawah yang diteruskan). rh = tinggi ring di atasnya. */
+  kp: { p: Pt; h: number; rh: number }[];
   ringW: number;
   ringH: number;
   kpW: number;
@@ -91,12 +94,16 @@ export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layou
   for (const f of floors) {
     const sp = parapetSpans(site, f, pos).filter((s) => !s.beton && s.h >= PARAPET_FRAME_MIN_H - 1e-6);
     if (!sp.length) continue;
-    const ringH = Math.min(PARAPET_RING_H, ...sp.map((s) => s.h / 2));
-    const kp: { p: Pt; h: number }[] = [];
+    const ringH = Math.max(...sp.map((s) => parapetRingH(s.h)));
+    const kp: { p: Pt; h: number; rh: number }[] = [];
     const addKp = (p: Pt, h: number) => {
       const ex = kp.find((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 0.05);
-      if (ex) ex.h = Math.max(ex.h, h);
-      else if (!skip?.(f, p)) kp.push({ p, h });
+      if (ex) {
+        if (h > ex.h) {
+          ex.h = h;
+          ex.rh = parapetRingH(h);
+        }
+      } else if (!skip?.(f, p)) kp.push({ p, h, rh: parapetRingH(h) });
     };
     for (const s of sp) {
       const n = Math.max(1, Math.ceil(s.len / span - 1e-6));
@@ -105,7 +112,7 @@ export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layou
     out.push({
       floor: f,
       label: [...new Set(sp.map((s) => s.label.split(' · ')[0]))].join(', '),
-      ring: sp.map((s) => ({ A: s.A, B: s.B, len: s.len, h: s.h })),
+      ring: sp.map((s) => ({ A: s.A, B: s.B, len: s.len, h: s.h, rh: parapetRingH(s.h) })),
       kp,
       ringW: Math.max(...sp.map((s) => s.w), kpW),
       ringH,
@@ -128,15 +135,17 @@ export function parapetFrameQty(site: RabSiteModel, skip?: (floor: number, p: Pt
   for (const fr of parapetFrames(site, layoutSite(site), skip)) {
     const L = fr.ring.reduce((a, r) => a + r.len, 0);
     ringLen += L;
-    ringM3 += L * fr.ringW * fr.ringH;
-    ringForm += L * fr.ringH * 2;
+    for (const r of fr.ring) {
+      ringM3 += r.len * fr.ringW * r.rh;
+      ringForm += r.len * r.rh * 2;
+    }
     for (const k of fr.kp) {
-      const h = Math.max(0, k.h - fr.ringH);
+      const h = Math.max(0, k.h - k.rh);
       kpM3 += fr.kpW * fr.kpW * h;
       kpForm += fr.kpW * h * 2;
     }
     kpN += fr.kp.length;
-    parts.push(`Lt ${fr.floor} (${fr.label}): ring ${f2(L)} m × ${f2(fr.ringW)} × ${f2(fr.ringH)} m; ${fr.kp.length} KP × ${f2(fr.kpW)}²`);
+    parts.push(`Lt ${fr.floor} (${fr.label}): ring ${f2(L)} m × ${f2(fr.ringW)} × ${f2(fr.ringH)} m (maks); ${fr.kp.length} KP × ${f2(fr.kpW)}²`);
   }
   return { ringM3, ringForm, ringLen, kpM3, kpForm, kpN, parts: parts.join(' · ') };
 }

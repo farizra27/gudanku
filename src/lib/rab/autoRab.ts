@@ -20,7 +20,7 @@ import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
-import { elev0, floorBases, roomElev } from './rabElevation';
+import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -265,7 +265,13 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(C, `Beton sloof ${Math.round(st.sloof_w * 100)}/${Math.round(st.sloof_h * 100)}`, 'm3');
   auto(C, `Beton kolom K1 ${Math.round(st.col_size * 100)}/${Math.round(st.col_size * 100)}`, 'm3');
   auto(C, `Beton kolom praktis ${Math.round(st.prac_size * 100)}/${Math.round(st.prac_size * 100)}`, 'm3');
-  auto(C, `Beton ring balok ${Math.round(st.beam_w * 100)}/${Math.round(st.beam_h * 100)}`, 'm3');
+  {
+    // Revisi 20 Des: ukuran balok induk & ring balok terpisah (volume satu baris, ukuran keduanya disebut bila beda).
+    const rd = ringDims(st);
+    const bi = `${Math.round(st.beam_w * 100)}/${Math.round(st.beam_h * 100)}`;
+    const rb = `${Math.round(rd.w * 100)}/${Math.round(rd.h * 100)}`;
+    auto(C, bi === rb ? `Beton ring balok ${bi}` : `Beton balok induk ${bi} & ring balok ${rb}`, 'm3');
+  }
   auto(C, `Plat lantai dak beton t=${Math.round(st.slab_t * 100)}cm`, 'm3');
   // Revisi 17 Des: topian / kanopi beton di atas pintu & jendela dinding Luar.
   {

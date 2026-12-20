@@ -9,7 +9,8 @@ import type { RabFloorFinishType, RabRoom, RabRoomFloorFinish, RabSiteModel } fr
 import { finishTypes, roomFinishType, roomHeights } from '@/lib/rab/rabFloorFinish';
 import { fmtElev } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
-import { DraftNumber } from './RabUi';
+import { DraftNumber, Toggle } from './RabUi';
+import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -42,8 +43,23 @@ export function RoomFloorCeilingSection({
   const setTypes = (list: RabFloorFinishType[]) => onSite({ ...site, floor_finish_types: list });
   const sides = roomSideLabels(r);
 
+  // Revisi 20 Des: opsi balok di puncak dinding ruangan ini (penopang dak lantai di atasnya) — hanya bila ada lantai di atas.
+  const upper = floorsOf(site).some((f) => f > floorKey(r));
   return (
     <div className="flex flex-col gap-3" data-testid="room-floor-ceiling">
+      {upper && !r.area && (
+        <div className="flex items-start justify-between gap-3 rounded-card border border-slate-200 bg-white p-3" data-testid="slab-beam-card">
+          <div className="min-w-0 text-xs">
+            <b className="block text-slate-900">Balok Lantai untuk Dak Di Atas Ruangan Ini</b>
+            <span className="text-slate-500">
+              {r.slab_beam === false
+                ? 'OFF: sisi-sisi ruangan ini tidak diberi balok di puncak dinding (3D, denah & RAB). Sisi yang dipakai bersama ruangan lain yang ON tetap berbalok.'
+                : 'ON: balok di puncak dinding ruangan ini menopang dak lantai di atasnya.'}
+            </span>
+          </div>
+          <Toggle checked={r.slab_beam !== false} disabled={readOnly} label="Balok Lantai untuk Dak Di Atas Ruangan Ini" onChange={(v) => setRoom({ slab_beam: v ? undefined : false })} />
+        </div>
+      )}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Pasangan lantai / keramik (tebal dari dak)</b>
         <div className="grid grid-cols-2 gap-2">

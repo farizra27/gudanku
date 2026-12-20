@@ -7,7 +7,8 @@
 import React from 'react';
 import type { RabRoom, RabRetainSide, RetainKind } from '@/types/rab';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
-import { avgDepth, fmtPeil, hasPeil, RETAIN_LABEL, retainRows, slopeFactor } from '@/lib/rab/rabPeil';
+import { avgDepth, fmtPeil, hasPeil, RETAIN_LABEL, retainRows, slopeAnchor, slopeFactor, slopeStartFor } from '@/lib/rab/rabPeil';
+import { localPoly } from '@/lib/rab/rabGeom';
 import { DraftNumber } from './RabUi';
 
 const field =
@@ -68,7 +69,7 @@ export function RoomPeilSection({
           checked={open || low}
           onChange={(e) => {
             setOpen(e.target.checked);
-            if (!e.target.checked) set({ peil: undefined, peil_slope: undefined, retain: undefined, peil_galian: undefined });
+            if (!e.target.checked) set({ peil: undefined, peil_slope: undefined, retain: undefined, peil_galian: undefined, sloof_drop: undefined, sloof_lip: undefined });
           }}
         />
         Ruangan lebih rendah dari ±0,00 (beda peil / lantai miring)
@@ -121,7 +122,7 @@ export function RoomPeilSection({
             )}
             {r.peil_slope && (
               <label className={lbl}>
-                Titik tumpu kelandaian
+                Titik tetap saat beda tinggi diubah
                 <select
                   className={field}
                   disabled={readOnly}
@@ -147,6 +148,7 @@ export function RoomPeilSection({
                 />
               </label>
             )}
+            {r.peil_slope && <SlopeAnchorCard room={r} readOnly={readOnly} lipLabel={labels[r.peil_slope.side] ?? ''} onSet={(ps) => set({ peil_slope: ps })} />}
             {r.peil_slope && (
               <span className="col-span-2 text-[0.6875rem] leading-snug text-slate-500" data-testid="peil-anchor-hint">
                 Ubah kelandaian → titik tumpu ({r.peil_slope.anchor === 'LIP' ? 'bibir' : r.peil_slope.anchor === 'MID' ? 'tengah ruangan' : 'sisi terjauh'}) tetap di peilnya, sisi lain naik/turun mengikuti.
@@ -205,6 +207,59 @@ export function RoomPeilSection({
           </div>
 
           {low && (
+            <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 p-2" data-testid="peil-sloof">
+              <span className="text-xs font-semibold text-slate-600">Sloof perbatasan dengan ruangan lain (beda peil)</span>
+              <span className="text-[0.6875rem] leading-snug text-slate-500">
+                Bawaan: sloof di batas dengan ruangan yang lebih tinggi tetap di elevasi ruangan tinggi. Centang sisi agar sloofnya ikut turun mengikuti ruangan ini.
+              </span>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                {labels.map((l, i) => (
+                  <label key={i} className="flex items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      disabled={readOnly}
+                      data-testid={`peil-sloof-drop-${i}`}
+                      checked={!!r.sloof_drop?.includes(i)}
+                      onChange={(e) => {
+                        const rest = (r.sloof_drop || []).filter((x) => x !== i);
+                        const next = e.target.checked ? [...rest, i].sort((a, b) => a - b) : rest;
+                        set({ sloof_drop: next.length ? next : undefined });
+                      }}
+                    />
+                    Sloof {l} ikut turun
+                  </label>
+                ))}
+              </div>
+              {r.peil_slope && (
+                <label className={lbl}>
+                  Atas sloof di sisi bibir ({labels[r.peil_slope.side]}): turun dari ±0,00 ruangan (cm)
+                  <div className="flex gap-1.5">
+                    <DraftNumber
+                      value={cm(r.sloof_lip ?? r.peil_slope.lip)}
+                      disabled={readOnly}
+                      data-testid="peil-sloof-lip"
+                      className={field}
+                      onCommit={(v) => set({ sloof_lip: -Math.max(0, v) / 100 })}
+                    />
+                    {r.sloof_lip != null && (
+                      <button
+                        type="button"
+                        disabled={readOnly}
+                        data-testid="peil-sloof-lip-reset"
+                        className="shrink-0 rounded-control border border-slate-200 bg-white px-2 text-[0.6875rem] font-semibold text-slate-600"
+                        onClick={() => set({ sloof_lip: undefined })}
+                      >
+                        Ikut bibir
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[0.6875rem] font-normal text-slate-500">Kosong / “Ikut bibir” = sloof mengikuti lantai miring. Di antara bibir dan anchor elevasi sloof berubah linear.</span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {low && (
             <div className="rounded-control bg-slate-50 p-2 text-[0.6875rem] leading-relaxed text-slate-600" data-testid="peil-summary">
               <div>
                 Peil {fmtPeil(Number(r.peil) || 0)}
@@ -221,6 +276,105 @@ export function RoomPeilSection({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+const f2 = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Revisi 20 Des: anchor point kelandaian — garis melintang tempat lantai mulai miring. Penempatan otomatis (vertikal /
+ * horizontal mengikuti sisi bibir), perataan Kiri/Tengah/Kanan (atau Atas/Tengah/Bawah) + jarak (cm) dari acuan itu.
+ * Garis juga bisa di-drag di kanvas denah (snap 5 cm & tengah).
+ */
+function SlopeAnchorCard({
+  room: r,
+  readOnly,
+  lipLabel,
+  onSet,
+}: {
+  room: RabRoom;
+  readOnly?: boolean;
+  lipLabel: string;
+  onSet: (ps: NonNullable<RabRoom['peil_slope']>) => void;
+}) {
+  const ps = r.peil_slope!;
+  const an = slopeAnchor(r, localPoly(r));
+  if (!an) return null;
+  const { S, D, n } = an;
+  // Garis anchor sejajar sisi bibir: bila normal ke dalam condong ke sumbu x → garis tegak (Vertikal).
+  const vertical = Math.abs(n[0]) >= Math.abs(n[1]);
+  // Bibir di sisi minimum (kiri / atas, y layar ke bawah) bila normal ke dalam positif.
+  const lipAtMin = vertical ? n[0] > 0 : n[1] > 0;
+  const names = vertical ? (['Kiri', 'Tengah', 'Kanan'] as const) : (['Atas', 'Tengah', 'Bawah'] as const);
+  const refOf = (i: number): 'LIP' | 'MID' | 'FAR' => (i === 1 ? 'MID' : (i === 0) === lipAtMin ? 'LIP' : 'FAR');
+  const ref = ps.start_ref || 'LIP';
+  const activeIdx = ref === 'MID' ? 1 : (ref === 'LIP') === lipAtMin ? 0 : 2;
+  const full = S >= D - 1e-3 && ps.start == null;
+  const distCm = Math.round((ref === 'LIP' ? S : ref === 'FAR' ? D - S : S - D / 2) * 100);
+  const setS = (nextS: number, nextRef = ref) => {
+    const cl = Math.max(0.05, Math.min(D, nextS));
+    onSet({ ...ps, start_ref: nextRef === 'LIP' ? undefined : nextRef, start: slopeStartFor(nextRef, cl, D) });
+  };
+  const btn = (on: boolean) =>
+    `h-8 flex-1 rounded-control border-[1.5px] px-2 text-xs font-bold ${on ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-600'} disabled:opacity-60`;
+  const farLabel = 'sisi seberang';
+  return (
+    <div className="col-span-2 flex flex-col gap-2 rounded-card border border-sky-200 bg-sky-50/60 p-2.5" data-testid="slope-anchor-card">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-sky-900">⚓ Anchor point kelandaian</span>
+        <span className="rounded-full bg-white px-2 py-0.5 text-[0.6875rem] font-semibold text-sky-800" data-testid="slope-anchor-placement">
+          Penempatan: {vertical ? 'Vertikal' : 'Horizontal'}
+        </span>
+      </div>
+      <div className="flex gap-1.5" role="group" aria-label="Perataan anchor">
+        {names.map((nm, i) => (
+          <button
+            key={nm}
+            type="button"
+            disabled={readOnly}
+            data-testid={`slope-anchor-align-${i}`}
+            className={btn(!full && activeIdx === i)}
+            onClick={() => {
+              const nr = refOf(i);
+              // Tengah: anchor langsung ke tengah ruangan; Kiri/Kanan: acuan berganti, posisi dipertahankan.
+              setS(nr === 'MID' ? D / 2 : full ? D / 2 : S, nr);
+            }}
+          >
+            {nm}
+          </button>
+        ))}
+      </div>
+      <label className={lbl}>
+        {ref === 'MID' ? `Geser dari tengah (cm, + ke arah ${farLabel})` : `Jarak dari sisi ${names[activeIdx].toLowerCase()} (cm)`}
+        <DraftNumber
+          value={full ? Math.round((ref === 'MID' ? D / 2 : ref === 'FAR' ? 0 : D) * 100) : distCm}
+          disabled={readOnly}
+          data-testid="slope-anchor-dist"
+          className={field}
+          onCommit={(v) => {
+            const m = v / 100;
+            setS(ref === 'LIP' ? m : ref === 'FAR' ? D - m : D / 2 + m);
+          }}
+        />
+      </label>
+      <div className="rounded-control bg-white px-2 py-1.5 text-center text-[0.75rem] font-semibold tabular-nums text-slate-700" data-testid="slope-anchor-info">
+        Bibir {lipLabel} — <span className="text-sky-700">{f2(S)} m miring</span> — ⚓ — <span className="text-slate-500">{f2(Math.max(0, D - S))} m datar</span> — {farLabel}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.6875rem] leading-snug text-slate-500">Bisa juga drag garis ⚓ di denah (snap 5 cm &amp; tengah).</span>
+        {!full && (
+          <button
+            type="button"
+            disabled={readOnly}
+            data-testid="slope-anchor-reset"
+            className="shrink-0 rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-600"
+            onClick={() => onSet({ ...ps, start: undefined, start_ref: undefined })}
+          >
+            Miring penuh
+          </button>
+        )}
+      </div>
     </div>
   );
 }

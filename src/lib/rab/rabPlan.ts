@@ -34,7 +34,7 @@ import { roomToArea } from './rabAreaRoom';
 import { parentUnitSite } from './rabUnitRab';
 import { mergeParentOf, mergedChildren, mergedTotalArea } from './rabRoomExtras';
 import { plumbingPrims } from './rabPlumbing';
-import { hasPeil, peilLabel } from './rabPeil';
+import { hasPeil, peilLabel, slopeAnchor } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { topianPrims } from './rabTopian';
 import { roadPrims } from './rabRoad';
@@ -726,6 +726,21 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
       out.push({ k: 'L', layer: 'PEIL', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx - uy * 0.1), y2: r3(ey + hy + ux * 0.1) });
       out.push({ k: 'L', layer: 'PEIL', x1: r3(ex), y1: r3(ey), x2: r3(ex + hx + uy * 0.1), y2: r3(ey + hy - ux * 0.1) });
       out.push({ k: 'T', layer: 'PEIL', x: r3((sx + ex) / 2 - uy * 0.45), y: r3((sy + ey) / 2 + ux * 0.45), h: 0.12, text: 'miring' });
+    }
+    // Revisi 20 Des: anchor point awal kelandaian — garis putus-putus melintang + jarak sisi–anchor–sisi (m).
+    const an = slopeAnchor(r, poly);
+    if (an && an.S < an.D - 0.01) {
+      const L = Math.hypot(an.b[0] - an.a[0], an.b[1] - an.a[1]);
+      const n = Math.max(1, Math.floor(L / 0.2));
+      for (let i = 0; i < n; i += 2) {
+        const t0 = i / n;
+        const t1 = Math.min(1, (i + 1) / n);
+        out.push({ k: 'L', layer: 'PEIL', x1: r3(an.a[0] + (an.b[0] - an.a[0]) * t0), y1: r3(an.a[1] + (an.b[1] - an.a[1]) * t0), x2: r3(an.a[0] + (an.b[0] - an.a[0]) * t1), y2: r3(an.a[1] + (an.b[1] - an.a[1]) * t1) });
+      }
+      const m: Pt = [(an.a[0] + an.b[0]) / 2, (an.a[1] + an.b[1]) / 2];
+      const f2 = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      out.push({ k: 'T', layer: 'PEIL', x: r3(m[0] - an.n[0] * an.S * 0.5), y: r3(m[1] - an.n[1] * an.S * 0.5), h: 0.11, text: `miring ${f2(an.S)} m` });
+      out.push({ k: 'T', layer: 'PEIL', x: r3(m[0] + an.n[0] * Math.min(0.35, (an.D - an.S) / 2)), y: r3(m[1] + an.n[1] * Math.min(0.35, (an.D - an.S) / 2)), h: 0.11, text: `datar ${f2(an.D - an.S)} m` });
     }
   }
   return out;
