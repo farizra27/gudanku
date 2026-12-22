@@ -9,7 +9,7 @@ import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShap
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
 import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
-import { lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
+import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
@@ -960,6 +960,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         }
         return out;
       };
+      // Ruangan dengan Balok Lantai OFF: kepala kolom yang tidak lagi disentuh balok apa pun tidak ikut digambar (melayang).
+      const beamLines: [Pt, Pt][] | null = rooms.some((r) => r.slab_beam === false)
+        ? [
+            ...frameLines(site, f, pos).flatMap((wl) => slabBeamSpans(site, f, wl, pos).map(([a, b]) => [linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang)] as [Pt, Pt])),
+            ...(site.beams_added || []).filter((b) => !b.unit_k && (b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1) === f).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
+          ]
+        : null;
+      const carriesBeam = (x: number, y: number) => !beamLines || beamLines.some(([a, b]) => distToSeg([x, y], a, b) < bw);
       for (const c of columnsOf(site, f, pos)) {
         const { w, l } = columnDims(st, c);
         const rot = Number(c.rot) || 0;
@@ -970,7 +978,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const cz = colCeil([c.x, c.y], (swap ? l : w) / 2 - 0.005, (swap ? w : l) / 2 - 0.005);
         if (cz != null) zc = Math.min(zc, z0 + cz);
         if (showCol && zc > z0 + 0.05) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: z0 - dropAt(c.x, c.y), z1: zc } });
-        if (beamOn(beamSub) && !c.free && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
+        if (beamOn(beamSub) && !c.free && carriesBeam(c.x, c.y) && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
       }
       // Revisi 3D 17 Des: ujung balok diperpanjang ½ lebar balok sehingga sisi luar balok bertemu membentuk siku 90°.
       for (const wl of beamOn(beamSub) ? frameLines(site, f, pos) : []) {

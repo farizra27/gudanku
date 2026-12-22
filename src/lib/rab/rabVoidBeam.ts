@@ -9,7 +9,8 @@ import type { RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, frameLines, type Rect } from './rabPlan';
 import { linePoint, pointInPoly, type Pt } from './rabGeom';
 import { hasInnerSlab } from './rabRoomExtras';
-import { structureOf } from './rabStructure';
+import { offVoidSpans, structureOf } from './rabStructure';
+import { subtractIntervals } from './rabRooms';
 
 export interface VoidBeam {
   /** Lantai tempat balok digambar (puncak dinding lantai ini = di bawah dak yang dilubangi). */
@@ -39,7 +40,10 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
   const wallsOf = (f: number) => {
     let v = wallCache.get(f);
     if (!v) {
-      v = frameLines(site, f, pos).map((wl) => [linePoint(wl.o, wl.c, wl.a, wl.ang), linePoint(wl.o, wl.c, wl.b, wl.ang)] as [Pt, Pt]);
+      // Bagian yang baloknya hilang karena Balok Lantai ruangan OFF tidak dianggap berbalok: tepi dak di sana tetap ditutup.
+      v = frameLines(site, f, pos).flatMap((wl) =>
+        subtractIntervals([[wl.a, wl.b]], offVoidSpans(site, f, wl, pos)).map(([a, b]) => [linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang)] as [Pt, Pt])
+      );
       wallCache.set(f, v);
     }
     return v;

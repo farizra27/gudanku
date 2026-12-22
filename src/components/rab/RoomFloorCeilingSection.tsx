@@ -57,7 +57,7 @@ export function RoomFloorCeilingSection({
             <b className="block text-slate-900">Balok Lantai untuk Dak Di Atas Ruangan Ini</b>
             <span className="text-slate-500">
               {r.slab_beam === false
-                ? 'OFF: sisi-sisi ruangan ini tidak diberi balok di puncak dinding (3D, denah & RAB). Sisi yang dipakai bersama ruangan lain yang ON tetap berbalok.'
+                ? 'OFF: sisi-sisi ruangan ini tidak diberi balok di puncak dinding (3D, denah & RAB). Sisi yang dipakai bersama ruangan lain yang ON tetap berbalok, kecuali yang di atasnya void tangga.'
                 : 'ON: balok di puncak dinding ruangan ini menopang dak lantai di atasnya.'}
             </span>
           </div>

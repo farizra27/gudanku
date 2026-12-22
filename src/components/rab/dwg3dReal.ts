@@ -11,6 +11,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { assetById } from '@/lib/rab/rabAssets';
@@ -31,6 +32,37 @@ const BOUNCE = 0.16;
     THREE.ShaderChunk.lights_fragment_begin = `${src.slice(0, at)}\n\t\t#ifdef STANDARD // PANTUL_LAMPU\n\t\treflectedLight.indirectDiffuse += directLight.color * ${BOUNCE} * BRDF_Lambert( material.diffuseColor );\n\t\t#endif${src.slice(at)}`;
   }
 }
+
+/**
+ * Pengaman sebelum bloom: satu piksel "bukan angka" atau tak hingga (mis. pantulan matahari yang terlalu terang untuk
+ * tekstur setengah presisi) disebar bloom menjadi kotak kosong hampir selayar. Piksel itu diganti rata-rata tetangganya.
+ */
+const SAFE_COLOR = {
+  name: 'SafeColor',
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv;\nvoid main() {\n\tvUv = uv;\n\tgl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );\n}',
+  fragmentShader: `uniform sampler2D tDiffuse;
+varying vec2 vUv;
+// Dibaca dari bit-nya: perbandingan biasa dengan NaN boleh dihapus oleh kompilator shader.
+bool broken( vec3 c ) {
+	return any( equal( floatBitsToUint( c ) & uvec3( 0x7f800000u ), uvec3( 0x7f800000u ) ) );
+}
+void main() {
+	ivec2 size = textureSize( tDiffuse, 0 );
+	ivec2 at = ivec2( vUv * vec2( size ) );
+	vec3 c = texelFetch( tDiffuse, at, 0 ).rgb;
+	if ( broken( c ) ) {
+		vec3 sum = vec3( 0.0 );
+		float n = 0.0;
+		for ( int y = -2; y <= 2; y ++ ) for ( int x = -2; x <= 2; x ++ ) {
+			vec3 q = texelFetch( tDiffuse, clamp( at + ivec2( x, y ), ivec2( 0 ), size - 1 ), 0 ).rgb;
+			if ( ! broken( q ) ) { sum += q; n += 1.0; }
+		}
+		c = n > 0.0 ? sum / n : vec3( 0.0 );
+	}
+	gl_FragColor = vec4( clamp( c, 0.0, 1000.0 ), 1.0 );
+}`,
+};
 
 /** Generator angka acak berbiji (pola tekstur sama setiap kali dibuka). */
 function rng(seed: number) {
@@ -1011,6 +1043,7 @@ export class RealKit {
         };
       }
       cp.addPass(ao);
+      cp.addPass(new ShaderPass(SAFE_COLOR));
       cp.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.12, 0.4, 0.92));
       cp.addPass(new OutputPass());
       this.composer = cp;

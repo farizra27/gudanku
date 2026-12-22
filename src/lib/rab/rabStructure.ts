@@ -722,7 +722,7 @@ function beamAddM3(site: RabSiteModel): number {
 /**
  * Revisi 20 Des: bagian garis dinding `wl` (lantai `floor`) yang diberi balok di puncaknya. Ruangan dengan opsi
  * "Balok Lantai untuk Dak Di Atas Ruangan Ini" OFF (slab_beam = false) tidak memberi balok di sisi-sisinya; sisi yang
- * dipakai bersama ruangan lain yang ON tetap berbalok.
+ * dipakai bersama ruangan lain yang ON tetap berbalok, kecuali bagian yang di atasnya void (lihat offVoidSpans).
  */
 export function slabBeamSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
   const raw = slabBeamSpansRaw(site, floor, wl, pos);
@@ -789,6 +789,42 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
   return out;
 }
 
+/**
+ * Update 22 Des: bagian garis dinding `wl` di sisi ruangan yang Balok Lantainya OFF dan di atasnya tidak ada dak (void
+ * tangga). Tidak ada yang ditopang di sana, jadi baloknya hilang walaupun ruangan di sebelahnya ON.
+ */
+export function offVoidSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
+  if (!site.dak_lantai) return [];
+  const off = site.rooms.filter((r) => floorKey(r) === floor && r.slab_beam === false && pos.get(r.id));
+  const up = off.length ? floorsOf(site).find((f) => f > floor) : undefined;
+  if (up == null) return [];
+  const daks = site.rooms
+    .filter((r) => floorKey(r) === up && !r.view_hidden && pos.get(r.id) && (!r.area || areaHasDak(site, r)))
+    .map((r) => {
+      const rc = pos.get(r.id)!;
+      return { r, rc, poly: hasInnerSlab(r) ? r.inner_slab_polygon!.map((q) => [rc.x + q.x, rc.y + q.y] as [number, number]) : roomPolyOf(r, rc) };
+    });
+  const dak = (x: number, y: number) => daks.some((d) => pointInPoly(d.poly, x, y) && !voidContains(d.r, d.rc, x, y));
+  const ang = wl.ang ?? (wl.o === 'V' ? 90 : 0);
+  const k = lineKey(wl.o, wl.c, ang);
+  const nx = -Math.sin((ang * Math.PI) / 180) * 0.05;
+  const ny = Math.cos((ang * Math.PI) / 180) * 0.05;
+  const out: [number, number][] = [];
+  for (const r of off)
+    for (const e of roomEdges(r, pos.get(r.id)!)) {
+      if (lineKey(e.o, e.c, e.ang) !== k) continue;
+      const a = Math.max(e.a, wl.a);
+      const b = Math.min(e.b, wl.b);
+      if (b - a < 0.05) continue;
+      const n = Math.ceil((b - a) / 0.05);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = linePoint(wl.o, wl.c, a + ((b - a) * (i + 0.5)) / n, wl.ang);
+        if (!dak(x + nx, y + ny) && !dak(x - nx, y - ny)) out.push([a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]);
+      }
+    }
+  return mergeIntervals(out);
+}
+
 function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   if (!rooms.some((r) => r.slab_beam === false)) return [[wl.a, wl.b]];
@@ -805,7 +841,8 @@ function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos =
       if (b - a > 0.01) iv.push([a, b]);
     }
   }
-  return mergeIntervals(iv);
+  const cut = offVoidSpans(site, floor, wl, pos);
+  return cut.length ? subtractIntervals(mergeIntervals(iv), cut).filter(([a, b]) => b - a > 0.05) : mergeIntervals(iv);
 }
 
 /** Revisi 20 Des: panjang balok di puncak dinding lantai ini (as dinding dikurangi ruangan yang Balok Lantainya OFF). */
