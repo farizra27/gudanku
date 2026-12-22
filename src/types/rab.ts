@@ -829,6 +829,23 @@ export interface RabSloofSegment {
 }
 
 /** DWG Notulen 01 T6d: balok induk / anak tambahan manual (m), per lantai. */
+/** Update 22 Des malam: balok anak / gantung manual yang menempel di dalam atau di atas dinding (lihat rabWallBeam.ts). */
+export interface RabWallBeam {
+  id: string;
+  floor: number;
+  kind: 'ANAK' | 'GANTUNG';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Ukuran L × T sendiri (m). Kosong = ukuran proyek. */
+  w?: number;
+  h?: number;
+  /** Bawah balok dari lantai (m). Kosong = rata puncak dinding (anak) / di atas pintu 2,10 m (gantung). */
+  elev?: number;
+  unit_k?: number;
+}
+
 export interface RabBeamAdded {
   id: string;
   /** Update 22 Des: balok asli sistem yang diubah user (kunci segmen aslinya, ada di beams_removed). */
@@ -1071,6 +1088,8 @@ export interface RabSiteModel {
   beams_removed?: string[];
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
+  /** Update 22 Des malam: balok anak/gantung manual di dinding. */
+  wall_beams?: RabWallBeam[];
   /** Revisi 14 Des: balok struktur lantai baru menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai bawah (BELOW). */
   beam_attach?: 'SAME' | 'BELOW' | 'FREE';
   /** Revisi 14 Des: segmen plint otomatis yang dihapus user (kunci "x1,y1-x2,y2" cm, per lantai "f:kunci"). */

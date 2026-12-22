@@ -6,7 +6,7 @@
  * - Salin satu furnitur / objek juga bisa.
  * Clipboard disimpan di localStorage agar tetap ada antar-RAB.
  */
-import type { RabBeamAdded, RabFurniture, RabManualColumn, RabObject, RabPlintSegment, RabRoom, RabSiteModel, RabSloofSegment } from '@/types/rab';
+import type { RabBeamAdded, RabWallBeam, RabFurniture, RabManualColumn, RabObject, RabPlintSegment, RabRoom, RabSiteModel, RabSloofSegment } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { pointInPoly, type Pt } from './rabGeom';
 import { rabUid } from './rabStore';
@@ -20,6 +20,7 @@ export type RabClip =
       room: RabRoom;
       columns: RabManualColumn[];
       beams: RabBeamAdded[];
+      wallBeams?: RabWallBeam[];
       sloof: RabSloofSegment[];
       plint: RabPlintSegment[];
       furniture: RabFurniture[];
@@ -82,6 +83,7 @@ export function copyRoom(site: RabSiteModel, roomId: string): RabClip | null {
     anchor: [rc.x + rc.w / 2, rc.y + rc.h / 2],
     room: { ...r, x: rc.x, y: rc.y },
     columns: (site.manual_columns || []).filter((c) => c.floor === fl && inside(c.x, c.y)),
+    wallBeams: (site.wall_beams || []).filter((b) => b.floor === fl && (inside(b.x1, b.y1) || inside(b.x2, b.y2))),
     beams: (site.beams_added || []).filter((b) => b.floor === fl && lineIn(b)),
     sloof: (site.sloof_added || []).filter(lineIn),
     plint: (site.plint_added || []).filter((p) => p.floor === fl && lineIn(p)),
@@ -150,6 +152,7 @@ export function pasteClip(site: RabSiteModel, clip: RabClip, floor: number, at: 
     ...site,
     rooms: [...site.rooms, room],
     manual_columns: clip.columns.length ? [...(site.manual_columns || []), ...clip.columns.map((c) => ({ ...c, id: rabUid(), floor, x: r3(c.x + dx), y: r3(c.y + dy), unit_k: undefined }))] : site.manual_columns,
+    ...(clip.wallBeams?.length ? { wall_beams: [...(site.wall_beams || []), ...clip.wallBeams.map((b) => ({ ...mv(b), id: rabUid(), floor, unit_k: undefined }))] } : {}),
     beams_added: clip.beams.length ? [...(site.beams_added || []), ...clip.beams.map((b) => ({ ...mv(b), id: rabUid(), floor, unit_k: undefined, auto_key: undefined }))] : site.beams_added,
     sloof_added: clip.sloof.length ? [...(site.sloof_added || []), ...clip.sloof.map((b) => ({ ...mv(b), id: rabUid(), auto_key: undefined }))] : site.sloof_added,
     plint_added: clip.plint.length ? [...(site.plint_added || []), ...clip.plint.map((b) => ({ ...mv(b), id: rabUid(), floor }))] : site.plint_added,

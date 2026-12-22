@@ -5,6 +5,7 @@
  * tangga (blok per anak tangga), dinding kuda-kuda & bidang atap rooftop, railing/parapet sisi terbuka.
  * Murni hitungan (tanpa three.js) supaya bisa dipakai ulang & diuji.
  */
+import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
 import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
@@ -870,6 +871,15 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             color: mb.kind === 'RING' ? '#dc2626' : mb.kind === 'ANAK' ? '#0d9488' : undefined,
             solid: { type: 'box', p0, p1, t: w, z0: wTop + bh - h, z1: wTop + bh },
           });
+      }
+      // Update 22 Des malam: balok anak/gantung manual di dinding, elevasi dari lantai ini.
+      if (showBalok || sh3.gantung) {
+        const own = formedWallBeams(site, f, pos).filter((b) => !b.unit_k);
+        const hosts = own.length ? beamHosts(site, f, pos) : [];
+        for (const b of own) {
+          const wd = wallBeamDims(site, b);
+          for (const [p0, p1] of wallBeamSpans(b, hosts)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0, p1, t: wd.w + 0.012, z0: z0 + wd.elev, z1: z0 + wd.elev + wd.h } });
+        }
       }
       // QA 18 Des: balok tepi void — dak lantai atas yang terpotong void ditutup penuh di sekeliling lubang.
       if (showBalok)

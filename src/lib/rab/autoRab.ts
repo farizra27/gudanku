@@ -10,6 +10,7 @@
  * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
+import { wallBeamTotals } from './rabWallBeam';
 import { exposedBase } from './rabBaseFace';
 import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
@@ -295,6 +296,12 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const LT = lintelTotals(site);
     rule(C, 'Beton balok gantung (lintel) pintu & jendela', 'm3', LT.m3, LT.why);
     rule(C, 'Bekisting balok gantung (2 sisi + bawah)', 'm2', LT.form, `panjang ${f(LT.len)} m × tinggi × 2 sisi + alas bolongan`);
+    // Update 22 Des malam: balok anak/gantung manual di dinding (hanya yang terbentuk).
+    const WB = wallBeamTotals(site);
+    for (const [k, nm] of [['ANAK', 'balok anak'], ['GANTUNG', 'balok gantung manual']] as const) {
+      rule(C, `Beton ${nm} di dinding`, 'm3', WB[k].m3, `${WB[k].n} balok: ${WB[k].why}`);
+      rule(C, `Bekisting ${nm} di dinding (2 sisi + bawah)`, 'm2', WB[k].form, `panjang ${f(WB[k].len)} m × (2 × tinggi + lebar)`);
+    }
     // QA 18 Des: balok tepi void (dak terpotong void ditutup penuh).
     const VB = voidBeamQty(site);
     rule(C, 'Beton balok tepi void', 'm3', VB.m3, `${VB.n} ruas, panjang ${f(VB.len)} m (tepi void yang tidak di atas dinding)`);

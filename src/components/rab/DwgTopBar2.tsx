@@ -306,6 +306,19 @@ export function DwgTopBar2(p: TopBar2Props) {
               ]}
             />
           )}
+          {/* Update 22 Des malam: balok anak/gantung manual di dinding (semua lantai). */}
+          <ToolMenu
+            label="Balok di Dinding"
+            icon={<RectangleHorizontal />}
+            active={tool === 'addWallAnak' || tool === 'addWallGantung'}
+            btnClass={menuBtn}
+            testId="menu-wall-beam"
+            items={[
+              { label: 'Tambah balok anak', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallAnak', testId: 'tool-add-wall-anak', onClick: () => toggleTool('addWallAnak') },
+              { label: 'Tambah balok gantung', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallGantung', testId: 'tool-add-wall-gantung', onClick: () => toggleTool('addWallGantung') },
+              { label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di menu Tampilan dulu, lalu klik balok di denah') },
+            ]}
+          />
           {/* Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen). */}
           <ToolMenu
             label="Plint"

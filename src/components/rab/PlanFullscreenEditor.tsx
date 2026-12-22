@@ -118,6 +118,8 @@ import { allElec } from '@/lib/rab/rabElec';
 import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
+import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
+import { beamHosts, snapWallBeam, wallBeamPrims, wallBeamState } from '@/lib/rab/rabWallBeam';
 import { TopianCanvas, TopianShapeControls } from './TopianShape';
 import { gateElev } from '@/lib/rab/rabFence';
 import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
@@ -488,6 +490,12 @@ export function extraWallSnap(site: RabSiteModel, floor: number, pos: Map<string
   };
 }
 
+/** Ujung balok dikunci ke kelipatan 45° dari titik awal, panjang kelipatan 5 cm. */
+const snapAngleStepEnd = (from: Pt, p: Pt): Pt => {
+  const { u, t } = snapAngleStep(from, p);
+  const L = Math.max(0.05, Math.round(t * 20) / 20);
+  return [Math.round((from[0] + u[0] * L) * 1000) / 1000, Math.round((from[1] + u[1] * L) * 1000) / 1000];
+};
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -840,7 +848,7 @@ export function PlanFullscreenEditor({
     const dr = drawFloor(vs, floor, { nameScale: fontRoom / 100, stairInd: !extraShow.includes('NO_STAIR_IND'), stairLabel: selectedStairId });
     const prims = [
       ...structurePrims(vs, floor).filter((q) => showStruct || (q.layer === 'PONDASI' && extraShow.includes('CAKAR')) || (q.layer === 'KOLOM' && extraShow.includes('KOLOM'))),
-      ...(extraShow.includes('GANTUNG') ? hangerPrims(vs, dr.openings) : []),
+      ...(extraShow.includes('GANTUNG') ? [...hangerPrims(vs, dr.openings), ...wallBeamPrims(vs, floor)] : []),
       ...beamFiltersFor(vs, floor)
         .filter((k) => beamView.includes(k))
         .flatMap((k) => beamPrims(vs, floor, k, dr.pos)),
@@ -861,6 +869,10 @@ export function PlanFullscreenEditor({
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
   // Update 22 Des: Dinding Tambahan yang dipilih di kanvas.
   const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
+  /** Update 22 Des malam: balok manual di dinding. */
+  const [wbSel, setWbSel] = useState<string | null>(null);
+  const wbHosts = useMemo(() => beamHosts(site, floor), [site, floor]);
+  const wbBeam = wbSel ? site.wall_beams?.find((b) => b.id === wbSel && b.floor === floor) || null : null;
   /** Update 22 Des malam: dots topian terpilih (milik bukaan terpilih). */
   const [topDot, setTopDot] = useState<number | null>(null);
   const [topErr, setTopErr] = useState('');
@@ -988,7 +1000,7 @@ export function PlanFullscreenEditor({
     if (!dimOthers && !pipeOn) return null;
     const a = new Set<string>(['beam-edit', 'beam-ghost']);
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
-    if (extraShow.includes('GANTUNG')) a.add('plan-opening-hit');
+    if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
     if (pipeOn) a.add('pipe-filter-layer');
@@ -999,7 +1011,7 @@ export function PlanFullscreenEditor({
     ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
     ...(beamView.includes('SLOOF') ? ['Sloof'] : []),
     ...(extraShow.includes('KOLOM') ? ['Kolom'] : []),
-    ...(extraShow.includes('GANTUNG') ? ['Balok Gantung (lewat pintu/jendelanya)'] : []),
+    ...(extraShow.includes('GANTUNG') ? ['Balok Gantung (lewat pintu/jendelanya) & Balok di Dinding'] : []),
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
@@ -1289,7 +1301,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1326,6 +1338,7 @@ export function PlanFullscreenEditor({
     setSelectedPlintKey(null);
     setRailSel(null);
     setXwSel(null);
+    setWbSel(null);
     setLampSel(null);
     setElecSel(null);
   };
@@ -1552,6 +1565,30 @@ export function PlanFullscreenEditor({
       onChange({ ...site, beams_added: [...(site.beams_added || []), { id, floor, kind, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1], ...(below ? { attach: 'BELOW' as const } : mode === 'FREE' ? { attach: 'FREE' as const } : {}) }] });
       setSloofDraft(null);
       setStructHint('');
+      return true;
+    }
+    if (structTool === 'addWallAnak' || structTool === 'addWallGantung') {
+      if (e.button === 2) {
+        setSloofDraft(null);
+        setBeamCursor(null);
+        return true;
+      }
+      let q = snapWallBeam(wbHosts, [p.x, p.y]).p;
+      if (!sloofDraft) {
+        setSloofDraft(q);
+        setStructHint('Klik titik akhir balok. Minimal satu ujung harus di dalam dinding. Klik kanan = batal.');
+        return true;
+      }
+      if (e.shiftKey) q = snapAngleStepEnd(sloofDraft, [p.x, p.y]);
+      if (Math.hypot(q[0] - sloofDraft[0], q[1] - sloofDraft[1]) < 0.05) return true;
+      const beam = { id: rabUid(), floor, kind: structTool === 'addWallAnak' ? ('ANAK' as const) : ('GANTUNG' as const), x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] };
+      const st = wallBeamState(site, beam, wbHosts);
+      onChange({ ...site, wall_beams: [...(site.wall_beams || []), beam] });
+      setSloofDraft(null);
+      setBeamCursor(null);
+      setStructTool(null);
+      setWbSel(beam.id);
+      setStructHint(st.ok ? '' : `${st.why} Balok belum terbentuk.`);
       return true;
     }
     if (structTool === 'delBeam') {
@@ -1982,7 +2019,10 @@ export function PlanFullscreenEditor({
     lastWorldRef.current = toWorld(e.clientX, e.clientY);
     if (railPick && railActive?.posts.length) setRailCursor(railPointAt(toWorld(e.clientX, e.clientY), e.shiftKey));
     else if (railCursor) setRailCursor(null);
-    if (sloofDraft && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing')) {
+    if (sloofDraft && (structTool === 'addWallAnak' || structTool === 'addWallGantung')) {
+      const wp = toWorld(e.clientX, e.clientY);
+      setBeamCursor({ q: e.shiftKey ? snapAngleStepEnd(sloofDraft, [wp.x, wp.y]) : snapWallBeam(wbHosts, [wp.x, wp.y]).p, deg: null });
+    } else if (sloofDraft && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing')) {
       const wp = toWorld(e.clientX, e.clientY);
       if (e.shiftKey) {
         const r = beamAngleEnd(site, floor, sloofDraft, [wp.x, wp.y]);
@@ -2802,9 +2842,10 @@ export function PlanFullscreenEditor({
           }
           setStructTool(t);
           setSloofDraft(null);
-          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
+          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
           setPlacingNote(false);
           if (t && !showStruct) onShowStructChange(true);
+          if ((t === 'addWallAnak' || t === 'addWallGantung') && !extraShow.includes('GANTUNG')) setExtraShow([...extraShow, 'GANTUNG']);
           if (t === 'addSloof' && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
           if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
           else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
@@ -3210,6 +3251,8 @@ export function PlanFullscreenEditor({
               addBeamInduk: ['Tambah Balok Induk', 'Pilih 2 titik lokasi yang ingin diberi Balok Induk'],
               addBeamAnak: ['Tambah Balok Anak', 'Pilih 2 titik lokasi yang ingin diberi Balok Anak'],
               addRing: ['Tambah Ring Balok', 'Pilih 2 titik lokasi yang ingin diberi Ring Balok'],
+              addWallAnak: ['Tambah Balok Anak di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
+              addWallGantung: ['Tambah Balok Gantung di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
               delBeam: ['Hapus Balok', 'Klik balok yang ingin dihapus (balok asli bisa dipulihkan lagi)'],
               plint: ['Edit Plint', 'Klik garis plint yang ingin diedit, dihapus atau dipulihkan'],
               addPlint: ['Tambah Plint', 'Pilih 2 titik lokasi plint baru'],
@@ -3653,6 +3696,25 @@ export function PlanFullscreenEditor({
                     : undefined
                 }
                 onClose={() => setSelectedBeamId(null)}
+              />
+            )}
+            {wbBeam && (
+              <WallBeamInspector
+                site={site}
+                beam={wbBeam}
+                hosts={wbHosts}
+                readOnly={readOnly}
+                onPatch={(p) => {
+                  setStructHint('');
+                  onChange({ ...site, wall_beams: site.wall_beams!.map((b) => (b.id === wbBeam.id ? { ...b, ...p } : b)) });
+                }}
+                onDelete={() => {
+                  const rest = site.wall_beams!.filter((b) => b.id !== wbBeam.id);
+                  onChange({ ...site, wall_beams: rest.length ? rest : undefined });
+                  setWbSel(null);
+                  setStructHint('');
+                }}
+                onClose={() => setWbSel(null)}
               />
             )}
             {xwRoom && xwWall && (
@@ -4425,7 +4487,7 @@ export function PlanFullscreenEditor({
                   })()}
                 </g>
               )}
-              {sloofDraft && beamCursor && (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') && (
+              {sloofDraft && beamCursor && (structTool === 'addWallAnak' || structTool === 'addWallGantung' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') && (
                 <g pointerEvents="none" data-testid="beam-draft">
                   <line x1={sloofDraft[0]} y1={sloofDraft[1]} x2={beamCursor.q[0]} y2={beamCursor.q[1]} stroke={structTool === 'addRing' ? '#ea580c' : '#7c3aed'} strokeWidth={0.06} strokeDasharray="0.12 0.08" />
                   <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.1} fill={structTool === 'addRing' ? '#ea580c' : '#7c3aed'} />
@@ -4525,6 +4587,29 @@ export function PlanFullscreenEditor({
                   setXwSel((s) => (w && s ? { ...s, dot: null } : null));
                 }}
               />
+
+              {/* Update 22 Des malam: balok anak/gantung manual di dinding */}
+              {!!site.wall_beams?.length && (
+                <WallBeamCanvas
+                  site={site}
+                  beams={site.wall_beams.filter((b) => b.floor === floor)}
+                  hosts={wbHosts}
+                  showAll={extraShow.includes('GANTUNG')}
+                  selected={wbSel}
+                  toWorld={toWorld}
+                  k={fontDot / 100}
+                  disabled={canvasMode || (lockOn && !extraShow.includes('GANTUNG')) || !!structTool || placingNote || !!stairPick || !!railPick}
+                  readOnly={readOnly}
+                  onSelect={(id) => {
+                    clearSelection();
+                    setWbSel(id);
+                  }}
+                  onPut={(b) => {
+                    setStructHint('');
+                    onChange({ ...site, wall_beams: site.wall_beams!.map((x) => (x.id === b.id ? b : x)) });
+                  }}
+                />
+              )}
 
               {/* Update 22 Des malam: topian — klik, seret/tambah/hapus dots */}
               <TopianCanvas

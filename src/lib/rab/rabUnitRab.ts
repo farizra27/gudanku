@@ -40,6 +40,7 @@ export function parentUnitSite<T extends RabSiteModel>(site: T): T {
     manual_columns: keep(site.manual_columns),
     sloof_added: keep(site.sloof_added),
     beams_added: keep(site.beams_added),
+    ...(site.wall_beams ? { wall_beams: keep(site.wall_beams) } : {}),
     ...(site.plumbing ? { plumbing: { points: site.plumbing.points.filter((x) => x.unit_k == null), pipes: site.plumbing.pipes.filter((x) => x.unit_k == null) } } : {}),
   };
 }
