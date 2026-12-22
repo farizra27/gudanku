@@ -2,6 +2,7 @@
  * DWG Notulen 01 T6b: ekspor PDF denah (vektor, tanpa pustaka) dengan kombinasi filter Tampilan / Tampilkan.
  * Satu halaman per lantai (A3 lanskap). Garis dinding yang tertimpa tapak tangga dibersihkan.
  */
+import { wallBeamPrims } from './rabWallBeam';
 import { cablePrims } from './rabCable';
 import { plintPrims } from './rabPlint';
 import { EXTERIOR_LAYERS } from './rabExterior';
@@ -63,7 +64,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
   const dr = drawFloor(site, floor, { stairInd: !o.extra.includes('NO_STAIR_IND') });
   const base = [
     ...structurePrims(site, floor).filter((q) => o.showStruct || (q.layer === 'PONDASI' && o.extra.includes('CAKAR')) || (q.layer === 'KOLOM' && o.extra.includes('KOLOM'))),
-    ...(o.extra.includes('GANTUNG') ? hangerPrims(site, dr.openings) : []),
+    ...(o.extra.includes('GANTUNG') ? [...hangerPrims(site, dr.openings), ...wallBeamPrims(site, floor)] : []),
     ...beamFiltersFor(site, floor)
       .filter((k) => o.beam.includes(k))
       .flatMap((k) => beamPrims(site, floor, k, dr.pos)),

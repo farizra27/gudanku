@@ -4,6 +4,7 @@
  * - Titik tangkap (pojok ruangan & titik kolom) untuk menempelkan overlay ke dinding/sudut lantai acuan.
  * - Geser seluruh isi satu lantai (ruangan, tangga, catatan, kolom manual & ubahan kolom) sejauh (dx, dy).
  */
+import { moveWallBeams } from './rabWallBeam';
 import type { RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import type { Pt } from './rabGeom';
@@ -63,6 +64,7 @@ export function shiftFloor(site: RabSiteModel, floor: number, dx: number, dy: nu
       : {}),
     ...(floor === floorsOf(site)[0] && site.sloof_removed ? { sloof_removed: site.sloof_removed.map((k) => shiftKey(k, dx, dy)) } : {}),
     // Update 22 Des: balok asli yang diubah user ikut dinding di bawahnya.
+    ...(site.wall_beams ? { wall_beams: moveWallBeams(site.wall_beams, floor, dx, dy) } : {}),
     ...(site.beams_removed ? { beams_removed: site.beams_removed.map((k) => (parseBeamKey(k)?.floor === floor ? shiftKey(k, dx, dy) : k)) } : {}),
     ...(site.beams_added?.some((b) => b.auto_key)
       ? {

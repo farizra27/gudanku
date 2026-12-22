@@ -228,6 +228,7 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
   const manCols = (base.manual_columns || []).map((m) => ({ ...m, id: uid(), x: X(m.floor, m.x), ...(mirror && m.rot ? { rot: -m.rot } : {}), ...tag }));
   const sloofAdd = (base.sloof_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(lowest, g.x1), x2: X(lowest, g.x2), ...tag }));
   const beams = (base.beams_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(g.floor, g.x1), x2: X(g.floor, g.x2), ...tag }));
+  const wallBeams = (base.wall_beams || []).map((g) => ({ ...g, id: uid(), x1: X(g.floor, g.x1), x2: X(g.floor, g.x2), ...tag }));
   const plumb = base.plumbing
     ? {
         points: base.plumbing.points.map((q) => ({ ...q, id: uid(), x: X(q.floor, q.x), ...tag })),
@@ -266,6 +267,7 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     ...(keys.length ? { sloof_removed: [...(site.sloof_removed || []), ...keys] } : {}),
     ...(beamKeys.length ? { beams_removed: [...(site.beams_removed || []), ...beamKeys] } : {}),
     ...(beams.length ? { beams_added: [...(site.beams_added || []), ...beams] } : {}),
+    ...(wallBeams.length ? { wall_beams: [...(site.wall_beams || []), ...wallBeams] } : {}),
     ...(plumb && (plumb.points.length || plumb.pipes.length) ? { plumbing: { points: [...site.plumbing!.points, ...plumb.points], pipes: [...site.plumbing!.pipes, ...plumb.pipes] } } : {}),
     unit_layout: {
       ...L,
@@ -300,6 +302,7 @@ export function reattachUnit(site: RabSiteModel, k: number): RabSiteModel {
     manual_columns: drop(site.manual_columns),
     sloof_added: drop(site.sloof_added),
     beams_added: drop(site.beams_added),
+    ...(site.wall_beams ? { wall_beams: drop(site.wall_beams) } : {}),
     ...(site.sloof_removed ? { sloof_removed: site.sloof_removed.filter((x) => !keys.has(x)) } : {}),
     ...(site.beams_removed ? { beams_removed: site.beams_removed.filter((x) => !bkeys.has(x)) } : {}),
     ...(site.plumbing ? { plumbing: { points: site.plumbing.points.filter((x) => x.unit_k !== k), pipes: site.plumbing.pipes.filter((x) => x.unit_k !== k) } } : {}),
