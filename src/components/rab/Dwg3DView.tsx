@@ -10,12 +10,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
-import { makePainter, PAINT_CEIL } from '@/lib/rab/rabPaint';
+import { makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 /** SUPER = Super Realistis: Realistis + pohon, semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
@@ -92,6 +93,9 @@ const LS_PAINT = 'rabku.dwg3d.paint';
 /** Jenis item yang tertutup cat di mode Dicat (dinding + semua struktur di dalam/atas dinding). */
 const PAINTED = new Set<Item3['kind']>(['WALL', 'COLUMN', 'BEAM', 'KUDA']);
 
+/** Update 22 Des: semua benda bercat memakai material dinding berplester (bukan beton) supaya warnanya sama dengan dinding. */
+const PLASTER: Item3 = { kind: 'WALL', floor: 1, solid: { type: 'line', segs: [] } };
+
 /** Revisi 20 Des: analog sentuh (joystick). onMove(x, y) dengan x kanan +, y atas +, masing-masing −1..1. */
 function Stick({ onMove, label, testId }: { onMove: (x: number, y: number) => void; label: string; testId: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -163,7 +167,7 @@ function readLs<T extends string>(k: string, ok: readonly T[], d: T): T {
 }
 
 /** Geometri three.js dari satu item model. */
-function geomOf(it: Item3, seg = 0): THREE.BufferGeometry {
+function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry {
   const s = it.solid;
   if (s.type === 'box') {
     const dx = s.p1[0] - s.p0[0];
@@ -194,7 +198,8 @@ function geomOf(it: Item3, seg = 0): THREE.BufferGeometry {
     return g;
   }
   if (s.type === 'obox') {
-    const g = new THREE.BoxGeometry(Math.max(0.005, s.w), Math.max(0.005, s.z1 - s.z0), Math.max(0.005, s.l));
+    const rd = round && s.round ? Math.min(s.round, s.w / 2.05, s.l / 2.05, (s.z1 - s.z0) / 2.05) : 0;
+    const g = rd > 0.004 ? new RoundedBoxGeometry(s.w, s.z1 - s.z0, s.l, 3, rd) : new THREE.BoxGeometry(Math.max(0.005, s.w), Math.max(0.005, s.z1 - s.z0), Math.max(0.005, s.l));
     g.rotateY((-s.rot * Math.PI) / 180);
     g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
     return g;
@@ -219,7 +224,11 @@ function geomOf(it: Item3, seg = 0): THREE.BufferGeometry {
     const P = [...s.bot, ...s.top].map((q) => [q[0], q[2], q[1]]);
     const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
     const v: number[] = [];
-    for (const [a, b, c, d] of quads) for (const i of [a, b, c, a, c, d]) v.push(...P[i]);
+    // Update 22 Des: arah muka selalu ke luar (urutan titik denah bisa terbalik) — bayangan mode Realistis tidak berbintik.
+    const e = (i: number, j: number) => [P[j][0] - P[i][0], P[j][1] - P[i][1], P[j][2] - P[i][2]];
+    const [e1, e2, up] = [e(0, 1), e(0, 3), [0, 1, 2].map((k) => P[4][k] + P[5][k] + P[6][k] + P[7][k] - P[0][k] - P[1][k] - P[2][k] - P[3][k])];
+    const vol = up[0] * (e1[1] * e2[2] - e1[2] * e2[1]) + up[1] * (e1[2] * e2[0] - e1[0] * e2[2]) + up[2] * (e1[0] * e2[1] - e1[1] * e2[0]);
+    for (const [a, b, c, d] of quads) for (const i of vol >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(...P[i]);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     g.computeVertexNormals();
@@ -232,7 +241,8 @@ function geomOf(it: Item3, seg = 0): THREE.BufferGeometry {
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     return g;
   }
-  for (let i = 1; i + 1 < s.pts.length; i++)
+  if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
+  else for (let i = 1; i + 1 < s.pts.length; i++)
     for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.computeVertexNormals();
@@ -752,7 +762,7 @@ export function Dwg3DView({
       }
       for (const p of b.parts) {
         // Revisi 3D 17 Des: mode Rendah — balok & kolom lantai teratas yang tampil ikut disembunyikan (tidak melayang).
-        if (p.it.kind === 'BEAM' || (p.it.kind === 'COLUMN' && p.it.floor !== GROUND)) {
+        if (p.it.kind === 'BEAM' || p.it.kind === 'CEIL' || (p.it.kind === 'COLUMN' && p.it.floor !== GROUND)) {
           const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
           const vis = visOf(p.it, lv, fl, low0, live.current.show) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
           p.mesh.visible = vis && live.current.render !== 'WIRE';
@@ -903,6 +913,7 @@ export function Dwg3DView({
       TOPIAN: 0xe9d5ff,
       ROAD: 0xd6d3d1,
       FENCE: 0xf8fafc,
+      CEIL: 0xf1f0ec,
     };
     const faceCache = new Map<string, THREE.Material>();
     const faceOf = (it: Item3, sel: boolean): THREE.Material => {
@@ -911,7 +922,7 @@ export function Dwg3DView({
       const own = !!it.color;
       // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
       const dtx = !sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null;
-      const key = sel ? 'sel' : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      const key = sel ? 'sel' : it.solid.type === 'tris' ? 'ceil' : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m && dtx) {
         const dm = faceMat(0xffffff);
@@ -924,6 +935,8 @@ export function Dwg3DView({
           it.kind === 'GLASS' && !sel
             ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
             : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
+        // Update 22 Des: plafon hanya terlihat dari bawah (dari atas tetap tembus ke dalam ruangan).
+        if (key === 'ceil') m.side = THREE.FrontSide;
         faceCache.set(key, m);
       }
       return m;
@@ -943,6 +956,7 @@ export function Dwg3DView({
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     // Revisi 20 Des: mode Dicat — dinding & struktur diberi warna cat per muka (ruangan/sisi yang dihadap).
     const painter = paintMode === 'ON' && render !== 'WIRE' ? makePainter(site) : null;
+    const extHex = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
     const paintFlat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const paintReal = new Map<string, THREE.Material>();
     const paintMatOf = (base: THREE.Material) => {
@@ -958,7 +972,9 @@ export function Dwg3DView({
       return m;
     };
     const tmpC = new THREE.Color();
-    const paintGeom = (g0: THREE.BufferGeometry, shade: boolean): THREE.BufferGeometry => {
+    const paintGeom = (g0: THREE.BufferGeometry, shade: boolean, it: Item3): THREE.BufferGeometry => {
+      // Update 22 Des: balok, kolom & parapet — muka mendatar (bawah balok, puncak) juga ikut cat ruangan.
+      const flatToo = it.kind === 'BEAM' || it.kind === 'COLUMN' || it.sub === 'PARAPET';
       const g = g0.index ? g0.toNonIndexed() : g0;
       if (g !== g0) g0.dispose();
       const pa = g.getAttribute('position');
@@ -968,6 +984,29 @@ export function Dwg3DView({
       const B = new THREE.Vector3();
       const C = new THREE.Vector3();
       const n = new THREE.Vector3();
+      // Arah keluar muka: menjauhi titik tengah benda (semua benda bercat cembung).
+      g.computeBoundingBox();
+      const mid = g.boundingBox!.getCenter(new THREE.Vector3());
+      // Balok di batas ruangan: as balok tepat di garis dinding, jadi muka atas/bawahnya memakai cat sisi dalam bangunan,
+      // diuji per petak (2 segitiga) supaya warnanya tidak bergerigi.
+      const so = it.solid;
+      const beamAxis = it.kind === 'BEAM' && so.type === 'box' ? so : null;
+      const beamFlat = (i: number, z: number) => {
+        const q = Math.floor(i / 6) * 6;
+        let x = 0;
+        let y = 0;
+        for (let k = 0; k < 6; k++) {
+          x += pa.getX(Math.min(pa.count - 1, q + k)) / 6;
+          y += pa.getZ(Math.min(pa.count - 1, q + k)) / 6;
+        }
+        const { p0, p1 } = beamAxis!;
+        const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+        const u = [(p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L];
+        const s = (x - p0[0]) * u[0] + (y - p0[1]) * u[1];
+        const [mx, my] = [p0[0] + u[0] * s, p0[1] + u[1] * s];
+        const a = painter!(mx - u[1] * 0.12, my + u[0] * 0.12, z);
+        return a !== extHex ? a : painter!(mx + u[1] * 0.12, my - u[0] * 0.12, z);
+      };
       for (let i = 0; i + 2 < pa.count; i += 3) {
         A.fromBufferAttribute(pa, i);
         B.fromBufferAttribute(pa, i + 1);
@@ -976,15 +1015,11 @@ export function Dwg3DView({
         const cx = (A.x + B.x + C.x) / 3;
         const cy = (A.y + B.y + C.y) / 3;
         const cz = (A.z + B.z + C.z) / 3;
-        let hex = PAINT_CEIL;
+        if (n.x * (cx - mid.x) + n.y * (cy - mid.y) + n.z * (cz - mid.z) < 0) n.negate();
+        let hex = flatToo ? (beamAxis ? beamFlat(i, cy) : painter!(cx, cz, cy)) : PAINT_CEIL;
         if (Math.abs(n.y) < 0.7) {
-          // Muka tegak: coba kedua arah normal (urutan titik tiap geometri berbeda) — ambil yang berada di ruangan.
-          // Titik uji dekat sekali dengan muka (2 cm, < ½ tebal dinding): muka luar → kedua titik di luar ruangan (warna
-          // luar), muka dalam → kedua titik di ruangan itu. 6 cm dulu jatuh tepat di garis as → muka luar ikut warna ruangan.
-          const h1 = painter!(cx + n.x * 0.02, cz + n.z * 0.02, cy);
-          const h2 = painter!(cx - n.x * 0.02, cz - n.z * 0.02, cy);
-          const ext = painter!(1e6, 1e6, 0);
-          hex = h1 !== ext ? h1 : h2;
+          // Muka tegak: titik uji 2 cm di depan muka → ruangan yang dihadap, atau luar bangunan.
+          hex = painter!(cx + n.x * 0.02, cz + n.z * 0.02, cy);
         }
         tmpC.set(hex);
         if (shade) {
@@ -1005,16 +1040,16 @@ export function Dwg3DView({
       if (kit?.skip(it)) continue;
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
       const painted = !!painter && (PAINTED.has(it.kind) || it.sub === 'PARAPET') && it.floor !== GROUND && !sel;
-      const g = painted ? paintGeom(geomOf(it, 0.1), !kit) : geomOf(it);
-      if (kit?.textured(it)) {
+      const g = painted ? paintGeom(geomOf(it, 0.1), !kit, it) : geomOf(it, 0, !!kit);
+      if (kit?.textured(painted ? PLASTER : it)) {
         const sf = it.solid;
         if (it.kind === 'ROOF' && sf.type === 'face' && sf.pts.length >= 3)
           planeUV(g, new THREE.Vector3(sf.pts[0][0], sf.pts[0][2], sf.pts[0][1]), new THREE.Vector3(sf.pts[1][0], sf.pts[1][2], sf.pts[1][1]));
         else worldUV(g);
       }
-      const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(it, false)) : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
+      const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(PLASTER, false)) : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
       if (kit) {
-        mesh.castShadow = it.kind !== 'GLASS';
+        mesh.castShadow = it.kind !== 'GLASS' && it.kind !== 'CEIL';
         mesh.receiveShadow = true;
       }
       mesh.userData.roomId = it.roomId;
@@ -1043,7 +1078,7 @@ export function Dwg3DView({
       const lg = lineGeomOf(it);
       const edges = new THREE.LineSegments(
         lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20),
-        (kit && !sel && v !== 2) || (painted && it.kind !== 'WALL') ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
+        (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL') ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.visible = v === 1 && (hidden || real);
       edges.visible = v > 0;

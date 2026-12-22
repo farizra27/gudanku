@@ -350,6 +350,11 @@ export interface RabOpeningType {
 export interface RabRoomPaint {
   all?: string;
   sides?: Record<string, string>;
+  /**
+   * Update 22 Des: cat dinding parapet. in = muka dalam & puncak, out = muka luar; kunci '*' = semua parapet ruangan ini,
+   * atau `SRC|vid|idx` tepi parapet (lihat parapetPaintKey). Kosong = muka dalam ikut cat sisi ruangan, muka luar ikut cat luar.
+   */
+  parapet?: { in?: Record<string, string>; out?: Record<string, string> };
 }
 
 /** Revisi 17 Des: Topian (sun shading / kanopi beton / cantilever slab) di atas pintu/jendela pada dinding Luar. */
