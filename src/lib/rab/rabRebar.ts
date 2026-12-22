@@ -59,6 +59,9 @@ export const REBAR_SPEC_DEFAULT: Record<RabRebarKind, RabRebarSpec> = {
   TOPIAN: { n: 1, d: 8, begel_d: 8, begel_s: 0.15 },
 };
 
+/** Jumlah batang paling sedikit tiap jenis (pelat: lapis). Isian di bawahnya ditolak. */
+export const REBAR_MIN_N: Record<RabRebarKind, number> = { K1: 8, KP: 4, SLOOF: 4, INDUK: 6, RING: 4, ANAK: 4, GANTUNG: 4, CAKAR: 1, TANGGA: 1, DAK: 1, TOPIAN: 1 };
+
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -66,7 +69,10 @@ export function rebarLengths(site: RabSiteModel): RebarLengths {
   const { spec: _spec, ...own } = site.structure?.rebar || {};
   return { ...REBAR_LEN_DEFAULT, ...own };
 }
-export const rebarSpec = (site: RabSiteModel, k: RabRebarKind): RabRebarSpec => ({ ...REBAR_SPEC_DEFAULT[k], ...site.structure?.rebar?.spec?.[k] });
+export function rebarSpec(site: RabSiteModel, k: RabRebarKind): RabRebarSpec {
+  const s = { ...REBAR_SPEC_DEFAULT[k], ...site.structure?.rebar?.spec?.[k] };
+  return s.n < REBAR_MIN_N[k] ? { ...s, n: REBAR_MIN_N[k] } : s;
+}
 
 /** Berat besi (kg per m) = d² ÷ 162. */
 export const barKg = (d: number) => (d * d) / 162;
@@ -554,6 +560,7 @@ export const columnRebar = (site: RabSiteModel, c: Pick<ColumnPoint, 'x' | 'y' |
 export function setRebarSpec(site: RabSiteModel, k: RabRebarKind, p: Partial<RabRebarSpec>): RabRebar | undefined {
   const cur = site.structure?.rebar || {};
   const next: Partial<RabRebarSpec> = { ...cur.spec?.[k], ...p };
+  if (next.n != null) next.n = Math.max(REBAR_MIN_N[k], next.n);
   for (const q of Object.keys(next) as (keyof RabRebarSpec)[]) if ((next[q] || false) === (REBAR_SPEC_DEFAULT[k][q] || false)) delete next[q];
   const spec = { ...cur.spec, [k]: next };
   if (!Object.keys(next).length) delete spec[k];

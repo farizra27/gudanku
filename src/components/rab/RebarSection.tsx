@@ -1,10 +1,10 @@
 'use client';
 
 /** Besi Tulangan: isi besi & begel tiap jenis kolom, balok & pelat, panjang hak & stek, hasil hitung, dan kebutuhan batang 12 m. */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
 import { isMat } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
 import { ringDims } from '@/lib/rab/rabElevation';
@@ -109,6 +109,13 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
     onChange(st);
   };
   const set = (k: RabRebarKind, p: Partial<RabRebarSpec>) => save(setRebarSpec(site, k, p));
+  /** Jenis yang isian jumlah batangnya baru saja ditolak. */
+  const [low, setLow] = useState<{ k: RabRebarKind; i: number } | null>(null);
+  const setN = (k: RabRebarKind, v: number, max: number) => {
+    const bad = v < REBAR_MIN_N[k];
+    setLow((q) => (bad ? { k, i: (q?.i ?? 0) + 1 } : null));
+    if (!bad && v <= max) set(k, { n: Math.round(v) });
+  };
   const btg = sum.buy.reduce((a, b) => a + b.batang, 0);
   return (
     <section className="flex flex-col gap-3" data-testid="rebar-section">
@@ -143,8 +150,14 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
               <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                 {k !== 'TANGGA' && (
                   <label className={lbl}>
-                    {mat ? 'Jumlah lapis (1–2)' : 'Jumlah batang'}
-                    <DraftNumber className={field} disabled={readOnly} value={s.n} onCommit={(v) => v >= (mat ? 1 : 4) && v <= (mat ? 2 : 40) && set(k, { n: Math.round(v) })} data-testid="rebar-n" />
+                    {mat ? 'Jumlah lapis (1–2)' : `Batang (min. ${REBAR_MIN_N[k]})`}
+                    {/* Isian yang ditolak kembali ke jumlah semula. */}
+                    <DraftNumber key={low?.k === k ? low.i : 0} className={field} disabled={readOnly} value={s.n} onCommit={(v) => setN(k, v, mat ? 2 : 40)} data-testid="rebar-n" />
+                    {low?.k === k && (
+                      <span role="alert" className="font-semibold text-red-700" data-testid="rebar-n-min">
+                        {REBAR_LABEL[k]} minimal {REBAR_MIN_N[k]} {mat ? 'lapis' : 'batang'}.
+                      </span>
+                    )}
                   </label>
                 )}
                 <label className={lbl}>
