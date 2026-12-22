@@ -19,7 +19,9 @@ import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 import { geomOf } from './dwg3dGeom';
-import { makeOutside, makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
+import { pointInPoly } from '@/lib/rab/rabGeom';
+import { makeOutside, makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
+import { tiltAt } from '@/lib/rab/rab3dGeom';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 /** SUPER = Super Realistis: Realistis + pohon, semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
@@ -1065,7 +1067,7 @@ export function Dwg3DView({
       // diuji per petak (2 segitiga) supaya warnanya tidak bergerigi.
       const so = it.solid;
       const beamAxis = it.kind === 'BEAM' && so.type === 'box' ? so : null;
-      const bare = it.kind === 'BEAM' ? (kit ? '#b9b6ae' : it.color || '#e2e8f0') : '';
+      const bare = it.kind === 'BEAM' && !it.hang ? (kit ? '#b9b6ae' : it.color || '#e2e8f0') : '';
       const beamFlat = (i: number, z: number) => {
         const q = Math.floor(i / 6) * 6;
         let x = 0;
@@ -1080,7 +1082,7 @@ export function Dwg3DView({
         const s = (x - p0[0]) * u[0] + (y - p0[1]) * u[1];
         const [mx, my] = [p0[0] + u[0] * s, p0[1] + u[1] * s];
         const [oa, ob] = [outside!(mx - u[1] * 0.12, my + u[0] * 0.12, z), outside!(mx + u[1] * 0.12, my - u[0] * 0.12, z)];
-        if (!oa || !ob) return bare;
+        if (bare && (!oa || !ob)) return bare;
         const a = painter!(mx - u[1] * 0.12, my + u[0] * 0.12, z);
         return a !== extHex ? a : painter!(mx + u[1] * 0.12, my - u[0] * 0.12, z);
       };
@@ -1098,6 +1100,8 @@ export function Dwg3DView({
           // Muka tegak: titik uji 2 cm di depan muka → ruangan yang dihadap, atau luar bangunan.
           hex = bare && !outside!(cx + n.x * 0.02, cz + n.z * 0.02, cy) ? bare : painter!(cx + n.x * 0.02, cz + n.z * 0.02, cy);
         }
+        // Update 22 Des malam: sloof & pondasi tampak — muka luar dicat, muka lain dibiarkan.
+        if (it.gsub) hex = Math.abs(n.y) < 0.7 && outside!(cx + n.x * 0.08, cz + n.z * 0.08, (model.base.get(it.floor) ?? 0) + 0.3) ? (baseHex ?? painter!(cx + n.x * 0.02, cz + n.z * 0.02, cy)) : '#b9b6ae';
         tmpC.set(hex);
         if (shade) {
           const f = Math.abs(n.y) >= 0.7 ? 1 : 0.8 + 0.2 * Math.abs(n.x * 0.55 + n.z * 0.83);
@@ -1113,10 +1117,67 @@ export function Dwg3DView({
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
       return g;
     };
-    for (const it of model.items) {
+    /** Update 22 Des malam: muka tepi dak (sisi & bawah) yang menghadap luar bangunan, digambar 2 mm di depan pelatnya. */
+    const slabEdgeGeom = (it: Item3): THREE.BufferGeometry | null => {
+      if (it.solid.type !== 'prism') return null;
+      const { poly, z0, z1, tilt } = it.solid;
+      const up = (model.base.get(it.floor) ?? 0) + 0.1;
+      const P: number[] = [];
+      const Q: number[] = [];
+      const face = (q: [number, number, number][], n: [number, number, number]) => {
+        const m = [0, 1, 2].map((k) => q.reduce((s, v) => s + v[k], 0) / q.length);
+        tmpC.set(painter!(m[0] + n[0] * 0.02, m[1] + n[1] * 0.02, m[2]));
+        if (!kit) tmpC.multiplyScalar(n[2] ? 1 : 0.8 + 0.2 * Math.abs(n[0] * 0.55 + n[1] * 0.83));
+        for (let i = 1; i + 1 < q.length; i++)
+          for (const v of [q[0], q[i], q[i + 1]]) {
+            P.push(v[0] + n[0] * 0.002, v[2] + n[2] * 0.002, v[1] + n[1] * 0.002);
+            Q.push(tmpC.r, tmpC.g, tmpC.b, 1);
+          }
+      };
+      const dz = (x: number, y: number) => (tilt ? tiltAt(tilt, x, y) : 0);
+      poly.forEach((A, i) => {
+        const B = poly[(i + 1) % poly.length];
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (L < 0.01) return;
+        let n: [number, number] = [(B[1] - A[1]) / L, -(B[0] - A[0]) / L];
+        const ts = splitAt(A, B, breaks);
+        for (let k = 0; k + 1 < ts.length; k++) {
+          const at = (t: number): [number, number] => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+          const [a, b, m] = [at(ts[k]), at(ts[k + 1]), at((ts[k] + ts[k + 1]) / 2)];
+          if (pointInPoly(poly, m[0] + n[0] * 0.02, m[1] + n[1] * 0.02)) n = [-n[0], -n[1]];
+          if (!outside!(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05, up)) continue;
+          face([[...a, z0 + dz(...a)], [...b, z0 + dz(...b)], [...b, z1 + dz(...b)], [...a, z1 + dz(...a)]], [n[0], n[1], 0]);
+        }
+      });
+      // Muka bawah: hanya bila seluruh pelatnya di luar (balkon kantilever).
+      const mid = [poly.reduce((s, q) => s + q[0], 0) / poly.length, poly.reduce((s, q) => s + q[1], 0) / poly.length];
+      if (!it.solid.holes?.length && !tilt && [mid, ...poly].every((q) => outside!(q[0] * 0.95 + mid[0] * 0.05, q[1] * 0.95 + mid[1] * 0.05, z0 - 0.15))) {
+        const tri = THREE.ShapeUtils.triangulateShape(poly.map((q) => new THREE.Vector2(q[0], q[1])), []);
+        for (const t of tri) face(t.map((k) => [poly[k][0], poly[k][1], z0] as [number, number, number]), [0, 0, -1]);
+      }
+      if (!P.length) return null;
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      out.setAttribute('color', new THREE.Float32BufferAttribute(Q, 4));
+      out.computeVertexNormals();
+      return out;
+    };
+    // Balok yang melewati batas cat luar sendiri dipotong di batasnya supaya warnanya lurus.
+    const breaks = painter ? paintBreaks(site) : [];
+    const items = breaks.length
+      ? model.items.flatMap((it) => {
+          const so = it.solid;
+          if (so.type !== 'box' || !(it.kind === 'BEAM' || it.kind === 'WALL')) return [it];
+          const ts = splitAt(so.p0, so.p1, breaks);
+          const at = (t: number): [number, number] => [so.p0[0] + (so.p1[0] - so.p0[0]) * t, so.p0[1] + (so.p1[1] - so.p0[1]) * t];
+          return ts.length < 3 ? [it] : ts.slice(1).map((t, k): Item3 => ({ ...it, solid: { ...so, p0: at(ts[k]), p1: at(t) } }));
+        })
+      : model.items;
+    const baseHex = site.paint_base ? (normHex(site.paint_base.color) ?? null) : undefined;
+    for (const it of items) {
       if (kit?.skip(it)) continue;
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
-      const painted = !!painter && (PAINTED.has(it.kind) || it.sub === 'PARAPET') && it.floor !== GROUND && !sel;
+      const painted = !!painter && (PAINTED.has(it.kind) || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF')) && it.floor !== GROUND && !sel;
       const g = painted ? paintGeom(geomOf(it, 0.1), !kit, it) : geomOf(it, 0, !!kit);
       if (kit?.textured(painted ? PLASTER : it)) {
         const sf = it.solid;
@@ -1130,6 +1191,16 @@ export function Dwg3DView({
         mesh.receiveShadow = true;
       }
       mesh.userData.roomId = it.roomId;
+      if (painter && it.kind === 'FLOOR' && it.floor !== GROUND && it.floor > lowest && !sel) {
+        const eg = slabEdgeGeom(it);
+        if (eg) {
+          if (kit?.textured(PLASTER)) worldUV(eg);
+          const em = new THREE.Mesh(eg, kit ? paintMatOf(kit.matOf(PLASTER, false)) : paintFlat);
+          em.userData.roomId = it.roomId;
+          em.receiveShadow = !!kit;
+          mesh.add(em);
+        }
+      }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
       const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : null);
       if (pickKey) {

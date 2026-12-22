@@ -20,6 +20,10 @@ const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const chip = 'inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 [&>svg]:h-3.5 [&>svg]:w-3.5';
+const FACES: ['color' | 'color2', string][] = [
+  ['color', 'Muka dalam (menghadap ruangan) & puncak'],
+  ['color2', 'Muka luar'],
+];
 const KINDS: [WallSide, string][] = [
   ['LUAR', 'Luar'],
   ['DEMPET_RUANG', 'Dempet Ruang'],
@@ -126,6 +130,19 @@ export function ExtraWallCard({
                 </select>
               </label>
             </div>
+            {pts.length > 2 && (
+              <details className="text-xs font-semibold text-slate-600" open={!!(g.color || g.color2)}>
+                <summary className="cursor-pointer select-none py-1 text-slate-700" data-testid="extra-seg-paint">
+                  Cat ruas ini berbeda
+                </summary>
+                {FACES.map(([k, t]) => (
+                  <div key={k} className="mt-1 flex min-w-0 flex-col gap-1">
+                    {t}
+                    <ColorField label={`dots ${i + 1}–${i + 2} ${t.toLowerCase()}`} value={g[k]} placeholder={(k === 'color2' && (w.color2 || g.color)) || w.color || 'ikut sekitar'} disabled={readOnly} onChange={(h) => putSeg(i, { [k]: h })} testId={`extra-seg-${k}-${i}`} />
+                  </div>
+                ))}
+              </details>
+            )}
             {!readOnly && (
               <button type="button" className={`${chip} self-start`} onClick={() => onPut(insertWallDot(w, pts, i, [(pts[i][0] + q[0]) / 2, (pts[i][1] + q[1]) / 2]))} data-testid="extra-dot-mid">
                 <Plus /> Dots di tengah ruas ini
@@ -176,8 +193,14 @@ export function ExtraWallCard({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-        Cat
-        <ColorField label="dinding tambahan" value={w.color} placeholder="ikut sekitar" disabled={readOnly} onChange={(h) => onPut({ ...w, color: h })} testId="extra-wall-color" />
+        {/* Update 22 Des malam: dua muka, bisa sama atau berbeda, dan bisa per ruas. */}
+        <span className="w-full text-slate-800">Cat semua ruas</span>
+        {FACES.map(([k, t]) => (
+          <div key={k} className="flex w-full min-w-0 flex-col gap-1">
+            {t}
+            <ColorField label={`dinding tambahan ${t.toLowerCase()}`} value={w[k]} placeholder={k === 'color2' && w.color ? w.color : 'ikut sekitar'} disabled={readOnly} onChange={(h) => onPut({ ...w, [k]: h })} testId={k === 'color' ? 'extra-wall-color' : 'extra-wall-color2'} />
+          </div>
+        ))}
       </div>
     </div>
   );

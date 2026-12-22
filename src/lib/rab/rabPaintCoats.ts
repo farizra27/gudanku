@@ -55,7 +55,7 @@ export function paintStepOf(name: string): PaintStep | null {
   if (/ water ?proof| kedap air/.test(t)) return null;
   const cat = / (cat|pengecatan|pengecetan) /.test(t);
   const dasar = / (alkali|cat dasar|sealer|primer) /.test(t);
-  if (cat && dasar && (/ (termasuk|incl|include|dan|plus) (cat )?(alkali|dasar|sealer|primer) | (alkali|dasar|sealer|primer) (dan|plus) cat /.test(t) || /[+&]/.test(name))) return 'CAT';
+  if (cat && dasar && (/ (termasuk|incl|include|dan|plus) (cat )?(alkali|dasar|sealer|primer) | (alkali|dasar|sealer|primer) (dan|plus) cat /.test(t) || /[+&]\s*(cat\s+)?(alkali|dasar|sealer|primer)|(alkali|dasar|sealer|primer)\s*[+&]/i.test(name))) return 'CAT';
   if (/ (amplas|pengamplasan|ngamplas) /.test(t) && !cat) return 'AMPLAS';
   if (dasar) return 'ALKALI';
   return cat ? 'CAT' : null;

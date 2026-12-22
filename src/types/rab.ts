@@ -361,6 +361,8 @@ export interface RabRoomPaint {
    * atau `SRC|vid|idx` tepi parapet (lihat parapetPaintKey). Kosong = muka dalam ikut cat sisi ruangan, muka luar ikut cat luar.
    */
   parapet?: { in?: Record<string, string>; out?: Record<string, string> };
+  /** Update 22 Des malam: cat muka LUAR per sisi (kunci = indeks sisi), terlepas dari cat luar bangunan. Kosong = ikut cat luar. */
+  ext?: Record<string, string>;
 }
 
 /** Revisi 17 Des: Topian (sun shading / kanopi beton / cantilever slab) di atas pintu/jendela pada dinding Luar. */
@@ -478,6 +480,8 @@ export interface RabExtraWall {
   segs?: RabExtraWallSeg[];
   /** Update 22 Des: warna cat (hex) di mode Dicat 3D. Kosong = ikut cat di sekitarnya. */
   color?: string;
+  /** Update 22 Des malam: cat muka satunya (menjauhi ruangan). Kosong = sama dengan `color`. */
+  color2?: string;
 }
 
 /** Update 22 Des: satu ruas Dinding Tambahan. Tinggi kosong = tinggi dinding (penuh) atau 1 m (parapet). */
@@ -486,6 +490,9 @@ export interface RabExtraWallSeg {
   h?: number;
   /** Penempatan ruas. Kosong = ikut sisi ruangan asalnya. */
   kind?: WallSide;
+  /** Update 22 Des malam: cat ruas ini saja, muka dalam & muka luar. Kosong = ikut cat dindingnya. */
+  color?: string;
+  color2?: string;
 }
 
 /** Void (lubang dak) ruangan. Revisi 14 Des: jenis khusus rooftop (void kuda-kuda & manhole). */
@@ -952,6 +959,8 @@ export interface RabRoad {
 export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
+  /** Update 22 Des malam: sloof & pondasi yang tampak di atas tanah (sisi luar) diplester, diaci & dicat. Kosong = tidak. */
+  paint_base?: { color?: string };
   /**
    * Revisi 17 Des: elevasi ±0,00 (lantai utama Lt. 1) dari muka tanah (m). Elevasi ruangan = elev0 + peil ruangan.
    * Kosong/0 = lantai sejajar tanah (perilaku lama).
