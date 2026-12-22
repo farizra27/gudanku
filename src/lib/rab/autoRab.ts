@@ -438,6 +438,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(I, withCoats('Cat alkali dinding', coatsOf(site, 'ALKALI')), 'm2');
   auto(I, withCoats('Pengecatan dinding', coatsOf(site, 'DINDING')), 'm2');
   auto(I, withCoats('Pengecatan plafon', coatsOf(site, 'PLAFON')), 'm2');
+  {
+    const TP = topianTotals(site);
+    rule(I, withCoats('Pengecatan topian', coatsOf(site, 'DINDING')), 'm2', TP.paint, TP.paintWhy);
+  }
   if (BF) {
     // Sloof & pondasi tampak yang diplester & diaci memakai urutan cat yang sama.
     rule(I, 'Pengamplasan sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);

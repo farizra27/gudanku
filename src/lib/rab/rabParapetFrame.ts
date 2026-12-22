@@ -80,6 +80,11 @@ export function parapetColExtra(site: RabSiteModel, floor: number, x: number, y:
   return h;
 }
 
+/** Update 22 Des malam: tinggi parapet di titik (x, y) — 0 bila titik tidak di garis parapet. */
+export function parapetHeightNear(spans: ParapetSpan[], x: number, y: number, tol = 0.2): number {
+  return spans.reduce((h, s) => (distSeg([x, y], s.A, s.B) <= tol ? Math.max(h, s.h) : h), 0);
+}
+
 export interface ParapetFrame {
   floor: number;
   label: string;

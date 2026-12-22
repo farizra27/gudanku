@@ -27,7 +27,7 @@ import { ROOF_COLOR } from './rabRoofElevation';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
-import { lintelDims, topianGeom } from './rabTopian';
+import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
 import { clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
 import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeiling';
@@ -116,6 +116,8 @@ export interface Item3 {
   sub?: 'BALOK' | 'RING' | 'PARAPET';
   /** Update 22 Des malam: balok gantung di atas pintu/jendela — dicat di kedua muka seperti dinding. */
   hang?: boolean;
+  /** Update 22 Des malam: warna cat muka atas, bawah & tepi (topian). */
+  faces?: { top?: string; bottom?: string; side?: string };
   /** Revisi 20 Des: item tab Ground yang boleh tampil di tab lantai bila filter Tampilan-nya aktif. */
   gsub?: 'CAKAR' | 'SLOOF' | 'TANAM';
   /** Revisi 3D 17 Des: kusen/daun/kaca milik bukaan ini (kunci room_id:opening_idx:unit_idx) → klik = Edit Pintu/Jendela. */
@@ -683,7 +685,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const g = topianGeom(site, o, pos);
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (!g || !zz) continue;
-      add({ kind: 'TOPIAN', floor: f, solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
+      add({ kind: 'TOPIAN', floor: f, ...(topianPainted(o.topian) ? { faces: o.topian!.paint } : {}), solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
     }
 
     // 2a') Update 22 Des: lampu ruangan (di bawah plafon) & lampu tempel topian.

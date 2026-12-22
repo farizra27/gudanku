@@ -382,6 +382,14 @@ export interface RabTopian {
    * awal luar]; awal/akhir menurut arah garis dinding di denah.
    */
   rs?: [number, number, number, number];
+  /**
+   * Update 22 Des malam: bentuk bebas ber-dots — titik [sepanjang dinding dari tengah bukaan, keluar dari muka dinding] (m),
+   * radius per dots di `prs`. Bila ada, `side`, `r` & `rs` diabaikan dan `depth` = lebar keluar terjauh.
+   */
+  pts?: [number, number][];
+  prs?: number[];
+  /** Update 22 Des malam: warna cat sisi atas, bawah & tepi pelat. */
+  paint?: { top?: string; bottom?: string; side?: string };
   /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
   /** Revisi 22 Des #2: margin = arah X (dari ujung topian), margin2 = arah Y (dari muka dinding, kosong = tengah lebar). */
   lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'turn'>;
@@ -778,6 +786,8 @@ export interface RabColumnOverride {
   w?: number;
   l?: number;
   to?: { x: number; y: number };
+  /** Update 22 Des malam: tinggi kolom sendiri (m), mis. kolom milik Dinding Parapet. */
+  h?: number;
   /** Notulen 02: letak kolom di cakar ayam, 0..8 (0 kiri-atas, 1 atas, 2 kanan-atas, 3 kiri, 4 tengah, … 8 kanan-bawah). Kosong = otomatis. */
   foot_anchor?: number;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
@@ -795,6 +805,8 @@ export interface RabManualColumn {
   rot?: number;
   w?: number;
   l?: number;
+  /** Update 22 Des malam: tinggi kolom sendiri (m). */
+  h?: number;
   foot_anchor?: number;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
