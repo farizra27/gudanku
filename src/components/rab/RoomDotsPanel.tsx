@@ -11,7 +11,7 @@ import { Plus } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
-import { hasSlab } from '@/lib/rab/rabStructure';
+import { areaHasDak, hasSlab } from '@/lib/rab/rabStructure';
 import { previewDakLantai, type DakLantaiPreview } from '@/lib/rab/rabDakLantai';
 import { roomArea } from '@/lib/rab/rabGeom';
 import {
@@ -52,7 +52,10 @@ export function RoomDotsPanel({
   const parent = mergeParentOf(site, r);
   const kids = mergedChildren(site, r);
   const inner = r.inner_slab_polygon;
-  const showSlab = hasSlab(r, site) && !lowest;
+  /** Area: pilihan ini sama dengan centang "Dak lantai" di Pengaturan Area. */
+  const dakOn = r.area && !legacy ? areaHasDak(site, r) : hasSlab(r, site);
+  const setDak = (on: boolean) => onPatch(r.id, { slab: on, ...(r.area && !legacy ? { area: { ...r.area, opts: { ...r.area.opts, dak: on } } } : {}) });
+  const showSlab = dakOn && !lowest;
   const voids = r.voids || [];
   const autoVoid = inner ? Math.max(0, Math.round((roomArea(r) - innerSlabArea(r)) * 100) / 100) : 0;
   const setVoids = (next: NonNullable<RabRoom['voids']>) => onPatch(r.id, { voids: next.length ? next : undefined });
@@ -119,7 +122,7 @@ export function RoomDotsPanel({
         </span>
         <div role="radiogroup" aria-label="Ruangan Dak Lantai" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
           {([true, false] as const).map((on) => {
-            const active = hasSlab(r, site) === on && !(lowest && on);
+            const active = dakOn === on && !(lowest && on);
             return (
               <button
                 key={String(on)}
@@ -128,7 +131,7 @@ export function RoomDotsPanel({
                 aria-checked={active}
                 disabled={readOnly || (lowest && on)}
                 data-testid={on ? 'dak-mode-on' : 'dak-mode-off'}
-                onClick={() => onPatch(r.id, { slab: on })}
+                onClick={() => setDak(on)}
                 className={`min-h-[32px] rounded-[6px] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
               >
                 {on ? 'Dengan Dak' : 'Tanpa Dak'}

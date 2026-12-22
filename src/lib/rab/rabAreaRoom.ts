@@ -13,6 +13,7 @@ import { roomPolyOf } from './rabPlan';
 import { bboxOf, sideFromTo, type Pt } from './rabGeom';
 import { wallOpenings } from './rabRooms';
 import { peilWallExtra } from './rabPeil';
+import { areaHasDak } from './rabStructure';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -146,7 +147,8 @@ export function calcView(site: RabSiteModel): RabSiteModel {
   const out: RabSiteModel = {
     ...site,
     rooms: site.rooms.filter((r) => !isAreaRoom(r)),
-    areas: [...(site.areas || []), ...ar.map(roomToArea)],
+    // Dak Area di Dak Lantai dihitung bersama dak ruangan (structureSummary: void & sisi luar dinding ikut), jadi tidak dua kali.
+    areas: [...(site.areas || []), ...ar.map((r) => (site.dak_lantai && r.area?.opts?.dak && areaHasDak(site, r) ? roomToArea({ ...r, area: { ...r.area, opts: { ...r.area.opts, dak: false } } }) : roomToArea(r)))],
     walls: [...site.walls, ...ar.flatMap((r) => areaSideWalls(r, site))],
     calc_area_rooms: ar,
   };

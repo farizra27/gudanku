@@ -70,10 +70,13 @@ export function hasSlab(room: RabRoom, site: RabSiteModel): boolean {
   return floorKey(room) < top;
 }
 
-/** Update 22 Des malam: Area memakai Dak Lantai? Topian & Atap punya hitungan sendiri, jadi hanya bila dipilih manual. */
+/**
+ * Update 22 Des malam: Area memakai Dak Lantai? Topian & Atap punya hitungan sendiri, jadi hanya bila dipilih manual.
+ * Centang "Dak lantai" di Struktur area = pilihan yang sama dengan Ruangan Dak Lantai › Dengan Dak.
+ */
 export function areaHasDak(site: RabSiteModel, r: RabRoom): boolean {
   if (!r.area || floorKey(r) <= Math.min(...site.rooms.map(floorKey))) return false;
-  return r.slab === true || (hasSlab(r, site) && r.area.kind !== 'TOPIAN' && r.area.kind !== 'ATAP');
+  return r.slab === true || !!r.area.opts?.dak || (hasSlab(r, site) && r.area.kind !== 'TOPIAN' && r.area.kind !== 'ATAP');
 }
 
 /**
