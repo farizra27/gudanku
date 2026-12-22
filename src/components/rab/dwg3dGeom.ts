@@ -90,3 +90,29 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
   g.computeVertexNormals();
   return g;
 }
+
+/**
+ * Update 22 Des malam #2: lebarkan tiap segitiga plafon 1 mm. Potongan plafon bertemu di tengah ruas potongan lain, sehingga
+ * sebagian piksel di sambungannya tembus ke atas dan tampak sebagai bintik hitam. Hanya untuk tampilan (ekspor tidak memakainya).
+ */
+export function sealTris(g: THREE.BufferGeometry, e = 0.001): THREE.BufferGeometry {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  if (g.index) return g;
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    const v = [0, 1, 2].map((k) => [p.getX(i + k), p.getZ(i + k)]);
+    const s = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]) > 0 ? 1 : -1;
+    const n = v.map((a, k) => {
+      const b = v[(k + 1) % 3];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [((b[1] - a[1]) / L) * s, (-(b[0] - a[0]) / L) * s];
+    });
+    v.forEach((a, k) => {
+      const [m, q] = [n[(k + 2) % 3], n[k]];
+      const d = 1 + m[0] * q[0] + m[1] * q[1];
+      const f = Math.min(e / Math.max(d, 1e-4), (4 * e) / (Math.hypot(m[0] + q[0], m[1] + q[1]) || 1));
+      p.setX(i + k, a[0] + (m[0] + q[0]) * f);
+      p.setZ(i + k, a[1] + (m[1] + q[1]) * f);
+    });
+  }
+  return g;
+}

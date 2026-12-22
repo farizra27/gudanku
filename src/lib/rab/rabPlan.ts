@@ -44,6 +44,7 @@ import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { arcAngles, hasRadius, roomFillets } from './rabRadius';
+import { ceilLevelPrims } from './rabCeilLevels';
 import { lampPrims } from './rabLamp';
 import { elecPrims } from './rabElec';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
@@ -684,7 +685,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'JALAN' | 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL';
+export type Layer = 'JALAN' | 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL' | 'PLAFON';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1414,6 +1415,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   }
   // Revisi 17 Des: topian di atas bukaan dinding Luar.
   prims.push(...topianPrims(site, ops, pos));
+  // Update 22 Des malam #2: tepi plafon bertingkat.
+  prims.push(...ceilLevelPrims(site, rooms, pos));
   // Update 22 Des: titik lampu.
   prims.push(...lampPrims(site, rooms, ops, pos), ...elecPrims(site, floor, pos));
   // Revisi 17 Des: elevasi lantai dari tanah (layer PEIL) bila bangunan dielevasi / berlantai atas.
@@ -1516,7 +1519,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50 };
+const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50, PLAFON: 9 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.
@@ -1538,7 +1541,7 @@ export function toDxf(drawings: { floor: number; d: PlanDrawing }[]): string {
   g(0, 'TABLE');
   g(2, 'LAYER');
   // Layer tambahan (TANGGA Tahap 4; SLOOF, BALOK, RING Tahap 5) hanya ditulis bila dipakai, agar DXF denah lama tetap sama.
-  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING', 'AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR', 'PIPA', 'SANITASI', 'ATAP', 'LISTRIK', 'KABEL'];
+  const optional: Layer[] = ['TANGGA', 'SLOOF', 'BALOK', 'RING', 'AREA', 'VEGETASI', 'KENDARAAN', 'PAGAR', 'PIPA', 'SANITASI', 'ATAP', 'LISTRIK', 'KABEL', 'PLAFON'];
   const used = new Set(drawings.flatMap(({ d }) => d.prims.map((p) => p.layer)));
   const layers = (Object.keys(LAYER_COLOR) as Layer[]).filter((l) => !optional.includes(l) || used.has(l));
   g(70, layers.length);

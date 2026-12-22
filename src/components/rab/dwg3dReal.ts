@@ -15,6 +15,23 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { assetById } from '@/lib/rab/rabAssets';
 
+/**
+ * Update 22 Des malam #2: cahaya pantul lampu. three.js hanya menghitung cahaya langsung, jadi bidang yang membelakangi lampu
+ * (sisi dalam kusen, tepi lubang plafon) hitam pekat di malam hari. Setiap lampu titik kini memberi sedikit cahaya merata di
+ * sekitarnya, seperti pantulan dinding & lantai.
+ */
+const BOUNCE = 0.16;
+{
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  const i = src.indexOf('getPointLightInfo');
+  const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  const j = i < 0 ? -1 : src.indexOf(call, i);
+  if (j >= 0 && !src.includes('PANTUL_LAMPU')) {
+    const at = j + call.length;
+    THREE.ShaderChunk.lights_fragment_begin = `${src.slice(0, at)}\n\t\t#ifdef STANDARD // PANTUL_LAMPU\n\t\treflectedLight.indirectDiffuse += directLight.color * ${BOUNCE} * BRDF_Lambert( material.diffuseColor );\n\t\t#endif${src.slice(at)}`;
+  }
+}
+
 /** Generator angka acak berbiji (pola tekstur sama setiap kali dibuka). */
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -641,7 +658,7 @@ export class RealKit {
       }
       case 'CEIL':
         // Update 22 Des: plafon gypsum putih, hanya terlihat dari bawah.
-        return this.std(it.solid.type === 'tris' ? 'ceil' : 'ceil2', { color: 0xf4f3ef, roughness: 0.95, emissive: 0xf4f3ef, emissiveIntensity: this.ceilGlow, side: it.solid.type === 'tris' ? THREE.FrontSide : THREE.DoubleSide });
+        return this.std(`${it.solid.type === 'tris' ? 'ceil' : 'ceil2'}${it.color ?? ''}`, { color: it.color ? paintColor(it.color) : 0xf4f3ef, roughness: 0.95, emissive: it.color ? paintColor(it.color) : 0xf4f3ef, emissiveIntensity: this.ceilGlow, side: it.solid.type === 'tris' ? THREE.FrontSide : THREE.DoubleSide });
       case 'FURN':
         if (it.mat === 'KAIN')
           return {
@@ -905,6 +922,20 @@ export class RealKit {
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 16, distanceFallOff: 1 });
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
       ao.blendIntensity = 0.85;
+      // GTAOPass hanya menyembunyikan titik & garis; sprite cahaya lampu ikut terhitung sebagai bidang padat dan
+      // meninggalkan kotak gelap di sekitar lampu.
+      const pass = ao as unknown as { _overrideVisibility?: () => void; _visibilityCache?: THREE.Object3D[] };
+      const hide = pass._overrideVisibility;
+      if (hide && pass._visibilityCache) {
+        pass._overrideVisibility = function () {
+          hide.call(this);
+          scene.traverse((o) => {
+            if (!(o as THREE.Sprite).isSprite || !o.visible) return;
+            o.visible = false;
+            pass._visibilityCache!.push(o);
+          });
+        };
+      }
       cp.addPass(ao);
       cp.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.12, 0.4, 0.92));
       cp.addPass(new OutputPass());

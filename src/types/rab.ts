@@ -213,6 +213,30 @@ export interface RabRoom {
   ceiling_cm?: number;
   /** Update 22 Des malam #2: true = tidak ikut Ceiling Clearance universal (RabSiteModel.universal). */
   ceiling_free?: boolean;
+  /** Update 22 Des malam #2: warna cat plafon level dasar (#rrggbb). Kosong = putih. */
+  ceil_color?: string;
+  /** Update 22 Des malam #2: level plafon tambahan (dual / triple level). Yang lebih akhir menang bila bertumpuk. */
+  ceil_levels?: RabCeilLevel[];
+}
+
+/** RING = bingkai keliling, ISLAND = pulau tengah, SIDE = sepanjang satu sisi, FREE = dots. */
+export type RabCeilLevelKind = 'RING' | 'ISLAND' | 'SIDE' | 'FREE';
+
+/** Update 22 Des malam #2: satu level plafon di ruangan. */
+export interface RabCeilLevel {
+  id: string;
+  kind: RabCeilLevelKind;
+  /** Selisih dari level dasar (cm): + = turun, − = naik (paling tinggi sampai bawah balok). */
+  drop_cm: number;
+  /** RING/SIDE: lebar; ISLAND: jarak dari dinding (m, dari muka dalam dinding). Kosong = 0,5. */
+  w?: number;
+  /** SIDE: indeks sisi ruangan. */
+  side?: number;
+  /** FREE: dots relatif pojok kotak pembatas ruangan (m), sama dengan void & lampu. */
+  pts?: [number, number][];
+  /** Warna cat bidang datar & sisi tegak. Kosong = warna level dasar / warna bidang datarnya. */
+  color?: string;
+  side_color?: string;
 }
 
 export type RetainKind = 'SLOOF' | 'BETON' | 'BATU_KALI';

@@ -10,6 +10,7 @@ import { finishTypes, roomFinishType, roomHeights } from '@/lib/rab/rabFloorFini
 import { fmtElev } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { ceilingCanFollow, ceilingCm, linkCeiling, parentCeiling } from '@/lib/rab/rabUniversal';
+import { CeilingLevels } from './CeilingLevels';
 import { LinkRow } from './UniversalControls';
 import { DraftNumber, Toggle } from './RabUi';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
@@ -197,6 +198,7 @@ export function RoomFloorCeilingSection({
           />
         </label>
         <p className="text-[0.6875rem] leading-snug text-slate-500">Diukur dari bawah balok induk ke plafon. Makin tebal lantai dan makin besar Ceiling Clearance, makin rendah tinggi bersih ruangan.</p>
+        <CeilingLevels site={site} room={r} readOnly={readOnly} onSite={onSite} />
       </div>
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-card border border-slate-200 bg-slate-50 p-3 text-xs" data-testid="room-heights">
@@ -212,6 +214,14 @@ export function RoomFloorCeilingSection({
         <b className="text-right text-sm tabular-nums text-slate-900" data-testid="room-clear-h">
           {fm(H.clear)} m
         </b>
+        {H.clearLow < H.clear && (
+          <>
+            <span className="text-slate-500">Terendah, di level plafon yang turun</span>
+            <b className={`text-right tabular-nums ${H.clearLow < 2.4 ? 'text-amber-800' : ''}`} data-testid="room-clear-low">
+              {fm(H.clearLow)} m{H.clearLow < 2.4 ? ' (rendah)' : ''}
+            </b>
+          </>
+        )}
         <span className="text-slate-500">Elevasi keramik jadi / plafon</span>
         <b className="text-right tabular-nums">
           {fmtElev(H.elevFinish)} / {fmtElev(H.elevCeiling)}

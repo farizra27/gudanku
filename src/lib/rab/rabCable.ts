@@ -161,7 +161,7 @@ function build(site: RabSiteModel): Cable[] {
         return { p: [r3(g.o[0] + g.u[0] * t - g.n[0] * 0.02), r3(g.o[1] + g.u[1] * t - g.n[1] * 0.02)], f: l.floor, z, ext: [l.x, l.y, z] };
       }
     }
-    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(lampMountZ(site, r, bases)) };
+    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(lampMountZ(site, r, bases, { poly: roomPolyOf(r, pos.get(r.id)!), x: l.x, y: l.y })) };
   };
 
   const graph = new CableGraph(site, pos, bases);

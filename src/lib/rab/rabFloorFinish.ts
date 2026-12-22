@@ -8,6 +8,7 @@
 import type { RabFloorFinishType, RabRoom, RabSiteModel } from '@/types/rab';
 import { floorBases, floorWallH, roomElev } from './rabElevation';
 import { floorKey } from './rabPlan';
+import { maxLevelDrop } from './rabCeilLevels';
 import { ceilingCm } from './rabUniversal';
 
 export const DEFAULT_FINISH: RabFloorFinishType = { id: 'KERAMIK_5', name: 'Keramik + spesi', t_cm: 5 };
@@ -49,6 +50,8 @@ export interface RoomHeights {
   ceiling: number;
   /** Tinggi bersih keramik jadi s/d plafon (m). */
   clear: number;
+  /** Tinggi bersih di bawah level plafon terendah (m); sama dengan `clear` bila plafonnya rata. */
+  clearLow: number;
   /** Elevasi dari tanah (m): lantai struktur, keramik jadi, plafon. */
   elevStruct: number;
   elevFinish: number;
@@ -67,6 +70,7 @@ export function roomHeights(site: RabSiteModel, r: RabRoom, bases = floorBases(s
     finishLow: finishTLow(site, r),
     ceiling,
     clear: Math.max(0, Math.round((wall - finish - ceiling) * 1000) / 1000),
+    clearLow: Math.max(0, Math.round((wall - finish - ceiling - maxLevelDrop(site, r)) * 1000) / 1000),
     elevStruct,
     elevFinish: Math.round((elevStruct + finish) * 1000) / 1000,
     elevCeiling: Math.round((elevStruct + wall - ceiling) * 1000) / 1000,
