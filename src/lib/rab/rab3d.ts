@@ -40,6 +40,7 @@ import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
+import { cutRun, ledsOf } from './rabLed';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
@@ -188,7 +189,9 @@ export interface Model3 {
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
   /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
-  lamps?: { key: string; floor: number; at: P3; color: string; /** Daya di titik ini (W). */ watt: number }[];
+  lamps?: { key: string; floor: number; at: P3; color: string; /** Daya di titik ini (W). */ watt: number; /** Titik LED strip: tanpa pendar bundar. */ strip?: boolean }[];
+  /** Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding — dua titik pertama di strip, dua berikutnya di tepi redup. */
+  washes?: { key: string; floor: number; color: string; pts: [P3, P3, P3, P3]; /** Ujung strip bebas di dinding: sapuannya memudar. */ fade?: boolean }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
@@ -293,6 +296,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   const walls: Wall3[] = [];
   const labels: Model3['labels'] = [];
   const lampPts3: NonNullable<Model3['lamps']> = [];
+  const washes3: NonNullable<Model3['washes']> = [];
   const opInfo: NonNullable<Model3['openings']> = [];
   const ops = placeOpenings(site, pos);
   const floors = [...base.keys()];
@@ -712,6 +716,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 
     // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
     //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
+    const ceilCuts = new Map<string, Pt[][]>();
     {
       const withCeil = rooms.filter((r) => (ceilingClear(site, r) > 0.001 || hasCeilLevels(site, r)) && !isRooftopRoom(site, r));
       const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, voidHoles.get(aboveF) || []) : [];
@@ -730,6 +735,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const soffit = (q: Pt[]) => c.at(q.reduce((n, v) => n + v[0], 0) / q.length, q.reduce((n, v) => n + v[1], 0) / q.length) ?? Infinity;
           open = [...open.flatMap((v) => subtractPolys(v, c.treads.map((q) => q.poly))), ...c.treads.filter((q) => z0 + soffit(q.poly) < zc + 0.02).map((q) => q.poly)];
         });
+        if (r.leds?.length) ceilCuts.set(r.id, open);
         const own = r.ceil_color ? { color: r.ceil_color } : {};
         if (hasCeilLevels(site, r)) {
           // Update 22 Des malam #2: plafon bertingkat — bidang datar per level + sisi tegak antar-level.
@@ -778,6 +784,28 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const g = o.topian?.lamp ? topianGeom(site, o, pos) : null;
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (g && zz) for (const l of topianLamps(site, o, pos)) putLamp(l, z0 + zz[1] + g.gap);
+    }
+
+    // Update 22 Des malam #2: LED strip — garis menyala, sapuan cahaya, dan titik cahaya tiap ± 1,5 m.
+    for (const p of ledsOf(site)) {
+      if (p.floor !== f || !rooms.some((r) => r.id === p.room.id)) continue;
+      const cut = p.led.place === 'LEVEL' || p.led.place === 'WALL_TOP' ? (ceilCuts.get(p.room.id) ?? []) : [];
+      for (const q of p.runs.flatMap((x) => cutRun(x, cut))) {
+        const L = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.a[2]);
+        if (L < 0.01) continue;
+        add({ kind: 'LAMP', floor: f, roomId: p.room.id, lamp: p.key, glow: true, color: p.color, solid: { type: 'tube', a: q.a, b: q.b, r: 0.006 } });
+        for (const w of q.wash) {
+          const e = (v: P3, k: number): P3 => [v[0] + w.off[0] + w.dir[0] * k, v[1] + w.off[1] + w.dir[1] * k, v[2] + w.off[2] + w.dir[2] * k];
+          washes3.push({ key: p.key, floor: f, color: p.color, pts: [e(q.a, 0), e(q.b, 0), e(q.b, w.w), e(q.a, w.w)], ...(p.led.place === 'WALL_H' || p.led.place === 'WALL_V' ? { fade: true } : {}) });
+        }
+        const N = Math.max(1, Math.round(L / 1.5));
+        const low = p.led.place === 'WALL_V' ? 0 : p.led.place === 'WALL_H' && p.led.up ? 0.2 : -0.25;
+        for (let i = 0; i < N; i++) {
+          const t = (i + 0.5) / N;
+          const at = [0, 1, 2].map((k) => q.a[k] + (q.b[k] - q.a[k]) * t + q.n[k] * 0.35 + (k === 2 ? low : 0)) as P3;
+          lampPts3.push({ key: p.key, floor: f, at, color: p.color, watt: (p.watt / Math.max(0.01, p.len)) * (L / N), strip: true });
+        }
+      }
     }
 
     // 2a'') Update 22 Des: alat listrik di dinding.
@@ -1481,7 +1509,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const shown = new Set(site.rooms.map(floorKey));
     cableItems(cablesOf(site)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
-  return { items: sh3.listrik ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}) };
+  return { items: sh3.listrik ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
 }
 
 type Add = (it: Item3) => void;

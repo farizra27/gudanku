@@ -253,6 +253,9 @@ export interface PlacedLamp {
   ang?: number;
   /** Lampu topian: kunci bukaannya (room_id:opening_idx:unit_idx). */
   op?: string;
+  /** LED strip: nama & elevasi titik sambungnya. */
+  led?: string;
+  z?: number;
   /** Di luar ruangan (hasil seret / ruangan mengecil). */
   outside?: boolean;
 }

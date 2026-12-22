@@ -109,8 +109,10 @@ export function Mini3D({ items, view, viewKey, className, onPick, rot, zoom, bg 
         // Pendar lampu supaya titik kecil (downlight) tetap terlihat dari jauh.
         geo.computeBoundingSphere();
         const b = geo.boundingSphere!;
-        const halo = new THREE.Mesh(new THREE.SphereGeometry(b.radius * 1.8 + 0.03, 16, 12), new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.35, depthWrite: false }));
-        halo.position.copy(b.center);
+        // Lampu memanjang (TL, LED strip): pendar mengikuti batangnya, bukan bola sebesar panjangnya.
+        const bar = it.solid.type === 'tube' && b.radius > 0.1 ? it.solid : null;
+        const halo = new THREE.Mesh(bar ? geomOf({ ...it, solid: { ...bar, r: 0.045 } }) : new THREE.SphereGeometry(b.radius * 1.8 + 0.03, 16, 12), new THREE.MeshBasicMaterial({ color: bar ? col : '#fbbf24', transparent: true, opacity: 0.35, depthWrite: false }));
+        if (!bar) halo.position.copy(b.center);
         halo.userData.it = it;
         x.g.add(halo);
       }

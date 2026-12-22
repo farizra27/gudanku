@@ -390,6 +390,8 @@ export interface LampPt {
   /** Update 22 Des malam: warna cahaya (dari Kelvin) & daya (watt). */
   color: string;
   watt: number;
+  /** LED strip: tanpa pendar bundar (cahayanya digambar `setWashes`). */
+  strip?: boolean;
 }
 
 /** Terang relatif terhadap lampu 12 W; akar ringan supaya 5 W dan 100 W sama-sama enak dilihat. */
@@ -406,6 +408,24 @@ function haloTexture(): THREE.CanvasTexture {
   r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** LED strip = cahaya tidak langsung: titik cahayanya redup, terangnya datang dari sapuan di permukaan. */
+const STRIP_LIGHT = 0.22;
+const WASH_LIGHT = 0.42;
+
+/** Gradasi sapuan LED: terang di strip (v = 1), habis di tepi (v = 0). */
+function washTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < 128; y++) {
+    const v = 1 - y / 127;
+    g.fillStyle = `rgba(255,255,255,${(0.75 * v ** 2.6 + 0.25 * v ** 9).toFixed(4)})`;
+    g.fillRect(0, y, 4, 1);
+  }
   return new THREE.CanvasTexture(c);
 }
 
@@ -428,6 +448,8 @@ export class RealKit {
   private nightEnvRT: THREE.WebGLRenderTarget | null = null;
   /** Sumber cahaya & pendar lampu tab Kelistrikan (mode malam). */
   private lamps = new THREE.Group();
+  private washes = new THREE.Group();
+  private washTex: THREE.CanvasTexture | null = null;
   private haloTex: THREE.CanvasTexture | null = null;
   /** 0 siang … 1 malam; nyala tiap lampu yang pernah disaklar (0 mati … 1 nyala). */
   private lampK = 0;
@@ -463,7 +485,7 @@ export class RealKit {
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.025;
     this.sun.shadow.radius = 3;
-    this.lights.add(hemi, this.sun, this.sun.target, this.lamps);
+    this.lights.add(hemi, this.sun, this.sun.target, this.lamps, this.washes);
   }
 
   /** Muat tekstur foto & langit (sekali). Selesai → material lama dibuang supaya dibuat ulang dengan foto. */
@@ -803,13 +825,13 @@ export class RealKit {
     }
     this.lampKeys = own.map((l) => l.key);
     const max = this.mobile ? 8 : 24;
-    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], col: new THREE.Color(l.color).multiplyScalar(wattK(l.watt)), k: wattK(l.watt), keys: [l.key] }));
+    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], tone: l.color, dim: l.strip ? STRIP_LIGHT : 1, col: new THREE.Color(l.color).multiplyScalar(wattK(l.watt)), k: wattK(l.watt), keys: [l.key] }));
     while (gs.length > max) {
       let best = Infinity;
       let pair: [number, number] = [0, 1];
       for (let i = 0; i < gs.length; i++)
         for (let j = i + 1; j < gs.length; j++) {
-          const d = gs[i].at.distanceTo(gs[j].at) + Math.abs(gs[i].at.y - gs[j].at.y) * 3 + (gs[i].room === gs[j].room ? 0 : 6);
+          const d = gs[i].at.distanceTo(gs[j].at) + Math.abs(gs[i].at.y - gs[j].at.y) * 3 + (gs[i].room === gs[j].room ? 0 : 6) + (gs[i].tone === gs[j].tone ? 0 : 3);
           if (d < best) {
             best = d;
             pair = [i, j];
@@ -817,6 +839,7 @@ export class RealKit {
         }
       const [A, B] = [gs[pair[0]], gs[pair[1]]];
       A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
+      A.dim = (A.dim * A.k + B.dim * B.k) / (A.k + B.k);
       A.n += B.n;
       A.col.add(B.col);
       A.k += B.k;
@@ -828,17 +851,63 @@ export class RealKit {
       l.position.copy(g.at);
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
       const near = own.filter((o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < 3 && Math.abs(o.at.y - g.at.y) < 1.5).length;
-      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n);
+      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n) * g.dim;
       l.userData.keys = g.keys;
       this.lamps.add(l);
     }
     this.haloTex ??= haloTexture();
     for (const o of own) {
+      if (o.strip) continue;
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: o.color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
       s.position.copy(o.at);
       s.scale.setScalar(0.55 * Math.max(0.6, Math.min(1.8, wattK(o.watt) ** 0.35)));
       s.userData.keys = [o.key];
       this.lamps.add(s);
+    }
+    this.lightLamps();
+  }
+
+  /**
+   * Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding sebelahnya — bidang tipis bergradasi yang menambah
+   * cahaya, jadi garis cahayanya mulus tanpa puluhan sumber cahaya (tetap ringan di HP).
+   */
+  setWashes(list: NonNullable<Model3['washes']>) {
+    for (const m of [...this.washes.children] as THREE.Mesh[]) {
+      this.washes.remove(m);
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    const by = new Map<string, typeof list>();
+    for (const w of list) by.set(`${w.key}|${w.color}`, [...(by.get(`${w.key}|${w.color}`) || []), w]);
+    this.washTex ??= washTexture();
+    for (const ws of by.values()) {
+      const [pos, uv, col]: number[][] = [[], [], []];
+      for (const w of ws) {
+        const [a, b, c, d] = w.pts;
+        const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        // Redup menurut jarak sebenarnya: bidang yang terpotong dinding tidak memudar lebih cepat.
+        const v1 = 1 - Math.min(1, dist(a, d) / 0.5);
+        const e = w.fade ? Math.min(0.5, 0.25 / Math.max(0.01, dist(a, b))) : 0;
+        const ts = e ? [0, e, 1 - e, 1] : [0, 1];
+        const mix = (p: number[], q: number[], t: number) => [p[0] + (q[0] - p[0]) * t, p[2] + (q[2] - p[2]) * t, p[1] + (q[1] - p[1]) * t];
+        for (let k = 1; k < ts.length; k++) {
+          const [t0, t1] = [ts[k - 1], ts[k]];
+          const lum = (t: number) => (e && (t === 0 || t === 1) ? 0 : 1);
+          for (const [t, far] of [[t0, 0], [t1, 0], [t1, 1], [t0, 0], [t1, 1], [t0, 1]]) {
+            pos.push(...(far ? mix(d, c, t) : mix(a, b, t)));
+            uv.push(0.5, far ? v1 : 1);
+            col.push(lum(t), lum(t), lum(t));
+          }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: this.washTex, vertexColors: true, color: ws[0].color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 0 }));
+      m.userData = { keys: [ws[0].key], wash: true };
+      m.renderOrder = 2;
+      this.washes.add(m);
     }
     this.lightLamps();
   }
@@ -896,6 +965,11 @@ export class RealKit {
         o.visible = K * on > 0.02;
       }
     }
+    for (const o of this.washes.children as THREE.Mesh[]) {
+      const on = lv((o.userData.keys as string[])[0]);
+      (o.material as THREE.MeshBasicMaterial).opacity = WASH_LIGHT * K * K * on;
+      o.visible = K * on > 0.02;
+    }
   }
 
   detach(scene: THREE.Scene) {
@@ -930,7 +1004,7 @@ export class RealKit {
         pass._overrideVisibility = function () {
           hide.call(this);
           scene.traverse((o) => {
-            if (!(o as THREE.Sprite).isSprite || !o.visible) return;
+            if (!((o as THREE.Sprite).isSprite || o.userData.wash) || !o.visible) return;
             o.visible = false;
             pass._visibilityCache!.push(o);
           });
@@ -971,6 +1045,7 @@ export class RealKit {
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();
     this.haloTex?.dispose();
+    this.washTex?.dispose();
     this.glowOwn.forEach((m) => m.dispose());
     if (this.ground) {
       this.ground.geometry.dispose();

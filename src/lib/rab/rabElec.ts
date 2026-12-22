@@ -7,6 +7,7 @@ import { drawWallT, floorKey, layoutSite, roomPolyOf, type Prim, type Rect } fro
 import { roomElev, floorBases } from './rabElevation';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { allLamps, type PlacedLamp } from './rabLamp';
+import { ledLamps } from './rabLed';
 import { floorName } from './rabFloors';
 import { isRooftopRoom } from './rabRooftopIds';
 
@@ -178,7 +179,7 @@ export function elecIssues(site: RabSiteModel, pos: Map<string, Rect> = layoutSi
   const devs = devicesOf(site);
   if (!devs.length) return [];
   const out: ElecIssue[] = [];
-  const lamps = allLamps(site, undefined, pos);
+  const lamps = [...allLamps(site, undefined, pos), ...ledLamps(site)];
   const on = new Set(devs.flatMap((x) => (x.d.kind === 'SAKLAR' ? (x.d.btn || []).slice(0, gangOf(x.d)).flat() : [])).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)));
   const off = lamps.filter((l) => !on.has(l.key));
   if (off.length && devs.some((x) => x.d.kind === 'SAKLAR')) {

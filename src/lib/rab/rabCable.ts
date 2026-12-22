@@ -11,6 +11,7 @@ import { CableGraph, type Hop } from './rabCableGraph';
 import { AMP_COLOR } from './rab3dElec';
 import { pointInPoly, type Pt } from './rabGeom';
 import { allLamps, lampMountZ, topianLampKey, type PlacedLamp } from './rabLamp';
+import { ledLamps } from './rabLed';
 import { topianGeom } from './rabTopian';
 import { openingZ } from './rab3d';
 import { headHeight } from './rabOpeningSize';
@@ -122,7 +123,7 @@ function build(site: RabSiteModel): Cable[] {
   const devs = allElec(site, undefined, pos);
   if (!devs.length) return [];
   const bases = floorBases(site);
-  const lamps = allLamps(site, undefined, pos);
+  const lamps = [...allLamps(site, undefined, pos), ...ledLamps(site)];
   const byId = new Map(devs.map((p) => [p.d.id, p]));
   const polys = new Map<number, Pt[][]>();
   for (const r of site.rooms) {
@@ -161,7 +162,7 @@ function build(site: RabSiteModel): Cable[] {
         return { p: [r3(g.o[0] + g.u[0] * t - g.n[0] * 0.02), r3(g.o[1] + g.u[1] * t - g.n[1] * 0.02)], f: l.floor, z, ext: [l.x, l.y, z] };
       }
     }
-    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(lampMountZ(site, r, bases, { poly: roomPolyOf(r, pos.get(r.id)!), x: l.x, y: l.y })) };
+    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(l.z ?? lampMountZ(site, r, bases, { poly: roomPolyOf(r, pos.get(r.id)!), x: l.x, y: l.y })) };
   };
 
   const graph = new CableGraph(site, pos, bases);
