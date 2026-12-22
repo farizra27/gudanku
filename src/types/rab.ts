@@ -991,6 +991,39 @@ export interface RabPlumbing {
   pipes: RabPlumbPipe[];
 }
 
+/** Pemipaan otomatis: satu sisi pipa digeser user. Dikenali dari jaringan, arah, dan letak asalnya. */
+export interface RabPipeMove {
+  id: string;
+  /** Jaringan: BERSIH, KOTOR (WC) atau BUANGAN (floor drain, roof drain, wastafel). */
+  net: string;
+  /** Arah sisi: 0 = x, 1 = y, 2 = tegak. */
+  ax: 0 | 1 | 2;
+  /** Satu titik di sisi asalnya & rentangnya di sepanjang `ax` (m). */
+  at: [number, number, number];
+  from: number;
+  to: number;
+  dx: number;
+  dy: number;
+}
+
+/** Pemipaan otomatis: letak ball valve pilihan user. */
+export interface RabPipeValve {
+  /** `ruangan:<id>`, `heater:<id>`, `masuk:<id tower>`, `keluar:<id tower>`. */
+  key: string;
+  /** Ruangan pemilik dindingnya, sisi ruangan & jarak dari titik awal sisi (m). */
+  room?: string;
+  side?: number;
+  off?: number;
+  /** Elevasi dari lantai ruangan (m). */
+  z?: number;
+  /** true = tidak ikut elevasi universal. */
+  z_free?: boolean;
+  /** true = tuasnya di muka luar dinding. */
+  out?: boolean;
+  /** Ball valve tower: jarak di sepanjang pipa dari tower (m). */
+  t?: number;
+}
+
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER' | 'BUILDING';
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
@@ -1088,7 +1121,9 @@ export interface RabSiteModel {
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number };
+  /** Pemipaan otomatis: sisi pipa & ball valve yang diatur user. */
+  pipe_edits?: { moves?: RabPipeMove[]; valves?: RabPipeValve[] };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */
