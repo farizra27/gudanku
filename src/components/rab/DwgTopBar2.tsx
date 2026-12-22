@@ -432,6 +432,9 @@ export function DwgTopBar2(p: TopBar2Props) {
         <button type="button" className={chip(p.extraShow.includes('PIPA'))} aria-pressed={p.extraShow.includes('PIPA')} data-testid="show-PIPA" title="Pipa air bersih, air kotor & air hujan otomatis, ball valve, dan alat sanitasi" onClick={() => toggleExtra('PIPA')}>
           <Swatch c={PDF_STROKE.PIPA} /> Pemipaan
         </button>
+        <button type="button" className={chip(p.extraShow.includes('BESI'))} aria-pressed={p.extraShow.includes('BESI')} data-testid="show-BESI" title="Tulangan & begel di dalam kolom, balok & sloof (2D dan 3D)" onClick={() => toggleExtra('BESI')}>
+          <Swatch c="#b91c1c" /> Besi Tulangan
+        </button>
         <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
       </BarCard>
 

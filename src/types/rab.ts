@@ -1246,16 +1246,20 @@ export interface RabStructure {
   rebar?: RabRebar;
 }
 
-export type RabRebarKind = 'K1' | 'KP' | 'SLOOF' | 'INDUK' | 'RING' | 'ANAK' | 'GANTUNG';
+/** Pelat bertulang anyaman: jumlah batang `n` = lapis, `begel_d` = diameter tulangan bagi, `begel_s` = jarak keduanya. */
+export type RabRebarMatKind = 'CAKAR' | 'TANGGA' | 'DAK' | 'TOPIAN';
+export type RabRebarKind = 'K1' | 'KP' | 'SLOOF' | 'INDUK' | 'RING' | 'ANAK' | 'GANTUNG' | RabRebarMatKind;
 
 /** Isi besi satu jenis kolom/balok. Diameter dalam mm, jarak begel dalam m. */
 export interface RabRebarSpec {
-  /** Jumlah batang tulangan utama. */
+  /** Jumlah batang tulangan utama (pelat: jumlah lapis). */
   n: number;
   d: number;
   ulir?: boolean;
   begel_d: number;
   begel_s: number;
+  /** Tangga: jumlah tulangan siku tiap anak tangga (4–8), berdiameter tulangan bagi. */
+  siku?: number;
 }
 
 /** Semua panjang dalam meter. */

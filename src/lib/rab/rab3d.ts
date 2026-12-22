@@ -21,9 +21,10 @@ import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, par
 import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
+import { isSlab3, rebar3, type Rebar3Cage } from './rab3dRebar';
 import { fixtureZ } from './rabFixture';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
-import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
+import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ, stairSloofRect } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { roadGeom } from './rabRoad';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
@@ -181,6 +182,8 @@ export interface Show3 {
   listrik?: boolean;
   /** Filter Pemipaan: pipa otomatis digambar & plafon disembunyikan. */
   pipa?: boolean;
+  /** Filter Besi Tulangan: hanya beton struktur (tembus pandang) & besinya. */
+  besi?: boolean;
 }
 
 export interface Wall3 {
@@ -201,6 +204,8 @@ export interface Model3 {
   bounds: { x0: number; y0: number; x1: number; y1: number; z1: number };
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
+  /** Besi tulangan & begel (filter Besi Tulangan). */
+  rebar?: Rebar3Cage[];
   /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
   lamps?: { key: string; floor: number; at: P3; color: string; /** Daya di titik ini (W). */ watt: number; /** Titik LED strip: tanpa pendar bundar. */ strip?: boolean }[];
   /** Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding — dua titik pertama di strip, dua berikutnya di tepi redup. */
@@ -301,6 +306,7 @@ const sameLine = (o: { o: LineO; c: number; ang?: number }, w: { o: LineO; c: nu
 
 /** Membangun model 3D seluruh bangunan (semua lantai). Filter lantai dilakukan di tampilan. */
 export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean } = {}): Model3 {
+  if (opts.show?.besi && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
   const sh3 = opts.show || {};
   const showCol = !!opts.struct || !!sh3.kolom;
   const showBalok = !!opts.struct || !!sh3.balok;
@@ -1389,6 +1395,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         addG({ kind: 'FOOT', floor: GROUND, gsub: 'SLOOF', color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, z0 - sh - da, z0 - sh - db) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
       }
     }
+    // Sloof tangga: satu balok di bawah optrede terbawah.
+    for (const t of stairs3(lowest)) {
+      const q = t.kind === 'TRAP' ? null : stairSloofRect(t, st.sloof_w);
+      if (!q) continue;
+      const mid = (i: number, j: number): Pt => [(q.poly[i][0] + q.poly[j][0]) / 2, (q.poly[i][1] + q.poly[j][1]) / 2];
+      const [p0, p1] = [mid(0, 3), mid(1, 2)];
+      addG({ kind: 'SLOOF', floor: GROUND, gsub: 'SLOOF', solid: { type: 'box', p0, p1, t: q.l, z0: z0 - num(t.sloof_h, st.sloof_h), z1: z0 } }, groundAt(site, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, gc));
+    }
   }
 
   // QA 18 Des: manhole 3D — parapet keliling, tutup/pintu sesuai jenis (swing tunggal/double, geser, angkat lepas)
@@ -1647,6 +1661,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
   for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
+  if (sh3.besi) {
+    // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
+    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || i.kind === 'STAIR' || isSlab3(site, i, lowest) || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
+    return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: [], rebar: rebar3(siteF, items, base) };
+  }
   return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
 }
 
