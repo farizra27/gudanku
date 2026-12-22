@@ -612,6 +612,14 @@ export function outerSlabExtra(site: RabSiteModel, rooms: RabRoom[], pos = layou
   return ext > 0 ? ext * h + 4 * h * h : 0;
 }
 
+/** Ruangan & Area ber-dak yang menumpu di atas dinding lantai `f`. `site` = hasil calcView dari `full`. */
+export function slabRoomsOn(site: RabSiteModel, full: RabSiteModel, f: number): { slabRooms: RabRoom[]; dakAreas: RabRoom[] } {
+  const of = slabOwnerFloor(site, f);
+  // Update 22 Des malam: Area ber-dak ikut dihitung (setebal dak ruangan lain).
+  const dakAreas = site.dak_lantai ? (site.calc_area_rooms || []).filter((r) => of != null && floorKey(r) === of && areaHasDak(full, r)) : [];
+  return { slabRooms: [...site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site)), ...dakAreas], dakAreas };
+}
+
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
   const full = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
@@ -624,10 +632,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const walls = frameLines(site, f, pos);
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
-    const of = slabOwnerFloor(site, f);
-    // Update 22 Des malam: Area ber-dak ikut dihitung (setebal dak ruangan lain).
-    const dakAreas = site.dak_lantai ? (site.calc_area_rooms || []).filter((r) => of != null && floorKey(r) === of && areaHasDak(full, r)) : [];
-    const slabRooms = [...site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site)), ...dakAreas];
+    const { slabRooms, dakAreas } = slabRoomsOn(site, full, f);
     // Revisi 3D 17 Des: sisi luar dak lantai 2 ke atas sampai sisi luar dinding juga di mode Ukuran gross (ukuran ruangan = as).
     const slabExt = outerSlabExtra(site, slabRooms, dakAreas.length ? layoutSite(full) : pos);
     const slab = slabRooms.reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0) + slabExt;

@@ -4,11 +4,15 @@
  */
 import type { RabRebarKind, RabSiteModel } from '@/types/rab';
 import { GROUND, type Item3, type P3 } from './rab3d';
-import { barLayout, rebarLengths, rebarPieces, rebarSpec, type RebarPiece } from './rabRebar';
+import { barLayout, rebarLengths, rebarPieces, rebarSpec, stairRebar, type RebarPiece } from './rabRebar';
+import { meshLines } from './rabRebarMat';
+import { tiltAt } from './rab3dGeom';
+import { floorBases } from './rabElevation';
+import type { Pt } from './rabGeom';
 
 export type Rebar3Type = 'UTAMA' | 'BEGEL' | 'STEK';
 export const REBAR3_COLOR: Record<Rebar3Type, string> = { UTAMA: '#b91c1c', BEGEL: '#0f766e', STEK: '#d97706' };
-export const REBAR3_LABEL: Record<Rebar3Type, string> = { UTAMA: 'Tulangan utama', BEGEL: 'Begel', STEK: 'Stek kolom praktis' };
+export const REBAR3_LABEL: Record<Rebar3Type, string> = { UTAMA: 'Tulangan utama', BEGEL: 'Begel & tulangan bagi', STEK: 'Stek kolom praktis' };
 
 /** Satu kolom/balok berikut besinya. */
 export interface Rebar3Cage {
@@ -62,6 +66,11 @@ function stirrups(out: Rebar3Cage['bars'], n: number, at: (i: number) => P3, u: 
     }
   }
 }
+
+const slabOf = (site: RabSiteModel) => Number(site.structure?.slab_t) || 0.12;
+/** Dak beton (bukan lantai di atas tanah) atau topian. */
+export const isSlab3 = (site: RabSiteModel, it: Item3, lowest: number): boolean =>
+  it.solid.type === 'prism' && (it.kind === 'TOPIAN' || (it.kind === 'FLOOR' && it.floor > lowest && it.solid.z1 - it.solid.z0 > slabOf(site) - 0.005));
 
 const partOf = (p: RebarPiece, label: string) => p.parts.find((x) => x.label.startsWith(label))?.m ?? 0;
 
@@ -172,6 +181,56 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     }
     stirrups(bars, p.begel, (i) => at(((i + 0.5) * len) / p.begel, 0, 0), v, UP, p.w, p.h, L.cover, bd, L.begel_hook);
     out.push({ kind: p.kind, floor: p.kind === 'SLOOF' ? GROUND : p.floor, bars });
+  }
+  // Pelat: anyaman dua arah di dalam cakar ayam, dak & topian.
+  const mat = (kind: 'CAKAR' | 'DAK' | 'TOPIAN', floor: number, poly: Pt[], holes: Pt[][], u: Pt, zs: [number, number], top: boolean, dz: (x: number, y: number) => number = () => 0) => {
+    const s = rebarSpec(site, kind);
+    const [r, rb] = [s.d / 2000, s.begel_d / 2000];
+    const bars: Rebar3Cage['bars'] = [];
+    const h = Math.min(L.hook, zs[1] - zs[0] - 2 * L.cover);
+    for (let i = 0; i < Math.max(1, Math.min(2, s.n)); i++) {
+      const up = top ? i === 0 : i === 1;
+      const e = up ? -1 : 1;
+      const z = up ? zs[1] - L.cover : zs[0] + L.cover;
+      const run = (type: Rebar3Type, dir: Pt, step: number, zz: number, rr: number) => {
+        for (const [a, b] of meshLines(poly, holes, dir, step, L.cover)) {
+          const P = (q: Pt, k = 0): P3 => [q[0], q[1], zz + dz(q[0], q[1]) + k * e];
+          if (h > 0.01) bars.push({ type, a: P(a, h), b: P(a), r: rr }, { type, a: P(b), b: P(b, h), r: rr });
+          bars.push({ type, a: P(a), b: P(b), r: rr });
+        }
+      };
+      run('UTAMA', u, s.begel_s, z + e * r, r);
+      run('BEGEL', [-u[1], u[0]], s.begel_s, z + e * (2 * r + rb), rb);
+    }
+    if (bars.length) out.push({ kind, floor, bars });
+  };
+  for (const { solid: f } of feet) {
+    if (f.type !== 'obox') continue;
+    const g = (f.rot * Math.PI) / 180;
+    const [u, v]: Pt[] = [[Math.cos(g), Math.sin(g)], [-Math.sin(g), Math.cos(g)]];
+    const c = (a: number, b: number): Pt => [f.x + (u[0] * a * f.w) / 2 + (v[0] * b * f.l) / 2, f.y + (u[1] * a * f.w) / 2 + (v[1] * b * f.l) / 2];
+    mat('CAKAR', GROUND, [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)], [], u, [f.z0, f.z1], false);
+  }
+  for (const it of items) {
+    const q = it.solid;
+    if (q.type !== 'prism' || !isSlab3(site, it, lowest)) continue;
+    const [xs, ys] = [q.poly.map((p) => p[0]), q.poly.map((p) => p[1])];
+    const short: Pt = Math.max(...xs) - Math.min(...xs) <= Math.max(...ys) - Math.min(...ys) ? [1, 0] : [0, 1];
+    if (it.kind === 'FLOOR') mat('DAK', it.floor, q.poly, q.holes || [], short, [q.z0, q.z0 + slabOf(site)], false, (x, y) => tiltAt(q.tilt, x, y));
+    else {
+      // Topian: tulangan utama tegak lurus dinding (sisi terpanjang), di atas karena menggantung.
+      const i = q.poly.map((p, k) => Math.hypot(q.poly[(k + 1) % q.poly.length][0] - p[0], q.poly[(k + 1) % q.poly.length][1] - p[1])).reduce((m, l, k, a) => (l > a[m] ? k : m), 0);
+      const [a, b] = [q.poly[i], q.poly[(i + 1) % q.poly.length]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      mat('TOPIAN', it.floor, q.poly, q.holes || [], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], [q.z0, q.z1], true);
+    }
+  }
+  const bases = floorBases(site);
+  for (const t of site.stairs || []) {
+    const f = t.floor ?? 1;
+    const z = bases.get(f);
+    const list = z == null ? [] : stairRebar(site, t);
+    if (list.length) out.push({ kind: 'TANGGA', floor: f, bars: list.flatMap((b) => b.pts.slice(1).map((p, i) => ({ type: b.role === 'UTAMA' ? ('UTAMA' as const) : ('BEGEL' as const), a: [b.pts[i][0], b.pts[i][1], b.pts[i][2] + z!] as P3, b: [p[0], p[1], p[2] + z!] as P3, r: b.d / 2000 }))) });
   }
   return out.map((c) => (c.floor !== GROUND && c.floor < lowest ? { ...c, floor: lowest } : c));
 }
