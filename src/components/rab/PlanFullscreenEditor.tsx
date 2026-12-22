@@ -68,6 +68,7 @@ import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
+import { netPrims } from '@/lib/rab/rabPipeNet';
 import { snapFixture } from '@/lib/rab/rabFixture';
 import { BURIED_KINDS, nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
 import type { RabPipeKind } from '@/types/rab';
@@ -1020,6 +1021,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
+    if (extraShow.includes('PIPA')) ['furn-layer', 'san-drag'].forEach((t) => a.add(t));
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
@@ -1033,6 +1035,7 @@ export function PlanFullscreenEditor({
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
     ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
+    ...(extraShow.includes('PIPA') ? ['Pemipaan'] : []),
     ...(lockAllow?.includes('pipe-filter-layer') ? ['Pipa'] : []),
   ].join(', ');
   const lockKey = lockAllow ? [...lockAllow, ...beamView].join('|') : '';
@@ -1047,10 +1050,12 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('CAKAR')) h.add('PONDASI');
     if (extraShow.includes('PLINT')) h.add('PLINT');
     if (extraShow.includes('LISTRIK')) ['LISTRIK' as const, 'KABEL' as const].forEach((l) => h.add(l));
+    if (extraShow.includes('PIPA')) h.add('FURNITUR');
     if (extraShow.includes('KOLOM')) h.add('KOLOM');
     if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
     return h;
   }, [beamView, extraShow]);
+  const netOn = extraShow.includes('PIPA') || sidebarTab === 'pipe';
   const visiblePrims = useMemo(() => {
     const inHidden = (p: Prim) => {
       if (!hiddenRects.length) return false;
@@ -1062,7 +1067,9 @@ export function PlanFullscreenEditor({
     const showPlint = extraShow.includes('PLINT') || structTool === 'plint' || structTool === 'addPlint';
     // Update 22 Des: kabel listrik — semua saat filter Kelistrikan aktif, atau milik alat yang sedang dipilih.
     const cable = extraShow.includes('LISTRIK') ? cablePrims(site, floor) : elecSel ? cablePrims(site, floor, (c) => c.sw === elecSel || c.panel === elecSel || c.ends.includes(elecSel)) : [];
-    return [...(showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims), ...cable]
+    // Pemipaan otomatis: filter atau tab Pemipaan; pipa tertanam di tab Ground.
+    const pipes = netOn || ground2d ? netPrims(site, floor, pipeFilter).filter((p) => ground2d === !!p.g) : [];
+    const rest = [...(showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims), ...cable]
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
       .filter((p) => !(showBersih && p.layer === 'AS'))
@@ -1074,7 +1081,8 @@ export function PlanFullscreenEditor({
       // Benda tertanam (septictank, resapan, bak kontrol) hanya di tab Ground.
       .filter((p) => ground2d || !p.g || floor !== lowestFloor)
       .filter((p) => !inHidden(p));
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor]);
+    return [...rest, ...pipes];
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, netOn]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -2571,8 +2579,9 @@ export function PlanFullscreenEditor({
       plint: extraShow.includes('PLINT'),
       peil: !extraShow.includes('NO_PEIL'),
       listrik: extraShow.includes('LISTRIK'),
+      pipa: netOn,
     }),
-    [extraShow, beamView, viewRoom]
+    [extraShow, beamView, viewRoom, netOn]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickOp3d = (key: string, f: number) => {
@@ -4261,7 +4270,7 @@ export function PlanFullscreenEditor({
                       const cy = dg ? dg.y : o.y;
                       return <rect key={o.id} x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.15 : 0} stroke={dg ? '#2563eb' : 'none'} strokeWidth={0.04} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="ext-object" aria-label={`Objek ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'object', o.id, o.x, o.y, 'vegetasi')} />;
                     })}
-                  {sidebarTab !== 'finish' && furnLayer()}
+                  {sidebarTab !== 'finish' && <g data-testid="furn-layer">{furnLayer()}</g>}
                 </g>
               )}
 

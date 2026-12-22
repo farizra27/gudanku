@@ -30,6 +30,7 @@ import {
   setPtZ,
   setSegLen,
 } from '@/lib/rab/rabPlumbing';
+import { FIT_LABEL, netColor, netTotals, pipeNetOf } from '@/lib/rab/rabPipeNet';
 import type { RabPipeKind, RabPlumbPipe, RabPlumbPoint, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -250,6 +251,8 @@ export function PlumbingSection({
         {!pl.points.length && !pl.pipes.length && <div className="text-xs text-slate-500">Belum ada gambar. Saran RAB memakai taksiran kasar sampai ada titik atau pipa.</div>}
       </div>
 
+      <AutoPipeSummary site={site} />
+
       {pl.points
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
@@ -271,6 +274,43 @@ export function PlumbingSection({
             }}
           />
         ))}
+    </div>
+  );
+}
+
+/** Pipa otomatis: panjang per ukuran, knee, T, ball valve, dan alat yang belum bisa tersambung. */
+function AutoPipeSummary({ site }: { site: RabSiteModel }) {
+  const net = pipeNetOf(site);
+  const { pipes, fits } = netTotals(net);
+  if (!pipes.length && !net.issues.length) return null;
+  const valves = net.fits.filter((f) => f.type === 'VALVE');
+  return (
+    <div className="rounded-control border border-slate-200 bg-white p-2.5" data-testid="auto-pipe-summary">
+      <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Pipa otomatis (semua lantai)</div>
+      {net.issues.map((t) => (
+        <p key={t} className="mb-1 rounded-control bg-amber-50 px-2 py-1 text-xs text-amber-800" data-testid="auto-pipe-issue">
+          {t}
+        </p>
+      ))}
+      {pipes.map((p) => (
+        <div key={`${p.kind}${p.inch}`} className="flex items-center justify-between gap-2 text-sm text-slate-700">
+          <span>
+            <span className="mr-1 inline-block h-2 w-3 rounded-sm align-middle" style={{ background: netColor(p.kind) }} />
+            {PIPE_LABEL[p.kind]} {INCH_CHIP[p.inch as keyof typeof INCH_CHIP] ?? `${p.inch}"`}
+          </span>
+          <b className="tabular-nums">{fmt(p.m)} m</b>
+        </div>
+      ))}
+      {fits.length > 0 && <div className="my-1 border-t border-slate-100" />}
+      {fits.map((f) => (
+        <div key={`${f.type}${f.kind}${f.inch}`} className="flex items-center justify-between gap-2 text-sm text-slate-700" data-testid={`auto-fit-${f.type}`}>
+          <span>
+            {FIT_LABEL[f.type]} {PIPE_LABEL[f.kind].toLowerCase()} {INCH_CHIP[f.inch as keyof typeof INCH_CHIP] ?? `${f.inch}"`}
+          </span>
+          <b className="tabular-nums">{f.n} bh</b>
+        </div>
+      ))}
+      {valves.length > 0 && <p className="mt-1 text-xs text-slate-500">Letak ball valve: {valves.map((f) => f.why).filter(Boolean).join(', ')}.</p>}
     </div>
   );
 }

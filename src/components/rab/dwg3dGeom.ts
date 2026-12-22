@@ -56,7 +56,7 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
     const d = B.clone().sub(A);
     const len = Math.max(0.005, d.length());
-    const g = new THREE.CylinderGeometry(s.r, s.r, len, it.kind === 'SAN' || it.kind === 'FURN' ? (s.r > 0.05 ? 24 : 14) : s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
+    const g = new THREE.CylinderGeometry(s.r, s.r, len, it.kind === 'SAN' || it.kind === 'FURN' || it.net ? (s.r > 0.05 ? 24 : 14) : s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
     g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
     return g;

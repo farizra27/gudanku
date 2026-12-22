@@ -20,6 +20,7 @@ import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishin
 import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
 import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
+import { pipeItems } from './rab3dPipe';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
@@ -141,6 +142,8 @@ export interface Item3 {
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
   cable?: string;
+  /** Pipa jaringan otomatis. */
+  net?: boolean;
   /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
   ghost?: boolean;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
@@ -173,6 +176,8 @@ export interface Show3 {
   peil?: boolean;
   /** Update 22 Des: filter Kelistrikan — kabel digambar & plafon disembunyikan supaya kabel di atasnya terlihat. */
   listrik?: boolean;
+  /** Filter Pemipaan: pipa otomatis digambar & plafon disembunyikan. */
+  pipa?: boolean;
 }
 
 export interface Wall3 {
@@ -1638,7 +1643,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const shown = new Set(site.rooms.map(floorKey));
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
-  return { items: sh3.listrik ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
+  for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
+  return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
 }
 
 type Add = (it: Item3) => void;

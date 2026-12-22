@@ -461,7 +461,7 @@ export function sanPrims(q: RabPlumbPoint): Prim[] {
       const c = 0.12;
       box(-hw, c - hl, hw, c + hl, 1.4);
       for (let i = 1; i < 6; i++) seg(-hw + (w * i) / 6, c - hl, -hw + (w * i) / 6, c + hl);
-      circ(0, -hl, r);
+      circ(0, c - hl, r);
       seg(0, c + hl, 0, c + hl + 0.2, 1.4);
       seg(-0.05, c + hl + 0.13, 0, c + hl + 0.2, 1.4);
       seg(0.05, c + hl + 0.13, 0, c + hl + 0.2, 1.4);

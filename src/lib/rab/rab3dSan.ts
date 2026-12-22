@@ -218,12 +218,16 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
       return out;
     }
     case 'BUANG_HUJAN': {
-      // Ujung pipa air hujan: pipa tegak, belokan & mulut ke bak bergril.
-      g.box(0, 0.12, w + 0.06, l + 0.06, -0.04, 0.02, CONCRETE);
-      for (let i = -3; i <= 3; i++) g.box((i * w) / 8, 0.12, 0.012, l * 0.9, 0.02, 0.028, '#374151', 'LOGAM');
-      g.rod([[0, -l / 2, 0.6], [0, -l / 2, 0.16 + r]], r, PIPE_COLOR.HUJAN);
-      g.rod([[0, -l / 2, 0.2 + r], [0, -l / 2 + 0.05, 0.14 + r], [0, 0.02, 0.1 + r]], r, PIPE_COLOR.HUJAN);
-      g.rod([[0, -l / 2, 0.52], [0, -l / 2, 0.58]], r * 1.18, PIPE_COLOR.HUJAN);
+      // Bak tangkap tertanam bergril: pipa air hujan masuk dari samping (di bawah tanah).
+      const T = 0.04;
+      const BOT = -0.48;
+      g.box(0, 0.12, w, l, BOT, BOT + T, CONCRETE);
+      for (const sg of [-1, 1]) {
+        g.box((sg * (w - T)) / 2, 0.12, T, l, BOT + T, 0.02, CONCRETE);
+        g.box(0, 0.12 + (sg * (l - T)) / 2, w - 2 * T, T, BOT + T, 0.02, CONCRETE);
+      }
+      for (let i = -3; i <= 3; i++) g.box((i * w) / 8, 0.12, 0.012, l * 0.9, 0.02, 0.032, '#374151', 'LOGAM');
+      g.rod([[0, 0.12 - l / 2 - 0.05, -0.3], [0, 0.12 - l / 2 + 0.08, -0.3]], r * 1.12, PIPE_COLOR.HUJAN);
       return out;
     }
     case 'SUMUR_BOR': {
