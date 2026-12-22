@@ -50,6 +50,12 @@ function mirrorExtraWalls(r: RabRoom): RabRoom['extra_walls'] {
   });
 }
 
+function mirrorLamps(r: RabRoom): RabRoom['lamps'] {
+  const xs = roomPolyOf(r, { x: 0, y: 0, w: Number(r.width) || 0, h: Number(r.length) || 0 }).map((q) => q[0]);
+  const W = Math.max(...xs) - Math.min(...xs);
+  return r.lamps?.map((g) => (g.pts ? { ...g, pts: g.pts.map(([x, y]) => [r3(W - x), y] as [number, number]) } : g));
+}
+
 function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
   const N = r.sides.length;
   const { from, flip, to } = mirrorSideMap(N);
@@ -99,6 +105,8 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...(openings ? { openings } : {}),
     ...(r.inner_slab_polygon ? { inner_slab_polygon: mPts(r.inner_slab_polygon) } : {}),
     ...(r.voids ? { voids: r.voids.map((v) => ({ ...v, pts: mPts(v.pts) })) } : {}),
+    // Lampu hasil seret ikut dicerminkan; lampu otomatis menghitung ulang sendiri.
+    ...(r.lamps?.some((g) => g.pts) ? { lamps: mirrorLamps(r) } : {}),
     ...(r.extra_walls?.length ? { extra_walls: mirrorExtraWalls(r) } : {}),
     ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: to(r.peil_slope.side) } } : {}),
     ...(r.retain ? { retain: r.retain.map((x) => ({ ...x, side: to(x.side) })) } : {}),

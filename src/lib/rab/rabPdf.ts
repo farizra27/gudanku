@@ -10,7 +10,7 @@ import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 
-export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT';
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK';
 
 export interface PdfViewOpts {
   showStruct: boolean;
@@ -51,6 +51,7 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
   ATAP: '#7c3aed',
+  LISTRIK: '#d97706', // Update 22 Des: lampu & kelistrikan
 };
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number };

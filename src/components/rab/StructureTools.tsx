@@ -497,7 +497,7 @@ export function PlintInspector({
 }
 
 /** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
-export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT';
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   CAKAR: 'Cakar Ayam',
   KOLOM: 'Kolom Induk / Praktis',
@@ -506,6 +506,7 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   NO_PEIL: 'Sembunyikan Peil',
   NO_STAIR_IND: 'Sembunyikan Indikator Tangga',
   PLINT: 'Plint',
+  LISTRIK: 'Kelistrikan',
 };
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND'];

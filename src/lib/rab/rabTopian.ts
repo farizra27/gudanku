@@ -22,6 +22,10 @@ export interface TopianGeom {
   r: number;
   /** Luas denah pelat (m²). */
   area: number;
+  /** Update 22 Des: bingkai pelat — pojok di muka dinding, arah sepanjang & arah keluar. */
+  o: Pt;
+  u: Pt;
+  n: Pt;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -77,7 +81,7 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
     const p = arr[(i + arr.length - 1) % arr.length];
     return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.002;
   });
-  return { pts, r: rad > 0.004 ? r3(rad) : 0, area: len * d - (rad > 0.004 ? 2 * (1 - Math.PI / 4) * rad * rad : 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
+  return { o: P(A, f), u: [dx / L, dy / L], n: [nx, ny], pts, r: rad > 0.004 ? r3(rad) : 0, area: len * d - (rad > 0.004 ? 2 * (1 - Math.PI / 4) * rad * rad : 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
 }
 
 /** Garis denah topian (layer TOPIAN): kotak + garis silang tipis penanda pelat. */

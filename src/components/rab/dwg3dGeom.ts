@@ -1,0 +1,92 @@
+/** Geometri three.js dari item model 3D (dipakai Editor DWG 3D & pratinjau kecil Kelistrikan). */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type { Item3 } from '@/lib/rab/rab3d';
+
+/** Geometri three.js dari satu item model. */
+export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry {
+  const s = it.solid;
+  if (s.type === 'box') {
+    const dx = s.p1[0] - s.p0[0];
+    const dy = s.p1[1] - s.p0[1];
+    const len = Math.max(0.005, Math.hypot(dx, dy));
+    const h = Math.max(0.005, s.z1 - s.z0);
+    // Revisi 20 Des: mode Dicat — muka dibagi tiap ±seg m supaya warna bisa berganti di batas ruangan sepanjang dinding.
+    const g = seg > 0 ? new THREE.BoxGeometry(len, h, Math.max(0.01, s.t), Math.max(1, Math.ceil(len / seg))) : new THREE.BoxGeometry(len, h, Math.max(0.01, s.t));
+    g.rotateY(-Math.atan2(dy, dx));
+    g.translate((s.p0[0] + s.p1[0]) / 2, (s.z0 + s.z1) / 2, (s.p0[1] + s.p1[1]) / 2);
+    return g;
+  }
+  if (s.type === 'prism') {
+    const shape = new THREE.Shape(s.poly.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of s.holes || []) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.005, s.z1 - s.z0), bevelEnabled: false });
+    // Bidang denah (x, y) diekstrusi ke +z → putar +90° pada sumbu X: (x, y, d) → (x, -d, y), lalu angkat ke z1.
+    g.rotateX(Math.PI / 2);
+    g.translate(0, s.z1, 0);
+    // Revisi 3D 17 Des: pelat miring (kelandaian lantai) — geser tegak tiap titik menurut bidang a + gx·x + gy·y.
+    if (s.tilt) {
+      const [ta, gx, gy] = s.tilt;
+      const pa = g.getAttribute('position');
+      for (let i = 0; i < pa.count; i++) pa.setY(i, pa.getY(i) + ta + gx * pa.getX(i) + gy * pa.getZ(i));
+      pa.needsUpdate = true;
+      g.computeVertexNormals();
+    }
+    return g;
+  }
+  if (s.type === 'obox') {
+    const rd = round && s.round ? Math.min(s.round, s.w / 2.05, s.l / 2.05, (s.z1 - s.z0) / 2.05) : 0;
+    const g = rd > 0.004 ? new RoundedBoxGeometry(s.w, s.z1 - s.z0, s.l, 3, rd) : new THREE.BoxGeometry(Math.max(0.005, s.w), Math.max(0.005, s.z1 - s.z0), Math.max(0.005, s.l));
+    g.rotateY((-s.rot * Math.PI) / 180);
+    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
+    return g;
+  }
+  if (s.type === 'cyl') {
+    const g = new THREE.CylinderGeometry(s.r, s.r, Math.max(0.005, s.z1 - s.z0), 20);
+    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
+    return g;
+  }
+  if (s.type === 'cone') {
+    const g = new THREE.CylinderGeometry(s.r1, s.r0, Math.max(0.005, s.z1 - s.z0), 24);
+    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
+    return g;
+  }
+  if (s.type === 'tube') {
+    const A = new THREE.Vector3(s.a[0], s.a[2], s.a[1]);
+    const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
+    const d = B.clone().sub(A);
+    const len = Math.max(0.005, d.length());
+    const g = new THREE.CylinderGeometry(s.r, s.r, len, s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+    return g;
+  }
+  if (s.type === 'hexa') {
+    // 8 titik: 0–3 bawah, 4–7 atas (urut sama) → 6 muka.
+    const P = [...s.bot, ...s.top].map((q) => [q[0], q[2], q[1]]);
+    const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    const v: number[] = [];
+    // Update 22 Des: arah muka selalu ke luar (urutan titik denah bisa terbalik) — bayangan mode Realistis tidak berbintik.
+    const e = (i: number, j: number) => [P[j][0] - P[i][0], P[j][1] - P[i][1], P[j][2] - P[i][2]];
+    const [e1, e2, up] = [e(0, 1), e(0, 3), [0, 1, 2].map((k) => P[4][k] + P[5][k] + P[6][k] + P[7][k] - P[0][k] - P[1][k] - P[2][k] - P[3][k])];
+    const vol = up[0] * (e1[1] * e2[2] - e1[2] * e2[1]) + up[1] * (e1[2] * e2[0] - e1[0] * e2[2]) + up[2] * (e1[0] * e2[1] - e1[1] * e2[0]);
+    for (const [a, b, c, d] of quads) for (const i of vol >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(...P[i]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+  const g = new THREE.BufferGeometry();
+  const v: number[] = [];
+  if (s.type === 'line') {
+    // Garis saja: mesh kosong; garis dibuat di lineGeomOf.
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    return g;
+  }
+  if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
+  else for (let i = 1; i + 1 < s.pts.length; i++)
+    for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+}

@@ -30,6 +30,7 @@ import { parapetSkip, roofless, structureOf, structureSummary } from './rabStruc
 import { parapetFrameQty } from './rabParapetFrame';
 import { voidBeamQty } from './rabVoidBeam';
 import { calcView } from './rabAreaRoom';
+import { LAMP_META, lampTotals } from './rabLamp';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
 import { missingValleyLen } from './rabRoofValley';
@@ -434,8 +435,12 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // K. Listrik
   const K = sec('LISTRIK', 'Pekerjaan Listrik');
-  const lamps = site.rooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
-  rule(K, 'Instalasi titik lampu', 'titik', lamps, '1 titik tiap ± 9 m² (min. 1 per ruangan)');
+  // Update 22 Des: ruangan yang lampunya digambar (tab Kelistrikan) dihitung dari gambar; sisanya tetap perkiraan luas.
+  const LT = lampTotals([...site.rooms, ...(site.calc_area_rooms || [])]);
+  const estRooms = site.rooms.filter((r) => !LT.rooms.has(r.id));
+  const lamps = estRooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
+  rule(K, 'Instalasi titik lampu', 'titik', lamps + LT.n, LT.n ? `${LT.n} lampu dari denah (${LT.rooms.size} ruangan${LT.topian ? `, ${LT.topian} di topian` : ''})${lamps ? ` + ${lamps} perkiraan untuk ${estRooms.length} ruangan tanpa gambar lampu (1 titik tiap ± 9 m²)` : ''}` : '1 titik tiap ± 9 m² (min. 1 per ruangan)');
+  for (const [t, c] of LT.byType) rule(K, `Lampu ${LAMP_META[t].label.replace(/^Lampu /, '')}`, 'bh', c, 'jumlah lampu di denah (tab Kelistrikan)');
   rule(K, 'Instalasi saklar', 'titik', site.rooms.length, '1 per ruangan');
   rule(K, 'Instalasi stop kontak', 'titik', dryRooms.filter((r) => !isOpen(r.name)).length * 2, '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
   fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
