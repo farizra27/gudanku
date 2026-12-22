@@ -10,6 +10,7 @@
  * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
+import { exposedBase } from './rabBaseFace';
 import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
@@ -316,6 +317,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(D, 'Pasangan dinding bata ringan', 'm2');
   auto(D, 'Plesteran 1:4', 'm2');
   auto(D, 'Acian', 'm2');
+  // Update 22 Des malam: sloof & pondasi tampak luar yang dicat (Edit Ruangan › Warna Cat).
+  const BF = site.paint_base ? exposedBase(site) : null;
+  const bfWhy = BF ? `muka luar di atas tanah: ${f(BF.len)} m' × rata-rata ${f(BF.h)} m` : '';
+  if (BF) rule(D, 'Plesteran sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
+  if (BF) rule(D, 'Acian sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
   if (wet.length) {
     const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
     const tq = site.mat_pick?.dinding_km ? tileQty(kmWall, site.mat_pick.dinding_km, specs) : null;
@@ -413,6 +419,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const I = sec('CAT', 'Pekerjaan Pengecatan');
   auto(I, 'Pengecatan dinding', 'm2');
   auto(I, 'Pengecatan plafon', 'm2');
+  if (BF) rule(I, 'Cat sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
 
   // J. Sanitasi
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');

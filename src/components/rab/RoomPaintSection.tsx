@@ -7,7 +7,8 @@
 import React from 'react';
 import { ClipboardPaste, Copy, X } from 'lucide-react';
 import type { RabRoom, RabRoomPaint, RabSiteModel } from '@/types/rab';
-import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
+import { exposedBase } from '@/lib/rab/rabBaseFace';
+import { manholePaintKey, normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 
 const field =
@@ -113,7 +114,13 @@ export function ColorField({
 export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const p = r.paint || {};
   const sides = roomSideLabels(r);
-  const parapets = roomParapets(site, r);
+  const parapets = [
+    ...roomParapets(site, r).map((e) => ({ key: parapetPaintKey(e.ref), name: e.label.split(' · ').slice(1).join(' · ').replace('Sisi Terbuka', 'Sisi') })),
+    ...(r.voids || []).filter((v) => v.kind === 'MANHOLE' && v.parapet?.on).map((v, i) => ({ key: manholePaintKey(v.id), name: `Manhole ${i + 1}` })),
+  ];
+  // Update 22 Des malam: sisi luar ruangan ini yang boleh diputus dari cat luar bangunan.
+  const outer = r.sides.flatMap((s, i) => (s === 'LUAR' || s === 'DEMPET_TETANGGA' ? [i] : []));
+  const base = React.useMemo(() => exposedBase(site), [site]);
   const cleanRec = (v?: Record<string, string>) => {
     const e = Object.entries(v || {}).flatMap(([k, c]) => (normHex(c) ? [[k, normHex(c)!] as const] : []));
     return e.length ? Object.fromEntries(e) : undefined;
@@ -128,6 +135,7 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
           ...(cleanRec(next.parapet?.in) || cleanRec(next.parapet?.out)
             ? { parapet: { ...(cleanRec(next.parapet?.in) ? { in: cleanRec(next.parapet?.in) } : {}), ...(cleanRec(next.parapet?.out) ? { out: cleanRec(next.parapet?.out) } : {}) } }
             : {}),
+          ...(cleanRec(next.ext) ? { ext: cleanRec(next.ext) } : {}),
         }
       : undefined;
     const val = clean && Object.keys(clean).length ? clean : undefined;
@@ -152,7 +160,7 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
               value=""
               onChange={(e) => {
                 const src = others.find((o) => o.id === e.target.value);
-                if (src?.paint) setPaint(JSON.parse(JSON.stringify(src.paint)) as RabRoomPaint);
+                if (src?.paint) setPaint({ ...(JSON.parse(JSON.stringify(src.paint)) as RabRoomPaint), ext: p.ext });
               }}
               aria-label="Copy Warna dari Ruangan"
               data-testid="paint-copy-from"
@@ -191,7 +199,7 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
         <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-parapet">
           <b className="text-xs text-slate-900">Cat dinding parapet {r.name}</b>
           <span className="text-[0.6875rem] text-slate-500">Kosong = muka dalam ikut cat dinding ruangan, muka luar ikut cat luar bangunan.</span>
-          {[{ key: '*', name: 'Semua parapet' }, ...parapets.map((e) => ({ key: parapetPaintKey(e.ref), name: e.label.split(' · ').slice(1).join(' · ').replace('Sisi Terbuka', 'Sisi') }))].map(({ key, name }) => (
+          {[{ key: '*', name: 'Semua parapet' }, ...parapets].map(({ key, name }) => (
             <div key={key} className="flex min-w-0 flex-col gap-1.5 border-t border-slate-100 pt-2">
               <span className="text-xs font-semibold text-slate-600">{name}</span>
               {(['in', 'out'] as const).map((face) => (
@@ -214,6 +222,30 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Cat muka luar bangunan (semua ruangan)</b>
         <ColorField label="luar bangunan" value={site.paint_ext} placeholder={PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => onSite({ ...site, paint_ext: h })} testId="paint-ext" />
+        {outer.length > 0 && !r.area && (
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-2" data-testid="paint-ext-own">
+            <span className="text-xs font-semibold text-slate-600">Muka luar {r.name}: warna sendiri</span>
+            <span className="text-[0.6875rem] text-slate-500">Kosong = ikut cat luar bangunan. Diisi = sisi ini terputus dari cat luar dan memakai warnanya sendiri.</span>
+            {outer.map((i) => (
+              <div key={i} className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs font-semibold text-slate-600">
+                  Sisi {sides[i]} <span className="font-medium text-slate-500">{normHex(p.ext?.[String(i)]) ? '· terputus' : '· ikut cat luar'}</span>
+                </span>
+                <ColorField label={`muka luar sisi ${sides[i]}`} value={p.ext?.[String(i)]} placeholder={normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => setPaint({ ...p, ext: { ...(p.ext || {}), [String(i)]: h ?? '' } })} testId={`paint-ext-side-${i}`} />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-2">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!site.paint_base} onChange={(e) => onSite({ ...site, paint_base: e.target.checked ? {} : undefined })} data-testid="paint-base-on" />
+            Cat sloof & pondasi yang tampak dari luar
+          </label>
+          <span className="text-[0.6875rem] text-slate-500" data-testid="paint-base-info">
+            {base.area > 0 ? `Muka di atas tanah ± ${base.area.toLocaleString('id-ID')} m². Bila aktif, RAB menghitung plesteran, acian, dan catnya.` : 'Saat ini tidak ada sloof atau pondasi yang keluar dari tanah di sisi luar.'}
+          </span>
+          {site.paint_base && <ColorField label="sloof & pondasi" value={site.paint_base.color} placeholder={normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => onSite({ ...site, paint_base: h ? { color: h } : {} })} testId="paint-base" />}
+        </div>
       </div>
     </div>
   );
