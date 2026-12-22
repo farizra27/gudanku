@@ -35,6 +35,7 @@ import { floorToFloor } from './rabStairAuto';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { parapetSkip, roofless, structureOf, structureSummary } from './rabStructure';
 import { parapetFrameQty } from './rabParapetFrame';
+import { BAR_STOCK, barName, REBAR_LABEL, rebarSummary, specText } from './rabRebar';
 import { voidBeamQty } from './rabVoidBeam';
 import { calcView } from './rabAreaRoom';
 import { LAMP_META, lampTotals } from './rabLamp';
@@ -291,6 +292,19 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     auto(C, bi === rb ? `Beton ring balok ${bi}` : `Beton balok induk ${bi} & ring balok ${rb}`, 'm3');
   }
   auto(C, `Plat lantai dak beton t=${Math.round(st.slab_t * 100)}cm`, 'm3');
+  // Besi tulangan & begel tiap jenis kolom/balok (kg). Kunci baris tetap walaupun isi besinya diubah.
+  {
+    const RB = rebarSummary(site);
+    for (const r of RB.rows) {
+      const nm = `Pembesian ${REBAR_LABEL[r.kind].toLowerCase()}`;
+      const stek = r.stek_m > 0 ? ` + stek ${f(r.stek_m)} m` : '';
+      rule(C, `${nm} (${specText(r.spec)})`, 'kg', r.kg, `${r.n} buah · tulangan ${barName(r.spec.d, r.spec.ulir)} ${f(r.main_m)} m${stek} · begel ${f(r.begel_n)} buah = ${f(r.begel_m)} m`);
+      const row = C.rows.find((x) => x.name.startsWith(`${nm} (`));
+      if (row) row.ref = dwgRefOf('STRUKTUR', nm);
+    }
+    const last = C.rows[C.rows.length - 1];
+    if (RB.rows.length && last) last.explain += ` · total besi semua jenis ± ${RB.buy.map((b) => `${b.batang} batang ${barName(b.d, b.ulir)}`).join(', ')} (@${BAR_STOCK} m)`;
+  }
   // Revisi 17 Des: topian / kanopi beton di atas pintu & jendela dinding Luar.
   {
     const T = topianTotals(site);

@@ -1242,6 +1242,33 @@ export interface RabStructure {
   /** Balok anak lebar × tinggi (m). */
   anak_w?: number;
   anak_h?: number;
+  /** Besi tulangan: panjang hak, stek, dan isi besi tiap jenis (kosong = bawaan, lihat rabRebar). */
+  rebar?: RabRebar;
+}
+
+export type RabRebarKind = 'K1' | 'KP' | 'SLOOF' | 'INDUK' | 'RING' | 'ANAK' | 'GANTUNG';
+
+/** Isi besi satu jenis kolom/balok. Diameter dalam mm, jarak begel dalam m. */
+export interface RabRebarSpec {
+  /** Jumlah batang tulangan utama. */
+  n: number;
+  d: number;
+  ulir?: boolean;
+  begel_d: number;
+  begel_s: number;
+}
+
+/** Semua panjang dalam meter. */
+export interface RabRebar {
+  hook?: number;
+  anchor?: number;
+  stek?: number;
+  stek_roof?: number;
+  /** Stek kolom praktis yang ditanam ke sloof/balok, termasuk hak. */
+  kp_stek?: number;
+  begel_hook?: number;
+  cover?: number;
+  spec?: Partial<Record<RabRebarKind, Partial<RabRebarSpec>>>;
 }
 
 /** DWG Notulen 01 T5: jenis komponen di Master Ukuran Struktur. */

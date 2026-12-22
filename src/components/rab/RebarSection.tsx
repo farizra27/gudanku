@@ -1,0 +1,201 @@
+'use client';
+
+/** Besi Tulangan: isi besi & begel tiap jenis kolom/balok, panjang hak & stek, hasil hitung, dan kebutuhan batang 12 m. */
+import React, { useMemo } from 'react';
+import { ChevronDown } from 'lucide-react';
+import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, specText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { ringDims } from '@/lib/rab/rabElevation';
+import { fmt } from '@/lib/rab/rabRooms';
+import { structureOf } from '@/lib/rab/rabStructure';
+import { hangW } from '@/lib/rab/rabWallMat';
+import { DraftNumber } from './RabUi';
+
+const field =
+  'h-11 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-xs tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+const lbl = 'flex min-w-0 flex-col gap-1 text-[0.6875rem] font-semibold text-slate-600';
+const cm = (m: number) => Math.round(m * 1000) / 10;
+
+const LENS: { k: keyof RebarLengths; label: string; max: number }[] = [
+  { k: 'hook', label: 'Hak (hook) ujung tulangan', max: 50 },
+  { k: 'anchor', label: 'Anchorage di cakar ayam', max: 100 },
+  { k: 'stek', label: 'Stek kolom lantai atas', max: 200 },
+  { k: 'stek_roof', label: 'Stek rooftop', max: 200 },
+  { k: 'kp_stek', label: 'Stek kolom praktis (termasuk hak)', max: 200 },
+  { k: 'begel_hook', label: 'Hak begel', max: 20 },
+  { k: 'cover', label: 'Selimut beton', max: 10 },
+];
+
+/** Ukuran penampang proyek (m): lebar × tinggi. */
+function sectionSize(site: RabSiteModel, k: RabRebarKind): { w: number; h: number } {
+  const st = structureOf(site);
+  // Kolom digambar dengan sisi panjangnya tegak.
+  const tall = (a: number, b: number) => ({ w: Math.min(a, b), h: Math.max(a, b) });
+  if (k === 'K1') return tall(st.col_size, Number(st.col_l) || st.col_size);
+  if (k === 'KP') return tall(st.prac_size, Number(st.prac_l) || st.prac_size);
+  if (k === 'SLOOF') return { w: st.sloof_w, h: st.sloof_h };
+  if (k === 'INDUK') return { w: st.beam_w, h: st.beam_h };
+  if (k === 'RING') return ringDims(st);
+  if (k === 'ANAK') return { w: Number(st.anak_w ?? 0.12), h: Number(st.anak_h ?? 0.2) };
+  return { w: hangW(site), h: Number(st.hang_h) > 0 ? Number(st.hang_h) : 0.15 };
+}
+
+/** Gambar penampang: beton, begel dengan haknya, dan titik tulangan. */
+export function RebarCrossSection({ w, h, spec, cover, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; label: string }) {
+  const b = spec.begel_d / 1000;
+  const x = Math.max(0.01, w / 2 - cover - b / 2);
+  const y = Math.max(0.01, h / 2 - cover - b / 2);
+  const m = 0.012;
+  const hk = Math.min(x, y) * 0.55;
+  return (
+    <svg viewBox={`${-w / 2 - m} ${-h / 2 - m} ${w + 2 * m} ${h + 2 * m}`} className="h-28 w-24 shrink-0" role="img" aria-label={label}>
+      <rect x={-w / 2} y={-h / 2} width={w} height={h} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.003} />
+      <rect x={-x} y={-y} width={2 * x} height={2 * y} rx={b * 1.5} fill="none" stroke="#0f766e" strokeWidth={Math.max(b, 0.004)} />
+      <path d={`M ${-x} ${-y + b} l ${hk} ${hk} M ${-x + b} ${-y} l ${hk} ${hk}`} stroke="#0f766e" strokeWidth={Math.max(b, 0.004)} strokeLinecap="round" />
+      {barLayout(spec.n, w, h, cover, spec.begel_d, spec.d).map(([px, py], i) => (
+        <circle key={i} cx={px} cy={py} r={Math.max(spec.d / 2000, 0.004)} fill="#b91c1c" />
+      ))}
+    </svg>
+  );
+}
+
+const DiaSelect = ({ value, ulir, disabled, label, onPick, testId }: { value: number; ulir?: boolean; disabled: boolean; label: string; onPick: (d: number) => void; testId: string }) => (
+  <select className={field} disabled={disabled} value={value} onChange={(e) => onPick(Number(e.target.value))} aria-label={label} data-testid={testId}>
+    {[...new Set([...BAR_DIAS, value])].sort((a, b) => a - b).map((d) => (
+      <option key={d} value={d}>
+        {barName(d, ulir)} mm
+      </option>
+    ))}
+  </select>
+);
+
+export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void }) {
+  const sum = useMemo(() => rebarSummary(site), [site]);
+  const groups = useMemo(() => columnBarGroups(site), [site]);
+  const L = rebarLengths(site);
+  const save = (rebar: RabRebar | undefined) => {
+    const st = { ...structureOf(site), rebar };
+    if (!rebar) delete st.rebar;
+    onChange(st);
+  };
+  const set = (k: RabRebarKind, p: Partial<RabRebarSpec>) => save(setRebarSpec(site, k, p));
+  const btg = sum.buy.reduce((a, b) => a + b.batang, 0);
+  return (
+    <section className="flex flex-col gap-3" data-testid="rebar-section">
+      <div>
+        <h4 className="text-sm font-bold text-slate-900">Besi Tulangan</h4>
+        <p className="text-xs text-slate-500">
+          <b className="tabular-nums text-slate-900" data-testid="rebar-total">
+            {fmt(sum.kg)} kg
+          </b>{' '}
+          · ± {btg} batang {BAR_STOCK} m · {fmt(sum.begel_n)} begel. Cakar ayam, dak, tangga, dan topian belum termasuk.
+        </p>
+      </div>
+
+      {REBAR_KINDS.map((k) => {
+        const s = rebarSpec(site, k);
+        const size = sectionSize(site, k);
+        const r = sum.rows.find((x) => x.kind === k);
+        return (
+          <details key={k} className="group rounded-card border border-slate-200 bg-white shadow-sm" data-testid={`rebar-${k}`}>
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 px-3 py-2">
+              <span className="flex-1 text-sm font-semibold text-slate-900">{REBAR_LABEL[k]}</span>
+              <span className="text-xs font-bold tabular-nums text-slate-900">{specText(s)}</span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
+              <span className="w-full text-xs tabular-nums text-slate-500" data-testid="rebar-row">
+                {r ? `${r.n} buah · tulangan ${fmt(r.main_m + r.stek_m)} m' · begel ${fmt(r.begel_n)} buah · ${fmt(r.kg)} kg` : 'Tidak ada di denah'}
+              </span>
+            </summary>
+            <div className="flex gap-3 border-t border-slate-100 p-3">
+              <RebarCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} label={`Penampang ${REBAR_LABEL[k]} ${specText(s)}`} />
+              <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                <label className={lbl}>
+                  Jumlah batang
+                  <DraftNumber className={field} disabled={readOnly} value={s.n} onCommit={(v) => v >= 4 && v <= 40 && set(k, { n: Math.round(v) })} data-testid="rebar-n" />
+                </label>
+                <label className={lbl}>
+                  Diameter
+                  <DiaSelect value={s.d} ulir={s.ulir} disabled={readOnly} label={`Diameter tulangan ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { d })} testId="rebar-d" />
+                </label>
+                <label className={lbl}>
+                  Diameter begel
+                  <DiaSelect value={s.begel_d} disabled={readOnly} label={`Diameter begel ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { begel_d: d })} testId="rebar-bd" />
+                </label>
+                <label className={lbl}>
+                  Jarak begel (cm)
+                  <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(s.begel_s)} onCommit={(v) => v >= 5 && v <= 100 && set(k, { begel_s: v / 100 })} data-testid="rebar-bs" />
+                </label>
+                <label className="col-span-2 flex min-h-[32px] items-center gap-2 text-xs text-slate-700">
+                  <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!s.ulir} onChange={(e) => set(k, { ulir: e.target.checked })} data-testid="rebar-ulir" />
+                  Besi ulir (D). Kosong = polos (Ø)
+                </label>
+              </div>
+            </div>
+          </details>
+        );
+      })}
+
+      <details className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-lens">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Hak, anchorage & stek (cm)</summary>
+        <div className="mt-2 grid grid-cols-2 items-end gap-2">
+          {LENS.map(({ k, label, max }) => (
+            <label key={k} className={lbl}>
+              {label}
+              <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(L[k])} onCommit={(v) => v >= 0 && v <= max && save(setRebarLen(site, k, v / 100))} data-testid={`rebar-len-${k}`} />
+            </label>
+          ))}
+        </div>
+      </details>
+
+      {groups.length > 0 && (
+        <details className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-columns">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-900">Panjang tulangan tiap kolom</summary>
+          <ul className="mt-2 flex flex-col divide-y divide-slate-100 text-xs">
+            {groups.map((g, i) => (
+              <li key={i} className="py-1.5 tabular-nums" data-testid="rebar-col-row">
+                <div className="flex justify-between gap-2 font-semibold text-slate-900">
+                  <span>
+                    {g.kind === 'K1' ? 'K1' : 'KP'} Lt. {g.floor} · {g.n} kolom
+                  </span>
+                  <span>
+                    {fmt(g.bar)} m · {g.begel} begel
+                  </span>
+                </div>
+                <div className="text-slate-500">{g.parts.map((p) => `${p.label} ${fmt(cm(p.m))}`).join(' + ')} cm</div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {sum.buy.length > 0 && (
+        <div className="overflow-x-auto rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <h5 className="text-sm font-semibold text-slate-900">Kebutuhan besi</h5>
+          <table className="mt-1 w-full text-xs tabular-nums">
+            <thead>
+              <tr className="border-b border-slate-200 text-right text-slate-500">
+                <th className="py-1 text-left font-semibold">Besi</th>
+                <th className="py-1 font-semibold">Panjang</th>
+                <th className="py-1 font-semibold">Berat</th>
+                <th className="py-1 font-semibold">Batang {BAR_STOCK} m</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sum.buy.map((b) => (
+                <tr key={`${b.d}${b.ulir}`} className="border-b border-slate-100 text-right last:border-0" data-testid="rebar-buy">
+                  <td className="py-1 text-left font-semibold text-slate-900">
+                    {barName(b.d, b.ulir)} mm {b.ulir ? 'ulir' : 'polos'}
+                  </td>
+                  <td className="py-1">{fmt(b.m)} m</td>
+                  <td className="py-1">{fmt(b.kg)} kg</td>
+                  <td className="py-1 font-bold text-slate-900">{b.batang}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[0.6875rem] text-slate-500">Jumlah batang sudah termasuk sisa potongan. Tulangan yang lebih panjang dari {BAR_STOCK} m disambung dengan lewatan 40 × diameter.</p>
+        </div>
+      )}
+    </section>
+  );
+}
