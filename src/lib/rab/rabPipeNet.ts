@@ -107,6 +107,8 @@ class Builder {
     readonly h: House,
     private readonly boxes: [number, number, number][],
     private readonly polyOf: (room: string) => Pt[] | undefined,
+    /** Muka tanah di luar rumah; null = di dalam ruangan lantai terbawah. */
+    private readonly soil: (x: number, y: number) => number | null,
   ) {}
 
   /** Sambungkan semua `goals` ke salah satu `roots`. Mengembalikan alat yang tidak tercapai. */
@@ -261,8 +263,9 @@ class Builder {
     const kind = loads.map((l) => o.kindOf?.(l) ?? o.kind);
     const order = this.h.floors;
     const low = this.h.base.get(this.h.lowest) ?? 0;
-    const place = (z: number) => {
-      const under = z < low - 0.02 && z < Math.max(low - 0.1, -0.12);
+    const place = ([x, y, z]: P3) => {
+      const g = z < low + 0.6 ? this.soil(x, y) : null;
+      const under = g === null ? z < low - 0.02 && z < Math.max(low - 0.1, -0.12) : z < g - 0.04;
       let f = order[0];
       for (const g of order) if (z >= (this.h.base.get(g) ?? 0) - 0.02) f = g;
       return { floor: f, under };
@@ -270,12 +273,14 @@ class Builder {
     const push = (a: P3, b: P3, c: number) => {
       if (len3(sub(b, a)) < 0.004) return;
       // Pipa tegak dibagi per lantai supaya tampil di lantai yang benar.
-      const cuts = Math.abs(a[2] - b[2]) > 0.3 ? order.map((g) => (this.h.base.get(g) ?? 0) - 0.02).filter((z) => z > Math.min(a[2], b[2]) + 0.05 && z < Math.max(a[2], b[2]) - 0.05) : [];
+      const [zLo, zHi] = [Math.min(a[2], b[2]), Math.max(a[2], b[2])];
+      const marks = [...order.map((g) => (this.h.base.get(g) ?? 0) - 0.02), this.soil(a[0], a[1]) ?? NaN];
+      const cuts = zHi - zLo > 0.3 ? marks.filter((z) => z > zLo + 0.05 && z < zHi - 0.05).sort((p, q) => p - q) : [];
       const zs = [a[2], ...(a[2] < b[2] ? cuts : cuts.slice().reverse()), b[2]];
       const at = (z: number): P3 => (a[2] === b[2] ? b : [r3(a[0] + ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2])), r3(a[1] + ((b[1] - a[1]) * (z - a[2])) / (b[2] - a[2])), r3(z)]);
       for (let i = 1; i < zs.length; i++) {
         const [p, q] = [i === 1 ? a : at(zs[i - 1]), i === zs.length - 1 ? b : at(zs[i])];
-        this.segs.push({ kind: kind[c], inch: inch[c], ...place((p[2] + q[2]) / 2), a: p, b: q });
+        this.segs.push({ kind: kind[c], inch: inch[c], ...place([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]), a: p, b: q });
       }
       if (Math.abs(a[2] - b[2]) > 0.3) this.taken.push([a[0], a[1], Math.min(a[2], b[2]), Math.max(a[2], b[2])]);
     };
@@ -319,13 +324,13 @@ class Builder {
       const at = T.v[i];
       const big = [i, ...a].filter((x) => T.parent[x] >= 0).reduce((m, x) => (Number(inch[x]) > Number(m) ? inch[x] : m), '0');
       if (a.length < 2 || big === '0') continue;
-      const e = { kind: kind[i], inch: big, ...place(at[2]), at, arms: a.map((x) => dir(i, x)) };
+      const e = { kind: kind[i], inch: big, ...place(at), at, arms: a.map((x) => dir(i, x)) };
       if (a.length === 2) {
         const [p, q] = [dir(i, a[0]), dir(i, a[1])];
         if (p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > -0.9) this.fits.push({ type: 'KNEE', ...e });
       } else for (let k = 2; k < a.length; k++) this.fits.push({ type: 'TEE', ...e });
     }
-    for (const v of T.valves) this.fits.push({ type: 'VALVE', kind: kind[v.child], inch: inch[v.child], ...place(v.at[2]), at: v.at, dir: dir(T.parent[v.child], v.child), why: v.why });
+    for (const v of T.valves) this.fits.push({ type: 'VALVE', kind: kind[v.child], inch: inch[v.child], ...place(v.at), at: v.at, dir: dir(T.parent[v.child], v.child), why: v.why });
   }
 }
 
@@ -376,7 +381,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     return [q.x, q.y, Math.min(b.w, b.l) / 2 - 0.03] as [number, number, number];
   });
   const polys = new Map(site.rooms.filter((r) => h.pos.get(r.id)).map((r) => [r.id, roomPolyOf(r, h.pos.get(r.id)!)]));
-  const B = new Builder(h, boxes, (id) => polys.get(id));
+  const B = new Builder(h, boxes, (id) => polys.get(id), (x, y) => (roomAt(low, x, y) ? null : groundAt(site, x, y)));
   const local = (o: { x: number; y: number; rot?: number }) => {
     const a = ((Number(o.rot) || 0) * Math.PI) / 180;
     return (u: number, v: number): Pt => [r3(o.x + u * Math.cos(a) - v * Math.sin(a)), r3(o.y + u * Math.sin(a) + v * Math.cos(a))];
@@ -529,7 +534,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       sizeOf: (l) => (l.length > 1 ? maxInch([NET_INCH.FLOOR_DRAIN, ...l.map((x) => x.inch)]) : l[0]?.inch ?? NET_INCH.FLOOR_DRAIN),
       kindOf: (l) => (l.length && l.every((x) => x.rain) ? 'HUJAN' : 'KOTOR'),
     };
-    if (boxesC.length && outs.length) B.connect(outs.map(outPort), boxesC.map((q) => boxPort(q, NET_INCH.FLOOR_DRAIN)), greyOpt);
+    if (boxesC.length && outs.length) B.connect(outs.map(outPort), boxesC.map((q) => boxPort(q, greyOpt.sizeOf(grey))), { ...greyOpt, sizeOf: (l) => maxInch(l.map((x) => x.inch)) }); // keluar bak tidak lebih kecil dari yang masuk
     if (grey.length) {
       const to = boxesC.length ? boxesC.map((q) => boxPort(q, NET_INCH.FLOOR_DRAIN)) : outs.length ? outs.map(outPort) : soak.map((q) => boxPort(q, NET_INCH.FLOOR_DRAIN));
       if (!to.length) issues.push('Titik Pembuangan Air Hujan atau Bak Kontrol belum ada, jadi floor drain & roof drain belum tersambung.');
