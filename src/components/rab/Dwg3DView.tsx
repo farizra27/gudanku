@@ -14,13 +14,14 @@ import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
-import { allElec, gangOf, lampsOfKey, twoWayOf } from '@/lib/rab/rabElec';
+import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 import { geomOf, sealTris } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
+import { makeSeams, makeUnionEdges } from './dwg3dEdges';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
 /** SUPER = Super Realistis: Realistis + pohon, semak & rumput 3D, perabot model sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi. */
@@ -286,11 +287,13 @@ export function Dwg3DView({
     }
   }, [render, wallMode, doorMode, roofMode, paintMode]);
   const showKey = JSON.stringify(show || {});
+  // Mode Dicat: dinding & struktur berlapis plester + acian + cat 2 cm, tepi strukturnya rata dengan dinding.
+  const plaster = paintMode === 'ON' && render !== 'WIRE';
 
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
   const { model, modelErr } = useMemo((): { model: Model3; modelErr: string | null } => {
     try {
-      return { model: buildModel3(site, { struct: showStruct, show }), modelErr: null };
+      return { model: buildModel3(site, { struct: showStruct, show, plaster }), modelErr: null };
     } catch (e) {
       console.error('[Dwg3D] gagal membangun model 3D', e);
       return {
@@ -299,16 +302,21 @@ export function Dwg3DView({
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site, showStruct, showKey]);
+  }, [site, showStruct, showKey, plaster]);
 
   // Revisi 22 Des #2: saklar → tombol → lampu; keadaan hanya untuk tampilan (tidak disimpan).
   // Update 22 Des malam: siang bawaannya OFF, malam ON; berganti siang/malam mengembalikan ke bawaan.
   const switches = useMemo(() => {
     const lamps = (model.lamps || []) as unknown as PlacedLamp[];
+    // Meteran memutus semua lampu; bila tiap unit punya meteran sendiri, hanya lampu unitnya.
+    const all = allElec(site);
+    const alone = all.filter((p) => p.d.kind === 'METER').length < 2;
+    const unit = new Map(site.rooms.map((r) => [r.id, unitOf(r)]));
+    const meterLamps = (m: PlacedElec) => [...new Set(lamps.map((l) => l.key))].filter((k) => alone || unit.get(k.split('|')[0]) === unitOf(m.room));
     return new Map(
-      allElec(site)
-        .filter((p) => p.d.kind === 'SAKLAR')
-        .map((p) => [p.d.id, { p, btn: Array.from({ length: gangOf(p.d) }, (_, i) => [...new Set((p.d.btn?.[i] || []).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)))]) }] as const),
+      all
+        .filter((p) => p.d.kind === 'SAKLAR' || p.d.kind === 'METER')
+        .map((p) => [p.d.id, { p, btn: p.d.kind === 'METER' ? [meterLamps(p)] : Array.from({ length: gangOf(p.d) }, (_, i) => [...new Set((p.d.btn?.[i] || []).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)))]) }] as const),
     );
   }, [site, model]);
   const day = sunElev > 0;
@@ -316,17 +324,27 @@ export function Dwg3DView({
   const [swFlip, setSwFlip] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => setSwFlip((v) => (v.size ? new Set() : v)), [day]);
   const swOn = (k: string) => swFlip.has(k) === day;
+  /** Meteran listrik yang dimatikan: lampunya mati semua, posisi saklar tetap seperti semula. */
+  const [mainOff, setMainOff] = useState<ReadonlySet<string>>(new Set());
+  const toggleMain = (id: string) =>
+    setMainOff((cur) => {
+      const nx = new Set(cur);
+      if (!nx.delete(id)) nx.add(id);
+      return nx;
+    });
   const [swPop, setSwPop] = useState<string | null>(null);
   const swCur = swPop ? switches.get(swPop) : undefined;
+  const swMain = swCur?.p.d.kind === 'METER';
   /** Lampu yang mati: bawaan siang/malam, dibalik bila tombol yang ditekan ganjil (dua saklar satu lampu = saklar tukar). */
   const lampOff = useMemo(() => {
     const off = new Set<string>(day ? (model.lamps || []).map((l) => l.key) : []);
     for (const [id, s] of switches)
-      s.btn.forEach((keys, i) => {
+      if (s.p.d.kind === 'SAKLAR') s.btn.forEach((keys, i) => {
         if (swFlip.has(`${id}#${i}`)) for (const k of keys) if (!off.delete(k)) off.add(k);
       });
+    for (const id of mainOff) for (const k of switches.get(id)?.btn[0] ?? []) off.add(k);
     return off;
-  }, [switches, swFlip, day, model]);
+  }, [switches, swFlip, mainOff, day, model]);
 
   // Objek three.js yang hidup selama komponen terpasang.
   const ctx = useRef<{
@@ -352,8 +370,8 @@ export function Dwg3DView({
     lampDark: THREE.MeshBasicMaterial;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
 
@@ -610,7 +628,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || ((p.it.op || p.it.kind === 'ELEC' || p.it.kind === 'LAMP') && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP') && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -656,6 +674,7 @@ export function Dwg3DView({
     function tapSwitch(x: number, y: number, touch: boolean): boolean {
       const s = switchAt(x, y, touch);
       live.current.setSwPop(s?.id ?? null);
+      if (s && live.current.switches.get(s.id)?.p.d.kind === 'METER') live.current.toggleMain(s.id);
       if (s) live.current.setRoomPop(null);
       c.dirty = true;
       return !!s;
@@ -858,8 +877,8 @@ export function Dwg3DView({
           const topF = lv === 'ALL' ? Math.max(...m.base.keys()) : fl;
           const vis = visOf(p.it, lv, fl, low0, live.current.show) === 1 && !(wm === 'DOWN' && p.it.floor === topF);
           p.mesh.visible = vis && live.current.render !== 'WIRE';
-          // Revisi 20 Des: mode Dicat — struktur tertutup cat, garis tepinya tidak digambar.
-          p.edges.visible = vis && !(live.current.paint && live.current.render !== 'WIRE' && p.it.floor !== GROUND);
+          // Revisi 20 Des: mode Dicat — struktur tertutup cat; di Hidden Line hanya sudut luarnya yang bergaris (dwg3dEdges).
+          p.edges.visible = vis && !(live.current.paint && live.current.render !== 'WIRE' && live.current.render !== 'HIDDEN' && p.it.floor !== GROUND);
           continue;
         }
         if (!p.it.wallKey) continue;
@@ -1052,24 +1071,33 @@ export function Dwg3DView({
     const paint = paintMode === 'ON' && render !== 'WIRE' ? makePaint3(site, model, !!kit) : null;
     const paintFlat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const paintReal = new Map<string, THREE.Material>();
-    const paintMatOf = (base: THREE.Material) => {
-      let m = paintReal.get(base.uuid);
+    /** `solid` = benda pejal: hanya muka depannya digambar, jadi muka di dalam sambungan tidak tampak sebagai garis. */
+    const paintMatOf = (base: THREE.Material, solid = false) => {
+      const key = `${base.uuid}${solid}`;
+      let m = paintReal.get(key);
       if (!m) {
         const cl = base.clone() as THREE.MeshStandardMaterial;
         cl.vertexColors = true;
         cl.color?.set(0xffffff);
         cl.userData = {};
+        if (solid) {
+          cl.side = THREE.FrontSide;
+          cl.shadowSide = THREE.DoubleSide;
+        }
         m = cl;
-        paintReal.set(base.uuid, m);
+        paintReal.set(key, m);
       }
       return m;
     };
     const items = paint?.items ?? model.items;
+    const seams = paint ? makeSeams(items, (it, x, y, z, nx, ny) => paint.sideColor(it, x, y, z, nx, ny, !kit)) : null;
+    const union = paint && !kit ? makeUnionEdges(items) : null;
     for (const it of items) {
       if (kit?.skip(it)) continue;
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
       const painted = !!paint && paint.painted(it) && !sel;
       const g = painted ? paint!.paintGeom(geomOf(it, 0.1), !kit, it) : geomOf(it, 0, !!kit);
+      if (painted) seams?.(it, g);
       if (it.kind === 'CEIL' && it.solid.type === 'tris') sealTris(g);
       if (kit?.textured(painted ? PLASTER : it)) {
         const sf = it.solid;
@@ -1077,7 +1105,7 @@ export function Dwg3DView({
           planeUV(g, new THREE.Vector3(sf.pts[0][0], sf.pts[0][2], sf.pts[0][1]), new THREE.Vector3(sf.pts[1][0], sf.pts[1][2], sf.pts[1][1]));
         else worldUV(g);
       }
-      const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(PLASTER, false)) : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
+      const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(PLASTER, false), it.solid.type === 'box' || it.solid.type === 'obox') : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
       if (kit) {
         mesh.castShadow = it.kind !== 'GLASS' && it.kind !== 'CEIL';
         mesh.receiveShadow = true;
@@ -1122,9 +1150,10 @@ export function Dwg3DView({
                   ? edgeOf(0x94a3b8)
                   : edgeOf(0x1e293b);
       const lg = lineGeomOf(it);
+      const ug = union && (painted || it.kind === 'FLOOR') && it.floor !== GROUND && !sel ? union(it) : null;
       const edges = new THREE.LineSegments(
-        lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' ? 30 : 20),
-        (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL') ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
+        lg ?? ug ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' ? 30 : 20),
+        (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL' && !ug) ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.userData.shown = v === 1;
       mesh.visible = v === 1 && (hidden || real);
@@ -1232,9 +1261,11 @@ export function Dwg3DView({
         p.mesh.material = lampOff.has(p.it.lamp) ? c.lampDark : (p.mesh.userData.mat0 as THREE.Material);
       }
     }
+    // Tuas MCB meteran turun saat listrik dimatikan.
+    for (const p of c.built.parts) if (p.it.lever) for (const o of [p.mesh, p.edges]) o.position.y = mainOff.has(p.it.elec!) ? -p.it.lever : 0;
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lampOff, model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk]);
+  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk]);
   useEffect(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, [swPop]);
@@ -1373,11 +1404,12 @@ export function Dwg3DView({
       {swCur && !shot && (
         <SwitchPopup3D
           ref={swRef}
-          title={`Saklar · ${swCur.p.room.name}`}
-          on={swCur.btn.map((keys, i) => (keys.length && twoWayOf(site, swCur.p.d, i) ? !lampOff.has(keys[0]) : swOn(`${swPop}#${i}`)))}
+          title={swMain ? 'Meteran Listrik' : `Saklar · ${swCur.p.room.name}`}
+          main={swMain}
+          on={swMain ? [!mainOff.has(swPop!)] : swCur.btn.map((keys, i) => (keys.length && twoWayOf(site, swCur.p.d, i) ? !lampOff.has(keys[0]) : swOn(`${swPop}#${i}`)))}
           lamps={swCur.btn.map((k) => k.length)}
           onToggle={(i) =>
-            setSwFlip((cur) => {
+            swMain ? toggleMain(swPop!) : setSwFlip((cur) => {
               const nx = new Set(cur);
               const k = `${swPop}#${i}`;
               if (!nx.delete(k)) nx.add(k);
@@ -1484,7 +1516,7 @@ export function Dwg3DView({
             ...(model.items.some((it) => it.kind === 'TRUSS')
               ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
               : []),
-            { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintMode, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya'], ['ON', 'Dicat', 'Dinding dicat (warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
+            { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintMode, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya, tanpa plester'], ['ON', 'Dicat', 'Dinding diplester, diaci & dicat (2 cm per muka; warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
           ];
           return cats.map((c) => {
             const i = Math.max(0, c.opts.findIndex((o) => o[0] === c.cur));
@@ -1728,6 +1760,7 @@ export function Dwg3DView({
               <div><b>Putar roda</b> maju/mundur searah pandangan</div>
               <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
               <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
+              <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu</div>
               <div><b>Ikon kiri atas</b> klik berulang untuk ganti Tampilan · Dinding · Bukaan · Atap · Cat</div>
             </div>
           ) : (
