@@ -313,6 +313,12 @@ export function RoomRailingSection({ site, roomId, readOnly, onSave }: { site: R
 }
 
 export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [], toPlan, onAimEdge }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number }; assets?: MasterFinishingAsset[]; toPlan?: ToPlan; onAimEdge?: (e: FinishEdge | null) => void }) {
+  // Revisi 22 Des #2: furnitur yang dipilih dari denah / 3D digulirkan ke layar.
+  React.useEffect(() => {
+    if (!selKey?.startsWith('F|')) return;
+    const t = window.setTimeout(() => document.querySelector(`[data-furn="${CSS.escape(selKey)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    return () => window.clearTimeout(t);
+  }, [selKey]);
   const furn = (site.furniture || []).filter((f) => (f.floor ?? 1) === floor);
   const pos = React.useMemo(() => layoutSite(site), [site]);
   const setF = (id: string, p: Partial<RabFurniture>) => onSave({ ...site, furniture: (site.furniture || []).map((f) => (f.id === id ? { ...f, ...p } : f)) });
@@ -366,7 +372,7 @@ export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel,
           const { w, l } = furnSize(f);
           const k = `F|${f.id}`;
           return (
-            <div key={f.id} className={`flex flex-col gap-2 rounded-card border-[1.5px] p-2.5 ${selKey === k ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`} data-testid="furn-card" onClick={() => onSel?.(k)}>
+            <div key={f.id} className={`flex flex-col gap-2 rounded-card border-[1.5px] p-2.5 ${selKey === k ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`} data-testid="furn-card" data-furn={k} onClick={() => onSel?.(k)}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-900" data-testid="furn-name">
                   {/* Revisi 14 Des: nama = furnitur + ruangan tempatnya */}

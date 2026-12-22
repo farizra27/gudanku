@@ -77,15 +77,9 @@ export function roomParapets(site: RabSiteModel, r: RabRoom): FinishEdge[] {
 /** (x, y denah, z tegak) titik di depan muka → hex. */
 export type Painter = (x: number, y: number, z: number) => string;
 
-/**
- * Pembuat fungsi warna cat: (x, y denah, z tegak dari ±0,00) titik di depan muka dinding → hex.
- * Titik di dalam ruangan (lantai yang tingginya mencakup z) → cat sisi terdekat ruangan itu; di luar → cat luar.
- * Update 22 Des: titik yang menempel dinding parapet memakai cat parapetnya (muka dalam/puncak & muka luar).
- */
-export function makePainter(site: RabSiteModel): Painter {
-  const pos = layoutSite(site);
-  const bases = floorBases(site);
-  const rooms = site.rooms
+/** Ruangan & rentang tegak yang dicakup cat dalamnya, lantai teratas & ruangan terkecil lebih dulu. */
+function paintZones(site: RabSiteModel, pos: Map<string, Rect>, bases: Map<number, number>) {
+  return site.rooms
     .filter((r) => !r.view_hidden && pos.get(r.id))
     .map((r) => {
       const f = floorKey(r);
@@ -97,6 +91,26 @@ export function makePainter(site: RabSiteModel): Painter {
       return { r, f, pl, z0, z1: top, a: polyArea(pl) };
     })
     .sort((a, b) => b.f - a.f || a.a - b.a);
+}
+
+/**
+ * Revisi 22 Des #2: titik (x, y denah, z tegak) berada di luar bangunan / sisi tetangga (termasuk teras, balkon & rooftop)?
+ * Dipakai balok induk/anak/ring: hanya muka yang menghadap ke sana yang dicat, sisi dalam ruangan tertutup plafon.
+ */
+export function makeOutside(site: RabSiteModel): (x: number, y: number, z: number) => boolean {
+  const zones = paintZones(site, layoutSite(site), floorBases(site)).filter((o) => !o.r.area && !isRooftopRoom(site, o.r));
+  return (x, y, z) => !zones.some((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
+}
+
+/**
+ * Pembuat fungsi warna cat: (x, y denah, z tegak dari ±0,00) titik di depan muka dinding → hex.
+ * Titik di dalam ruangan (lantai yang tingginya mencakup z) → cat sisi terdekat ruangan itu; di luar → cat luar.
+ * Update 22 Des: titik yang menempel dinding parapet memakai cat parapetnya (muka dalam/puncak & muka luar).
+ */
+export function makePainter(site: RabSiteModel): Painter {
+  const pos = layoutSite(site);
+  const bases = floorBases(site);
+  const rooms = paintZones(site, pos, bases);
   const ext = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
   const wall: Painter = (x, y, z) => {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));

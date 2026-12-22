@@ -177,9 +177,8 @@ export interface Model3 {
   height: Map<number, number>;
   bounds: { x0: number; y0: number; x1: number; y1: number; z1: number };
   /** Label ruangan (pusat denah & tinggi lantai). */
-  /** lamp: tinggi plafon dari muka lantai (m) untuk lampu ruangan mode malam; kosong = tanpa lampu (rooftop/area). */
-  labels: { roomId: string; floor: number; name: string; at: P3; lamp?: number }[];
-  /** Update 22 Des: titik cahaya lampu yang digambar (ruangan tanpa lampu memakai labels[].lamp). */
+  labels: { roomId: string; floor: number; name: string; at: P3 }[];
+  /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
   lamps?: { key: string; floor: number; at: P3 }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
@@ -508,7 +507,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
       // Revisi 20 Des: filter Peil di 3D = elevasi lantai ruangan dari tanah ikut di label.
-      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || r.lamps?.length || isRooftopRoom(site, r) ? undefined : ceilingTopZ(site, r, base) - ceilingClear(r) - top });
+      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05] });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
