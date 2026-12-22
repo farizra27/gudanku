@@ -386,6 +386,23 @@ export interface RabExtraWall {
   mat?: ParapetMat;
   /** Tebal (m) untuk BETON. Kosong = 0,15. */
   w?: number;
+  /**
+   * Update 22 Des: titik (dots) dinding berurutan, relatif ke pojok kiri-atas kotak pembatas ruangan di denah (sama dengan
+   * void). Terisi = bentuk dinding dari titik ini (side/len/at tidak dipakai); kosong = lanjutan lurus sisi ruangan.
+   */
+  pts?: [number, number][];
+  /** Update 22 Des: pengaturan per ruas (ruas i = titik i → i+1). */
+  segs?: RabExtraWallSeg[];
+  /** Update 22 Des: warna cat (hex) di mode Dicat 3D. Kosong = ikut cat di sekitarnya. */
+  color?: string;
+}
+
+/** Update 22 Des: satu ruas Dinding Tambahan. Tinggi kosong = tinggi dinding (penuh) atau 1 m (parapet). */
+export interface RabExtraWallSeg {
+  par?: boolean;
+  h?: number;
+  /** Penempatan ruas. Kosong = ikut sisi ruangan asalnya. */
+  kind?: WallSide;
 }
 
 /** Void (lubang dak) ruangan. Revisi 14 Des: jenis khusus rooftop (void kuda-kuda & manhole). */

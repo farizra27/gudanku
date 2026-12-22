@@ -5,7 +5,8 @@
  */
 import { holeW } from './rabOpeningSize';
 import type { RabOpeningType, RabRoom, RabSiteModel, RabStair } from '@/types/rab';
-import { drawFloor, floorKey, floorsOf, layoutSite, unitNameOf } from './rabPlan';
+import { drawFloor, floorKey, floorsOf, layoutSite, roomPolyOf, unitNameOf } from './rabPlan';
+import { extraWallPts, extraWallRel } from './rabExtraWall';
 import { localPoly, type Pt } from './rabGeom';
 import { openingTypes, sideLen } from './rabRooms';
 import { beamKey, parseBeamKey } from './rabStructure';
@@ -34,6 +35,19 @@ function mirrorSideMap(N: number) {
 function localSx(r: RabRoom): number {
   const xs = localPoly(r).map((p) => p[0]);
   return Math.min(...xs) + Math.max(...xs);
+}
+
+/** Update 22 Des: Dinding Tambahan ikut dicerminkan (jadi dinding ber-titik supaya sisi & arahnya tetap benar). */
+function mirrorExtraWalls(r: RabRoom): RabRoom['extra_walls'] {
+  const poly = roomPolyOf(r, { x: 0, y: 0, w: Number(r.width) || 0, h: Number(r.length) || 0 });
+  const xs = poly.map((q) => q[0]);
+  const W = Math.max(...xs) - Math.min(...xs);
+  return (r.extra_walls || []).map((w) => {
+    const pts = extraWallRel(extraWallPts(w, poly), poly);
+    const k = r.sides[w.side];
+    const n = Math.max(1, pts.length - 1);
+    return pts.length < 2 ? w : { ...w, pts: pts.map(([x, y]) => [r3(W - x), y] as [number, number]), segs: Array.from({ length: n }, (_, i) => ({ ...w.segs?.[i], kind: w.segs?.[i]?.kind ?? (!k || k === 'TERBUKA' ? ('LUAR' as const) : k) })) };
+  });
 }
 
 function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
@@ -85,6 +99,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...(openings ? { openings } : {}),
     ...(r.inner_slab_polygon ? { inner_slab_polygon: mPts(r.inner_slab_polygon) } : {}),
     ...(r.voids ? { voids: r.voids.map((v) => ({ ...v, pts: mPts(v.pts) })) } : {}),
+    ...(r.extra_walls?.length ? { extra_walls: mirrorExtraWalls(r) } : {}),
     ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: to(r.peil_slope.side) } } : {}),
     ...(r.retain ? { retain: r.retain.map((x) => ({ ...x, side: to(x.side) })) } : {}),
   };

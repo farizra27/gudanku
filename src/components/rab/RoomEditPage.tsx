@@ -21,7 +21,11 @@ import { roomArea, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { fmt } from '@/lib/rab/rabRooms';
 import { RoomsListSection } from './SiteFormSections';
-import { renderPrim } from './PlanFullscreenEditor';
+import { extraWallSnap, renderPrim } from './PlanFullscreenEditor';
+import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
+import { extraWallPts } from '@/lib/rab/rabExtraWall';
+import { moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
+import { columnsOf } from '@/lib/rab/rabStructure';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 
 const BANNER_H = 220;
@@ -160,8 +164,10 @@ export function RoomEditPage({
 
   const view = useMemo(() => {
     if (!poly.length) return null;
-    const xs = poly.map((q) => q[0]);
-    const ys = poly.map((q) => q[1]);
+    // Dinding Tambahan ikut masuk bingkai supaya dots-nya terjangkau.
+    const all = [...poly, ...(room?.extra_walls || []).flatMap((w) => extraWallPts(w, poly))];
+    const xs = all.map((q) => q[0]);
+    const ys = all.map((q) => q[1]);
     const x0 = Math.min(...xs);
     const x1 = Math.max(...xs);
     const y0 = Math.min(...ys);
@@ -182,10 +188,12 @@ export function RoomEditPage({
     const fvy = vy - zp.oy / S;
     const toPx = (q: Pt) => [(q[0] - fvx) * S, (q[1] - fvy) * S] as const;
     // Titik tempel penanda: titik paling kanan ruangan (tengah sisi kanan).
-    const rightY = (y0 + y1) / 2;
-    const anchor = toPx([x1, rightY]);
+    const rx = Math.max(...poly.map((q) => q[0]));
+    const ry = poly.map((q) => q[1]);
+    const rightY = (Math.min(...ry) + Math.max(...ry)) / 2;
+    const anchor = toPx([rx, rightY]);
     return { vx: fvx, vy: fvy, vw: W / S, vh: H / S, s: S, anchor, roomPx: toPx([x1, y0]) };
-  }, [poly, bw, zp]);
+  }, [poly, bw, zp, room]);
 
   // Sisi yang sedang diedit di form (panjang / penempatan / tinggi parapet) → disorot kuning juga di banner.
   const sf = useSideFocus();
@@ -240,6 +248,17 @@ export function RoomEditPage({
     const next = insertRoomDot(r0, dotPlan.side, dotPlan.t, r0.openings ?? roomOpenings(r0, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0));
     onSave({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === r0.id ? next : x)) });
     setDotAdd(null);
+  };
+
+  // Update 22 Des: dots Dinding Tambahan ruangan ini bisa diseret langsung di banner.
+  const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
+  useEffect(() => setXwSel(null), [roomId]);
+  const hasXw = !!room?.extra_walls?.length;
+  const xwSnap = useMemo(() => (hasXw ? extraWallSnap(site, floor, dr.pos, columnsOf(site, floor, dr.pos).map((c) => [c.x, c.y] as Pt)) : null), [hasXw, site, floor, dr]);
+  /** Posisi ruangan lantai ini dibekukan dulu supaya tata otomatis tidak bergeser. */
+  const frozen = (): RabSiteModel => {
+    const pos = layoutFloor(site.rooms.filter((r) => floorKey(r) === floor));
+    return { ...site, rooms: site.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
   };
 
   const floors = floorsOf(site);
@@ -387,6 +406,26 @@ export function RoomEditPage({
                       </text>
                     </g>
                   ))}
+                  {xwSnap && (
+                    <ExtraWallCanvas
+                      items={[{ room, poly }]}
+                      sel={xwSel}
+                      showDots={room.id}
+                      toWorld={(cx, cy) => {
+                        const p = localPt({ clientX: cx, clientY: cy });
+                        return { x: view.vx + p.x / view.s, y: view.vy + p.y / view.s };
+                      }}
+                      k={55 / view.s}
+                      wallT={dr.wallT || 0.12}
+                      readOnly={readOnly}
+                      xHeld={() => false}
+                      snapDot={xwSnap.dot}
+                      snapMove={xwSnap.move}
+                      onSelect={setXwSel}
+                      onMove={(rid, id, world) => onSave(moveExtraWall(frozen(), rid, id, world, dr.pos))}
+                      onPut={(rid, id, w) => onSave(saveExtraWall(frozen(), rid, id, w, dr.pos))}
+                    />
+                  )}
                   {hotSide && <line x1={hotSide[0][0]} y1={hotSide[0][1]} x2={hotSide[1][0]} y2={hotSide[1][1]} stroke="#f59e0b" strokeWidth={8 / view.s} strokeLinecap="round" opacity={0.9} data-testid="room-page-hot-side" />}
                 </svg>
                 {/* Penanda menempel ke ruangan: garis + titik dari sisi kanan ruangan ke label */}

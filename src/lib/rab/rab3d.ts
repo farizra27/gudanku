@@ -14,13 +14,13 @@ import { wallLines } from './rabPlan';
 import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
-import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
+import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
 import { INCH_MM, PIPE_COLOR, SAN_KINDS, sanBox, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { roadGeom } from './rabRoad';
-import { extraWallSegs } from './rabExtraWall';
+import { extraWallMiter, extraWallSegs } from './rabExtraWall';
 import { kudaFrame, kudaVoid, roofLinesOf, voidBox } from './rabRooftop';
 import { planeMat } from './rabRoofMaterial';
 import { ROOF_COLOR } from './rabRoofElevation';
@@ -619,11 +619,20 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 
     // 2b) Dinding Tambahan (lanjutan sisi).
     for (const r of rooms) {
-      for (const sg of extraWallSegs(r, polys.get(r.id)!)) {
-        const H = num(sg.w.h, num(r.height, 3));
-        const wk = `${f}|xw|${r.id}|${sg.w.id}`;
+      const xs = extraWallSegs(r, polys.get(r.id)!);
+      for (const sg of xs) {
+        const wk = `${f}|xw|${r.id}|${sg.w.id}${sg.i ? `|${sg.i}` : ''}`;
+        const th = num(sg.w.w, t);
+        // Update 22 Des: sudut antar-ruas bertemu rapat; ruas parapet bata berdiri di bawah ring baloknya.
+        const [e0, e1] = extraWallMiter(xs, sg, th);
+        const L = Math.hypot(sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]) || 1;
+        const u: Pt = [(sg.B[0] - sg.A[0]) / L, (sg.B[1] - sg.A[1]) / L];
+        const p0: Pt = [sg.A[0] - u[0] * e0, sg.A[1] - u[1] * e0];
+        const p1: Pt = [sg.B[0] + u[0] * e1, sg.B[1] + u[1] * e1];
+        const framed = sg.par && sg.w.mat !== 'BETON' && (showRing || opts.struct !== false);
+        const H = framed ? sg.h - parapetRingH(sg.h) : sg.h;
         for (const low of [false, true])
-          add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: sg.A, p1: sg.B, t: num(sg.w.w, t), z0, z1: z0 + (low ? Math.min(H, LOW_WALL_H) : H) } });
+          add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0, p1, t: th, z0, z1: z0 + (low ? Math.min(H, LOW_WALL_H) : H) } });
         walls.push({ key: wk, floor: f, a: sg.A, b: sg.B, out: [0, 0] });
       }
     }
@@ -725,10 +734,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         let zc = wTop;
         // Update 22 Des: kolom di bawah tangga berhenti di bidang bawah tangga (dulu lolos di sambungan anak tangga).
         const swap = Math.abs(Math.round(rot / 90)) % 2 === 1;
+        if (c.free) zc = Math.min(zc, z0 + c.height); // Dinding Tambahan: setinggi dindingnya, tanpa balok di atasnya
         const cz = colCeil([c.x, c.y], (swap ? l : w) / 2 - 0.005, (swap ? w : l) / 2 - 0.005);
         if (cz != null) zc = Math.min(zc, z0 + cz);
         if (showCol && zc > z0 + 0.05) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: z0 - dropAt(c.x, c.y), z1: zc } });
-        if (beamOn(beamSub) && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
+        if (beamOn(beamSub) && !c.free && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
       }
       // Revisi 3D 17 Des: ujung balok diperpanjang ½ lebar balok sehingga sisi luar balok bertemu membentuk siku 90°.
       for (const wl of beamOn(beamSub) ? wallLines(site, f, pos) : []) {

@@ -43,7 +43,7 @@ import { furniturePrims } from './rabFurniture';
 import { stairBoundsPts, stairPrims, stairVoidPrims, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { arcAngles, hasRadius, roomFillets } from './rabRadius';
-import { extraWallSegs } from './rabExtraWall';
+import { extraWallMiter, extraWallSegs } from './rabExtraWall';
 import { rooftopPrims } from './rabRooftop';
 import { roofPatternPrims } from './rabRoofMaterial';
 
@@ -1221,19 +1221,28 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     if (!r.extra_walls?.length) continue;
     const rc = pos.get(r.id);
     if (!rc) continue;
-    for (const sg of extraWallSegs(r, roomPolyOf(r, rc))) {
+    const xs = extraWallSegs(r, roomPolyOf(r, rc));
+    for (const sg of xs) {
       const L = Math.hypot(sg.B[0] - sg.A[0], sg.B[1] - sg.A[1]);
-      const nx = -(sg.B[1] - sg.A[1]) / L;
-      const ny = (sg.B[0] - sg.A[0]) / L;
-      const seg = (layer: Layer, off: number): Prim => ({ k: 'L', layer, x1: r3(sg.A[0] + nx * off), y1: r3(sg.A[1] + ny * off), x2: r3(sg.B[0] + nx * off), y2: r3(sg.B[1] + ny * off) });
-      prims.push(seg('AS', 0), seg('DINDING', -t2), seg('DINDING', t2));
-      prims.push({ k: 'L', layer: 'DINDING', x1: r3(sg.B[0] - nx * t2), y1: r3(sg.B[1] - ny * t2), x2: r3(sg.B[0] + nx * t2), y2: r3(sg.B[1] + ny * t2) });
-      bands.push([
-        [sg.A[0] - nx * t2, sg.A[1] - ny * t2],
-        [sg.B[0] - nx * t2, sg.B[1] - ny * t2],
-        [sg.B[0] + nx * t2, sg.B[1] + ny * t2],
-        [sg.A[0] + nx * t2, sg.A[1] + ny * t2],
-      ]);
+      const ux = (sg.B[0] - sg.A[0]) / L;
+      const uy = (sg.B[1] - sg.A[1]) / L;
+      const prev = xs.find((g) => g.w.id === sg.w.id && g.i === sg.i - 1);
+      const next = xs.find((g) => g.w.id === sg.w.id && g.i === sg.i + 1);
+      // Update 22 Des: di sudut, garis sisi luar diperpanjang & sisi dalam dipendekkan sampai bertemu ruas sebelahnya.
+      const [e0, e1] = extraWallMiter(xs, sg, 2 * t2);
+      const turn = (a: typeof sg, b: typeof sg) => Math.sign((a.B[0] - a.A[0]) * (b.B[1] - b.A[1]) - (a.B[1] - a.A[1]) * (b.B[0] - b.A[0]));
+      const s0 = prev ? turn(prev, sg) * e0 : 0;
+      const s1 = next ? turn(sg, next) * e1 : 0;
+      // Titik di sisi sg (−1 / +1 kali ½ tebal) pada ujung A / B. Normal = (−uy, ux).
+      const at = (end: 0 | 1, sd: -1 | 0 | 1): Pt => {
+        const [p, d] = end ? [sg.B, -sd * s1] : [sg.A, sd * s0];
+        return [r3(p[0] - uy * t2 * sd + ux * d), r3(p[1] + ux * t2 * sd + uy * d)];
+      };
+      const ln = (layer: Layer, a: Pt, b: Pt): Prim => ({ k: 'L', layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      prims.push(ln('AS', at(0, 0), at(1, 0)), ln('DINDING', at(0, -1), at(1, -1)), ln('DINDING', at(0, 1), at(1, 1)));
+      if (!next) prims.push(ln('DINDING', at(1, -1), at(1, 1)));
+      if (!prev && sg.w.pts) prims.push(ln('DINDING', at(0, -1), at(0, 1)));
+      bands.push([at(0, -1), at(1, -1), at(1, 1), at(0, 1)]);
     }
   }
   for (const w of WL) {
