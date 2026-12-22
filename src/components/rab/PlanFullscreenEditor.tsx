@@ -75,7 +75,7 @@ import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { SlopeAnchorEdit } from './SlopeAnchorEdit';
 import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
-import { RoomInfoCard } from './RoomInfoCard';
+import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
 import { elev0, setRoomsElevCm } from '@/lib/rab/rabElevation';
@@ -5075,9 +5075,9 @@ export function PlanFullscreenEditor({
                 </button>
                 </div>
                 {infoOpen && (
-                  <div className="absolute z-20 w-[min(17rem,70%)]" style={{ left: floatPos.left, top: floatPos.top + 46 }}>
+                  <RoomInfoFloat left={floatPos.left} top={floatPos.top + 46}>
                     <RoomInfoCard site={site} room={selectedRoom} onClose={() => setInfoOpen(false)} />
-                  </div>
+                  </RoomInfoFloat>
                 )}
                 </>
             )}

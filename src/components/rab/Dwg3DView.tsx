@@ -1496,7 +1496,7 @@ export function Dwg3DView({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          {roomPop.info && renderRoomInfo && <div className="w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
+          {roomPop.info && renderRoomInfo && <div className="max-h-[60vh] w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
         </div>
       )}
 

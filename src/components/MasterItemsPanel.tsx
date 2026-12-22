@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Banknote, Check, Edit3, GitMerge, Package, Wrench, X } from 'lucide-react';
+import { AlertTriangle, Banknote, Cable, Check, Edit3, GitMerge, Package, Wrench, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { BulkImportPanel } from '@/components/BulkImportPanel';
 import { ImportBadge, ImportFilterChips } from '@/components/ImportBadge';
@@ -20,6 +20,7 @@ import {
   updateMaterialMasterInfo,
   type DuplicateGroup,
 } from '@/lib/notulen9Engine';
+import { missingCables, seedCables } from '@/lib/cableMaterials';
 import type { AssetRecord, ImportInfo, MaterialRecord } from '@/types/database';
 import { SearchInput } from '@/components/ui/search-input';
 import { MaterialSpecInfo } from '@/components/MasterMaterialSpecPanel';
@@ -88,6 +89,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
   const [mergeGroup, setMergeGroup] = useState<DuplicateGroup<AssetRecord> | DuplicateGroup<MaterialRecord> | null>(null);
   const [onlyDup, setOnlyDup] = useState(false);
   const [importFilter, setImportFilter] = useState<ImportFilter>('ALL');
+  const [seeding, setSeeding] = useState(false);
   const [priceTarget, setPriceTarget] = useState<{ id: string; name: string } | null>(null);
 
   const groups = useMemo(
@@ -238,6 +240,38 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
             await reload();
           }}
         />
+      )}
+
+      {/* Update 22 Des: kabel NYM Eterna & Supreme sesuai jenis kabel di Editor DWG RaB.Ku */}
+      {canEdit && kind === 'MATERIAL' && missingCables(snapshot).length > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm" data-testid="cable-seed">
+          <div className="min-w-0 flex-1 basis-60">
+            <h3 className="text-sm font-bold text-slate-900">Kabel NYM Eterna & Supreme</h3>
+            <p className="text-xs text-slate-500">
+              Tambahkan {missingCables(snapshot).length} barang: 2 × 1,5, 2 × 2,5, 3 × 2,5, dan 4 × 6 mm². Satuan 1 Roll = 50 Meter, stok 0, harga kosong. Isi roll dan harga bisa diubah per barang.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={seeding}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
+            data-testid="cable-seed-btn"
+            onClick={async () => {
+              setSeeding(true);
+              try {
+                const n = await seedCables(snapshot);
+                notify(`${n} jenis kabel ditambahkan ke Master Barang.`, 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Gagal menambahkan kabel', 'error');
+              } finally {
+                await reload();
+                setSeeding(false);
+              }
+            }}
+          >
+            <Cable className="h-4 w-4" /> {seeding ? 'Menambahkan…' : 'Tambahkan kabel'}
+          </button>
+        </section>
       )}
 
       {/* Database nama barang (edit langsung) */}

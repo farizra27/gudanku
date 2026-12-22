@@ -13,6 +13,7 @@ import { openingZ } from './rab3d';
 import { headHeight } from './rabOpeningSize';
 import { allElec, gangOf, lampsOfKey, mainPanel, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from './rabElec';
 import { floorName } from './rabFloors';
+import { unitCount } from './rabRooms';
 
 type P3 = [number, number, number];
 export type CableKind = 'SUMBER' | 'LANTAI' | 'AC' | 'STOPKONTAK' | 'LAMPU' | 'TOMBOL';
@@ -249,8 +250,26 @@ export function cablePrims(site: RabSiteModel, floor: number, on?: (c: Cable) =>
   return out;
 }
 
-export function cableTotals(site: RabSiteModel): { kind: CableKind; len: number }[] {
-  const m = new Map<CableKind, number>();
-  for (const c of cablesOf(site)) m.set(c.kind, (m.get(c.kind) || 0) + c.len);
-  return [...m].map(([kind, len]) => ({ kind, len: Math.round(len * 10) / 10 }));
+/** Jenis kabel NYM (jumlah inti × penampang mm²). */
+export type NymSize = '4x6' | '2x2.5' | '2x1.5' | '3x2.5';
+export const NYM_SIZES: { size: NymSize; label: string; use: string }[] = [
+  { size: '4x6', label: 'NYM 4 × 6 mm²', use: 'Meteran → Rumah MCB, dan antar Rumah MCB' },
+  { size: '2x2.5', label: 'NYM 2 × 2,5 mm²', use: 'Rumah MCB → saklar' },
+  { size: '2x1.5', label: 'NYM 2 × 1,5 mm²', use: 'Saklar → lampu' },
+  { size: '3x2.5', label: 'NYM 3 × 2,5 mm²', use: 'Rumah MCB → stopkontak listrik & AC' },
+];
+export const nymOf = (k: CableKind): NymSize => (k === 'SUMBER' || k === 'LANTAI' ? '4x6' : k === 'LAMPU' ? '2x2.5' : k === 'TOMBOL' ? '2x1.5' : '3x2.5');
+export const nymLabel = (k: CableKind) => NYM_SIZES.find((x) => x.size === nymOf(k))!.label;
+
+/** Total panjang jalur kabel per jenis (m), dikali jumlah unit ruangan asalnya. */
+export function cableTotals(site: RabSiteModel): { total: number; rows: { size: NymSize; label: string; use: string; len: number }[] } {
+  const mult = new Map<string, number>();
+  for (const r of site.rooms) for (const d of r.elec || []) mult.set(d.id, unitCount(site.unit_types, r.unit_type_id));
+  const m = new Map<NymSize, number>();
+  for (const c of cablesOf(site)) m.set(nymOf(c.kind), (m.get(nymOf(c.kind)) || 0) + c.len * (mult.get(c.sw ?? c.panel ?? '') ?? 1));
+  const rows = NYM_SIZES.flatMap((x) => {
+    const len = Math.round((m.get(x.size) || 0) * 100) / 100;
+    return len > 0 ? [{ ...x, len }] : [];
+  });
+  return { total: Math.round(rows.reduce((t, x) => t + x.len, 0) * 100) / 100, rows };
 }

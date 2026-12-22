@@ -8,7 +8,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { LAMP_META, lampCount } from '@/lib/rab/rabLamp';
 import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
-import { cablesOf } from '@/lib/rab/rabCable';
+import { cablesOf, NYM_SIZES, nymOf } from '@/lib/rab/rabCable';
 import { patchDevice, setButton, setGang, swapButtons, zRange } from '@/lib/rab/rabElecEdit';
 import { DraftNumber } from './RabUi';
 import { lampChip, lampField } from './LampCards';
@@ -77,7 +77,11 @@ export function DeviceCard({
   const slots = panel && role ? panelMcbs(site, panel.d, panel.floor).filter((m) => m.role === role) : [];
   const auto = panel && role ? [...mcbLoads(site, panel)].find(([, v]) => v.some((x) => x.d.id === d.id))?.[0] : undefined;
   const cable = cablesOf(site).filter((c) => (d.kind === 'SAKLAR' ? c.sw === d.id : d.kind === 'PANEL' ? c.panel === d.id : c.ends.includes(d.id)));
-  const len = cable.reduce((t, c) => t + c.len, 0);
+  // Panjang jalur per jenis NYM.
+  const byNym = NYM_SIZES.flatMap((x) => {
+    const len = cable.filter((c) => nymOf(c.kind) === x.size).reduce((t, c) => t + c.len, 0);
+    return len > 0 ? [{ ...x, len }] : [];
+  });
   return (
     <div className={`flex flex-col gap-2 ${bare ? '' : 'rounded-control bg-slate-50 p-2'}`} data-testid="elec-card" data-kind={d.kind}>
       {!bare && (
@@ -152,7 +156,16 @@ export function DeviceCard({
           </select>
         </label>
       )}
-      {len > 0 && <p className="text-xs text-slate-500">Panjang jalur kabel ± {len.toLocaleString('id-ID', { maximumFractionDigits: 1 })} m</p>}
+      {byNym.length > 0 && (
+        <div className="text-xs text-slate-500" data-testid="elec-cable-len">
+          Jalur kabel{d.kind === 'STOPKONTAK' ? ' (bersama alat lain di MCB yang sama)' : ''}:
+          {byNym.map((x) => (
+            <div key={x.size}>
+              {x.label} ± {x.len.toLocaleString('id-ID', { maximumFractionDigits: 1 })} m
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
