@@ -6,7 +6,8 @@
  * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { WallShape3D, type WallShapeHandle } from './WallShape3D';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
@@ -207,7 +208,10 @@ export function Dwg3DView({
   onEditRoom,
   renderRoomInfo,
   locked = false,
+  onSite,
 }: {
+  /** Update 22 Des malam: ubah dinding langsung di 3D (kosong = hanya lihat). */
+  onSite?: (s: RabSiteModel) => void;
   site: RabSiteModel;
   showStruct: boolean;
   /** Lantai aktif: lantai ini & di bawahnya tampil (kecuali Seluruh Rumah). */
@@ -235,6 +239,12 @@ export function Dwg3DView({
   const labelsRef = useRef<HTMLDivElement>(null);
   const holdRef = useRef<HTMLDivElement>(null);
   const swRef = useRef<SwitchPopupHandle>(null);
+  const wallRef = useRef<WallShapeHandle>(null);
+  /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
+  const [wallEdit, setWallEdit] = useState<string | null>(null);
+  const redraw = useCallback(() => {
+    if (ctx.current) ctx.current.dirty = true;
+  }, []);
   const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, 'HIDDEN'));
   const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
@@ -796,6 +806,20 @@ export function Dwg3DView({
         else renderer.render(scene, camera);
         placeLabels();
         placeSwitch();
+        wallRef.current?.place({
+          eye: [camera.position.x, camera.position.z, camera.position.y],
+          project: (x, y, z) => {
+            const v = new THREE.Vector3(x, z, y).project(camera);
+            return v.z > 1 || v.z < -1 ? null : [((v.x + 1) / 2) * box!.clientWidth, ((1 - v.y) / 2) * box!.clientHeight];
+          },
+          ray: (px, py) => {
+            const r = el.getBoundingClientRect();
+            ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1);
+            ray.setFromCamera(ndc, camera);
+            const { origin: o, direction: d } = ray.ray;
+            return { o: [o.x, o.z, o.y], d: [d.x, d.z, d.y] };
+          },
+        });
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1742,7 +1766,7 @@ export function Dwg3DView({
       {roomPop && selectedRoomId === roomPop.id && !shot && (
         <div
           className="absolute z-30 flex flex-col gap-1.5"
-          style={{ left: Math.max(8, Math.min(roomPop.x + 10, (boxRef.current?.clientWidth ?? 400) - 290)), top: Math.max(8, Math.min(roomPop.y + 10, (boxRef.current?.clientHeight ?? 400) - (roomPop.info ? 360 : 60))) }}
+          style={{ left: Math.max(8, Math.min(roomPop.x + 10, (boxRef.current?.clientWidth ?? 400) - (onSite ? 430 : 290))), top: Math.max(8, Math.min(roomPop.y + 10, (boxRef.current?.clientHeight ?? 400) - (roomPop.info ? 360 : 60))) }}
           data-testid="dwg3d-room-pop"
         >
           <div className="flex items-center gap-1 rounded-card border border-slate-200 bg-white p-1 shadow-lg">
@@ -1758,6 +1782,19 @@ export function Dwg3DView({
                 data-testid="dwg3d-room-edit"
               >
                 <PencilLine className="h-3.5 w-3.5" /> Edit Ruangan
+              </button>
+            )}
+            {onSite && !locked && (
+              <button
+                type="button"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  setWallEdit(roomPop.id);
+                  setRoomPop(null);
+                }}
+                data-testid="dwg3d-room-wall"
+              >
+                <BrickWall className="h-3.5 w-3.5" /> Edit Dinding
               </button>
             )}
             {renderRoomInfo && (
@@ -1777,6 +1814,10 @@ export function Dwg3DView({
           </div>
           {roomPop.info && renderRoomInfo && <div className="max-h-[60vh] w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
         </div>
+      )}
+
+      {wallEdit && onSite && !locked && !shot && (
+        <WallShape3D ref={wallRef} key={wallEdit} site={site} roomId={wallEdit} base={model.base.get(site.rooms.find((r) => r.id === wallEdit)?.floor ?? 1) ?? 0} mobile={mobile} onSite={onSite} onClose={() => setWallEdit(null)} requestDraw={redraw} />
       )}
 
       {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}

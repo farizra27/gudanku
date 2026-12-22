@@ -150,6 +150,8 @@ export interface RabRoom {
   roof?: RabRoof;
   /** Revisi 15 Des: tinggi dinding/parapet per sisi (m) — rooftop. Kosong = tinggi ruangan. */
   side_h?: Record<number, number>;
+  /** Update 22 Des malam: bentuk dinding per sisi (diedit di 3D): titik [sepanjang sisi 0..1, tinggi 0..1; minus = di bawah lantai]. */
+  wall_shape?: Partial<Record<number, [number, number][]>>;
   /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
   top_roof?: { material: TopRoofMaterial; space?: 'INDOOR' | 'SEMI' | 'OUTDOOR' };
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
