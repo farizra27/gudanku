@@ -127,6 +127,7 @@ import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
 import { extraWallPts } from '@/lib/rab/rabExtraWall';
+import { carryCeil } from '@/lib/rab/rabCeilLevels';
 import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
@@ -185,6 +186,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
   ATAP: '#7c3aed',
+  PLAFON: '#7c3aed',
   LISTRIK: '#d97706',
   KABEL: '#c99500', // Update 22 Des: lampu & kelistrikan
 };
@@ -579,7 +581,7 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw));
+    const next = carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw)));
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);

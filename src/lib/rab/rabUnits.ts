@@ -54,9 +54,14 @@ function mirrorExtraWalls(r: RabRoom): RabRoom['extra_walls'] {
   });
 }
 
-function mirrorLamps(r: RabRoom): RabRoom['lamps'] {
+/** Lebar kotak pembatas ruangan (arah X). */
+function roomBoxW(r: RabRoom): number {
   const xs = roomPolyOf(r, { x: 0, y: 0, w: Number(r.width) || 0, h: Number(r.length) || 0 }).map((q) => q[0]);
-  const W = Math.max(...xs) - Math.min(...xs);
+  return Math.max(...xs) - Math.min(...xs);
+}
+
+function mirrorLamps(r: RabRoom): RabRoom['lamps'] {
+  const W = roomBoxW(r);
   return r.lamps?.map((g) => (g.pts ? { ...g, pts: g.pts.map(([x, y]) => [r3(W - x), y] as [number, number]) } : g));
 }
 
@@ -114,6 +119,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     // Lampu hasil seret ikut dicerminkan; lampu otomatis menghitung ulang sendiri.
     ...(r.lamps?.some((g) => g.pts) ? { lamps: mirrorLamps(r) } : {}),
     ...(r.elec?.length ? { elec: r.elec.map((d) => ({ ...d, side: to(d.side), off: flip[to(d.side)] ? r3(lenOld(d.side) - d.off) : d.off })) } : {}),
+    ...(r.ceil_levels?.length ? { ceil_levels: r.ceil_levels.map((l) => ({ ...l, ...(l.side != null ? { side: to(l.side) } : {}), ...(l.pts ? { pts: l.pts.map(([x, y]) => [r3(roomBoxW(r) - x), y] as [number, number]) } : {}) })) } : {}),
     ...(r.extra_walls?.length ? { extra_walls: mirrorExtraWalls(r) } : {}),
     ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: to(r.peil_slope.side) } } : {}),
     ...(r.retain ? { retain: r.retain.map((x) => ({ ...x, side: to(x.side) })) } : {}),

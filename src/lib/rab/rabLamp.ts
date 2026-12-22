@@ -7,6 +7,7 @@ import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf, t
 import { beamDimsAt } from './rabElevation';
 import { ceilingClear } from './rabFloorFinish';
 import { ceilingTopZ } from './rabCeiling';
+import { ceilDropAt } from './rabCeilLevels';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { topianGeom } from './rabTopian';
 import { parentKelvin } from './rabUniversal';
@@ -329,9 +330,12 @@ export function allLamps(site: RabSiteModel, floor?: number, pos: Map<string, Re
 }
 
 /** Elevasi titik pasang lampu ruangan (m): bawah plafon; tanpa Ceiling Clearance = bawah dak (atau bawah balok bila tanpa dak). */
-export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, number>): number {
+export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, number>, at?: { poly: Pt[]; x: number; y: number }): number {
   const top = ceilingTopZ(site, r, base);
   const c = ceilingClear(site, r);
+  // Plafon bertingkat: lampu menempel di level yang ada di atasnya.
+  const drop = at ? ceilDropAt(site, r, at.poly, at.x, at.y) : null;
+  if (drop != null) return top - c - drop;
   if (c > 0) return top - c;
   const upper = !r.area && floorsOf(site).some((f) => f > floorKey(r));
   return upper ? top + beamDimsAt(site, floorKey(r)).h : top;

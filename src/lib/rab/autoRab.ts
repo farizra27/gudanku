@@ -26,6 +26,7 @@ import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
+import { ceilTotals } from './rabCeilLevels';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -425,6 +426,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const G = sec('PLAFON', 'Pekerjaan Plafon');
   auto(G, 'Rangka & plafon gypsum 9mm', 'm2');
   rule(G, 'List profil plafon', "m'", S.KELILING, 'keliling ruangan');
+  // Update 22 Des malam #2: plafon bertingkat & dual tone.
+  const CT = ceilTotals(site);
+  rule(G, 'Sisi tegak plafon bertingkat gypsum 9mm', 'm2', CT.side, `panjang tepi level × selisih tinggi (${CT.why})`);
+  rule(G, 'List tepi plafon bertingkat', "m'", CT.edge, CT.why);
 
   // H. Lantai
   const H = sec('LANTAI', 'Pekerjaan Lantai');
@@ -450,6 +455,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(I, withCoats('Cat alkali dinding', coatsOf(site, 'ALKALI')), 'm2');
   auto(I, withCoats('Pengecatan dinding', coatsOf(site, 'DINDING')), 'm2');
   auto(I, withCoats('Pengecatan plafon', coatsOf(site, 'PLAFON')), 'm2');
+  if (CT.tones) {
+    const row = I.rows.find((x) => /^Pengecatan plafon/.test(x.name));
+    if (row) row.explain = `${row.explain} · per warna termasuk sisi tegak: ${CT.tones}`;
+  }
+  rule(I, withCoats('Pengecatan sisi tegak plafon bertingkat', coatsOf(site, 'PLAFON')), 'm2', CT.side, 'sama dengan luas sisi tegaknya');
   {
     const TP = topianTotals(site);
     rule(I, withCoats('Pengecatan topian', coatsOf(site, 'DINDING')), 'm2', TP.paint, TP.paintWhy);

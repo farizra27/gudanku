@@ -187,13 +187,13 @@ export function CeilingSection({ site, readOnly, onSave }: { site: RabSiteModel;
         {rooms.map((r) => {
           const linked = parentCeiling(site, r) != null;
           const H = roomHeights(site, r);
-          const low = H.clear < LOW;
+          const low = H.clearLow < LOW;
           return (
             <div key={r.id} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-ceiling-row">
               <span className="min-w-0 flex-1 leading-tight">
                 <b className="block truncate text-slate-900">{byFloor(site, r)}</b>
                 <span className={low ? 'font-semibold text-amber-800' : 'text-slate-500'}>
-                  Tinggi bersih {m2(H.clear)} m{low ? ' (rendah)' : ''}
+                  Tinggi bersih {m2(H.clear)} m{H.clearLow < H.clear ? `, terendah ${m2(H.clearLow)} m` : ''}{low ? ' (rendah)' : ''}
                 </span>
               </span>
               <DraftNumber value={ceilingCm(site, r)} decimals={1} disabled={readOnly || linked} onCommit={(v) => setRoom(r.id, v)} className={`${small} w-16`} aria-label={`Ceiling Clearance ${r.name} (cm)`} data-testid="uni-ceiling-row-cm" />

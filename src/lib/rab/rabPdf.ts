@@ -53,6 +53,7 @@ export const PDF_STROKE: Record<Prim['layer'], string> = {
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
   ATAP: '#7c3aed',
+  PLAFON: '#7c3aed',
   LISTRIK: '#d97706',
   KABEL: '#c99500', // Update 22 Des: lampu & kelistrikan
 };

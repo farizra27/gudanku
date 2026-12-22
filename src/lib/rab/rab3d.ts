@@ -37,6 +37,7 @@ import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeili
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
+import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
 import { fenceElev, gateElev } from './rabFence';
@@ -712,7 +713,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
     //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
     {
-      const withCeil = rooms.filter((r) => ceilingClear(site, r) > 0.001 && !isRooftopRoom(site, r));
+      const withCeil = rooms.filter((r) => (ceilingClear(site, r) > 0.001 || hasCeilLevels(site, r)) && !isRooftopRoom(site, r));
       const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, voidHoles.get(aboveF) || []) : [];
       const nested = (r: RabRoom) => withCeil.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
       for (const r of withCeil) {
@@ -729,10 +730,27 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const soffit = (q: Pt[]) => c.at(q.reduce((n, v) => n + v[0], 0) / q.length, q.reduce((n, v) => n + v[1], 0) / q.length) ?? Infinity;
           open = [...open.flatMap((v) => subtractPolys(v, c.treads.map((q) => q.poly))), ...c.treads.filter((q) => z0 + soffit(q.poly) < zc + 0.02).map((q) => q.poly)];
         });
+        const own = r.ceil_color ? { color: r.ceil_color } : {};
+        if (hasCeilLevels(site, r)) {
+          // Update 22 Des malam #2: plafon bertingkat — bidang datar per level + sisi tegak antar-level.
+          const pl = polys.get(r.id)!;
+          const near = nested(r);
+          const zones = cutZones(ceilZones(site, r, pl), [...open, ...near]);
+          for (const z of zones) {
+            const tri = z.drop == null ? [] : z.pieces.flatMap((p) => p.slice(1, -1).flatMap((_, i) => [p[0], p[i + 1], p[i + 2]]));
+            if (tri.length) add({ kind: 'CEIL', floor: f, roomId: r.id, ...(z.color ? { color: z.color } : {}), solid: { type: 'tris', tris: tri.map(([x, y]) => [x, y, zc - z.drop!] as P3) } });
+          }
+          const zOpen = ceilingClear(site, r) > 0.001 ? zTop : lampMountZ(site, r, base);
+          for (const s of ceilSteps(zones, pl, near, t2)) {
+            const [lo, hi] = [zc - s.lo, s.hi == null ? zOpen : zc - s.hi];
+            if (hi - lo > 0.001) add({ kind: 'CEIL', floor: f, roomId: r.id, ...(s.color ? { color: s.color } : {}), solid: { type: 'face', pts: [[s.a[0], s.a[1], lo], [s.b[0], s.b[1], lo], [s.b[0], s.b[1], hi], [s.a[0], s.a[1], hi]] } });
+          }
+          continue;
+        }
         const { tris, skirts } = ceilingParts(polys.get(r.id)!, open, nested(r), t2);
         if (!tris.length) continue;
-        add({ kind: 'CEIL', floor: f, roomId: r.id, solid: { type: 'tris', tris: tris.map(([x, y]) => [x, y, zc] as P3) } });
-        for (const [A, B] of skirts) add({ kind: 'CEIL', floor: f, roomId: r.id, solid: { type: 'face', pts: [[A[0], A[1], zc], [B[0], B[1], zc], [B[0], B[1], zTop], [A[0], A[1], zTop]] } });
+        add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'tris', tris: tris.map(([x, y]) => [x, y, zc] as P3) } });
+        for (const [A, B] of skirts) add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'face', pts: [[A[0], A[1], zc], [B[0], B[1], zc], [B[0], B[1], zTop], [A[0], A[1], zTop]] } });
       }
     }
 
@@ -753,8 +771,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     for (const r of rooms) {
       const rc = r.lamps?.length ? pos.get(r.id) : undefined;
       if (!rc) continue;
-      const z = lampMountZ(site, r, base);
-      for (const l of roomLamps(site, r, rc)) putLamp(l, z);
+      const poly = polys.get(r.id)!;
+      for (const l of roomLamps(site, r, rc)) putLamp(l, lampMountZ(site, r, base, { poly, x: l.x, y: l.y }));
     }
     for (const o of fOps) {
       const g = o.topian?.lamp ? topianGeom(site, o, pos) : null;

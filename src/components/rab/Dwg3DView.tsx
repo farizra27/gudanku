@@ -19,7 +19,7 @@ import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
-import { geomOf } from './dwg3dGeom';
+import { geomOf, sealTris } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
@@ -1016,7 +1016,7 @@ export function Dwg3DView({
       const own = !!it.color;
       // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
       const dtx = !sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null;
-      const key = sel ? 'sel' : it.solid.type === 'tris' ? 'ceil' : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      const key = sel ? 'sel' : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m && dtx) {
         const dm = faceMat(0xffffff);
@@ -1030,7 +1030,7 @@ export function Dwg3DView({
             ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
             : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
         // Update 22 Des: plafon hanya terlihat dari bawah (dari atas tetap tembus ke dalam ruangan).
-        if (key === 'ceil') m.side = THREE.FrontSide;
+        if (key.startsWith('ceil')) m.side = THREE.FrontSide;
         faceCache.set(key, m);
       }
       return m;
@@ -1070,6 +1070,7 @@ export function Dwg3DView({
       const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
       const painted = !!paint && paint.painted(it) && !sel;
       const g = painted ? paint!.paintGeom(geomOf(it, 0.1), !kit, it) : geomOf(it, 0, !!kit);
+      if (it.kind === 'CEIL' && it.solid.type === 'tris') sealTris(g);
       if (kit?.textured(painted ? PLASTER : it)) {
         const sf = it.solid;
         if (it.kind === 'ROOF' && sf.type === 'face' && sf.pts.length >= 3)
