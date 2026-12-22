@@ -419,6 +419,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const I = sec('CAT', 'Pekerjaan Pengecatan');
   auto(I, 'Pengecatan dinding', 'm2');
   auto(I, 'Pengecatan plafon', 'm2');
+  {
+    const TP = topianTotals(site);
+    rule(I, 'Pengecatan topian', 'm2', TP.paint, TP.paintWhy);
+  }
   if (BF) rule(I, 'Cat sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
 
   // J. Sanitasi

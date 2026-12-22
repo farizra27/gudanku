@@ -4,7 +4,7 @@
  * lebih panjang `side` m di kiri & kanan bolongan, tebal `t` m.
  */
 import type { RabSiteModel, RabTopian } from '@/types/rab';
-import { centroidOf, linePoint, type Pt } from './rabGeom';
+import { centroidOf, linePoint, polyArea, type Pt } from './rabGeom';
 import { drawWallT, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
 
 export const TOPIAN_T = 0.08;
@@ -27,6 +27,11 @@ export interface TopianGeom {
   o: Pt;
   u: Pt;
   n: Pt;
+  /** Update 22 Des malam: tengah bukaan di muka dinding, sudut (dots) denah & radius tiap dots; custom = bentuk bebas. */
+  mid: Pt;
+  dots: Pt[];
+  dr: number[];
+  custom: boolean;
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -38,6 +43,82 @@ export function topianRadii(tp: Pick<RabTopian, 'r' | 'rs'>, len: number, d: num
   const k = Math.min(1, ...([[0, 1, len], [2, 3, len], [1, 2, d], [3, 0, d]] as const).map(([i, j, L]) => (v[i] + v[j] > L ? L / (v[i] + v[j]) : 1)));
   return v.map((x) => (x * k > 0.004 ? r3(x * k) : 0)) as [number, number, number, number];
 }
+
+/** Sudut poligon dibulatkan dengan radius per titik (dibatasi panjang sisi). */
+function filletPoly(pts: Pt[], radii: number[]): Pt[] {
+  const N = pts.length;
+  const dirs = pts.map((p, i) => {
+    const a = pts[(i + N - 1) % N];
+    const c = pts[(i + 1) % N];
+    const la = Math.hypot(a[0] - p[0], a[1] - p[1]) || 1;
+    const lc = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
+    const ua: Pt = [(a[0] - p[0]) / la, (a[1] - p[1]) / la];
+    const uc: Pt = [(c[0] - p[0]) / lc, (c[1] - p[1]) / lc];
+    const th = Math.acos(Math.max(-1, Math.min(1, ua[0] * uc[0] + ua[1] * uc[1])));
+    return { ua, uc, th, lc };
+  });
+  const tan = dirs.map((q, i) => (radii[i] > 0.004 && q.th > 0.05 && q.th < Math.PI - 0.02 ? radii[i] / Math.tan(q.th / 2) : 0));
+  const k = Math.min(1, ...dirs.map((q, i) => (tan[i] + tan[(i + 1) % N] > q.lc ? q.lc / (tan[i] + tan[(i + 1) % N]) : 1)));
+  const round = pts.flatMap((p, i): Pt[] => {
+    const { ua, uc, th } = dirs[i];
+    const t = tan[i] * k;
+    if (t < 0.003) return [p];
+    const R = t * Math.tan(th / 2);
+    const b: Pt = [ua[0] + uc[0], ua[1] + uc[1]];
+    const lb = Math.hypot(b[0], b[1]) || 1;
+    const ce: Pt = [p[0] + (b[0] / lb) * (R / Math.sin(th / 2)), p[1] + (b[1] / lb) * (R / Math.sin(th / 2))];
+    const a0 = Math.atan2(p[1] + ua[1] * t - ce[1], p[0] + ua[0] * t - ce[0]);
+    let da = Math.atan2(p[1] + uc[1] * t - ce[1], p[0] + uc[0] * t - ce[0]) - a0;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    return Array.from({ length: 11 }, (_, j) => [ce[0] + R * Math.cos(a0 + (da * j) / 10), ce[1] + R * Math.sin(a0 + (da * j) / 10)] as Pt);
+  });
+  return round.map((q) => [r3(q[0]), r3(q[1])] as Pt).filter((q, i, arr) => Math.hypot(q[0] - arr[(i + arr.length - 1) % arr.length][0], q[1] - arr[(i + arr.length - 1) % arr.length][1]) > 0.002);
+}
+
+const idx = (n: number) => Array.from({ length: n }, (_, i) => i);
+const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+  const s = (p: Pt, q: Pt, r: Pt) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0;
+};
+
+/** Update 22 Des malam: alasan bentuk topian ditolak, null bila sah (≥ 3 dots, menempel dinding, sisi tidak bersilangan). */
+export function topianShapeError(pts: Pt[]): string | null {
+  if (pts.length < 3) return 'Topian minimal 3 dots.';
+  if (pts.some((p) => p[1] < -1e-6)) return 'Dots topian tidak boleh masuk ke dinding.';
+  if (!idx(pts.length).some((i) => pts[i][1] < 0.005 && pts[(i + 1) % pts.length][1] < 0.005 && Math.abs(pts[i][0] - pts[(i + 1) % pts.length][0]) > 0.05)) return 'Topian harus menempel di dinding (minimal 2 dots di muka dinding).';
+  for (const i of idx(pts.length))
+    for (const j of idx(pts.length)) if (j > i && crosses(pts[i], pts[(i + 1) % pts.length], pts[j], pts[(j + 1) % pts.length])) return 'Sisi topian tidak boleh bersilangan.';
+  if (Math.abs(polyArea(pts)) < 0.01) return 'Bentuk topian terlalu kecil.';
+  return null;
+}
+
+/** Titik denah → koordinat topian [sepanjang dinding dari tengah bukaan, keluar]. */
+export const topianLocal = (g: Pick<TopianGeom, 'mid' | 'u' | 'n'>, p: Pt): Pt => {
+  const v: Pt = [p[0] - g.mid[0], p[1] - g.mid[1]];
+  return [r3(v[0] * g.u[0] + v[1] * g.u[1]), r3(v[0] * g.n[0] + v[1] * g.n[1])];
+};
+export const topianWorld = (g: Pick<TopianGeom, 'mid' | 'u' | 'n'>, q: Pt): Pt => [r3(g.mid[0] + g.u[0] * q[0] + g.n[0] * q[1]), r3(g.mid[1] + g.u[1] * q[0] + g.n[1] * q[1])];
+
+/** Simpan bentuk bebas (titik lokal + radius). */
+export function withTopianPts(tp: RabTopian, pts: Pt[], radii: number[]): RabTopian {
+  const next: RabTopian = { ...tp, pts: pts.map((p) => [r3(p[0]), r3(p[1])] as [number, number]), prs: radii.some((v) => v > 0) ? pts.map((_, i) => r3(radii[i] || 0)) : undefined, depth: r3(Math.max(...pts.map((p) => p[1]))) };
+  delete next.r;
+  delete next.rs;
+  delete next.side;
+  if (!next.prs) delete next.prs;
+  return next;
+}
+
+/** Kembali ke topian persegi (lebar keluar tetap). */
+export function topianToBox(tp: RabTopian): RabTopian {
+  const next = { ...tp };
+  delete next.pts;
+  delete next.prs;
+  return next;
+}
+
+/** Warna cat topian yang dipakai (kosong = tidak dicat). */
+export const topianPainted = (tp?: RabTopian) => !!(tp?.paint && (tp.paint.top || tp.paint.bottom || tp.paint.side));
 
 /** Geometri topian satu bukaan (null bila tidak ada / bukan dinding Luar). */
 export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string, Rect>): TopianGeom | null {
@@ -68,6 +149,29 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
   const f = drawWallT(site) / 2;
   const d = Number(tp.depth);
   const P = (p: Pt, k: number): Pt => [r3(p[0] + nx * k), r3(p[1] + ny * k)];
+  const M = P([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], f);
+  if (tp.pts && !topianShapeError(tp.pts)) {
+    const fr = { mid: M, u: [dx / L, dy / L] as Pt, n: [nx, ny] as Pt };
+    const dr = tp.pts.map((_, i) => Math.max(0, Number(tp.prs?.[i]) || 0));
+    const loc = filletPoly(tp.pts as Pt[], dr);
+    const ts = tp.pts.map((q) => q[0]);
+    const t0 = Math.min(...ts);
+    return {
+      ...fr,
+      o: topianWorld(fr, [t0, 0]),
+      pts: loc.map((q) => topianWorld(fr, q)),
+      dots: tp.pts.map((q) => topianWorld(fr, q as Pt)),
+      dr,
+      custom: true,
+      r: 0,
+      rs: [0, 0, 0, 0],
+      area: Math.abs(polyArea(loc)),
+      len: r3(Math.max(...ts) - t0),
+      depth: r3(Math.max(...tp.pts.map((q) => q[1]))),
+      t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T,
+      gap: Math.max(0, Number(tp.gap) || 0),
+    };
+  }
   const len = b - a;
   const rs = topianRadii(tp, len, d);
   const [ux, uy] = [dx / L, dy / L];
@@ -89,7 +193,7 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
     const p = arr[(i + arr.length - 1) % arr.length];
     return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.002;
   });
-  return { o: O, u: [dx / L, dy / L], n: [nx, ny], pts, r: Math.max(...rs), rs, area: len * d - (1 - Math.PI / 4) * rs.reduce((q, v) => q + v * v, 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
+  return { mid: M, dots: [P(A, f), P(B, f), P(B, f + d), P(A, f + d)], dr: rs, custom: false, o: O, u: [dx / L, dy / L], n: [nx, ny], pts, r: Math.max(...rs), rs, area: len * d - (1 - Math.PI / 4) * rs.reduce((q, v) => q + v * v, 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
 }
 
 /** Garis denah topian (layer TOPIAN): kotak + garis silang tipis penanda pelat. */
@@ -103,7 +207,7 @@ export function topianPrims(site: RabSiteModel, ops: PlacedOpening[], pos: Map<s
       const q = p[(i + 1) % p.length];
       out.push({ k: 'L', layer: 'TOPIAN', x1: p[i][0], y1: p[i][1], x2: q[0], y2: q[1] });
     }
-    if (g.r) continue; // sudut melengkung: garis silang akan keluar dari pelat
+    if (g.r || g.custom) continue; // sudut melengkung: garis silang akan keluar dari pelat
     out.push({ k: 'L', layer: 'TOPIAN', x1: p[0][0], y1: p[0][1], x2: p[2][0], y2: p[2][1], w: 0.5 });
     out.push({ k: 'L', layer: 'TOPIAN', x1: p[1][0], y1: p[1][1], x2: p[3][0], y2: p[3][1], w: 0.5 });
   }
@@ -111,21 +215,39 @@ export function topianPrims(site: RabSiteModel, ops: PlacedOpening[], pos: Map<s
 }
 
 /** Total topian proyek: jumlah, luas (m²), volume beton (m³). */
-export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: number; why: string } {
+export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: number; why: string; paint: number; paintWhy: string } {
   const pos = layoutSite(site);
   let n = 0;
   let m2 = 0;
   let m3 = 0;
   const parts: string[] = [];
+  let paint = 0;
+  const paintParts: string[] = [];
   for (const o of placeOpenings(site, pos)) {
     const g = topianGeom(site, o, pos);
     if (!g) continue;
     n++;
-    m2 += g.r ? g.area : g.len * g.depth;
-    m3 += (g.r ? g.area : g.len * g.depth) * g.t;
+    const face = g.r || g.custom ? g.area : g.len * g.depth;
+    m2 += face;
+    m3 += face * g.t;
+    if (topianPainted(o.topian)) {
+      // Update 22 Des malam: sisi yang diberi warna saja; tepi = keliling yang tidak menempel dinding × tebal.
+      const c = o.topian!.paint!;
+      const rim = g.pts.reduce((s, p, i) => {
+        const q = g.pts[(i + 1) % g.pts.length];
+        return topianLocal(g, p)[1] < 0.005 && topianLocal(g, q)[1] < 0.005 ? s : s + Math.hypot(q[0] - p[0], q[1] - p[1]);
+      }, 0);
+      const v = (c.top ? face : 0) + (c.bottom ? face : 0) + (c.side ? rim * g.t : 0);
+      paint += v;
+      paintParts.push(`${o.type.code} ${[c.top && 'atas', c.bottom && 'bawah', c.side && 'tepi'].filter(Boolean).join(' + ')} ${(Math.round(v * 100) / 100).toLocaleString('id-ID')} m²`);
+    }
+    if (g.custom) {
+      parts.push(`${o.type.code} bentuk bebas ${g.dots.length} dots ${(Math.round(g.area * 100) / 100).toLocaleString('id-ID')} m² × ${g.t.toLocaleString('id-ID')} m`);
+      continue;
+    }
     parts.push(`${o.type.code} ${g.len.toLocaleString('id-ID')} × ${g.depth.toLocaleString('id-ID')} × ${g.t.toLocaleString('id-ID')} m${g.r ? ` (radius ${g.rs.filter((v) => v > 0).length} sudut ${[...new Set(g.rs.filter((v) => v > 0))].map((v) => v.toLocaleString('id-ID')).join(' / ')} m)` : ''}`);
   }
-  return { n, m2: r3(m2), m3: r3(m3), why: parts.join(' + ') };
+  return { n, m2: r3(m2), m3: r3(m3), why: parts.join(' + '), paint: r3(paint), paintWhy: paintParts.join(' + ') };
 }
 
 /**

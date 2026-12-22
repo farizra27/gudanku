@@ -291,7 +291,10 @@ export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<strin
   const s = spread(g.len, n, L.gap, L.margin);
   const manual = L.pts?.length === n ? L.pts : null;
   return Array.from({ length: n }, (_, i) => {
-    const [t, d] = manual ? manual[i] : [n === 1 ? Math.min(g.len, L.margin ?? g.len / 2) : s.margin + i * s.gap, Math.min(g.depth, L.margin2 ?? g.depth / 2)];
+    const [t, d0] = manual ? manual[i] : [n === 1 ? Math.min(g.len, L.margin ?? g.len / 2) : s.margin + i * s.gap, Math.min(g.depth, L.margin2 ?? g.depth / 2)];
+    // Bentuk bebas: lampu yang jatuh di luar pelat ditarik ke arah dinding sampai masuk.
+    let d = d0;
+    while (g.custom && d > 0.03 && !pointInPoly(g.pts, g.o[0] + g.u[0] * t + g.n[0] * d, g.o[1] + g.u[1] * t + g.n[1] * d)) d *= 0.85;
     return {
       key: `${r.id}|${L.id}#${i}`,
       gid: L.id,

@@ -19,7 +19,7 @@ import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } fr
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
-import { parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
+import { parapetColExtra, parapetFrames, parapetHeightNear, parapetSpans } from './rabParapetFrame';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
   col_size: 0.2,
@@ -119,6 +119,11 @@ export interface ColumnPoint {
   tanam?: number;
   /** Update 22 Des: kolom praktis Dinding Tambahan — berdiri bebas setinggi dindingnya, tanpa balok di atasnya. */
   free?: boolean;
+  /** Update 22 Des malam: tinggi Dinding Parapet tempat kolom ini berdiri (m), bila bukan di dinding penuh. */
+  par?: number;
+  /** Update 22 Des malam: tinggi yang diisi user (m) & tinggi penuh mengikuti dinding ruangan. */
+  own_h?: number;
+  full_h?: number;
 }
 
 /** Revisi 17 Des: tambahan panjang besi kolom di tiap ujung (m) — panjang besi = tinggi cor + 2 × 0,35. */
@@ -154,6 +159,7 @@ function roomsAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: n
 
 /** Titik kolom satu lantai. */
 export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(site)): ColumnPoint[] {
+  const raw = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const walls = wallLines(site, floor, pos);
@@ -264,6 +270,17 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       return t == null ? c : { ...c, tanam: t };
     });
   if (!ovs.length && !mans.length) return withTanam(out);
+  // Update 22 Des malam: kolom di garis Dinding Parapet (bukan di dinding penuh) setinggi parapetnya. K1 tetap setinggi
+  // lantai karena bisa memikul atap/dak, kecuali di Rooftop; tinggi yang diisi user selalu dipakai.
+  const parHere = parapetSpans(raw, floor, pos);
+  const limit = (c: ColumnPoint, h?: number): ColumnPoint => {
+    const near = parHere.length && !walls.some((w) => onLine(w, c.x, c.y)) ? parapetHeightNear(parHere, c.x, c.y) : 0;
+    const own = Number(h) > 0 ? Number(h) : 0;
+    if (!near && !own) return c;
+    const auto = near && (c.kind === 'KP' || rfl === floor) ? near : c.height;
+    const height = r2(Math.min(own || auto, c.height));
+    return { ...c, full_h: c.height, ...(near ? { par: near } : {}), ...(own ? { own_h: own } : {}), ...(height < c.height - 0.005 ? { height, free: true } : {}) };
+  };
   const res: ColumnPoint[] = [];
   for (const c0 of out) {
     const ov = ovs.find((o) => Math.abs(o.x - c0.x) < EPS && Math.abs(o.y - c0.y) < EPS);
@@ -279,12 +296,12 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     if (Number(ov.w) > 0) c = { ...c, w: ov.w };
     if (Number(ov.l) > 0) c = { ...c, l: ov.l };
     if (ov.foot_anchor != null) c = { ...c, foot_anchor: ov.foot_anchor };
-    res.push(c);
+    res.push(limit(c, ov.h));
   }
   for (const m of mans) {
     if (res.some((c) => Math.abs(c.x - m.x) < EPS && Math.abs(c.y - m.y) < EPS)) continue;
     const kind = m.kind === 'K1' ? 'K1' : 'KP';
-    res.push({
+    res.push(limit({
       x: r3(m.x),
       y: r3(m.y),
       kind,
@@ -295,7 +312,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       ...(Number(m.w) > 0 ? { w: m.w } : {}),
       ...(Number(m.l) > 0 ? { l: m.l } : {}),
       ...(m.foot_anchor != null ? { foot_anchor: m.foot_anchor } : {}),
-    });
+    }, m.h));
   }
   return withTanam(res);
 }
@@ -307,7 +324,7 @@ export function setColumnKind(site: RabSiteModel, floor: number, x: number, y: n
   );
   const cur = (site.column_overrides || []).find((o) => o.floor === floor && Math.abs(o.x - x) < EPS && Math.abs(o.y - y) < EPS);
   const rest = (site.column_overrides || []).filter((o) => o !== cur);
-  const extra = cur ? { ...(cur.removed ? { removed: true } : {}), ...(cur.rot ? { rot: cur.rot } : {}), ...(cur.w ? { w: cur.w } : {}), ...(cur.l ? { l: cur.l } : {}), ...(cur.to ? { to: cur.to } : {}) } : {};
+  const extra = cur ? { ...(cur.removed ? { removed: true } : {}), ...(cur.rot ? { rot: cur.rot } : {}), ...(cur.w ? { w: cur.w } : {}), ...(cur.l ? { l: cur.l } : {}), ...(cur.h ? { h: cur.h } : {}), ...(cur.to ? { to: cur.to } : {}) } : {};
   if (!base) return { ...site, column_overrides: rest.length ? rest : undefined };
   if (base.kind === kind && !Object.keys(extra).length) return { ...site, column_overrides: rest.length ? rest : undefined };
   return { ...site, column_overrides: [...rest, { floor, x: r3(x), y: r3(y), kind, suggested: base.kind, ...extra }] };
@@ -321,7 +338,7 @@ export function patchColumn(
   site: RabSiteModel,
   floor: number,
   col: ColumnPoint,
-  p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }
+  p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; h?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }
 ): RabSiteModel {
   let next: RabSiteModel = site;
   const moved = p.x != null && p.y != null && (Math.abs(p.x - col.x) > 1e-4 || Math.abs(p.y - col.y) > 1e-4);
@@ -339,6 +356,7 @@ export function patchColumn(
         if (p.rot != null) n.rot = norm360(p.rot) || undefined;
         if (p.w != null) n.w = p.w > 0 ? p.w : undefined;
         if (p.l != null) n.l = p.l > 0 ? p.l : undefined;
+        if (p.h != null) n.h = p.h > 0 ? r3(p.h) : undefined;
         if (p.foot_anchor !== undefined) n.foot_anchor = p.foot_anchor ?? undefined;
         if (moved) {
           n.x = r3(p.x!);
@@ -359,10 +377,11 @@ export function patchColumn(
     if (p.rot != null) o.rot = norm360(p.rot) || undefined;
     if (p.w != null) o.w = p.w > 0 ? p.w : undefined;
     if (p.l != null) o.l = p.l > 0 ? p.l : undefined;
+    if (p.h != null) o.h = p.h > 0 ? r3(p.h) : undefined;
     if (p.foot_anchor !== undefined) o.foot_anchor = p.foot_anchor ?? undefined;
     if (moved) o.to = Math.abs(p.x! - k.x) < 1e-4 && Math.abs(p.y! - k.y) < 1e-4 ? undefined : { x: r3(p.x!), y: r3(p.y!) };
     (Object.keys(o) as (keyof typeof o)[]).forEach((kk) => o[kk] === undefined && delete o[kk]);
-    const trivial = o.kind === suggested && !o.removed && !o.rot && !o.w && !o.l && !o.to && o.foot_anchor == null;
+    const trivial = o.kind === suggested && !o.removed && !o.rot && !o.w && !o.l && !o.h && !o.to && o.foot_anchor == null;
     next = { ...site, column_overrides: trivial ? (rest.length ? rest : undefined) : [...rest, o] };
   }
   if (moved && site.sloof_added?.length) {
@@ -1114,5 +1133,7 @@ export function parapetSkip(site: RabSiteModel, pos = layoutSite(site)): (floor:
   // Update 22 Des: ruas parapet Dinding Tambahan yang bertemu kolom lantai ini (sudut ruangan / ruas dinding penuh) memakai kolom itu.
   const own = new Map<number, ColumnPoint[]>();
   const colsAt = (f: number) => own.get(f) ?? (own.set(f, columnsOf(site, f, pos)), own.get(f)!);
-  return (f, p, extra) => (f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25)) || (!!extra && f !== rf && colsAt(f).some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.1));
+  return (f, p, extra) => (f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25)) || (!!extra && f !== rf && colsAt(f).some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.1)) ||
+    // Update 22 Des malam: kolom yang sudah ditaruh user di garis parapet menggantikan KP parapet otomatis di titik itu.
+    ((site.manual_columns?.length || site.column_overrides?.length) ? colsAt(f).some((c) => !!c.par && Math.hypot(c.x - p[0], c.y - p[1]) < 0.1) : false);
 }

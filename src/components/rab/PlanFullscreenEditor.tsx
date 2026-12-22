@@ -118,6 +118,7 @@ import { allElec } from '@/lib/rab/rabElec';
 import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
+import { TopianCanvas, TopianShapeControls } from './TopianShape';
 import { gateElev } from '@/lib/rab/rabFence';
 import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
@@ -860,6 +861,13 @@ export function PlanFullscreenEditor({
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
   // Update 22 Des: Dinding Tambahan yang dipilih di kanvas.
   const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
+  /** Update 22 Des malam: dots topian terpilih (milik bukaan terpilih). */
+  const [topDot, setTopDot] = useState<number | null>(null);
+  const [topErr, setTopErr] = useState('');
+  useEffect(() => {
+    setTopDot(null);
+    setTopErr('');
+  }, [selectedOpKey]);
   /** Update 22 Des: lampu terpilih di kanvas (kunci lampu). */
   const [lampSel, setLampSel] = useState<string | null>(null);
   /** Update 22 Des: alat listrik terpilih & halaman Edit Rumah MCB. */
@@ -3585,7 +3593,7 @@ export function PlanFullscreenEditor({
                         <>
                           <label className="inline-flex items-center gap-1 text-slate-600">
                             Lebar keluar
-                            <DraftNumber value={Math.round(cur.depth * 100)} disabled={readOnly} onCommit={(v) => v > 0 && put({ ...cur, depth: v / 100 })} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Lebar topian keluar (cm)" data-testid="topian-depth" />
+                            <DraftNumber value={Math.round(cur.depth * 100)} disabled={readOnly} onCommit={(v) => v > 0 && put({ ...cur, depth: v / 100, ...(cur.pts ? { pts: cur.pts.map((q) => [q[0], Math.round(q[1] * (v / 100 / (cur.depth || 1)) * 1000) / 1000] as [number, number]) } : {}) })} className="h-8 w-14 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Lebar topian keluar (cm)" data-testid="topian-depth" />
                             cm
                           </label>
                           <label className="inline-flex items-center gap-1 text-slate-600">
@@ -3598,12 +3606,14 @@ export function PlanFullscreenEditor({
                             <DraftNumber value={Math.round((cur.gap ?? 0) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, gap: v > 0 ? v / 100 : undefined })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Jarak topian dari ambang atas pintu/jendela (cm)" data-testid="topian-gap" />
                             cm
                           </label>
-                          <label className="inline-flex items-center gap-1 text-slate-600">
+                          {!cur.pts && <label className="inline-flex items-center gap-1 text-slate-600">
                             Lebih panjang tiap sisi
                             <DraftNumber value={Math.round((cur.side ?? TOPIAN_SIDE) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, side: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Topian lebih panjang tiap sisi (cm)" />
                             cm
-                          </label>
-                          <TopianRadiusControls site={site} op={selectedOp} pos={d.pos} value={cur} readOnly={readOnly} onChange={put} />
+                          </label>}
+                          {!cur.pts && <TopianRadiusControls site={site} op={selectedOp} pos={d.pos} value={cur} readOnly={readOnly} onChange={put} />}
+                          <TopianShapeControls site={site} op={selectedOp} pos={d.pos} value={cur} dot={topDot} readOnly={readOnly} onDot={setTopDot} onChange={put} onError={setTopErr} />
+                          {topErr && <span className="w-full font-semibold text-red-600" role="alert" data-testid="topian-error">{topErr}</span>}
                           <TopianLampControls site={site} op={selectedOp} pos={d.pos} readOnly={readOnly} onSite={onChange} />
                         </>
                       )}
@@ -4514,6 +4524,28 @@ export function PlanFullscreenEditor({
                   onChange(saveExtraWall(materialize(site), rid, id, w, d.pos));
                   setXwSel((s) => (w && s ? { ...s, dot: null } : null));
                 }}
+              />
+
+              {/* Update 22 Des malam: topian — klik, seret/tambah/hapus dots */}
+              <TopianCanvas
+                site={site}
+                ops={d.openings.filter((o) => o.topian && o.opening_idx >= 0 && !hiddenRoomIds.has(o.room_id))}
+                pos={d.pos}
+                keyOf={opKey}
+                selected={selectedOpKey}
+                dot={topDot}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                disabled={canvasMode || lockOn || !!structTool || placingNote || !!stairPick || !!railPick}
+                readOnly={readOnly}
+                xHeld={() => xHeldRef.current}
+                onSelect={(o) => {
+                  clearSelection();
+                  setSelectedOpKey(opKey(o));
+                }}
+                onDot={setTopDot}
+                onPut={(o, t) => onChange(patchOpeningPlacement(site, o.room_id, o.opening_idx, o.unit_idx, { topian: t }))}
+                onError={setTopErr}
               />
 
               {/* Update 22 Des: lampu — klik, seret (Shift = satu kelompok) */}

@@ -174,7 +174,7 @@ export function ColumnInspector({
   templates?: MasterStructureSize[];
   /** Ukuran proyek untuk jenis kolom ini (m). */
   defaults: { w: number; l: number };
-  onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }) => void;
+  onPatch: (p: { kind?: 'K1' | 'KP'; rot?: number; w?: number; l?: number; h?: number; x?: number; y?: number; removed?: boolean; foot_anchor?: number | null }) => void;
   onReset: () => void;
   onClose: () => void;
   onAttach?: () => void;
@@ -322,6 +322,26 @@ export function ColumnInspector({
                   </button>
                 )}
               </div>
+              {(col.kind === 'KP' || !!col.par || !!col.own_h) && (
+                <div className="flex flex-col gap-1" data-testid="column-height">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">{col.kind === 'KP' ? 'Tinggi Kolom Praktis' : 'Tinggi kolom'}</span>
+                    <DraftNumber value={cm(col.height)} decimals={1} onCommit={(v) => onPatch({ h: v > 0 ? v / 100 : 0 })} className={inp} aria-label="Tinggi kolom (cm)" data-testid="column-h" />
+                    <span className="text-slate-500">cm</span>
+                    {!!col.own_h && (
+                      <button type="button" className={btnGhostSm} onClick={() => onPatch({ h: 0 })} data-testid="column-h-reset">
+                        <RotateCcw /> Otomatis
+                      </button>
+                    )}
+                  </div>
+                  {(!!col.par || !!col.full_h) && (
+                    <span className="text-slate-500" data-testid="column-h-note">
+                      {col.par ? `Berdiri di Dinding Parapet setinggi ${cm(col.par)} cm. ` : ''}
+                      Paling tinggi {cm(col.full_h ?? col.height)} cm (setinggi lantai).
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-1.5" data-testid="column-rotation">
                 <span className="font-semibold text-slate-600">Rotasi</span>
                 <DraftNumber value={rot} decimals={0} onCommit={(v) => onPatch({ rot: v })} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums" aria-label="Rotasi kolom (derajat)" />
