@@ -14,6 +14,7 @@ import { linePoint, sideFromTo, type Pt } from './rabGeom';
 import { roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { resolveFinish } from './rabFinishing';
 import { stairGeometry } from './rabStairs';
+import { isGrossDims } from './rabWallDefaults';
 
 export type PlintSrc = 'ROOM' | 'PARAPET' | 'STAIR' | 'MANUAL';
 export interface PlintSeg {
@@ -93,7 +94,7 @@ function openingEnds(op: PlacedOpening): [Pt, Pt] {
 export function plintSegments(site: RabSiteModel, floor: number, pos: Map<string, Rect> = layoutSite(site)): PlintSeg[] {
   const out: PlintSeg[] = [];
   const t = drawWallT(site);
-  const dIn = site.gross_dims ? t : t / 2;
+  const dIn = isGrossDims(site) ? t : t / 2;
   const removed = new Set(site.plint_removed || []);
   // Revisi 15 Des: jendela yang mepet lantai juga memotong plint.
   const doors = placeOpenings(site, pos).filter((o) => o.type.kind === 'PINTU' || o.type.kind === 'PAGAR' || (o.type.kind === 'JENDELA' && o.type.to_floor));

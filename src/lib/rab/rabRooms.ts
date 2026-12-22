@@ -33,6 +33,7 @@ import { isRooftopRoom } from './rabRooftopIds';
 import { gateOnOpenSide, layoutSite, roomPolyOf } from './rabPlan';
 import { areaPoly } from './rabAreaStruct';
 import type { Pt } from './rabGeom';
+import { isGrossDims, wallTOf } from './rabWallDefaults';
 
 export type QtyKind = 'LANTAI' | 'PLAFON' | 'BATA' | 'PLESTER' | 'ACI' | 'CAT' | 'KELILING' | 'PINTU' | 'JENDELA';
 
@@ -200,13 +201,12 @@ const bataFactor = (room: RabRoom, side: number, site: RabSiteModel) => (room.si
 
 /** DWG Notulen 01 T1: ketebalan dinding jadi (m) untuk ukuran gross. */
 export function wallThickness(site: Pick<RabSiteModel, 'wall_t'>): number {
-  const t = Number(site.wall_t);
-  return Number.isFinite(t) && t >= 0 && t < 1 ? t : 0.1;
+  return wallTOf(site);
 }
 
 /** Ukuran dalam (inner) ruangan kotak bila ukuran gross aktif: (P − 2t) × (L − 2t). Ruangan poligon bebas tidak diubah. */
 export function innerArea(room: RabRoom, site: Pick<RabSiteModel, 'gross_dims' | 'wall_t'>): number {
-  if (!site.gross_dims || hasPoly(room)) return roomArea(room);
+  if (!isGrossDims(site) || hasPoly(room)) return roomArea(room);
   const t = wallThickness(site);
   return Math.max(0, n(room.length) - 2 * t) * Math.max(0, n(room.width) - 2 * t);
 }

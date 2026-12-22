@@ -51,13 +51,13 @@ import { elecPrims } from './rabElec';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
 import { rooftopPrims } from './rabRooftop';
 import { roofPatternPrims } from './rabRoofMaterial';
+import { wallTOf } from './rabWallDefaults';
 
 export const WALL_T = 0.15; // tebal dinding bata + plester 2 muka (m)
 
-/** Notulen 02 revisi: tebal dinding di gambar = tebal dinding proyek (site.wall_t) bila diisi; kosong = gambar lama 15 cm. */
+/** Notulen 02 revisi: tebal dinding di gambar = tebal dinding proyek (site.wall_t) bila diisi; kosong = DEFAULT_WALL_T (12 cm, 20 Des). */
 export function drawWallT(site: Pick<RabSiteModel, 'wall_t'>): number {
-  const t = Number(site.wall_t);
-  return Number.isFinite(t) && t > 0 && t < 1 ? t : WALL_T;
+  return wallTOf(site);
 }
 const EPS = 0.02;
 const MIN_OVERLAP = 0.05;

@@ -8,6 +8,7 @@
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { bboxOf, isFreeRoom, polyArea, pointInPoly, polySideLen, type Pt } from './rabGeom';
+import { isGrossDims } from './rabWallDefaults';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -147,7 +148,7 @@ const cache = new WeakMap<RabSiteModel, Map<string, number>>();
  * Pasangan yang sudah di-Merge tidak saling mengurangi. Aktif hanya bila `gross_dims` (mode Notulen 01).
  */
 export function overlayDeduction(site: RabSiteModel, room: RabRoom): number {
-  if (!site.gross_dims) return 0;
+  if (!isGrossDims(site)) return 0;
   let m = cache.get(site);
   if (!m) {
     m = new Map();

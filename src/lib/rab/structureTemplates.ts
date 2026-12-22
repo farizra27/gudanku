@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { db } from '@/lib/dexieDb';
 import { rabUid } from './rabStore';
 import type { MasterStructureSize, RabStructure, StructureComponentType } from '@/types/rab';
+import { DEFAULT_WALL_T } from './rabWallDefaults';
 
 export const COMPONENT_LABEL: Record<StructureComponentType, string> = {
   CAKAR_AYAM: 'Cakar Ayam',
@@ -93,7 +94,7 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     id: 'dinding',
     type: 'DINDING',
     label: 'Dinding',
-    fields: [{ key: 'wall_t', label: 'Tebal dinding jadi (cm)', cm: true, dims: ['w'], fallback: 0.1 }],
+    fields: [{ key: 'wall_t', label: 'Tebal dinding jadi (cm)', cm: true, dims: ['w'], fallback: DEFAULT_WALL_T }],
   },
   {
     id: 'balok_induk',

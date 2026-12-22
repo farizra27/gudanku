@@ -7,6 +7,7 @@ import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
 import { edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { crossParam, inwardSign, isFreeRoom, lineParam, linePoint, pointInPoly, relToWorld, sameDir, type LineO, type Pt } from './rabGeom';
 import { roomOpenIntervals, subtractIntervals, wallThickness } from './rabRooms';
+import { isGrossDims } from './rabWallDefaults';
 
 const EPS = 0.03;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -88,7 +89,7 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode,
   // lane = jalur ke-n saat beberapa filter dimensi aktif bersamaan: garis digeser keluar agar tidak bertumpuk.
   const laneOff = lane * 0.32;
   // Ukuran gross (DWG Notulen 01 T1): ketebalan dinding jadi dikurangkan di muka dalam / titik pertemuan.
-  const gt = site.gross_dims ? wallThickness(site) : 0;
+  const gt = isGrossDims(site) ? wallThickness(site) : 0;
   const pos = layoutSite(site);
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const rectsOnly = rooms.map((r) => pos.get(r.id)).filter((rc): rc is Rect => Boolean(rc));
