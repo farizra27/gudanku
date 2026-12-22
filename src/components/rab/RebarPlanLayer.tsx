@@ -22,8 +22,8 @@ export function RebarPlanLayer({ site, floor, lowest, k }: { site: RabSiteModel;
   const { paths, mats, dots, labels } = React.useMemo(() => {
     // Sama dengan filter Balok di denah: balok lantai N berada di bawah dak lantai N.
     const mine = cages.filter((c) => (c.kind === 'SLOOF' || c.kind === 'CAKAR' ? lowest && c.floor === GROUND : c.kind === 'INDUK' || c.kind === 'ANAK' ? c.floor === floor - 1 : c.floor === floor));
-    const paths: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [] };
-    const mats: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [] };
+    const paths: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [], SIKU: [] };
+    const mats: Record<Rebar3Type, string[]> = { UTAMA: [], BEGEL: [], STEK: [], SIKU: [] };
     const dots: [number, number, number][] = [];
     const labels: { x: number; y: number; a: number; t: string; low: boolean }[] = [];
     for (const c of mine) {
@@ -56,7 +56,7 @@ export function RebarPlanLayer({ site, floor, lowest, k }: { site: RabSiteModel;
   }, [cages, floor, lowest, site]);
   return (
     <g data-testid="rebar-plan-layer" pointerEvents="none">
-      {(['BEGEL', 'UTAMA'] as const).map((t) => (
+      {(['BEGEL', 'UTAMA', 'SIKU'] as const).map((t) => (
         <path key={`m${t}`} d={mats[t].join('')} fill="none" stroke={REBAR3_COLOR[t]} strokeWidth={0.008} strokeOpacity={0.4} />
       ))}
       {(['BEGEL', 'UTAMA'] as const).map((t) => (

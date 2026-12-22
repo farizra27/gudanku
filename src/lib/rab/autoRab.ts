@@ -298,7 +298,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     for (const r of RB.rows) {
       const nm = `Pembesian ${REBAR_LABEL[r.kind].toLowerCase()}`;
       const stek = r.stek_m > 0 ? ` + stek ${f(r.stek_m)} m` : '';
-      rule(C, `${nm} (${kindText(r.kind, r.spec)})`, 'kg', r.kg, r.m2 != null ? `${r.kind === 'DAK' ? '' : `${r.n} buah · `}${r.m2 > 0 ? `luas ${f(r.m2)} m² · ` : ''}tulangan utama ${f(r.main_m)} m · tulangan bagi ${f(r.begel_m)} m` : `${r.n} buah · tulangan ${barName(r.spec.d, r.spec.ulir)} ${f(r.main_m)} m${stek} · begel ${f(r.begel_n)} buah = ${f(r.begel_m)} m`);
+      rule(C, `${nm} (${kindText(r.kind, r.spec)})`, 'kg', r.kg, r.m2 != null ? `${r.kind === 'DAK' ? '' : `${r.n} buah · `}${r.m2 > 0 ? `luas ${f(r.m2)} m² · ` : ''}tulangan utama ${f(r.main_m)} m · tulangan bagi ${f(r.begel_m)} m${r.siku_n ? ` · siku anak tangga ${f(r.siku_n)} buah = ${f(r.siku_m!)} m` : ''}` : `${r.n} buah · tulangan ${barName(r.spec.d, r.spec.ulir)} ${f(r.main_m)} m${stek} · begel ${f(r.begel_n)} buah = ${f(r.begel_m)} m`);
       const row = C.rows.find((x) => x.name.startsWith(`${nm} (`));
       if (row) row.ref = dwgRefOf('STRUKTUR', nm);
     }

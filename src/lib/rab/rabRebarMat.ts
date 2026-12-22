@@ -35,7 +35,8 @@ export function meshLines(poly: Pt[], holes: Pt[][], u: Pt, s: number, inset: nu
 }
 
 export interface MatBar {
-  role: 'UTAMA' | 'BAGI';
+  /** SIKU = besi siku di hidung tiap anak tangga (tegak di optrede, mendatar di injakan). */
+  role: 'UTAMA' | 'BAGI' | 'SIKU';
   d: number;
   ulir: boolean;
   /** Garis as besi (m); z relatif terhadap lantai tangga. */
@@ -120,6 +121,20 @@ export function stairBars(st: RabStair, rise: number, spec: RabRebarSpec, beam: 
       dist2([[a[0], a[1], a[2] + up], [b[0], b[1], b[2] + up]]);
     }
   };
+  /** Tulangan siku satu anak tangga: `front(u)` = titik di tepi depan, `back(u)` = ujung belakang injakan, `zb` = kaki tegaknya. */
+  const siku = (W: number, front: (u: number) => Pt, back: (u: number) => Pt, zb: number, zt: number, u0 = 0, u1 = 1) => {
+    const n = spec.siku ?? 0;
+    const [a, b] = [Math.max(u0, c / W), Math.min(u1, 1 - c / W)];
+    for (let i = 0; i < n; i++) {
+      const u = n > 1 ? a + ((b - a) * i) / (n - 1) : 0.5;
+      const [f, e] = [front(u), back(u)];
+      const G = dist(f, e);
+      if (G < 2 * c + 0.02) continue;
+      const [p, q] = [lerp(f, e, c / G), lerp(f, e, 1 - c / G)];
+      const z = zt - cover - spec.begel_d / 2000;
+      out.push({ role: 'SIKU', d: spec.begel_d, ulir: false, pts: [[...p, Math.min(z - 0.03, low(zb))], [...p, z], [...q, z]], hook: false });
+    }
+  };
   let run: Run = [];
   const beams: Run[] = [];
   let k = 0;
@@ -131,6 +146,10 @@ export function stairBars(st: RabStair, rise: number, spec: RabRebarSpec, beam: 
     if (p.kind === 'STEP' && p.poly.length === 4) {
       const [FL, BL, BR, FR] = p.poly;
       const q = { FL, BL, BR, FR, zf, zt };
+      // Kaki tegaknya terikat ke tulangan pelat miring / zig-zag; injakan lepas: setebal injakannya.
+      const G0 = dist(FL, BL) || 0.01;
+      const kk = Math.sqrt(1 + (R / G0) ** 2);
+      siku(dist(FL, FR) || 1, (u) => lerp(FL, FR, u), (u) => lerp(BL, BR, u), sf === 'PLAT_MIRING' ? zf - t * kk + c * kk + (R / G0) * c : sf === 'ZIGZAG' ? zf - t + c : zt - t + c, zt);
       const last = run[run.length - 1];
       if (last && (dist(last.BL, FL) > 0.02 || dist(last.BR, FR) > 0.02)) {
         beams.push(run);
@@ -141,6 +160,33 @@ export function stairBars(st: RabStair, rise: number, spec: RabRebarSpec, beam: 
     }
     if (run.length) beams.push(run);
     run = [];
+    if (p.kind === 'WINDER') {
+      // Anak tangga kipas: tepi depannya dari poros ke tepi luar; dekat poros terlalu sempit untuk besi siku.
+      const [O, X] = p.poly;
+      const W = dist(O, X) || 1;
+      const mid = p.poly.reduce((m, q) => [m[0] + q[0] / p.poly.length, m[1] + q[1] / p.poly.length] as Pt, [0, 0] as Pt);
+      const e: Pt = [(X[0] - O[0]) / W, (X[1] - O[1]) / W];
+      const side = (mid[0] - O[0]) * -e[1] + (mid[1] - O[1]) * e[0] > 0 ? 1 : -1;
+      const v: Pt = [-e[1] * side, e[0] * side];
+      const front = (u: number) => lerp(O, X, u);
+      const back = (u: number): Pt => {
+        const f = front(u);
+        let far = 0;
+        p.poly.forEach((a, i) => {
+          const b = p.poly[(i + 1) % p.poly.length];
+          const s = (q: Pt) => (q[0] - f[0]) * e[0] + (q[1] - f[1]) * e[1];
+          const d = (q: Pt) => (q[0] - f[0]) * v[0] + (q[1] - f[1]) * v[1];
+          const [sa, sb] = [s(a), s(b)];
+          if (sa > 0 !== sb > 0) far = Math.max(far, d(a) + ((d(b) - d(a)) * sa) / (sa - sb));
+        });
+        return [f[0] + v[0] * Math.min(far, 0.3), f[1] + v[1] * Math.min(far, 0.3)];
+      };
+      const deep = (u: number) => dist(front(u), back(u)) >= 0.14;
+      let [u0, u1] = [0, 1];
+      while (u0 < 0.7 && !deep(u0)) u0 += 0.05;
+      while (u1 > u0 + 0.1 && !deep(u1)) u1 -= 0.02;
+      siku(W, front, back, (sf === 'PLAT_MIRING' ? zf : zt) - t + c, zt, u0, u1);
+    }
     // Bordes & anak tangga kipas: anyaman dua arah di sisi bawah pelat.
     const [a, b] = p.poly;
     const L = dist(a, b) || 1;

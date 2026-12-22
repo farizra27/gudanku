@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
 import { isMat } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
 import { ringDims } from '@/lib/rab/rabElevation';
@@ -65,10 +65,17 @@ export function RebarCrossSection({ w, h, spec, cover, label }: { w: number; h: 
   );
 }
 
-/** Potongan pelat: tulangan utama (titik) & tulangan bagi (garis). */
-function SlabCrossSection({ w, h, spec, cover, top, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; top: boolean; label: string }) {
+/** Potongan pelat: tulangan utama (titik) & tulangan bagi (garis). `cup` = cakar ayam: mangkok + penutup dengan kaki setebal pelat. */
+function SlabCrossSection({ w, h, spec, cover, top, cup, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; top: boolean; cup?: boolean; label: string }) {
   const [r, rb] = [Math.max(spec.d / 2000, 0.005), Math.max(spec.begel_d / 1000, 0.006)];
   const n = Math.max(2, Math.floor((w - 2 * cover) / spec.begel_s + 1e-6) + 1);
+  const cupPath = (up: boolean, y: number) => {
+    // Kaki mangkok di tepi luar, kaki penutup tepat di dalamnya.
+    const x = cover + rb / 2 + (up ? rb * 1.6 : 0);
+    const end = up ? h - cover - rb / 2 : cover + rb / 2;
+    const hk = Math.min(0.05, w * 0.1);
+    return `M ${x + hk} ${end} H ${x} V ${y} H ${w - x} V ${end} H ${w - x - hk}`;
+  };
   return (
     <svg viewBox={`-0.02 -0.02 ${w + 0.04} ${h + 0.04}`} className="w-full" role="img" aria-label={label}>
       <rect width={w} height={h} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.004} />
@@ -78,7 +85,11 @@ function SlabCrossSection({ w, h, spec, cover, top, label }: { w: number; h: num
         const y2 = y + (up ? 1 : -1) * (r + rb / 2);
         return (
           <g key={l}>
-            <line x1={cover} x2={w - cover} y1={y2} y2={y2} stroke="#0f766e" strokeWidth={rb} />
+            {cup ? (
+              <path d={cupPath(up, y2)} fill="none" stroke={up ? '#0369a1' : '#0f766e'} strokeWidth={rb} strokeLinejoin="round" />
+            ) : (
+              <line x1={cover} x2={w - cover} y1={y2} y2={y2} stroke="#0f766e" strokeWidth={rb} />
+            )}
             {Array.from({ length: n }, (_, i) => (
               <circle key={i} cx={w / 2 + (i - (n - 1) / 2) * spec.begel_s} cy={y} r={r} fill="#b91c1c" />
             ))}
@@ -116,6 +127,11 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
     setLow((q) => (bad ? { k, i: (q?.i ?? 0) + 1 } : null));
     if (!bad && v <= max) set(k, { n: Math.round(v) });
   };
+  const setSiku = (v: number) => {
+    const ok = v >= SIKU_N[0] && v <= SIKU_N[1];
+    setLow((q) => (ok ? null : { k: 'TANGGA', i: (q?.i ?? 0) + 1 }));
+    if (ok) set('TANGGA', { siku: Math.round(v) });
+  };
   const btg = sum.buy.reduce((a, b) => a + b.batang, 0);
   return (
     <section className="flex flex-col gap-3" data-testid="rebar-section">
@@ -142,13 +158,13 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
               <span className="text-xs font-bold tabular-nums text-slate-900">{kindText(k, s)}</span>
               <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
               <span className="w-full text-xs tabular-nums text-slate-500" data-testid="rebar-row">
-                {r && mat ? `${k === 'DAK' ? '' : `${r.n} buah · `}${r.m2 ? `${fmt(r.m2)} m² · ` : ''}utama ${fmt(r.main_m)} m' · bagi ${fmt(r.begel_m)} m' · ${fmt(r.kg)} kg` : r ? `${r.n} buah · tulangan ${fmt(r.main_m + r.stek_m)} m' · begel ${fmt(r.begel_n)} buah · ${fmt(r.kg)} kg` : 'Tidak ada di denah'}
+                {r && mat ? `${k === 'DAK' ? '' : `${r.n} buah · `}${r.m2 ? `${fmt(r.m2)} m² · ` : ''}utama ${fmt(r.main_m)} m' · bagi ${fmt(r.begel_m)} m'${r.siku_n ? ` · siku ${fmt(r.siku_n)} buah ${fmt(r.siku_m!)} m'` : ''} · ${fmt(r.kg)} kg` : r ? `${r.n} buah · tulangan ${fmt(r.main_m + r.stek_m)} m' · begel ${fmt(r.begel_n)} buah · ${fmt(r.kg)} kg` : 'Tidak ada di denah'}
               </span>
             </summary>
             <div className={`flex gap-3 border-t border-slate-100 p-3 ${mat ? 'flex-col' : ''}`}>
-              {mat ? <SlabCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} top={k === 'TOPIAN'} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} /> : <RebarCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} />}
+              {mat ? <SlabCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} top={k === 'TOPIAN'} cup={k === 'CAKAR'} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} /> : <RebarCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} />}
               <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                {k !== 'TANGGA' && (
+                {k !== 'TANGGA' && k !== 'CAKAR' && (
                   <label className={lbl}>
                     {mat ? 'Jumlah lapis (1–2)' : `Batang (min. ${REBAR_MIN_N[k]})`}
                     {/* Isian yang ditolak kembali ke jumlah semula. */}
@@ -160,12 +176,24 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                     )}
                   </label>
                 )}
+                {k === 'TANGGA' && (
+                  <label className={lbl}>
+                    Siku per anak tangga ({SIKU_N[0]}–{SIKU_N[1]})
+                    <DraftNumber key={low?.k === k ? low.i : 0} className={field} disabled={readOnly} value={s.siku ?? SIKU_N[0]} onCommit={setSiku} data-testid="rebar-siku" />
+                    {low?.k === k && (
+                      <span role="alert" className="font-semibold text-red-700" data-testid="rebar-siku-err">
+                        Tulangan siku {SIKU_N[0]} sampai {SIKU_N[1]} biji per anak tangga.
+                      </span>
+                    )}
+                  </label>
+                )}
                 <label className={lbl}>
                   {mat ? 'Diameter utama' : 'Diameter'}
                   <DiaSelect value={s.d} ulir={s.ulir} disabled={readOnly} label={`Diameter tulangan ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { d })} testId="rebar-d" />
                 </label>
                 <label className={lbl}>
                   Diameter {sec}
+                  {k === 'TANGGA' ? ' & siku' : ''}
                   <DiaSelect value={s.begel_d} disabled={readOnly} label={`Diameter ${sec} ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { begel_d: d })} testId="rebar-bd" />
                 </label>
                 <label className={lbl}>

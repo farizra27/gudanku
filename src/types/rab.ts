@@ -1258,6 +1258,8 @@ export interface RabRebarSpec {
   ulir?: boolean;
   begel_d: number;
   begel_s: number;
+  /** Tangga: jumlah tulangan siku tiap anak tangga (4–8), berdiameter tulangan bagi. */
+  siku?: number;
 }
 
 /** Semua panjang dalam meter. */

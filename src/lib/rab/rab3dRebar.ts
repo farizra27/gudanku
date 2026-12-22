@@ -10,9 +10,9 @@ import { tiltAt } from './rab3dGeom';
 import { floorBases } from './rabElevation';
 import type { Pt } from './rabGeom';
 
-export type Rebar3Type = 'UTAMA' | 'BEGEL' | 'STEK';
-export const REBAR3_COLOR: Record<Rebar3Type, string> = { UTAMA: '#b91c1c', BEGEL: '#0f766e', STEK: '#d97706' };
-export const REBAR3_LABEL: Record<Rebar3Type, string> = { UTAMA: 'Tulangan utama', BEGEL: 'Begel & tulangan bagi', STEK: 'Stek kolom praktis' };
+export type Rebar3Type = 'UTAMA' | 'BEGEL' | 'STEK' | 'SIKU';
+export const REBAR3_COLOR: Record<Rebar3Type, string> = { UTAMA: '#b91c1c', BEGEL: '#0f766e', STEK: '#d97706', SIKU: '#2563eb' };
+export const REBAR3_LABEL: Record<Rebar3Type, string> = { UTAMA: 'Tulangan utama', BEGEL: 'Begel & tulangan bagi', STEK: 'Stek kolom praktis', SIKU: 'Siku anak tangga' };
 
 /** Satu kolom/balok berikut besinya. */
 export interface Rebar3Cage {
@@ -187,15 +187,24 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     const s = rebarSpec(site, kind);
     const [r, rb] = [s.d / 2000, s.begel_d / 2000];
     const bars: Rebar3Cage['bars'] = [];
-    const h = Math.min(L.hook, zs[1] - zs[0] - 2 * L.cover);
+    // Cakar ayam: anyaman bawah menekuk ke atas (mangkok), anyaman atas menekuk ke bawah (penutup), setinggi pelatnya.
+    const cup = kind === 'CAKAR';
+    const h = cup ? Math.max(0.03, zs[1] - zs[0] - 2 * L.cover - s.d / 1000) : Math.min(L.hook, zs[1] - zs[0] - 2 * L.cover);
     for (let i = 0; i < Math.max(1, Math.min(2, s.n)); i++) {
       const up = top ? i === 0 : i === 1;
       const e = up ? -1 : 1;
       const z = up ? zs[1] - L.cover : zs[0] + L.cover;
       const run = (type: Rebar3Type, dir: Pt, step: number, zz: number, rr: number) => {
-        for (const [a, b] of meshLines(poly, holes, dir, step, L.cover)) {
+        // Kaki penutup di samping kaki mangkok, tidak bertumpuk.
+        const o = cup ? (up ? 1 : -1) * rr : 0;
+        for (const [a0, b0] of meshLines(poly, holes, dir, step, L.cover + (cup ? s.d / 1000 : 0))) {
+          const [a, b]: Pt[] = [a0, b0].map(([x, y]): Pt => [x - dir[1] * o, y + dir[0] * o]);
           const P = (q: Pt, k = 0): P3 => [q[0], q[1], zz + dz(q[0], q[1]) + k * e];
           if (h > 0.01) bars.push({ type, a: P(a, h), b: P(a), r: rr }, { type, a: P(b), b: P(b, h), r: rr });
+          if (cup && L.hook > 0) {
+            const k = Math.min(L.hook, 0.4 * Math.hypot(b[0] - a[0], b[1] - a[1]));
+            bars.push({ type, a: P(a, h), b: P([a[0] + dir[0] * k, a[1] + dir[1] * k], h), r: rr }, { type, a: P(b, h), b: P([b[0] - dir[0] * k, b[1] - dir[1] * k], h), r: rr });
+          }
           bars.push({ type, a: P(a), b: P(b), r: rr });
         }
       };
@@ -230,7 +239,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     const f = t.floor ?? 1;
     const z = bases.get(f);
     const list = z == null ? [] : stairRebar(site, t);
-    if (list.length) out.push({ kind: 'TANGGA', floor: f, bars: list.flatMap((b) => b.pts.slice(1).map((p, i) => ({ type: b.role === 'UTAMA' ? ('UTAMA' as const) : ('BEGEL' as const), a: [b.pts[i][0], b.pts[i][1], b.pts[i][2] + z!] as P3, b: [p[0], p[1], p[2] + z!] as P3, r: b.d / 2000 }))) });
+    if (list.length) out.push({ kind: 'TANGGA', floor: f, bars: list.flatMap((b) => b.pts.slice(1).map((p, i) => ({ type: b.role === 'BAGI' ? ('BEGEL' as const) : b.role, a: [b.pts[i][0], b.pts[i][1], b.pts[i][2] + z!] as P3, b: [p[0], p[1], p[2] + z!] as P3, r: b.d / 2000 }))) });
   }
   return out.map((c) => (c.floor !== GROUND && c.floor < lowest ? { ...c, floor: lowest } : c));
 }
