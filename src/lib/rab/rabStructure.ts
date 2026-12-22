@@ -68,6 +68,12 @@ export function hasSlab(room: RabRoom, site: RabSiteModel): boolean {
   return floorKey(room) < top;
 }
 
+/** Update 22 Des malam: Area memakai Dak Lantai? Topian & Atap punya hitungan sendiri, jadi hanya bila dipilih manual. */
+export function areaHasDak(site: RabSiteModel, r: RabRoom): boolean {
+  if (!r.area || floorKey(r) <= Math.min(...site.rooms.map(floorKey))) return false;
+  return r.slab === true || (hasSlab(r, site) && r.area.kind !== 'TOPIAN' && r.area.kind !== 'ATAP');
+}
+
 /**
  * Lantai tempat ruangan pemilik dak yang menumpu di atas dinding lantai `floor`.
  * Aturan lama = lantai itu sendiri (dak di atas ruangan); dak_lantai = lantai berikutnya di atasnya (lantai ruangan atas).
@@ -584,6 +590,7 @@ export function outerSlabExtra(site: RabSiteModel, rooms: RabRoom[], pos = layou
 }
 
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
+  const full = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const pos = layoutSite(site);
@@ -595,9 +602,11 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
     const of = slabOwnerFloor(site, f);
-    const slabRooms = site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site));
+    // Update 22 Des malam: Area ber-dak ikut dihitung (setebal dak ruangan lain).
+    const dakAreas = site.dak_lantai ? (site.calc_area_rooms || []).filter((r) => of != null && floorKey(r) === of && areaHasDak(full, r)) : [];
+    const slabRooms = [...site.rooms.filter((r) => of != null && floorKey(r) === of && hasSlab(r, site)), ...dakAreas];
     // Revisi 3D 17 Des: sisi luar dak lantai 2 ke atas sampai sisi luar dinding juga di mode Ukuran gross (ukuran ruangan = as).
-    const slabExt = outerSlabExtra(site, slabRooms, pos);
+    const slabExt = outerSlabExtra(site, slabRooms, dakAreas.length ? layoutSite(full) : pos);
     const slab = slabRooms.reduce((a, r) => a + Math.max(0, (hasInnerSlab(r) ? innerSlabArea(r) : r.poly ? roomArea(r) : (Number(r.length) || 0) * (Number(r.width) || 0)) - roomVoidArea(r)), 0) + slabExt;
     const tanamLen = k1.reduce((a, c) => a + (Number(c.tanam) || 0), 0);
     const voidArea = stairVoidArea(site, f, pos);

@@ -414,6 +414,9 @@ export interface RabLampGroup {
   drop?: number;
   /** Revisi 22 Des #2: lampu TL melintang terhadap arah barisan. */
   turn?: boolean;
+  /** Update 22 Des malam: daya (watt) tiap lampu & temperatur warna (Kelvin, 1000–6500). Kosong = bawaan jenisnya. */
+  watt?: number;
+  kelvin?: number;
 }
 
 /** Update 22 Des: peralatan listrik di dinding. */

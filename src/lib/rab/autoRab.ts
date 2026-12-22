@@ -460,7 +460,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const estRooms = site.rooms.filter((r) => !LT.rooms.has(r.id));
   const lamps = estRooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
   rule(K, 'Instalasi titik lampu', 'titik', lamps + LT.n, LT.n ? `${LT.n} lampu dari denah (${LT.rooms.size} ruangan${LT.topian ? `, ${LT.topian} di topian` : ''})${lamps ? ` + ${lamps} perkiraan untuk ${estRooms.length} ruangan tanpa gambar lampu (1 titik tiap ± 9 m²)` : ''}` : '1 titik tiap ± 9 m² (min. 1 per ruangan)');
-  for (const [t, c] of LT.byType) rule(K, `Lampu ${LAMP_META[t].label.replace(/^Lampu /, '')}`, 'bh', c, 'jumlah lampu di denah (tab Kelistrikan)');
+  for (const [t, c] of LT.byType) rule(K, `Lampu ${LAMP_META[t].label.replace(/^Lampu /, '')}`, 'bh', c, `jumlah lampu di denah (tab Kelistrikan): ${[...(LT.watts.get(t) || [])].sort((a, b) => a[0] - b[0]).map(([w, q]) => `${q} × ${w.toLocaleString('id-ID')} W`).join(', ')}`);
   // Update 22 Des: saklar, stopkontak, Rumah MCB & meteran yang digambar dihitung dari gambar; ruangan lain tetap perkiraan.
   const ET = elecTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
   const swEst = site.rooms.filter((r) => !ET.switchRooms.has(r.id)).length;

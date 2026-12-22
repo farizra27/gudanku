@@ -847,7 +847,9 @@ export function PlanFullscreenEditor({
       ...(showDims ? dimensionPrimsMulti(vs, floor, dimModes) : []),
     ];
     const copies = unitCopiesFor(vs, floor, dr);
-    return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };
+    const join = (b: typeof dr.bounds) => ({ x0: Math.min(b.x0, copies.bounds.x0), y0: Math.min(b.y0, copies.bounds.y0), x1: Math.max(b.x1, copies.bounds.x1), y1: Math.max(b.y1, copies.bounds.y1) });
+    // Tanpa salinan unit, `copies.bounds` = batas bangunan itu sendiri.
+    return { ...dr, prims: [...prims, ...copies.prims], bounds: join(dr.bounds), ...(dr.viewBounds ? { viewBounds: copies.prims.length ? join(dr.viewBounds) : dr.viewBounds } : {}) };
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId, finishAssets.version]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
@@ -1045,13 +1047,14 @@ export function PlanFullscreenEditor({
 
   const pad = 1.6;
   const vb = useMemo(() => {
-    const b = boundsWithNotes(d.bounds, notes);
+    // Update 22 Des malam: zoom 100% = bangunan & Area saja (jalan, tanaman, kendaraan tidak ikut).
+    const b = boundsWithNotes(d.viewBounds ?? d.bounds, notes);
     const x0 = b.x0 - pad;
     const y0 = b.y0 - pad;
     const w = Math.max(4, b.x1 - b.x0 + pad * 2);
     const h = Math.max(4, b.y1 - b.y0 + pad * 2);
     return { x: x0, y: y0, w, h, cx: x0 + w / 2, cy: y0 + h / 2 };
-  }, [d.bounds, notes]);
+  }, [d.viewBounds, d.bounds, notes]);
 
   // T6c: popup pengaturan ruangan muncul di sebelah objek (berjarak), mengikuti zoom/pan/putar.
   const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null);

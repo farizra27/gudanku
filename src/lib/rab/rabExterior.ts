@@ -175,9 +175,10 @@ function wallPrims(w: RabFreeWall): Prim[] {
 }
 
 /** Primitif eksterior untuk satu lantai + titik pembatas untuk memperluas bounds denah. */
-export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[]; pts: [number, number][] } {
+export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[]; pts: [number, number][]; /** Titik batas Area saja (untuk zoom 100%). */ areaPts: [number, number][] } {
   const prims: Prim[] = [];
   const pts: [number, number][] = [];
+  const areaPts: [number, number][] = [];
   for (const a of site.areas || []) {
     if ((a.floor ?? 1) !== floor) continue;
     if (isAttachedBalkon(a)) {
@@ -185,6 +186,7 @@ export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[
       if (b) {
         prims.push(...b.prims);
         pts.push(...b.pts);
+        areaPts.push(...b.pts);
       }
       continue;
     }
@@ -192,6 +194,7 @@ export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[
     if (!p.length) continue;
     prims.push(...p);
     pts.push([a.x, a.y], [a.x + n(a.w), a.y + n(a.h)]);
+    areaPts.push([a.x, a.y], [a.x + n(a.w), a.y + n(a.h)]);
   }
   for (const w of site.walls || []) {
     if ((w.floor ?? 1) !== floor) continue;
@@ -206,7 +209,7 @@ export function exteriorPrims(site: RabSiteModel, floor: number): { prims: Prim[
     prims.push(...objectPrims(o));
     pts.push([o.x - 2.5, o.y - 1], [o.x + 2.5, o.y + 1]);
   }
-  return { prims, pts };
+  return { prims, pts, areaPts };
 }
 
 /** Posisi bawaan area/objek/pagar baru: di bawah kotak bangunan lantai 1 supaya tidak menimpa ruangan. */
