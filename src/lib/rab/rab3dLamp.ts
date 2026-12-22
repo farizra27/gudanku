@@ -6,9 +6,11 @@ const WHITE = '#f4f4f2';
 const BLACK = '#27272a';
 const BRASS = '#b08d45';
 export const LAMP_GLOW = '#fff1c9';
+/** Muka lampu TL: putih kebiruan (cool daylight). */
+export const LAMP_COOL = '#eef6ff';
 
 /** Bagian-bagian lampu & titik cahayanya. */
-export function lampItems(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd' | 'drop' | 'floor' | 'roomId' | 'key'>, z: number): { items: Item3[]; bulb: P3 } {
+export function lampItems(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd' | 'drop' | 'floor' | 'roomId' | 'key' | 'ang'>, z: number): { items: Item3[]; bulb: P3; /** Lampu TL: titik cahaya di sepanjang tabung. */ bulbs?: P3[] } {
   const { x, y } = l;
   const items: Item3[] = [];
   const add = (solid: Solid3, color: string, glow = false) => items.push({ kind: 'LAMP', floor: l.floor, roomId: l.roomId, lamp: l.key, solid, color, ...(glow ? { glow: true } : {}) });
@@ -50,6 +52,28 @@ export function lampItems(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd' | 'drop' 
         add({ type: 'cone', x: px, y: py, r0: 0.02, r1: 0.006, z0: b + 0.05, z1: b + 0.11 }, LAMP_GLOW, true);
       }
       return { items, bulb: [x, y, b - 0.12] };
+    }
+    case 'TL_LED':
+    case 'TL_FLUO': {
+      const [c, s] = [Math.cos(l.ang ?? 0), Math.sin(l.ang ?? 0)];
+      const P = (k: number): [number, number] => [x + c * k, y + s * k];
+      const Q = (k: number, h: number): P3 => [...P(k), z - h];
+      const bar = (a: number, b: number, t: number, h0: number, h1: number, color: string) => add({ type: 'box', p0: P(a), p1: P(b), t, z0: z - h1, z1: z - h0 }, color);
+      if (l.type === 'TL_LED') {
+        // Batang LED ramping: punggung aluminium, tabung susu menyala, tutup di kedua ujung.
+        bar(-R, R, 0.03, 0, 0.014, WHITE);
+        add({ type: 'tube', a: Q(-R + 0.018, 0.024), b: Q(R - 0.018, 0.024), r: 0.014 }, LAMP_COOL, true);
+        for (const e of [-1, 1]) bar(e * R - e * 0.02, e * R, 0.034, 0, 0.04, '#e5e7eb');
+      } else {
+        // Rumah lampu + dudukan (lamp holder) di ujung; tabung neon menggantung di bawahnya.
+        bar(-R, R, 0.07, 0, 0.045, WHITE);
+        for (const e of [-1, 1]) {
+          bar(e * R - e * 0.025, e * R, 0.034, 0.045, 0.095, WHITE);
+          add({ type: 'tube', a: Q(e * (R - 0.055), 0.075), b: Q(e * (R - 0.024), 0.075), r: 0.0135 }, '#a8a29e');
+        }
+        add({ type: 'tube', a: Q(-R + 0.055, 0.075), b: Q(R - 0.055, 0.075), r: 0.013 }, LAMP_COOL, true);
+      }
+      return { items, bulb: Q(0, 0.12), bulbs: [Q(-R * 0.6, 0.12), Q(0, 0.12), Q(R * 0.6, 0.12)] };
     }
     default: {
       const r = Math.max(0.025, R);

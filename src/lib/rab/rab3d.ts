@@ -179,7 +179,7 @@ export interface Model3 {
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
   /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
-  lamps?: { key: string; floor: number; at: P3 }[];
+  lamps?: { key: string; floor: number; at: P3; cool?: boolean }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
@@ -646,7 +646,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const putLamp = (l: PlacedLamp, z: number) => {
       const li = lampItems(l, z);
       li.items.forEach(add);
-      lampPts3.push({ key: l.key, floor: f, at: li.bulb });
+      for (const at of li.bulbs ?? [li.bulb]) lampPts3.push({ key: l.key, floor: f, at, ...(li.bulbs ? { cool: true } : {}) });
     };
     for (const r of rooms) {
       const rc = r.lamps?.length ? pos.get(r.id) : undefined;

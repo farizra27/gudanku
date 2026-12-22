@@ -195,7 +195,7 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
             ? mode === 'WALL'
               ? 'Seret alat kiri-kanan dan naik-turun. Ukuran dalam cm.'
               : mine.length
-                ? 'Seret alat menyusuri dinding. Garis kuning = kabel di atas plafon milik alat terpilih.'
+                ? 'Seret alat menyusuri dinding. Garis berwarna = kabel alat terpilih (warna MCB-nya), menyusuri dinding & balok.'
                 : 'Belum ada alat listrik di ruangan ini.'
             : total
               ? 'Seret lampu untuk menggeser (Shift = satu kelompok). Ukuran dalam cm.'

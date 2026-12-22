@@ -12,6 +12,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { LAMP_COOL } from '@/lib/rab/rab3dLamp';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { assetById } from '@/lib/rab/rabAssets';
 
@@ -370,7 +371,11 @@ const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
 export interface LampPt {
   key: string;
   at: THREE.Vector3;
+  /** Lampu TL: putih dingin. */
+  cool?: boolean;
 }
+
+const COOL = 0xdbe9ff;
 
 /** Pendar bundar lembut di sekitar lampu. */
 function haloTexture(): THREE.CanvasTexture {
@@ -413,6 +418,7 @@ export class RealKit {
   private glowOwn = new Map<string, THREE.MeshStandardMaterial>();
   /** Update 22 Des: muka lampu yang digambar — redup siang hari, menyala malam. */
   private glowMat = new THREE.MeshStandardMaterial({ color: 0xfffbf0, emissive: 0xfff1d6, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
+  private glowCool = new THREE.MeshStandardMaterial({ color: 0xf5faff, emissive: 0xe3efff, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
   private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
   sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
   /** Paparan (exposure) tone mapping — naik di malam hari. */
@@ -501,7 +507,7 @@ export class RealKit {
 
   /** Material PBR untuk satu item model. */
   matOf(it: Item3, sel: boolean): THREE.Material {
-    if (it.glow && !sel) return it.lamp ? this.glowOf(it.lamp) : this.glowMat;
+    if (it.glow && !sel) return this.glowOf(it);
     const spec = this.specOf(it);
     const key = sel ? `sel|${spec.key}` : spec.key;
     let m = this.mats.get(key);
@@ -778,7 +784,7 @@ export class RealKit {
       if ((o as THREE.Sprite).isSprite) (o as THREE.Sprite).material.dispose();
     }
     const max = this.mobile ? 8 : 24;
-    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], keys: [l.key] }));
+    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], cool: l.cool ? 1 : 0, keys: [l.key] }));
     while (gs.length > max) {
       let best = Infinity;
       let pair: [number, number] = [0, 1];
@@ -793,11 +799,12 @@ export class RealKit {
       const [A, B] = [gs[pair[0]], gs[pair[1]]];
       A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
       A.n += B.n;
+      A.cool += B.cool;
       A.keys.push(...B.keys);
       gs = gs.filter((g) => g !== B);
     }
     for (const g of gs) {
-      const l = new THREE.PointLight(0xffcf94, 0, g.n > 1 ? 9 : 7, 2);
+      const l = new THREE.PointLight(g.cool * 2 > g.n ? COOL : 0xffcf94, 0, g.n > 1 ? 9 : 7, 2);
       l.position.copy(g.at);
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
       const near = own.filter((o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < 3 && Math.abs(o.at.y - g.at.y) < 1.5).length;
@@ -807,7 +814,7 @@ export class RealKit {
     }
     this.haloTex ??= haloTexture();
     for (const o of own) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: 0xffd9a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: o.cool ? COOL : 0xffd9a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
       s.position.copy(o.at);
       s.scale.setScalar(0.55);
       s.userData.keys = [o.key];
@@ -836,11 +843,13 @@ export class RealKit {
   }
 
   /** Material muka lampu: bersama selama belum pernah disaklar, sendiri setelahnya. */
-  glowOf(key: string): THREE.Material {
-    if (!this.lampLv.has(key)) return this.glowMat;
+  glowOf(it: Item3): THREE.Material {
+    const base = it.color === LAMP_COOL ? this.glowCool : this.glowMat;
+    const key = it.lamp;
+    if (!key || !this.lampLv.has(key)) return base;
     let m = this.glowOwn.get(key);
     if (!m) {
-      m = this.glowMat.clone();
+      m = base.clone();
       m.userData = { kit: true };
       this.glowOwn.set(key, m);
       this.lightLamps();
@@ -851,7 +860,7 @@ export class RealKit {
   private lightLamps() {
     const K = this.lampK;
     const lv = (k: string) => this.lampLv.get(k) ?? 1;
-    this.glowMat.emissiveIntensity = 0.15 + 2.6 * K;
+    this.glowMat.emissiveIntensity = this.glowCool.emissiveIntensity = 0.15 + 2.6 * K;
     for (const [k, m] of this.glowOwn) m.emissiveIntensity = (0.15 + 2.6 * K) * lv(k);
     for (const o of this.lamps.children) {
       const keys = o.userData.keys as string[];
@@ -924,6 +933,7 @@ export class RealKit {
     this.nightEnvRT?.dispose();
     this.haloTex?.dispose();
     this.glowMat.dispose();
+    this.glowCool.dispose();
     this.glowOwn.forEach((m) => m.dispose());
     if (this.ground) {
       this.ground.geometry.dispose();

@@ -4,7 +4,7 @@ import React from 'react';
 import type { RabSiteModel } from '@/types/rab';
 import type { Rect } from '@/lib/rab/rabPlan';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { lampSymbol, type PlacedLamp } from '@/lib/rab/rabLamp';
+import { isTube, lampSymbol, type PlacedLamp } from '@/lib/rab/rabLamp';
 import { moveLamp, snapLamp, type LampSnap } from '@/lib/rab/rabLampEdit';
 
 export function LampLayer({
@@ -58,12 +58,15 @@ export function LampLayer({
         const y = mv ? l.y + mv.snap.p[1] - mv.l.y : l.y;
         const on = l.key === selected;
         const mates = !on && selGid === l.gid;
+        const tube = isTube(l.type);
         const R = Math.max(0.2, l.d / 2 + 0.06);
+        const Hit = tube ? 'rect' : 'circle';
+        const shape = tube ? { x: -R, y: -0.16, width: 2 * R, height: 0.32, rx: 0.06, transform: `rotate(${((l.ang ?? 0) * 180) / Math.PI})` } : { r: R };
         return (
           <g key={l.key} transform={`translate(${x} ${y})`}>
             {(symbols || mv) && <g pointerEvents="none">{lampSymbol({ ...l, x: 0, y: 0 }).map(renderSymbol)}</g>}
-            <circle
-              r={R}
+            <Hit
+              {...shape}
               fill={l.outside ? '#dc2626' : '#f59e0b'}
               fillOpacity={on || mv ? 0.3 : mates || l.outside ? 0.15 : 0}
               stroke={l.outside ? '#dc2626' : '#b45309'}
@@ -73,7 +76,7 @@ export function LampLayer({
               data-testid="lamp-hit"
               data-lamp={l.key}
               aria-label={`Lampu ${l.i + 1}`}
-              onPointerDown={(e) => {
+              onPointerDown={(e: React.PointerEvent) => {
                 if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
                 e.stopPropagation();
                 onSelect(l);
@@ -85,7 +88,7 @@ export function LampLayer({
                 }
                 put({ l, grab: at(e), snap: { p: [l.x, l.y], hint: '', lines: [] }, all: e.shiftKey, moved: false });
               }}
-              onPointerMove={(e) => {
+              onPointerMove={(e: React.PointerEvent) => {
                 const v = ref.current;
                 if (!v || v.l.key !== l.key) return;
                 const p = at(e);

@@ -1,17 +1,20 @@
 /**
- * Update 22 Des: jalur kabel otomatis. Kabel mendatar selalu di atas plafon (di dalam Ceiling Clearance) dengan belokan
- * siku, kabel tegak turun/naik di dinding tepat di alatnya. Warna kuning, dibedakan dengan tua-muda per jalur.
+ * Update 22 Des: jalur kabel otomatis. Revisi 22 Des #2: kabel mendatar menempel di muka dinding tepat di bawah balok, atau
+ * di sisi balok (tengah tingginya) bila di bawah balok tidak ada dinding — lihat rabCableGraph.ts. Hanya jalur dinding → lampu
+ * yang melintas bebas di atas plafon. Warna kabel = warna MCB-nya; kabel saklar → lampu lebih muda, bertingkat per tombol.
  */
 import type { RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, placeOpenings, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { floorBases, floorWallH } from './rabElevation';
 import { ceilingClear } from './rabFloorFinish';
+import { CableGraph, type Hop } from './rabCableGraph';
+import { AMP_COLOR } from './rab3dElec';
 import { pointInPoly, type Pt } from './rabGeom';
 import { allLamps, lampMountZ, topianLampKey, type PlacedLamp } from './rabLamp';
 import { topianGeom } from './rabTopian';
 import { openingZ } from './rab3d';
 import { headHeight } from './rabOpeningSize';
-import { allElec, gangOf, lampsOfKey, mainPanel, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from './rabElec';
+import { allElec, gangOf, lampsOfKey, mainPanel, MCB_META, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from './rabElec';
 import { floorName } from './rabFloors';
 import { unitCount } from './rabRooms';
 
@@ -22,6 +25,8 @@ export interface CableSeg {
   floor: number;
   a: P3;
   b: P3;
+  /** Geseran gambar denah di ujung a & b (jalur sejajar di dinding yang sama tidak bertumpuk). */
+  o?: [number, number, number, number];
 }
 export interface Cable {
   id: string;
@@ -39,17 +44,14 @@ export interface Cable {
   len: number;
 }
 
-const TONE: Record<Exclude<CableKind, 'TOMBOL'>, string> = { SUMBER: '#8a6500', LANTAI: '#a87c00', AC: '#c99500', STOPKONTAK: '#e6b000', LAMPU: '#ffcf1a' };
-/** Kabel tombol saklar: tombol 1–4 dari kuning tua ke kuning muda. */
-const BTN_TONE = ['#a87c00', '#dfa800', '#ffd23f', '#fff09a'];
+/** Warna kabel = warna tuas MCB asalnya. */
+const toneOf = (k: Exclude<CableKind, 'TOMBOL'>) => AMP_COLOR[MCB_META[k].amp];
+/** Kabel tombol saklar 1–4: warna MCB lampu yang makin muda. */
+const BTN_TONE = ['#e07a1f', '#f39c4a', '#fbbd80', '#fddcb8'];
+/** Geseran antar-jalur sejajar: turun di dinding (3D) & masuk ke ruangan (denah), m. */
+const LANE_Z = 0.026;
+const LANE_2D = 0.03;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-
-/** Elevasi kabel mendatar satu lantai: di antara plafon terendah-celahnya dan bawah balok. */
-export function cableZ(site: RabSiteModel, f: number, bases = floorBases(site)): number {
-  const top = (bases.get(f) ?? 0) + floorWallH(site, f);
-  const cs = site.rooms.filter((r) => floorKey(r) === f && !r.area).map(ceilingClear).filter((c) => c > 0.001);
-  return r3(top - (cs.length ? Math.min(0.12, Math.min(...cs) / 2) : 0.04));
-}
 
 /** Pohon kabel siku dari `src` ke semua titik: tiap titik disambung ke bagian kabel terdekat (jarak siku). */
 export function orthoTree(src: Pt, pts: Pt[], inside: (x: number, y: number) => boolean): [Pt, Pt][] {
@@ -92,8 +94,11 @@ export function orthoTree(src: Pt, pts: Pt[], inside: (x: number, y: number) => 
 }
 
 interface Node {
-  /** Titik di denah tempat kabel naik ke plafon. */
+  /** Titik di denah tempat kabel naik/turun, & lantainya. */
   p: Pt;
+  f: number;
+  /** Lampu ruangan: ruangannya (kabel melintas bebas dari dinding di atas plafon). */
+  lampRoom?: string;
   /** Ujung kabel: elevasi alat; ext = titik akhir setelah turun (mis. lampu di tengah topian). */
   z: number;
   /** ½ tinggi alat: kabel berhenti di tepi atas/bawah alat, tidak menutupi mukanya. */
@@ -125,11 +130,6 @@ function build(site: RabSiteModel): Cable[] {
     if (rc) polys.set(floorKey(r), [...(polys.get(floorKey(r)) || []), roomPolyOf(r, rc)]);
   }
   const inside = (f: number) => (x: number, y: number) => (polys.get(f) || []).some((q) => pointInPoly(q, x, y));
-  const zOf = new Map<number, number>();
-  const zf = (f: number) => {
-    if (!zOf.has(f)) zOf.set(f, cableZ(site, f, bases));
-    return zOf.get(f)!;
-  };
   const out: Cable[] = [];
   let lane = 0;
 
@@ -140,12 +140,12 @@ function build(site: RabSiteModel): Cable[] {
     if (slot == null) slots.set(p.d.id, k + 1);
     const o = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.012);
     const lim = Math.max(-p.w / 2 + 0.01, Math.min(p.w / 2 - 0.01, o));
-    return { p: [r3(p.x + p.u[0] * lim + p.n[0] * 0.006), r3(p.y + p.u[1] * lim + p.n[1] * 0.006)], z: p.z, h: p.h / 2 };
+    return { p: [r3(p.x + p.u[0] * lim + p.n[0] * 0.006), r3(p.y + p.u[1] * lim + p.n[1] * 0.006)], f: p.floor, z: p.z, h: p.h / 2 };
   };
   /** Kabel di panel keluar tepat di atas MCB-nya. */
   const mcbNode = (p: PlacedElec, i: number, n: number): Node => {
     const o = (i - (n - 1) / 2) * 0.018;
-    return { p: [r3(p.x + p.u[0] * o + p.n[0] * 0.006), r3(p.y + p.u[1] * o + p.n[1] * 0.006)], z: p.z, h: p.h / 2 };
+    return { p: [r3(p.x + p.u[0] * o + p.n[0] * 0.006), r3(p.y + p.u[1] * o + p.n[1] * 0.006)], f: p.floor, z: p.z, h: p.h / 2 };
   };
   const ops = lamps.some((l) => l.op) ? placeOpenings(site, pos) : [];
   const lampNode = (l: PlacedLamp): Node => {
@@ -158,38 +158,89 @@ function build(site: RabSiteModel): Cable[] {
         // Lewat dalam dinding di belakang topian, lalu di dalam pelatnya.
         const t = (l.x - g.o[0]) * g.u[0] + (l.y - g.o[1]) * g.u[1];
         const z = r3((bases.get(l.floor) ?? 0) + zz[1] + g.gap + g.t / 2);
-        return { p: [r3(g.o[0] + g.u[0] * t - g.n[0] * 0.02), r3(g.o[1] + g.u[1] * t - g.n[1] * 0.02)], z, ext: [l.x, l.y, z] };
+        return { p: [r3(g.o[0] + g.u[0] * t - g.n[0] * 0.02), r3(g.o[1] + g.u[1] * t - g.n[1] * 0.02)], f: l.floor, z, ext: [l.x, l.y, z] };
       }
     }
-    return { p: [l.x, l.y], z: r3(lampMountZ(site, r, bases)) };
+    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(lampMountZ(site, r, bases)) };
   };
 
-  /** Tarik kabel dari `from` ke semua titik lewat plafon lantai f; tiap jalur bergeser sedikit supaya tidak menumpuk. */
-  const pull = (c: Omit<Cable, 'segs' | 'len'>, f: number, from: Node, to: Node[]) => {
+  const graph = new CableGraph(site, pos, bases);
+  const jobs: (() => void)[] = [];
+
+  /** Tarik kabel dari `from` ke semua titik menyusuri dinding & balok; jalur sejajar bersusun ke bawah supaya tidak menumpuk. */
+  const pull = (c: Omit<Cable, 'segs' | 'len'>, from: Node, to: Node[]) => {
     if (!to.length) return;
-    const k = lane++;
-    const [lx, ly] = [((k % 7) - 3) * 0.02, (((k * 3) % 7) - 3) * 0.02];
-    const z = r3(zf(f) + (k % 4) * 0.012 - 0.018);
-    const segs: CableSeg[] = [];
-    const add = (a: P3, b: P3) => {
-      if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.002) segs.push({ floor: f, a, b });
-    };
-    const lift = (n: Node): Pt => {
-      const q: Pt = [r3(n.p[0] + lx), r3(n.p[1] + ly)];
-      if (n.ext) add(n.ext, [n.p[0], n.p[1], n.z]);
-      add([n.p[0], n.p[1], r3(n.z + Math.sign(z - n.z) * (n.h || 0))], [n.p[0], n.p[1], z]);
-      add([n.p[0], n.p[1], z], [q[0], n.p[1], z]);
-      add([q[0], n.p[1], z], [q[0], q[1], z]);
-      return q;
-    };
-    const s = lift(from);
-    for (const [a, b] of orthoTree(s, to.map(lift), inside(f))) add([r3(a[0]), r3(a[1]), z], [r3(b[0]), r3(b[1]), z]);
-    const prev = out.find((x) => x.id === c.id);
-    const len = segs.reduce((t, g) => t + Math.hypot(g.a[0] - g.b[0], g.a[1] - g.b[1], g.a[2] - g.b[2]), 0);
-    if (prev) {
-      prev.segs.push(...segs);
-      prev.len = r3(prev.len + len);
-    } else out.push({ ...c, segs, len: r3(len) });
+    const lz = (lane++ % 6) * LANE_Z;
+    const k = lz / LANE_Z;
+    // Lampu satu ruangan = satu rangkaian: dinding → lampu terdekat → lampu berikutnya.
+    const groups = [...to.reduce((m, n, i) => m.set(n.lampRoom ?? `#${i}`, [...(m.get(n.lampRoom ?? `#${i}`) || []), n]), new Map<string, Node[]>()).values()];
+    const src = graph.terminal(from.p, from.f);
+    const dst = groups.map((g) => g.map((n) => graph.terminal(n.p, n.f, n.lampRoom)));
+    jobs.push(() => {
+      const segs: CableSeg[] = [];
+      const add = (f: number, a: P3, b: P3, o?: CableSeg['o']) => {
+        if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.002) segs.push({ floor: f, a, b, ...(o && o.some((v) => Math.abs(v) > 1e-4) ? { o } : {}) });
+      };
+      const drop = (n: Node, z: number) => {
+        if (n.ext) add(n.f, n.ext, [n.p[0], n.p[1], n.z]);
+        add(n.f, [n.p[0], n.p[1], r3(n.z + Math.sign(z - n.z) * (n.h || 0))], [n.p[0], n.p[1], z]);
+      };
+      const walk = (hops: Hop[], runZ?: number) => {
+        for (let i = 1; i < hops.length; i++) {
+          const [A, B] = [hops[i - 1], hops[i]];
+          // Titik di dalam jalur turun sesuai urutan kabel; ujung lampu memakai elevasi lintasan di atas plafon.
+          const za = r3(A.z - lz);
+          const zb = r3(B.z - lz);
+          const o: CableSeg['o'] = [A.n[0] * k * LANE_2D, A.n[1] * k * LANE_2D, B.n[0] * k * LANE_2D, B.n[1] * k * LANE_2D];
+          const f = Math.min(A.f, B.f);
+          if (runZ != null && i === hops.length - 1) {
+            add(f, [A.x, A.y, za], [A.x, A.y, runZ]);
+            add(f, [A.x, A.y, runZ], [B.x, B.y, runZ], o);
+            continue;
+          }
+          // Sambungan menyerong (menembus sudut dinding) dibuat siku.
+          const m = A.m ?? B.m ?? [1, 0];
+          const s = (B.x - A.x) * m[0] + (B.y - A.y) * m[1];
+          const C: P3 = [r3(A.x + m[0] * s), r3(A.y + m[1] * s), za];
+          if (Math.abs(s) > 0.003 && Math.hypot(B.x - C[0], B.y - C[1]) > 0.003) {
+            const c: [number, number] = [m[0] ? o[2] * m[0] * m[0] + o[0] * m[1] * m[1] : o[0], m[1] ? o[3] * m[1] * m[1] + o[1] * m[0] * m[0] : o[1]];
+            add(f, [A.x, A.y, za], C, [o[0], o[1], c[0], c[1]]);
+            add(f, C, [B.x, B.y, za], [c[0], c[1], o[2], o[3]]);
+          } else add(f, [A.x, A.y, za], [B.x, B.y, za], o);
+          add(f, [B.x, B.y, za], [B.x, B.y, zb]);
+        }
+      };
+      drop(from, r3(graph.zAt(src) - lz));
+      const tree = [src];
+      const left = groups.map((g, i) => ({ g, t: dst[i] }));
+      while (left.length) {
+        const r = graph.route(tree, left.flatMap((x) => x.t));
+        if (!r) break;
+        const gi = left.findIndex((x) => x.t.includes(r.end));
+        const { g, t } = left.splice(gi, 1)[0];
+        const first = g[t.indexOf(r.end)];
+        if (!first.lampRoom) {
+          walk(r.hops);
+          drop(first, r3(graph.zAt(r.end) - lz));
+        } else {
+          // Di atas plafon bila ada Ceiling Clearance; tanpa plafon menempel di bawah dak.
+          const room = site.rooms.find((x) => x.id === first.lampRoom)!;
+          const runZ = ceilingClear(room) > 0.001 ? r3(Math.max(first.z + 0.02, graph.zAt(r.end) - lz)) : r3(first.z - 0.015);
+          walk(r.hops, runZ);
+          const rest = g.filter((n) => n !== first);
+          for (const [a, b] of orthoTree(first.p, rest.map((n) => n.p), inside(first.f))) add(first.f, [r3(a[0]), r3(a[1]), runZ], [r3(b[0]), r3(b[1]), runZ]);
+          for (const n of g) drop(n, runZ);
+        }
+        // Titik lampu tidak dipakai sebagai lintasan ke dinding seberang.
+        tree.push(...(first.lampRoom ? r.path.slice(0, -1) : r.path));
+      }
+      const prev = out.find((x) => x.id === c.id);
+      const len = segs.reduce((t, g) => t + Math.hypot(g.a[0] - g.b[0], g.a[1] - g.b[1], g.a[2] - g.b[2]), 0);
+      if (prev) {
+        prev.segs.push(...segs);
+        prev.len = r3(prev.len + len);
+      } else out.push({ ...c, segs, len: r3(len) });
+    });
   };
 
   const panels = devs.filter((p) => p.d.kind === 'PANEL').sort((a, b) => a.floor - b.floor);
@@ -204,15 +255,15 @@ function build(site: RabSiteModel): Cable[] {
       if (m.role === 'SUMBER') {
         // Satu sumber per Rumah MCB: dari meteran (panel terbawah). Panel lantai atas disuplai MCB "Lantai atas" panel utama.
         const meter = isMain && mcbs.findIndex((x) => x.role === 'SUMBER') === i ? (devs.find((d) => d.d.kind === 'METER' && unitOf(d.room) === unit) ?? devs.find((d) => d.d.kind === 'METER')) : undefined;
-        if (meter) pull({ ...base, kind: 'SUMBER', color: TONE.SUMBER, label: `Meteran → Rumah MCB ${floorName(site, p.floor)}`, ends: [meter.d.id] }, p.floor, at(i), [node(meter)]);
+        if (meter) pull({ ...base, kind: 'SUMBER', color: toneOf('SUMBER'), label: `Meteran → Rumah MCB ${floorName(site, p.floor)}`, ends: [meter.d.id] }, at(i), [node(meter)]);
       } else if (m.role === 'LANTAI') {
         const up = panels.find((q) => q.floor === m.floor && unitOf(q.room) === unit && q.d.id !== p.d.id);
         if (!up) return;
         const um = panelMcbs(site, up.d, up.floor);
-        pull({ ...base, kind: 'LANTAI', color: TONE.LANTAI, label: `Rumah MCB ${floorName(site, p.floor)} → ${floorName(site, up.floor)}`, ends: [up.d.id] }, p.floor, at(i), [mcbNode(up, Math.max(0, um.findIndex((x) => x.role === 'SUMBER')), um.length)]);
+        pull({ ...base, kind: 'LANTAI', color: toneOf('LANTAI'), label: `Rumah MCB ${floorName(site, p.floor)} → ${floorName(site, up.floor)}`, ends: [up.d.id] }, at(i), [mcbNode(up, Math.max(0, um.findIndex((x) => x.role === 'SUMBER')), um.length)]);
       } else {
         const list = (loads.get(m.id) || []).flatMap((x) => byId.get(x.d.id) ?? []);
-        pull({ ...base, kind: m.role, color: TONE[m.role], label: `MCB ${mcbTitle(site, m)} (${floorName(site, p.floor)})`, ends: list.map((x) => x.d.id) }, p.floor, at(i), list.map((x) => node(x)));
+        pull({ ...base, kind: m.role, color: toneOf(m.role), label: `MCB ${mcbTitle(site, m)} (${floorName(site, p.floor)})`, ends: list.map((x) => x.d.id) }, at(i), list.map((x) => node(x)));
       }
     });
   }
@@ -221,22 +272,21 @@ function build(site: RabSiteModel): Cable[] {
   for (const s of devs.filter((p) => p.d.kind === 'SAKLAR')) {
     for (let b = 0; b < gangOf(s.d); b++) {
       const list = [...new Map((s.d.btn?.[b] || []).flatMap((k) => lampsOfKey(lamps, k)).map((l) => [l.key, l])).values()];
-      for (const f of [...new Set(list.map((l) => l.floor))]) {
-        const mine = list.filter((l) => l.floor === f);
-        pull({ id: `${s.d.id}:${b}`, kind: 'TOMBOL', color: BTN_TONE[b], label: `Saklar ${s.room.name} tombol ${b + 1}`, sw: s.d.id, btn: b, ends: mine.map((l) => l.key) }, f, node(s), mine.map(lampNode));
-      }
+      pull({ id: `${s.d.id}:${b}`, kind: 'TOMBOL', color: BTN_TONE[b], label: `Saklar ${s.room.name} tombol ${b + 1}`, sw: s.d.id, btn: b, ends: list.map((l) => l.key) }, node(s), list.map(lampNode));
     }
   }
+  graph.finish();
+  jobs.forEach((j) => j());
   return out;
 }
 
-/** Kabel di denah satu lantai: garis kuning dengan tepi gelap tipis supaya terbaca di kertas putih. `on` = kabel yang disorot. */
+/** Kabel di denah satu lantai: garis sewarna MCB-nya dengan tepi gelap tipis supaya terbaca di kertas putih. `on` = kabel yang disorot. */
 export function cablePrims(site: RabSiteModel, floor: number, on?: (c: Cable) => boolean): Prim[] {
   const out: Prim[] = [];
   const cs = cablesOf(site).filter((c) => !on || on(c));
   const flat = (c: Cable) => c.segs.filter((s) => s.floor === floor && Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) > 0.002);
   for (const [w, dark] of [[2.3, true], [1.65, false]] as const)
-    for (const c of cs) for (const s of flat(c)) out.push({ k: 'L', layer: 'KABEL', x1: s.a[0], y1: s.a[1], x2: s.b[0], y2: s.b[1], w, c: dark ? '#5c4300' : c.color });
+    for (const c of cs) for (const s of flat(c)) out.push({ k: 'L', layer: 'KABEL', x1: r3(s.a[0] + (s.o?.[0] ?? 0)), y1: r3(s.a[1] + (s.o?.[1] ?? 0)), x2: r3(s.b[0] + (s.o?.[2] ?? 0)), y2: r3(s.b[1] + (s.o?.[3] ?? 0)), w, c: dark ? '#334155' : c.color });
   // Kabel yang menembus lantai: tanda lingkaran di titik naik/turunnya.
   for (const c of cs)
     for (const s of c.segs) {
