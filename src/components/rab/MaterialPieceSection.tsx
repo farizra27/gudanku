@@ -10,7 +10,8 @@ import { describeVersion, activeVersion, useMaterialSpecs } from '@/lib/rab/mate
 import { matRefOf } from '@/lib/rab/rabRoofMaterial';
 import { pipeBatang, pipeKey, pipeRef, tileQty } from '@/lib/rab/rabPieceQty';
 import { autoVolumeFor1, roomQty } from '@/lib/rab/rabRooms';
-import { hasPlumbing, PIPE_LABEL, plumbingSummary } from '@/lib/rab/rabPlumbing';
+import { PIPE_LABEL } from '@/lib/rab/rabPlumbing';
+import { allPlumbing } from '@/lib/rab/rabPipeRab';
 import { isWet } from '@/lib/rab/autoRab';
 
 const field =
@@ -44,7 +45,7 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
   };
   const lantaiM2 = useMemo(() => autoVolumeFor1({ work_name: 'Pasang keramik lantai 60x60', unit: 'm2' }, 'Pekerjaan Lantai', site)?.value || 0, [site]);
   const kmM2 = useMemo(() => site.rooms.filter((r) => isWet(r.name)).reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0), [site]);
-  const ps = useMemo(() => (hasPlumbing(site) ? plumbingSummary(site).pipes : []), [site]);
+  const ps = useMemo(() => allPlumbing(site).pipes, [site]);
   const lq = pick.lantai ? tileQty(lantaiM2, pick.lantai, all) : null;
   const kq = pick.dinding_km ? tileQty(kmM2, pick.dinding_km, all) : null;
   const setPipe = (key: string, r?: RoofMatRef) => {

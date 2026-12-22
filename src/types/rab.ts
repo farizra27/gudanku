@@ -319,6 +319,11 @@ export interface RabRoomOpening {
 
 /** Revisi 10 Des malam: furnitur bergambar & meja beton (berpusat di x,y; P = w, L = l). */
 export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'TOWER_AIR' | 'KRAN_WC' | 'WATER_HEATER';
+/** Alat dinding yang elevasinya bisa diatur universal. */
+export type RabFixtureZKind = 'KRAN' | 'SHOWER' | 'KRAN_WC' | 'WATER_HEATER';
+/** Bagian jaringan pipa otomatis yang ukurannya bisa diatur. */
+export type RabPipePart = 'SUPPLY' | 'MAIN' | 'BRANCH' | 'WC' | 'FLOOR_DRAIN' | 'WASTAFEL';
+
 export interface RabFurniture {
   id: string;
   kind: FurnitureKind;
@@ -336,6 +341,8 @@ export interface RabFurniture {
   asset_id?: string;
   /** Pemipaan: elevasi pasang di dinding dari lantai (m), untuk kran, shower, kran WC & water heater. Kosong = bawaan. */
   z?: number;
+  /** Elevasi diputus dari elevasi universal. */
+  z_free?: boolean;
   /** Revisi 15 Des: TOWER_AIR kapasitas (liter): 100/250/300/500/750/1000. */
   vol?: number;
 }
@@ -1081,7 +1088,7 @@ export interface RabSiteModel {
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>> };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

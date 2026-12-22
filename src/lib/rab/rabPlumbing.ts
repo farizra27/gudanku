@@ -380,11 +380,20 @@ export function plumbingSummary(site: RabSiteModel): PlumbSummary {
   };
 }
 
-/** Baris RAB dari gambar pemipaan: [nama, satuan, volume, penjelasan]. Kosong bila belum ada gambar. */
-export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[]): [string, string, number, string][] {
+/** Baris RAB: [nama, satuan, volume, penjelasan]. */
+export type PlumbRow = [string, string, number, string];
+
+export function pipeRow(site: RabSiteModel, p: PlumbSummary['pipes'][number], specs?: MasterMaterialSpec[]): PlumbRow {
+  // Revisi 16 Des (B5): jumlah batang dari Master Spesifikasi (panjang per batang) ditulis di penjelasan.
+  const ref = pipeRef(site, p.kind, p.size);
+  const b = ref ? pipeBatang(p.m, ref, specs) : null;
+  return [p.inch ? `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} ${p.size}` : `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} \u00d8${p.dia} mm`, "m'", p.m, `panjang jalur pipa (termasuk naik/turun elevasi) ${p.m} m${b ? ` · beli ≈ ${b.detail}` : ''}`];
+}
+
+/** Baris RAB dari gambar pemipaan. Kosong bila belum ada gambar. `s` = ringkasan yang dipakai (bisa ditambah pipa otomatis). */
+export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[], s: PlumbSummary = plumbingSummary(site)): PlumbRow[] {
   if (!hasPlumbing(site)) return [];
-  const s = plumbingSummary(site);
-  const rows: [string, string, number, string][] = [];
+  const rows: PlumbRow[] = [];
   const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit', KRAN_WC: 'set', SUMUR_BOR: 'titik', BUANG_HUJAN: 'titik' };
   for (const k of POINT_KINDS) if (s.points[k] > 0 && !hasPointInch(k) && k !== 'SUMUR_BOR') rows.push([POINT_LABEL[k], unit[k] || 'unit', s.points[k], `${s.points[k]} titik digambar di denah`]);
   // Roof drain & pembuangan air hujan per ukuran pipa; sumur bor per kedalaman.
@@ -400,13 +409,9 @@ export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[]): 
     if (!BURIED_KINDS.includes(q.kind)) continue;
     const { w, l, d } = sanBox(q);
     rows.push([`Galian ${POINT_LABEL[q.kind].toLowerCase()} ${r2(w)}×${r2(l)}×${r2(d)} m`, 'm3', r2(w * l * d), `${r2(w)} × ${r2(l)} × ${r2(d)} m`]);
+    rows.push([`Tutup beton ${Math.round(SAN_LID * 100)} cm ${POINT_LABEL[q.kind].toLowerCase()} ${r2(w)}×${r2(l)} m`, 'm2', r2(w * l), `${r2(w)} × ${r2(l)} m, sudah termasuk dalam ukuran luar`]);
   }
-  for (const p of s.pipes) {
-    // Revisi 16 Des (B5): jumlah batang dari Master Spesifikasi (panjang per batang) ditulis di penjelasan.
-    const ref = pipeRef(site, p.kind, p.size);
-    const b = ref ? pipeBatang(p.m, ref, specs) : null;
-    rows.push([p.inch ? `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} ${p.size}` : `Pipa ${PIPE_LABEL[p.kind].toLowerCase()} \u00d8${p.dia} mm`, "m'", p.m, `panjang jalur pipa (termasuk naik/turun elevasi) ${p.m} m${b ? ` · beli ≈ ${b.detail}` : ''}`]);
-  }
+  for (const p of s.pipes) rows.push(pipeRow(site, p, specs));
   for (const k of s.knees) rows.push([`Knee ${k.deg}° pipa ${PIPE_LABEL[k.kind].toLowerCase()} ${k.size}`, 'bh', k.n, `${k.n} belokan ${k.deg}° di jalur pipa`]);
   return rows;
 }

@@ -32,6 +32,7 @@ import {
 } from '@/lib/rab/rabPlumbing';
 import { FIT_LABEL, netColor, netTotals, pipeNetOf } from '@/lib/rab/rabPipeNet';
 import type { RabPipeKind, RabPlumbPipe, RabPlumbPoint, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
+import { PipeAutoCard } from './PipeSettings';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export type PlumbTool =
@@ -251,6 +252,9 @@ export function PlumbingSection({
         {!pl.points.length && !pl.pipes.length && <div className="text-xs text-slate-500">Belum ada gambar. Saran RAB memakai taksiran kasar sampai ada titik atau pipa.</div>}
       </div>
 
+      <PipeAutoCard site={site} readOnly={!!readOnly} onSave={onSave}>
+        <p className="text-xs text-slate-500">Ukuran pipa dan elevasi alat diatur di Finishing › Pemipaan.</p>
+      </PipeAutoCard>
       <AutoPipeSummary site={site} />
 
       {pl.points
@@ -289,6 +293,11 @@ function AutoPipeSummary({ site }: { site: RabSiteModel }) {
       <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Pipa otomatis (semua lantai)</div>
       {net.issues.map((t) => (
         <p key={t} className="mb-1 rounded-control bg-amber-50 px-2 py-1 text-xs text-amber-800" data-testid="auto-pipe-issue">
+          {t}
+        </p>
+      ))}
+      {net.notes.map((t) => (
+        <p key={t} className="mb-1 rounded-control bg-sky-50 px-2 py-1 text-xs text-sky-900" data-testid="auto-pipe-note">
           {t}
         </p>
       ))}

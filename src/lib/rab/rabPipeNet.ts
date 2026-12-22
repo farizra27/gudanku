@@ -7,12 +7,13 @@
  * - Floor drain (3"), roof drain (2"), wastafel & sink menjadi satu di pertigaan → bak kontrol → pembuangan air hujan.
  * - Belokan = knee, pertigaan = T. Ball valve: satu per ruangan berkran/shower, di pipa masuk & keluar tower, satu per water heater.
  */
-import type { RabFurniture, RabPlumbPoint, RabSiteModel } from '@/types/rab';
+import type { RabFurniture, RabPipePart, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import { floorKey, roomPolyOf, type Prim } from './rabPlan';
 import { groundAt } from './rabElevation';
 import { pointInPoly, type Pt } from './rabGeom';
 import { furnSize, TOWER_DIM, towerHoleLocal, towerVol } from './rabFurniture';
 import { fixtureZ } from './rabFixture';
+import { floorName } from './rabFloors';
 import { INCH_LABEL, PIPE_COLOR, pointInch, sanBox, wallOd } from './rabPlumbing';
 import { houseOf, PipeRouter, type House, type Level, type Taken } from './rabPipeRoute';
 
@@ -26,6 +27,8 @@ export interface NetSeg {
   under: boolean;
   a: P3;
   b: P3;
+  /** Pipa di dalam dinding atau di atas plafon (3D: terlihat samar menembus dinding). */
+  hid?: boolean;
 }
 export interface NetFit {
   type: 'KNEE' | 'TEE' | 'VALVE';
@@ -38,6 +41,10 @@ export interface NetFit {
   dir?: P3;
   /** Arah semua cabang (knee & T). */
   arms?: P3[];
+  /** Ball valve di dalam dinding: arah ke ruangan (tuasnya di muka dinding). */
+  face?: P3;
+  /** Pipa di dalam dinding / di atas plafon. */
+  hid?: boolean;
   /** Kegunaan ball valve. */
   why?: string;
 }
@@ -45,6 +52,8 @@ export interface PipeNet {
   segs: NetSeg[];
   fits: NetFit[];
   issues: string[];
+  /** Saran (bukan kesalahan): mis. Ceiling Clearance kurang untuk pipa di atas plafon. */
+  notes: string[];
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -74,6 +83,9 @@ interface Port {
 /** Simpul bisa bergeser ≤ 3 cm ke garis dinding: sambungan ke alat ikut digeser supaya tetap siku. */
 const align = (o: Port['opts'][number], at: P3, z: number): P3[] => o.leg(z).map((q) => [Math.abs(q[0] - o.p[0]) < 0.002 ? at[0] : q[0], Math.abs(q[1] - o.p[1]) < 0.002 ? at[1] : q[1], q[2]]);
 
+/** Titik di tengah dinding: titik itu sendiri & 15 cm ke empat arah. */
+const NEAR: Pt[] = [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]];
+
 /** Pohon pipa: tiap titik tahu induknya (ke arah sumber / pembuangan). */
 class Tree {
   v: P3[] = [];
@@ -94,6 +106,8 @@ interface NetOpt {
   kind: NetKind;
   off: number;
   lane: number;
+  /** Tertanam di tengah dinding. */
+  inWall?: boolean;
   levels: Level[];
   sizeOf: (loads: Port[]) => string;
   kindOf?: (loads: Port[]) => NetKind;
@@ -114,7 +128,7 @@ class Builder {
   /** Sambungkan semua `goals` ke salah satu `roots`. Mengembalikan alat yang tidak tercapai. */
   connect(roots: Port[], goals: Port[], o: NetOpt): Port[] {
     if (!roots.length || !goals.length) return goals;
-    const R = new PipeRouter(this.h, o.levels, o.off, o.lane, [...roots, ...goals].flatMap((p) => p.opts.map((x) => x.p)), this.taken, this.boxes);
+    const R = new PipeRouter(this.h, o.levels, o.off, o.lane, [...roots, ...goals].flatMap((p) => p.opts.map((x) => x.p)), this.taken, this.boxes, o.inWall);
     const lv = (p: Port) => {
       const i = o.levels.findIndex((l) => l.kind === p.lvl.kind && l.f === p.lvl.f);
       return i < 0 ? 0 : i;
@@ -217,7 +231,9 @@ class Builder {
       /** Bagian ruas yang terlihat di ruangan ini (m). */
       const inside = (c: number) => {
         const [a, b] = [T.v[T.parent[c]], T.v[c]];
-        if (!pl || !pointInPoly(pl, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) return 0;
+        const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        // Pipa di tengah dinding: dinding milik ruangan ini juga dihitung.
+        if (!pl || !NEAR.some(([dx, dy]) => pointInPoly(pl, mx + dx, my + dy))) return 0;
         const [za, zb] = [Math.min(a[2], b[2]), Math.max(a[2], b[2])];
         if (!vert(c)) return za > lo - 0.05 && zb < hi + 0.1 ? L(c) : 0;
         return Math.max(0, Math.min(zb, hi) - Math.max(za, lo));
@@ -280,9 +296,18 @@ class Builder {
       const at = (z: number): P3 => (a[2] === b[2] ? b : [r3(a[0] + ((b[0] - a[0]) * (z - a[2])) / (b[2] - a[2])), r3(a[1] + ((b[1] - a[1]) * (z - a[2])) / (b[2] - a[2])), r3(z)]);
       for (let i = 1; i < zs.length; i++) {
         const [p, q] = [i === 1 ? a : at(zs[i - 1]), i === zs.length - 1 ? b : at(zs[i])];
-        this.segs.push({ kind: kind[c], inch: inch[c], ...place([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]), a: p, b: q });
+        this.segs.push({ kind: kind[c], inch: inch[c], ...place([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]), a: p, b: q, ...hid });
       }
       if (Math.abs(a[2] - b[2]) > 0.3) this.taken.push([a[0], a[1], Math.min(a[2], b[2]), Math.max(a[2], b[2])]);
+    };
+    const hid = o.inWall ? { hid: true as const } : {};
+    /** Arah dari tengah dinding ke ruangan (untuk tuas ball valve). */
+    const faceOf = (at: P3, d: P3, why: string, f: number): { face?: P3 } => {
+      if (!o.inWall) return {};
+      const own = why.startsWith('ruangan:') ? this.polyOf(why.slice(8)) : undefined;
+      const polys = own ? [own] : this.h.st.get(f)?.polys || [];
+      const n = NEAR.slice(1).find(([x, y]) => Math.abs(x * d[0] + y * d[1]) < 0.05 && polys.some((p) => pointInPoly(p, at[0] + x, at[1] + y) && !pointInPoly(p, at[0] - x, at[1] - y)));
+      return n ? { face: unit3([n[0], n[1], 0]) } : {};
     };
     const dir = (from: number, to: number) => unit3(sub(T.v[to], T.v[from]));
     // Titik yang menempel tepat di titik lain (simpul = pangkal sambungan) dilewati.
@@ -324,21 +349,29 @@ class Builder {
       const at = T.v[i];
       const big = [i, ...a].filter((x) => T.parent[x] >= 0).reduce((m, x) => (Number(inch[x]) > Number(m) ? inch[x] : m), '0');
       if (a.length < 2 || big === '0') continue;
-      const e = { kind: kind[i], inch: big, ...place(at), at, arms: a.map((x) => dir(i, x)) };
+      const e = { ...hid, kind: kind[i], inch: big, ...place(at), at, arms: a.map((x) => dir(i, x)) };
       if (a.length === 2) {
         const [p, q] = [dir(i, a[0]), dir(i, a[1])];
         if (p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > -0.9) this.fits.push({ type: 'KNEE', ...e });
       } else for (let k = 2; k < a.length; k++) this.fits.push({ type: 'TEE', ...e });
     }
-    for (const v of T.valves) this.fits.push({ type: 'VALVE', kind: kind[v.child], inch: inch[v.child], ...place(v.at), at: v.at, dir: dir(T.parent[v.child], v.child), why: v.why });
+    for (const v of T.valves) {
+      const d = dir(T.parent[v.child], v.child);
+      const p = place(v.at);
+      this.fits.push({ type: 'VALVE', kind: kind[v.child], inch: inch[v.child], ...p, ...faceOf(v.at, d, v.why, p.floor), at: v.at, dir: d, why: v.why });
+    }
   }
 }
 
 /** Ukuran pipa bawaan. */
-export const NET_INCH = { SUPPLY: '1', MAIN: '0.75', BRANCH: '0.5', WC: '4', FLOOR_DRAIN: '3', WASTAFEL: '2' };
+export const NET_INCH: Record<RabPipePart, string> = { SUPPLY: '1', MAIN: '0.75', BRANCH: '0.5', WC: '4', FLOOR_DRAIN: '3', WASTAFEL: '2' };
+/** Ukuran yang berlaku: bawaan ditimpa Settings Pemipaan. */
+export const netInch = (site: Pick<RabSiteModel, 'universal'>): Record<RabPipePart, string> => ({ ...NET_INCH, ...site.universal?.pipe_inch });
+/** Pipa otomatis dipakai? Proyek yang sudah punya jalur pipa manual tidak otomatis supaya tidak terhitung dua kali. */
+export const pipeAutoOn = (site: Pick<RabSiteModel, 'universal' | 'plumbing'>): boolean => site.universal?.pipe_auto ?? !site.plumbing?.pipes.length;
 const maxInch = (a: string[]) => a.reduce((m, x) => (Number(x) > Number(m) ? x : m), '0');
 
-const EMPTY: PipeNet = { segs: [], fits: [], issues: [] };
+const EMPTY: PipeNet = { segs: [], fits: [], issues: [], notes: [] };
 const cache = new WeakMap<RabSiteModel, PipeNet>();
 let last: { key: string; net: PipeNet } | null = null;
 
@@ -351,9 +384,9 @@ export function pipeNetOf(site: RabSiteModel): PipeNet {
   const furn = (site.furniture || []).filter((f) => WATER.has(f.kind));
   const pts = site.plumbing?.points || [];
   let net = EMPTY;
-  if (site.rooms.length && (furn.some((f) => f.kind !== 'TOWER_AIR') || pts.length)) {
+  if (pipeAutoOn(site) && site.rooms.length && (furn.some((f) => f.kind !== 'TOWER_AIR') || pts.length)) {
     const key = JSON.stringify([
-      furn, pts, site.wall_t, site.gross_dims, site.elev0, site.ground, site.structure, site.rooftop?.floor, site.opening_types, site.stairs?.length,
+      furn, pts, site.universal?.fix_z, site.universal?.pipe_inch, site.universal?.ceiling_cm, site.floor_names, site.wall_t, site.gross_dims, site.elev0, site.ground, site.structure, site.rooftop?.floor, site.opening_types, site.stairs?.length,
       site.rooms.map((r) => ({ ...r, elec: 0, leds: 0, lamps: 0 })),
     ]);
     if (last?.key === key) net = last.net;
@@ -368,6 +401,7 @@ export function pipeNetOf(site: RabSiteModel): PipeNet {
 
 function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]): PipeNet {
   const h = houseOf(site);
+  const INCH = netInch(site);
   const issues: string[] = [];
   const low = h.lowest;
   const baseOf = (f: number) => h.base.get(f) ?? 0;
@@ -404,12 +438,12 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     // ---- Air bersih ----
     const slabFs = [...new Set([...towers.map((t) => t.floor ?? 1), ...[...wells, ...pulls, ...push, ...boost].filter((q) => q.floor !== low).map((q) => q.floor)])];
     const zU = Math.min(baseOf(low), ...[...wells, ...pulls, ...push].map((q) => zAt(q.floor, q.x, q.y)));
-    const cleanLevels = (dTop: number, lows: boolean): Level[] =>
+    const cleanLevels = (lows: boolean): Level[] =>
       [
         { kind: 'UNDER' as const, f: low, z: r3(zU - 0.2) },
         ...slabFs.map((f) => ({ kind: 'SLAB' as const, f, z: r3(baseOf(f) + 0.1) })),
         ...(lows ? h.floors.map((f) => ({ kind: 'LOW' as const, f, z: r3(baseOf(f) + 0.5) })) : []),
-        ...tops.map((f) => ({ kind: 'TOP' as const, f, z: r3((h.top.get(f) ?? 3) - dTop) })),
+        ...tops.flatMap((f) => [{ kind: 'TOP' as const, f, z: r3((h.top.get(f) ?? 3) - 0.05) }, { kind: 'CEIL' as const, f, z: r3((h.ceil.get(f) ?? 3) + 0.03) }]),
       ].sort((a, b) => a.z - b.z);
     const portOf = (q: RabPlumbPoint, side: 'in' | 'out'): Port => {
       const W = local(q);
@@ -424,7 +458,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
               ? [W(w * 0.18, l / 2 + 0.05), [P(W(w * 0.18, l / 2 + 0.05), z0 + 0.17)]]
               : [W(w * 0.18, -l / 2 - 0.06), [P(W(w * 0.18, -l / 2 - 0.06), z0 + 0.42), P(W(w * 0.18, -0.03), z0 + 0.42)]]
             : [W((side === 'in' ? -1 : 1) * (w / 2 + 0.05), 0), [P(W((side === 'in' ? -1 : 1) * (w / 2 + 0.05), 0), z0 + 0.18)]];
-      return { id: `${q.id}:${side}`, f: q.floor, lvl, inch: NET_INCH.SUPPLY, opts: [{ p, leg: () => via }] };
+      return { id: `${q.id}:${side}`, f: q.floor, lvl, inch: INCH.SUPPLY, opts: [{ p, leg: () => via }] };
     };
     const towerPort = (t: RabFurniture, side: 'in' | 'out'): Port => {
       const W = local(t);
@@ -434,9 +468,9 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       const z0 = zAt(f, t.x, t.y);
       const hole = towerHoleLocal(d).find((x) => x.id === (side === 'in' ? 'IN' : 'OUT'))!;
       const opt = side === 'in' ? { p: W(0, -d / 2 - 0.09), leg: () => [P(W(0, -d / 2 - 0.09), z0 + dim.h + 0.12), P(W(hole.u, hole.v), z0 + dim.h + 0.12), P(W(hole.u, hole.v), z0 + dim.h)] } : { p: W(d / 2 + 0.12, hole.v), leg: (z: number) => [P(W(d / 2 - 0.05, hole.v), z)] };
-      return { id: `${t.id}:${side}`, f, lvl: { kind: 'SLAB', f }, inch: NET_INCH.SUPPLY, tower: true, opts: [opt] };
+      return { id: `${t.id}:${side}`, f, lvl: { kind: 'SLAB', f }, inch: INCH.SUPPLY, tower: true, opts: [opt] };
     };
-    const supply: NetOpt = { kind: 'BERSIH', off: 0.04, lane: 0.14, levels: cleanLevels(0.08, false), sizeOf: () => NET_INCH.SUPPLY };
+    const supply: NetOpt = { kind: 'BERSIH', off: 0, lane: 0.15, inWall: true, levels: cleanLevels(false), sizeOf: () => INCH.SUPPLY };
     const stages = [wells, pulls, push].filter((s) => s.length);
     for (let i = 1; i < stages.length; i++) B.connect(stages[i - 1].map((q) => portOf(q, 'out')), stages[i].map((q) => portOf(q, 'in')), supply);
     const src = stages.length ? stages[stages.length - 1].map((q) => portOf(q, 'out')) : [];
@@ -454,13 +488,13 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const clean: Port[] = taps.map((f) => {
       const fl = f.floor ?? 1;
       const z0 = zAt(fl, f.x, f.y);
-      const { p, wall } = back(f, 0.035, f.kind === 'WC' ? -0.14 : f.kind === 'WATER_HEATER' ? -0.05 : f.kind === 'KRAN_WC' ? -furnSize(f).w / 2 + 0.02 : 0);
-      const z = z0 + (f.kind === 'WC' ? 0.2 : f.kind === 'WASTAFEL' || f.kind === 'SINK_DAPUR' ? 0.55 : f.kind === 'WATER_HEATER' ? fixtureZ(f) - 0.1 : fixtureZ(f));
+      const { p, wall } = back(f, -h.k, f.kind === 'WC' ? -0.14 : f.kind === 'WATER_HEATER' ? -0.05 : f.kind === 'KRAN_WC' ? -furnSize(f).w / 2 + 0.02 : 0);
+      const z = z0 + (f.kind === 'WC' ? 0.2 : f.kind === 'WASTAFEL' || f.kind === 'SINK_DAPUR' ? 0.55 : f.kind === 'WATER_HEATER' ? fixtureZ(f, site) - 0.1 : fixtureZ(f, site));
       return {
         id: f.id,
         f: fl,
         lvl: { kind: 'LOW', f: fl },
-        inch: NET_INCH.BRANCH,
+        inch: INCH.BRANCH,
         room: roomAt(fl, f.x, f.y)?.id,
         tap: f.kind === 'KRAN' || f.kind === 'SHOWER' || f.kind === 'KRAN_WC',
         heater: f.kind === 'WATER_HEATER',
@@ -473,7 +507,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     if (clean.length) {
       if (!roots.length) issues.push('Tower air atau Sumur Bor belum ada, jadi pipa air bersih belum tersambung.');
       else {
-        const lost = B.connect(roots, clean, { kind: 'BERSIH', off: 0.035, lane: 0, levels: cleanLevels(0.03, true), sizeOf: (l) => (l.length > 1 ? NET_INCH.MAIN : NET_INCH.BRANCH) });
+        const lost = B.connect(roots, clean, { kind: 'BERSIH', off: 0, lane: 0.15, inWall: true, levels: cleanLevels(true), sizeOf: (l) => (l.length > 1 ? INCH.MAIN : INCH.BRANCH) });
         if (lost.length) issues.push(`${lost.length} titik air bersih tidak terjangkau pipa.`);
       }
     }
@@ -500,7 +534,8 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       const { l } = sanBox(q);
       return { id: q.id, f: low, lvl: under, inch: pointInch(q), opts: [{ p: W(0, 0.12 - l / 2 - 0.12), leg: (z: number) => [P(W(0, 0.12 - l / 2), z)] }] };
     };
-    const wasteLevels = (zu: number, dTop: number): Level[] => [{ ...under, z: r3(zu) }, ...tops.map((f) => ({ kind: 'TOP' as const, f, z: r3((h.top.get(f) ?? 3) - dTop) }))].sort((a, b) => a.z - b.z);
+    // Pipa WC, floor drain & roof drain mendatar di atas plafon (`up` = as pipa dari plafon), di bawah pelat.
+    const wasteLevels = (zu: number, up: number): Level[] => [{ ...under, z: r3(zu) }, ...tops.map((f) => ({ kind: 'TOP' as const, f, z: r3(Math.min((h.ceil.get(f) ?? 3) + up, (h.under.get(f) ?? Infinity) - 0.07)) }))].sort((a, b) => a.z - b.z);
     /** Alat buang di lantai f: turun ke bawah pelatnya (atau ke tanah di lantai terbawah). */
     const drain = (id: string, f: number, p: Pt, z: number, inch: string, extra: P3[] = [], rain = false): Port => {
       const lvl = f === low ? under : { kind: 'TOP' as const, f: h.floors[h.floors.indexOf(f) - 1] ?? low };
@@ -509,41 +544,49 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const septic = sink('SEPTIC');
     const soak = sink('RESAPAN');
     const wcs = taps.filter((f) => f.kind === 'WC');
-    const wcOpt: NetOpt = { kind: 'KOTOR', off: 0.08, lane: 0.3, levels: wasteLevels(zOut(septic) - 0.42, 0.22), sizeOf: () => NET_INCH.WC };
-    if (septic.length && soak.length) B.connect(septic.map((q) => boxPort(q, NET_INCH.WC)), soak.map((q) => boxPort(q, NET_INCH.WC)), wcOpt);
+    const wcOpt: NetOpt = { kind: 'KOTOR', off: 0.08, lane: 0.3, levels: wasteLevels(zOut(septic) - 0.42, 0.08), sizeOf: () => INCH.WC };
+    if (septic.length && soak.length) B.connect(septic.map((q) => boxPort(q, INCH.WC)), soak.map((q) => boxPort(q, INCH.WC)), wcOpt);
     if (wcs.length) {
       if (!septic.length) issues.push('Septictank belum ada, jadi pipa WC belum tersambung.');
-      else B.connect(septic.map((q) => boxPort(q, NET_INCH.WC)), wcs.map((f) => drain(f.id, f.floor ?? 1, local(f)(0, -furnSize(f).l / 2 + 0.24), zAt(f.floor ?? 1, f.x, f.y), NET_INCH.WC)), wcOpt);
+      else B.connect(septic.map((q) => boxPort(q, INCH.WC)), wcs.map((f) => drain(f.id, f.floor ?? 1, local(f)(0, -furnSize(f).l / 2 + 0.24), zAt(f.floor ?? 1, f.x, f.y), INCH.WC)), wcOpt);
     }
     const boxesC = sink('KONTROL');
     const outs = sink('BUANG_HUJAN');
     const grey: Port[] = [
-      ...sink('FLOOR_DRAIN').map((q) => drain(q.id, q.floor, [q.x, q.y], zAt(q.floor, q.x, q.y), NET_INCH.FLOOR_DRAIN)),
+      ...sink('FLOOR_DRAIN').map((q) => drain(q.id, q.floor, [q.x, q.y], zAt(q.floor, q.x, q.y), INCH.FLOOR_DRAIN)),
       ...sink('ROOF_DRAIN').map((q) => drain(q.id, q.floor, [q.x, q.y], zAt(q.floor, q.x, q.y) - 0.38, pointInch(q), [], true)),
       ...taps.filter((f) => f.kind === 'WASTAFEL' || f.kind === 'SINK_DAPUR').map((f) => {
         const { p, wall } = back(f, 0.07, 0.1);
         const z = zAt(f.floor ?? 1, f.x, f.y) + 0.4;
-        return drain(f.id, f.floor ?? 1, p, z, NET_INCH.WASTAFEL, [P(wall, z)]);
+        return drain(f.id, f.floor ?? 1, p, z, INCH.WASTAFEL, [P(wall, z)]);
       }),
     ];
     const greyOpt: NetOpt = {
       kind: 'KOTOR',
       off: 0.07,
       lane: 0.42,
-      levels: wasteLevels(zOut([...boxesC, ...outs]) - 0.3, 0.13),
-      sizeOf: (l) => (l.length > 1 ? maxInch([NET_INCH.FLOOR_DRAIN, ...l.map((x) => x.inch)]) : l[0]?.inch ?? NET_INCH.FLOOR_DRAIN),
+      levels: wasteLevels(zOut([...boxesC, ...outs]) - 0.3, 0.21),
+      sizeOf: (l) => (l.length > 1 ? maxInch([INCH.FLOOR_DRAIN, ...l.map((x) => x.inch)]) : l[0]?.inch ?? INCH.FLOOR_DRAIN),
       kindOf: (l) => (l.length && l.every((x) => x.rain) ? 'HUJAN' : 'KOTOR'),
     };
     if (boxesC.length && outs.length) B.connect(outs.map(outPort), boxesC.map((q) => boxPort(q, greyOpt.sizeOf(grey))), { ...greyOpt, sizeOf: (l) => maxInch(l.map((x) => x.inch)) }); // keluar bak tidak lebih kecil dari yang masuk
     if (grey.length) {
-      const to = boxesC.length ? boxesC.map((q) => boxPort(q, NET_INCH.FLOOR_DRAIN)) : outs.length ? outs.map(outPort) : soak.map((q) => boxPort(q, NET_INCH.FLOOR_DRAIN));
+      const to = boxesC.length ? boxesC.map((q) => boxPort(q, INCH.FLOOR_DRAIN)) : outs.length ? outs.map(outPort) : soak.map((q) => boxPort(q, INCH.FLOOR_DRAIN));
       if (!to.length) issues.push('Titik Pembuangan Air Hujan atau Bak Kontrol belum ada, jadi floor drain & roof drain belum tersambung.');
       else B.connect(to, grey, greyOpt);
     }
   }
   const names = new Map(site.rooms.map((r) => [r.id, r.name]));
   const fits = B.fits.map((x) => (x.why?.startsWith('ruangan:') ? { ...x, why: names.get(x.why.slice(8)) || 'ruangan' } : x));
-  return { segs: B.segs, fits, issues };
+  // Pipa buang di atas plafon yang masih memotong balok: sebutkan Ceiling Clearance yang cukup.
+  const notes: string[] = [];
+  for (const f of tops) {
+    const [top, ceil] = [h.top.get(f) ?? 0, h.ceil.get(f) ?? 0];
+    const zs = B.segs.filter((s) => s.kind !== 'BERSIH' && !s.under && Math.abs(s.a[2] - s.b[2]) < 0.01 && s.a[2] > ceil && s.a[2] < (h.under.get(f) ?? Infinity)).map((s) => ({ hi: s.a[2] + wallOd(s.inch) / 2, need: s.a[2] - ceil + wallOd(s.inch) / 2 }));
+    if (!zs.some((q) => q.hi > top + 0.005)) continue;
+    notes.push(`${floorName(site, f)}: pipa di atas plafon menembus balok. Supaya lewat di bawah balok, Ceiling Clearance minimal ${Math.ceil(Math.max(...zs.map((q) => q.need)) * 100)} cm.`);
+  }
+  return { segs: B.segs, fits, issues, notes };
 }
 
 /** Panjang pipa per jenis & ukuran, jumlah knee, T, dan ball valve. */

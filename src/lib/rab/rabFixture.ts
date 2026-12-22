@@ -2,7 +2,7 @@
  * Pemipaan: alat sanitasi yang dipasang di dinding (kran, shower, kran WC, water heater, kloset, wastafel).
  * Punggung alat (sisi −l/2 lokal) menempel ke muka dinding terdekat dan menghadap ke dalam ruangan.
  */
-import type { FurnitureKind, RabFurniture, RabSiteModel } from '@/types/rab';
+import type { FurnitureKind, RabFixtureZKind, RabFurniture, RabSiteModel } from '@/types/rab';
 import type { Pt } from './rabGeom';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { sideFrame } from './rabElec';
@@ -13,8 +13,15 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Alat yang otomatis menempel ke dinding. */
 export const WALL_FIXTURES: FurnitureKind[] = ['WC', 'WASTAFEL', 'SHOWER', 'KRAN', 'KRAN_WC', 'WATER_HEATER'];
 /** Elevasi pasang bawaan dari lantai (m): titik sambung air di dinding. */
-export const FIXTURE_Z: Partial<Record<FurnitureKind, number>> = { KRAN: 0.6, SHOWER: 1.0, KRAN_WC: 0.5, WATER_HEATER: 1.7 };
-export const fixtureZ = (f: Pick<RabFurniture, 'kind' | 'z'>) => (Number(f.z) > 0 ? Number(f.z) : FIXTURE_Z[f.kind] ?? 0);
+export const FIXTURE_Z: Partial<Record<FurnitureKind, number>> & Record<RabFixtureZKind, number> = { KRAN: 0.6, SHOWER: 1.0, KRAN_WC: 0.5, WATER_HEATER: 1.7 };
+type Uni = Pick<RabSiteModel, 'universal'>;
+/** Elevasi universal yang berlaku untuk alat ini; null = memakai nilainya sendiri. */
+export const parentFixtureZ = (site: Uni, f: Pick<RabFurniture, 'kind' | 'z_free'>): number | null => {
+  const z = f.z_free ? undefined : site.universal?.fix_z?.[f.kind as RabFixtureZKind];
+  return z != null && z > 0 ? z : null;
+};
+/** Elevasi pasang yang berlaku (m dari lantai). */
+export const fixtureZ = (f: Pick<RabFurniture, 'kind' | 'z' | 'z_free'>, site: Uni) => parentFixtureZ(site, f) ?? (Number(f.z) > 0 ? Number(f.z) : FIXTURE_Z[f.kind] ?? 0);
 
 /** Posisi & putaran furnitur sesudah menempel ke dinding; jauh dari dinding (> `tol`) = tidak berubah. */
 export function snapFixture(site: RabSiteModel, f: RabFurniture, pos: Map<string, Rect> = layoutSite(site), tol = 0.5): RabFurniture {

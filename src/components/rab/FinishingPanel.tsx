@@ -9,7 +9,7 @@ import { copyFurniture } from '@/lib/rab/rabClipboard';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import React from 'react';
 import { ChevronLeft, ChevronRight, Copy, GripVertical, Plus, RotateCw, Trash2 } from 'lucide-react';
-import { FIXTURE_Z, fixtureZ, snapFixture } from '@/lib/rab/rabFixture';
+import { FIXTURE_Z, fixtureZ, parentFixtureZ, snapFixture } from '@/lib/rab/rabFixture';
 import { CONCRETE_KINDS, FURNITURE_KINDS, FURNITURE_LABEL, furnAsset, furnSize, furniturePrims1, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, PARAPET_MAT_LABEL, parapetMatOf, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
@@ -17,6 +17,7 @@ import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { PipeSettingsSection } from './PipeSettings';
 import { CeilingSection, ElecSection, LightingSection } from './UniversalControls';
 
 const field =
@@ -454,8 +455,8 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
               )}
               {FIXTURE_Z[f.kind] != null && (
                 <label className={lbl}>
-                  Elevasi (cm)
-                  <DraftNumber value={Math.round(fixtureZ(f) * 100)} decimals={0} disabled={readOnly} onCommit={(v) => v > 0 && setF(f.id, { z: v / 100 })} className={`${field} text-right`} aria-label="Elevasi pasang dari lantai" data-testid="fixture-z" />
+                  {parentFixtureZ(site, f) != null ? 'Elevasi (universal)' : 'Elevasi (cm)'}
+                  <DraftNumber value={Math.round(fixtureZ(f, site) * 100)} decimals={0} disabled={readOnly || parentFixtureZ(site, f) != null} onCommit={(v) => v > 0 && setF(f.id, { z: v / 100 })} className={`${field} text-right`} aria-label="Elevasi pasang dari lantai" data-testid="fixture-z" />
                 </label>
               )}
               {f.kind === 'DINDING_MEJA' && (
@@ -475,6 +476,7 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
 const TABS = [
   { id: 'light', label: 'Lighting' },
   { id: 'elec', label: 'Kelistrikan' },
+  { id: 'pipe', label: 'Pemipaan' },
   { id: 'ceiling', label: 'Ceiling' },
   { id: 'railing', label: 'Tipe Railing' },
   { id: 'furn', label: 'Furniture' },
@@ -517,6 +519,7 @@ export function FinishingSection(props: FinishingProps) {
       </div>
       {tab === 'light' && <LightingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'elec' && <ElecSection site={site} readOnly={readOnly} onSave={onSave} />}
+      {tab === 'pipe' && <PipeSettingsSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'ceiling' && <CeilingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'railing' && <RailingTypesSection site={site} floor={floor} readOnly={readOnly} onSave={onSave} toPlan={toPlan} onAimEdge={onAimEdge} />}
       {(tab === 'furn' || tab === 'beton') && <FurnitureSection key={tab} {...props} group={tab === 'beton' ? 'BETON' : 'FURNITURE'} />}

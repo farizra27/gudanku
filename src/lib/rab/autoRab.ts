@@ -22,7 +22,8 @@ import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
-import { hasPlumbing, plumbingRows } from './rabPlumbing';
+import { hasPlumbing } from './rabPlumbing';
+import { allPlumbingRows, cleanPipeRows } from './rabPipeRab';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
@@ -476,7 +477,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');
   if (hasPlumbing(site)) {
     // Tahap 7: dari gambar pemipaan di DWG Builder.
-    for (const [name, unit, vol, why] of plumbingRows(site, specs)) rule(J, name, unit, vol, why);
+    for (const [name, unit, vol, why] of allPlumbingRows(site, specs)) rule(J, name, unit, vol, why);
   } else {
     if (wet.length) {
       rule(J, 'Kloset duduk', 'unit', wet.length, `${wet.length} kamar mandi`);
@@ -484,7 +485,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
       rule(J, 'Kran air & shower', 'set', wet.length, `${wet.length} kamar mandi`);
       rule(J, 'Floor drain', 'unit', wet.length, `${wet.length} kamar mandi`);
     }
-    rule(J, 'Instalasi pipa air bersih', 'titik', wet.length * 3 + 2, '3 titik tiap kamar mandi + dapur & taman');
+    const clean = cleanPipeRows(site, specs);
+    for (const [name, unit, vol, why] of clean) rule(J, name, unit, vol, why);
+    if (!clean.length) rule(J, 'Instalasi pipa air bersih', 'titik', wet.length * 3 + 2, '3 titik tiap kamar mandi + dapur & taman');
     rule(J, 'Instalasi pipa air kotor & bekas', "m'", wet.length * 8 + 6, '± 8 m tiap kamar mandi + saluran dapur');
     fixed(J, 'Septictank & resapan', 'unit', 1, '1 unit');
 

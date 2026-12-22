@@ -1064,6 +1064,13 @@ export function Dwg3DView({
       }
       return m;
     };
+    /** Pipa di dalam dinding: bayangan samar yang selalu terlihat. */
+    const ghosts = new Map<string, THREE.MeshBasicMaterial>();
+    const ghostOf = (color: string) => {
+      let m = ghosts.get(color);
+      if (!m) ghosts.set(color, (m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false })));
+      return m;
+    };
     const furnRep: Item3[] = [];
     const lowest = lowestOf(model);
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
@@ -1158,6 +1165,12 @@ export function Dwg3DView({
       mesh.userData.shown = v === 1;
       mesh.visible = v === 1 && (hidden || real);
       edges.visible = v > 0;
+      if (it.xray && mesh.visible) {
+        const gm = new THREE.Mesh(g, ghostOf(it.color || '#0284c7'));
+        gm.renderOrder = 5;
+        gm.castShadow = false;
+        mesh.add(gm);
+      }
       // Super Realistis: massa sederhana perabot yang diganti model 3D disembunyikan.
       if (sup?.ready && it.kind === 'FURN' && it.furn && FURN_MODEL[it.furn.kind]) {
         mesh.visible = false;

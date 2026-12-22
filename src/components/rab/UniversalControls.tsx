@@ -16,7 +16,7 @@ import { patchDevice } from '@/lib/rab/rabElecEdit';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { DraftNumber, Toggle } from './RabUi';
 
-const small =
+export const small =
   'h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
 /** Tinggi bersih di bawah ini diberi peringatan (m). */
 const LOW = 2.4;
@@ -41,7 +41,7 @@ export function LinkRow({ linked, readOnly, text, onChange, testId }: { linked: 
   );
 }
 
-function LinkIcon({ linked, disabled, name, onChange, testId = 'uni-link' }: { testId?: string; linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
+export function LinkIcon({ linked, disabled, name, onChange, testId = 'uni-link' }: { testId?: string; linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
   const label = `${linked ? 'Putuskan' : 'Sambungkan'} ${name}`;
   return (
     <button
@@ -59,7 +59,7 @@ function LinkIcon({ linked, disabled, name, onChange, testId = 'uni-link' }: { t
   );
 }
 
-function Master({ title, desc, on, readOnly, onToggle, children, testId }: { title: string; desc: string; on: boolean; readOnly: boolean; onToggle: (v: boolean) => void; children: React.ReactNode; testId: string }) {
+export function Master({ title, desc, on, readOnly, onToggle, children, testId }: { title: string; desc: string; on: boolean; readOnly: boolean; onToggle: (v: boolean) => void; children: React.ReactNode; testId: string }) {
   return (
     <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid={testId}>
       <div className="flex items-start justify-between gap-3">
@@ -74,7 +74,7 @@ function Master({ title, desc, on, readOnly, onToggle, children, testId }: { tit
   );
 }
 
-function ListHead({ title, free, total, on, readOnly, onAll }: { title: string; free: number; total: number; on: boolean; readOnly: boolean; onAll: () => void }) {
+export function ListHead({ title, free, total, on, readOnly, onAll }: { title: string; free: number; total: number; on: boolean; readOnly: boolean; onAll: () => void }) {
   return (
     <div className="flex min-h-[32px] items-center justify-between gap-2">
       <span className="text-xs font-bold text-slate-900">
