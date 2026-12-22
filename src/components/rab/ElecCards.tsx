@@ -7,12 +7,14 @@ import { floorKey, placeOpenings, type Rect } from '@/lib/rab/rabPlan';
 import { floorName } from '@/lib/rab/rabFloors';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { LAMP_META, lampCount } from '@/lib/rab/rabLamp';
-import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, twoWayOf, btnName, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
+import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, twoWayOf, btnName, unitOf, zRange, type PlacedElec } from '@/lib/rab/rabElec';
+import { elecZKind, parentElecZ } from '@/lib/rab/rabUniversal';
 import { cablesOf, NYM_SIZES, nymOf } from '@/lib/rab/rabCable';
-import { pairButtons, pairNewSwitch, patchDevice, setButton, unpairButton, setGang, swapButtons, zRange } from '@/lib/rab/rabElecEdit';
+import { pairButtons, pairNewSwitch, patchDevice, setButton, unpairButton, setGang, swapButtons } from '@/lib/rab/rabElecEdit';
 import { ledName } from '@/lib/rab/rabLed';
 import { DraftNumber, Toggle } from './RabUi';
 import { lampChip, lampField } from './LampCards';
+import { LinkRow } from './UniversalControls';
 
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const iconBtn = 'grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-30';
@@ -74,6 +76,8 @@ export function DeviceCard({
   const put = (q: Partial<RabElecDevice> | null) => onSite(patchDevice(site, d.id, q));
   const names = roomSideLabels(r);
   const [z0, z1] = zRange(site, r, d);
+  const zKind = elecZKind(d);
+  const zLinked = parentElecZ(site, d) != null;
   const panel = useMemo(() => site.rooms.flatMap((x) => (x.elec || []).filter((e) => e.kind === 'PANEL' && floorKey(x) === p.floor && unitOf(x) === unitOf(r)).map((e) => ({ d: e, room: x, floor: p.floor })))[0], [site, p.floor, r]);
   const role = d.kind === 'SAKLAR' ? 'LAMPU' : d.kind === 'STOPKONTAK' ? (d.use === 'AC' ? 'AC' : 'STOPKONTAK') : null;
   const slots = panel && role ? panelMcbs(site, panel.d, panel.floor).filter((m) => m.role === role) : [];
@@ -142,9 +146,18 @@ export function DeviceCard({
         </label>
         <label className={lbl}>
           Elevasi (cm)
-          <DraftNumber value={cm(d.z)} decimals={1} disabled={readOnly} onCommit={(v) => put({ z: Math.max(z0, Math.min(z1, v / 100)) })} className={lampField} aria-label="Elevasi dari lantai (cm)" data-testid="elec-z" />
+          <DraftNumber value={cm(d.z)} decimals={1} disabled={readOnly || zLinked} onCommit={(v) => put({ z: Math.max(z0, Math.min(z1, v / 100)) })} className={lampField} aria-label="Elevasi dari lantai (cm)" data-testid="elec-z" />
         </label>
       </div>
+      {zKind && site.universal?.elec_z?.[zKind] != null && (
+        <LinkRow
+          linked={zLinked}
+          readOnly={readOnly}
+          text={zLinked ? `Ikut elevasi universal (${cm(d.z).toLocaleString('id-ID')} cm)` : 'Elevasi diatur sendiri'}
+          onChange={(v) => put(v ? { z_free: undefined } : { z_free: true, z: d.z })}
+          testId="elec-z-link"
+        />
+      )}
       {role && slots.length > 1 && (
         <label className={lbl}>
           Disambung ke MCB
