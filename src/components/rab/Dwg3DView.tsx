@@ -275,6 +275,7 @@ export function Dwg3DView({
   level,
   selectedRoomId,
   onPickRoom,
+  lockRooms = false,
   mobile,
   show,
   selectedOpKey,
@@ -290,6 +291,8 @@ export function Dwg3DView({
   level: Level3;
   selectedRoomId: string | null;
   onPickRoom: (roomId: string | null) => void;
+  /** Update 22 Des: filter Tampilan aktif → ruangan tidak bisa diklik. */
+  lockRooms?: boolean;
   mobile: boolean;
   /** Revisi 3D 17 Des: filter Tampilan 2D (Kolom, Balok, Ring, Hanya Tampilkan Ruangan) ikut berlaku di 3D. */
   show?: Show3;
@@ -385,8 +388,8 @@ export function Dwg3DView({
     sup?: SuperKit | null;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' };
+  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' });
+  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON' };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
 
@@ -615,6 +618,7 @@ export function Dwg3DView({
           live.current.onPickOpening?.(h.op, h.floor);
           return;
         }
+        if (h?.room && live.current.lockRooms) return;
         live.current.onPickRoom(h?.room ?? null);
         // Revisi 20 Des: tidak langsung membuka Edit Ruangan — munculkan tombol Edit Ruangan & Informasi di titik klik.
         const r = box!.getBoundingClientRect();

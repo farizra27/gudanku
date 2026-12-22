@@ -367,6 +367,8 @@ export interface RabTopian {
   side?: number;
   /** QA 18 Des: jarak bawah topian dari ambang atas bolongan pintu/jendela (m). Kosong = 0 (tepat di atas kusen). */
   gap?: number;
+  /** Update 22 Des: radius lengkung kedua sudut luar (m). Kosong = siku. */
+  r?: number;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
@@ -691,6 +693,11 @@ export interface RabManualColumn {
 /** Tahap 5: segmen sloof tambahan manual (m). */
 export interface RabSloofSegment {
   id: string;
+  /** Update 22 Des: ukuran L × T sendiri (m). Kosong = ukuran sloof proyek. */
+  w?: number;
+  h?: number;
+  /** Update 22 Des: sloof asli sistem yang diubah user (kunci segmen aslinya, ada di sloof_removed). */
+  auto_key?: string;
   x1: number;
   y1: number;
   x2: number;
@@ -702,6 +709,8 @@ export interface RabSloofSegment {
 /** DWG Notulen 01 T6d: balok induk / anak tambahan manual (m), per lantai. */
 export interface RabBeamAdded {
   id: string;
+  /** Update 22 Des: balok asli sistem yang diubah user (kunci segmen aslinya, ada di beams_removed). */
+  auto_key?: string;
   floor: number;
   /** Revisi 10 Des malam: RING = ring balok atap tambahan (merah), terpisah dari balok induk/anak. */
   kind: 'INDUK' | 'ANAK' | 'RING';
@@ -918,6 +927,8 @@ export interface RabSiteModel {
     detached?: number[];
     /** Update 10 Des: kunci sloof dihapus yang ikut disalin ke unit berbeda ke-k (dibuang saat dikembalikan). */
     sloof_keys?: Record<number, string[]>;
+    /** Update 22 Des: sama seperti sloof_keys, untuk beams_removed. */
+    beam_keys?: Record<number, string[]>;
   };
   /** DWG Notulen 01 T4b: Area (parkir, taman, balkon, rooftop, atap, topian, garasi). */
   areas?: RabArea[];
@@ -931,6 +942,9 @@ export interface RabSiteModel {
   sloof_removed?: string[];
   /** Tahap 5: segmen sloof tambahan manual. */
   sloof_added?: RabSloofSegment[];
+  /** Update 22 Des: segmen balok otomatis (induk/ring) yang dihapus atau diganti user: "lantai:x1,y1-x2,y2" (cm);
+   * lantai = lantai dinding di bawah balok, awalan "A" = balok milik Area. */
+  beams_removed?: string[];
   /** T6d: balok induk/anak manual. */
   beams_added?: RabBeamAdded[];
   /** Revisi 14 Des: balok struktur lantai baru menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai bawah (BELOW). */

@@ -8,7 +8,7 @@
  * - Sloof = panjang as dinding lantai 1; ring balok = panjang as dinding tiap lantai.
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
-import { areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
+import { areaBeamEdges, areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
@@ -386,6 +386,8 @@ export interface SloofSeg {
   y2: number;
   len: number;
   manual_id?: string;
+  w?: number;
+  h?: number;
 }
 
 /** Tahap 5: segmen sloof otomatis (as dinding lantai terbawah dipecah di titik K1) + tambahan manual, dikurangi yang dihapus. */
@@ -413,7 +415,7 @@ export function sloofSegments(site: RabSiteModel, pos = layoutSite(site), withRe
   }
   for (const m of site.sloof_added || []) {
     const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1);
-    if (len > 0.01) out.push({ key: `m:${m.id}`, x1: m.x1, y1: m.y1, x2: m.x2, y2: m.y2, len: r3(len), manual_id: m.id });
+    if (len > 0.01) out.push({ key: `m:${m.id}`, x1: m.x1, y1: m.y1, x2: m.x2, y2: m.y2, len: r3(len), manual_id: m.id, ...(Number(m.w) > 0 ? { w: Number(m.w) } : {}), ...(Number(m.h) > 0 ? { h: Number(m.h) } : {}) });
   }
   return out;
 }
@@ -611,6 +613,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const stairSloof = stairSloofList.reduce((a, t) => a + stairSloofLen(t), 0);
   const stairSloofM3 = stairSloofList.reduce((a, t) => a + stairSloofLen(t) * (t.sloof_w ?? st.sloof_w) * (t.sloof_h ?? st.sloof_h), 0);
   const sloofLen = (base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0) + r2(stairSloof);
+  // Update 22 Des: selisih volume sloof yang ukurannya diubah user.
+  const sloofExtraM3 = base ? (site.sloof_added || []).reduce((a, m) => a + Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * ((Number(m.w) > 0 ? Number(m.w) : st.sloof_w) * (Number(m.h) > 0 ? Number(m.h) : st.sloof_h) - st.sloof_w * st.sloof_h), 0) : 0;
   const AT = areaStructTotals(site); // Area dengan pilihan struktur (balkon menempel: induk + dak); nol bila tidak ada
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
@@ -646,7 +650,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
       KOLOM: { n: k1Count + AT.kolomN, m: r2(k1Len + AT.kolomM), m3: r2(colM3('K1') + AT.kolomM * st.col_size * (Number(st.col_l) || st.col_size)) },
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(colM3('KP')) },
-      SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
+      SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + sloofExtraM3 + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
         m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
         m3: r2(topBeamM3 + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
@@ -678,6 +682,71 @@ function beamAddM3(site: RabSiteModel): number {
  * dipakai bersama ruangan lain yang ON tetap berbalok.
  */
 export function slabBeamSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
+  const raw = slabBeamSpansRaw(site, floor, wl, pos);
+  if (!site.beams_removed?.length) return raw;
+  // Update 22 Des: segmen balok asli yang dihapus / diganti user tidak ikut (denah, 3D, dan volume).
+  const cut: [number, number][] = [];
+  for (const k of site.beams_removed) {
+    const g = parseBeamKey(k);
+    if (!g || g.area || g.floor !== floor) continue;
+    const a = lineParam(wl.o, wl.c, g.x1, g.y1, wl.ang);
+    const b = lineParam(wl.o, wl.c, g.x2, g.y2, wl.ang);
+    if (Math.abs(a.off) > 0.02 || Math.abs(b.off) > 0.02) continue;
+    cut.push([Math.min(a.t, b.t) - 0.006, Math.max(a.t, b.t) + 0.006]);
+  }
+  return cut.length ? subtractIntervals(raw, mergeIntervals(cut)).filter(([x, y]) => y - x > 0.02) : raw;
+}
+
+/** Update 22 Des: kunci segmen balok otomatis "lantai:x1,y1-x2,y2" (cm). */
+export function beamKey(floor: number, x1: number, y1: number, x2: number, y2: number, area = false): string {
+  const c = (v: number) => Math.round(v * 100);
+  return `${area ? 'A' : ''}${floor}:${c(x1)},${c(y1)}-${c(x2)},${c(y2)}`;
+}
+export function parseBeamKey(key: string): { floor: number; area: boolean; x1: number; y1: number; x2: number; y2: number } | null {
+  const m = /^(A?)(-?\d+(?:\.\d+)?):(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(key);
+  if (!m) return null;
+  const [x1, y1, x2, y2] = m.slice(3).map((v) => Number(v) / 100);
+  return { area: m[1] === 'A', floor: Number(m[2]), x1, y1, x2, y2 };
+}
+
+export interface AutoBeamSeg extends SloofSeg {
+  removed?: boolean;
+}
+
+/**
+ * Update 22 Des: balok otomatis lantai `floor` untuk satu filter, dipecah di kolom induk supaya tiap bentang bisa
+ * dipilih & diedit sendiri. withRemoved = sertakan segmen yang sudah dihapus / diganti.
+ */
+export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 'RING', pos = layoutSite(site), withRemoved = false): AutoBeamSeg[] {
+  site = calcView(site);
+  if (!beamFiltersFor(site, floor).includes(kind)) return [];
+  const src = kind === 'BALOK' ? floor - 1 : floor;
+  const k1 = columnsOf(site, src, pos).filter((c) => c.kind === 'K1');
+  const gone = new Set(site.beams_removed || []);
+  const out: AutoBeamSeg[] = [];
+  const push = (key: string, p: [number, number], q: [number, number]) => {
+    const removed = gone.has(key);
+    if (removed && !withRemoved) return;
+    out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...(removed ? { removed: true } : {}) });
+  };
+  for (const w of wallLines(site, src, pos)) {
+    const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
+    const cols = k1.filter((c) => onLine(w, c.x, c.y)).map((c) => lineParam(w.o, w.c, c.x, c.y, ang).t);
+    for (const [a, b] of slabBeamSpansRaw(site, src, w, pos)) {
+      const ts = [a, b, ...cols.filter((t) => t > a + 0.1 && t < b - 0.1)].sort((x, y) => x - y);
+      for (let i = 0; i + 1 < ts.length; i++) {
+        if (ts[i + 1] - ts[i] < 0.02) continue;
+        const p = linePoint(w.o, w.c, ts[i], ang);
+        const q = linePoint(w.o, w.c, ts[i + 1], ang);
+        push(beamKey(src, p[0], p[1], q[0], q[1]), p, q);
+      }
+    }
+  }
+  if (manualBeamKind(site, floor) === kind) for (const [p, q] of areaBeamEdges(site, floor, kind, true)) push(beamKey(floor, p[0], p[1], q[0], q[1], true), p, q);
+  return out;
+}
+
+function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   if (!rooms.some((r) => r.slab_beam === false)) return [[wl.a, wl.b]];
   const k = lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0));
@@ -908,7 +977,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
-  if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];
+  if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, g.w ?? st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];
   const src = kind === 'BALOK' ? floor - 1 : floor;
   const auto = wallLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
@@ -970,7 +1039,22 @@ export function moveAttachedToColumn(site: RabSiteModel, floor: number, from: [n
   const beams = site.beams_added?.map((b) => (b.attach !== 'FREE' && ((b.floor === floor && b.attach !== 'BELOW') || (b.floor === floor + 1 && b.attach === 'BELOW')) ? mv(b) : b));
   const lowest = floorsOf(site)[0];
   const sloof = floor === lowest ? site.sloof_added?.map(mv) : site.sloof_added;
-  return { ...site, ...(beams ? { beams_added: beams } : {}), ...(sloof ? { sloof_added: sloof } : {}) };
+  // Update 22 Des: segmen asli yang dihapus / diganti dikenali dari titik ujungnya, jadi kuncinya ikut berpindah.
+  const c = (v: number) => Math.round(v * 100);
+  const rk = (key: string): string => {
+    const m = /^(A?-?[\d.]+:|)(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(key);
+    if (!m || m[1].startsWith('A') || (m[1] && parseFloat(m[1]) !== floor)) return key;
+    const e = [[Number(m[2]), Number(m[3])], [Number(m[4]), Number(m[5])]].map(([x, y]) => (near(x / 100, y / 100) ? [c(to[0]), c(to[1])] : [x, y]));
+    return `${m[1]}${e[0][0]},${e[0][1]}-${e[1][0]},${e[1][1]}`;
+  };
+  const withKey = <T extends { auto_key?: string }>(b: T): T => (b.auto_key ? { ...b, auto_key: rk(b.auto_key) } : b);
+  return {
+    ...site,
+    ...(beams ? { beams_added: beams.map(withKey) } : {}),
+    ...(sloof ? { sloof_added: floor === lowest ? sloof.map(withKey) : sloof } : {}),
+    ...(site.beams_removed ? { beams_removed: site.beams_removed.map(rk) } : {}),
+    ...(site.sloof_removed && floor === lowest ? { sloof_removed: site.sloof_removed.map(rk) } : {}),
+  };
 }
 
 /** Revisi 14 Des: titik terdekat di dinding ATAU di Sisi Terbuka (railing/parapet/kaca) — kolom boleh berdiri di sana. */

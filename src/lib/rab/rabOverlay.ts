@@ -7,6 +7,7 @@
 import type { RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import type { Pt } from './rabGeom';
+import { parseBeamKey } from './rabStructure';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -58,18 +59,29 @@ export function shiftFloor(site: RabSiteModel, floor: number, dx: number, dy: nu
     ...(site.column_overrides ? { column_overrides: site.column_overrides.map((o) => (o.floor === floor ? mv(o) : o)) } : {}),
     // Sloof ada di lantai terbawah: ikut digeser (kunci segmen yang dihapus dihitung ulang).
     ...(floor === floorsOf(site)[0] && site.sloof_added
-      ? { sloof_added: site.sloof_added.map((g) => ({ ...g, x1: r3(g.x1 + dx), y1: r3(g.y1 + dy), x2: r3(g.x2 + dx), y2: r3(g.y2 + dy) })) }
+      ? { sloof_added: site.sloof_added.map((g) => ({ ...g, x1: r3(g.x1 + dx), y1: r3(g.y1 + dy), x2: r3(g.x2 + dx), y2: r3(g.y2 + dy), ...(g.auto_key ? { auto_key: shiftKey(g.auto_key, dx, dy) } : {}) })) }
       : {}),
     ...(floor === floorsOf(site)[0] && site.sloof_removed ? { sloof_removed: site.sloof_removed.map((k) => shiftKey(k, dx, dy)) } : {}),
+    // Update 22 Des: balok asli yang diubah user ikut dinding di bawahnya.
+    ...(site.beams_removed ? { beams_removed: site.beams_removed.map((k) => (parseBeamKey(k)?.floor === floor ? shiftKey(k, dx, dy) : k)) } : {}),
+    ...(site.beams_added?.some((b) => b.auto_key)
+      ? {
+          beams_added: site.beams_added.map((b) =>
+            b.auto_key && parseBeamKey(b.auto_key)?.floor === floor
+              ? { ...b, auto_key: shiftKey(b.auto_key, dx, dy), x1: r3(b.x1 + dx), y1: r3(b.y1 + dy), x2: r3(b.x2 + dx), y2: r3(b.y2 + dy) }
+              : b
+          ),
+        }
+      : {}),
   };
 }
 
 /** Geser kunci segmen sloof "x1,y1-x2,y2" (cm). */
 function shiftKey(key: string, dx: number, dy: number): string {
-  const m = /^(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(key);
+  const m = /^(A?-?[\d.]+:|)(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(key);
   if (!m) return key;
-  const [a, b, c, d] = m.slice(1).map(Number);
+  const [a, b, c, d] = m.slice(2).map(Number);
   const ex = Math.round(dx * 100);
   const ey = Math.round(dy * 100);
-  return `${a + ex},${b + ey}-${c + ex},${d + ey}`;
+  return `${m[1]}${a + ex},${b + ey}-${c + ex},${d + ey}`;
 }

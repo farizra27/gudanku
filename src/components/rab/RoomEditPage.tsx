@@ -12,7 +12,7 @@
  *   pratinjau di banner, lalu "Taruh". Huruf dots ditampilkan di banner.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Save, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorKey, floorsOf, layoutFloor, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
 import { dotName, insertRoomDot } from '@/lib/rab/rabRoomShape';
@@ -40,12 +40,17 @@ export function RoomEditPage({
   zoomStyle,
   onUndo,
   onRedo,
+  onSaveNow,
+  savedAt,
   canUndo = false,
   canRedo = false,
 }: {
   /** Undo/Redo riwayat editor DWG (sama dengan tombol di top bar editor). */
   onUndo?: () => void;
   onRedo?: () => void;
+  /** Update 22 Des: tombol simpan (ikon) di kiri menu hamburger, sama dengan Simpan di top bar editor. */
+  onSaveNow?: () => void;
+  savedAt?: number | null;
   canUndo?: boolean;
   canRedo?: boolean;
   site: RabSiteModel;
@@ -269,6 +274,22 @@ export function RoomEditPage({
                 <Redo2 className="h-5 w-5" />
               </button>
             </div>
+          )}
+          {!readOnly && onSaveNow && (
+            <button
+              type="button"
+              onClick={() => {
+                // Isian yang masih difokus dikirim dulu, baru disimpan.
+                (document.activeElement as HTMLElement | null)?.blur?.();
+                window.setTimeout(onSaveNow, 0);
+              }}
+              className="grid h-10 w-10 place-items-center rounded-full bg-action text-slate-900 shadow-md active:brightness-95"
+              aria-label={savedAt ? 'Tersimpan' : 'Simpan'}
+              title={savedAt ? 'Tersimpan' : 'Simpan'}
+              data-testid="room-page-save"
+            >
+              {savedAt ? <Check className="h-5 w-5" /> : <Save className="h-5 w-5" />}
+            </button>
           )}
           <button
             type="button"

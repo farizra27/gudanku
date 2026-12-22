@@ -8,13 +8,14 @@ import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { copyFurniture } from '@/lib/rab/rabClipboard';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import React from 'react';
-import { ChevronLeft, ChevronRight, Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
-import { FURNITURE_KINDS, FURNITURE_LABEL, furnSize, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
+import { ChevronLeft, ChevronRight, Copy, GripVertical, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { FURNITURE_KINDS, FURNITURE_LABEL, furnAsset, furnSize, furniturePrims1, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, PARAPET_MAT_LABEL, parapetMatOf, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
 import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
+import { PaletteItem, type ToPlan } from './PaletteDrag';
 
 const field =
   'h-8 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-xs tabular-nums text-slate-900 focus:border-primary focus:outline-none disabled:bg-slate-50 disabled:text-slate-500';
@@ -32,11 +33,51 @@ export function railingDims(t: Pick<RabRailingType, 'kind' | 'h' | 'w' | 'mm'>):
   return `T ${h} cm`;
 }
 
+/** Gambar kecil furnitur (tampak denah) untuk palet. */
+function FurnThumb({ f, full = false }: { f: RabFurniture; full?: boolean }) {
+  const { w, l } = furnSize(f);
+  const img = furnAsset(f)?.image;
+  const m = Math.max(w, l) * 0.04;
+  return (
+    <svg viewBox={`${-w / 2 - m} ${-l / 2 - m} ${w + 2 * m} ${l + 2 * m}`} preserveAspectRatio={full ? 'none' : 'xMidYMid meet'} className={full ? 'h-full w-full' : 'h-9 w-full'} aria-hidden>
+      {img ? (
+        <image href={img} x={-w / 2} y={-l / 2} width={w} height={l} preserveAspectRatio="none" />
+      ) : (
+        furniturePrims1({ ...f, x: 0, y: 0 }).map((p, i) =>
+          p.k === 'L' ? <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} /> : null
+        )
+      )}
+    </svg>
+  );
+}
+
 /**
  * Revisi 11 Des: tab Finishing hanya berisi DATA tipe railing (seperti tab Pintu & Jendela).
  * Pemilihan tipe per tepi (Sisi Terbuka / tepi void) ada di Edit Ruangan.
  */
-function RailingTypesSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+function RailingTypesSection({ site, floor, readOnly, onSave, toPlan, onAimEdge }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; toPlan?: ToPlan; onAimEdge?: (e: FinishEdge | null) => void }) {
+  // Update 22 Des: tipe railing bisa diseret ke Sisi Terbuka / tepi void di denah.
+  const edges = React.useMemo(() => finishEdges(site, floor), [site, floor]);
+  const edgeAt = (p: { x: number; y: number }): FinishEdge | null => {
+    let best: { e: FinishEdge; d: number } | null = null;
+    for (const e of edges) {
+      const dx = e.B[0] - e.A[0];
+      const dy = e.B[1] - e.A[1];
+      const t = Math.max(0, Math.min(1, ((p.x - e.A[0]) * dx + (p.y - e.A[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const dd = Math.hypot(p.x - e.A[0] - t * dx, p.y - e.A[1] - t * dy);
+      if (dd < 0.6 && (!best || dd < best.d)) best = { e, d: dd };
+    }
+    return best?.e ?? null;
+  };
+  const dropType = (t: RabRailingType, p: { x: number; y: number }) => {
+    const e = edgeAt(p);
+    if (!e) {
+      setWarn('Jatuhkan tipe railing tepat di Sisi Terbuka atau tepi void di denah.');
+      return;
+    }
+    setWarn(null);
+    onSave({ ...site, rooms: site.rooms.map((r) => (r.id === e.room.id ? setFinish(r, e.ref, finishFromType(t, getFinish(r, e.ref))) : r)) });
+  };
   const types = railingTypes(site);
   const [editId, setEditId] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState<RabRailingType | null>(null);
@@ -70,7 +111,7 @@ function RailingTypesSection({ site, readOnly, onSave }: { site: RabSiteModel; r
         Tipe Railing <span className="text-xs font-semibold text-slate-500">· {types.length}</span>
       </span>
       <p className="text-xs text-slate-500">
-        Data railing untuk Tepi Void dan Sisi Terbuka. Pilih tipe per sisi/tepi di <b>Edit Ruangan</b> (bagian Railing Tepi), sama seperti pintu &amp; jendela. Mengubah tipe di sini mengubah semua tepi yang memakainya.
+        Data railing untuk Tepi Void dan Sisi Terbuka. Pilih tipe per sisi/tepi di <b>Edit Ruangan</b> (bagian Railing Tepi), atau seret pegangannya ke tepi di denah. Railing di denah bisa digeser; seret titik ujungnya untuk mengubah panjang. Mengubah tipe di sini mengubah semua tepi yang memakainya.
       </p>
       {warn && <span className="rounded-control bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800" data-testid="railing-warn">{warn}</span>}
       {types.map((t) => {
@@ -79,7 +120,20 @@ function RailingTypesSection({ site, readOnly, onSave }: { site: RabSiteModel; r
         return (
           <div key={t.id} className={`flex flex-col gap-2 rounded-card border-[1.5px] bg-white p-2.5 ${ed ? 'border-primary' : 'border-slate-200'}`} data-testid="railing-type-card">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-col leading-tight">
+              {!readOnly && !ed && toPlan && (
+                <PaletteItem
+                  toPlan={toPlan}
+                  testId="railing-grip"
+                  title={`Seret ${t.code} ke Sisi Terbuka / tepi void di denah`}
+                  className="grid h-8 w-7 shrink-0 cursor-grab place-items-center rounded-control border border-slate-200 text-slate-500 hover:border-primary hover:bg-primary/10 active:cursor-grabbing"
+                  preview={<b>{t.code}</b>}
+                  onAim={(p) => onAimEdge?.(p ? edgeAt(p) : null)}
+                  onDrop={(p) => dropType(t, p)}
+                >
+                  <GripVertical className="h-4 w-4" />
+                </PaletteItem>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col leading-tight">
                 <b className="text-sm text-slate-900">
                   {t.code} <span className="font-semibold text-slate-600">· {t.name}</span>
                 </b>
@@ -258,44 +312,49 @@ export function RoomRailingSection({ site, roomId, readOnly, onSave }: { site: R
   );
 }
 
-export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [] }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number }; assets?: MasterFinishingAsset[] }) {
+export function FinishingSection({ site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [], toPlan, onAimEdge }: { site: RabSiteModel; floor: number; readOnly: boolean; onSave: (s: RabSiteModel) => void; selKey?: string | null; onSel?: (k: string | null) => void; anchor?: { x: number; y: number }; assets?: MasterFinishingAsset[]; toPlan?: ToPlan; onAimEdge?: (e: FinishEdge | null) => void }) {
   const furn = (site.furniture || []).filter((f) => (f.floor ?? 1) === floor);
   const pos = React.useMemo(() => layoutSite(site), [site]);
   const setF = (id: string, p: Partial<RabFurniture>) => onSave({ ...site, furniture: (site.furniture || []).map((f) => (f.id === id ? { ...f, ...p } : f)) });
-  const addF = (kindRaw: string) => {
+  const snap5 = (v: number) => Math.round(v * 20) / 20;
+  const addF = (kindRaw: string, at?: { x: number; y: number }) => {
     const n = furn.length;
     const [kind, asset_id] = kindRaw.startsWith('ASET:') ? (['ASET', kindRaw.slice(5)] as const) : ([kindRaw as FurnitureKind, undefined] as const);
-    const f: RabFurniture = { id: rabUid(), kind, ...(asset_id ? { asset_id } : {}), floor, x: Math.round(((anchor?.x ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100, y: Math.round(((anchor?.y ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100 };
+    const f: RabFurniture = { id: rabUid(), kind, ...(asset_id ? { asset_id } : {}), floor, x: at ? snap5(at.x) : Math.round(((anchor?.x ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100, y: at ? snap5(at.y) : Math.round(((anchor?.y ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100 };
     onSave({ ...site, furniture: [...(site.furniture || []), f] });
     onSel?.(`F|${f.id}`);
   };
-  const [addKind, setAddKind] = React.useState<string>('MEJA_BETON');
   return (
     <div className="flex flex-col gap-3" data-testid="finishing-section">
-      <RailingTypesSection site={site} readOnly={readOnly} onSave={onSave} />
+      <RailingTypesSection site={site} floor={floor} readOnly={readOnly} onSave={onSave} toPlan={toPlan} onAimEdge={onAimEdge} />
 
       <div className="flex flex-col gap-2" data-testid="furniture-section">
         <span className="text-sm font-bold text-slate-900">
           Furnitur &amp; Meja Beton <span className="text-xs font-semibold text-slate-500">· {furn.length}</span>
         </span>
-        <p className="text-xs text-slate-500">Geser di kanvas atau isi X/Y. Meja beton, dinding meja beton, tower air, dan sanitasi (WC/kloset, wastafel, shower, kran) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi &amp; lubang tower air.</p>
+        <p className="text-xs text-slate-500">Seret ke denah untuk menaruh, seret objek di denah untuk memindahkan, atau isi X/Y. Meja beton, dinding meja beton, tower air, dan sanitasi (WC/kloset, wastafel, shower, kran) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi &amp; lubang tower air.</p>
         {!readOnly && (
-          <div className="flex gap-1.5">
-            <select className={field} value={addKind} onChange={(e) => setAddKind(e.target.value)} aria-label="Jenis furnitur" data-testid="furn-kind">
-              {FURNITURE_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {FURNITURE_LABEL[k]}
-                </option>
-              ))}
-              {assets.map((a) => (
-                <option key={a.asset_id} value={`ASET:${a.asset_id}`}>
-                  Aset: {a.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 [&_svg]:h-3.5 [&_svg]:w-3.5" onClick={() => addF(addKind)} data-testid="furn-add">
-              <Plus /> Tambah
-            </button>
+          <div className="grid grid-cols-3 gap-1.5" data-testid="furn-palette">
+            {[...FURNITURE_KINDS.map((k) => ({ v: k as string, name: FURNITURE_LABEL[k], f: { kind: k } as RabFurniture })), ...assets.map((a) => ({ v: `ASET:${a.asset_id}`, name: a.name, f: { kind: 'ASET', asset_id: a.asset_id } as RabFurniture }))].map((it) => {
+              const f0: RabFurniture = { ...it.f, id: 'x', floor, x: 0, y: 0 };
+              const sz = furnSize(f0);
+              return (
+                <PaletteItem
+                  key={it.v}
+                  toPlan={toPlan}
+                  size={sz}
+                  title={`Seret ${it.name} ke denah, atau klik untuk menaruh di tengah`}
+                  testId={`furn-tile-${it.v}`}
+                  className="flex cursor-grab flex-col items-center gap-1 rounded-control border border-slate-200 bg-white p-1.5 text-center text-[0.6875rem] font-semibold leading-tight text-slate-700 hover:border-primary hover:bg-primary/10 active:cursor-grabbing"
+                  preview={<FurnThumb f={f0} full />}
+                  onTap={() => addF(it.v)}
+                  onDrop={(p) => addF(it.v, p)}
+                >
+                  <FurnThumb f={f0} />
+                  <span className="line-clamp-2">{it.name}</span>
+                </PaletteItem>
+              );
+            })}
           </div>
         )}
         {furn.some((f) => f.kind === 'MEJA_BETON') && !readOnly && (

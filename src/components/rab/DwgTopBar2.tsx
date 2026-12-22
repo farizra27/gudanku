@@ -275,13 +275,13 @@ export function DwgTopBar2(p: TopBar2Props) {
             <ToolMenu
               label="Sloof"
               icon={<Layers />}
-              active={tool === 'sloof' || tool === 'addSloof'}
+              active={tool === 'addSloof'}
               btnClass={menuBtn}
               testId="menu-sloof"
               items={[
                 { label: 'Tambah sloof', hint: 'Klik 2 titik', on: tool === 'addSloof', testId: 'tool-add-sloof', onClick: () => toggleTool('addSloof') },
-                { label: 'Edit sloof', hint: 'Klik segmen sloof', on: tool === 'sloof', testId: 'tool-edit-sloof', onClick: () => toggleTool('sloof') },
-                { label: 'Hapus sloof', hint: 'Klik segmen sloof', on: false, testId: 'tool-del-sloof', onClick: () => p.onTool('sloof') },
+                { label: 'Edit sloof', hint: 'Klik sloof di denah', on: false, testId: 'tool-edit-sloof', onClick: () => p.onTool('sloof') },
+                { label: 'Hapus sloof', hint: 'Klik sloof, lalu Hapus', on: false, testId: 'tool-del-sloof', onClick: () => p.onTool('sloof') },
                 { label: 'Edit ukuran sloof', hint: 'Tab Struktur', on: false, testId: 'tool-sloof-size', onClick: p.onEditSizes },
               ]}
             />
@@ -296,8 +296,8 @@ export function DwgTopBar2(p: TopBar2Props) {
               items={[
                 { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
                 { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
-                { label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok manual' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok manual di denah untuk mengubah P × L × T' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok manual di denah') },
-                { label: 'Hapus balok', hint: 'Klik balok manual', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
+                { label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok di denah') },
+                { label: 'Hapus balok', hint: 'Klik balok', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
                 { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
                 { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
                 { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'beam-attach-free', onClick: () => p.onBeamAttach?.('FREE') },

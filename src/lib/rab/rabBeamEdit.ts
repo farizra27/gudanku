@@ -1,0 +1,188 @@
+/**
+ * Update 22 Des: satu daftar balok yang bisa diedit di kanvas untuk filter Tampilan yang aktif — balok/ring/sloof buatan
+ * user DAN yang asli buatan sistem. Balok asli baru dijadikan data sendiri saat benar-benar diubah: segmen aslinya
+ * masuk beams_removed / sloof_removed dan penggantinya disimpan di beams_added / sloof_added (auto_key = asalnya),
+ * sehingga bisa dikembalikan ke asli kapan saja dan denah, 3D, serta RAB memakai hasil edit.
+ */
+import type { RabSiteModel } from '@/types/rab';
+import { rabUid } from './rabStore';
+import { areaBeamEdges } from './rabAreaStruct';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
+import { autoBeamSegs, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';
+import { beamDimsAt } from './rabElevation';
+
+export type EditBeamKind = 'INDUK' | 'ANAK' | 'RING' | 'SLOOF';
+
+export interface EditBeam {
+  id: string;
+  layer: BeamFilter;
+  kind: EditBeamKind;
+  floor: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  w?: number;
+  h?: number;
+  attach?: 'SAME' | 'BELOW' | 'FREE';
+  /** Kunci segmen asli: ada + auto = masih asli sistem; ada tanpa auto = hasil edit dari balok asli. */
+  key?: string;
+  auto?: boolean;
+}
+
+export type EditBeamPatch = Partial<Pick<EditBeam, 'x1' | 'y1' | 'x2' | 'y2' | 'w' | 'h' | 'kind'>>;
+
+/** Jarak titik ke ruas balok (m). */
+export function beamDist(b: Pick<EditBeam, 'x1' | 'y1' | 'x2' | 'y2'>, x: number, y: number): number {
+  const dx = b.x2 - b.x1;
+  const dy = b.y2 - b.y1;
+  const L2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((x - b.x1) * dx + (y - b.y1) * dy) / L2));
+  return Math.hypot(x - (b.x1 + t * dx), y - (b.y1 + t * dy));
+}
+
+/** Ukuran bawaan (tanpa ukuran sendiri). */
+export function editBeamDefaults(site: RabSiteModel, b: Pick<EditBeam, 'kind'>): { w: number; h: number } {
+  if (b.kind === 'SLOOF') {
+    const st = structureOf(site);
+    return { w: st.sloof_w, h: st.sloof_h };
+  }
+  return { w: manualBeamW(site, b.kind), h: manualBeamH(site, b.kind) };
+}
+
+/** Balok yang tampil di lantai ini untuk filter aktif. Buatan user lebih dulu supaya menang saat bertumpuk. */
+export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter[], pos: Map<string, Rect> = layoutSite(site)): { list: EditBeam[]; removed: EditBeam[] } {
+  const list: EditBeam[] = [];
+  const removed: EditBeam[] = [];
+  const replaced = new Set([...(site.beams_added || []), ...(site.sloof_added || [])].map((b) => b.auto_key).filter(Boolean));
+  const put = (b: EditBeam, gone?: boolean) => {
+    if (!gone) list.push(b);
+    else if (!replaced.has(b.key)) removed.push(b);
+  };
+  // Lantai tepat di bawah Rooftop: Balok Ring = Balok Struktur Lantai milik Rooftop (data yang sama).
+  const rf = filters.includes('RING') ? belowRooftop(site, floor) : null;
+  for (const b of site.beams_added || []) {
+    if (b.floor !== floor && b.floor !== rf) continue;
+    if (b.floor === rf && b.kind === 'RING') continue;
+    const layer = b.floor === rf ? 'RING' : manualBeamLayer(site, floor, b);
+    if (filters.includes(layer)) list.push({ id: b.id, layer, kind: b.kind, floor: b.floor, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, w: b.w, h: b.h, attach: b.attach, key: b.auto_key });
+  }
+  if (filters.includes('SLOOF')) {
+    const keyOf = new Map((site.sloof_added || []).map((s) => [s.id, s.auto_key]));
+    const autos: [EditBeam, boolean][] = [];
+    for (const g of sloofSegments(site, pos, true)) {
+      const base = { layer: 'SLOOF' as const, kind: 'SLOOF' as const, floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 };
+      if (g.manual_id) list.push({ ...base, id: `S:${g.manual_id}`, w: g.w, h: g.h, key: keyOf.get(g.manual_id) });
+      else autos.push([{ ...base, id: `AS:${g.key}`, key: g.key, auto: true }, !!g.removed]);
+    }
+    const gone = new Set(site.sloof_removed || []);
+    for (const [p, q] of areaBeamEdges(site, floor, 'SLOOF', true)) {
+      const key = beamKey(floor, p[0], p[1], q[0], q[1], true);
+      autos.push([{ layer: 'SLOOF', kind: 'SLOOF', floor, x1: p[0], y1: p[1], x2: q[0], y2: q[1], id: `AS:${key}`, key, auto: true }, gone.has(key)]);
+    }
+    for (const [b, g] of autos) put(b, g);
+  }
+  for (const layer of ['BALOK', 'RING'] as const) {
+    if (!filters.includes(layer)) continue;
+    // Balok di puncak dinding lantai teratas = ring balok; di bawah dak lantai atas = balok induk.
+    const roof = layer === 'RING' && rf != null;
+    const kind = layer === 'RING' && !roof ? 'RING' : 'INDUK';
+    const src = layer === 'BALOK' ? floor - 1 : floor;
+    // Ukuran asli bisa berbeda dari bawaan balok induk (mis. di bawah Rooftop dipakai ukuran ring balok).
+    const real = beamDimsAt(site, src);
+    const def = { w: manualBeamW(site, kind), h: manualBeamH(site, kind) };
+    const own = real.w !== def.w || real.h !== def.h ? real : null;
+    for (const g of autoBeamSegs(site, floor, layer, pos, true)) {
+      const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: kind === 'INDUK' && !g.key.startsWith('A') ? 'BELOW' : undefined, ...(own && !g.key.startsWith('A') ? own : {}) };
+      put(b, g.removed);
+    }
+  }
+  return { list, removed };
+}
+
+const orU = <T,>(a: T[]): T[] | undefined => (a.length ? a : undefined);
+
+/** Ubah satu balok. Balok asli sistem otomatis dijadikan balok sendiri. Mengembalikan id baru (bisa berganti). */
+export function patchEditBeam(site: RabSiteModel, b: EditBeam, p: EditBeamPatch): { site: RabSiteModel; id: string } {
+  const { kind: pk, ...geo } = p;
+  if (b.kind === 'SLOOF') {
+    if (!b.auto) return { site: { ...site, sloof_added: (site.sloof_added || []).map((m) => (`S:${m.id}` === b.id ? { ...m, ...geo } : m)) }, id: b.id };
+    const id = rabUid();
+    return {
+      id: `S:${id}`,
+      site: { ...site, sloof_removed: [...(site.sloof_removed || []), b.key!], sloof_added: [...(site.sloof_added || []), { id, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, ...geo, auto_key: b.key }] },
+    };
+  }
+  const kind = pk && pk !== 'SLOOF' ? pk : b.kind;
+  if (!b.auto) return { site: { ...site, beams_added: (site.beams_added || []).map((m) => (m.id === b.id ? { ...m, ...geo, kind } : m)) }, id: b.id };
+  const id = rabUid();
+  return {
+    id,
+    site: {
+      ...site,
+      beams_removed: [...(site.beams_removed || []), b.key!],
+      beams_added: [...(site.beams_added || []), { id, floor: b.floor, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, ...(b.w ? { w: b.w, h: b.h } : {}), ...geo, kind, ...(b.attach ? { attach: b.attach } : {}), auto_key: b.key }],
+    },
+  };
+}
+
+/** Hapus balok. Yang asli (atau hasil edit dari yang asli) tetap bisa dipulihkan. */
+export function removeEditBeam(site: RabSiteModel, b: EditBeam): RabSiteModel {
+  if (b.kind === 'SLOOF') {
+    if (b.auto) return { ...site, sloof_removed: [...(site.sloof_removed || []), b.key!] };
+    return { ...site, sloof_added: orU((site.sloof_added || []).filter((m) => `S:${m.id}` !== b.id)) };
+  }
+  if (b.auto) return { ...site, beams_removed: [...(site.beams_removed || []), b.key!] };
+  return { ...site, beams_added: orU((site.beams_added || []).filter((m) => m.id !== b.id)) };
+}
+
+/** Kembalikan balok ke bentuk asli buatan sistem. */
+export function restoreEditBeam(site: RabSiteModel, b: Pick<EditBeam, 'kind' | 'key'>): RabSiteModel {
+  if (!b.key) return site;
+  if (b.kind === 'SLOOF')
+    return { ...site, sloof_removed: orU((site.sloof_removed || []).filter((k) => k !== b.key)), sloof_added: orU((site.sloof_added || []).filter((m) => m.auto_key !== b.key)) };
+  return { ...site, beams_removed: orU((site.beams_removed || []).filter((k) => k !== b.key)), beams_added: orU((site.beams_added || []).filter((m) => m.auto_key !== b.key)) };
+}
+
+/**
+ * Ruangan digeser (dx, dy): balok/sloof asli yang sudah diubah atau dihapus di sisi-sisi ruangan itu ikut pindah, supaya
+ * tidak tertinggal dan balok aslinya tidak muncul lagi. Sisi yang dipakai bersama ruangan lain tetap di tempat.
+ */
+export function moveBeamsWithRoom(site: RabSiteModel, roomId: string, dx: number, dy: number, pos: Map<string, Rect> = layoutSite(site)): RabSiteModel {
+  if (!site.beams_removed?.length && !site.sloof_removed?.length) return site;
+  const room = site.rooms.find((r) => r.id === roomId);
+  const rc = pos.get(roomId);
+  if (!room || !rc) return site;
+  const fl = floorKey(room);
+  const onRoom = (id: string, g: { x1: number; y1: number; x2: number; y2: number }) => {
+    const r = site.rooms.find((x) => x.id === id);
+    const c = pos.get(id);
+    if (!r || !c) return false;
+    const p = roomPolyOf(r, c);
+    return p.some((a, i) => {
+      const b = p[(i + 1) % p.length];
+      const s = { x1: a[0], y1: a[1], x2: b[0], y2: b[1] };
+      return beamDist(s, g.x1, g.y1) < 0.03 && beamDist(s, g.x2, g.y2) < 0.03;
+    });
+  };
+  const others = site.rooms.filter((r) => r.id !== roomId && floorKey(r) === fl).map((r) => r.id);
+  const lowest = floorsOf(site)[0] === fl;
+  const moved = new Map<string, string>();
+  const rk = (key: string, sloof: boolean) => {
+    const g = parseBeamKey(sloof && !/^A?-?[\d.]+:/.test(key) ? `${fl}:${key}` : key);
+    if (!g || g.area || g.floor !== fl || !onRoom(roomId, g) || others.some((id) => onRoom(id, g))) return key;
+    const k = beamKey(fl, g.x1 + dx, g.y1 + dy, g.x2 + dx, g.y2 + dy);
+    const out = sloof ? k.slice(k.indexOf(':') + 1) : k;
+    moved.set(key, out);
+    return out;
+  };
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const mv = <T extends { auto_key?: string; x1: number; y1: number; x2: number; y2: number }>(b: T): T => {
+    const k = b.auto_key ? moved.get(b.auto_key) : undefined;
+    return k ? { ...b, auto_key: k, x1: r3(b.x1 + dx), y1: r3(b.y1 + dy), x2: r3(b.x2 + dx), y2: r3(b.y2 + dy) } : b;
+  };
+  const br = site.beams_removed?.map((k) => rk(k, false));
+  const sr = lowest ? site.sloof_removed?.map((k) => rk(k, true)) : site.sloof_removed;
+  if (!moved.size) return site;
+  return { ...site, beams_removed: br, sloof_removed: sr, beams_added: site.beams_added?.map(mv), sloof_added: site.sloof_added?.map(mv) };
+}

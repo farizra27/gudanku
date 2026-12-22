@@ -62,13 +62,17 @@ export function areaStructTotals(site: RabSiteModel): AreaTotals {
     const poly = areaPoly(site, a, pos);
     if (!poly) continue;
     const edges = areaEdges(a, poly);
+    // Update 22 Des: balok / sloof area yang dihapus atau diganti user tidak dihitung lagi.
+    const fl = a.floor ?? 1;
+    const beamEdges = edges.filter((e) => !areaEdgeGone(site.beams_removed, fl, e));
+    const sloofEdges = edges.filter((e) => !areaEdgeGone(site.sloof_removed, fl, e));
     const H = n(o.height) > 0 ? n(o.height) : 3;
     t.any = true;
     if (o.dak) t.dakM2 += polyArea(poly);
-    if (o.induk) t.indukM += len(edges);
-    if (o.ring) t.ringM += len(edges);
+    if (o.induk) t.indukM += len(beamEdges);
+    if (o.ring) t.ringM += len(beamEdges);
     if (o.anak) t.anakM += Math.max(0, n(o.anak_m));
-    if (o.sloof) t.sloofM += len(edges);
+    if (o.sloof) t.sloofM += len(sloofEdges);
     if (o.kolom) {
       const vs = isAttachedBalkon(a) ? poly.slice(2) : poly;
       t.kolomN += vs.length;
@@ -92,20 +96,32 @@ const band = (layer: Prim['layer'], s: Pt, e: Pt, w: number): Prim[] => {
   ];
 };
 
-/** Balok induk (layer BALOK/RING) atau sloof (layer SLOOF) di sisi area lantai ini. */
-export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' | 'RING' | 'SLOOF', width: number): Prim[] {
+/** Update 22 Des: sisi area ini sudah dihapus / diganti user? Kunci "A<lantai>:x1,y1-x2,y2" (cm). */
+function areaEdgeGone(keys: string[] | undefined, floor: number, [p, q]: [Pt, Pt]): boolean {
+  if (!keys?.length) return false;
+  const c = (v: number) => Math.round(v * 100);
+  return keys.includes(`A${floor}:${c(p[0])},${c(p[1])}-${c(q[0])},${c(q[1])}`) || keys.includes(`A${floor}:${c(q[0])},${c(q[1])}-${c(p[0])},${c(p[1])}`);
+}
+
+/** Sisi area yang berbalok induk/ring (BALOK/RING) atau bersloof (SLOOF) di lantai ini. withRemoved = termasuk yang dihapus user. */
+export function areaBeamEdges(site: RabSiteModel, floor: number, layer: 'BALOK' | 'RING' | 'SLOOF', withRemoved = false): [Pt, Pt][] {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
-  const out: Prim[] = [];
+  const out: [Pt, Pt][] = [];
   for (const a of site.areas || []) {
     if ((a.floor ?? 1) !== floor) continue;
     const o = areaOpts(a);
     if (layer === 'SLOOF' ? !o.sloof : layer === 'RING' ? !(o.induk || o.ring) : !o.induk) continue;
     const poly = areaPoly(site, a, pos);
     if (!poly) continue;
-    for (const [s, e] of areaEdges(a, poly)) out.push(...band(layer, s, e, width));
+    for (const e of areaEdges(a, poly)) if (withRemoved || !areaEdgeGone(layer === 'SLOOF' ? site.sloof_removed : site.beams_removed, floor, e)) out.push(e);
   }
   return out;
+}
+
+/** Balok induk (layer BALOK/RING) atau sloof (layer SLOOF) di sisi area lantai ini. */
+export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' | 'RING' | 'SLOOF', width: number): Prim[] {
+  return areaBeamEdges(site, floor, layer).flatMap(([s, e]) => band(layer, s, e, width));
 }
 
 /** Kolom area (kotak) di tiap titik sudut. */

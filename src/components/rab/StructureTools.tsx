@@ -8,9 +8,11 @@
  */
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
-import { rebarLen, type BeamFilter, type ColumnPoint, type SloofSeg } from '@/lib/rab/rabStructure';
-import type { MasterStructureSize, RabBeamAdded } from '@/types/rab';
+import { rebarLen, type BeamFilter, type ColumnPoint } from '@/lib/rab/rabStructure';
+import type { MasterStructureSize } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+
+import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
 export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint';
 
@@ -494,69 +496,6 @@ export function PlintInspector({
   );
 }
 
-export function SloofInspector({
-  seg,
-  readOnly,
-  onToggleRemoved,
-  onEdit,
-  onDelete,
-  onClose,
-}: {
-  seg: SloofSeg & { removed?: boolean };
-  readOnly: boolean;
-  onToggleRemoved: () => void;
-  onEdit: (p: { x1: number; y1: number; x2: number; y2: number }) => void;
-  onDelete: () => void;
-  onClose: () => void;
-}) {
-  const num = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
-  return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-teal-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="sloof-inspector">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-slate-900">
-          Sloof {seg.manual_id ? 'tambahan' : 'otomatis'} · {seg.len.toLocaleString('id-ID')} m&apos;
-          {seg.removed && <span className="ml-1 text-red-700">(dihapus)</span>}
-        </span>
-        <button type="button" aria-label="Tutup inspektor sloof" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      {seg.manual_id && (
-        <div className="grid grid-cols-4 gap-1.5">
-          {(['x1', 'y1', 'x2', 'y2'] as const).map((k) => (
-            <label key={k} className="flex flex-col gap-0.5 text-[0.6875rem] font-semibold text-slate-600">
-              {k.toUpperCase()} (m)
-              <DraftNumber value={seg[k]} decimals={2} disabled={readOnly} aria-label={`Sloof ${k}`} className={num} onCommit={(v) => onEdit({ x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2, [k]: v })} />
-            </label>
-          ))}
-        </div>
-      )}
-      {!readOnly && (
-        <div className="flex flex-wrap gap-1.5">
-          {seg.manual_id ? (
-            <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="sloof-delete">
-              <Trash2 /> Hapus segmen
-            </button>
-          ) : (
-            <button type="button" className={btnGhostSm} onClick={onToggleRemoved} data-testid="sloof-toggle">
-              {seg.removed ? (
-                <>
-                  <Undo2 /> Pulihkan segmen
-                </>
-              ) : (
-                <>
-                  <Trash2 /> Hapus segmen
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      )}
-      <div className="text-[0.6875rem] text-slate-500">Panjang sloof di RAB mengikuti segmen yang tampil.</div>
-    </div>
-  );
-}
-
 /** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
 export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
@@ -650,13 +589,16 @@ export function BeamInspector({
   readOnly,
   onPatch,
   onDelete,
+  onRestore,
   onClose,
 }: {
-  beam: RabBeamAdded;
+  beam: EditBeam;
   defaults: { w: number; h: number };
   readOnly: boolean;
-  onPatch: (p: Partial<RabBeamAdded>) => void;
+  onPatch: (p: EditBeamPatch) => void;
   onDelete: () => void;
+  /** Balok asli sistem yang sudah diubah: kembalikan ke bentuk asli. */
+  onRestore?: () => void;
   onClose: () => void;
 }) {
   const len = Math.hypot(beam.x2 - beam.x1, beam.y2 - beam.y1);
@@ -672,7 +614,8 @@ export function BeamInspector({
     <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
-          {beam.kind === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
+          {beam.kind === 'SLOOF' ? 'Sloof' : beam.layer === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
+          <span className="ml-1.5 font-semibold text-slate-500" data-testid="beam-origin">{beam.auto ? 'asli sistem' : beam.key ? 'asli, sudah diubah' : 'tambahan'}</span>
         </span>
         <button type="button" aria-label="Tutup inspektor balok" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
           <X className="h-4 w-4" />
@@ -694,8 +637,16 @@ export function BeamInspector({
               <DraftNumber value={Math.round(h * 1000) / 10} decimals={1} onCommit={(v) => onPatch({ h: v > 0 ? v / 100 : undefined })} className={inp} aria-label="Tinggi balok" />
             </label>
           </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {(['x1', 'y1', 'x2', 'y2'] as const).map((k) => (
+              <label key={k} className="flex flex-col gap-0.5 font-semibold text-slate-600">
+                {k.startsWith('x') ? 'X' : 'Y'} ujung {k.endsWith('1') ? 1 : 2} (m)
+                <DraftNumber value={Math.round(beam[k] * 1000) / 1000} decimals={2} onCommit={(v) => onPatch({ [k]: v })} className={`${inp} !w-full`} aria-label={`Balok ${k}`} />
+              </label>
+            ))}
+          </div>
           <div className="flex flex-wrap gap-1.5">
-            {beam.kind !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+            {beam.kind !== 'SLOOF' && beam.layer !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
               {(['INDUK', 'ANAK'] as const).map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={beam.kind === k} onClick={() => beam.kind !== k && onPatch({ kind: k })} className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${beam.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                   Balok {k === 'INDUK' ? 'Induk' : 'Anak'}
@@ -708,8 +659,13 @@ export function BeamInspector({
               </button>
             )}
             <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="beam-delete">
-              <Trash2 /> Hapus balok
+              <Trash2 /> Hapus {beam.kind === 'SLOOF' ? 'sloof' : 'balok'}
             </button>
+            {onRestore && (
+              <button type="button" className={btnGhostSm} onClick={onRestore} data-testid="beam-to-original">
+                <Undo2 /> Kembalikan ke asli
+              </button>
+            )}
           </div>
         </>
       )}

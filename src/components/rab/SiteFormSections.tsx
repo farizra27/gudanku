@@ -39,6 +39,7 @@ import type {
   ParapetMat,
 } from '@/types/rab';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
+import { RoomShapeSection } from './RoomShapeSection';
 import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
@@ -1014,31 +1015,14 @@ export function RoomsListSection({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
-          <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
-            Putar
-            <DraftNumber
-              value={normRot(r.rot)}
-              decimals={1}
-              disabled={readOnly}
-              onCommit={(v) => setRoom(r.id, { rot: normRot(v) || undefined })}
-              className={`${field} h-8 w-20 text-right`}
-              aria-label="Putar ruangan (derajat)"
-            />
-            °
-          </label>
-          {hasPoly(r) && !isMultiSide(r) && !readOnly && (
-            <button
-              type="button"
-              className="min-h-[32px] rounded-full border border-slate-200 bg-white px-3 font-semibold text-slate-600 hover:bg-slate-50"
-              onClick={() => setRoom(r.id, { poly: undefined })}
-            >
-              Kembalikan kotak
-            </button>
-          )}
-          {!isMultiSide(r) && <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik.</span>}
-          {!isMultiSide(r) && <RoomDotsTutorial />}
-        </div>
+        {/* Update 22 Des: putar, panjang sisi & derajat sudut (dulu di tombol Settings mengambang di kanvas). */}
+        <RoomShapeSection site={site} room={r} readOnly={readOnly} onSite={commit} />
+        {!isMultiSide(r) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
+            <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik.</span>
+            <RoomDotsTutorial />
+          </div>
+        )}
 
         <div className="flex flex-col gap-2" data-testid="wall-placement">
           <span className="text-xs font-semibold text-slate-600">Penempatan Dinding</span>
