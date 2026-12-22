@@ -9,7 +9,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, frameLines, type Rect } from './rabPlan';
 import { linePoint, pointInPoly, type Pt } from './rabGeom';
 import { hasInnerSlab } from './rabRoomExtras';
-import { offVoidSpans, structureOf } from './rabStructure';
+import { offVoidSpans, parseBeamKey, structureOf } from './rabStructure';
 import { subtractIntervals } from './rabRooms';
 
 export interface VoidBeam {
@@ -31,7 +31,17 @@ function distSeg(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
 }
 
-export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layoutSite(site)): VoidBeam[] {
+/** Garis as balok tepi void tanpa perpanjangan ½ lebar di ujungnya (sama dengan cara balok lain dicatat). */
+export function voidBeamAxis(b: VoidBeam): [Pt, Pt] {
+  const L = Math.hypot(b.p1[0] - b.p0[0], b.p1[1] - b.p0[1]) || 1;
+  const e = Math.min(b.w / 2, L / 2 - 0.02);
+  const ux = ((b.p1[0] - b.p0[0]) / L) * e;
+  const uy = ((b.p1[1] - b.p0[1]) / L) * e;
+  return [[b.p0[0] + ux, b.p0[1] + uy], [b.p1[0] - ux, b.p1[1] - uy]];
+}
+
+/** withRemoved = sertakan yang sudah dihapus / diganti user (kuncinya ada di beams_removed). */
+export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layoutSite(site), withRemoved = false): VoidBeam[] {
   const st = structureOf(site);
   const w = num(st.beam_w, 0.15);
   const h = num(st.beam_h, 0.3);
@@ -59,9 +69,15 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
     const at = [...floors].reverse().find((x) => x < target);
     if (at == null) continue;
     // garis dinding lantai bawah + balok manual (induk/anak) di bawah dak ini → sudah ada balok, tidak digandakan
+    const frames = wallsOf(at);
+    // Balok manual hasil edit balok tepi void tidak dihitung: aslinya sudah dicoret lewat beams_removed.
+    const fromVoid = (key?: string) => {
+      const g = key ? parseBeamKey(key) : null;
+      return !!g && !g.area && !frames.some(([a, b]) => distSeg([g.x1, g.y1], a, b) < 0.03 && distSeg([g.x2, g.y2], a, b) < 0.03);
+    };
     const walls = [
-      ...wallsOf(at),
-      ...(site.beams_added || []).filter((b) => !b.unit_k && b.kind !== 'RING' && b.floor === target).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
+      ...frames,
+      ...(site.beams_added || []).filter((b) => !b.unit_k && b.kind !== 'RING' && b.floor === target && !fromVoid(b.auto_key)).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
     ];
     // Tepi void: tiap tepi poligon void manual, ditambah tepi dak dalam (void otomatis dari bentuk dak) yang tidak
     // berimpit dengan sisi ruangan. inward = arah ke tengah lubang (balok digeser ke arah dak).
@@ -127,7 +143,12 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
       }
     }
   }
-  return out;
+  if (withRemoved || !site.beams_removed?.length) return out;
+  const gone = site.beams_removed.map(parseBeamKey).filter((g) => g && !g.area);
+  return out.filter((b) => {
+    const [p, q] = voidBeamAxis(b);
+    return !gone.some((g) => g!.floor === b.floor && [p, q].every((v) => distSeg(v, [g!.x1, g!.y1], [g!.x2, g!.y2]) < 0.03));
+  });
 }
 
 export function voidBeamQty(site: RabSiteModel): { n: number; len: number; m3: number; form: number } {

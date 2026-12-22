@@ -93,7 +93,7 @@ export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter
     const def = { w: manualBeamW(site, kind), h: manualBeamH(site, kind) };
     const own = real.w !== def.w || real.h !== def.h ? real : null;
     for (const g of autoBeamSegs(site, floor, layer, pos, true)) {
-      const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: kind === 'INDUK' && !g.key.startsWith('A') ? 'BELOW' : undefined, ...(own && !g.key.startsWith('A') ? own : {}) };
+      const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: kind === 'INDUK' && !g.key.startsWith('A') ? 'BELOW' : undefined, ...(g.w && g.h ? (g.w !== def.w || g.h !== def.h ? { w: g.w, h: g.h } : {}) : own && !g.key.startsWith('A') ? own : {}) };
       put(b, g.removed);
     }
   }

@@ -20,6 +20,7 @@ import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } fr
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
+import { voidBeamAxis, voidEdgeBeams } from './rabVoidBeam';
 import { parapetColExtra, parapetFrames, parapetHeightNear, parapetSpans } from './rabParapetFrame';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
@@ -767,10 +768,10 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
   const k1 = columnsOf(site, src, pos).filter((c) => c.kind === 'K1');
   const gone = new Set(site.beams_removed || []);
   const out: AutoBeamSeg[] = [];
-  const push = (key: string, p: [number, number], q: [number, number]) => {
+  const push = (key: string, p: [number, number], q: [number, number], size?: { w: number; h: number }) => {
     const removed = gone.has(key);
     if (removed && !withRemoved) return;
-    out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...(removed ? { removed: true } : {}) });
+    out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...size, ...(removed ? { removed: true } : {}) });
   };
   for (const w of frameLines(site, src, pos)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
@@ -784,6 +785,12 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
         push(beamKey(src, p[0], p[1], q[0], q[1]), p, q);
       }
     }
+  }
+  // Balok tepi void (lubang tangga, void rooftop): ikut denah & bisa diedit seperti balok otomatis lain.
+  for (const b of voidEdgeBeams(site, pos, true)) {
+    if (b.floor !== src) continue;
+    const [p, q] = voidBeamAxis(b);
+    push(beamKey(src, p[0], p[1], q[0], q[1]), p, q, { w: b.w, h: b.h });
   }
   if (manualBeamKind(site, floor) === kind) for (const [p, q] of areaBeamEdges(site, floor, kind, true)) push(beamKey(floor, p[0], p[1], q[0], q[1], true), p, q);
   return out;
@@ -1068,11 +1075,17 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
       return bandPrims(kind, x1, y1, x2, y2, beamDimsAt(site, src).w);
     });
   });
+  const voids = voidEdgeBeams(site, pos)
+    .filter((b) => b.floor === src)
+    .flatMap((b) => {
+      const [p, q] = voidBeamAxis(b);
+      return bandPrims(kind, p[0], p[1], q[0], q[1], b.w);
+    });
   const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', kind === 'RING' ? ringDims(st).w : st.beam_w) : [])];
   // Revisi 15 Des: Balok Ring lantai bawah Rooftop ikut balok induk/anak manual di lantai Rooftop (ukuran sama).
   const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
   const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
-  return [...auto, ...extra, ...roofBeams];
+  return [...auto, ...voids, ...extra, ...roofBeams];
 }
 
 /** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */

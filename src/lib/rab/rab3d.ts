@@ -967,7 +967,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             ...(site.beams_added || []).filter((b) => !b.unit_k && (b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1) === f).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),
           ]
         : null;
-      const carriesBeam = (x: number, y: number) => !beamLines || beamLines.some(([a, b]) => distToSeg([x, y], a, b) < bw);
+      const carriesBeam = (x: number, y: number) => !beamLines || beamLines.some(([a, b]) => distToSeg([x, y], a, b) < 0.1);
       for (const c of columnsOf(site, f, pos)) {
         const { w, l } = columnDims(st, c);
         const rot = Number(c.rot) || 0;
