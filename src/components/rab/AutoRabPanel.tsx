@@ -5,13 +5,14 @@
  * Pengguna memilih bagian yang dipakai, lalu "Pakai ke lembar RAB" menambahkan baris Bagian + item.
  */
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, RefreshCw, Ruler, Sparkles, Zap } from 'lucide-react';
+import { CheckCircle2, ClipboardList, PaintRoller, RefreshCw, Ruler, Sparkles, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
-import { appendDraftSections, applyAutoVolumes, updateRabFromDwg } from '@/lib/rab/rabStore';
+import { addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg } from '@/lib/rab/rabStore';
+import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
@@ -36,13 +37,13 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const [updated, setUpdated] = useState<number | null>(null);
 
   if (!sections.length) return null;
-  const rowState = (ref?: string, volume?: number) => {
+  const rowState = (ref?: string, volume?: number, name = '') => {
     const it = ref ? inSheet.get(ref) : undefined;
     if (!it) return null;
-    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 };
+    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null };
   };
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
-  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)?.outdated).length, 0);
+  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0);
   const chosen = sections.filter((s) => !off.has(s.key));
   const total = chosen.reduce((a, s) => a + sectionTotal(s), 0);
   const items = chosen.reduce((a, s) => a + s.rows.length, 0);
@@ -55,6 +56,9 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
       await applyAutoVolumes(header.id);
       setDone(n);
     }, `Saran RAB ditambahkan ke lembar (${chosen.length} bagian)`);
+
+  const prep = readOnly ? [] : missingPaintPrep(rows);
+  const doPrep = () => run(() => addPaintPrep(activeUser, header.id), 'Pengamplasan & cat alkali ditambahkan sebelum cat dinding. Harganya masih kosong.');
 
   const doUpdate = () =>
     run(async () => {
@@ -88,6 +92,17 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
               <RefreshCw /> Update RAB ({outdatedCount})
             </button>
           )}
+        </div>
+      )}
+
+      {prep.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-200 bg-amber-50 px-3 py-2" data-testid="paint-prep">
+          <p className="min-w-0 flex-1 text-xs text-amber-900">
+            Lembar RAB sudah berisi cat dinding, tetapi belum ada pengamplasan / cat alkali sebelumnya. Baris baru masuk tanpa harga, jadi total tidak berubah sampai Anda mengisinya.
+          </p>
+          <button type="button" className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={doPrep} data-testid="add-paint-prep">
+            <PaintRoller /> Tambahkan sebelum cat
+          </button>
         </div>
       )}
 
@@ -142,11 +157,11 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
                         <span className="mr-1 text-slate-400">{i + 1}.</span>
                         {r.name}
                         {(() => {
-                          const st = rowState(r.ref, r.volume);
+                          const st = rowState(r.ref, r.volume, r.name);
                           return st ? (
                             <span
                               className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.outdated ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}
-                              title={st.outdated ? `Volume di RAB ${fmt(Number(st.it.volume))} ${r.unit}, hitungan DWG terbaru ${fmt(r.volume)} ${r.unit}. Tekan Update RAB.` : undefined}
+                              title={st.outdated ? `Di RAB: ${st.it.work_name}, ${fmt(Number(st.it.volume))} ${r.unit}. Hitungan DWG terbaru: ${r.name}, ${fmt(r.volume)} ${r.unit}. Tekan Update RAB.` : undefined}
                             >
                               {st.outdated ? 'Perlu Update RAB' : 'Sudah Masuk ke Penawaran Klien (RAB)'}
                             </span>

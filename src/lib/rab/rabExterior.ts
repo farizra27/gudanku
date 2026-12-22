@@ -10,6 +10,7 @@ import { layoutSite, type Prim } from './rabPlan';
 import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
 import { areaStructTotals } from './rabAreaStruct';
 import { calcView } from './rabAreaRoom';
+import { coatsOf, withCoats } from './rabPaintCoats';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -248,7 +249,10 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
   if (ao.dindingM2 > 0) {
     add('Pasangan dinding bata area (1/2 bata)', 'm2', ao.dindingM2, `keliling dinding area ${f(ao.dindingM)} m' × tinggi`);
     add('Plester dan aci dinding area (2 sisi)', 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
-    add('Cat dinding area', 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
+    // Update 22 Des: urutan amplas → alkali → cat, sama dengan dinding ruangan.
+    add('Pengamplasan dinding area (2 sisi)', 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
+    add(withCoats('Cat alkali dinding area', coatsOf(site, 'ALKALI')), 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
+    add(withCoats('Cat dinding area', coatsOf(site, 'DINDING')), 'm2', ao.dindingM2 * 2, `${f(ao.dindingM2)} m² × 2 sisi`);
   }
   add('Lantai balkon', 'm2', sum((a) => a.kind === 'BALKON'), `luas balkon = ${f(sum((a) => a.kind === 'BALKON'))} m²`);
   add('Lantai rooftop', 'm2', sum((a) => a.kind === 'ROOFTOP'), `luas rooftop = ${f(sum((a) => a.kind === 'ROOFTOP'))} m²`);

@@ -1059,6 +1059,8 @@ export interface RabSiteModel {
   wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
   /** Revisi 14 Des: tinggi waterproofing 2 komponen naik ke dinding (cm, 50–100). Kosong = 50. */
   wp_upstand_cm?: number;
+  /** Update 22 Des: jumlah lapis cat (alkali, dinding, plafon). Kosong = 1 / 3 / 3. Lihat rabPaintCoats.ts. */
+  paint_coats?: { ALKALI?: number; DINDING?: number; PLAFON?: number };
   /** T7: pemipaan & sanitasi. */
   plumbing?: RabPlumbing;
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */

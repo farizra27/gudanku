@@ -7,6 +7,7 @@
  */
 import { plintSummary } from '@/lib/rab/rabPlint';
 import { FACADE_LABEL, waterproofSummary, WP_LABEL, WP_TYPE_LABEL, WP_TYPE_OF, type WpKey, type WpType } from '@/lib/rab/rabWaterproof';
+import { COAT_LABEL, COAT_MAX, coatsOf, type CoatKey } from '@/lib/rab/rabPaintCoats';
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -189,6 +190,35 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
           ))}
           <p className="mt-2 text-[0.6875rem] text-slate-500">
             2 komponen = lantai kamar mandi, balkon, rooftop &amp; dak outdoor + keliling dinding/parapet (sudut dak {fmt(wp.corner)} m&apos;) × tinggi naik dinding. Cat eksterior = muka luar sisi Luar selain fasad − bukaan + dinding parapet (2 muka + atas). Masuk ke RAB lewat baris berisi kata &quot;waterproofing&quot; (m²).
+          </p>
+        </details>
+        {/* Update 22 Des: jumlah lapis cat → uraian Saran RAB & kebutuhan bahan di Lihat Saran (volume m² tidak dikali). */}
+        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="paint-coats">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-800">
+            Lapisan cat · alkali {coatsOf(site, 'ALKALI')}× · dinding {coatsOf(site, 'DINDING')}× · plafon {coatsOf(site, 'PLAFON')}×
+          </summary>
+          <div className="mt-2 flex flex-wrap items-end gap-3 text-xs">
+            {(['ALKALI', 'DINDING', 'PLAFON'] as CoatKey[]).map((k) => (
+              <label key={k} className="flex flex-col gap-1 font-semibold text-slate-600">
+                {COAT_LABEL[k]}
+                <select
+                  className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
+                  disabled={readOnly}
+                  value={coatsOf(site, k)}
+                  onChange={(e) => save({ ...base(), paint_coats: { ...base().paint_coats, [k]: Number(e.target.value) } })}
+                  data-testid={`coats-${k}`}
+                >
+                  {Array.from({ length: COAT_MAX }, (_, i) => i + 1).map((v) => (
+                    <option key={v} value={v}>
+                      {v} lapis
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-[0.6875rem] text-slate-500">
+            Urutan dinding: plester → acian → pengamplasan → cat alkali → cat dinding. Warna cerah seperti putih biasanya 3–5 lapis supaya tidak belang. Jumlah lapis menambah kebutuhan cat dan upah di Lihat Saran (modal); volume m² dan harga penawaran tidak ikut dikali.
           </p>
         </details>
         <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />

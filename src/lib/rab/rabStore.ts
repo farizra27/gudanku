@@ -30,6 +30,8 @@ import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
 import { headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
 import { autoVolumeFor, volumeModeOf } from './rabRooms';
+import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
+import { dwgRefOf } from './autoRab';
 import { canUseRabApp } from '@/lib/roles';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
@@ -1176,11 +1178,11 @@ export async function appendDraftSections(
 export async function updateRabFromDwg(
   user: UserRecord | null,
   rabId: string,
-  sections: { rows: { ref?: string; explain?: string; volume: number }[] }[]
+  sections: { rows: { ref?: string; name?: string; explain?: string; volume: number }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
-  const draft = new Map<string, { explain?: string; volume: number }>();
+  const draft = new Map<string, { name?: string; explain?: string; volume: number }>();
   for (const s of sections) for (const r of s.rows) if (r.ref) draft.set(r.ref, r);
   const rows = await sheetItems(rabId);
   let changed = 0;
@@ -1190,6 +1192,12 @@ export async function updateRabFromDwg(
     if (!d) continue;
     const vol = Math.round(d.volume * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
+    // Update 22 Des: jumlah lapis cat diganti di Ringkasan bangunan → uraian "(n lapis)" ikut.
+    const rename = d.name ? syncCoats(it.work_name, d.name) : null;
+    if (rename) {
+      await T.items().update(it.id, { work_name: rename, updated_at: nowIso() });
+      if (!changedVol) changed++;
+    }
     if (!changedVol && it.volume_formula_text === (d.explain ?? it.volume_formula_text)) continue;
     const next: Partial<RabWorkItem> = { volume_formula_text: d.explain ?? null, updated_at: nowIso() };
     if (changedVol) {
@@ -1207,6 +1215,75 @@ export async function updateRabFromDwg(
     await T.items().update(it.id, next);
   }
   return changed;
+}
+
+/** Update 22 Des: kelompok baris cat dinding (per judul) yang belum didahului pengamplasan / cat alkali. */
+export function missingPaintPrep(rows: RabWorkItem[]): { first: RabWorkItem; volume: number; amplas: boolean; alkali: boolean }[] {
+  const out: { first: RabWorkItem; volume: number; amplas: boolean; alkali: boolean }[] = [];
+  let group: RabWorkItem[] = [];
+  const flush = () => {
+    const items = group;
+    group = [];
+    const wall = items.filter((i) => paintStepOf(i.work_name) === 'CAT' && !/plafon|gypsum|dinding area/i.test(i.work_name) && /^m(2|²)$/i.test((i.unit || '').trim()));
+    // Harga "cat + alkali" jadi satu: alkali tidak ditambah lagi.
+    const need = wall.filter((i) => !/alkali|cat dasar|sealer|primer/i.test(i.work_name));
+    if (!need.length) return;
+    const amplas = !items.some((i) => /amplas/i.test(i.work_name));
+    const alkali = !items.some((i) => paintStepOf(i.work_name) === 'ALKALI');
+    if (amplas || alkali) out.push({ first: need[0], volume: round2(need.reduce((a, i) => a + (Number(i.volume) || 0), 0)), amplas, alkali });
+  };
+  for (const r of rows) {
+    if (rowTypeOf(r) === 'BAGIAN' || rowTypeOf(r) === 'SUB') flush();
+    else if (rowTypeOf(r) === 'ITEM') group.push(r);
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Update 22 Des: sisipkan "Pengamplasan dinding" & "Cat alkali dinding" tepat sebelum cat dinding di lembar yang sudah ada.
+ * Volume = jumlah baris cat dinding di bawah judul yang sama. Harga sengaja 0 supaya total penawaran tidak berubah diam-diam.
+ */
+export async function addPaintPrep(user: UserRecord | null, rabId: string): Promise<number> {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const list = await sheetItems(rabId);
+  const ts = nowIso();
+  const next = [...list];
+  let added = 0;
+  for (const g of missingPaintPrep(list)) {
+    const names = [...(g.amplas ? ['Pengamplasan dinding'] : []), ...(g.alkali ? [withCoats('Cat alkali dinding', coatsOf(h.site, 'ALKALI'))] : [])];
+    const heading = headingContextFor(list, g.first.id);
+    const made = names.map((name): RabWorkItem => {
+      const a = autoVolumeFor({ work_name: name, unit: g.first.unit }, heading, h.site);
+      const auto = !!a && Math.abs(a.value - g.volume) < 0.005;
+      return {
+        id: rabUid(),
+        rab_id: rabId,
+        progress_master_id: g.first.progress_master_id,
+        sort_order: 0,
+        work_name: name,
+        block_group: g.first.block_group,
+        volume: g.volume,
+        unit: g.first.unit,
+        unit_price_rab: 0,
+        rap_mode: 'CEPAT',
+        unit_price_rap: 0,
+        highlight_status: 'CEK_HARGA',
+        is_discountable: true,
+        created_at: ts,
+        updated_at: ts,
+        row_type: 'ITEM',
+        tab_id: g.first.tab_id ?? null,
+        volume_mode: auto ? 'AUTO' : 'MANUAL',
+        ...(g.first.dwg_source_ref === 'CAT|pengecatan dinding' ? { dwg_source_ref: dwgRefOf('CAT', name), volume_formula_text: a?.explain ?? null, previous_volume: null, is_volume_updated: false } : {}),
+      };
+    });
+    next.splice(next.findIndex((i) => i.id === g.first.id), 0, ...made);
+    added += made.length;
+  }
+  if (added) await db.transaction('rw', [T.items()], async () => renumber(next));
+  return added;
 }
 
 /**

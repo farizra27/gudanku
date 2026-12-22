@@ -14,6 +14,7 @@ import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
+import { coatsOf, samePaintStep, stripCoats, withCoats } from './rabPaintCoats';
 import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
@@ -100,12 +101,13 @@ function similarity(a: string, b: string): number {
 export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], excludeRabId?: string) {
   const ms = masters.filter((m) => Number(m.unit_price) > 0);
   const its = items.filter((i) => Number(i.unit_price_rab) > 0 && (i.row_type || 'ITEM') === 'ITEM' && i.rab_id !== excludeRabId);
-  return (name: string, unit: string): PriceHint | null => {
+  return (rawName: string, unit: string): PriceHint | null => {
     const u = normUnit(unit);
+    const name = stripCoats(rawName);
     let best: { s: number; year: string; hint: PriceHint } | null = null;
     for (const m of ms) {
-      if (normUnit(m.unit) !== u) continue;
-      const s = similarity(name, m.work_name);
+      if (normUnit(m.unit) !== u || !samePaintStep(name, m.work_name)) continue;
+      const s = similarity(name, stripCoats(m.work_name));
       if (s < 0.5) continue;
       const year = String(m.reference_year || 0);
       if (!best || s > best.s + 0.05 || (Math.abs(s - best.s) <= 0.05 && year > best.year))
@@ -114,8 +116,8 @@ export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], 
     if (best) return best.hint;
     let bi: { s: number; at: string; it: RabWorkItem } | null = null;
     for (const it of its) {
-      if (normUnit(it.unit) !== u) continue;
-      const s = similarity(name, it.work_name);
+      if (normUnit(it.unit) !== u || !samePaintStep(name, it.work_name)) continue;
+      const s = similarity(name, stripCoats(it.work_name));
       if (s < 0.5) continue;
       if (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at)) bi = { s, at: it.updated_at, it };
     }
@@ -411,8 +413,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // I. Pengecatan
   const I = sec('CAT', 'Pekerjaan Pengecatan');
-  auto(I, 'Pengecatan dinding', 'm2');
-  auto(I, 'Pengecatan plafon', 'm2');
+  // Update 22 Des: setelah acian → amplas → cat alkali → cat dinding. Jumlah lapis dari Ringkasan bangunan.
+  auto(I, 'Pengamplasan dinding', 'm2');
+  auto(I, withCoats('Cat alkali dinding', coatsOf(site, 'ALKALI')), 'm2');
+  auto(I, withCoats('Pengecatan dinding', coatsOf(site, 'DINDING')), 'm2');
+  auto(I, withCoats('Pengecatan plafon', coatsOf(site, 'PLAFON')), 'm2');
 
   // J. Sanitasi
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');
