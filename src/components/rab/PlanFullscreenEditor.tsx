@@ -11,7 +11,7 @@
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeftRight,
+  Box, ArrowLeftRight,
   Compass,
   Download,
   FlipHorizontal2,
@@ -105,6 +105,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
+import { Export3DModal } from './Export3DModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
@@ -648,6 +649,7 @@ export function PlanFullscreenEditor({
   // Revisi 17 Des: bawaan tampilan = Indikator Tangga disembunyikan & Peil dimatikan (hanya tampilan).
   const [extraShow, setExtraShow] = useState<ShowExtra[]>(() => [...DEFAULT_EXTRA]);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [exp3dOpen, setExp3dOpen] = useState(false);
 
   const floors = floorsOf(site);
   const dimModes: DimMode[] = site.dim_modes ?? [dimMode];
@@ -1217,7 +1219,8 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (pdfOpen) setPdfOpen(false);
+      if (exp3dOpen) setExp3dOpen(false);
+      else if (pdfOpen) setPdfOpen(false);
       else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
       else if (stairPick) setStairPick(null);
@@ -1228,7 +1231,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pdfOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, onClose]);
+  }, [exp3dOpen, pdfOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -2707,6 +2710,9 @@ export function PlanFullscreenEditor({
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-pdf" onClick={() => { setKebabOpen(false); setPdfOpen(true); }}>
                       <Download /> Unduh PDF
                     </button>
+                    <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-3d" onClick={() => { setKebabOpen(false); setExp3dOpen(true); }}>
+                      <Box /> Unduh 3D (SketchUp, Blender)
+                    </button>
                   </div>
                 </>
               )}
@@ -2784,6 +2790,7 @@ export function PlanFullscreenEditor({
             items={[
               { label: 'Unduh DXF', hint: 'AutoCAD', on: false, testId: 'download-dxf', icon: <FileCode2 />, onClick: onDownloadDxf },
               { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', icon: <FileDown />, onClick: () => setPdfOpen(true) },
+              { label: 'Unduh 3D', hint: 'SketchUp · Blender', on: false, testId: 'download-3d', icon: <Box />, onClick: () => setExp3dOpen(true) },
             ]}
           />
 
@@ -5443,6 +5450,7 @@ export function PlanFullscreenEditor({
           onClose={() => setPdfOpen(false)}
         />
       )}
+      {exp3dOpen && <Export3DModal site={site} title={title} onClose={() => setExp3dOpen(false)} />}
       {editingNote && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setEditingNote(null)}>
           <div className="flex w-full max-w-sm flex-col gap-3 rounded-sheet bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Edit Catatan Denah">
