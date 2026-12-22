@@ -2,7 +2,7 @@
  * Mode 3D Super Realistis: di atas mode Realistis ditambah lingkungan & isi rumah dari model 3D foto-scan
  * (Poly Haven CC0, public/rab3d/models — disederhanakan & dikompres meshopt + webp):
  * pohon, semak di sekeliling rumah, rumput 3D (instanced), dan perabot sungguhan menggantikan massa sederhana
- * (sofa, kursi, meja). Penempatan pohon/semak/rumput acak tetapi tetap (berbiji) sehingga sama setiap dibuka.
+ * (meja; kasur & sofa memakai massa berkain sejak Update 22 Des). Penempatan pohon/semak/rumput acak tetapi tetap (berbiji) sehingga sama setiap dibuka.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -10,7 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 
 const DIR = '/rab3d/models';
-type ModelName = 'tree1' | 'tree2' | 'shrub1' | 'shrub2' | 'grass' | 'plant' | 'sofa' | 'chair' | 'tableRound' | 'table';
+type ModelName = 'tree1' | 'tree2' | 'shrub1' | 'shrub2' | 'grass' | 'plant' | 'tableRound' | 'table';
 const FILES: Record<ModelName, string> = {
   tree1: 'island_tree_02',
   tree2: 'tree_small_02',
@@ -18,16 +18,12 @@ const FILES: Record<ModelName, string> = {
   shrub2: 'shrub_03',
   grass: 'grass_medium_01',
   plant: 'potted_plant_04',
-  sofa: 'sofa_02',
-  chair: 'ArmChair_01',
   tableRound: 'round_wooden_table_01',
   table: 'WoodenTable_01',
 };
 
 /** Jenis furnitur denah yang diganti model 3D (bagian massa sederhananya disembunyikan). */
 export const FURN_MODEL: Partial<Record<string, ModelName>> = {
-  SOFA_1: 'chair',
-  SOFA_PANJANG: 'sofa',
   MEJA_BUNDAR: 'tableRound',
   MEJA_PANJANG: 'table',
   MEJA_KOTAK: 'table',

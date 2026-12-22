@@ -7,7 +7,7 @@
 import React from 'react';
 import { ClipboardPaste, Copy, X } from 'lucide-react';
 import type { RabRoom, RabRoomPaint, RabSiteModel } from '@/types/rab';
-import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, roomPaintColors } from '@/lib/rab/rabPaint';
+import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 
 const field =
@@ -113,6 +113,11 @@ export function ColorField({
 export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const p = r.paint || {};
   const sides = roomSideLabels(r);
+  const parapets = roomParapets(site, r);
+  const cleanRec = (v?: Record<string, string>) => {
+    const e = Object.entries(v || {}).flatMap(([k, c]) => (normHex(c) ? [[k, normHex(c)!] as const] : []));
+    return e.length ? Object.fromEntries(e) : undefined;
+  };
   const setPaint = (next: RabRoomPaint | undefined) => {
     const clean: RabRoomPaint | undefined = next
       ? {
@@ -120,17 +125,21 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
           ...(next.sides && Object.values(next.sides).some((v) => normHex(v))
             ? { sides: Object.fromEntries(Object.entries(next.sides).filter(([, v]) => normHex(v)).map(([k, v]) => [k, normHex(v)!])) }
             : {}),
+          ...(cleanRec(next.parapet?.in) || cleanRec(next.parapet?.out)
+            ? { parapet: { ...(cleanRec(next.parapet?.in) ? { in: cleanRec(next.parapet?.in) } : {}), ...(cleanRec(next.parapet?.out) ? { out: cleanRec(next.parapet?.out) } : {}) } }
+            : {}),
         }
       : undefined;
     const val = clean && Object.keys(clean).length ? clean : undefined;
     onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, paint: val } : x)) });
   };
+  const setParapet = (face: 'in' | 'out', key: string, h?: string) => setPaint({ ...p, parapet: { ...(p.parapet || {}), [face]: { ...(p.parapet?.[face] || {}), [key]: h ?? '' } } });
   const others = paintedRooms(site, r.id);
   const allPh = PAINT_IN_DEFAULT;
   return (
     <div className="flex flex-col gap-3" data-testid="room-paint">
       <div className="rounded-card border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
-        Warna cat tampil di mode 3D <b>Dicat</b> (ikon rol cat di kiri atas tampilan 3D). Cat menutupi dinding, kolom, balok & ring di sisi itu.
+        Warna cat tampil di mode 3D <b>Dicat</b> (ikon rol cat di kiri atas tampilan 3D). Cat menutupi dinding, parapet, kolom, balok & ring di sisi itu.
       </div>
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -178,6 +187,30 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
           ))}
         </div>
       </div>
+      {parapets.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-parapet">
+          <b className="text-xs text-slate-900">Cat dinding parapet {r.name}</b>
+          <span className="text-[0.6875rem] text-slate-500">Kosong = muka dalam ikut cat dinding ruangan, muka luar ikut cat luar bangunan.</span>
+          {[{ key: '*', name: 'Semua parapet' }, ...parapets.map((e) => ({ key: parapetPaintKey(e.ref), name: e.label.split(' · ').slice(1).join(' · ').replace('Sisi Terbuka', 'Sisi') }))].map(({ key, name }) => (
+            <div key={key} className="flex min-w-0 flex-col gap-1.5 border-t border-slate-100 pt-2">
+              <span className="text-xs font-semibold text-slate-600">{name}</span>
+              {(['in', 'out'] as const).map((face) => (
+                <div key={face} className="flex min-w-0 flex-col gap-1">
+                  <span className="text-[0.6875rem] text-slate-500">{face === 'in' ? 'Muka dalam & puncak' : 'Muka luar'}</span>
+                  <ColorField
+                    label={`${name} ${face === 'in' ? 'muka dalam' : 'muka luar'}`}
+                    value={p.parapet?.[face]?.[key]}
+                    placeholder={normHex(p.parapet?.[face]?.['*']) ?? (face === 'out' ? (normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT) : (normHex(p.all) ?? (r.area ? (normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT) : allPh)))}
+                    disabled={readOnly}
+                    onChange={(h) => setParapet(face, key, h)}
+                    testId={`paint-parapet-${face}-${key}`}
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Cat muka luar bangunan (semua ruangan)</b>
         <ColorField label="luar bangunan" value={site.paint_ext} placeholder={PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => onSite({ ...site, paint_ext: h })} testId="paint-ext" />

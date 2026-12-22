@@ -1,0 +1,140 @@
+/**
+ * Update 22 Des: plafon 3D. Titik 0 Ceiling Clearance = tepat di bawah balok induk lantai itu; clearance c > 0 →
+ * plafon digambar c m di bawah balok dan menutup balok dari bawah. Murni hitungan denah (tanpa three.js).
+ */
+import type { RabRoom, RabSiteModel } from '@/types/rab';
+import { floorKey, roomPolyOf, type Rect } from './rabPlan';
+import { floorWallH } from './rabElevation';
+import { distToSeg, pointInPoly, type Pt } from './rabGeom';
+import { hasInnerSlab } from './rabRoomExtras';
+
+const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const signed = (p: Pt[]) => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * q[1], 0) / 2;
+
+/** Elevasi bawah balok induk (m) di ruangan r = titik 0 Ceiling Clearance. Area memakai tinggi Area sendiri. */
+export function ceilingTopZ(site: RabSiteModel, r: RabRoom, base: Map<number, number>): number {
+  const b = base.get(floorKey(r)) ?? 0;
+  if (r.area) return b + (Number(r.peil) || 0) + (Number(r.height) > 0 ? Number(r.height) : 3);
+  return b + floorWallH(site, floorKey(r));
+}
+
+/** Pecah poligon sederhana menjadi segitiga (ear clipping), semua berorientasi positif. */
+export function triangulate(poly: Pt[]): Pt[][] {
+  const p = poly.filter((q, i) => Math.hypot(q[0] - poly[(i + 1) % poly.length][0], q[1] - poly[(i + 1) % poly.length][1]) > 1e-6);
+  if (p.length < 3) return [];
+  if (signed(p) < 0) p.reverse();
+  const out: Pt[][] = [];
+  let guard = 0;
+  while (p.length > 3 && guard++ < 500) {
+    let cut = false;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[(i + p.length - 1) % p.length];
+      const b = p[i];
+      const c = p[(i + 1) % p.length];
+      const k = cross(a, b, c);
+      if (Math.abs(k) < 1e-9) {
+        p.splice(i, 1);
+        cut = true;
+        break;
+      }
+      if (k < 0) continue;
+      if (p.some((q) => q !== a && q !== b && q !== c && cross(a, b, q) > -1e-9 && cross(b, c, q) > -1e-9 && cross(c, a, q) > -1e-9)) continue;
+      out.push([a, b, c]);
+      p.splice(i, 1);
+      cut = true;
+      break;
+    }
+    if (!cut) break;
+  }
+  if (p.length === 3 && cross(p[0], p[1], p[2]) > 1e-9) out.push([p[0], p[1], p[2]]);
+  return out;
+}
+
+/** Potong poligon cembung dengan setengah bidang di kiri (keep = 1) / kanan (−1) garis A→B. */
+function clip(poly: Pt[], A: Pt, B: Pt, keep: 1 | -1): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const P = poly[i];
+    const Q = poly[(i + 1) % poly.length];
+    const a = cross(A, B, P) * keep;
+    const b = cross(A, B, Q) * keep;
+    if (a >= 0) out.push(P);
+    if ((a > 0 && b < 0) || (a < 0 && b > 0)) {
+      const t = a / (a - b);
+      out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+    }
+  }
+  return out;
+}
+
+/** Selisih poligon-poligon cembung `list` − segitiga `hole` (hasil tetap cembung). */
+function subtractTri(list: Pt[][], hole: Pt[]): Pt[][] {
+  const out: Pt[][] = [];
+  for (const p of list) {
+    let rest = p;
+    const parts: Pt[][] = [];
+    for (let i = 0; i < 3 && rest.length >= 3; i++) {
+      const A = hole[i];
+      const B = hole[(i + 1) % 3];
+      const o = clip(rest, A, B, -1);
+      if (o.length >= 3 && Math.abs(signed(o)) > 1e-5) parts.push(o);
+      rest = clip(rest, A, B, 1);
+    }
+    if (rest.length < 3 || Math.abs(signed(rest)) < 1e-5) out.push(p);
+    else out.push(...parts);
+  }
+  return out;
+}
+
+export const subtractPolys = (poly: Pt[], holes: Pt[][]): Pt[][] => holes.flatMap(triangulate).reduce(subtractTri, triangulate(poly));
+
+/** Bagian lantai atas yang tidak berdak: void ruangan + bagian ruangan di luar garis dak dalam. */
+export function upperVoids(site: RabSiteModel, upper: RabRoom[], pos: Map<string, Rect>, voids: Pt[][]): Pt[][] {
+  const out = [...voids];
+  if (site.dak_lantai)
+    for (const r of upper) {
+      const rc = pos.get(r.id);
+      if (!rc || !hasInnerSlab(r)) continue;
+      out.push(...subtractPolys(roomPolyOf(r, rc), [r.inner_slab_polygon!.map((d) => [rc.x + d.x, rc.y + d.y] as Pt)]));
+    }
+  return out;
+}
+
+/**
+ * Bidang plafon satu ruangan: segitiga datar (orientasi positif = menghadap ke bawah di 3D) dan ruas tepi lubang yang
+ * perlu ditutup bidang tegak. `nested` = ruangan lebih kecil di dalam ruangan ini (punya plafon sendiri).
+ */
+export function ceilingParts(room: Pt[], cuts: Pt[][], nested: Pt[][], t2: number): { tris: Pt[]; skirts: [Pt, Pt][] } {
+  const near = nested.filter((n) => n.every(([x, y]) => pointInPoly(room, x, y) || room.some((a, i) => distToSeg([x, y], a, room[(i + 1) % room.length]) < 0.02)));
+  const parts = subtractPolys(room, [...cuts, ...near]);
+  const tri = parts.flatMap((p) => (signed(p) < 0 ? [...p].reverse() : p).slice(1, -1).map((_, i, a) => [p[0], a[i], p[i + 2]] as Pt[]));
+  const skirts: [Pt, Pt][] = [];
+  const inCeil = (x: number, y: number) => parts.some((p) => pointInPoly(p, x, y));
+  const inNested = (x: number, y: number) => near.some((p) => pointInPoly(p, x, y));
+  for (const p of parts)
+    p.forEach((A, i) => {
+      const B = p[(i + 1) % p.length];
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (L < 0.01) return;
+      const n = Math.max(1, Math.ceil(L / 0.25));
+      const nx = -(B[1] - A[1]) / L;
+      const ny = (B[0] - A[0]) / L;
+      let s0: number | null = null;
+      const at = (k: number): Pt => [A[0] + ((B[0] - A[0]) * k) / n, A[1] + ((B[1] - A[1]) * k) / n];
+      for (let k = 0; k <= n; k++) {
+        const m = at(k + 0.5);
+        const open =
+          k < n &&
+          !(inCeil(m[0] + nx * 0.012, m[1] + ny * 0.012) && inCeil(m[0] - nx * 0.012, m[1] - ny * 0.012)) &&
+          !inNested(m[0] + nx * 0.012, m[1] + ny * 0.012) &&
+          !inNested(m[0] - nx * 0.012, m[1] - ny * 0.012) &&
+          room.every((a, j) => distToSeg(m, a, room[(j + 1) % room.length]) > t2 + 0.02);
+        if (open && s0 == null) s0 = k;
+        if (!open && s0 != null) {
+          skirts.push([at(s0), at(k)]);
+          s0 = null;
+        }
+      }
+    });
+  return { tris: tri.flat(), skirts };
+}

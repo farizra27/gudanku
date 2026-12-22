@@ -7,7 +7,7 @@
  */
 import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
-import { lineKey, linePoint, pointInPoly, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
+import { lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { wallLines } from './rabPlan';
@@ -26,10 +26,11 @@ import { planeMat } from './rabRoofMaterial';
 import { ROOF_COLOR } from './rabRoofElevation';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
-import { finishT } from './rabFloorFinish';
+import { ceilingClear, finishT } from './rabFloorFinish';
 import { lintelDims, topianGeom } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
-import { clipUnder, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt } from './rab3dGeom';
+import { clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
+import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeiling';
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
@@ -50,7 +51,9 @@ export type Solid3 =
   /** Batang bulat dari a ke b (pipa, pegangan tangga), jari-jari r. */
   | { type: 'tube'; a: P3; b: P3; r: number }
   /** Balok kotak diputar di titik pusat (furnitur, cakar ayam, sanitasi): P × L, rot derajat. */
-  | { type: 'obox'; x: number; y: number; w: number; l: number; rot: number; z0: number; z1: number }
+  | { type: 'obox'; x: number; y: number; w: number; l: number; rot: number; z0: number; z1: number; /** Update 22 Des: radius tepi (m) untuk benda empuk (kasur, sofa) di mode Realistis. */ round?: number }
+  /** Update 22 Des: kumpulan segitiga datar (plafon) — hanya terlihat dari sisi normalnya (bawah). */
+  | { type: 'tris'; tris: P3[] }
   /** Tabung tegak (tower air). */
   | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
   /** Revisi 3D 17 Des: garis saja (motif material atap: baris genteng, sambungan lembaran). */
@@ -76,6 +79,8 @@ export type Kind3 =
   | 'TOPIAN'
   | 'ROAD'
   | 'FENCE'
+  /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
+  | 'CEIL'
   /** QA 18 Des: rangka atap (kuda-kuda, gording, kaso) — opsi tampilan. */
   | 'TRUSS';
 
@@ -103,7 +108,7 @@ export interface Item3 {
   /** Revisi 3D 17 Des: gerak daun pintu saat dibuka (putar di engsel / geser), sesuai jenis pintu. */
   anim?: DoorAnim;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
-  mat?: 'KAYU' | 'ALUMINIUM' | 'BESI';
+  mat?: 'KAYU' | 'ALUMINIUM' | 'BESI' | 'KAIN';
   /** Revisi 20 Des: desain pintu (asset_id Master Desain Pintu) — foto ditempel di muka daun. */
   design?: string;
   /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
@@ -477,7 +482,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
       // Revisi 20 Des: filter Peil di 3D = elevasi lantai ruangan dari tanah ikut di label.
-      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || isRooftopRoom(site, r) ? undefined : num(r.height, 3) });
+      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || isRooftopRoom(site, r) ? undefined : ceilingTopZ(site, r, base) - ceilingClear(r) - top });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
@@ -499,16 +504,16 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const doneOps = new Set<string>();
     // Revisi 3D 17 Des: dinding di bawah tangga (mis. kamar mandi bawah tangga) dipotong mengikuti bidang bawah tangga.
     const aboveF = floors.find((x) => x > f);
-    const ceils = stairs3(f).filter((sx) => sx.kind !== 'TRAP').map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3), t2 + 0.03));
-    // QA 18 Des (revisi): dinding yang berimpit tepi tangga (≤ ½ tebal dinding + 3 cm) tetap penuh — tangga menempel di dinding, bukan di atasnya.
-    const ceilAt = (q: Pt): number | null => {
-      let b: number | null = null;
-      for (const c of ceils) {
-        const z = c.at(q[0], q[1]);
-        if (z != null) b = b == null ? z : Math.min(b, z);
-      }
-      return b;
-    };
+    const ceils = stairs3(f).filter((sx) => sx.kind !== 'TRAP').map((sx) => stairCeil(sx, aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3)));
+    // Update 22 Des: ruangan (terkecil) di titik q → dinding/kolom di tepi tangga dipotong bila seberangnya ruangan tangga itu sendiri.
+    const byArea = rooms.map((r) => ({ id: r.id, pl: polys.get(r.id)!, a: polyArea(polys.get(r.id)!) })).sort((x, y) => x.a - y.a);
+    const roomIdAt = (q: Pt) => byArea.find((o) => pointInPoly(o.pl, q[0], q[1]))?.id ?? null;
+    const stairHost = ceils.map((c) => (c.foot ? roomIdAt(c.foot) : null));
+    const minZ = (zs: (number | null)[]): number | null => zs.reduce<number | null>((m, z) => (z == null ? m : m == null ? z : Math.min(m, z)), null);
+    const isHostOf = (i: number) => (p: Pt) => stairHost[i] != null && roomIdAt(p) === stairHost[i];
+    /** Batas atas dinding di titik as q (normal n) relatif lantai; null = tidak di bawah tangga. */
+    const wallCeil = (q: Pt, n: Pt): number | null => minZ(ceils.map((c, i) => wallUnderStair(c, q, n, t2, isHostOf(i))));
+    const colCeil = (q: Pt, hw: number, hl: number): number | null => minZ(ceils.map((c, i) => columnUnderStair(c, q, hw, hl, isHostOf(i))));
     for (const [key, L] of lines) {
       const segs = subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open));
       segs.forEach(([a, b], si) => {
@@ -525,10 +530,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           .filter((h): h is { a: number; b: number; z: [number, number] } => !!h.z);
         const wk = `${f}|${key}|${si}`;
         const P = (s: number, off = 0): Pt => linePoint(L.o, L.c, s, L.ang, off);
+        const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
         for (const low of [false, true]) {
           const HH = low ? Math.min(H, LOW_WALL_H) : H;
           for (const [sa, sb, za, zb] of wallPieces(a - t2, b + t2, HH, holes)) {
-            const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => ceilAt(P(sv))) : null;
+            const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => wallCeil(P(sv), nrm)) : null;
             if (!under || (under.length === 1 && Math.abs(under[0][3] - zb) < 1e-6 && Math.abs(under[0][4] - zb) < 1e-6)) {
               add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t, z0: z0 + za, z1: z0 + zb } });
               continue;
@@ -556,7 +562,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           openingParts(o, z, (s, off) => P(s, off), z0, t, f, wk, add, dv);
           // QA 18 Des: balok gantung (lintel) di atas bolongan pintu/jendela — topian menempel ke balok ini.
           const ld = showBalok || sh3.gantung ? lintelDims(site, o, pos) : null;
-          if (ld) add({ kind: 'BEAM', floor: f, sub: 'BALOK', solid: { type: 'box', p0: P(o.a - ld.seat), p1: P(o.b + ld.seat), t: t + 0.01, z0: z0 + z[1], z1: z0 + Math.min(z[1] + ld.h, H) } });
+          // Update 22 Des: balok gantung di bawah tangga ikut dipotong bidang bawah tangga.
+          const lc = ld && ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(o.a - ld.seat + (o.b - o.a + 2 * ld.seat) * k), nrm))) : null;
+          const lz = ld ? Math.min(z[1] + ld.h, H, lc ?? Infinity) : 0;
+          if (ld && lz > z[1] + 0.01) add({ kind: 'BEAM', floor: f, sub: 'BALOK', solid: { type: 'box', p0: P(o.a - ld.seat), p1: P(o.b + ld.seat), t: t + 0.01, z0: z0 + z[1], z1: z0 + lz } });
           const mp = P((o.a + o.b) / 2);
           opInfo.push({ key: dv.key, floor: f, label: `${o.type.code || ''} · ${o.type.name || ''}`, at: [mp[0], mp[1], z0 + (z[0] + z[1]) / 2], door: o.type.kind === 'PINTU' });
         }
@@ -571,6 +580,33 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const iR = inside(-1);
         walls.push({ key: wk, floor: f, a: pa, b: pb, out: iL && iR ? null : iL ? [-n[0], -n[1]] : iR ? n : [0, 0] });
       });
+    }
+
+    // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
+    //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
+    {
+      const withCeil = rooms.filter((r) => ceilingClear(r) > 0.001 && !isRooftopRoom(site, r));
+      const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, voidHoles.get(aboveF) || []) : [];
+      const nested = (r: RabRoom) => withCeil.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
+      for (const r of withCeil) {
+        const zTop = ceilingTopZ(site, r, base);
+        const zc = zTop - ceilingClear(r);
+        // Ruangan tangga: plafon terbuka di atas anak tangga yang dilalui kepala (1,9 m). Ruangan di BAWAH tangga (mis. kamar
+        // mandi): badan tangga sendiri menutup atasnya → plafon hanya dilubangi di bagian tangga yang lebih rendah dari plafon.
+        let open = cuts;
+        ceils.forEach((c, i) => {
+          if (stairHost[i] === r.id) {
+            open = [...open, ...c.treads.filter((q) => z0 + q.z + 1.9 > zc).map((q) => q.poly)];
+            return;
+          }
+          const soffit = (q: Pt[]) => c.at(q.reduce((n, v) => n + v[0], 0) / q.length, q.reduce((n, v) => n + v[1], 0) / q.length) ?? Infinity;
+          open = [...open.flatMap((v) => subtractPolys(v, c.treads.map((q) => q.poly))), ...c.treads.filter((q) => z0 + soffit(q.poly) < zc + 0.02).map((q) => q.poly)];
+        });
+        const { tris, skirts } = ceilingParts(polys.get(r.id)!, open, nested(r), t2);
+        if (!tris.length) continue;
+        add({ kind: 'CEIL', floor: f, roomId: r.id, solid: { type: 'tris', tris: tris.map(([x, y]) => [x, y, zc] as P3) } });
+        for (const [A, B] of skirts) add({ kind: 'CEIL', floor: f, roomId: r.id, solid: { type: 'face', pts: [[A[0], A[1], zc], [B[0], B[1], zc], [B[0], B[1], zTop], [A[0], A[1], zTop]] } });
+      }
     }
 
     // 2a) Revisi 17 Des: topian (kanopi beton) di atas ambang atas bukaan dinding Luar.
@@ -657,10 +693,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const wallH = wTop - z0;
       const flights = stairs3(f)
         .filter((sx) => sx.kind !== 'TRAP')
-        .map((sx) => ({ sx, rise: aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3), pcs: stairGeometry(sx).pieces.filter((p) => p.poly.length >= 3) }));
+        .map((sx) => ({ sx, rise: aboveF != null ? (base.get(aboveF) ?? z0 + num(sx.height, 3)) - z0 : num(sx.height, 3) }));
       // QA 18 Des (revisi): balok di atas dinding yang menempel tepi tangga tidak dipotong (hanya bila as balok di dalam badan tangga).
-      const stairHit = (q: Pt) =>
-        flights.some((fl) => fl.pcs.some((p) => pointInPoly(p.poly, q[0], q[1]) && edgeDistPoly(p.poly, q) > t2 + 0.03) && stairSurfaceZ(fl.sx, q[0], q[1], fl.rise) > wallH + 0.005);
+      // Update 22 Des: aturan tepi tangga sama dengan dinding (lihat wallUnderStair).
+      const stairHit = (q: Pt, n?: Pt) =>
+        flights.some((fl) => stairSurfaceZ(fl.sx, q[0], q[1], fl.rise) > wallH + 0.005) && (n ? wallCeil(q, n) : colCeil(q, 0.05, 0.05)) != null;
       const beamSpans = (A: Pt, B: Pt, w: number): [Pt, Pt][] => {
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
         if (!flights.length || L < 0.02) return [[A, B]];
@@ -672,7 +709,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         let s0: number | null = null;
         for (let i = 0; i <= n; i++) {
           const sv = (L * i) / n;
-          const hit = stairHit(at(sv, 0));
+          const hit = stairHit(at(sv, 0), [-uy, ux]);
           if (!hit && s0 == null) s0 = sv;
           if ((hit || i === n) && s0 != null) {
             const s1 = hit ? Math.max(s0, sv - L / n) : sv;
@@ -686,10 +723,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const { w, l } = columnDims(st, c);
         const rot = Number(c.rot) || 0;
         let zc = wTop;
-        for (const [dx, dy] of [[0, 0], [w / 2 - 0.01, l / 2 - 0.01], [-w / 2 + 0.01, l / 2 - 0.01], [w / 2 - 0.01, -l / 2 + 0.01], [-w / 2 + 0.01, -l / 2 + 0.01]]) {
-          const zz = ceilAt([c.x + dx, c.y + dy]);
-          if (zz != null) zc = Math.min(zc, z0 + zz);
-        }
+        // Update 22 Des: kolom di bawah tangga berhenti di bidang bawah tangga (dulu lolos di sambungan anak tangga).
+        const swap = Math.abs(Math.round(rot / 90)) % 2 === 1;
+        const cz = colCeil([c.x, c.y], (swap ? l : w) / 2 - 0.005, (swap ? w : l) / 2 - 0.005);
+        if (cz != null) zc = Math.min(zc, z0 + cz);
         if (showCol && zc > z0 + 0.05) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c.x, y: c.y, w, l, rot, z0: z0 - dropAt(c.x, c.y), z1: zc } });
         if (beamOn(beamSub) && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
       }
@@ -1212,6 +1249,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       grow(s.p1[0], s.p1[1], s.z1);
     } else if (s.type === 'prism') s.poly.forEach((q) => grow(q[0], q[1], s.z1));
     else if (s.type === 'face') s.pts.forEach((q) => grow(q[0], q[1], q[2]));
+    else if (s.type === 'tris') s.tris.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'hexa') s.top.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'line') s.segs.forEach(([a, b]) => (grow(a[0], a[1], a[2]), grow(b[0], b[1], b[2])));
     else if (s.type === 'tube') {
@@ -1251,20 +1289,6 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 }
 
 type Add = (it: Item3) => void;
-
-function edgeDistPoly(poly: Pt[], q: Pt): number {
-  let d = Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const L2 = dx * dx + dy * dy || 1e-9;
-    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
-    d = Math.min(d, Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t));
-  }
-  return d;
-}
 
 /** Jari-jari pipa (m) dari ukuran inci / Ø mm; minimal 1,2 cm agar terlihat. */
 function pipeR(pp: Pick<RabPlumbPipe, 'inch' | 'dia'>): number {
@@ -1543,6 +1567,9 @@ function fenceSpan(kind: string, A: Pt, B: Pt, z: number, h: number, f: number, 
 }
 const fenceParts = fenceSpan;
 
+/** Update 22 Des: warna kain kasur & sofa. */
+const KAIN = { sandaran: '#d3c5ae', sprei: '#f7f5f0', selimut: '#b3c4d1', bantal: '#ffffff', sofa: '#cdc9be', bantalan: '#dcd8cd' };
+
 /** Furnitur & perlengkapan sanitasi sebagai massa sederhana (tinggi umum per jenis). */
 function furnParts(fu: RabFurniture, z0: number, f: number, add0: Add) {
   const { w, l } = furnSize(fu);
@@ -1550,20 +1577,40 @@ function furnParts(fu: RabFurniture, z0: number, f: number, add0: Add) {
   let part = 0;
   const add: Add = (x) => add0({ ...x, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot, w, l, z0, part: part++ } });
   const it = (u: number, v: number, ww: number, ll: number, za: number, zb: number) => add({ kind: 'FURN', floor: f, solid: oboxAt(fu.x, fu.y, rot, u, v, ww, ll, z0 + za, z0 + zb) });
+  const soft = (u: number, v: number, ww: number, ll: number, za: number, zb: number, round: number, color: string) =>
+    add({ kind: 'FURN', floor: f, mat: 'KAIN', color, solid: { ...(oboxAt(fu.x, fu.y, rot, u, v, ww, ll, z0 + za, z0 + zb) as Extract<Solid3, { type: 'obox' }>), round } });
   switch (fu.kind) {
     case 'KASUR_110':
     case 'KASUR_120':
-    case 'KASUR_180':
-      it(0, 0, w, l, 0, 0.45);
-      it(0, -l / 2 + 0.03, w, 0.06, 0, 1.0); // sandaran kepala
+    case 'KASUR_180': {
+      // Update 22 Des: kasur berkain — divan, kasur, selimut, bantal & sandaran kepala (tepi membulat di Realistis).
+      const hb = 0.08;
+      soft(0, -l / 2 + hb / 2, w, hb, 0, 1.0, 0.035, KAIN.sandaran);
+      soft(0, hb / 2, w - 0.02, l - hb, 0.04, 0.26, 0.03, KAIN.sandaran);
+      soft(0, hb / 2, w, l - hb, 0.26, 0.48, 0.06, KAIN.sprei);
+      soft(0, 0.3, w + 0.03, l - 0.62, 0.3, 0.505, 0.055, KAIN.selimut);
+      const np = w >= 1.5 ? 2 : 1;
+      const pw = Math.min(0.7, w / np - 0.1);
+      for (let i = 0; i < np; i++) soft(np === 1 ? 0 : (i - 0.5) * (w / 2), -l / 2 + hb + 0.24, pw, 0.4, 0.46, 0.6, 0.065, KAIN.bantal);
       return;
+    }
     case 'SOFA_1':
-    case 'SOFA_PANJANG':
-      it(0, 0.05, w, l - 0.1, 0, 0.42);
-      it(0, -l / 2 + 0.1, w, 0.2, 0, 0.8);
-      it(-w / 2 + 0.08, 0.05, 0.16, l - 0.1, 0.42, 0.6);
-      it(w / 2 - 0.08, 0.05, 0.16, l - 0.1, 0.42, 0.6);
+    case 'SOFA_PANJANG': {
+      // Update 22 Des: sofa berkain — rangka, sandaran, lengan & bantalan duduk/punggung per tempat duduk.
+      const arm = Math.min(0.17, w / 5);
+      const back = 0.18;
+      const n = fu.kind === 'SOFA_1' ? 1 : Math.max(2, Math.round((w - 2 * arm) / 0.65));
+      const cw = (w - 2 * arm) / n;
+      soft(0, 0.02, w - 0.04, l - 0.08, 0.06, 0.3, 0.03, KAIN.sofa);
+      soft(0, -l / 2 + back / 2, w - 0.02, back, 0.06, 0.8, 0.06, KAIN.sofa);
+      for (const sg of [-1, 1]) soft(sg * (w / 2 - arm / 2), 0.02, arm, l - 0.04, 0.06, 0.6, 0.06, KAIN.sofa);
+      for (let i = 0; i < n; i++) {
+        const u = -w / 2 + arm + cw * (i + 0.5);
+        soft(u, back / 2 + 0.01, cw - 0.01, l - back - 0.04, 0.29, 0.45, 0.05, KAIN.bantalan);
+        soft(u, -l / 2 + back + 0.07, cw - 0.03, 0.16, 0.43, 0.78, 0.06, KAIN.bantalan);
+      }
       return;
+    }
     case 'MEJA_BUNDAR':
       add({ kind: 'FURN', floor: f, solid: { type: 'cyl', x: fu.x, y: fu.y, r: Math.min(w, l) / 2, z0: z0 + 0.72, z1: z0 + 0.75 } });
       add({ kind: 'FURN', floor: f, solid: { type: 'cyl', x: fu.x, y: fu.y, r: 0.05, z0, z1: z0 + 0.72 } });

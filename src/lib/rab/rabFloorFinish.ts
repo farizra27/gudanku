@@ -6,7 +6,8 @@
  *   Tinggi bersih = tinggi dinding − tebal pasangan lantai − Ceiling Clearance.
  */
 import type { RabFloorFinishType, RabRoom, RabSiteModel } from '@/types/rab';
-import { floorBases, roomElev } from './rabElevation';
+import { floorBases, floorWallH, roomElev } from './rabElevation';
+import { floorKey } from './rabPlan';
 
 export const DEFAULT_FINISH: RabFloorFinishType = { id: 'KERAMIK_5', name: 'Keramik + spesi', t_cm: 5 };
 
@@ -54,10 +55,11 @@ export interface RoomHeights {
 }
 
 export function roomHeights(site: RabSiteModel, r: RabRoom, bases = floorBases(site)): RoomHeights {
-  const wall = Math.max(0, n(r.height));
+  const elevStruct = roomElev(site, r, bases);
+  // Update 22 Des: titik 0 Ceiling Clearance = bawah balok induk lantai itu, juga untuk ruangan yang peilnya beda.
+  const wall = r.area ? Math.max(0, n(r.height)) : Math.max(0, Math.round(((bases.get(floorKey(r)) ?? elevStruct) + floorWallH(site, floorKey(r)) - elevStruct) * 1000) / 1000);
   const finish = finishT(site, r);
   const ceiling = ceilingClear(r);
-  const elevStruct = roomElev(site, r, bases);
   return {
     wall,
     finish,

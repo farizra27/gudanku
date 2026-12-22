@@ -144,43 +144,38 @@ export function slabToOuterFace(poly: Pt[], others: Pt[][], walls: WallLineLike[
   return offsetPoly(poly, d);
 }
 
-/** Jarak titik ke tepi poligon. */
-function edgeDist(poly: Pt[], x: number, y: number): number {
-  let best = Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const vx = b[0] - a[0];
-    const vy = b[1] - a[1];
-    const L2 = vx * vx + vy * vy || 1;
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / L2));
-    best = Math.min(best, Math.hypot(x - a[0] - vx * t, y - a[1] - vy * t));
-  }
-  return best;
-}
-
 export interface StairCeil {
   /** Ketinggian bidang bawah tangga di titik denah (relatif lantai tangga), atau null bila bukan di bawah tangga. */
   at: (x: number, y: number) => number | null;
+  /** Titik di dalam tapak tangga (gabungan semua anak tangga & bordes), minimal `margin` m dari tepi LUAR tangga. */
+  inside: (x: number, y: number, margin?: number) => boolean;
+  /** Titik tengah anak tangga pertama (penentu ruangan tempat tangga berdiri). */
+  foot: Pt | null;
+  /** Anak tangga/bordes: tapak + tinggi muka atasnya. */
+  treads: { poly: Pt[]; z: number }[];
 }
+
+const RING16: Pt[] = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as Pt);
 
 /**
  * Bidang bawah tangga (soffit) lurus: tiap anak tangga ke-k (naik satu optrede) → bawah pelat miring
  * ≈ (k − 1)·R + u·R − t·√(1 + (R/G)²) (u = 0 di depan, 1 di belakang injakan); bordes = atas − t.
- * Titik harus di dalam tapak (≥ 1 cm dari tepi) supaya dinding di sepanjang tangga tidak ikut terpotong.
+ *
+ * Update 22 Des: jarak ke tepi dihitung dari tepi LUAR gabungan anak tangga. Sebelumnya dihitung per anak tangga, jadi
+ * dinding & kolom di dekat sambungan antar anak tangga lolos dari pemotongan dan menembus tangga.
  */
-export function stairCeil(st: RabStair, rise: number, edge = 0.01): StairCeil {
+export function stairCeil(st: RabStair, rise: number): StairCeil {
   const g = stairGeometry(st);
   const R = g.risers > 0 ? rise / g.risers : g.riser > 0 ? g.riser : 0.175;
   const t = soffitT(st);
-  const pieces: { poly: Pt[]; f: (x: number, y: number) => number }[] = [];
+  const pieces: { poly: Pt[]; z: number; f: (x: number, y: number) => number }[] = [];
   let k = 0;
   for (const p of g.pieces) {
     if (p.poly.length < 3) continue;
     k++;
     const zt = Math.min(rise - R, k * R);
     if (p.kind === 'BORDES') {
-      pieces.push({ poly: p.poly, f: () => zt - t });
+      pieces.push({ poly: p.poly, z: zt, f: () => zt - t });
       continue;
     }
     if (p.kind === 'STEP' && p.poly.length === 4 && st.kind !== 'PUTAR') {
@@ -189,29 +184,75 @@ export function stairCeil(st: RabStair, rise: number, edge = 0.01): StairCeil {
       const ux = (BL[0] - FL[0]) / G;
       const uy = (BL[1] - FL[1]) / G;
       const sk = Math.sqrt(1 + (R / G) ** 2);
-      pieces.push({ poly: p.poly, f: (x, y) => zt - 2 * R + Math.max(0, Math.min(1, ((x - FL[0]) * ux + (y - FL[1]) * uy) / G)) * R - t * sk + R });
+      pieces.push({ poly: p.poly, z: zt, f: (x, y) => zt - 2 * R + Math.max(0, Math.min(1, ((x - FL[0]) * ux + (y - FL[1]) * uy) / G)) * R - t * sk + R });
       continue;
     }
-    pieces.push({ poly: p.poly, f: () => zt - R - t });
+    pieces.push({ poly: p.poly, z: zt, f: () => zt - R - t });
   }
+  const has = (x: number, y: number) => pieces.some((p) => pointInPoly(p.poly, x, y));
+  // Titik tepat di garis sambungan dua anak tangga: coba 4 titik ±3 mm di sekitarnya.
+  const near = (x: number, y: number) => has(x, y) || has(x + 0.003, y + 0.002) || has(x - 0.003, y - 0.002) || has(x + 0.002, y - 0.003) || has(x - 0.002, y + 0.003);
+  const p0 = pieces[0]?.poly;
   return {
+    foot: p0 ? [p0.reduce((a, q) => a + q[0], 0) / p0.length, p0.reduce((a, q) => a + q[1], 0) / p0.length] : null,
+    treads: pieces.map((p) => ({ poly: p.poly, z: p.z })),
+    inside: (x, y, margin = 0) => near(x, y) && (margin <= 0 || RING16.every(([cx, cy]) => near(x + cx * margin, y + cy * margin))),
     at: (x, y) => {
       let best: number | null = null;
-      for (const p of pieces) {
-        if (!pointInPoly(p.poly, x, y) || edgeDist(p.poly, x, y) < edge) continue;
-        const z = Math.max(0, p.f(x, y));
-        best = best == null ? z : Math.min(best, z);
-      }
+      for (const [dx, dy] of [[0, 0], [0.003, 0.002], [-0.003, -0.002], [0.002, -0.003], [-0.002, 0.003]])
+        for (const p of pieces) {
+          if (!pointInPoly(p.poly, x + dx, y + dy)) continue;
+          const z = Math.max(0, p.f(x + dx, y + dy));
+          best = best == null ? z : Math.min(best, z);
+        }
       return best;
     },
   };
 }
 
 /**
+ * Update 22 Des: batas atas dinding (as q, normal n, ½ tebal t2) di bawah tangga; null = dinding tidak dipotong.
+ * - Kedua muka dinding di dalam tapak tangga → dipotong di bidang bawah tangga.
+ * - Hanya satu muka (dinding di tepi tangga): dipotong bila sisi seberangnya ruangan tempat tangga itu berdiri (dinding
+ *   ruangan di bawah tangga, mis. kamar mandi). Dinding pembatas ruangan tangga / bangunan tetap penuh: tangga menempel.
+ */
+export function wallUnderStair(c: StairCeil, q: Pt, n: Pt, t2: number, isHost: (p: Pt) => boolean): number | null {
+  const at = (d: number): Pt => [q[0] + n[0] * d, q[1] + n[1] * d];
+  const zOf = (ds: number[]) => {
+    let z: number | null = null;
+    for (const d of ds) {
+      const v = c.at(...at(d));
+      if (v != null) z = z == null ? v : Math.min(z, v);
+    }
+    return z;
+  };
+  const e = t2 - 0.005;
+  const a = c.inside(...at(e));
+  const b = c.inside(...at(-e));
+  if (!a && !b) return null;
+  if (a && b) return zOf([e, 0, -e]);
+  return isHost(at(a ? -(t2 + 0.12) : t2 + 0.12)) ? zOf([e, 0, -e]) : null;
+}
+
+/** Update 22 Des: batas atas kolom (pusat q, setengah sisi hw × hl) di bawah tangga; null = tidak dipotong. */
+export function columnUnderStair(c: StairCeil, q: Pt, hw: number, hl: number, isHost: (p: Pt) => boolean): number | null {
+  if (!c.inside(q[0], q[1])) return null;
+  const r = Math.max(hw, hl) + 0.12;
+  if (!RING16.every(([cx, cy]) => c.inside(q[0] + cx * r, q[1] + cy * r) || isHost([q[0] + cx * r, q[1] + cy * r]))) return null;
+  let z: number | null = null;
+  for (const sx of [-1, 0, 1])
+    for (const sy of [-1, 0, 1]) {
+      const v = c.at(q[0] + sx * hw, q[1] + sy * hl);
+      if (v != null) z = z == null ? v : Math.min(z, v);
+    }
+  return z;
+}
+
+/**
  * Potong atas satu potongan dinding [sa, sb] × [za, zb] oleh langit-langit `ceil(s)` (null = tanpa batas).
  * Hasil: daftar trapesium (s0, s1, zBawah, zAtas0, zAtas1).
  */
-export function clipUnder(sa: number, sb: number, za: number, zb: number, ceil: (s: number) => number | null, step = 0.05): [number, number, number, number, number][] {
+export function clipUnder(sa: number, sb: number, za: number, zb: number, ceil: (s: number) => number | null, step = 0.02): [number, number, number, number, number][] {
   const out: [number, number, number, number, number][] = [];
   const N = Math.max(1, Math.ceil((sb - sa) / step));
   const top = (s: number) => {

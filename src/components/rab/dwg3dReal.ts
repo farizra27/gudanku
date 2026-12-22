@@ -220,8 +220,8 @@ function makeTileNormal(): THREE.CanvasTexture {
 }
 
 /** Set tekstur foto (public/rab3d/<nama>_diff|nor|rough.jpg) & ukuran satu ulangan di dunia (m). */
-export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile';
-const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6 };
+export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile' | 'fabric';
+const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6, fabric: 0.6 };
 const ASSET = '/rab3d';
 interface PhotoSet {
   map: THREE.Texture;
@@ -240,9 +240,12 @@ export function worldUV(g: THREE.BufferGeometry) {
     const x = pa.getX(i);
     const y = pa.getY(i);
     const z = pa.getZ(i);
-    const ax = Math.abs(na.getX(i));
-    const ay = Math.abs(na.getY(i));
-    const az = Math.abs(na.getZ(i));
+    // Geometri tanpa indeks: arah proyeksi per segitiga (sudut membulat tidak tertarik).
+    const t0 = g.index ? i : i - (i % 3);
+    const av = (f: 'getX' | 'getY' | 'getZ') => (g.index ? na[f](i) : na[f](t0) + na[f](t0 + 1) + na[f](t0 + 2));
+    const ax = Math.abs(av('getX'));
+    const ay = Math.abs(av('getY'));
+    const az = Math.abs(av('getZ'));
     if (ay >= ax && ay >= az) {
       uv[i * 2] = x;
       uv[i * 2 + 1] = z;
@@ -359,6 +362,9 @@ export function floorStyleOf(name: string): FloorStyle {
   return 'tile';
 }
 
+/** Update 22 Des: warna input → albedo cat (×0,8 linear) supaya putih murni tetap putih, tidak silau. */
+const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
+
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
@@ -385,6 +391,8 @@ export class RealKit {
   sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
   /** Paparan (exposure) tone mapping — naik di malam hari. */
   exposure = 0.95;
+  /** Cahaya pantul lembut di plafon (0 = malam). */
+  private ceilGlow = 0.3;
   /** Elevasi matahari terakhir (°): < 0 = malam. */
   elev = 45;
   ground: THREE.Mesh | null = null;
@@ -577,7 +585,9 @@ export class RealKit {
       case 'FRAME':
       case 'LEAF': {
         // Revisi 20 Des: aluminium (hitam/putih, sedikit mengilap); kayu diwarnai warna pilihan; desain pintu = foto.
-        if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });
+        // Update 22 Des: warna yang diinputkan tampil apa adanya (FFFFFF = putih, bukan silau): tanpa tekstur kayu berwarna,
+        // tidak memantulkan langit seperti logam, dan sedikit diredupkan supaya tidak melewati batas terang (bloom).
+        if (it.mat === 'ALUMINIUM' && !(it.kind === 'LEAF' && it.design)) return this.std(`alu${it.color}`, { color: paintColor(it.color ?? '#1f2937'), roughness: 0.45, metalness: 0, envMapIntensity: 0.6 });
         if (it.kind === 'LEAF' && it.design) {
           const d = it.design;
           return {
@@ -589,10 +599,22 @@ export class RealKit {
             },
           };
         }
+        if (it.color) {
+          const { map: _map, ...grain } = this.pbr('laminate', 'wood', 0.35);
+          return this.std(`door${it.color}`, { ...grain, color: paintColor(it.color), roughness: 0.8, metalness: 0, envMapIntensity: 0.5 });
+        }
         if (it.kind === 'FRAME') return this.std(`frame${it.color ?? ''}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
         return this.std(`leaf${it.color ?? ''}`, { ...this.pbr('laminate', 'wood', 0.6), color: col(0xd9b896), roughness: 1 });
       }
+      case 'CEIL':
+        // Update 22 Des: plafon gypsum putih, hanya terlihat dari bawah.
+        return this.std(it.solid.type === 'tris' ? 'ceil' : 'ceil2', { color: 0xf4f3ef, roughness: 0.95, emissive: 0xf4f3ef, emissiveIntensity: this.ceilGlow, side: it.solid.type === 'tris' ? THREE.FrontSide : THREE.DoubleSide });
       case 'FURN':
+        if (it.mat === 'KAIN')
+          return {
+            key: `kain${it.color}`,
+            make: () => new THREE.MeshPhysicalMaterial({ ...this.pbr('fabric', 'plaster', 2.2), side: THREE.DoubleSide, color: col(0xd6d3d1), roughness: 1, metalness: 0, sheen: 0.6, sheenRoughness: 0.7, sheenColor: col(0xd6d3d1) }),
+          };
         return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':
         return this.std('san', { color: 0xf8fafc, roughness: 0.08, metalness: 0 });
@@ -672,9 +694,12 @@ export class RealKit {
       this.sun.intensity = 0.22;
       this.sun.color.setHex(0x9fb6ff);
     }
-    this.hemi.intensity = 0.04 + 0.41 * day;
+    // Update 22 Des: pantulan lantai/dinding lebih terang supaya warna cat di dalam rumah & plafon tidak gelap.
+    this.hemi.intensity = 0.04 + 0.66 * day;
+    this.ceilGlow = 0.3 * day;
+    for (const [k, m] of this.mats) if (k.startsWith('ceil')) (m as THREE.MeshStandardMaterial).emissiveIntensity = this.ceilGlow;
     this.hemi.color.setHex(0x1b2440).lerp(new THREE.Color(0xcfe0f5), day);
-    this.hemi.groundColor.setHex(0x0b0d12).lerp(new THREE.Color(0x6b5d4a), day);
+    this.hemi.groundColor.setHex(0x0b0d12).lerp(new THREE.Color(0xb3a591), day);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -half * 1.25;
     sc.right = sc.top = half * 1.25;

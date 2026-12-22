@@ -3,11 +3,14 @@
  *
  * - RabRoom.paint = { all?: hex, sides?: { [indeks sisi]: hex } } — muka dinding yang menghadap ke dalam ruangan.
  * - RabSiteModel.paint_ext = warna cat muka luar bangunan (muka dinding yang tidak menghadap ruangan mana pun).
+ * - RabRoom.paint.parapet = cat dinding parapet (Update 22 Des).
  * - Mode Dicat menutupi semua struktur (kolom, balok, ring, dll.) dengan cat dinding di sebelahnya.
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
-import { floorBases } from './rabElevation';
+import { beamDimsAt, floorBases, floorWallH } from './rabElevation';
+import { finishEdges, finishSpan, type FinishEdge, type FinishRef } from './rabFinishing';
+import { isRooftopRoom } from './rabRooftopIds';
 import { pointInPoly, type Pt } from './rabGeom';
 
 /** Cat bawaan dinding dalam (putih tulang) & luar. */
@@ -62,27 +65,41 @@ const segDist = (p: Pt, a: Pt, b: Pt) => {
 
 const polyArea = (pl: Pt[]) => Math.abs(pl.reduce((a, p, i) => a + p[0] * pl[(i + 1) % pl.length][1] - pl[(i + 1) % pl.length][0] * p[1], 0)) / 2;
 
+/** Update 22 Des: kunci cat satu tepi parapet di RabRoomPaint.parapet. */
+export const parapetPaintKey = (ref: Pick<FinishRef, 'src' | 'vid' | 'idx'>) => `${ref.src}|${ref.vid || ''}|${ref.idx}`;
+
+/** Update 22 Des: parapet yang terpasang di ruangan r (untuk pengaturan cat). */
+export function roomParapets(site: RabSiteModel, r: RabRoom): FinishEdge[] {
+  return finishEdges(site, floorKey(r), undefined, true).filter((e) => e.room.id === r.id && e.fin?.kind === 'PARAPET');
+}
+
+/** (x, y denah, z tegak) titik di depan muka → hex. */
+export type Painter = (x: number, y: number, z: number) => string;
+
 /**
  * Pembuat fungsi warna cat: (x, y denah, z tegak dari ±0,00) titik di depan muka dinding → hex.
  * Titik di dalam ruangan (lantai yang tingginya mencakup z) → cat sisi terdekat ruangan itu; di luar → cat luar.
+ * Update 22 Des: titik yang menempel dinding parapet memakai cat parapetnya (muka dalam/puncak & muka luar).
  */
-export function makePainter(site: RabSiteModel): (x: number, y: number, z: number) => string {
+export function makePainter(site: RabSiteModel): Painter {
   const pos = layoutSite(site);
   const bases = floorBases(site);
   const rooms = site.rooms
     .filter((r) => !r.view_hidden && pos.get(r.id))
     .map((r) => {
+      const f = floorKey(r);
       const pl = roomPolyOf(r, pos.get(r.id) as Rect);
-      const z0 = (bases.get(floorKey(r)) ?? 0) + (Number(r.peil) || 0) - 0.05;
-      const H = (Number(r.height) || 3) + 0.6;
-      return { r, pl, z0, z1: z0 + H, a: polyArea(pl) };
+      const b = bases.get(f) ?? 0;
+      const z0 = b + (Number(r.peil) || 0) - 0.05;
+      // Balok di puncak dinding (setinggi balok + dak) ikut cat ruangan di bawahnya; rooftop: sampai parapet/kolom di atasnya.
+      const top = isRooftopRoom(site, r) ? z0 + 3 : Math.max(z0 + (Number(r.height) || 3) + 0.05, b + floorWallH(site, f)) + beamDimsAt(site, f).h + 0.05;
+      return { r, f, pl, z0, z1: top, a: polyArea(pl) };
     })
-    .sort((a, b) => a.a - b.a);
+    .sort((a, b) => b.f - a.f || a.a - b.a);
   const ext = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
-  return (x, y, z) => {
+  const wall: Painter = (x, y, z) => {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
     if (!hit) return ext;
-    // Area terbuka (teras, balkon, rooftop) = luar bangunan, kecuali diberi warna sendiri.
     let best = 0;
     let bd = Infinity;
     for (let i = 0; i < hit.pl.length; i++) {
@@ -92,6 +109,61 @@ export function makePainter(site: RabSiteModel): (x: number, y: number, z: numbe
         best = i;
       }
     }
+    // Area terbuka (teras, balkon, rooftop) = luar bangunan, kecuali diberi warna sendiri.
     return sidePaint(hit.r, best) ?? (hit.r.area ? ext : PAINT_IN_DEFAULT);
+  };
+  // Dinding parapet: ruas as, tebal, rentang tegak & sisi dalamnya.
+  const paras = [...new Set(rooms.map((o) => o.f))].flatMap((f) =>
+    finishEdges(site, f, pos, true).flatMap((e) => {
+      const fin = e.fin;
+      if (!fin || fin.kind !== 'PARAPET' || e.room.view_hidden) return [];
+      const { P, Q, len } = finishSpan(e, fin);
+      if (len < 0.05) return [];
+      const rc = pos.get(e.room.id) as Rect;
+      const zone =
+        e.ref.src === 'SIDE'
+          ? roomPolyOf(e.room, rc)
+          : e.ref.src === 'DAK'
+            ? (e.room.inner_slab_polygon || []).map((q) => [rc.x + q.x, rc.y + q.y] as Pt)
+            : (e.room.voids?.find((v) => v.id === e.ref.vid)?.pts || []).map((q) => [rc.x + q.x, rc.y + q.y] as Pt);
+      const u: Pt = [(Q[0] - P[0]) / len, (Q[1] - P[1]) / len];
+      const m: Pt = [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2];
+      // Normal ke dalam: menuju ruangan (tepi void: menjauhi void).
+      const left = pointInPoly(zone, m[0] - u[1] * 0.05, m[1] + u[0] * 0.05) !== (e.ref.src === 'VOID');
+      const nrm: Pt = left ? [-u[1], u[0]] : [u[1], -u[0]];
+      const z0 = (bases.get(f) ?? 0) + (Number(e.room.peil) || 0);
+      const k = parapetPaintKey(e.ref);
+      const pp = e.room.paint?.parapet;
+      return [
+        {
+          P,
+          Q,
+          nrm,
+          half: Math.max(0.13, Number(fin.w) || 0.15) / 2 + 0.05,
+          z0: z0 - 0.02,
+          z1: z0 + (Number(fin.h_custom ?? fin.h) || 1) + 0.05,
+          inC: normHex(pp?.in?.[k]) ?? normHex(pp?.in?.['*']),
+          outC: normHex(pp?.out?.[k]) ?? normHex(pp?.out?.['*']),
+        },
+      ];
+    }),
+  );
+  if (!paras.length) return wall;
+  return (x, y, z) => {
+    let hit: (typeof paras)[number] | null = null;
+    let bd = Infinity;
+    for (const p of paras) {
+      if (z < p.z0 || z > p.z1) continue;
+      const d = segDist([x, y], p.P, p.Q);
+      if (d <= p.half && d < bd) {
+        bd = d;
+        hit = p;
+      }
+    }
+    if (!hit) return wall(x, y, z);
+    const s = (x - hit.P[0]) * hit.nrm[0] + (y - hit.P[1]) * hit.nrm[1];
+    // Puncak parapet = warna muka dalam; selain itu menurut sisi as parapet.
+    if (s < (z > hit.z1 - 0.07 && z < hit.z1 - 0.03 ? -0.045 : 0)) return hit.outC ?? wall(x, y, z);
+    return hit.inC ?? wall(x + hit.nrm[0] * 0.12, y + hit.nrm[1] * 0.12, z);
   };
 }
