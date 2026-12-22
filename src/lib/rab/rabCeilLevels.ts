@@ -6,7 +6,7 @@
 import type { RabCeilLevel, RabCeilLevelKind, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { distToSeg, pointInPoly, sideFromTo, type Pt } from './rabGeom';
-import { ceilingTopZ, subtractPolys } from './rabCeiling';
+import { ceilingTopZ, intersectPolys, subtractPolys } from './rabCeiling';
 import { floorBases } from './rabElevation';
 import { ceilingCm } from './rabUniversal';
 import { isRooftopRoom } from './rabRooftopIds';
@@ -52,22 +52,16 @@ function band(poly: Pt[], i: number, w: number): Pt[] | null {
   return [at(-e0, 0), at(L + e1, 0), at(L + e1, w), at(-e0, w)];
 }
 
-/** Potongan (cembung) A ∩ B. */
-const intersect = (a: Pt[], b: Pt[]) => {
-  const out = subtractPolys(a, [b]);
-  return out.length ? subtractPolys(a, out) : subtractPolys(a, []);
-};
-
 /** Bentuk satu level di denah (potongan cembung), belum dikurangi level lain. */
 function levelPieces(l: RabCeilLevel, poly: Pt[], t2: number): Pt[][] {
   const w = levelW(l) + t2;
   if (l.kind === 'FREE') {
     if ((l.pts?.length ?? 0) < 3) return [];
-    return intersect(poly, levelPts(l, poly));
+    return intersectPolys(poly, levelPts(l, poly));
   }
   if (l.kind === 'SIDE') {
     const b = band(poly, sideFromTo(poly.length, num(l.side))[0], w);
-    return b ? intersect(poly, b) : [];
+    return b ? intersectPolys(poly, b) : [];
   }
   const inner = subtractPolys(poly, poly.flatMap((_, i) => { const b = band(poly, i, w); return b ? [b] : []; }));
   return l.kind === 'ISLAND' ? inner : inner.length ? subtractPolys(poly, inner) : subtractPolys(poly, []);

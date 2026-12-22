@@ -33,7 +33,7 @@ import { ceilingClear, finishT } from './rabFloorFinish';
 import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
 import { clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
-import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeiling';
+import { CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
@@ -719,8 +719,43 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const ceilCuts = new Map<string, Pt[][]>();
     {
       const withCeil = rooms.filter((r) => (ceilingClear(site, r) > 0.001 || hasCeilLevels(site, r)) && !isRooftopRoom(site, r));
-      const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, voidHoles.get(aboveF) || []) : [];
-      const nested = (r: RabRoom) => withCeil.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
+      // Void rooftop hanya melubangi dak; plafon di bawahnya tetap utuh.
+      const capped = roofCaps(site, f);
+      const same = (a: Pt[], b: Pt[]) => a.length === b.length && a.every((q, i) => Math.hypot(q[0] - b[i][0], q[1] - b[i][1]) < 1e-6);
+      const above = ((aboveF != null && voidHoles.get(aboveF)) || []).filter((v) => !capped.some((c) => same(c, v)));
+      const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, above) : [];
+      /** Clearance 0 (atau bagian tanpa level): void rooftop ditutup plafon tepat di bawah balok induk, tepinya naik sampai bawah dak. */
+      const capVoids = (r: RabRoom, bare: Pt[][]) => {
+        const z = ceilingTopZ(site, r, base) - CAP_GAP;
+        const zs = lampMountZ(site, r, base);
+        const own = r.ceil_color ? { color: r.ceil_color } : {};
+        const tri = capped.flatMap((v) => bare.flatMap((p) => intersectPolys(v, p))).flatMap((p) => p.slice(1, -1).flatMap((_, i) => [p[0], p[i + 1], p[i + 2]]));
+        if (!tri.length) return;
+        add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'tris', tris: tri.map(([x, y]) => [x, y, z] as P3) } });
+        if (zs - z < 0.01) return;
+        for (const v of capped)
+          v.forEach((A, i) => {
+            const B = v[(i + 1) % v.length];
+            const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+            const n = Math.max(1, Math.ceil(L / 0.1));
+            const at = (k: number): Pt => [A[0] + ((B[0] - A[0]) * k) / n, A[1] + ((B[1] - A[1]) * k) / n];
+            const [nx, ny] = [(-(B[1] - A[1]) / (L || 1)) * 0.01, ((B[0] - A[0]) / (L || 1)) * 0.01];
+            const inside = (m: Pt) => [1, -1].some((k) => pointInPoly(v, m[0] + nx * k, m[1] + ny * k) && bare.some((p) => pointInPoly(p, m[0] + nx * k, m[1] + ny * k)));
+            let k0 = -1;
+            for (let k = 0; k <= n; k++) {
+              const ok = k < n && inside(at(k + 0.5));
+              if (ok && k0 < 0) k0 = k;
+              if (!ok && k0 >= 0) {
+                const [P, Q] = [at(k0), at(k)];
+                add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'face', pts: [[P[0], P[1], z], [Q[0], Q[1], z], [Q[0], Q[1], zs], [P[0], P[1], zs]] } });
+                k0 = -1;
+              }
+            }
+          });
+      };
+      const nested = (r: RabRoom) => withCeil.length || capped.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
+      if (capped.length)
+        for (const r of rooms) if (!withCeil.includes(r) && !isRooftopRoom(site, r)) capVoids(r, subtractPolys(polys.get(r.id)!, nested(r)));
       for (const r of withCeil) {
         const zTop = ceilingTopZ(site, r, base);
         const zc = zTop - ceilingClear(site, r);
@@ -746,6 +781,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             const tri = z.drop == null ? [] : z.pieces.flatMap((p) => p.slice(1, -1).flatMap((_, i) => [p[0], p[i + 1], p[i + 2]]));
             if (tri.length) add({ kind: 'CEIL', floor: f, roomId: r.id, ...(z.color ? { color: z.color } : {}), solid: { type: 'tris', tris: tri.map(([x, y]) => [x, y, zc - z.drop!] as P3) } });
           }
+          if (capped.length) capVoids(r, zones.filter((z) => z.drop == null).flatMap((z) => z.pieces));
           const zOpen = ceilingClear(site, r) > 0.001 ? zTop : lampMountZ(site, r, base);
           for (const s of ceilSteps(zones, pl, near, t2)) {
             const [lo, hi] = [zc - s.lo, s.hi == null ? zOpen : zc - s.hi];
