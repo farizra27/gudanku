@@ -827,6 +827,8 @@ export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(si
 export interface PlanDrawing {
   prims: Prim[];
   bounds: { x0: number; y0: number; x1: number; y1: number };
+  /** Update 22 Des malam: batas bangunan + Area saja (zoom 100%), tanpa jalan, tanaman, dan kendaraan. */
+  viewBounds?: { x0: number; y0: number; x1: number; y1: number };
   openings: PlacedOpening[];
   pos: Map<string, Rect>;
   /** DWG Notulen 01 T4b: batas bangunan tanpa Area/pagar/vegetasi (dasar penggandaan layout unit). */
@@ -1428,6 +1430,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     }
   }
   const buildingBounds = { x0, y0, x1, y1 };
+  const { areaPts } = ext;
+  const viewBounds = { x0: Math.min(x0, ...areaPts.map((q) => q[0])), y0: Math.min(y0, ...areaPts.map((q) => q[1])), x1: Math.max(x1, ...areaPts.map((q) => q[0])), y1: Math.max(y1, ...areaPts.map((q) => q[1])) };
   // DWG Notulen 01 T4b: Area, pagar, vegetasi, mobil/motor (kosong = tidak ada tambahan; denah lama tidak berubah).
   // Revisi 10 Des malam: Area berformat Ruangan digambar garis luar + label Area (seperti Area lama).
   if (ext.prims.length) {
@@ -1476,7 +1480,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       if (hit && !junctions.some((k) => Math.hypot(k[0] - e[0], k[1] - e[1]) < 0.02)) junctions.push(e);
     })
   );
-  return { prims, bounds: { x0, y0, x1, y1 }, openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
+  return { prims, bounds: { x0, y0, x1, y1 }, ...(Number.isFinite(viewBounds.x0) ? { viewBounds } : {}), openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
 }
 
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });

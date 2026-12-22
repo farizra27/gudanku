@@ -12,7 +12,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { LAMP_COOL } from '@/lib/rab/rab3dLamp';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { assetById } from '@/lib/rab/rabAssets';
 
@@ -371,11 +370,13 @@ const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
 export interface LampPt {
   key: string;
   at: THREE.Vector3;
-  /** Lampu TL: putih dingin. */
-  cool?: boolean;
+  /** Update 22 Des malam: warna cahaya (dari Kelvin) & daya (watt). */
+  color: string;
+  watt: number;
 }
 
-const COOL = 0xdbe9ff;
+/** Terang relatif terhadap lampu 12 W; akar ringan supaya 5 W dan 100 W sama-sama enak dilihat. */
+const wattK = (w: number) => Math.max(0.12, Math.min(8, (w / 12) ** 0.85));
 
 /** Pendar bundar lembut di sekitar lampu. */
 function haloTexture(): THREE.CanvasTexture {
@@ -414,11 +415,10 @@ export class RealKit {
   /** 0 siang … 1 malam; nyala tiap lampu yang pernah disaklar (0 mati … 1 nyala). */
   private lampK = 0;
   private lampLv = new Map<string, number>();
+  private lampKnown = new Set<string>();
+  private lampKeys: string[] = [];
   private lampOff: ReadonlySet<string> = new Set();
   private glowOwn = new Map<string, THREE.MeshStandardMaterial>();
-  /** Update 22 Des: muka lampu yang digambar — redup siang hari, menyala malam. */
-  private glowMat = new THREE.MeshStandardMaterial({ color: 0xfffbf0, emissive: 0xfff1d6, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
-  private glowCool = new THREE.MeshStandardMaterial({ color: 0xf5faff, emissive: 0xe3efff, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
   private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
   sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
   /** Paparan (exposure) tone mapping — naik di malam hari. */
@@ -769,7 +769,8 @@ export class RealKit {
     scene.fog = new THREE.Fog(new THREE.Color(0x0b1022).lerp(fogDay, day).getHex(), half * 5, half * 18);
     this.exposure = 0.95 + 0.1 * (1 - day);
     // Lampu ruangan menyala saat senja/malam.
-    this.lampK = 1 - smooth(-3, 6, elev);
+    // Update 22 Des malam: siang pun bisa dinyalakan; cahayanya kalah oleh matahari.
+    this.lampK = 0.6 + 0.4 * (1 - smooth(-3, 6, elev));
     this.lightLamps();
   }
 
@@ -783,8 +784,9 @@ export class RealKit {
       (o as THREE.PointLight).dispose?.();
       if ((o as THREE.Sprite).isSprite) (o as THREE.Sprite).material.dispose();
     }
+    this.lampKeys = own.map((l) => l.key);
     const max = this.mobile ? 8 : 24;
-    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], cool: l.cool ? 1 : 0, keys: [l.key] }));
+    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], col: new THREE.Color(l.color).multiplyScalar(wattK(l.watt)), k: wattK(l.watt), keys: [l.key] }));
     while (gs.length > max) {
       let best = Infinity;
       let pair: [number, number] = [0, 1];
@@ -799,24 +801,25 @@ export class RealKit {
       const [A, B] = [gs[pair[0]], gs[pair[1]]];
       A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
       A.n += B.n;
-      A.cool += B.cool;
+      A.col.add(B.col);
+      A.k += B.k;
       A.keys.push(...B.keys);
       gs = gs.filter((g) => g !== B);
     }
     for (const g of gs) {
-      const l = new THREE.PointLight(g.cool * 2 > g.n ? COOL : 0xffcf94, 0, g.n > 1 ? 9 : 7, 2);
+      const l = new THREE.PointLight(g.col.multiplyScalar(1 / g.k), 0, (g.n > 1 ? 9 : 7) * Math.max(0.8, Math.min(1.8, (g.k / g.n) ** 0.35)), 2);
       l.position.copy(g.at);
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
       const near = own.filter((o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < 3 && Math.abs(o.at.y - g.at.y) < 1.5).length;
-      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n);
+      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n) * (g.k / g.n);
       l.userData.keys = g.keys;
       this.lamps.add(l);
     }
     this.haloTex ??= haloTexture();
     for (const o of own) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: o.cool ? COOL : 0xffd9a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: o.color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
       s.position.copy(o.at);
-      s.scale.setScalar(0.55);
+      s.scale.setScalar(0.55 * Math.max(0.6, Math.min(1.8, wattK(o.watt) ** 0.35)));
       s.userData.keys = [o.key];
       this.lamps.add(s);
     }
@@ -826,7 +829,10 @@ export class RealKit {
   /** Lampu yang dimatikan lewat tombol saklar (kunci lampu); perubahannya dianimasikan `stepLamps`. */
   setLampsOff(off: ReadonlySet<string>) {
     this.lampOff = off;
-    for (const k of off) if (!this.lampLv.has(k)) this.lampLv.set(k, 1);
+    // Lampu yang baru digambar langsung mati (tanpa animasi); yang sudah menyala meredup bertahap.
+    for (const k of off) if (!this.lampLv.has(k)) this.lampLv.set(k, this.lampKnown.has(k) ? 1 : 0);
+    this.lampKnown = new Set(this.lampKeys);
+    this.lightLamps();
   }
 
   /** Redup/terangkan lampu bertahap (±0,25 dtk). true = masih berubah, gambar ulang. */
@@ -842,26 +848,28 @@ export class RealKit {
     return busy;
   }
 
-  /** Material muka lampu: bersama selama belum pernah disaklar, sendiri setelahnya. */
+  /** Material muka lampu (satu per lampu): warnanya menurut Kelvin, menyala menurut saklar. */
   glowOf(it: Item3): THREE.Material {
-    const base = it.color === LAMP_COOL ? this.glowCool : this.glowMat;
-    const key = it.lamp;
-    if (!key || !this.lampLv.has(key)) return base;
+    const key = it.lamp || '';
     let m = this.glowOwn.get(key);
     if (!m) {
-      m = base.clone();
-      m.userData = { kit: true };
+      m = new THREE.MeshStandardMaterial({ roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
       this.glowOwn.set(key, m);
-      this.lightLamps();
     }
+    m.emissive.set(it.color ?? '#ffffff');
+    m.color.copy(m.emissive).lerp(new THREE.Color(0xffffff), 0.75);
+    m.emissiveIntensity = this.glowK(key);
     return m;
+  }
+
+  private glowK(key: string) {
+    return 0.08 + 2.7 * this.lampK * (this.lampLv.get(key) ?? 1);
   }
 
   private lightLamps() {
     const K = this.lampK;
     const lv = (k: string) => this.lampLv.get(k) ?? 1;
-    this.glowMat.emissiveIntensity = this.glowCool.emissiveIntensity = 0.15 + 2.6 * K;
-    for (const [k, m] of this.glowOwn) m.emissiveIntensity = (0.15 + 2.6 * K) * lv(k);
+    for (const [k, m] of this.glowOwn) m.emissiveIntensity = this.glowK(k);
     for (const o of this.lamps.children) {
       const keys = o.userData.keys as string[];
       const on = keys.reduce((a, k) => a + lv(k), 0) / keys.length;
@@ -932,8 +940,6 @@ export class RealKit {
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();
     this.haloTex?.dispose();
-    this.glowMat.dispose();
-    this.glowCool.dispose();
     this.glowOwn.forEach((m) => m.dispose());
     if (this.ground) {
       this.ground.geometry.dispose();

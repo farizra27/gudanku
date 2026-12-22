@@ -293,7 +293,8 @@ export function Dwg3DView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, showStruct, showKey]);
 
-  // Revisi 22 Des #2: saklar → tombol → lampu. Semua tombol awalnya ON; keadaan hanya untuk tampilan (tidak disimpan).
+  // Revisi 22 Des #2: saklar → tombol → lampu; keadaan hanya untuk tampilan (tidak disimpan).
+  // Update 22 Des malam: siang bawaannya OFF, malam ON; berganti siang/malam mengembalikan ke bawaan.
   const switches = useMemo(() => {
     const lamps = (model.lamps || []) as unknown as PlacedLamp[];
     return new Map(
@@ -302,18 +303,22 @@ export function Dwg3DView({
         .map((p) => [p.d.id, { p, btn: Array.from({ length: gangOf(p.d) }, (_, i) => [...new Set((p.d.btn?.[i] || []).flatMap((k) => lampsOfKey(lamps, k).map((l) => l.key)))]) }] as const),
     );
   }, [site, model]);
-  const [swOff, setSwOff] = useState<ReadonlySet<string>>(new Set());
+  const day = sunElev > 0;
+  /** Tombol yang ditekan (berbeda dari bawaan siang/malam). */
+  const [swFlip, setSwFlip] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setSwFlip((v) => (v.size ? new Set() : v)), [day]);
+  const swOn = (k: string) => swFlip.has(k) === day;
   const [swPop, setSwPop] = useState<string | null>(null);
   const swCur = swPop ? switches.get(swPop) : undefined;
-  /** Lampu yang mati: jumlah tombol OFF yang memegangnya ganjil (dua saklar satu lampu = saklar tukar). */
+  /** Lampu yang mati: bawaan siang/malam, dibalik bila tombol yang ditekan ganjil (dua saklar satu lampu = saklar tukar). */
   const lampOff = useMemo(() => {
-    const off = new Set<string>();
+    const off = new Set<string>(day ? (model.lamps || []).map((l) => l.key) : []);
     for (const [id, s] of switches)
       s.btn.forEach((keys, i) => {
-        if (swOff.has(`${id}#${i}`)) for (const k of keys) if (!off.delete(k)) off.add(k);
+        if (swFlip.has(`${id}#${i}`)) for (const k of keys) if (!off.delete(k)) off.add(k);
       });
     return off;
-  }, [switches, swOff]);
+  }, [switches, swFlip, day, model]);
 
   // Objek three.js yang hidup selama komponen terpasang.
   const ctx = useRef<{
@@ -1219,7 +1224,7 @@ export function Dwg3DView({
       grid.visible = false;
       kit.sunOpts = sunRef.current;
       // Revisi 22 Des #2: hanya lampu dari tab Kelistrikan yang ada & menyala di 3D.
-      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, cool: l.cool, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
+      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, color: l.color, watt: l.watt, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
       kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';
@@ -1405,10 +1410,10 @@ export function Dwg3DView({
         <SwitchPopup3D
           ref={swRef}
           title={`Saklar · ${swCur.p.room.name}`}
-          on={swCur.btn.map((_, i) => !swOff.has(`${swPop}#${i}`))}
+          on={swCur.btn.map((_, i) => swOn(`${swPop}#${i}`))}
           lamps={swCur.btn.map((k) => k.length)}
           onToggle={(i) =>
-            setSwOff((cur) => {
+            setSwFlip((cur) => {
               const nx = new Set(cur);
               const k = `${swPop}#${i}`;
               if (!nx.delete(k)) nx.add(k);
