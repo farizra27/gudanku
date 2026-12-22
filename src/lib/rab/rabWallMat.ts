@@ -11,6 +11,12 @@ export const WALL_MATS = Object.keys(WALL_MAT) as WallMat[];
 
 export const wallMatOfSite = (site: Pick<RabSiteModel, 'wall_mat'> | undefined): WallMat => (site?.wall_mat && WALL_MAT[site.wall_mat] ? site.wall_mat : 'HEBEL');
 
+/** Lebar balok gantung (m): isian proyek, atau tebal bahan dindingnya (tanpa plester, acian & cat). */
+export function hangW(site: Pick<RabSiteModel, 'wall_mat' | 'structure'>): number {
+  const v = Number(site.structure?.hang_w);
+  return v > 0 ? v : WALL_MAT[wallMatOfSite(site)].t;
+}
+
 /** Bahan dinding yang disebut di uraian; null bila tidak disebut. */
 export function wallMatInName(name: string): WallMat | null {
   const t = (name || '').toLowerCase();

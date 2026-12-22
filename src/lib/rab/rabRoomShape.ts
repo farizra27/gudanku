@@ -9,6 +9,7 @@
  * Ruangan 4 titik tetap memakai acuan jarak lama (lihat rabGeom: sisi 1 & 2 diukur dari ujung akhirnya),
  * jadi denah lama identik. Saat 4 → 5 titik (atau 5 → 4) data relatif sisi 1 & 2 dibalik arahnya.
  */
+import { mapHeads } from './rabOpenHead';
 import { mapShapes, splitShapes } from './rabWallShape';
 import { holeW } from './rabOpeningSize';
 import type { RabOpeningType, RabRoom, RabRoomOpening } from '@/types/rab';
@@ -139,7 +140,7 @@ export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabR
     }
     return o;
   });
-  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
+  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => (s === i ? [i, i + 1] : [shift(s)])), ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
 }
 
 /** Hapus titik sudut ke-j (minimal tersisa 3 titik). Dua sisi yang bertemu di titik itu menjadi satu sisi. */
@@ -187,7 +188,7 @@ export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[
   });
   // Bentuk dinding dua sisi yang digabung dilepas: dinding gabungannya utuh lagi.
   const ws = cur.wall_shape ? { wall_shape: mapShapes(cur.wall_shape, (s) => (s === prev || s === next ? null : { side: newIdx(s), flip: false })) } : {};
-  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...ws };
+  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...ws };
   if (M === 4) out = flip12(out, lp, widthOf);
   return out;
 }
@@ -221,7 +222,7 @@ export function resetToBox(r: RabRoom): Partial<RabRoom> {
   if (!isMultiSide(r)) return { poly: undefined };
   const sides = Array.from({ length: 4 }, (_, i) => r.sides[i] ?? 'LUAR') as RabRoom['sides'];
   const openings = r.openings?.map((o) => ({ ...o, side: o.side != null && o.side > 3 ? undefined : o.side, placements: o.placements?.map((p) => ({ ...p, offset: undefined })) }));
-  return { poly: undefined, sides, open_segments: undefined, wall_shape: undefined, ...(openings ? { openings } : {}) };
+  return { poly: undefined, sides, open_segments: undefined, open_head: undefined, wall_shape: undefined, ...(openings ? { openings } : {}) };
 }
 
 const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;

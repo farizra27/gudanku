@@ -3,6 +3,7 @@
  * Pelat beton menempel di muka luar dinding, tepat di atas ambang atas bukaan, menonjol keluar `depth` m,
  * lebih panjang `side` m di kiri & kanan bolongan, tebal `t` m.
  */
+import { hangW } from './rabWallMat';
 import type { RabSiteModel, RabTopian } from '@/types/rab';
 import { centroidOf, linePoint, polyArea, type Pt } from './rabGeom';
 import { drawWallT, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
@@ -252,7 +253,7 @@ export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: n
 
 /**
  * QA 18 Des: balok gantung (lintel) di atas setiap pintu & jendela — panjang = bolongan + 2 × dudukan, lebar = tebal
- * dinding, tinggi = hang_h (bawaan 15 cm). Bukaan bertopian: topian menempel ke balok gantung, jadi balok gantung
+ * bahan dinding (hangW), tinggi = hang_h (bawaan 15 cm). Bukaan bertopian: topian menempel ke balok gantung, jadi balok gantung
  * setinggi minimal jarak topian + tebal topian.
  */
 /** QA 18 Des: ukuran balok gantung satu bukaan (tumpuan tiap sisi, tinggi; ikut tinggi topian bila ada). */
@@ -270,7 +271,7 @@ export function lintelTotals(site: RabSiteModel): { n: number; len: number; m3: 
   const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
   const seat = Number(st.hang_seat) >= 0 && st.hang_seat != null ? Number(st.hang_seat) : 0.15;
   const h0 = Number(st.hang_h) > 0 ? Number(st.hang_h) : 0.15;
-  const w = drawWallT(site);
+  const w = hangW(site);
   let n = 0;
   let len = 0;
   let m3 = 0;

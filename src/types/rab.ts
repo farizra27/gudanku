@@ -129,6 +129,8 @@ export interface RabRoom {
   openings?: RabRoomOpening[];
   /** Segmen dinding yang dihapus/dibuka di tiap sisi (rentang relatif 0..panjang sisi dalam m). */
   open_segments?: Partial<Record<number, [number, number][]>>;
+  /** Tinggi bukaan tanpa pintu per sisi (m dari lantai) untuk sisi/ruas yang dibuka. Kosong = terbuka penuh (rabOpenHead). */
+  open_head?: Record<number, number>;
   /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
   slab?: boolean;
   /** Putaran ruangan di denah (derajat, searah jarum jam, poros di tengah ruangan). Kosong/0 = tidak diputar (Tahap 3). */
@@ -614,6 +616,8 @@ export interface RabFreeWall {
   /** Revisi 10 Des malam (hanya pandangan hitungan, tidak disimpan): luas bukaan yang dipotong (m²) & tambahan dinding beda peil sisi Area. */
   calc_deduct?: number;
   calc_extra?: { bata: number; face: number };
+  /** Hanya pandangan hitungan: bagian dinding sisi Area yang ditanggung Area (sisanya ditanggung ruangan yang menempel). */
+  calc_share?: number;
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
@@ -1149,6 +1153,8 @@ export interface RabStructure {
   tanam_h?: number;
   /** Lebar dudukan kiri/kanan balok gantung (m). Dipakai di Tahap 6. */
   hang_seat?: number;
+  /** Lebar (tebal) balok gantung (m). Kosong = tebal bahan dinding tanpa plester (hebel/batako 10 cm, bata merah 11 cm). */
+  hang_w?: number;
   /** QA 18 Des: tinggi balok gantung (m). Kosong = 0,15. */
   hang_h?: number;
   /** Balok anak lebar × tinggi (m). */

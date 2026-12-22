@@ -33,6 +33,9 @@ const up = (v: number) => Math.ceil(r2(v) - 1e-9);
 /** Jumlah buah untuk satu luas dinding. */
 export const wallPcs = (m2: number, mat: WallMat) => up(m2 * WALL_MAT[mat].perM2);
 
+/** Baris RAB dinding bata di luar dinding ruangan: parapet & dinding kuda-kuda. */
+const isSideWallRow = (name: string) => /^Pasangan bata (parapet|dinding kuda-kuda)/.test(name);
+
 /** Kebutuhan bata satu ruangan (untuk Informasi Ruangan). */
 export function roomWallNeed(site: RabSiteModel, room: RabRoom): { mat: WallMat; m2: number; pcs: number } {
   const mat = wallMatOfSite(site);
@@ -41,7 +44,7 @@ export function roomWallNeed(site: RabSiteModel, room: RabRoom): { mat: WallMat;
 }
 
 /** `totalM2` = volume baris pasangan dinding di Saran RAB; selisihnya (unit duplikat) ditulis sebagai baris sendiri. */
-export function wallNeed(site: RabSiteModel, totalM2?: number): WallNeed {
+export function wallNeed(site: RabSiteModel, totalM2?: number, sections: DraftSection[] = []): WallNeed {
   const mat = wallMatOfSite(site);
   const cv = calcView(site);
   const rows: WallNeedRow[] = [];
@@ -53,8 +56,15 @@ export function wallNeed(site: RabSiteModel, totalM2?: number): WallNeed {
   for (const w of cv.walls) add(w.id, w.name, w.floor, freeWallQty(w).BATA || 0, unitCount(cv.unit_types, w.unit_type_id));
   rows.sort((a, b) => a.floor - b.floor);
   const sum = r2(rows.reduce((a, r) => a + r.m2, 0));
-  const m2 = totalM2 && totalM2 > 0 ? r2(totalM2) : sum;
-  if (m2 - sum > 0.05) rows.push({ id: 'dup', name: 'Unit duplikat', floor: 99, m2: r2(m2 - sum), pcs: wallPcs(m2 - sum, mat) });
+  const main = totalM2 && totalM2 > 0 ? r2(totalM2) : sum;
+  if (main - sum > 0.05) rows.push({ id: 'dup', name: 'Unit duplikat', floor: 99, m2: r2(main - sum), pcs: wallPcs(main - sum, mat) });
+  // Dinding yang punya baris RAB sendiri (parapet, kuda-kuda) memakai bahan dinding yang sama.
+  let m2 = main;
+  for (const x of sections.flatMap((s) => s.rows)) {
+    if (!isSideWallRow(x.name) || !(x.volume > 0)) continue;
+    m2 = r2(m2 + x.volume);
+    rows.push({ id: x.name, name: x.name.replace(/^Pasangan bata (\w)/, (_, c: string) => c.toUpperCase()), floor: 99, m2: r2(x.volume), pcs: wallPcs(x.volume, mat) });
+  }
   // Total dihitung dari luas total (bukan jumlah pembulatan tiap ruangan).
   return { mat, rows, m2, pcs: wallPcs(m2, mat), m3: r2(m2 * WALL_MAT[mat].t) };
 }
@@ -67,7 +77,7 @@ export interface MaterialNeed {
 }
 
 /** Jumlah bahan dari baris Saran RAB. `skipped` = baris yang belum punya koefisien bahan. */
-export function materialNeeds(sections: DraftSection[]): { list: MaterialNeed[]; skipped: string[] } {
+export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL'): { list: MaterialNeed[]; skipped: string[] } {
   const map = new Map<string, MaterialNeed>();
   const skipped: string[] = [];
   for (const s of sections)
@@ -75,7 +85,7 @@ export function materialNeeds(sections: DraftSection[]): { list: MaterialNeed[];
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
       const t = row.name.toLowerCase();
       // Cat waterproofing tidak memakai koefisien cat tembok; urugan tanah memakai tanah galian, bukan pasir urug.
-      const seeds = /waterproof|kedap air|urugan tanah/.test(t) ? [] : [seedFor(row.name, row.unit, { hasAlkaliRow: true })];
+      const seeds = /waterproof|kedap air|urugan tanah/.test(t) ? [] : [seedFor(isSideWallRow(row.name) ? WALL_MAT[mat].row : row.name, row.unit, { hasAlkaliRow: true })];
       // "Plester & acian …" = dua pekerjaan dalam satu baris.
       if (/plester/.test(t) && /\baci(an)?\b/.test(t)) seeds.push(seedFor('Acian', row.unit));
       const lines = seeds.flatMap((x) => (x ? x.lines : []));

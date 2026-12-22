@@ -3555,7 +3555,7 @@ export function PlanFullscreenEditor({
                               className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
                             >
                               {roomSideLabels(roomObj).map((nm, i) => (
-                                <option key={i} value={i} disabled={roomObj.sides[i] === 'TERBUKA'}>
+                                <option key={i} value={i} disabled={roomObj.sides[i] === 'TERBUKA' && selectedOp.type.kind !== 'PAGAR'}>
                                   {nm}
                                 </option>
                               ))}

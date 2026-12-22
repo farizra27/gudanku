@@ -10,9 +10,10 @@ import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWa
 import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
+import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
-import { wallLines } from './rabPlan';
+import { frameLines } from './rabPlan';
 import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
@@ -415,7 +416,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const isDak = (r: RabRoom) => !r.area || (f !== lowest && areaHasDak(site, r));
     const holesHere = [...(voidHoles.get(f) || [])];
     // Revisi 3D 17 Des: dak lantai 2 ke atas (termasuk rooftop) sampai sisi luar dinding, bukan as.
-    const wallsHereBelow = f === lowest ? [] : [...wallLines(site, f, pos), ...(floors.includes(f - 1) ? wallLines(site, f - 1, pos) : [])];
+    const wallsHereBelow = f === lowest ? [] : [...frameLines(site, f, pos), ...(floors.includes(f - 1) ? frameLines(site, f - 1, pos) : [])];
     for (const r of rooms) {
       const rc = pos.get(r.id)!;
       const room = polys.get(r.id)!;
@@ -673,6 +674,41 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       });
     }
 
+    // 2') Bukaan tanpa pintu yang diberi tinggi: balok gantung 10×10 cm + dinding di atasnya sampai puncak dinding.
+    headRuns(site).forEach((h, hi) => {
+      if (h.floor !== f || !rooms.some((r) => h.rooms.includes(r.id))) return;
+      const P = (s: number, off = 0): Pt => linePoint(h.o, h.c, s, h.ang, off);
+      const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
+      const cap = ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(h.a + (h.b - h.a) * k), nrm))) : null;
+      const H = Math.min(h.H, cap ?? Infinity);
+      const beam = showBalok || sh3.gantung;
+      const zb = Math.min(H, h.head + OPEN_BEAM);
+      const wk = `${f}|head|${hi}`;
+      const z = beam ? zb : h.head;
+      if (H - z > 0.005) add({ kind: 'WALL', floor: f, wallKey: wk, low: false, solid: { type: 'box', p0: P(h.a), p1: P(h.b), t, z0: z0 + z, z1: z0 + H } });
+      if (beam && zb - h.head > 0.005) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0: P(h.a), p1: P(h.b), t: t + 0.01, z0: z0 + h.head, z1: z0 + zb } });
+      const m = P((h.a + h.b) / 2);
+      const side = (sg: number) => solidPolys.some((pl) => pointInPoly(pl, m[0] + nrm[0] * 0.3 * sg, m[1] + nrm[1] * 0.3 * sg));
+      const [p1, p2] = [side(1), side(-1)];
+      walls.push({ key: wk, floor: f, a: P(h.a), b: P(h.b), out: p1 && p2 ? null : p1 ? [-nrm[0], -nrm[1]] : p2 ? nrm : [0, 0] });
+    });
+
+    // 2'') Pagar di sisi tanpa dinding (mis. muka garasi): daun pagar tetap digambar.
+    for (const o of fOps) {
+      const ok = `${o.room_id}:${o.opening_idx}:${o.unit_idx}`;
+      const r = rooms.find((x) => x.id === o.room_id);
+      if (doneOps.has(ok) || o.type.kind !== 'PAGAR' || r?.sides[o.side] !== 'TERBUKA') continue;
+      doneOps.add(ok);
+      const P = (s: number, off = 0): Pt => linePoint(o.o, o.c, s, o.ang ?? (o.o === 'V' ? 90 : 0), off);
+      const dv = doorInfo(o, P, polys.get(o.room_id), t2);
+      const wk = `${f}|gate|${ok}`;
+      const H = openHeadOf(r, o.side) ?? num(r.side_h?.[o.side], num(r.height, 3));
+      openingParts(o, [0, H], P, z0 + gateElev(site, o, pos, base).z, t, f, wk, add, dv);
+      const mp = P((o.a + o.b) / 2);
+      opInfo.push({ key: dv.key, floor: f, label: `${o.type.code || ''} · ${o.type.name || ''}`, at: [mp[0], mp[1], z0 + num(o.type.height, 1.2) / 2], door: false });
+      walls.push({ key: wk, floor: f, a: P(o.a), b: P(o.b), out: [0, 0] });
+    }
+
     // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
     //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
     {
@@ -855,7 +891,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         if (beamOn(beamSub) && !c.free && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', x: c.x, y: c.y, w: Math.max(w, bw), l: Math.max(l, bw), rot, z0: wTop, z1: wTop + bh } });
       }
       // Revisi 3D 17 Des: ujung balok diperpanjang ½ lebar balok sehingga sisi luar balok bertemu membentuk siku 90°.
-      for (const wl of beamOn(beamSub) ? wallLines(site, f, pos) : []) {
+      for (const wl of beamOn(beamSub) ? frameLines(site, f, pos) : []) {
         // Revisi 20 Des: sisi ruangan yang opsi Balok Lantai-nya OFF tidak diberi balok.
         for (const [sa, sb] of slabBeamSpans(site, f, wl, pos)) {
           if (sb - sa < 0.05) continue;
@@ -897,7 +933,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const hosts = own.length ? beamHosts(site, f, pos) : [];
         for (const b of own) {
           const wd = wallBeamDims(site, b);
-          for (const [p0, p1] of wallBeamSpans(b, hosts)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0, p1, t: wd.w + 0.012, z0: z0 + wd.elev, z1: z0 + wd.elev + wd.h } });
+          for (const [p0, p1] of wallBeamSpans(b, hosts)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0, p1, t: (b.kind === 'GANTUNG' && !(Number(b.w) > 0) ? Math.max(wd.w, t) : wd.w) + 0.012, z0: z0 + wd.elev, z1: z0 + wd.elev + wd.h } });
         }
       }
       // QA 18 Des: balok tepi void — dak lantai atas yang terpotong void ditutup penuh di sekeliling lubang.

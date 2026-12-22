@@ -25,6 +25,7 @@ import { exteriorRows } from './rabExterior';
 import { hasPlumbing, plumbingRows } from './rabPlumbing';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
+import { headBeamTotals } from './rabOpenHead';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -296,6 +297,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const LT = lintelTotals(site);
     rule(C, 'Beton balok gantung (lintel) pintu & jendela', 'm3', LT.m3, LT.why);
     rule(C, 'Bekisting balok gantung (2 sisi + bawah)', 'm2', LT.form, `panjang ${f(LT.len)} m × tinggi × 2 sisi + alas bolongan`);
+    // Bukaan tanpa pintu yang diberi tinggi: balok gantung setinggi 10 cm.
+    const HB = headBeamTotals(site);
+    rule(C, 'Beton balok gantung bukaan tanpa daun', 'm3', HB.m3, HB.why);
+    rule(C, 'Bekisting balok gantung bukaan tanpa daun (2 sisi + bawah)', 'm2', HB.form, `panjang ${f(HB.len)} m × 10 cm × 2 sisi + alas bukaan`);
     // Update 22 Des malam: balok anak/gantung manual di dinding (hanya yang terbentuk).
     const WB = wallBeamTotals(site);
     for (const [k, nm] of [['ANAK', 'balok anak'], ['GANTUNG', 'balok gantung manual']] as const) {
@@ -528,7 +533,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(FN, 'Beton kolom praktis parapet', 'm3', PF.kpM3, `${PF.kpN} KP (ujung, sudut, tiap bentang maks; titik kolom struktur yang diteruskan tidak dihitung lagi)`);
     rule(FN, 'Bekisting kolom praktis parapet (2 muka)', 'm2', PF.kpForm, `${PF.kpN} KP × lebar × tinggi × 2 muka`);
   }
-  const xb = site.rooms.map(extraWallBeton).reduce((a, x) => ({ m3: a.m3 + x.m3, face: a.face + x.face, parts: [...a.parts, ...x.parts] }), { m3: 0, face: 0, parts: [] as string[] });
+  const xb = [...site.rooms, ...(site.calc_area_rooms || [])].map(extraWallBeton).reduce((a, x) => ({ m3: a.m3 + x.m3, face: a.face + x.face, parts: [...a.parts, ...x.parts] }), { m3: 0, face: 0, parts: [] as string[] });
   rule(FN, 'Beton parapet', 'm3', fin.parapet.m3 + xb.m3, [...fin.parapet.parts, ...xb.parts].join(' + '));
   rule(FN, 'Plester & acian parapet beton (2 muka + atas)', 'm2', fin.parapet.face + xb.face, `panjang × (2 × tinggi + lebar atas): ${[...fin.parapet.parts, ...xb.parts].join(' + ')}`);
   const fr = furnitureRab(site);

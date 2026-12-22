@@ -4,6 +4,7 @@
  * DWG Notulen 01 Tahap 5: daftar komponen struktur (P × L × T) dengan Combobox template
  * (pilih dari Master Ukuran Struktur atau ketik manual) + tombol "Simpan sebagai Template".
  */
+import { hangW } from '@/lib/rab/rabWallMat';
 import React, { useState } from 'react';
 import { BookmarkPlus, Check, ChevronDown, PencilLine } from 'lucide-react';
 import { structureOf } from '@/lib/rab/rabStructure';
@@ -75,6 +76,8 @@ export function StructureSpecSection({
   onChange: (patch: { structure?: RabStructure; wall_t?: number }) => void;
 }) {
   const st = structureOf(site);
+  // Lebar balok gantung kosong = ikut tebal bahan dinding.
+  const view: RabStructure = { ...st, hang_w: hangW(site) };
   const wallT = wallThickness(site);
   const templates = useStructureTemplates();
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -96,10 +99,10 @@ export function StructureSpecSection({
       const f = c.fields.find((x) => x.dims.includes(d));
       if (!f) continue;
       seen.add(d);
-      const v = fieldValue(st, wallT, f);
+      const v = fieldValue(view, wallT, f);
       dimParts.push(`${d === 'l' ? 'P' : d === 'w' ? 'L' : 'T'} ${String(v).replace('.', ',')}`);
     }
-    for (const f of c.fields) if (!f.dims.length) extras.push(`${f.label.replace(/\s*\(.*\)/, '')} ${String(fieldValue(st, wallT, f)).replace('.', ',')}${f.cm ? ' cm' : ' m'}`);
+    for (const f of c.fields) if (!f.dims.length) extras.push(`${f.label.replace(/\s*\(.*\)/, '')} ${String(fieldValue(view, wallT, f)).replace('.', ',')}${f.cm ? ' cm' : ' m'}`);
     const main = dimParts.length ? `${dimParts.join(' × ')} cm` : '';
     return [main, ...extras].filter(Boolean).join(' · ');
   };
@@ -110,6 +113,10 @@ export function StructureSpecSection({
     const rounded = Math.round(val * 1000) / 1000;
     if (key === 'wall_t') {
       if (rounded > 0) onChange({ wall_t: rounded });
+      return;
+    }
+    if (key === 'hang_w' && !(rounded > 0)) {
+      onChange({ structure: { ...st, hang_w: undefined } });
       return;
     }
     if (rounded <= 0 && !['tanam_h'].includes(key)) return;
@@ -130,7 +137,7 @@ export function StructureSpecSection({
   };
 
   const saveTpl = async (c: SpecComponent) => {
-    const { dims, extra } = componentDims(c, st, wallT);
+    const { dims, extra } = componentDims(c, view, wallT);
     try {
       const { row, merged } = await saveStructureTemplate({
         component_type: c.type,
@@ -187,7 +194,7 @@ export function StructureSpecSection({
               <label key={String(f.key)} className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600">
                 {f.label}
                 <DraftNumber
-                  value={fieldValue(st, wallT, f)}
+                  value={fieldValue(view, wallT, f)}
                   decimals={f.cm ? 1 : 2}
                   disabled={readOnly}
                   onCommit={(v) => setField(c, String(f.key), v, f.cm)}
