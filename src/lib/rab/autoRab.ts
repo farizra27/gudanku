@@ -495,7 +495,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   // K. Listrik
   const K = sec('LISTRIK', 'Pekerjaan Listrik');
   // Update 22 Des: ruangan yang lampunya digambar (tab Kelistrikan) dihitung dari gambar; sisanya tetap perkiraan luas.
-  const LT = lampTotals([...site.rooms, ...(site.calc_area_rooms || [])]);
+  const LT = lampTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
   const estRooms = site.rooms.filter((r) => !LT.rooms.has(r.id));
   const lamps = estRooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
   rule(K, 'Instalasi titik lampu', 'titik', lamps + LT.n, LT.n ? `${LT.n} lampu dari denah (${LT.rooms.size} ruangan${LT.topian ? `, ${LT.topian} di topian` : ''})${lamps ? ` + ${lamps} perkiraan untuk ${estRooms.length} ruangan tanpa gambar lampu (1 titik tiap ± 9 m²)` : ''}` : '1 titik tiap ± 9 m² (min. 1 per ruangan)');
@@ -515,6 +515,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const ET = elecTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
   const swEst = site.rooms.filter((r) => !ET.switchRooms.has(r.id)).length;
   rule(K, 'Instalasi saklar', 'titik', ET.switches + swEst, ET.switches ? `${ET.switches} saklar (${ET.buttons} tombol) dari denah${swEst ? ` + ${swEst} perkiraan untuk ruangan tanpa saklar (1 per ruangan)` : ''}` : '1 per ruangan');
+  if (ET.two) rule(K, 'Tombol saklar tukar (two-way)', 'bh', ET.two, `${ET.two / 2} pasang tombol two-way di denah, 2 tombol tiap pasang`);
   const skEst = dryRooms.filter((r) => !isOpen(r.name) && !ET.socketRooms.has(r.id)).length * 2;
   rule(K, 'Instalasi stop kontak', 'titik', ET.sockets + skEst, ET.sockets ? `${ET.sockets} stopkontak dari denah${skEst ? ` + ${skEst} perkiraan untuk ruangan tanpa gambar stopkontak (2 per ruangan)` : ''}` : '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
   if (ET.ac) rule(K, 'Instalasi stop kontak AC', 'titik', ET.ac, 'jumlah stopkontak AC di denah');

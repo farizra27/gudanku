@@ -1,9 +1,9 @@
 /**
- * Update 22 Des malam #2: pengaturan universal (induk) di tab Finishing — temperatur warna lampu & Ceiling Clearance.
+ * Update 22 Des malam #2: pengaturan universal (induk) di tab Finishing — temperatur warna & daya lampu, dan Ceiling Clearance.
  * Selama induknya menyala, semua lampu / ruangan mengikutinya kecuali yang diputus (`kelvin_free` / `ceiling_free`).
  * Nilai masing-masing tetap tersimpan, jadi mematikan induk mengembalikan keadaan semula.
  */
-import type { RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
 import { isRooftopRoom } from './rabRooftopIds';
 
 type Uni = Pick<RabSiteModel, 'universal'>;
@@ -19,6 +19,12 @@ export function setUniversal(site: RabSiteModel, p: NonNullable<RabSiteModel['un
 
 /** Kelvin induk yang berlaku untuk lampu ini; null = lampu memakai nilainya sendiri. */
 export const parentKelvin = (site: Uni, g: { kelvin_free?: boolean }): number | null => (site.universal?.kelvin != null && !g.kelvin_free ? site.universal.kelvin : null);
+
+/** Watt induk yang berlaku untuk jenis lampu ini; null = memakai nilainya sendiri. */
+export const parentWatt = (site: Uni, g: { watt_free?: boolean }, type: RabLampType | 'LED'): number | null => {
+  const w = g.watt_free ? undefined : site.universal?.watt?.[type];
+  return w != null && w > 0 ? w : null;
+};
 
 /** Area (teras, carport) dan Rooftop tidak ikut Ceiling Clearance universal. */
 export const ceilingCanFollow = (site: CeilSite, r: RabRoom): boolean => !r.area && !isRooftopRoom(site, r);

@@ -15,12 +15,12 @@ import { ledLamps } from './rabLed';
 import { topianGeom } from './rabTopian';
 import { openingZ } from './rab3d';
 import { headHeight } from './rabOpeningSize';
-import { allElec, gangOf, lampsOfKey, mainPanel, MCB_META, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from './rabElec';
+import { allElec, gangOf, lampsOfKey, btnName, mainPanel, MCB_META, mcbLoads, mcbTitle, panelMcbs, twoWayOf, unitOf, type PlacedElec } from './rabElec';
 import { floorName } from './rabFloors';
 import { unitCount } from './rabRooms';
 
 type P3 = [number, number, number];
-export type CableKind = 'SUMBER' | 'LANTAI' | 'AC' | 'STOPKONTAK' | 'LAMPU' | 'TOMBOL';
+export type CableKind = 'SUMBER' | 'LANTAI' | 'AC' | 'STOPKONTAK' | 'LAMPU' | 'TOMBOL' | 'TUKAR';
 
 export interface CableSeg {
   floor: number;
@@ -46,7 +46,7 @@ export interface Cable {
 }
 
 /** Warna kabel = warna tuas MCB asalnya. */
-const toneOf = (k: Exclude<CableKind, 'TOMBOL'>) => AMP_COLOR[MCB_META[k].amp];
+const toneOf = (k: Exclude<CableKind, 'TOMBOL' | 'TUKAR'>) => AMP_COLOR[MCB_META[k].amp];
 /** Kabel tombol saklar 1–4: warna MCB lampu yang makin muda. */
 const BTN_TONE = ['#e07a1f', '#f39c4a', '#fbbd80', '#fddcb8'];
 /** Geseran antar-jalur sejajar: turun di dinding (3D) & masuk ke ruangan (denah), m. */
@@ -244,6 +244,24 @@ function build(site: RabSiteModel): Cable[] {
     });
   };
 
+  // Two-way (saklar tukar): fasa dari MCB masuk ke satu saklar, kabel 3 inti ke saklar pasangannya, lalu dari sana ke lampu.
+  // Saklar yang lebih dekat ke lampunya menjadi sisi lampu.
+  const btnLamps = (p: PlacedElec, b: number) => [...new Map((p.d.btn?.[b] || []).flatMap((k) => lampsOfKey(lamps, k)).map((l) => [l.key, l])).values()];
+  const lampSide = new Map<string, boolean>();
+  for (const s of devs.filter((p) => p.d.kind === 'SAKLAR'))
+    for (let b = 0; b < gangOf(s.d); b++) {
+      const m = twoWayOf(site, s.d, b);
+      const q = m && byId.get(m.d.id);
+      if (!m || !q || lampSide.has(`${s.d.id}:${b}`)) continue;
+      const l = btnLamps(s, b)[0];
+      const far = (p: PlacedElec) => (l ? Math.hypot(p.x - l.x, p.y - l.y) + Math.abs(p.floor - l.floor) * 20 : 0);
+      const mine = l ? far(s) < far(q) : false;
+      lampSide.set(`${s.d.id}:${b}`, mine);
+      lampSide.set(`${m.d.id}:${m.i}`, !mine);
+    }
+  /** Saklar yang semua tombolnya sisi lampu tidak butuh kabel dari MCB. */
+  const fed = (d: PlacedElec['d']) => d.kind !== 'SAKLAR' || Array.from({ length: gangOf(d) }).some((_, b) => !lampSide.get(`${d.id}:${b}`));
+
   const panels = devs.filter((p) => p.d.kind === 'PANEL').sort((a, b) => a.floor - b.floor);
   for (const p of panels) {
     const unit = unitOf(p.room);
@@ -263,7 +281,7 @@ function build(site: RabSiteModel): Cable[] {
         const um = panelMcbs(site, up.d, up.floor);
         pull({ ...base, kind: 'LANTAI', color: toneOf('LANTAI'), label: `Rumah MCB ${floorName(site, p.floor)} → ${floorName(site, up.floor)}`, ends: [up.d.id] }, at(i), [mcbNode(up, Math.max(0, um.findIndex((x) => x.role === 'SUMBER')), um.length)]);
       } else {
-        const list = (loads.get(m.id) || []).flatMap((x) => byId.get(x.d.id) ?? []);
+        const list = (loads.get(m.id) || []).filter((x) => fed(x.d)).flatMap((x) => byId.get(x.d.id) ?? []);
         pull({ ...base, kind: m.role, color: toneOf(m.role), label: `MCB ${mcbTitle(site, m)} (${floorName(site, p.floor)})`, ends: list.map((x) => x.d.id) }, at(i), list.map((x) => node(x)));
       }
     });
@@ -272,7 +290,13 @@ function build(site: RabSiteModel): Cable[] {
   // Tombol saklar → lampunya, di ruangan & lantai mana pun.
   for (const s of devs.filter((p) => p.d.kind === 'SAKLAR')) {
     for (let b = 0; b < gangOf(s.d); b++) {
-      const list = [...new Map((s.d.btn?.[b] || []).flatMap((k) => lampsOfKey(lamps, k)).map((l) => [l.key, l])).values()];
+      const list = btnLamps(s, b);
+      if (lampSide.get(`${s.d.id}:${b}`) === false) {
+        const m = twoWayOf(site, s.d, b)!;
+        const q = byId.get(m.d.id)!;
+        if (list.length) pull({ id: `${s.d.id}:${b}:T`, kind: 'TUKAR', color: BTN_TONE[b], label: `Two-way: ${btnName({ ...s, i: b })} → ${btnName(m)}`, sw: s.d.id, btn: b, ends: [q.d.id] }, node(s), [node(q)]);
+        continue;
+      }
       pull({ id: `${s.d.id}:${b}`, kind: 'TOMBOL', color: BTN_TONE[b], label: `Saklar ${s.room.name} tombol ${b + 1}`, sw: s.d.id, btn: b, ends: list.map((l) => l.key) }, node(s), list.map(lampNode));
     }
   }
@@ -293,7 +317,7 @@ export function cablePrims(site: RabSiteModel, floor: number, on?: (c: Cable) =>
     for (const s of c.segs) {
       const [lo, hi] = [Math.min(s.a[2], s.b[2]), Math.max(s.a[2], s.b[2])];
       if (hi - lo < 1 || Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) > 0.002) continue;
-      if (c.kind === 'LANTAI' || c.kind === 'TOMBOL') {
+      if (c.kind === 'LANTAI' || c.kind === 'TOMBOL' || c.kind === 'TUKAR') {
         const crosses = [...floorBases(site)].some(([f, z]) => z > lo + 0.05 && z < hi - 0.05 && (f === floor || s.floor === floor));
         if (crosses) out.push({ k: 'A', layer: 'KABEL', cx: s.a[0], cy: s.a[1], r: 0.05, a0: 0, a1: 359.9 });
       }
@@ -302,14 +326,15 @@ export function cablePrims(site: RabSiteModel, floor: number, on?: (c: Cable) =>
 }
 
 /** Jenis kabel NYM (jumlah inti × penampang mm²). */
-export type NymSize = '4x6' | '2x2.5' | '2x1.5' | '3x2.5';
+export type NymSize = '4x6' | '2x2.5' | '2x1.5' | '3x1.5' | '3x2.5';
 export const NYM_SIZES: { size: NymSize; label: string; use: string }[] = [
   { size: '4x6', label: 'NYM 4 × 6 mm²', use: 'Meteran → Rumah MCB, dan antar Rumah MCB' },
   { size: '2x2.5', label: 'NYM 2 × 2,5 mm²', use: 'Rumah MCB → saklar' },
   { size: '2x1.5', label: 'NYM 2 × 1,5 mm²', use: 'Saklar → lampu' },
+  { size: '3x1.5', label: 'NYM 3 × 1,5 mm²', use: 'Antar saklar two-way' },
   { size: '3x2.5', label: 'NYM 3 × 2,5 mm²', use: 'Rumah MCB → stopkontak listrik & AC' },
 ];
-export const nymOf = (k: CableKind): NymSize => (k === 'SUMBER' || k === 'LANTAI' ? '4x6' : k === 'LAMPU' ? '2x2.5' : k === 'TOMBOL' ? '2x1.5' : '3x2.5');
+export const nymOf = (k: CableKind): NymSize => (k === 'SUMBER' || k === 'LANTAI' ? '4x6' : k === 'LAMPU' ? '2x2.5' : k === 'TOMBOL' ? '2x1.5' : k === 'TUKAR' ? '3x1.5' : '3x2.5');
 export const nymLabel = (k: CableKind) => NYM_SIZES.find((x) => x.size === nymOf(k))!.label;
 
 /** Total panjang jalur kabel per jenis (m), dikali jumlah unit ruangan asalnya. */

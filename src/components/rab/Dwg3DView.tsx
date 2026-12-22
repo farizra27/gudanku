@@ -14,7 +14,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
-import { allElec, gangOf, lampsOfKey } from '@/lib/rab/rabElec';
+import { allElec, gangOf, lampsOfKey, twoWayOf } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
@@ -1374,7 +1374,7 @@ export function Dwg3DView({
         <SwitchPopup3D
           ref={swRef}
           title={`Saklar · ${swCur.p.room.name}`}
-          on={swCur.btn.map((_, i) => swOn(`${swPop}#${i}`))}
+          on={swCur.btn.map((keys, i) => (keys.length && twoWayOf(site, swCur.p.d, i) ? !lampOff.has(keys[0]) : swOn(`${swPop}#${i}`)))}
           lamps={swCur.btn.map((k) => k.length)}
           onToggle={(i) =>
             setSwFlip((cur) => {

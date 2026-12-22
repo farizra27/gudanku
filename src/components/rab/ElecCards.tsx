@@ -7,11 +7,11 @@ import { floorKey, placeOpenings, type Rect } from '@/lib/rab/rabPlan';
 import { floorName } from '@/lib/rab/rabFloors';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { LAMP_META, lampCount } from '@/lib/rab/rabLamp';
-import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
+import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, twoWayOf, btnName, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import { cablesOf, NYM_SIZES, nymOf } from '@/lib/rab/rabCable';
-import { patchDevice, setButton, setGang, swapButtons, zRange } from '@/lib/rab/rabElecEdit';
+import { pairButtons, pairNewSwitch, patchDevice, setButton, unpairButton, setGang, swapButtons, zRange } from '@/lib/rab/rabElecEdit';
 import { ledName } from '@/lib/rab/rabLed';
-import { DraftNumber } from './RabUi';
+import { DraftNumber, Toggle } from './RabUi';
 import { lampChip, lampField } from './LampCards';
 
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
@@ -78,7 +78,7 @@ export function DeviceCard({
   const role = d.kind === 'SAKLAR' ? 'LAMPU' : d.kind === 'STOPKONTAK' ? (d.use === 'AC' ? 'AC' : 'STOPKONTAK') : null;
   const slots = panel && role ? panelMcbs(site, panel.d, panel.floor).filter((m) => m.role === role) : [];
   const auto = panel && role ? [...mcbLoads(site, panel)].find(([, v]) => v.some((x) => x.d.id === d.id))?.[0] : undefined;
-  const cable = cablesOf(site).filter((c) => (d.kind === 'SAKLAR' ? c.sw === d.id : d.kind === 'PANEL' ? c.panel === d.id : c.ends.includes(d.id)));
+  const cable = cablesOf(site).filter((c) => (d.kind === 'SAKLAR' ? c.sw === d.id || (c.kind === 'TUKAR' && c.ends.includes(d.id)) : d.kind === 'PANEL' ? c.panel === d.id : c.ends.includes(d.id)));
   // Panjang jalur per jenis NYM.
   const byNym = NYM_SIZES.flatMap((x) => {
     const len = cable.filter((c) => nymOf(c.kind) === x.size).reduce((t, c) => t + c.len, 0);
@@ -238,9 +238,68 @@ function SwitchButtons({ site, d, unit, pos, readOnly, onSite }: { site: RabSite
                 ))}
               </select>
             )}
+            <TwoWay site={site} d={d} i={i} unit={unit} readOnly={readOnly} onSite={onSite} />
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Two-way (saklar tukar): lampu tombol ini juga bisa dinyalakan & dimatikan dari satu tombol di saklar lain. */
+function TwoWay({ site, d, i, unit, readOnly, onSite }: { site: RabSiteModel; d: RabElecDevice; i: number; unit: number; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
+  const mate = twoWayOf(site, d, i);
+  const [open, setOpen] = React.useState(false);
+  const on = !!mate || open;
+  if (readOnly && !mate) return null;
+  const rooms = site.rooms.filter((r) => unitOf(r) === unit && r.sides.some((s) => s !== 'TERBUKA'));
+  const others = rooms.flatMap((room) => (room.elec || []).filter((x) => x.kind === 'SAKLAR' && x.id !== d.id).flatMap((x) => Array.from({ length: gangOf(x) }, (_, k) => ({ d: x, room, i: k })))).filter((b) => !twoWayOf(site, b.d, b.i));
+  const floors = [...new Set(rooms.map((r) => floorKey(r)))].sort((a, b) => a - b);
+  const pick = (v: string) => {
+    const [kind, id, k] = v.split('|');
+    if (!id) return;
+    setOpen(false);
+    onSite(kind === 'N' ? pairNewSwitch(site, d.id, i, id) : pairButtons(site, d.id, i, id, Number(k)));
+  };
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-1.5" data-testid="switch-two">
+      <label className="flex min-h-[32px] items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+        <span>
+          Two-way <span className="font-medium text-slate-500">· ON/OFF dari 2 saklar</span>
+        </span>
+        <Toggle checked={on} disabled={readOnly} label={`Two-way tombol ${i + 1}`} onChange={(v) => (v ? setOpen(true) : mate ? onSite(unpairButton(site, d.id, i)) : setOpen(false))} />
+      </label>
+      {mate && (
+        <p className="rounded-control bg-sky-50 px-2 py-1.5 text-xs font-medium text-sky-900" data-testid="switch-mate">
+          Berpasangan dengan {btnName(mate)} ({floorName(site, mate.floor)})
+        </p>
+      )}
+      {!mate && open && (
+        <select className={lampField} value="" onChange={(e) => pick(e.target.value)} aria-label={`Saklar pasangan tombol ${i + 1}`} data-testid="switch-mate-pick">
+          <option value="">Pilih saklar kedua…</option>
+          {others.length > 0 && (
+            <optgroup label="Saklar yang sudah ada">
+              {others.map((b) => (
+                <option key={`${b.d.id}${b.i}`} value={`E|${b.d.id}|${b.i}`}>
+                  {btnName(b)}
+                  {b.d.btn?.[b.i]?.length ? '' : ' (kosong)'}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {floors.map((f) => (
+            <optgroup key={f} label={`Saklar baru di ${floorName(site, f)}`}>
+              {rooms
+                .filter((r) => floorKey(r) === f)
+                .map((r) => (
+                  <option key={r.id} value={`N|${r.id}`}>
+                    + {r.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
