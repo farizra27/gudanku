@@ -72,7 +72,7 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     const vol = up[0] * (e1[1] * e2[2] - e1[2] * e2[1]) + up[1] * (e1[2] * e2[0] - e1[0] * e2[2]) + up[2] * (e1[0] * e2[1] - e1[1] * e2[0]);
     for (const [a, b, c, d] of quads) for (const i of vol >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(...P[i]);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(solidTris(v), 3));
     g.computeVertexNormals();
     return g;
   }
@@ -86,9 +86,25 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
   if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
   else for (let i = 1; i + 1 < s.pts.length; i++)
     for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(solidTris(v), 3));
   g.computeVertexNormals();
   return g;
+}
+
+/**
+ * Buang segitiga tanpa luas (tiga titik segaris). Segitiga seperti itu tidak punya arah muka (normal 0,0,0): di kartu grafis
+ * warnanya menjadi "bukan angka" dan efek cahaya menyebarkannya hingga layar 3D kosong.
+ */
+export function solidTris(v: number[]): number[] {
+  const out: number[] = [];
+  const f = Math.fround;
+  for (let i = 0; i + 8 < v.length; i += 9) {
+    const a = [0, 1, 2].map((k) => f(v[i + 3 + k]) - f(v[i + k]));
+    const b = [0, 1, 2].map((k) => f(v[i + 6 + k]) - f(v[i + k]));
+    const area2 = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+    if (area2 > 1e-8) for (let k = 0; k < 9; k++) out.push(v[i + k]);
+  }
+  return out;
 }
 
 /**

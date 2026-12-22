@@ -20,6 +20,7 @@ import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } fr
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
+import { voidBeamAxis, voidEdgeBeams } from './rabVoidBeam';
 import { parapetColExtra, parapetFrames, parapetHeightNear, parapetSpans } from './rabParapetFrame';
 
 export const DEFAULT_STRUCTURE: RabStructure = {
@@ -722,7 +723,7 @@ function beamAddM3(site: RabSiteModel): number {
 /**
  * Revisi 20 Des: bagian garis dinding `wl` (lantai `floor`) yang diberi balok di puncaknya. Ruangan dengan opsi
  * "Balok Lantai untuk Dak Di Atas Ruangan Ini" OFF (slab_beam = false) tidak memberi balok di sisi-sisinya; sisi yang
- * dipakai bersama ruangan lain yang ON tetap berbalok.
+ * dipakai bersama ruangan lain yang ON tetap berbalok, kecuali bagian yang di atasnya void (lihat offVoidSpans).
  */
 export function slabBeamSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
   const raw = slabBeamSpansRaw(site, floor, wl, pos);
@@ -767,10 +768,10 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
   const k1 = columnsOf(site, src, pos).filter((c) => c.kind === 'K1');
   const gone = new Set(site.beams_removed || []);
   const out: AutoBeamSeg[] = [];
-  const push = (key: string, p: [number, number], q: [number, number]) => {
+  const push = (key: string, p: [number, number], q: [number, number], size?: { w: number; h: number }) => {
     const removed = gone.has(key);
     if (removed && !withRemoved) return;
-    out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...(removed ? { removed: true } : {}) });
+    out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...size, ...(removed ? { removed: true } : {}) });
   };
   for (const w of frameLines(site, src, pos)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
@@ -785,8 +786,50 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
       }
     }
   }
+  // Balok tepi void (lubang tangga, void rooftop): ikut denah & bisa diedit seperti balok otomatis lain.
+  for (const b of voidEdgeBeams(site, pos, true)) {
+    if (b.floor !== src) continue;
+    const [p, q] = voidBeamAxis(b);
+    push(beamKey(src, p[0], p[1], q[0], q[1]), p, q, { w: b.w, h: b.h });
+  }
   if (manualBeamKind(site, floor) === kind) for (const [p, q] of areaBeamEdges(site, floor, kind, true)) push(beamKey(floor, p[0], p[1], q[0], q[1], true), p, q);
   return out;
+}
+
+/**
+ * Update 22 Des: bagian garis dinding `wl` di sisi ruangan yang Balok Lantainya OFF dan di atasnya tidak ada dak (void
+ * tangga). Tidak ada yang ditopang di sana, jadi baloknya hilang walaupun ruangan di sebelahnya ON.
+ */
+export function offVoidSpans(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
+  if (!site.dak_lantai) return [];
+  const off = site.rooms.filter((r) => floorKey(r) === floor && r.slab_beam === false && pos.get(r.id));
+  const up = off.length ? floorsOf(site).find((f) => f > floor) : undefined;
+  if (up == null) return [];
+  const daks = site.rooms
+    .filter((r) => floorKey(r) === up && !r.view_hidden && pos.get(r.id) && (!r.area || areaHasDak(site, r)))
+    .map((r) => {
+      const rc = pos.get(r.id)!;
+      return { r, rc, poly: hasInnerSlab(r) ? r.inner_slab_polygon!.map((q) => [rc.x + q.x, rc.y + q.y] as [number, number]) : roomPolyOf(r, rc) };
+    });
+  const dak = (x: number, y: number) => daks.some((d) => pointInPoly(d.poly, x, y) && !voidContains(d.r, d.rc, x, y));
+  const ang = wl.ang ?? (wl.o === 'V' ? 90 : 0);
+  const k = lineKey(wl.o, wl.c, ang);
+  const nx = -Math.sin((ang * Math.PI) / 180) * 0.05;
+  const ny = Math.cos((ang * Math.PI) / 180) * 0.05;
+  const out: [number, number][] = [];
+  for (const r of off)
+    for (const e of roomEdges(r, pos.get(r.id)!)) {
+      if (lineKey(e.o, e.c, e.ang) !== k) continue;
+      const a = Math.max(e.a, wl.a);
+      const b = Math.min(e.b, wl.b);
+      if (b - a < 0.05) continue;
+      const n = Math.ceil((b - a) / 0.05);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = linePoint(wl.o, wl.c, a + ((b - a) * (i + 0.5)) / n, wl.ang);
+        if (!dak(x + nx, y + ny) && !dak(x - nx, y - ny)) out.push([a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]);
+      }
+    }
+  return mergeIntervals(out);
 }
 
 function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
@@ -805,7 +848,8 @@ function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos =
       if (b - a > 0.01) iv.push([a, b]);
     }
   }
-  return mergeIntervals(iv);
+  const cut = offVoidSpans(site, floor, wl, pos);
+  return cut.length ? subtractIntervals(mergeIntervals(iv), cut).filter(([a, b]) => b - a > 0.05) : mergeIntervals(iv);
 }
 
 /** Revisi 20 Des: panjang balok di puncak dinding lantai ini (as dinding dikurangi ruangan yang Balok Lantainya OFF). */
@@ -1031,11 +1075,17 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
       return bandPrims(kind, x1, y1, x2, y2, beamDimsAt(site, src).w);
     });
   });
+  const voids = voidEdgeBeams(site, pos)
+    .filter((b) => b.floor === src)
+    .flatMap((b) => {
+      const [p, q] = voidBeamAxis(b);
+      return bandPrims(kind, p[0], p[1], q[0], q[1], b.w);
+    });
   const extra = [...manualBeamPrims(site, floor).filter((p) => p.layer === kind), ...(manualBeamKind(site, floor) === kind ? areaBeamPrims(site, floor, kind === 'BALOK' ? 'BALOK' : 'RING', kind === 'RING' ? ringDims(st).w : st.beam_w) : [])];
   // Revisi 15 Des: Balok Ring lantai bawah Rooftop ikut balok induk/anak manual di lantai Rooftop (ukuran sama).
   const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
   const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
-  return [...auto, ...extra, ...roofBeams];
+  return [...auto, ...voids, ...extra, ...roofBeams];
 }
 
 /** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */
