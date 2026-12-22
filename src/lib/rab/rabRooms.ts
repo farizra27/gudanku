@@ -12,6 +12,7 @@
 import { holeArea } from './rabOpeningSize';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
+import { paintStepOf } from './rabPaintCoats';
 import { hasPoly, localPoly, polySideLen, roomArea } from './rabGeom';
 import { hasRadius, roomFillets } from './rabRadius';
 import { extraWallQty } from './rabExtraWall';
@@ -278,6 +279,8 @@ export function qtyKindOf(workName: string): QtyKind | null {
   const t = ` ${normalizeWorkName(workName)} `;
   if (/ (bongkar|bongkaran) /.test(t)) return null;
   if (/ plafon| plafond| gypsum| langit langit/.test(t)) return 'PLAFON';
+  // Update 22 Des: pengamplasan dinding & cat alkali = luas muka yang sama dengan cat dinding.
+  if (paintStepOf(workName) === 'AMPLAS') return 'CAT';
   if (/ plester| plesteran/.test(t)) return 'PLESTER';
   if (/ acian | aci /.test(t)) return 'ACI';
   if (/ (cat|pengecatan|pengecetan) /.test(t)) return / (kusen|pintu|jendela|besi|kayu|pagar|plafon|lantai|genteng|atap|railing)/.test(t) ? null : 'CAT';
@@ -474,7 +477,9 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
     parts.push(`${r.name}: ${fmt(v1)}${cnt !== 1 ? ` ×${cnt}` : ''}`);
   }
   if (total <= 0) return null;
-  return { kind, value: r2(total), explain: `${QTY_LABEL[kind]} = ${parts.join(' + ')}`, rooms: rooms.map((r) => r.name) };
+  const step = kind === 'CAT' ? paintStepOf(item.work_name) : null;
+  const label = step === 'AMPLAS' ? 'Pengamplasan dinding' : step === 'ALKALI' ? 'Cat alkali' : QTY_LABEL[kind];
+  return { kind, value: r2(total), explain: `${label} = ${parts.join(' + ')}`, rooms: rooms.map((r) => r.name) };
 }
 
 export function fmt(v: number): string {

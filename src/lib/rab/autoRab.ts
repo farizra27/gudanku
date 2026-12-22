@@ -15,6 +15,8 @@ import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
+import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
+import { coatsOf, samePaintStep, stripCoats, withCoats } from './rabPaintCoats';
 import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
@@ -101,12 +103,13 @@ function similarity(a: string, b: string): number {
 export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], excludeRabId?: string) {
   const ms = masters.filter((m) => Number(m.unit_price) > 0);
   const its = items.filter((i) => Number(i.unit_price_rab) > 0 && (i.row_type || 'ITEM') === 'ITEM' && i.rab_id !== excludeRabId);
-  return (name: string, unit: string): PriceHint | null => {
+  return (rawName: string, unit: string): PriceHint | null => {
     const u = normUnit(unit);
+    const name = stripCoats(rawName);
     let best: { s: number; year: string; hint: PriceHint } | null = null;
     for (const m of ms) {
-      if (normUnit(m.unit) !== u) continue;
-      const s = similarity(name, m.work_name);
+      if (normUnit(m.unit) !== u || !samePaintStep(name, m.work_name) || !sameWallMat(name, m.work_name)) continue;
+      const s = similarity(name, stripCoats(m.work_name));
       if (s < 0.5) continue;
       const year = String(m.reference_year || 0);
       if (!best || s > best.s + 0.05 || (Math.abs(s - best.s) <= 0.05 && year > best.year))
@@ -115,8 +118,8 @@ export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], 
     if (best) return best.hint;
     let bi: { s: number; at: string; it: RabWorkItem } | null = null;
     for (const it of its) {
-      if (normUnit(it.unit) !== u) continue;
-      const s = similarity(name, it.work_name);
+      if (normUnit(it.unit) !== u || !samePaintStep(name, it.work_name) || !sameWallMat(name, it.work_name)) continue;
+      const s = similarity(name, stripCoats(it.work_name));
       if (s < 0.5) continue;
       if (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at)) bi = { s, at: it.updated_at, it };
     }
@@ -132,9 +135,16 @@ const isOpen = (name: string) => /balkon|teras|carport|garasi/i.test(name);
 export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null, specs?: MasterMaterialSpec[]): DraftSection[] {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const base = buildAutoRab1(site, priceOf, specs);
+  const mat = wallMatOfSite(site);
+  /** Update 22 Des: jumlah buah bata ditulis di penjelasan (volume tetap m²), setelah unit duplikat ditambahkan. */
+  const withPcs = () => {
+    const row = base.find((s) => s.key === 'DINDING')?.rows.find((r) => r.name === WALL_MAT[mat].row);
+    if (row) row.explain = `${row.explain} · butuh ≈ ${f(Math.ceil(r2(row.volume * WALL_MAT[mat].perM2)))} buah ${WALL_MAT[mat].label.toLowerCase()}`;
+    return base;
+  };
   // Update 10 Des: unit duplikat ber-RAB → tambah (m − 1) × volume unit asli (baris lumpsum TETAP tidak dikali).
   const m = rabUnitMultiplier(site);
-  if (m === 1) return base;
+  if (m === 1) return withPcs();
   const par = buildAutoRab1(parentUnitSite(site), priceOf, specs);
   for (const s of base) {
     const ps = par.find((q) => q.key === s.key);
@@ -152,7 +162,7 @@ export function buildAutoRab(site: RabSiteModel, priceOf: (name: string, unit: s
       s.rows.push({ ...pr, volume: r2((m - 1) * pr.volume), explain: `${m - 1} unit duplikat × ${f(pr.volume)}` });
     }
   }
-  return base;
+  return withPcs();
 }
 
 function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string) => PriceHint | null = () => null, specs?: MasterMaterialSpec[]): DraftSection[] {
@@ -314,7 +324,13 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // D. Dinding
   const D = sec('DINDING', 'Pekerjaan Dinding');
-  auto(D, 'Pasangan dinding bata ringan', 'm2');
+  // Update 22 Des: bahan dinding pilihan (hebel / bata merah / batako); kunci baris tetap supaya lembar lama tetap tersinkron.
+  {
+    const M = WALL_MAT[wallMatOfSite(site)];
+    auto(D, M.row, 'm2');
+    const row = D.rows.find((x) => x.name === M.row);
+    if (row) row.ref = dwgRefOf('DINDING', WALL_MAT.HEBEL.row);
+  }
   auto(D, 'Plesteran 1:4', 'm2');
   auto(D, 'Acian', 'm2');
   // Update 22 Des malam: sloof & pondasi tampak luar yang dicat (Edit Ruangan › Warna Cat).
@@ -417,9 +433,17 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // I. Pengecatan
   const I = sec('CAT', 'Pekerjaan Pengecatan');
-  auto(I, 'Pengecatan dinding', 'm2');
-  auto(I, 'Pengecatan plafon', 'm2');
-  if (BF) rule(I, 'Cat sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
+  // Update 22 Des: setelah acian → amplas → cat alkali → cat dinding. Jumlah lapis dari Ringkasan bangunan.
+  auto(I, 'Pengamplasan dinding', 'm2');
+  auto(I, withCoats('Cat alkali dinding', coatsOf(site, 'ALKALI')), 'm2');
+  auto(I, withCoats('Pengecatan dinding', coatsOf(site, 'DINDING')), 'm2');
+  auto(I, withCoats('Pengecatan plafon', coatsOf(site, 'PLAFON')), 'm2');
+  if (BF) {
+    // Sloof & pondasi tampak yang diplester & diaci memakai urutan cat yang sama.
+    rule(I, 'Pengamplasan sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
+    rule(I, withCoats('Cat alkali sloof & pondasi tampak luar', coatsOf(site, 'ALKALI')), 'm2', BF.area, bfWhy);
+    rule(I, withCoats('Cat sloof & pondasi tampak luar', coatsOf(site, 'DINDING')), 'm2', BF.area, bfWhy);
+  }
 
   // J. Sanitasi
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');

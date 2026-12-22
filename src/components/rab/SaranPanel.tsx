@@ -12,6 +12,7 @@ import { addBreakdown, setRapMode, type BreakdownInput } from '@/lib/rab/rabStor
 import { getMaterialPickList, type MaterialPickInfo } from '@/lib/rab/gudangkuRead';
 import { historyFor, learnedPrice, normUnit, seedFor, type CoefLine } from '@/lib/rab/rabCoefficients';
 import { normalizeWorkName } from '@/lib/rab/rabCalc';
+import { paintStepOf } from '@/lib/rab/rabPaintCoats';
 import { COST_CATEGORY_LABEL } from '@/lib/rab/rabDefaults';
 import type { RabRapBreakdown, RabWorkItem } from '@/types/rab';
 import { btnGhostSm, rp } from './RabUi';
@@ -60,7 +61,9 @@ export function useSaran(item: RabWorkItem, own: RabRapBreakdown[]) {
     const vol = Number(item.volume) || 0;
     const ownNames = new Set(own.map((b) => normalizeWorkName(b.item_name)));
     const hist = rab ? historyFor(item, rab.rab_headers, rab.rab_work_items, rab.rab_rap_breakdowns) : null;
-    const seed = seedFor(item.work_name, item.unit);
+    // Update 22 Des: lembar yang sudah punya baris cat alkali → cat dasar tidak dihitung lagi di baris cat dinding.
+    const hasAlkaliRow = !!rab?.rab_work_items.some((i) => i.rab_id === item.rab_id && (i.tab_id || 'main') === (item.tab_id || 'main') && (i.row_type || 'ITEM') === 'ITEM' && paintStepOf(i.work_name) === 'ALKALI');
+    const seed = seedFor(item.work_name, item.unit, { hasAlkaliRow });
     const build = (lines: CoefLine[], prefix: string): SaranLine[] =>
       lines.map((l, i) => {
         const found = findMaterial(l, mats);

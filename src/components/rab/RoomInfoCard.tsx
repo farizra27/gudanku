@@ -4,6 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { roomInfo } from '@/lib/rab/rabRoomInfo';
+import { roomWallNeed } from '@/lib/rab/rabMaterialNeeds';
+import { WALL_MAT } from '@/lib/rab/rabWallMat';
 
 const f2 = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const SIDE_CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -31,6 +33,7 @@ function Sub({ label, value, testId }: { label: string; value: string; testId?: 
 
 export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room: RabRoom; onClose: () => void }) {
   const info = useMemo(() => roomInfo(site, room), [site, room]);
+  const bata = useMemo(() => roomWallNeed(site, room), [site, room]);
   const n = info.sides.length;
   const lu = info.rooftop ? 'dak' : 'lantai';
   const e = info.listrik;
@@ -66,6 +69,12 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
             </>
           )}
           <Row label="Plester / aci / cat" value={`${f2(info.plester)} m²`} testId="info-plester" />
+          {bata.m2 > 0 && !room.area && (
+            <>
+              <Row label="Pasangan dinding" value={`${f2(bata.m2)} m²`} testId="info-bata-m2" />
+              <Row label={WALL_MAT[bata.mat].label} value={`± ${bata.pcs.toLocaleString('id-ID')} buah`} testId="info-bata-pcs" />
+            </>
+          )}
         </div>
         <div className="py-1">
           <Row label="Pintu" value={`${info.pintu} bh`} testId="info-pintu" />

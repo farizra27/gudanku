@@ -8,6 +8,8 @@
  */
 import type { CostCategory, RabHeader, RabRapBreakdown, RabWorkItem } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
+import { sameWallMat } from './rabWallMat';
+import { COAT_DEFAULT, coatsInName, paintStepOf, samePaintStep, stripCoats } from './rabPaintCoats';
 
 export interface CoefLine {
   cat: CostCategory;
@@ -58,6 +60,18 @@ export const COEF_SEED: SeedEntry[] = [
       { cat: M, name: 'Perekat bata ringan', unit: 'kg', coef: 3.5, match: ['perekat', 'mortar', 'thinbed'] },
       { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.1 },
       { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.2 },
+    ],
+  },
+  {
+    label: 'Pasangan batako 40x20x10 (12,5 buah/m²; semen & pasir perkiraan)',
+    when: [['batako', 'bataco', 'conblock']],
+    units: ['m2'],
+    lines: [
+      { cat: M, name: 'Batako 40x20x10', unit: 'bh', coef: 12.5, match: ['batako', 'bataco', 'conblock'] },
+      { cat: M, name: 'Semen PC', unit: 'kg', coef: 4, match: SEMEN },
+      { cat: M, name: 'Pasir pasang', unit: 'm3', coef: 0.012, match: PASIR_PASANG },
+      { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.1 },
+      { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.3 },
     ],
   },
   {
@@ -238,9 +252,62 @@ function hasWord(text: string, w: string): boolean {
   return ` ${text} `.includes(` ${normalizeWorkName(w)} `) || (w.includes(' ') && text.includes(normalizeWorkName(w)));
 }
 
-export function seedFor(workName: string, unit: string): SeedEntry | null {
+/**
+ * Update 22 Des: koefisien cat per lapis (AHSP 1 plamir + 1 dasar + 2 penutup dibagi per lapis), jumlah lapis dari uraian.
+ * `hasAlkaliRow` = lembar RAB sudah punya baris cat alkali sendiri → plamir & cat dasar tidak dihitung lagi di baris cat dinding.
+ */
+function paintSeed(workName: string, hasAlkaliRow: boolean): SeedEntry | null {
+  const step = paintStepOf(workName);
+  if (!step) return null;
+  const base = { when: [], units: ['m2'] };
+  const upah = (lapis: number): CoefLine[] => [
+    { cat: U, name: 'Tukang cat', unit: 'OH', coef: r4(0.01575 * lapis) },
+    { cat: U, name: 'Pekerja', unit: 'OH', coef: r4(0.005 * lapis) },
+  ];
+  if (step === 'AMPLAS')
+    return {
+      ...base,
+      label: 'Pengamplasan dinding setelah acian (perkiraan, bukan AHSP)',
+      lines: [
+        { cat: M, name: 'Amplas', unit: 'lbr', coef: 0.1, match: ['amplas'] },
+        { cat: U, name: 'Tukang cat', unit: 'OH', coef: 0.02 },
+      ],
+    };
+  const plafon = /plafon|plafond|gypsum/.test(normalizeWorkName(workName));
+  if (step === 'ALKALI') {
+    const n = coatsInName(workName) ?? COAT_DEFAULT.ALKALI;
+    return {
+      ...base,
+      label: `Cat alkali / cat dasar ${n} lapis`,
+      lines: [{ cat: M, name: 'Cat alkali (alkali resisting primer)', unit: 'kg', coef: r4(0.1 * n), match: ['alkali', 'cat dasar', 'sealer'] }, ...upah(n)],
+    };
+  }
+  const n = coatsInName(workName) ?? COAT_DEFAULT[plafon ? 'PLAFON' : 'DINDING'];
+  const dasar = plafon || !hasAlkaliRow || /alkali|cat dasar|sealer|primer/i.test(workName);
+  return {
+    ...base,
+    label: `Cat ${plafon ? 'plafon' : 'tembok'} ${n} lapis${dasar ? ' + plamir & 1 cat dasar' : ' (cat alkali di baris sendiri)'}`,
+    lines: [
+      ...(dasar
+        ? ([
+            { cat: M, name: 'Plamir tembok', unit: 'kg', coef: 0.1, match: ['plamir', 'dempul tembok'] },
+            { cat: M, name: 'Cat dasar', unit: 'kg', coef: 0.1, match: ['cat dasar', 'sealer', 'alkali'] },
+          ] as CoefLine[])
+        : []),
+      { cat: M, name: 'Cat penutup', unit: 'kg', coef: r4(0.13 * n), match: ['cat tembok', 'cat interior', 'cat eksterior', 'cat'] },
+      ...upah(n + (dasar ? 2 : 0)),
+    ],
+  };
+}
+const r4 = (v: number) => Math.round(v * 10000) / 10000;
+
+export function seedFor(workName: string, unit: string, opts: { hasAlkaliRow?: boolean } = {}): SeedEntry | null {
   const t = normalizeWorkName(workName);
   const u = normUnit(unit);
+  if (u === 'm2') {
+    const p = paintSeed(workName, !!opts.hasAlkaliRow);
+    if (p) return p;
+  }
   return (
     COEF_SEED.find(
       (e) => e.units.includes(u) && e.when.every((grp) => grp.some((w) => hasWord(t, w))) && !(e.not || []).some((w) => hasWord(t, w))
@@ -282,7 +349,12 @@ export function historyFor(
   for (const it of items) {
     const h = locked.get(it.rab_id);
     if (!h || it.id === item.id || normUnit(it.unit) !== u || !(Number(it.volume) > 0) || !byItem.get(it.id)?.length) continue;
-    const score = similarity(item.work_name, it.work_name);
+    // Update 22 Des: amplas / alkali / cat tidak saling meniru; jumlah lapis berbeda → koefisien riwayat tidak dipakai.
+    if (!samePaintStep(item.work_name, it.work_name) || !sameWallMat(item.work_name, it.work_name)) continue;
+    const ca = coatsInName(item.work_name);
+    const cb = coatsInName(it.work_name);
+    if (paintStepOf(item.work_name) && ca != null && cb != null && ca !== cb) continue;
+    const score = similarity(stripCoats(item.work_name), stripCoats(it.work_name));
     if (score < 0.6) continue;
     if (!best || score > best.score || (score === best.score && (h.locked_at || '') > (best.h.locked_at || ''))) best = { it, h, score };
   }
