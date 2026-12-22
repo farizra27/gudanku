@@ -110,8 +110,8 @@ const total = (p: RebarPart[]) => r3(p.reduce((s, x) => s + x.m, 0));
 
 type Col = Pick<ColumnPoint, 'x' | 'y' | 'kind' | 'floor' | 'height' | 'tanam' | 'free' | 'w' | 'l'>;
 
-/** Rincian panjang tulangan satu kolom. `above` / `below` = ada kolom induk yang menerus di lantai atas / bawahnya. */
-export function columnBarParts(site: RabSiteModel, c: Col, above: boolean, below: boolean, slab: number): { parts: RebarPart[]; len: number } {
+/** Rincian panjang tulangan satu kolom. `above` = ada kolom induk yang menerus di lantai atasnya; `ground` = lantai terbawah. */
+export function columnBarParts(site: RabSiteModel, c: Col, above: boolean, ground: boolean, slab: number): { parts: RebarPart[]; len: number } {
   const L = rebarLengths(site);
   const parts: RebarPart[] = [{ label: 'Hak', m: L.hook }];
   if (c.kind === 'KP') {
@@ -121,7 +121,8 @@ export function columnBarParts(site: RabSiteModel, c: Col, above: boolean, below
   }
   let len = c.height;
   const lowest = c.tanam != null;
-  if (lowest || !below) parts.push({ label: 'Anchorage', m: L.anchor });
+  // Hanya kolom lantai terbawah yang ber-anchorage; kolom lantai atas cukup hak, juga yang berdiri di atas balok.
+  if (lowest || ground) parts.push({ label: 'Anchorage', m: L.anchor });
   if (lowest) {
     const st = structureOf(site);
     const base = Number(st.tanam_h) > 0 ? Number(st.tanam_h) : Math.max(0, st.foot_depth - st.foot_t);
@@ -211,7 +212,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
     for (const c of cols.get(f)!) {
       const d = columnDims(st, c);
       const slab = c.free ? 0 : columnSlabT(site, f, c.x, c.y, pos);
-      const { parts, len } = columnBarParts(site, c, k1At(floors[i + 1], c), k1At(floors[i - 1], c), slab);
+      const { parts, len } = columnBarParts(site, c, k1At(floors[i + 1], c), i === 0, slab);
       add({ kind: c.kind, floor: f, w: d.w, h: d.l, len, parts, a: [c.x, c.y], ...(c.kind === 'KP' ? { stek: stekOf(len) } : {}) });
     }
   });
