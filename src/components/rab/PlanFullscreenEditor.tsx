@@ -69,6 +69,8 @@ import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './Ex
 import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
+import { PipeNetLayer } from './PipeNetLayer';
+import { PipeNetCard } from './PipeCards';
 import { RebarPlanLayer } from './RebarPlanLayer';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
@@ -907,6 +909,9 @@ export function PlanFullscreenEditor({
   const [elecSel, setElecSel] = useState<string | null>(null);
   /** Alat pemipaan terpilih: "F|id" furnitur atau "P|id" titik pemipaan. */
   const [pipeFixSel, setPipeFixSel] = useState<string | null>(null);
+  /** Sisi pipa / ball valve otomatis yang terpilih di kanvas & alasan geseran terakhir ditolak. */
+  const [pipeNetSel, setPipeNetSel] = useState<string | null>(null);
+  const [pipeNetErr, setPipeNetErr] = useState('');
   const [panelPage, setPanelPage] = useState<string | null>(null);
   const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
@@ -919,6 +924,8 @@ export function PlanFullscreenEditor({
   const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(viewSite(site, 'canvas'), ovFloor) : null), [site, ovFloor]);
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
+    setPipeNetSel(null);
+    setPipeNetErr('');
     setXwSel(null);
     setLampSel(null);
     setElecSel(null);
@@ -1026,7 +1033,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
-    if (extraShow.includes('PIPA')) a.add('pipe-fix-layer');
+    if (extraShow.includes('PIPA')) ['pipe-fix-layer', 'pipe-net-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('BESI')) a.add('plan-column');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
@@ -1063,6 +1070,7 @@ export function PlanFullscreenEditor({
     return h;
   }, [beamView, extraShow]);
   const netOn = extraShow.includes('PIPA') || sidebarTab === 'pipe';
+  const pipesShown = netOn || ground2d;
   const visiblePrims = useMemo(() => {
     const inHidden = (p: Prim) => {
       if (!hiddenRects.length) return false;
@@ -1075,7 +1083,7 @@ export function PlanFullscreenEditor({
     // Update 22 Des: kabel listrik — semua saat filter Kelistrikan aktif, atau milik alat yang sedang dipilih.
     const cable = extraShow.includes('LISTRIK') ? cablePrims(site, floor) : elecSel ? cablePrims(site, floor, (c) => c.sw === elecSel || c.panel === elecSel || c.ends.includes(elecSel)) : [];
     // Pemipaan otomatis: filter atau tab Pemipaan; pipa tertanam di tab Ground.
-    const pipes = netOn || ground2d ? netPrims(site, floor, pipeFilter).filter((p) => ground2d === !!p.g) : [];
+    const pipes = pipesShown ? netPrims(site, floor, pipeFilter).filter((p) => ground2d === !!p.g) : [];
     const rest = [...(showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims), ...cable]
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
@@ -1089,7 +1097,7 @@ export function PlanFullscreenEditor({
       .filter((p) => ground2d || !p.g || floor !== lowestFloor)
       .filter((p) => !inHidden(p));
     return [...rest, ...pipes];
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, netOn]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, pipesShown]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -1377,6 +1385,8 @@ export function PlanFullscreenEditor({
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
+    setPipeNetSel(null);
+    setPipeNetErr('');
   };
 
   const setEditLock = (v: boolean) => {
@@ -3814,6 +3824,11 @@ export function PlanFullscreenEditor({
                 <DeviceCard key={selElec.d.id} site={site} p={selElec} pos={d.pos} readOnly={readOnly} onSite={onChange} onClose={() => setElecSel(null)} onOpenPanel={setPanelPage} />
               </div>
             )}
+            {pipeNetSel && pipesShown && (
+              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
+                <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} readOnly={!!readOnly} error={pipeNetErr} onError={setPipeNetErr} onSite={onChange} onSelect={setPipeNetSel} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
+              </div>
+            )}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
@@ -4713,6 +4728,28 @@ export function PlanFullscreenEditor({
                     setSidebarOpen(true);
                   }}
                   onSite={onChange}
+                />
+              )}
+
+              {/* Pipa otomatis: seret sisi pipa & ball valve */}
+              {pipeView === 'PLAN' && pipesShown && (
+                <PipeNetLayer
+                  site={site}
+                  floor={floor}
+                  ground={ground2d}
+                  only={pipeFilter}
+                  pos={d.pos}
+                  toWorld={toWorld}
+                  k={fontDot / 100}
+                  selected={pipeNetSel}
+                  readOnly={readOnly}
+                  disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
+                  onSelect={(key) => {
+                    if (key !== pipeNetSel) clearSelection();
+                    setPipeNetSel(key);
+                  }}
+                  onSite={onChange}
+                  onError={setPipeNetErr}
                 />
               )}
 

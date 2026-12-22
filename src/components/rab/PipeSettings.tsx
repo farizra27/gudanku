@@ -6,8 +6,10 @@ import { FIXTURE_Z, fixtureZ, parentFixtureZ } from '@/lib/rab/rabFixture';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { FURNITURE_LABEL } from '@/lib/rab/rabFurniture';
 import { floorName } from '@/lib/rab/rabFloors';
-import { NET_INCH, netInch, pipeAutoOn } from '@/lib/rab/rabPipeNet';
+import { NET_INCH, netInch, pipeAutoOn, pipeNetOf, VALVE_Z, type NetFit } from '@/lib/rab/rabPipeNet';
 import { INCH_LABEL } from '@/lib/rab/rabPlumbing';
+import { patchValve, resetPipe, valveEdit } from '@/lib/rab/rabPipeShift';
+import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { mostCommon, setUniversal } from '@/lib/rab/rabUniversal';
 import { LinkIcon, ListHead, Master, small } from './UniversalControls';
 import { DraftNumber } from './RabUi';
@@ -85,6 +87,7 @@ export function PipeSettingsSection({ site, readOnly, onSave }: { site: RabSiteM
           <p className="text-xs text-slate-500">Ukuran roof drain dan pembuangan air hujan diatur di titiknya masing-masing, panel Pemipaan.</p>
         </div>
       </PipeAutoCard>
+      {pipeAutoOn(site) && <ValveSection site={site} readOnly={readOnly} onSave={onSave} />}
       {KINDS.map((k) => {
         const rows = furn.filter((f) => f.kind === k);
         const uni = site.universal?.fix_z?.[k];
@@ -126,6 +129,60 @@ export function PipeSettingsSection({ site, readOnly, onSave }: { site: RabSiteM
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Elevasi universal ball valve ruangan & water heater, daftarnya, dan jumlah sisi pipa yang sudah digeser. */
+function ValveSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+  const net = pipeNetOf(site);
+  const rows = net.fits.filter((f): f is NetFit & { key: string; spot: NonNullable<NetFit['spot']> } => f.type === 'VALVE' && !!f.key && !!f.spot);
+  const uni = site.universal?.valve_z;
+  const on = uni != null;
+  const free = rows.filter((f) => valveEdit(site, f.key)?.z_free);
+  const moved = site.pipe_edits?.moves?.length || 0;
+  const zMax = (v: number) => Math.min(MAX_CM, Math.max(10, v)) / 100;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="uni-valve">
+      <Master
+        title="Elevasi ball valve universal"
+        desc={on ? 'Semua memakai elevasi ini, kecuali yang diputus.' : 'Nyalakan untuk mengatur elevasi semuanya sekaligus.'}
+        on={on}
+        readOnly={readOnly}
+        onToggle={(v) => onSave(setUniversal(site, { valve_z: v ? mostCommon(rows.map((f) => f.spot.z), VALVE_Z) : undefined }))}
+        testId="uni-valve-master"
+      >
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+          Dari lantai ruangan ke ball valve (cm)
+          <DraftNumber value={toCm(uni ?? VALVE_Z)} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && onSave(setUniversal(site, { valve_z: zMax(v) }))} className={`${small} w-full`} aria-label="Elevasi ball valve universal (cm)" data-testid="uni-valve-cm" />
+        </label>
+      </Master>
+      <ListHead title="Ball valve" free={free.length} total={rows.length} on={on} readOnly={readOnly} onAll={() => onSave(free.reduce((s, f) => patchValve(s, f.key, { z_free: undefined }), site))} />
+      {!rows.length && <p className="text-xs text-slate-500">Belum ada ball valve. Muncul sendiri di ruangan yang punya kran atau shower.</p>}
+      {rows.map((f) => {
+        const linked = on && !valveEdit(site, f.key)?.z_free;
+        const room = site.rooms.find((r) => r.id === f.spot.room);
+        return (
+          <div key={f.key} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-valve-row">
+            <span className="min-w-0 flex-1 leading-tight">
+              <b className="block truncate text-slate-900">{f.why}</b>
+              <span className="text-slate-500">
+                {floorName(site, f.floor)}
+                {room ? ` · ${roomSideLabels(room)[f.spot.side] ?? 'dinding'}` : ''}
+              </span>
+            </span>
+            <DraftNumber value={toCm(f.spot.z)} decimals={1} disabled={readOnly || linked} onCommit={(v) => v > 0 && onSave(patchValve(site, f.key, { z: zMax(v) }))} className={`${small} w-16`} aria-label={`Elevasi ball valve ${f.why} (cm)`} data-testid="uni-valve-row-cm" />
+            <span className="text-slate-500">cm</span>
+            {on && <LinkIcon testId="uni-valve-link" linked={linked} disabled={readOnly} name={`elevasi ball valve ${f.why}`} onChange={(v) => onSave(patchValve(site, f.key, v ? { z_free: undefined } : { z_free: true, z: f.spot.z }))} />}
+          </div>
+        );
+      })}
+      <p className="text-xs text-slate-500">Letak ball valve dan sisi pipa diatur dengan menyeretnya di denah saat filter Pemipaan aktif.</p>
+      {moved > 0 && !readOnly && (
+        <button type="button" className="min-h-[36px] rounded-control border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => onSave(resetPipe(site, null))} data-testid="pipe-moves-reset">
+          Kembalikan {moved} sisi pipa yang digeser
+        </button>
+      )}
     </div>
   );
 }
