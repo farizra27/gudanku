@@ -5,7 +5,7 @@ import { floorWallH } from './rabElevation';
 import { headHeight } from './rabOpeningSize';
 import { openingZ } from './rab3d';
 import { distToSeg, linePoint, pointInPoly, sideFromTo, type Pt } from './rabGeom';
-import { AC_Z, deviceSize, ELEC_META, gangOf, mainPanel, panelMcbs, placeDevice, sideFrame, unitOf } from './rabElec';
+import { AC_Z, deviceSize, ELEC_META, gangOf, mainPanel, panelMcbs, placeDevice, sideFrame, twoWayOf, unitOf } from './rabElec';
 import { rabUid } from './rabStore';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -202,13 +202,59 @@ export function moveDevice(site: RabSiteModel, id: string, spot: DeviceSpot): Ra
 export function setGang(site: RabSiteModel, id: string, gang: number): RabSiteModel {
   const hit = findDevice(site, id);
   if (!hit) return site;
-  return patchDevice(site, id, { gang, btn: hit.d.btn?.slice(0, gang) });
+  return patchDevice(site, id, { gang, btn: hit.d.btn?.slice(0, gang), pair: hit.d.pair?.slice(0, gang) });
 }
 
 export function setButton(site: RabSiteModel, id: string, i: number, keys: string[]): RabSiteModel {
   const hit = findDevice(site, id);
   if (!hit) return site;
-  return patchDevice(site, id, { btn: Array.from({ length: gangOf(hit.d) }, (_, k) => (k === i ? [...new Set(keys)] : hit.d.btn?.[k] || [])) });
+  const mate = twoWayOf(site, hit.d, i);
+  const next = putButton(site, hit.d, i, keys);
+  // Two-way: tombol pasangannya selalu menyalakan lampu yang sama.
+  const m = mate && findDevice(next, mate.d.id);
+  return m ? putButton(next, m.d, mate.i, keys) : next;
+}
+
+const putButton = (site: RabSiteModel, d: RabElecDevice, i: number, keys: string[]) => patchDevice(site, d.id, { btn: Array.from({ length: gangOf(d) }, (_, k) => (k === i ? [...new Set(keys)] : d.btn?.[k] || [])) });
+
+const putPair = (site: RabSiteModel, id: string, i: number, pair: string | null): RabSiteModel => {
+  const hit = findDevice(site, id);
+  if (!hit) return site;
+  const list = Array.from({ length: gangOf(hit.d) }, (_, k) => (k === i ? pair : (hit.d.pair?.[k] ?? null)));
+  return patchDevice(site, id, { pair: list.some(Boolean) ? list : undefined });
+};
+
+/** Lepas two-way: lampunya kembali hanya milik tombol ini, tombol pasangannya kosong. */
+export function unpairButton(site: RabSiteModel, id: string, i: number): RabSiteModel {
+  const hit = findDevice(site, id);
+  const mate = hit && twoWayOf(site, hit.d, i);
+  let next = putPair(site, id, i, null);
+  if (!mate) return next;
+  next = putPair(next, mate.d.id, mate.i, null);
+  const m = findDevice(next, mate.d.id);
+  return m ? putButton(next, m.d, mate.i, []) : next;
+}
+
+/** Jadikan dua tombol di saklar berbeda sepasang two-way; lampu keduanya digabung. */
+export function pairButtons(site: RabSiteModel, id: string, i: number, mateId: string, j: number): RabSiteModel {
+  if (id === mateId) return site;
+  let next = site;
+  for (const [x, k] of [[id, i], [mateId, j]] as const) {
+    const h = findDevice(next, x);
+    if (!h) return site;
+    if (twoWayOf(next, h.d, k)) next = unpairButton(next, x, k);
+  }
+  const [a, b] = [findDevice(next, id)!.d, findDevice(next, mateId)!.d];
+  const keys = [...(a.btn?.[i] || []), ...(b.btn?.[j] || [])];
+  const pair = rabUid();
+  next = putPair(putPair(next, id, i, pair), mateId, j, pair);
+  return setButton(next, id, i, keys);
+}
+
+/** Pasangan two-way baru: saklar 1 tombol dipasang di ruangan `roomId`. */
+export function pairNewSwitch(site: RabSiteModel, id: string, i: number, roomId: string): RabSiteModel {
+  const a = addDevice(site, roomId, 'SAKLAR', { btn: [[]] });
+  return a ? pairButtons(a.site, id, i, a.id, 0) : site;
 }
 
 export function swapButtons(site: RabSiteModel, id: string, i: number, j: number): RabSiteModel {
@@ -217,7 +263,9 @@ export function swapButtons(site: RabSiteModel, id: string, i: number, j: number
   const b = Array.from({ length: gangOf(hit.d) }, (_, k) => hit.d.btn?.[k] || []);
   if (!b[i] || !b[j]) return site;
   [b[i], b[j]] = [b[j], b[i]];
-  return patchDevice(site, id, { btn: b });
+  const p = hit.d.pair && Array.from({ length: gangOf(hit.d) }, (_, k) => hit.d.pair![k] ?? null);
+  if (p) [p[i], p[j]] = [p[j], p[i]];
+  return patchDevice(site, id, { btn: b, pair: p });
 }
 
 /** Ubah isi Rumah MCB. Susunan bawaan disimpan apa adanya dulu supaya bisa diatur. */
@@ -262,6 +310,7 @@ export function cloneElec(list: RabElecDevice[] | undefined, rooms: Map<string, 
     ...d,
     id: nid(d.id),
     ...(d.btn ? { btn: d.btn.map((b) => b.flatMap((k) => key(k) ?? [])) } : {}),
+    ...(d.pair ? { pair: d.pair.map((k) => (k ? nid(k) : null)) } : {}),
     ...(d.mcb && whole ? { mcb: mcb(d.mcb) } : { mcb: undefined }),
     ...(d.mcbs ? { mcbs: d.mcbs.map((m) => ({ ...m, id: mcb(m.id) })) } : {}),
   }));

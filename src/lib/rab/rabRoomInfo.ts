@@ -14,7 +14,7 @@ import { isRooftopRoom } from './rabRooftopIds';
 import { hasPoly, localPoly, roomArea } from './rabGeom';
 import { ledLamps } from './rabLed';
 import { allLamps, LAMP_META } from './rabLamp';
-import { gangOf, lampsOfKey } from './rabElec';
+import { gangOf, btnName, lampsOfKey, twoWayOf } from './rabElec';
 
 export interface RoomInfo {
   /** Luas lantai sebelum & sesudah dikurangi void (m²). */
@@ -76,7 +76,8 @@ export function roomElecInfo(site: RabSiteModel, room: RabRoom): RoomElecInfo {
           const k = `${nameOf(l.roomId)}: ${typeName(l)}`;
           by.set(k, (by.get(k) || 0) + 1);
         }
-        return [...by].map(([k, n]) => (n > 1 ? `${k} × ${n}` : k)).join(', ');
+        const mate = twoWayOf(site, d, b);
+        return [...by].map(([k, n]) => (n > 1 ? `${k} × ${n}` : k)).join(', ') + (mate && by.size ? ` (two-way dengan ${btnName(mate)})` : '');
       }),
     }));
   // Lampu → tombol saklar, dicari di semua ruangan.

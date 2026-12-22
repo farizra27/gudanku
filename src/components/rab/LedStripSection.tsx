@@ -8,7 +8,7 @@ import { CEIL_KIND_LABEL, hasCeilLevels } from '@/lib/rab/rabCeilLevels';
 import { addLed, LED_GAP, LED_PLACE_LABEL, LED_RGB, LED_WATT, ledColor, ledGap, ledKelvin, ledLines, ledName, ledSpan, ledsOf, ledWatt, moveLed, patchLed } from '@/lib/rab/rabLed';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { sideHoles } from '@/lib/rab/rabElecEdit';
-import { parentKelvin } from '@/lib/rab/rabUniversal';
+import { parentKelvin, parentWatt } from '@/lib/rab/rabUniversal';
 import { KelvinControl } from './LampLightControls';
 import { lampChip, lampField } from './LampCards';
 import { LinkRow } from './UniversalControls';
@@ -57,6 +57,7 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
   const picked = l.sides ?? solid;
   const len = placed?.len ?? 0;
   const linked = parentKelvin(site, l) != null;
+  const wLinked = parentWatt(site, l, 'LED') != null;
   return (
     <div className="flex flex-col gap-2 rounded-control bg-slate-50 p-2" data-testid="led-card">
       <div className="flex items-center gap-2">
@@ -65,7 +66,7 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
           {ledName(l)}
           {no ? ` ${no}` : ''}{' '}
           <span className="font-medium text-slate-500" data-testid="led-len">
-            · {nf(len)} m · {nf(len * ledWatt(l), 0)} W
+            · {nf(len)} m · {nf(len * ledWatt(l, site), 0)} W
           </span>
         </p>
         {!readOnly && (
@@ -184,9 +185,12 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
           <KelvinControl value={ledKelvin(l, site)} disabled={readOnly || linked} onChange={(k) => put({ kelvin: k })} />
         </>
       )}
+      {site.universal?.watt?.LED != null && (
+        <LinkRow linked={wLinked} readOnly={readOnly} text={wLinked ? 'Ikut watt universal' : 'Watt diatur sendiri'} onChange={(v) => put(v ? { watt_free: undefined } : { watt_free: true, watt: ledWatt(l, site) })} testId="led-watt-link" />
+      )}
       <label className={lbl}>
         Daya per meter (W)
-        <DraftNumber value={ledWatt(l)} decimals={1} disabled={readOnly} onCommit={(v) => put({ watt: v > 0 && v !== LED_WATT ? v : undefined })} className={lampField} aria-label="Daya LED per meter (W)" data-testid="led-watt" />
+        <DraftNumber value={ledWatt(l, site)} decimals={1} disabled={readOnly || wLinked} onCommit={(v) => put({ watt: v > 0 && v !== LED_WATT ? v : undefined })} className={lampField} aria-label="Daya LED per meter (W)" data-testid="led-watt" />
       </label>
     </div>
   );

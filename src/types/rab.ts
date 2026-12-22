@@ -250,6 +250,8 @@ export interface RabLedStrip {
   watt?: number;
   kelvin?: number;
   kelvin_free?: boolean;
+  /** true = tidak ikut watt universal. */
+  watt_free?: boolean;
 }
 
 /** RING = bingkai keliling, ISLAND = pulau tengah, SIDE = sepanjang satu sisi, FREE = dots. */
@@ -492,6 +494,8 @@ export interface RabLampGroup {
   kelvin?: number;
   /** Update 22 Des malam #2: true = tidak ikut Kelvin universal (RabSiteModel.universal). */
   kelvin_free?: boolean;
+  /** true = tidak ikut watt universal. */
+  watt_free?: boolean;
 }
 
 /** Update 22 Des: peralatan listrik di dinding. */
@@ -521,6 +525,8 @@ export interface RabElecDevice {
   /** SAKLAR: jumlah tombol (1–4) & lampu tiap tombol — kunci lampu `<ruangan>|<kelompok>` (satu kelompok) atau `…#<urutan>`. */
   gang?: number;
   btn?: string[][];
+  /** SAKLAR: pasangan two-way (saklar tukar) tiap tombol — dua tombol berkode sama menyalakan lampu yang sama. */
+  pair?: (string | null)[];
   /** STOPKONTAK: listrik biasa atau AC. */
   use?: 'LISTRIK' | 'AC';
   /** SAKLAR / STOPKONTAK: MCB yang dipakai. Kosong = dibagi otomatis. */
@@ -1069,7 +1075,7 @@ export interface RabSiteModel {
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>> };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

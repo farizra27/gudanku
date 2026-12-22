@@ -10,7 +10,7 @@ import { ceilingClear } from './rabFloorFinish';
 import { ceilDropAt, ceilSteps, ceilZones, hasCeilLevels } from './rabCeilLevels';
 import { distToSeg, pointInPoly, type Pt } from './rabGeom';
 import { KELVIN_MAX, KELVIN_MIN, kelvinHex, lampMountZ, type PlacedLamp } from './rabLamp';
-import { parentKelvin } from './rabUniversal';
+import { parentKelvin, parentWatt } from './rabUniversal';
 import { sideFrame } from './rabElec';
 import { sideHoles } from './rabElecEdit';
 import { rabUid } from './rabStore';
@@ -37,7 +37,7 @@ const num = (v: unknown, d = 0) => (v != null && Number.isFinite(Number(v)) ? Nu
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export const ledWatt = (l: RabLedStrip) => clamp(num(l.watt) || LED_WATT, 1, 60);
+export const ledWatt = (l: RabLedStrip, site: Pick<RabSiteModel, 'universal'>) => clamp(parentWatt(site, l, 'LED') ?? (num(l.watt) || LED_WATT), 1, 60);
 export const ledKelvin = (l: RabLedStrip, site: Pick<RabSiteModel, 'universal'>) => clamp(parentKelvin(site, l) ?? (num(l.kelvin) || LED_KELVIN), KELVIN_MIN, KELVIN_MAX);
 export const ledColor = (l: RabLedStrip, site: Pick<RabSiteModel, 'universal'>) => l.rgb || kelvinHex(ledKelvin(l, site));
 export const ledLines = (l: RabLedStrip) => clamp(Math.round(num(l.n, 1)) || 1, 1, 30);
@@ -207,7 +207,7 @@ export function ledsOf(site: RabSiteModel): PlacedLed[] {
     return r.leds.map((led): PlacedLed => {
       const runs = runsOf(site, r, poly, led, pos, bases);
       const len = runs.reduce((t, q) => t + Math.hypot(q.a[0] - q.b[0], q.a[1] - q.b[1], q.a[2] - q.b[2]), 0);
-      return { led, room: r, floor: floorKey(r), key: ledKey(r.id, led.id), runs, len, watt: len * ledWatt(led), color: ledColor(led, site), label: ledName(led) };
+      return { led, room: r, floor: floorKey(r), key: ledKey(r.id, led.id), runs, len, watt: len * ledWatt(led, site), color: ledColor(led, site), label: ledName(led) };
     });
   });
   cache.set(site, out);

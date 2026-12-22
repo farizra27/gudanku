@@ -10,7 +10,7 @@ import { ceilingTopZ } from './rabCeiling';
 import { ceilDropAt } from './rabCeilLevels';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { topianGeom } from './rabTopian';
-import { parentKelvin } from './rabUniversal';
+import { parentKelvin, parentWatt } from './rabUniversal';
 
 export const LAMP_META: Record<RabLampType, { label: string; short: string; d: number; drop: number; hint: string }> = {
   DOWNLIGHT_TANAM: { label: 'Downlight Tanam', short: 'DT', d: 0.1, drop: 0, hint: 'Rata dengan plafon, tidak menonjol' },
@@ -192,13 +192,14 @@ const LAMP_LIGHT: Record<RabLampType, { watt: number; kelvin: number; lm: number
 export const KELVIN_MIN = 1000;
 export const KELVIN_MAX = 6500;
 export const WATT_MAX = 500;
-type LightOf = { watt?: number; kelvin?: number; kelvin_free?: boolean };
-export const lampWatt = (g: LightOf, type: RabLampType) => Math.min(WATT_MAX, num(g.watt) || LAMP_LIGHT[type].watt);
+type LightOf = { watt?: number; watt_free?: boolean; kelvin?: number; kelvin_free?: boolean };
+/** Watt yang berlaku: universal jenisnya bila lampu tersambung, lalu milik lampu, lalu bawaan jenisnya. */
+export const lampWatt = (g: LightOf, type: RabLampType, site: Pick<RabSiteModel, 'universal'>) => Math.min(WATT_MAX, parentWatt(site, g, type) ?? (num(g.watt) || LAMP_LIGHT[type].watt));
 /** Kelvin yang berlaku: universal bila lampu tersambung, lalu milik lampu, lalu bawaan jenisnya. */
 export const lampKelvin = (g: LightOf, type: RabLampType, site: Pick<RabSiteModel, 'universal'>) =>
   Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, parentKelvin(site, g) ?? (num(g.kelvin) || LAMP_LIGHT[type].kelvin)));
 /** Perkiraan terang satu lampu (lumen). */
-export const lampLumen = (g: LightOf, type: RabLampType) => Math.round(lampWatt(g, type) * LAMP_LIGHT[type].lm);
+export const lampLumen = (g: LightOf, type: RabLampType, site: Pick<RabSiteModel, 'universal'>) => Math.round(lampWatt(g, type, site) * LAMP_LIGHT[type].lm);
 
 export const KELVIN_CHIPS = [
   { k: 3000, label: 'Warm White' },
@@ -277,7 +278,7 @@ export function roomLamps(site: RabSiteModel, r: RabRoom, rc: Rect): PlacedLamp[
       y: p[1],
       d: lampDia(g),
       drop: lampDrop(g),
-      watt: lampWatt(g, g.type),
+      watt: lampWatt(g, g.type, site),
       kelvin: lampKelvin(g, g.type, site),
       roomId: r.id,
       ...(ang != null ? { ang } : {}),
@@ -312,7 +313,7 @@ export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<strin
       y: r3(g.o[1] + g.u[1] * t + g.n[1] * d),
       d: num(L.d) || LAMP_META.DOWNLIGHT_TEMPEL.d,
       drop: 0,
-      watt: lampWatt(L, 'DOWNLIGHT_TEMPEL'),
+      watt: lampWatt(L, 'DOWNLIGHT_TEMPEL', site),
       kelvin: lampKelvin(L, 'DOWNLIGHT_TEMPEL', site),
       roomId: r.id,
       op: topianLampKey(o),
@@ -394,7 +395,7 @@ export function lampPrims(site: RabSiteModel, rooms: RabRoom[], ops: PlacedOpeni
 }
 
 /** Jumlah lampu tergambar per jenis & ruangan mana saja yang sudah punya lampu. */
-export function lampTotals(list: RabRoom[]): { n: number; byType: Map<RabLampType, number>; /** Jumlah lampu per watt, tiap jenis. */ watts: Map<RabLampType, Map<number, number>>; rooms: Set<string>; topian: number } {
+export function lampTotals(site: Pick<RabSiteModel, 'universal'>, list: RabRoom[]): { n: number; byType: Map<RabLampType, number>; /** Jumlah lampu per watt, tiap jenis. */ watts: Map<RabLampType, Map<number, number>>; rooms: Set<string>; topian: number } {
   const byType = new Map<RabLampType, number>();
   const watts = new Map<RabLampType, Map<number, number>>();
   const rooms = new Set<string>();
@@ -402,7 +403,7 @@ export function lampTotals(list: RabRoom[]): { n: number; byType: Map<RabLampTyp
   let topian = 0;
   const add = (t: RabLampType, c: number, g: LightOf) => {
     const w = watts.get(t) ?? new Map<number, number>();
-    watts.set(t, w.set(lampWatt(g, t), (w.get(lampWatt(g, t)) || 0) + c));
+    watts.set(t, w.set(lampWatt(g, t, site), (w.get(lampWatt(g, t, site)) || 0) + c));
     byType.set(t, (byType.get(t) || 0) + c);
     n += c;
   };

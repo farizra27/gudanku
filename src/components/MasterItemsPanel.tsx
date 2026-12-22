@@ -248,7 +248,7 @@ function MasterItemsTab({ kind }: { kind: Kind }) {
           <div className="min-w-0 flex-1 basis-60">
             <h3 className="text-sm font-bold text-slate-900">Kabel NYM Eterna & Supreme</h3>
             <p className="text-xs text-slate-500">
-              Tambahkan {missingCables(snapshot).length} barang: 2 × 1,5, 2 × 2,5, 3 × 2,5, dan 4 × 6 mm². Satuan 1 Roll = 50 Meter, stok 0, harga kosong. Isi roll dan harga bisa diubah per barang.
+              Tambahkan {missingCables(snapshot).length} barang: 2 × 1,5, 3 × 1,5, 2 × 2,5, 3 × 2,5, dan 4 × 6 mm². Satuan 1 Roll = 50 Meter, stok 0, harga kosong. Isi roll dan harga bisa diubah per barang.
             </p>
           </div>
           <button

@@ -3,7 +3,7 @@
 import React from 'react';
 import type { RabLampType, RabSiteModel } from '@/types/rab';
 import { KELVIN_CHIPS, KELVIN_MAX, KELVIN_MIN, kelvinHex, kelvinNote, lampKelvin, lampLumen, lampWatt, WATT_MAX } from '@/lib/rab/rabLamp';
-import { parentKelvin } from '@/lib/rab/rabUniversal';
+import { parentKelvin, parentWatt } from '@/lib/rab/rabUniversal';
 import { LinkRow } from './UniversalControls';
 import { DraftNumber } from './RabUi';
 
@@ -72,15 +72,28 @@ export function KelvinControl({ value: saved, disabled: off, onChange, label = '
   );
 }
 
-export function LampLightControls({ site, type, value, readOnly, onChange }: { site: RabSiteModel; type: RabLampType; value: { watt?: number; kelvin?: number; kelvin_free?: boolean }; readOnly?: boolean; onChange: (p: { watt?: number; kelvin?: number; kelvin_free?: boolean }) => void }) {
+type Light = { watt?: number; watt_free?: boolean; kelvin?: number; kelvin_free?: boolean };
+
+export function LampLightControls({ site, type, value, readOnly, onChange }: { site: RabSiteModel; type: RabLampType; value: Light; readOnly?: boolean; onChange: (p: Light) => void }) {
   const k = lampKelvin(value, type, site);
   const linked = parentKelvin(site, value) != null;
+  const w = lampWatt(value, type, site);
+  const wLinked = parentWatt(site, value, type) != null;
   return (
     <div className="flex flex-col gap-2 border-t border-slate-200 pt-2" data-testid="lamp-light">
+      {site.universal?.watt?.[type] != null && (
+        <LinkRow
+          linked={wLinked}
+          readOnly={readOnly}
+          text={wLinked ? `Ikut watt universal (${w.toLocaleString('id-ID')} W)` : 'Watt diatur sendiri'}
+          onChange={(v) => onChange(v ? { watt_free: undefined } : { watt_free: true, watt: w })}
+          testId="lamp-watt-link"
+        />
+      )}
       <label className={lbl}>
         Daya per lampu (watt)
-        <DraftNumber value={lampWatt(value, type)} decimals={1} disabled={readOnly} onCommit={(v) => onChange({ watt: v > 0 ? Math.min(WATT_MAX, v) : undefined })} className={field} aria-label="Daya per lampu (watt)" data-testid="lamp-watt" />
-        <span className="font-medium text-slate-500">± {lampLumen(value, type).toLocaleString('id-ID')} lumen. Makin tinggi makin terang.</span>
+        <DraftNumber value={w} decimals={1} disabled={readOnly || wLinked} onCommit={(v) => onChange({ watt: v > 0 ? Math.min(WATT_MAX, v) : undefined })} className={field} aria-label="Daya per lampu (watt)" data-testid="lamp-watt" />
+        <span className="font-medium text-slate-500">± {lampLumen(value, type, site).toLocaleString('id-ID')} lumen. Makin tinggi makin terang.</span>
       </label>
       {site.universal?.kelvin != null && (
         <LinkRow

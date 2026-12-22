@@ -7,7 +7,7 @@ import { saveMaterialRecord } from './inventoryEngine';
 import type { AppDatabaseSnapshot } from '@/types/database';
 
 export const CABLE_BRANDS = ['Eterna', 'Supreme'] as const;
-export const CABLE_SIZES = ['2 x 1,5 mm²', '2 x 2,5 mm²', '3 x 2,5 mm²', '4 x 6 mm²'] as const;
+export const CABLE_SIZES = ['2 x 1,5 mm²', '3 x 1,5 mm²', '2 x 2,5 mm²', '3 x 2,5 mm²', '4 x 6 mm²'] as const;
 /** Panjang satu roll (m); bisa diubah per barang. */
 export const CABLE_ROLL_M = 50;
 

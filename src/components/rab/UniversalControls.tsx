@@ -6,10 +6,10 @@ import type { RabLampGroup, RabLampType, RabRoom, RabSiteModel } from '@/types/r
 import { floorName } from '@/lib/rab/rabFloors';
 import { floorKey, patchOpeningPlacement } from '@/lib/rab/rabPlan';
 import { roomHeights } from '@/lib/rab/rabFloorFinish';
-import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, lampCount, lampKelvin } from '@/lib/rab/rabLamp';
+import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, LAMP_TYPES, lampCount, lampKelvin, lampWatt, WATT_MAX } from '@/lib/rab/rabLamp';
 import { patchLampGroup } from '@/lib/rab/rabLampEdit';
-import { ceilingCanFollow, ceilingCm, linkCeiling, mostCommon, parentCeiling, parentKelvin, setUniversal } from '@/lib/rab/rabUniversal';
-import { ledKelvin, ledName, ledsOf, patchLed } from '@/lib/rab/rabLed';
+import { ceilingCanFollow, ceilingCm, linkCeiling, mostCommon, parentCeiling, parentKelvin, parentWatt, setUniversal } from '@/lib/rab/rabUniversal';
+import { LED_WATT, ledColor, ledKelvin, ledName, ledsOf, ledWatt, patchLed } from '@/lib/rab/rabLed';
 import { KelvinControl } from './LampLightControls';
 import { DraftNumber, Toggle } from './RabUi';
 
@@ -38,7 +38,7 @@ export function LinkRow({ linked, readOnly, text, onChange, testId }: { linked: 
   );
 }
 
-function LinkIcon({ linked, disabled, name, onChange }: { linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
+function LinkIcon({ linked, disabled, name, onChange, testId = 'uni-link' }: { testId?: string; linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
   const label = `${linked ? 'Putuskan' : 'Sambungkan'} ${name}`;
   return (
     <button
@@ -48,7 +48,7 @@ function LinkIcon({ linked, disabled, name, onChange }: { linked: boolean; disab
       title={linked ? 'Ikut universal. Klik untuk memutuskan.' : 'Diatur sendiri. Klik untuk menyambungkan lagi.'}
       className={`grid h-9 w-9 shrink-0 place-items-center rounded-control border disabled:opacity-60 ${linked ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}
       onClick={() => onChange(!linked)}
-      data-testid="uni-link"
+      data-testid={testId}
       data-linked={linked}
     >
       {linked ? <Link2 className="h-4 w-4" /> : <Link2Off className="h-4 w-4" />}
@@ -86,7 +86,10 @@ function ListHead({ title, free, total, on, readOnly, onAll }: { title: string; 
   );
 }
 
-type Light = Pick<RabLampGroup, 'n' | 'kelvin' | 'kelvin_free'>;
+type Light = Pick<RabLampGroup, 'n' | 'kelvin' | 'kelvin_free' | 'watt' | 'watt_free'>;
+type WattKey = RabLampType | 'LED';
+const WATT_KEYS: WattKey[] = [...LAMP_TYPES, 'LED'];
+const wattLabel = (k: WattKey) => (k === 'LED' ? 'LED strip (per meter)' : LAMP_META[k].label);
 interface LampRow {
   key: string;
   room: RabRoom;
@@ -94,15 +97,15 @@ interface LampRow {
   g: Light;
   topian: boolean;
   /** LED strip putih: nama & panjangnya (menggantikan jenis & jumlah titik). */
-  led?: { name: string; len: number };
-  put: (s: RabSiteModel, p: Partial<Pick<RabLampGroup, 'kelvin' | 'kelvin_free'>>) => RabSiteModel;
+  led?: { name: string; len: number; rgb: boolean; color: string };
+  put: (s: RabSiteModel, p: Partial<Pick<RabLampGroup, 'kelvin' | 'kelvin_free' | 'watt' | 'watt_free'>>) => RabSiteModel;
 }
 
 /** Semua kelompok lampu proyek: ruangan & topian. */
 function lampRows(site: RabSiteModel): LampRow[] {
   return site.rooms.flatMap((room) => [
     ...(room.lamps || []).map((g): LampRow => ({ key: `${room.id}|${g.id}`, room, type: g.type, g, topian: false, put: (s, p) => patchLampGroup(s, room.id, g.id, p) })),
-    ...(room.leds || []).filter((l) => !l.rgb).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free }, topian: false, led: { name: ledName(l), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
+    ...(room.leds || []).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free, watt: ledWatt(l, {}), watt_free: l.watt_free }, topian: false, led: { name: ledName(l), rgb: !!l.rgb, color: ledColor(l, site), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
     ...(room.openings || []).flatMap((o, oi) =>
       (o.placements || []).slice(0, o.count).flatMap((pl, ui): LampRow[] => {
         const t = pl?.topian;
@@ -121,11 +124,23 @@ function lampRows(site: RabSiteModel): LampRow[] {
 
 const byFloor = (site: RabSiteModel, r: RabRoom) => `${r.name} · ${floorName(site, floorKey(r))}`;
 
+const keyOf = (r: LampRow): WattKey => (r.led ? 'LED' : r.type);
+const rowWatt = (site: Pick<RabSiteModel, 'universal'>, r: LampRow) => parentWatt(site, r.g, keyOf(r)) ?? (r.led ? r.g.watt! : lampWatt(r.g, r.type, {}));
+
 export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
-  const rows = lampRows(site);
+  const all = lampRows(site);
+  // Warna LED RGB tidak memakai Kelvin, tetapi dayanya tetap bisa ikut universal.
+  const white = all.filter((r) => !r.led?.rgb);
   const uni = site.universal?.kelvin;
-  const on = uni != null;
-  const free = rows.filter((r) => r.g.kelvin_free);
+  const watt = site.universal?.watt;
+  const [on, wOn] = [uni != null, !!watt];
+  const rows = wOn ? all : white;
+  const free = rows.filter((r) => (on && !r.led?.rgb && r.g.kelvin_free) || (wOn && r.g.watt_free));
+  const wattStart = () => Object.fromEntries(WATT_KEYS.map((k) => [k, mostCommon(all.filter((r) => keyOf(r) === k).flatMap((r) => Array<number>(lampCount(r.g)).fill(rowWatt({}, r))), k === 'LED' ? LED_WATT : lampWatt({}, k, {}))])) as Record<WattKey, number>;
+  // Jenis yang dipakai di denah lebih dulu; sisanya tetap berlaku untuk lampu yang ditambahkan nanti.
+  const used = new Set(all.map(keyOf));
+  const [more, setMore] = React.useState(false);
+  const kinds = WATT_KEYS.filter((k) => used.has(k) || more || !used.size);
   return (
     <div className="flex flex-col gap-3" data-testid="lighting-section">
       <Master
@@ -133,29 +148,66 @@ export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel
         desc={on ? 'Semua lampu memakai temperatur warna ini, kecuali yang diputus.' : 'Nyalakan untuk mengatur temperatur warna semua lampu sekaligus.'}
         on={on}
         readOnly={readOnly}
-        onToggle={(v) => onSave(setUniversal(site, { kelvin: v ? mostCommon(rows.flatMap((r) => Array<number>(lampCount(r.g)).fill(lampKelvin(r.g, r.type, site))), 3000) : undefined }))}
+        onToggle={(v) => onSave(setUniversal(site, { kelvin: v ? mostCommon(white.flatMap((r) => Array<number>(lampCount(r.g)).fill(lampKelvin(r.g, r.type, site))), 3000) : undefined }))}
         testId="uni-light"
       >
         <KelvinControl label="Temperatur warna semua lampu (K)" value={uni ?? 3000} disabled={readOnly} onChange={(k) => onSave(setUniversal(site, { kelvin: k }))} />
       </Master>
+      <Master
+        title="Watt universal"
+        desc={wOn ? 'Semua lampu memakai daya jenisnya di bawah ini, kecuali yang diputus.' : 'Nyalakan untuk mengatur daya semua lampu sekaligus, per jenis lampu.'}
+        on={wOn}
+        readOnly={readOnly}
+        onToggle={(v) => onSave(setUniversal(site, { watt: v ? wattStart() : undefined }))}
+        testId="uni-watt"
+      >
+        <div className="flex flex-col gap-1.5">
+          {kinds.map((k) => (
+            <label key={k} className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              <span className="min-w-0 flex-1">{wattLabel(k)}</span>
+              <DraftNumber value={watt?.[k] ?? 0} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && onSave(setUniversal(site, { watt: { ...watt, [k]: Math.min(k === 'LED' ? 60 : WATT_MAX, v) } }))} className={`${small} w-20`} aria-label={`Watt universal ${wattLabel(k)}`} data-testid={`uni-watt-${k}`} />
+              <span className="w-8 font-medium text-slate-500">{k === 'LED' ? 'W/m' : 'W'}</span>
+            </label>
+          ))}
+          {used.size > 0 && used.size < WATT_KEYS.length && (
+            <button type="button" className="min-h-[32px] self-start text-xs font-semibold text-sky-800 underline" onClick={() => setMore(!more)} data-testid="uni-watt-more">
+              {more ? 'Sembunyikan jenis yang belum dipakai' : 'Tampilkan jenis lain'}
+            </button>
+          )}
+        </div>
+      </Master>
       <div className="flex flex-col gap-1.5" data-testid="uni-light-list">
-        <ListHead title="Lampu" free={free.length} total={rows.length} on={on} readOnly={readOnly} onAll={() => onSave(free.reduce((s, r) => r.put(s, { kelvin_free: undefined }), site))} />
+        <ListHead title="Lampu" free={free.length} total={rows.length} on={on || wOn} readOnly={readOnly} onAll={() => onSave(free.reduce((s, r) => r.put(s, { ...(on ? { kelvin_free: undefined } : {}), ...(wOn ? { watt_free: undefined } : {}) }), site))} />
         {!rows.length && <p className="text-xs text-slate-500">Belum ada lampu. Tambahkan di Edit Ruangan, tab Kelistrikan.</p>}
         {rows.map((r) => {
           const k = lampKelvin(r.g, r.type, site);
+          const w = rowWatt(site, r);
           const linked = parentKelvin(site, r.g) != null;
+          const wLinked = parentWatt(site, r.g, keyOf(r)) != null;
+          const name = `${r.led?.name ?? LAMP_META[r.type].label} ${r.room.name}`;
+          const rgb = !!r.led?.rgb;
           return (
-            <div key={r.key} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-light-row">
-              <span className="h-4 w-4 shrink-0 rounded-full border border-slate-300" style={{ background: kelvinHex(k) }} aria-hidden />
-              <span className="min-w-0 flex-1 leading-tight">
-                <b className="block truncate text-slate-900">{byFloor(site, r.room)}</b>
-                <span className="text-slate-500">
-                  {r.led ? `${r.led.name} · ${m2(r.led.len)} m` : `${LAMP_META[r.type].label}${r.topian ? ' topian' : ''} · ${lampCount(r.g)} titik`}
+            <div key={r.key} className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-light-row">
+              <div className="flex items-center gap-2">
+                <span className="h-4 w-4 shrink-0 rounded-full border border-slate-300" style={{ background: rgb ? r.led!.color : kelvinHex(k) }} aria-hidden />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <b className="block truncate text-slate-900">{byFloor(site, r.room)}</b>
+                  <span className="text-slate-500">{r.led ? `${r.led.name} · ${m2(r.led.len)} m` : `${LAMP_META[r.type].label}${r.topian ? ' topian' : ''} · ${lampCount(r.g)} titik`}</span>
                 </span>
-              </span>
-              <DraftNumber value={k} decimals={0} disabled={readOnly || linked} onCommit={(v) => onSave(r.put(site, { kelvin: Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, Math.round(v))) }))} className={`${small} w-16`} aria-label={`Kelvin ${r.led?.name ?? LAMP_META[r.type].label} ${r.room.name}`} data-testid="uni-light-k" />
-              <span className="text-slate-500">K</span>
-              {on && <LinkIcon linked={linked} disabled={readOnly} name={`${r.led?.name ?? LAMP_META[r.type].label} ${r.room.name}`} onChange={(v) => onSave(r.put(site, v ? { kelvin_free: undefined } : { kelvin_free: true, kelvin: k }))} />}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {!rgb && (
+                  <>
+                    <DraftNumber value={k} decimals={0} disabled={readOnly || linked} onCommit={(v) => onSave(r.put(site, { kelvin: Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, Math.round(v))) }))} className={`${small} w-16`} aria-label={`Kelvin ${name}`} data-testid="uni-light-k" />
+                    <span className="text-slate-500">K</span>
+                    {on && <LinkIcon linked={linked} disabled={readOnly} name={`Kelvin ${name}`} onChange={(v) => onSave(r.put(site, v ? { kelvin_free: undefined } : { kelvin_free: true, kelvin: k }))} />}
+                  </>
+                )}
+                <span className="flex-1" />
+                <DraftNumber value={w} decimals={1} disabled={readOnly || wLinked} onCommit={(v) => v > 0 && onSave(r.put(site, { watt: Math.min(r.led ? 60 : WATT_MAX, v) }))} className={`${small} w-14`} aria-label={`Watt ${name}`} data-testid="uni-light-w" />
+                <span className="text-slate-500">{r.led ? 'W/m' : 'W'}</span>
+                {wOn && <LinkIcon testId="uni-watt-link" linked={wLinked} disabled={readOnly} name={`watt ${name}`} onChange={(v) => onSave(r.put(site, v ? { watt_free: undefined } : { watt_free: true, watt: w }))} />}
+              </div>
             </div>
           );
         })}

@@ -59,6 +59,8 @@ export interface PlacedElec {
   t: number;
   /** Panjang sisi (m). */
   len: number;
+  /** Saklar yang punya tombol two-way (simbol denah saklar tukar). */
+  two?: boolean;
 }
 
 export interface SideFrame {
@@ -103,6 +105,7 @@ export function placeDevice(site: RabSiteModel, r: RabRoom, rc: Rect, d: RabElec
     n,
     ...s,
     len: f.len,
+    ...(d.kind === 'SAKLAR' && d.pair && Array.from({ length: gangOf(d) }).some((_, i) => twoWayOf(site, d, i)) ? { two: true } : {}),
   };
 }
 
@@ -167,6 +170,36 @@ export function mcbLoads(site: RabSiteModel, panel: { d: RabElecDevice; room: Ra
   return out;
 }
 
+export interface BtnRef {
+  d: RabElecDevice;
+  room: RabRoom;
+  floor: number;
+  /** Nomor tombol (dari 0). */
+  i: number;
+}
+const pairs = new WeakMap<RabSiteModel, Map<string, BtnRef[]>>();
+
+/** Tombol pasangan two-way (saklar tukar); null = tombol biasa. Pasangan yang saklarnya sudah dihapus dianggap lepas. */
+export function twoWayOf(site: RabSiteModel, d: RabElecDevice, i: number): BtnRef | null {
+  const id = i < gangOf(d) ? d.pair?.[i] : null;
+  if (!id) return null;
+  let m = pairs.get(site);
+  if (!m) {
+    m = new Map();
+    for (const x of devicesOf(site))
+      if (x.d.kind === 'SAKLAR') x.d.pair?.slice(0, gangOf(x.d)).forEach((k, j) => k && m!.set(k, [...(m!.get(k) || []), { ...x, i: j }]));
+    pairs.set(site, m);
+  }
+  const list = m.get(id) || [];
+  return list.length === 2 ? (list.find((x) => x.d.id !== d.id || x.i !== i) ?? null) : null;
+}
+
+/** Nama tombol: "Saklar Kamar Tidur tombol 2"; diberi nomor bila ruangan itu punya beberapa saklar. */
+export function btnName(b: Pick<BtnRef, 'd' | 'room' | 'i'>): string {
+  const sw = (b.room.elec || []).filter((x) => x.kind === 'SAKLAR');
+  return `Saklar ${sw.length > 1 ? `${sw.findIndex((x) => x.id === b.d.id) + 1} ` : ''}${b.room.name} tombol ${b.i + 1}`;
+}
+
 /** Lampu-lampu milik satu kunci tombol (`ruangan|kelompok` = semua, `…#i` = satu titik). */
 export const lampsOfKey = (lamps: PlacedLamp[], key: string) => lamps.filter((l) => l.key === key || l.key.startsWith(`${key}#`));
 
@@ -217,7 +250,8 @@ export function elecSymbol(p: PlacedElec): Prim[] {
     case 'SAKLAR': {
       // Lingkaran + tangkai; jumlah garis kecil di ujung = jumlah tombol.
       const n = gangOf(p.d);
-      return [C(0, 0.05, 0.05), L(0.035, 0.085, 0.13, 0.18), ...Array.from({ length: n }, (_, i) => L(0.13 - i * 0.024, 0.18 - i * 0.024, 0.165 - i * 0.024, 0.145 - i * 0.024))];
+      // Saklar tukar (two-way): tangkai kedua di arah berlawanan.
+      return [C(0, 0.05, 0.05), ...(p.two ? [L(-0.035, 0.085, -0.13, 0.18), L(-0.13, 0.18, -0.165, 0.145)] : []), L(0.035, 0.085, 0.13, 0.18), ...Array.from({ length: n }, (_, i) => L(0.13 - i * 0.024, 0.18 - i * 0.024, 0.165 - i * 0.024, 0.145 - i * 0.024))];
     }
     case 'STOPKONTAK': {
       const N = 8;
@@ -242,12 +276,13 @@ export function elecPrims(site: RabSiteModel, floor: number, pos: Map<string, Re
 
 /** Jumlah alat untuk RAB. */
 export function elecTotals(site: RabSiteModel, rooms: RabRoom[]) {
-  const t = { switches: 0, buttons: 0, sockets: 0, ac: 0, panels: 0, meters: 0, mcb: { C20: 0, C16: 0, C10: 0 }, switchRooms: new Set<string>(), socketRooms: new Set<string>() };
+  const t = { switches: 0, buttons: 0, two: 0, sockets: 0, ac: 0, panels: 0, meters: 0, mcb: { C20: 0, C16: 0, C10: 0 }, switchRooms: new Set<string>(), socketRooms: new Set<string>() };
   for (const r of rooms)
     for (const d of r.elec || []) {
       if (d.kind === 'SAKLAR') {
         t.switches++;
         t.buttons += gangOf(d);
+        for (let i = 0; i < gangOf(d); i++) if (twoWayOf(site, d, i)) t.two++;
         t.switchRooms.add(r.id);
         // Ruangan yang lampunya dinyalakan dari ruangan lain tidak butuh saklar perkiraan.
         (d.btn || []).slice(0, gangOf(d)).flat().forEach((k) => t.switchRooms.add(k.split('|')[0]));
