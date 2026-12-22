@@ -366,6 +366,26 @@ export function floorStyleOf(name: string): FloorStyle {
 const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
 
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
+/** Titik cahaya satu lampu (three: x, y = tinggi, z). */
+export interface LampPt {
+  key: string;
+  at: THREE.Vector3;
+}
+
+/** Pendar bundar lembut di sekitar lampu. */
+function haloTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,0.9)');
+  r.addColorStop(0.25, 'rgba(255,255,255,0.35)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
   private tileNormal: THREE.CanvasTexture | null = null;
@@ -383,12 +403,16 @@ export class RealKit {
   private hemi: THREE.HemisphereLight;
   private nightTex: THREE.CanvasTexture | null = null;
   private nightEnvRT: THREE.WebGLRenderTarget | null = null;
-  /** Lampu plafon tiap ruangan (mode malam). */
+  /** Sumber cahaya & pendar lampu tab Kelistrikan (mode malam). */
   private lamps = new THREE.Group();
-  private lampGeo = new THREE.CircleGeometry(0.14, 20).rotateX(Math.PI / 2);
+  private haloTex: THREE.CanvasTexture | null = null;
+  /** 0 siang … 1 malam; nyala tiap lampu yang pernah disaklar (0 mati … 1 nyala). */
+  private lampK = 0;
+  private lampLv = new Map<string, number>();
+  private lampOff: ReadonlySet<string> = new Set();
+  private glowOwn = new Map<string, THREE.MeshStandardMaterial>();
   /** Update 22 Des: muka lampu yang digambar — redup siang hari, menyala malam. */
   private glowMat = new THREE.MeshStandardMaterial({ color: 0xfffbf0, emissive: 0xfff1d6, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
-  private lampMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2, side: THREE.DoubleSide });
   private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
   sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
   /** Paparan (exposure) tone mapping — naik di malam hari. */
@@ -477,7 +501,7 @@ export class RealKit {
 
   /** Material PBR untuk satu item model. */
   matOf(it: Item3, sel: boolean): THREE.Material {
-    if (it.glow && !sel) return this.glowMat;
+    if (it.glow && !sel) return it.lamp ? this.glowOf(it.lamp) : this.glowMat;
     const spec = this.specOf(it);
     const key = sel ? `sel|${spec.key}` : spec.key;
     let m = this.mats.get(key);
@@ -739,39 +763,104 @@ export class RealKit {
     scene.fog = new THREE.Fog(new THREE.Color(0x0b1022).lerp(fogDay, day).getHex(), half * 5, half * 18);
     this.exposure = 0.95 + 0.1 * (1 - day);
     // Lampu ruangan menyala saat senja/malam.
-    const lampK = 1 - smooth(-3, 6, elev);
-    this.glowMat.emissiveIntensity = 0.15 + 2.6 * lampK;
-    for (const o of this.lamps.children) {
-      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * lampK * ((o.userData.k as number) ?? 1);
-      else o.visible = lampK > 0.05;
-    }
+    this.lampK = 1 - smooth(-3, 6, elev);
+    this.lightLamps();
   }
 
-  /** Lampu plafon di tengah tiap ruangan yang tampil (titik three: x, y = tinggi, z). */
-  setLamps(pts: THREE.Vector3[], own: THREE.Vector3[] = []) {
+  /**
+   * Revisi 22 Des #2: cahaya lampu tab Kelistrikan. Setiap lampu punya pendar sendiri; sumber cahayanya digabung per
+   * kelompok berdekatan (ruangan yang sama lebih dulu) bila jumlahnya melebihi batas perangkat, jadi semua ruangan tetap terang.
+   */
+  setLamps(own: LampPt[]) {
     for (const o of [...this.lamps.children]) {
       this.lamps.remove(o);
       (o as THREE.PointLight).dispose?.();
+      if ((o as THREE.Sprite).isSprite) (o as THREE.Sprite).material.dispose();
     }
-    const max = this.mobile ? 6 : 24;
-    for (const p of pts.slice(0, max)) {
-      const l = new THREE.PointLight(0xffcf94, 0, 7, 2);
-      l.position.set(p.x, p.y - 0.12, p.z);
-      const m = new THREE.Mesh(this.lampGeo, this.lampMat);
-      m.position.set(p.x, p.y - 0.02, p.z);
-      this.lamps.add(l, m);
+    const max = this.mobile ? 8 : 24;
+    let gs = own.map((l) => ({ at: l.at.clone(), n: 1, room: l.key.split(/[|:]/)[0], keys: [l.key] }));
+    while (gs.length > max) {
+      let best = Infinity;
+      let pair: [number, number] = [0, 1];
+      for (let i = 0; i < gs.length; i++)
+        for (let j = i + 1; j < gs.length; j++) {
+          const d = gs[i].at.distanceTo(gs[j].at) + Math.abs(gs[i].at.y - gs[j].at.y) * 3 + (gs[i].room === gs[j].room ? 0 : 6);
+          if (d < best) {
+            best = d;
+            pair = [i, j];
+          }
+        }
+      const [A, B] = [gs[pair[0]], gs[pair[1]]];
+      A.at.multiplyScalar(A.n).addScaledVector(B.at, B.n).divideScalar(A.n + B.n);
+      A.n += B.n;
+      A.keys.push(...B.keys);
+      gs = gs.filter((g) => g !== B);
     }
-    // Update 22 Des: lampu dari tab Kelistrikan. Terlalu banyak → diambil merata supaya semua bagian rumah tetap terang.
-    const left = Math.max(0, max - Math.min(max, pts.length));
-    const step = Math.max(1, own.length / Math.max(1, left));
-    for (let i = 0; i < Math.min(left, own.length); i++) {
-      const p = own[Math.min(own.length - 1, Math.floor(i * step))];
-      const l = new THREE.PointLight(0xffcf94, 0, 7, 2);
-      l.position.copy(p);
+    for (const g of gs) {
+      const l = new THREE.PointLight(0xffcf94, 0, g.n > 1 ? 9 : 7, 2);
+      l.position.copy(g.at);
       // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
-      const near = own.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3 && Math.abs(o.y - p.y) < 1.5).length;
-      l.userData.k = Math.max(0.15, near ** -0.75) * Math.min(1.5, step);
+      const near = own.filter((o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < 3 && Math.abs(o.at.y - g.at.y) < 1.5).length;
+      l.userData.k = Math.max(0.15, Math.max(1, near) ** -0.75) * Math.min(2.5, g.n);
+      l.userData.keys = g.keys;
       this.lamps.add(l);
+    }
+    this.haloTex ??= haloTexture();
+    for (const o of own) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.haloTex, color: 0xffd9a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+      s.position.copy(o.at);
+      s.scale.setScalar(0.55);
+      s.userData.keys = [o.key];
+      this.lamps.add(s);
+    }
+    this.lightLamps();
+  }
+
+  /** Lampu yang dimatikan lewat tombol saklar (kunci lampu); perubahannya dianimasikan `stepLamps`. */
+  setLampsOff(off: ReadonlySet<string>) {
+    this.lampOff = off;
+    for (const k of off) if (!this.lampLv.has(k)) this.lampLv.set(k, 1);
+  }
+
+  /** Redup/terangkan lampu bertahap (±0,25 dtk). true = masih berubah, gambar ulang. */
+  stepLamps(dt: number): boolean {
+    let busy = false;
+    for (const [k, v] of this.lampLv) {
+      const want = this.lampOff.has(k) ? 0 : 1;
+      if (v === want) continue;
+      this.lampLv.set(k, want > v ? Math.min(1, v + dt * 4) : Math.max(0, v - dt * 4));
+      busy = true;
+    }
+    if (busy) this.lightLamps();
+    return busy;
+  }
+
+  /** Material muka lampu: bersama selama belum pernah disaklar, sendiri setelahnya. */
+  glowOf(key: string): THREE.Material {
+    if (!this.lampLv.has(key)) return this.glowMat;
+    let m = this.glowOwn.get(key);
+    if (!m) {
+      m = this.glowMat.clone();
+      m.userData = { kit: true };
+      this.glowOwn.set(key, m);
+      this.lightLamps();
+    }
+    return m;
+  }
+
+  private lightLamps() {
+    const K = this.lampK;
+    const lv = (k: string) => this.lampLv.get(k) ?? 1;
+    this.glowMat.emissiveIntensity = 0.15 + 2.6 * K;
+    for (const [k, m] of this.glowOwn) m.emissiveIntensity = (0.15 + 2.6 * K) * lv(k);
+    for (const o of this.lamps.children) {
+      const keys = o.userData.keys as string[];
+      const on = keys.reduce((a, k) => a + lv(k), 0) / keys.length;
+      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * K * (o.userData.k as number) * on;
+      else {
+        (o as THREE.Sprite).material.opacity = 0.55 * K * on;
+        o.visible = K * on > 0.02;
+      }
     }
   }
 
@@ -833,9 +922,9 @@ export class RealKit {
     this.sun.shadow.map?.dispose();
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();
-    this.lampGeo.dispose();
-    this.lampMat.dispose();
+    this.haloTex?.dispose();
     this.glowMat.dispose();
+    this.glowOwn.forEach((m) => m.dispose());
     if (this.ground) {
       this.ground.geometry.dispose();
       (this.ground.material as THREE.Material).dispose();

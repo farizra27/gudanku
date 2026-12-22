@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, Info, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, Droplets, EllipsisVertical, Eye, Footprints, Info, Lock, LockOpen, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -502,7 +502,7 @@ const CURSOR_DEL = svgCursor(
 
 export function PlanFullscreenEditor({
   site,
-  readOnly,
+  readOnly: viewOnly,
   onChange: onChangeRaw,
   title,
   projectName,
@@ -539,6 +539,15 @@ export function PlanFullscreenEditor({
   /** Import DXF: label mode (editor sedang mengedit denah import, bukan denah utama). */
   badge?: string;
 }) {
+  // Revisi 22 Des #2: Lock Edit — denah 2D & 3D hanya bisa digeser, diputar, dan dijelajahi (disimpan per perangkat).
+  const [editLock, setEditLockRaw] = useState(() => {
+    try {
+      return !viewOnly && localStorage.getItem('rabku.dwg.lockEdit') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const readOnly = viewOnly || editLock;
   // Import DXF: jiplakan garis DXF asli (bisa dinyalakan/dimatikan).
   const [showUnderlay, setShowUnderlay] = useState(true);
   const underlayPath = useMemo(() => {
@@ -556,7 +565,7 @@ export function PlanFullscreenEditor({
   const [, bumpHistory] = useState(0);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const onChange = (raw: RabSiteModel) => {
-    if (raw === siteRef.current) return;
+    if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
     const next = carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw));
     const now = Date.now();
@@ -580,8 +589,9 @@ export function PlanFullscreenEditor({
     setTimeout(() => setSavedAt(null), 2500);
   };
   const undo = () => {
+    if (readOnly) return;
     const prev = pastRef.current.pop();
-    if (!prev || readOnly) return;
+    if (!prev) return;
     futureRef.current.push(siteRef.current);
     siteRef.current = prev;
     lastCommitRef.current = 0;
@@ -589,8 +599,9 @@ export function PlanFullscreenEditor({
     bumpHistory((n) => n + 1);
   };
   const redo = () => {
+    if (readOnly) return;
     const nxt = futureRef.current.pop();
-    if (!nxt || readOnly) return;
+    if (!nxt) return;
     pastRef.current.push(siteRef.current);
     siteRef.current = nxt;
     lastCommitRef.current = 0;
@@ -774,7 +785,7 @@ export function PlanFullscreenEditor({
   const beamView: BeamFilter[] = site.beam_view ?? localBeamView;
   const setBeamView = (v: BeamFilter[]) => {
     setLocalBeamView(v);
-    if (!readOnly) {
+    if (!viewOnly) {
       const nx = { ...site, beam_view: v.length ? v : undefined };
       siteRef.current = nx;
       onChangeRaw(nx);
@@ -960,6 +971,7 @@ export function PlanFullscreenEditor({
    * null = tidak ada filter; selain itu pemilih elemen kanvas yang tetap hidup (balok/ring/sloof lewat beamHitAt).
    */
   const lockAllow = useMemo<string[] | null>(() => {
+    if (editLock) return ['edit-locked'];
     const pipeOn = sidebarTab === 'pipe' && pipeFilter != null && pipeView === 'PLAN';
     if (!dimOthers && !pipeOn) return null;
     const a = new Set<string>(['beam-edit', 'beam-ghost']);
@@ -969,7 +981,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
-  }, [dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
+  }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
   const lockOn = lockAllow != null;
   const lockNames = [
     ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
@@ -1305,6 +1317,27 @@ export function PlanFullscreenEditor({
     setElecSel(null);
   };
 
+  const setEditLock = (v: boolean) => {
+    setEditLockRaw(v);
+    setKebabOpen(false);
+    try {
+      localStorage.setItem('rabku.dwg.lockEdit', v ? '1' : '0');
+    } catch {
+      /* abaikan */
+    }
+    if (!v) return;
+    clearSelection();
+    setMultiRoomIds([]);
+    setStructTool(null);
+    setSloofDraft(null);
+    setPlacingNote(false);
+    setPlumbTool(null);
+    setRailPick(null);
+    setStairPick(null);
+    setRoomPage(null);
+    if (mobile) setSidebarOpen(false);
+  };
+
   // Update 22 Des: filter baru dinyalakan → pilihan objek yang tidak cocok dilepas.
   useEffect(() => {
     if (!lockKey) return;
@@ -1589,7 +1622,7 @@ export function PlanFullscreenEditor({
     if (handleStructClick(e)) return;
     clearSelection();
     // Revisi 10 Des malam: klik kiri/kanan mouse tidak lagi menggeser denah (pakai klik roda atau scroll 2 jari).
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' && !(editLock && e.button === 0)) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y });
   };
@@ -2469,6 +2502,16 @@ export function PlanFullscreenEditor({
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickOp3d = (key: string, f: number) => {
+    if (editLock) return;
+    // Revisi 22 Des #2: tahan furnitur di 3D → pengaturannya di tab Finishing.
+    if (key.startsWith('furn:')) {
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setSidebarTab('finish');
+      setFinishSel(`F|${key.slice(5)}`);
+      setSidebarOpen(true);
+      return;
+    }
     const el = /^(lamp|elec):(.+)$/.exec(key);
     if (el) {
       if (lockOn && !extraShow.includes('LISTRIK')) return;
@@ -2484,6 +2527,7 @@ export function PlanFullscreenEditor({
     setSelectedOpKey(key);
   };
   const pick3d = (id: string | null) => {
+    if (editLock) return;
     if (!id) {
       setSelectedRoomId(null);
       setSelectedOpKey(null);
@@ -2562,7 +2606,7 @@ export function PlanFullscreenEditor({
           <button
             type="button"
             className="grid h-9 w-9 shrink-0 place-items-center rounded-control border-[1.5px] border-slate-300 bg-white text-slate-900 [&_svg]:h-4 [&_svg]:w-4"
-            onClick={() => (readOnly ? onClose() : setConfirmClose(true))}
+            onClick={() => (viewOnly ? onClose() : setConfirmClose(true))}
             title="Selesai"
             aria-label="Kembali"
             data-testid="dwg-close"
@@ -2599,6 +2643,11 @@ export function PlanFullscreenEditor({
                     <span className="px-2 py-1.5">
                       <Switch on={showStruct} label="Tampilkan Struktur" onChange={onShowStructChange} testId="show-struct" title="Tampilkan kolom, cakar ayam, sloof dan balok" />
                     </span>
+                    {!viewOnly && (
+                      <span className="px-2 py-1.5">
+                        <Switch on={editLock} label="Lock Edit" onChange={setEditLock} testId="lock-edit" title="Kunci: denah 2D & 3D tidak bisa diedit, hanya digeser, diputar, dan dijelajahi" />
+                      </span>
+                    )}
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-dxf" onClick={() => { setKebabOpen(false); onDownloadDxf(); }}>
                       <Download /> Unduh DXF
                     </button>
@@ -2666,6 +2715,12 @@ export function PlanFullscreenEditor({
             </div>
           )}
 
+          {!viewOnly && (
+            <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${editLock ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} onClick={() => setEditLock(!editLock)} aria-pressed={editLock} title="Lock Edit: denah 2D & 3D tidak bisa diedit, hanya digeser, diputar, dan dijelajahi" aria-label="Lock Edit" data-testid="lock-edit">
+              {editLock ? <Lock /> : <LockOpen />}{!iconOnlyBar1 && ' Lock Edit'}
+            </button>
+          )}
+
           <ToolMenu
             label="Unduh"
             icon={<Download />}
@@ -2695,7 +2750,7 @@ export function PlanFullscreenEditor({
           <button
             type="button"
             className="grid h-9 w-9 place-items-center rounded-control border-[1.5px] border-slate-300 bg-white text-slate-700 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white [&_svg]:h-4 [&_svg]:w-4"
-            onClick={() => (readOnly ? onClose() : setConfirmClose(true))}
+            onClick={() => (viewOnly ? onClose() : setConfirmClose(true))}
             title="Selesai"
             aria-label="Selesai"
             data-testid="dwg-close"
@@ -3093,11 +3148,24 @@ export function PlanFullscreenEditor({
               selectedOpKey={selectedOpKey}
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
+              locked={editLock}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
                 return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
               }}
             />
+          )}
+          {/* Revisi 22 Des #2: penanda Lock Edit + tombol buka kunci. */}
+          {editLock && !viewOnly && (
+            <button
+              type="button"
+              className={`absolute top-3 z-[36] inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-700 bg-slate-900/90 px-3 text-xs font-semibold text-white shadow-md ${mobile ? 'left-[3.75rem]' : 'left-1/2 -translate-x-1/2'}`}
+              onClick={() => setEditLock(false)}
+              title="Klik untuk membuka kunci edit"
+              data-testid="edit-lock-pill"
+            >
+              <Lock className="h-3.5 w-3.5" /> Edit terkunci <span className="text-amber-300">Buka</span>
+            </button>
           )}
           {/* Update 22 Des: filter Tampilan aktif mengunci klik ke objek yang cocok saja. */}
           {lockOn && !structTool && !canvasMode && !readOnly && (
