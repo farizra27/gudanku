@@ -4,6 +4,7 @@
  */
 import type { RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf, type Rect } from './rabPlan';
+import { ceilingClear } from './rabFloorFinish';
 import { floorBases, floorWallH } from './rabElevation';
 import { roomOpenIntervals } from './rabRooms';
 import { linePoint, pointInPoly, sideFromTo, type Pt } from './rabGeom';
@@ -27,6 +28,10 @@ export interface House {
   base: Map<number, number>;
   /** Puncak dinding (bawah balok) tiap lantai. */
   top: Map<number, number>;
+  /** Elevasi plafon tertinggi tiap lantai (tanpa plafon: dianggap 15 cm di bawah balok). */
+  ceil: Map<number, number>;
+  /** Sisi bawah pelat lantai di atasnya. */
+  under: Map<number, number>;
   st: Map<number, Storey>;
   k: number;
   pos: Map<string, Rect>;
@@ -71,11 +76,20 @@ export function houseOf(site: RabSiteModel): House {
     }
   }
   const top = new Map(floors.map((f) => [f, (base.get(f) ?? 0) + floorWallH(site, f)]));
-  return { floors, lowest: Math.min(...floors), base, top, st, k: drawWallT(site) / 2, pos, ...(site.rooftop?.floor != null ? { roof: site.rooftop.floor } : {}) };
+  const ceil = new Map(floors.map((f) => {
+    const c = site.rooms.filter((r) => floorKey(r) === f && !r.area).map((r) => ceilingClear(site, r)).filter((v) => v > 0.001);
+    return [f, top.get(f)! - (c.length ? Math.min(...c) : 0.15)];
+  }));
+  const slab = Number(site.structure?.slab_t) || 0.12;
+  const under = new Map(floors.map((f, i) => [f, floors[i + 1] != null ? base.get(floors[i + 1])! - slab : Infinity]));
+  return { floors, lowest: Math.min(...floors), base, top, ceil, under, st, k: drawWallT(site) / 2, pos, ...(site.rooftop?.floor != null ? { roof: site.rooftop.floor } : {}) };
 }
 
-/** Tingkat elevasi: UNDER = tertanam di tanah, SLAB = di atas pelat, LOW = 50 cm di dinding, TOP = di bawah balok (atas plafon). */
-export type LevelKind = 'UNDER' | 'SLAB' | 'LOW' | 'TOP';
+/**
+ * Tingkat elevasi: UNDER = tertanam di tanah, SLAB = di atas pelat, LOW = 50 cm di dinding, TOP = pipa buang di atas plafon;
+ * pipa air bersih: TOP = di dalam dinding tepat di bawah balok, CEIL = menyeberang ruangan di atas plafon.
+ */
+export type LevelKind = 'UNDER' | 'SLAB' | 'LOW' | 'TOP' | 'CEIL';
 export interface Level {
   kind: LevelKind;
   f: number;
@@ -89,6 +103,8 @@ const IN_FACE = 1;
 const IN_GAP = 2;
 const IN_WALL = 4;
 const IN_ROOM = 8;
+/** Pertemuan dua dinding (kolom). */
+const IN_COL = 16;
 
 class Heap {
   private k: number[] = [];
@@ -152,12 +168,14 @@ export class PipeRouter {
     pts: Pt[],
     private readonly taken: Taken[],
     private readonly boxes: Box[],
+    /** Pipa tertanam di tengah dinding (air bersih). */
+    private readonly inWall = false,
   ) {
     const [X, Y]: number[][] = [[], []];
     for (const s of h.st.values())
       for (const f of s.faces) {
         const [ax, c] = Math.abs(f.u[0]) < 0.02 ? [X, f.A[0]] : Math.abs(f.u[1]) < 0.02 ? [Y, f.A[1]] : [null, 0];
-        if (ax) for (const d of lane > 0 ? [h.k + off, h.k + off + lane] : [h.k + off]) ax.push(r3(c - d), r3(c + d));
+        if (ax) for (const d of inWall ? [0, h.k + lane] : lane > 0 ? [h.k + off, h.k + off + lane] : [h.k + off]) ax.push(r3(c - d), r3(c + d));
       }
     const uniq = (a: number[], extra: number[]) => {
       const base = [...new Set(a)].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.004);
@@ -188,14 +206,19 @@ export class PipeRouter {
     const s = this.h.st.get(f);
     if (!s) return 0;
     let o = 0;
-    const d0 = this.h.k + this.off;
+    const d0 = this.inWall ? 0 : this.h.k + this.off;
+    let along: Pt | null = null;
     for (const q of s.faces) {
       const [dx, dy] = [x - q.A[0], y - q.A[1]];
       const t = dx * q.u[0] + dy * q.u[1];
       if (t < -d0 - 0.02 || t > q.len + d0 + 0.02) continue;
       const d = Math.abs(dx * q.n[0] + dy * q.n[1]);
       if (d > d0 + 0.045) continue;
-      if (d < this.h.k) o |= IN_WALL;
+      if (this.inWall && t > -0.02 && t < q.len + 0.02) {
+        if (along && Math.abs(along[0] * q.u[0] + along[1] * q.u[1]) < 0.9) o |= IN_COL;
+        along = q.u;
+      }
+      if (!this.inWall && d < this.h.k) o |= IN_WALL;
       else if (q.gaps.some(([a, b]) => t > a && t < b)) o |= IN_GAP;
       else o |= IN_FACE;
     }
@@ -206,9 +229,16 @@ export class PipeRouter {
   /** Biaya per meter jalur mendatar dengan titik tengah (x, y). */
   private flat(l: Level, x: number, y: number): number {
     const c = this.flags(l.f, x, y);
+    if (this.inWall && l.kind !== 'UNDER') {
+      const wall = c & (IN_FACE | IN_GAP);
+      if (l.kind === 'SLAB') return wall ? 1.7 : c & IN_ROOM ? 1.2 : 15;
+      if (l.kind === 'LOW') return c & IN_GAP ? 40 : wall ? 1.1 : 40;
+      if (l.kind === 'TOP') return wall ? 1 : 40;
+      return wall ? 3 : c & IN_ROOM ? 1.6 : 14;
+    }
     if (l.kind === 'UNDER') {
       const hit = this.boxes.some(([bx, by, r]) => Math.abs(x - bx) < r && Math.abs(y - by) < r);
-      return hit ? 40 : c & IN_FACE ? 1 : c & IN_ROOM ? 1.4 : 1.2;
+      return hit ? 40 : c & IN_FACE ? (this.inWall ? 3 : 1) : c & IN_ROOM ? 1.4 : 1.2;
     }
     if (l.kind === 'SLAB') return c & IN_FACE ? 1 : c & IN_ROOM ? 1.3 : 15;
     if (l.kind === 'TOP') return c & (IN_FACE | IN_GAP) ? (c & IN_ROOM ? 1 : 1.6) : c & (IN_ROOM | IN_WALL) ? 2.5 : 14;
@@ -224,7 +254,7 @@ export class PipeRouter {
     if (a.kind === 'UNDER' && b.kind === 'SLAB') return 1.2 + own;
     const c = this.flags(b.f, x, y);
     const on = c & IN_GAP ? 10 : c & IN_FACE ? (c & IN_ROOM ? 1 : 1.3) : 16;
-    return on + own;
+    return on + own + (c & IN_COL ? 6 : 0);
   }
 
   /** Biaya tiap langkah dihitung sekali, saat pertama dilewati (−1 = belum). */

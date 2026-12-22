@@ -2,7 +2,6 @@
 import type { FurnitureKind, RabFurniture, RabPlumbPoint } from '@/types/rab';
 import type { Item3, P3, Solid3 } from './rab3d';
 import { furnSize } from './rabFurniture';
-import { fixtureZ } from './rabFixture';
 import { PIPE_COLOR, pointInch, sanBox, SAN_LID, wallOd } from './rabPlumbing';
 
 export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean };
@@ -56,12 +55,12 @@ const arc = (n: number, f: (t: number) => [number, number, number]) => Array.fro
 /** Jenis furnitur yang digambar di sini. */
 export const SAN_FURN: FurnitureKind[] = ['WC', 'KRAN', 'SHOWER', 'KRAN_WC', 'WATER_HEATER'];
 
-export function fixtureParts(f: RabFurniture, z0: number): SanPart[] {
+/** `z` = elevasi pasang yang berlaku (fixtureZ). */
+export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] {
   const out: SanPart[] = [];
   const { w, l } = furnSize(f);
   const B = -l / 2; // muka dinding
   const g = local(f.x, f.y, Number(f.rot) || 0, z0, out);
-  const z = fixtureZ(f);
   if (f.kind === 'WC') {
     const a = w / 2;
     const tk = Math.min(0.19, l * 0.3);

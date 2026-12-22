@@ -21,6 +21,7 @@ import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, par
 import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
+import { fixtureZ } from './rabFixture';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
@@ -144,6 +145,8 @@ export interface Item3 {
   cable?: string;
   /** Pipa jaringan otomatis. */
   net?: boolean;
+  /** Pipa di dalam dinding: selain bentuk aslinya digambar bayangan samar yang tembus dinding. */
+  xray?: boolean;
   /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
   ghost?: boolean;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
@@ -1171,7 +1174,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       if (SAN_FURN.includes(fu.kind)) {
         const zf = floorAt(f, fu.x, fu.y);
         const { w, l } = furnSize(fu);
-        fixtureParts(fu, zf).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
+        fixtureParts(fu, zf, fixtureZ(fu, site)).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
       } else furnParts(fu, z0, f, add);
     }
     // 6) Pemipaan: pipa di atas lantai → lantai ini; di bawah ±0,00 lantai terbawah → Ground.
