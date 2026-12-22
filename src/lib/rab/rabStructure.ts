@@ -131,10 +131,6 @@ export interface ColumnPoint {
   full_h?: number;
 }
 
-/** Revisi 17 Des: tambahan panjang besi kolom di tiap ujung (m) — panjang besi = tinggi cor + 2 × 0,35. */
-export const REBAR_END = 0.35;
-export const rebarLen = (castH: number) => Math.round((castH + 2 * REBAR_END) * 100) / 100;
-
 function onLine(w: WallLine, x: number, y: number): boolean {
   if (w.o === 'D') {
     const q = lineParam('D', w.c, x, y, w.ang);
@@ -160,6 +156,12 @@ function roomsAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: n
     }
     return !!rc && x >= rc.x - EPS && x <= rc.x + rc.w + EPS && y >= rc.y - EPS && y <= rc.y + rc.h + EPS;
   });
+}
+
+/** Tebal dak di atas kolom lantai `floor` di titik (x, y); 0 bila tanpa dak. */
+export function columnSlabT(site: RabSiteModel, floor: number, x: number, y: number, pos = layoutSite(site)): number {
+  const of = slabOwnerFloor(site, floor);
+  return of != null && roomsAt(site, of, pos, x, y).some((r) => hasSlab(r, site)) ? structureOf(site).slab_t : 0;
 }
 
 /** Titik kolom satu lantai. */
@@ -552,9 +554,6 @@ export interface FloorStructure {
   columns: ColumnPoint[];
   /** Revisi 17 Des: total kolom tanam di bawah K1 (m'), sudah termasuk di k1_len. */
   tanam_len?: number;
-  /** Revisi 17 Des: panjang besi kolom (m', tiap kolom = tinggi cor + 2 × 0,35) — K1 (termasuk tanam) & KP. */
-  rebar_k1: number;
-  rebar_kp: number;
   /** Revisi 17 Des: tambahan dak sampai sisi luar dinding (m²), sudah termasuk di slab_area. */
   slab_ext?: number;
 }
@@ -640,8 +639,6 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       kp: kp.length,
       k1_len: r2(k1.reduce((a, c) => a + c.height, 0) + tanamLen),
       ...(tanamLen > 0 ? { tanam_len: r2(tanamLen) } : {}),
-      rebar_k1: r2(k1.reduce((a, c) => a + rebarLen(c.height) + (Number(c.tanam) > 0 ? rebarLen(Number(c.tanam)) : 0), 0)),
-      rebar_kp: r2(kp.reduce((a, c) => a + rebarLen(c.height), 0)),
       ...(slabExt > 0 ? { slab_ext: r2(slabExt) } : {}),
       kp_len: r2(kp.reduce((a, c) => a + c.height, 0)),
       wall_len: r2(walls.reduce((a, w) => a + (w.b - w.a), 0)),
@@ -709,7 +706,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
 
 /** QA 18 Des: balok manual yang ikut dihitung — balok induk/anak di lantai terbawah (bangunan bertingkat) tidak tampil
  * di denah (lantai terbawah tidak punya Balok Struktur Lantai) dan tidak digambar 3D, jadi tidak dihitung. */
-function countedBeams(site: RabSiteModel) {
+export function countedBeams(site: RabSiteModel) {
   const fl = floorsOf(site);
   return (site.beams_added || []).filter((b) => b.kind === 'RING' || fl.length < 2 || b.floor !== fl[0]);
 }

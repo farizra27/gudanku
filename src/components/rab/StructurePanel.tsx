@@ -7,6 +7,7 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import { ringDims } from '@/lib/rab/rabElevation';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
+import { RebarSection } from './RebarSection';
 import { StructureSpecSection } from './StructureSpecSection';
 
 export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
@@ -84,7 +85,6 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
                 <td className="py-1.5 pr-2 text-right">
                   {f.k1_heights.map((h) => `${fmt(h)} m`).join(' / ') || '-'}
                   {f.tanam_len ? <span className="block text-[0.6875rem] text-slate-500">+ kolom tanam {fmt(f.tanam_len)} m&apos;</span> : null}
-                  <span className="block text-[0.6875rem] text-slate-500">besi K1 {fmt(f.rebar_k1)} m&apos;{f.kp ? ` · KP ${fmt(f.rebar_kp)} m'` : ''}</span>
                 </td>
                 <td className="py-1.5 pr-2 text-right">{f.kp}</td>
                 <td className="py-1.5 pr-2 text-right">{fmt(f.beam_len ?? f.wall_len)}</td>
@@ -99,7 +99,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         </table>
       </div>
       <p className="text-xs text-slate-500">
-        Tinggi cor kolom induk & kolom praktis = tinggi dinding + balok induk {fmt(st.beam_h * 100)} cm / ring balok {fmt(ringDims(st).h * 100)} cm + dak {fmt(st.slab_t * 100)} cm di atasnya (bila berdak). Kolom tanam K1 lantai terbawah = galian − tebal plat cakar ayam + elevasi lantai dari tanah. Panjang besi = tinggi cor + 35 cm di tiap ujung. Dak dihitung sampai sisi luar dinding. Ruangan tanpa
+        Tinggi cor kolom induk & kolom praktis = tinggi dinding + balok induk {fmt(st.beam_h * 100)} cm / ring balok {fmt(ringDims(st).h * 100)} cm + dak {fmt(st.slab_t * 100)} cm di atasnya (bila berdak). Kolom tanam K1 lantai terbawah = galian − tebal plat cakar ayam + elevasi lantai dari tanah. Dak dihitung sampai sisi luar dinding. Ruangan tanpa
         lantai di atasnya dan balkon dianggap tanpa dak; ubah di kartu ruangan. Baris RAB seperti &quot;Pondasi footplat&quot; (titik/m³), &quot;Kolom K1&quot; (m³/m&apos;), &quot;Kolom
         praktis&quot;, &quot;Sloof&quot;, &quot;Ring balok&quot; dan &quot;Plat lantai dak&quot; (m²/m³) terisi otomatis.
       </p>
@@ -131,6 +131,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
           />
         </div>
       </details>
+      <RebarSection site={site} readOnly={readOnly} onChange={onChange} />
     </section>
   );
 }

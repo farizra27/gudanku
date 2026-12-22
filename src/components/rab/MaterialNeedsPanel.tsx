@@ -94,7 +94,7 @@ export function MaterialNeedsPanel({ site, sections, readOnly, onMat }: { site: 
             ))}
           </tbody>
         </table>
-        <p className="mt-1 text-xs text-slate-500">Perkiraan dari koefisien Lihat Saran, mengikuti bagian yang dipilih di atas. Besi tulangan beton belum termasuk. Volume dan harga RAB tidak berubah.</p>
+        <p className="mt-1 text-xs text-slate-500">Perkiraan dari koefisien Lihat Saran, mengikuti bagian yang dipilih di atas. Rincian besi per diameter dan jumlah batang ada di tab Struktur › Besi Tulangan. Volume dan harga RAB tidak berubah.</p>
         {skipped.length > 0 && (
           <details className="mt-1 text-xs text-slate-500">
             <summary className="cursor-pointer font-semibold">{skipped.length} pekerjaan belum punya hitungan bahan</summary>

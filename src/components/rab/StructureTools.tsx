@@ -8,7 +8,8 @@
  */
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
-import { rebarLen, type BeamFilter, type ColumnPoint } from '@/lib/rab/rabStructure';
+import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
+import type { RebarPiece } from '@/lib/rab/rabRebar';
 import type { MasterStructureSize } from '@/types/rab';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -153,6 +154,8 @@ const cm = (m: number) => Math.round(m * 1000) / 10;
  */
 export function ColumnInspector({
   col,
+  rebar,
+  rebarSpec,
   lowest,
   readOnly,
   templates = [],
@@ -169,6 +172,9 @@ export function ColumnInspector({
   /** Revisi 17 Des: tampil sebagai panel bawah (HP). */
   sheet?: boolean;
   col: ColumnPoint;
+  /** Tulangan kolom ini (panjang satu batang & jumlah begel) dan isi besinya. */
+  rebar?: RebarPiece | null;
+  rebarSpec?: string;
   lowest: boolean;
   readOnly: boolean;
   templates?: MasterStructureSize[];
@@ -215,11 +221,16 @@ export function ColumnInspector({
             <b className="truncate text-sm text-slate-900">Edit Kolom</b>
           </div>
           <div className="mt-0.5 text-slate-500">
-            {cm(w)}×{cm(l)} cm · tinggi cor {col.height.toLocaleString('id-ID')} m · besi {rebarLen(col.height).toLocaleString('id-ID')} m{rot ? ` · ${rot}°` : ''}
+            {cm(w)}×{cm(l)} cm · tinggi cor {col.height.toLocaleString('id-ID')} m{rot ? ` · ${rot}°` : ''}
           </div>
           {Number(col.tanam) > 0 && (
             <div className="text-slate-500" data-testid="column-tanam">
-              Kolom tanam {Number(col.tanam).toLocaleString('id-ID')} m · besi {rebarLen(Number(col.tanam)).toLocaleString('id-ID')} m
+              Kolom tanam {Number(col.tanam).toLocaleString('id-ID')} m
+            </div>
+          )}
+          {rebar && (
+            <div className="text-slate-500" data-testid="column-rebar" title={rebar.parts.map((p) => `${p.label} ${cm(p.m).toLocaleString('id-ID')} cm`).join(' + ')}>
+              Tulangan {rebarSpec}: {rebar.bar.toLocaleString('id-ID')} m per batang · {rebar.begel} begel
             </div>
           )}
         </div>

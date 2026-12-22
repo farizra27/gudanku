@@ -62,6 +62,8 @@ import { hasRadius, roomFillets, roundedPolyPath } from '@/lib/rab/rabRadius';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
+import { columnRebar, rebarSpec, specText } from '@/lib/rab/rabRebar';
+import { RebarSection } from './RebarSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
@@ -3197,11 +3199,14 @@ export function PlanFullscreenEditor({
                   onSelPipe={setSelPipe}
                 />
               ) : sidebarTab === 'struct' ? (
-                <StructureSpecSection
-                  site={site}
-                  readOnly={readOnly}
-                  onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
-                />
+                <div className="flex flex-col gap-4">
+                  <StructureSpecSection
+                    site={site}
+                    readOnly={readOnly}
+                    onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
+                  />
+                  <RebarSection site={site} readOnly={readOnly} onChange={(structure) => onChange({ ...site, structure })} />
+                </div>
               ) : sidebarTab === 'finish' ? (
                 <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
@@ -3835,6 +3840,8 @@ export function PlanFullscreenEditor({
               <ColumnInspector
                 sheet={mobile}
                 col={selectedColumn}
+                rebar={columnRebar(site, selectedColumn)}
+                rebarSpec={specText(rebarSpec(site, selectedColumn.kind))}
                 lowest={floor === lowestFloor}
                 readOnly={readOnly}
                 templates={structTemplates}

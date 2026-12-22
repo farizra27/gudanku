@@ -68,7 +68,7 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
       { key: 'col_size', label: 'Panjang P (cm)', cm: true, dims: ['l'] },
       { key: 'col_l', label: 'Lebar L (cm)', cm: true, dims: ['w'] },
     ],
-    note: 'Tinggi cor otomatis = tinggi dinding + tinggi balok induk + tebal dak di atasnya. Besi = tinggi cor + 35 cm tiap ujung. Kolom tanam dihitung terpisah.',
+    note: 'Tinggi cor otomatis = tinggi dinding + tinggi balok induk + tebal dak di atasnya. Besi tulangan dihitung di bagian Besi Tulangan. Kolom tanam dihitung terpisah.',
   },
   {
     id: 'kolom_tanam',
