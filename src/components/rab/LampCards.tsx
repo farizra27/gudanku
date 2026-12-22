@@ -91,7 +91,7 @@ export function LampGroupCard({
           {g.type === 'SOROT' && '. Pengaturan arah sorot menyusul.'}
         </span>
       </label>
-      {g.type === 'DOWNLIGHT_TANAM' && !(ceilingClear(r) > 0) && (
+      {g.type === 'DOWNLIGHT_TANAM' && !(ceilingClear(site, r) > 0) && (
         <p className="rounded-control bg-amber-100 px-2 py-1.5 text-xs font-medium text-amber-900" data-testid="lamp-no-ceiling">
           Ceiling Clearance ruangan ini masih 0. Lampu tanam butuh ruang di atas plafon; isi di tab Lantai &amp; Plafon.
         </p>
@@ -123,7 +123,7 @@ export function LampGroupCard({
         <Num label={isTube(g.type) ? 'Panjang lampu (cm)' : 'Diameter (cm)'} value={cm(lampDia(g))} disabled={readOnly} testId="lamp-d" onCommit={(v) => put({ d: v > 0 ? Math.min(3, v / 100) : undefined })} />
         {LAMP_META[g.type].drop > 0 && <Num label="Gantung turun (cm)" value={cm(lampDrop(g))} disabled={readOnly} testId="lamp-drop" onCommit={(v) => put({ drop: v > 0 ? Math.min(5, v / 100) : undefined })} />}
       </div>
-      <LampLightControls type={g.type} value={g} readOnly={readOnly} onChange={put} />
+      <LampLightControls site={site} type={g.type} value={g} readOnly={readOnly} onChange={put} />
       {!readOnly && (n > 1 || custom || isTube(g.type)) && (
         <div className="flex flex-wrap gap-1.5">
           {(n > 1 || isTube(g.type)) && (
@@ -171,7 +171,7 @@ export function TopianLampControls({ site, op, pos, readOnly, onSite }: { site: 
             <Num label={n > 1 ? 'Margin X kiri-kanan (cm)' : 'Margin X dari kiri (cm)'} title="Jarak lampu dari ujung topian" value={cm(n > 1 ? s.margin : Math.min(g.len, L.margin ?? g.len / 2))} disabled={readOnly} testId="topian-lamp-margin" onCommit={(v) => put({ margin: Math.max(0, Math.min(n > 1 ? g.len / 2 : g.len, v / 100)), gap: undefined })} />
             <Num label="Margin Y dari dinding (cm)" title="Jarak lampu dari muka dinding" value={cm(Math.min(g.depth, L.margin2 ?? g.depth / 2))} disabled={readOnly} testId="topian-lamp-margin2" onCommit={(v) => put({ margin2: Math.max(0, Math.min(g.depth, v / 100)) })} />
           </div>
-          <LampLightControls type="DOWNLIGHT_TEMPEL" value={L} readOnly={readOnly} onChange={(p) => onSite(setTopianLamp(site, op, { ...L, ...p }))} />
+          <LampLightControls site={site} type="DOWNLIGHT_TEMPEL" value={L} readOnly={readOnly} onChange={(p) => onSite(setTopianLamp(site, op, { ...L, ...p }))} />
           {!readOnly && (L.pts || L.gap != null || L.margin != null || L.margin2 != null) && (
             <button type="button" className={`${lampChip} self-start`} onClick={() => put({ gap: undefined, margin: undefined, margin2: undefined })} data-testid="topian-lamp-auto">
               <Wand2 /> Rapikan otomatis

@@ -712,12 +712,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
     //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
     {
-      const withCeil = rooms.filter((r) => ceilingClear(r) > 0.001 && !isRooftopRoom(site, r));
+      const withCeil = rooms.filter((r) => ceilingClear(site, r) > 0.001 && !isRooftopRoom(site, r));
       const cuts = withCeil.length && aboveF != null ? upperVoids(site, visibleRooms.filter((r) => floorKey(r) === aboveF), pos, voidHoles.get(aboveF) || []) : [];
       const nested = (r: RabRoom) => withCeil.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
       for (const r of withCeil) {
         const zTop = ceilingTopZ(site, r, base);
-        const zc = zTop - ceilingClear(r);
+        const zc = zTop - ceilingClear(site, r);
         // Ruangan tangga: plafon terbuka di atas anak tangga yang dilalui kepala (1,9 m). Ruangan di BAWAH tangga (mis. kamar
         // mandi): badan tangga sendiri menutup atasnya → plafon hanya dilubangi di bagian tangga yang lebih rendah dari plafon.
         let open = cuts;

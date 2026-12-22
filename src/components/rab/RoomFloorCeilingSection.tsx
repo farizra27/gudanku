@@ -9,6 +9,8 @@ import type { RabFloorFinishType, RabRoom, RabRoomFloorFinish, RabSiteModel } fr
 import { finishTypes, roomFinishType, roomHeights } from '@/lib/rab/rabFloorFinish';
 import { fmtElev } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
+import { ceilingCanFollow, ceilingCm, linkCeiling, parentCeiling } from '@/lib/rab/rabUniversal';
+import { LinkRow } from './UniversalControls';
 import { DraftNumber, Toggle } from './RabUi';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 
@@ -33,6 +35,7 @@ export function RoomFloorCeilingSection({
   const type = roomFinishType(site, r);
   const ff = r.floor_finish || {};
   const H = roomHeights(site, r);
+  const linked = parentCeiling(site, r) != null;
   const [manage, setManage] = React.useState(false);
   const setRoom = (p: Partial<RabRoom>) => onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, ...p } : x)) });
   const setFF = (p: Partial<RabRoomFloorFinish>) => {
@@ -172,12 +175,21 @@ export function RoomFloorCeilingSection({
 
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <b className="text-xs text-slate-900">Plafon</b>
+        {site.universal?.ceiling_cm != null && ceilingCanFollow(site, r) && (
+          <LinkRow
+            linked={linked}
+            readOnly={readOnly}
+            text={linked ? `Ikut Ceiling Clearance universal (${site.universal.ceiling_cm.toLocaleString('id-ID')} cm)` : 'Diatur sendiri, tidak ikut universal'}
+            onChange={(v) => onSite(linkCeiling(site, r.id, v))}
+            testId="ceiling-link"
+          />
+        )}
         <label className={`${lbl} w-48`}>
           Ceiling Clearance (cm)
           <DraftNumber
-            value={r.ceiling_cm ?? 0}
+            value={ceilingCm(site, r)}
             decimals={1}
-            disabled={readOnly}
+            disabled={readOnly || linked}
             onCommit={(v) => setRoom({ ceiling_cm: v > 0 ? v : undefined })}
             className={`${field} text-right`}
             aria-label="Ceiling Clearance (cm)"

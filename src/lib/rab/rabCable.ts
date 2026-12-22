@@ -225,7 +225,7 @@ function build(site: RabSiteModel): Cable[] {
         } else {
           // Di atas plafon bila ada Ceiling Clearance; tanpa plafon menempel di bawah dak.
           const room = site.rooms.find((x) => x.id === first.lampRoom)!;
-          const runZ = ceilingClear(room) > 0.001 ? r3(Math.max(first.z + 0.02, graph.zAt(r.end) - lz)) : r3(first.z - 0.015);
+          const runZ = ceilingClear(site, room) > 0.001 ? r3(Math.max(first.z + 0.02, graph.zAt(r.end) - lz)) : r3(first.z - 0.015);
           walk(r.hops, runZ);
           const rest = g.filter((n) => n !== first);
           for (const [a, b] of orthoTree(first.p, rest.map((n) => n.p), inside(first.f))) add(first.f, [r3(a[0]), r3(a[1]), runZ], [r3(b[0]), r3(b[1]), runZ]);

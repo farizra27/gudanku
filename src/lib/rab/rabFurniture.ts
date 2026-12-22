@@ -31,6 +31,9 @@ export const FURNITURE_LABEL: Record<FurnitureKind, string> = {
   TOWER_AIR: 'Tower air (toren)',
 };
 
+/** Update 22 Des malam #2: tab "Beton non-Struktur" (dulu "Meja Beton"); sisanya di tab Furniture. */
+export const CONCRETE_KINDS: FurnitureKind[] = ['MEJA_BETON', 'DINDING_MEJA'];
+
 /** Ukuran bawaan P (lebar, sumbu x lokal) × L (dalam, sumbu y lokal) dalam meter. */
 export const FURNITURE_SIZE: Record<FurnitureKind, [number, number]> = {
   KASUR_110: [1.1, 2.0],

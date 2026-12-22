@@ -211,6 +211,8 @@ export interface RabRoom {
   floor_finish?: RabRoomFloorFinish;
   /** Revisi 17 Des: Ceiling Clearance (cm) = jarak bawah balok induk ke plafon. Kosong = 0 (plafon di bawah balok). */
   ceiling_cm?: number;
+  /** Update 22 Des malam #2: true = tidak ikut Ceiling Clearance universal (RabSiteModel.universal). */
+  ceiling_free?: boolean;
 }
 
 export type RetainKind = 'SLOOF' | 'BETON' | 'BATU_KALI';
@@ -431,6 +433,8 @@ export interface RabLampGroup {
   /** Update 22 Des malam: daya (watt) tiap lampu & temperatur warna (Kelvin, 1000–6500). Kosong = bawaan jenisnya. */
   watt?: number;
   kelvin?: number;
+  /** Update 22 Des malam #2: true = tidak ikut Kelvin universal (RabSiteModel.universal). */
+  kelvin_free?: boolean;
 }
 
 /** Update 22 Des: peralatan listrik di dinding. */
@@ -1007,6 +1011,8 @@ export interface RabSiteModel {
   road?: RabRoad;
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
+  /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
+  universal?: { kelvin?: number; ceiling_cm?: number };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */
