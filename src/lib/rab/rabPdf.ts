@@ -4,6 +4,7 @@
  */
 import { wallBeamPrims } from './rabWallBeam';
 import { cablePrims } from './rabCable';
+import { netPrims } from './rabPipeNet';
 import { plintPrims } from './rabPlint';
 import { EXTERIOR_LAYERS } from './rabExterior';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } from './rabPlan';
@@ -12,7 +13,7 @@ import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 
-export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK';
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA';
 
 export interface PdfViewOpts {
   showStruct: boolean;
@@ -122,6 +123,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
     return out.length === 1 && out[0].x1 === p.x1 && out[0].y1 === p.y1 && out[0].x2 === p.x2 && out[0].y2 === p.y2 ? [p] : out;
   };
   if (o.extra.includes('LISTRIK')) prims = [...prims, ...cablePrims(site, floor)];
+  if (o.extra.includes('PIPA')) prims = [...prims, ...netPrims(site, floor)];
   if (o.extra.includes('PLINT')) prims = [...prims, ...plintPrims(site, floor)];
   prims = prims
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))

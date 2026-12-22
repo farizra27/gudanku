@@ -1140,7 +1140,7 @@ export function Dwg3DView({
         ? edgeOf(0xca8a04)
         : v === 2
           ? edgeOf(0xcbd5e1)
-          : it.kind === 'PIPE' || it.kind === 'CABLE'
+          : (it.kind === 'PIPE' && !it.net) || it.kind === 'CABLE'
             ? edgeOf(it.color || '#0284c7')
             : it.kind === 'GLASS'
               ? edgeOf(0x7dd3fc)
@@ -1152,7 +1152,7 @@ export function Dwg3DView({
       const lg = lineGeomOf(it);
       const ug = union && (painted || it.kind === 'FLOOR') && it.floor !== GROUND && !sel ? union(it) : null;
       const edges = new THREE.LineSegments(
-        lg ?? ug ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' || it.solid.type === 'loft' || ((it.kind === 'SAN' || it.kind === 'FURN') && it.solid.type === 'tube') ? 30 : 20),
+        lg ?? ug ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' || it.solid.type === 'loft' || ((it.kind === 'SAN' || it.kind === 'FURN' || it.net) && it.solid.type === 'tube') ? 30 : 20),
         (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL' && !ug) ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.userData.shown = v === 1;

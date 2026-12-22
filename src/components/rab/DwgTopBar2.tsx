@@ -429,6 +429,9 @@ export function DwgTopBar2(p: TopBar2Props) {
         <button type="button" className={chip(p.extraShow.includes('LISTRIK'))} aria-pressed={p.extraShow.includes('LISTRIK')} data-testid="show-LISTRIK" title="Lampu, saklar, stopkontak, Rumah MCB & jalur kabel; hanya itu yang bisa diklik" onClick={() => toggleExtra('LISTRIK')}>
           <Swatch c={PDF_STROKE.LISTRIK} /> Kelistrikan
         </button>
+        <button type="button" className={chip(p.extraShow.includes('PIPA'))} aria-pressed={p.extraShow.includes('PIPA')} data-testid="show-PIPA" title="Pipa air bersih, air kotor & air hujan otomatis, ball valve, dan alat sanitasi" onClick={() => toggleExtra('PIPA')}>
+          <Swatch c={PDF_STROKE.PIPA} /> Pemipaan
+        </button>
         <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
       </BarCard>
 
