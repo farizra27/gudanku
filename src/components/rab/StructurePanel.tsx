@@ -106,11 +106,12 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
       {(() => {
         const changed = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.suggested).length, 0);
         const manual = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.manual_id).length, 0);
-        const sl = (site.sloof_removed?.length || 0) + (site.sloof_added?.length || 0);
-        if (!changed && !manual && !sl) return null;
+        const sl = (site.sloof_removed?.length || 0) + (site.sloof_added || []).filter((x) => !x.auto_key).length;
+        const bm = (site.beams_removed?.length || 0) + (site.beams_added || []).filter((x) => !x.auto_key).length;
+        if (!changed && !manual && !sl && !bm) return null;
         return (
           <p className="text-xs text-amber-800" data-testid="structure-edits">
-            Ubahan user di Editor DWG: {[changed ? `${changed} kolom diubah dari saran sistem` : '', manual ? `${manual} KP manual` : '', sl ? `${sl} segmen sloof diubah` : '']
+            Ubahan user di Editor DWG: {[changed ? `${changed} kolom diubah dari saran sistem` : '', manual ? `${manual} KP manual` : '', sl ? `${sl} segmen sloof diubah` : '', bm ? `${bm} balok/ring diubah atau ditambah` : '']
               .filter(Boolean)
               .join(' · ')}
             .

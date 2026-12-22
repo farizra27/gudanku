@@ -8,6 +8,7 @@ import type { RabOpeningType, RabRoom, RabSiteModel, RabStair } from '@/types/ra
 import { drawFloor, floorKey, floorsOf, layoutSite, unitNameOf } from './rabPlan';
 import { localPoly, type Pt } from './rabGeom';
 import { openingTypes, sideLen } from './rabRooms';
+import { beamKey, parseBeamKey } from './rabStructure';
 import { detachedUnits, parentUnitSite } from './rabUnitRab';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -196,8 +197,8 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     ...tag,
   }));
   const manCols = (base.manual_columns || []).map((m) => ({ ...m, id: uid(), x: X(m.floor, m.x), ...(mirror && m.rot ? { rot: -m.rot } : {}), ...tag }));
-  const sloofAdd = (base.sloof_added || []).map((g) => ({ ...g, id: uid(), x1: X(lowest, g.x1), x2: X(lowest, g.x2), ...tag }));
-  const beams = (base.beams_added || []).map((g) => ({ ...g, id: uid(), x1: X(g.floor, g.x1), x2: X(g.floor, g.x2), ...tag }));
+  const sloofAdd = (base.sloof_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(lowest, g.x1), x2: X(lowest, g.x2), ...tag }));
+  const beams = (base.beams_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(g.floor, g.x1), x2: X(g.floor, g.x2), ...tag }));
   const plumb = base.plumbing
     ? {
         points: base.plumbing.points.map((q) => ({ ...q, id: uid(), x: X(q.floor, q.x), ...tag })),
@@ -216,6 +217,12 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     sloofKeys.push(`${x1},${m[2]}-${x2},${m[4]}`, `${x2},${m[4]}-${x1},${m[2]}`);
   }
   const keys = Array.from(new Set(sloofKeys));
+  // Update 22 Des: balok otomatis yang dihapus / diganti juga berlaku di salinan unit.
+  const otherBeam = new Set(Object.values(L.beam_keys || {}).flat());
+  const beamKeys = (site.beams_removed || []).flatMap((key) => {
+    const g = otherBeam.has(key) ? null : parseBeamKey(key);
+    return g ? [beamKey(g.floor, X(g.floor, g.x1), g.y1, X(g.floor, g.x2), g.y2, g.area)] : [];
+  });
   return {
     ...site,
     rooms: [...rooms, ...newRooms],
@@ -228,12 +235,14 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     ...(manCols.length ? { manual_columns: [...(site.manual_columns || []), ...manCols] } : {}),
     ...(sloofAdd.length ? { sloof_added: [...(site.sloof_added || []), ...sloofAdd] } : {}),
     ...(keys.length ? { sloof_removed: [...(site.sloof_removed || []), ...keys] } : {}),
+    ...(beamKeys.length ? { beams_removed: [...(site.beams_removed || []), ...beamKeys] } : {}),
     ...(beams.length ? { beams_added: [...(site.beams_added || []), ...beams] } : {}),
     ...(plumb && (plumb.points.length || plumb.pipes.length) ? { plumbing: { points: [...site.plumbing!.points, ...plumb.points], pipes: [...site.plumbing!.pipes, ...plumb.pipes] } } : {}),
     unit_layout: {
       ...L,
       detached: [...detachedUnits(site), k].sort((a, b) => a - b),
       ...(keys.length ? { sloof_keys: { ...(L.sloof_keys || {}), [k]: keys } } : {}),
+      ...(beamKeys.length ? { beam_keys: { ...(L.beam_keys || {}), [k]: beamKeys } } : {}),
     },
   };
 }
@@ -247,6 +256,9 @@ export function reattachUnit(site: RabSiteModel, k: number): RabSiteModel {
   const keys = new Set(L.sloof_keys?.[k] || []);
   const sk = { ...(L.sloof_keys || {}) };
   delete sk[k];
+  const bkeys = new Set(L.beam_keys?.[k] || []);
+  const bk = { ...(L.beam_keys || {}) };
+  delete bk[k];
   return {
     ...site,
     rooms: site.rooms.filter((r) => r.unit_k !== k),
@@ -260,7 +272,8 @@ export function reattachUnit(site: RabSiteModel, k: number): RabSiteModel {
     sloof_added: drop(site.sloof_added),
     beams_added: drop(site.beams_added),
     ...(site.sloof_removed ? { sloof_removed: site.sloof_removed.filter((x) => !keys.has(x)) } : {}),
+    ...(site.beams_removed ? { beams_removed: site.beams_removed.filter((x) => !bkeys.has(x)) } : {}),
     ...(site.plumbing ? { plumbing: { points: site.plumbing.points.filter((x) => x.unit_k !== k), pipes: site.plumbing.pipes.filter((x) => x.unit_k !== k) } } : {}),
-    unit_layout: { ...L, detached: det.length ? det : undefined, sloof_keys: Object.keys(sk).length ? sk : undefined },
+    unit_layout: { ...L, detached: det.length ? det : undefined, sloof_keys: Object.keys(sk).length ? sk : undefined, beam_keys: Object.keys(bk).length ? bk : undefined },
   };
 }

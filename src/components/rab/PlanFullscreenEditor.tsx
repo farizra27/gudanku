@@ -105,7 +105,7 @@ import {
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
-import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, SloofInspector, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
@@ -119,6 +119,8 @@ import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { holeH, windowSill } from '@/lib/rab/rabOpeningSize';
 import { pipeDeletePt, pipeDeleteSeg, pipeInsertPt, pipeLinked, pipeMovePt, pipeSegHit } from '@/lib/rab/rabPipeEdit';
 import { FinishingSection } from './FinishingPanel';
+import { finishEdges, finishSpan, getFinish, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
+import { beamDist, editBeamDefaults, editBeams, moveBeamsWithRoom, patchEditBeam, removeEditBeam, restoreEditBeam, type EditBeam } from '@/lib/rab/rabBeamEdit';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
@@ -299,6 +301,7 @@ type DragState =
   | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
   | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
+  | { kind: 'rail'; key: string; e: FinishEdge; mode: 'move' | 'a' | 'b'; t0: number; from0: number; len0: number; from: number; len: number; moved: boolean }
   | { kind: 'beamPt'; id: string; end: 1 | 2; x: number; y: number; moved: boolean }
   | { kind: 'beamLine'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean };
 
@@ -423,18 +426,6 @@ function stickFree(moving: Pt[], others: Pt[]): Pt {
     }
   }
   return best;
-}
-
-/** Sudut dalam di titik ke-i (derajat). */
-function interiorAngle(poly: Pt[], i: number): number {
-  const N = poly.length;
-  const p = poly[i];
-  const a = poly[(i + N - 1) % N];
-  const b = poly[(i + 1) % N];
-  const v1 = [a[0] - p[0], a[1] - p[1]];
-  const v2 = [b[0] - p[0], b[1] - p[1]];
-  const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) || 1) * (Math.hypot(v2[0], v2[1]) || 1));
-  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
 }
 
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
@@ -641,7 +632,6 @@ export function PlanFullscreenEditor({
   }, [wallCycleMsg]);
   const sideFocus = useSideFocus();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
-  const [hoverSloofKey, setHoverSloofKey] = useState<string | null>(null);
   const [hoverPlintKey, setHoverPlintKey] = useState<string | null>(null);
   const [selectedPlintKey, setSelectedPlintKey] = useState<string | null>(null);
   const HOLD_MS = 400;
@@ -666,6 +656,8 @@ export function PlanFullscreenEditor({
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [selectedStairId, setSelectedStairId] = useState<string | null>(null);
   const [finishSel, setFinishSel] = useState<string | null>(null);
+  const [railSel, setRailSel] = useState<string | null>(null);
+  const [aimEdge, setAimEdge] = useState<FinishEdge | null>(null);
   // Master Finishing: aset pengganti simbol (registri gambar) + versi untuk menggambar ulang.
   const finishAssets = useFinishAssets();
   const [zoom, setZoom] = useState(1);
@@ -761,7 +753,8 @@ export function PlanFullscreenEditor({
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
   const [selectedBeamId, setSelectedBeamId] = useState<string | null>(null);
   const structTemplates = useStructureTemplates();
-  const [selectedSloofKey, setSelectedSloofKey] = useState<string | null>(null);
+  /** Update 22 Des: balok/sloof asli yang sudah dihapus (garis putus-putus) dan dipilih untuk dipulihkan. */
+  const [ghostBeamId, setGhostBeamId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayState>(OVERLAY_INIT);
   const [structHint, setStructHint] = useState('');
 
@@ -788,15 +781,12 @@ export function PlanFullscreenEditor({
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
   const lowestFloor = floors[0];
   const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
-  const selectedBeam = (() => {
-    const b = selectedBeamId ? (site.beams_added || []).find((x) => x.id === selectedBeamId) : null;
-    return b && beamView.includes(manualBeamLayer(site, floor, b)) ? b : null;
-  })();
+  // Update 22 Des: balok, ring, dan sloof (buatan user maupun asli sistem) untuk filter Tampilan yang aktif.
+  const beamEdit = useMemo(() => (showStruct && beamView.length ? editBeams(site, floor, beamView, d.pos) : { list: [], removed: [] }), [site, floor, d.pos, showStruct, beamView]);
+  const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
+  const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
-  const sloofEditing = !readOnly && floor === lowestFloor && (structTool === 'sloof' || structTool === 'addSloof');
-  const sloofSegs = useMemo(() => (sloofEditing ? sloofSegments(site, d.pos, true) : []), [site, d.pos, sloofEditing]);
-  const selectedSloof = selectedSloofKey ? sloofSegs.find((g) => g.key === selectedSloofKey) || null : null;
-  const plintEditing = !readOnly && (structTool === 'plint' || structTool === 'addPlint');
+  const plintEditing = !readOnly && (structTool === 'plint' || structTool === 'addPlint' || (!structTool && extraShow.includes('PLINT')));
   const plintSegs = useMemo(() => (plintEditing ? plintSegments(site, floor, d.pos) : []), [site, floor, d.pos, plintEditing]);
   const selectedPlint = selectedPlintKey ? plintSegs.find((g) => g.key === selectedPlintKey) || null : null;
   const ovFloor = overlay.floor != null && overlay.floor !== floor && floors.includes(overlay.floor) ? overlay.floor : null;
@@ -804,11 +794,12 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
     setSelectedCol(null);
-    setSelectedSloofKey(null);
+    setSelectedBeamId(null);
+    setGhostBeamId(null);
     setSelectedPlintKey(null);
     setSloofDraft(null);
     setStructHint('');
-    setStructTool((t) => (t === 'sloof' || t === 'addSloof' ? null : t));
+    setStructTool((t) => (t === 'addSloof' ? null : t));
   }, [floor]);
 
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
@@ -888,6 +879,35 @@ export function PlanFullscreenEditor({
   const hidePeil = extraShow.includes('NO_PEIL');
   const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
   const dimOthers = beamView.length > 0 || extraShow.some((k) => !QUIET_EXTRA.includes(k));
+  /**
+   * Update 22 Des: filter Tampilan aktif = hanya objek yang cocok dengan filter itu yang bisa diklik & diedit.
+   * null = tidak ada filter; selain itu pemilih elemen kanvas yang tetap hidup (balok/ring/sloof lewat beamHitAt).
+   */
+  const lockAllow = useMemo<string[] | null>(() => {
+    const pipeOn = sidebarTab === 'pipe' && pipeFilter != null && pipeView === 'PLAN';
+    if (!dimOthers && !pipeOn) return null;
+    const a = new Set<string>(['beam-edit', 'beam-ghost']);
+    if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
+    if (extraShow.includes('GANTUNG')) a.add('plan-opening-hit');
+    if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
+    if (pipeOn) a.add('pipe-filter-layer');
+    return Array.from(a);
+  }, [dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
+  const lockOn = lockAllow != null;
+  const lockNames = [
+    ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
+    ...(beamView.includes('SLOOF') ? ['Sloof'] : []),
+    ...(extraShow.includes('KOLOM') ? ['Kolom'] : []),
+    ...(extraShow.includes('GANTUNG') ? ['Balok Gantung (lewat pintu/jendelanya)'] : []),
+    ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
+    ...(beamView.includes('RING') ? ['Ring Balok'] : []),
+    ...(extraShow.includes('PLINT') ? ['Plint'] : []),
+    ...(lockAllow?.includes('pipe-filter-layer') ? ['Pipa'] : []),
+  ].join(', ');
+  const lockKey = lockAllow ? [...lockAllow, ...beamView].join('|') : '';
+  const lockCss = lockAllow
+    ? `svg[data-lock] * { pointer-events: none !important; } ${lockAllow.map((t) => `svg[data-lock] [data-testid="${t}"], svg[data-lock] [data-testid="${t}"] *`).join(', ')} { pointer-events: auto !important; }`
+    : '';
   const hiLayers = useMemo(() => {
     const h = new Set<Prim['layer']>(['TANGGA', 'PIPA', 'SANITASI']);
     if (beamView.includes('SLOOF')) h.add('SLOOF');
@@ -954,8 +974,6 @@ export function PlanFullscreenEditor({
   useEffect(() => setMultiRoomIds([]), [floor]);
   /** Revisi 17 Des: kartu Informasi Ruangan di samping tombol floating. */
   const [infoOpen, setInfoOpen] = useState(false);
-  const [popupOpen, setPopupOpen] = useState(false);
-  useEffect(() => setPopupOpen(false), [selectedRoomId]);
   // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
   const xHeldRef = useRef(false);
   // Desktop 10 Des: state X (untuk kursor + / sampah) dan arah kursor saat hover.
@@ -1152,6 +1170,17 @@ export function PlanFullscreenEditor({
     return { ...s, rooms: s.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
   };
 
+  /** Update 22 Des: titik layar → denah untuk item yang diseret dari panel; null bila tidak di atas kanvas 2D. */
+  const toPlan = (cx: number, cy: number) => {
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    if (view3d || !box || cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) return null;
+    const p = toWorld(cx, cy);
+    const q = toWorld(cx + 100, cy);
+    return { x: p.x, y: p.y, ppm: 100 / (Math.hypot(q.x - p.x, q.y - p.y) || 1) };
+  };
+  /** Jarak titik sepanjang tepi A→B (m). */
+  const edgeT = (e: FinishEdge, p: { x: number; y: number }) => ((p.x - e.A[0]) * (e.B[0] - e.A[0]) + (p.y - e.A[1]) * (e.B[1] - e.A[1])) / (e.L || 1);
+
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
     placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
@@ -1186,9 +1215,19 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(null);
     setSelectedStairId(null);
     setSelectedCol(null);
-    setSelectedSloofKey(null);
     setSelectedBeamId(null);
+    setGhostBeamId(null);
+    setSelectedPlintKey(null);
+    setRailSel(null);
   };
+
+  // Update 22 Des: filter baru dinyalakan → pilihan objek yang tidak cocok dilepas.
+  useEffect(() => {
+    if (!lockKey) return;
+    clearSelection();
+    setMultiRoomIds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockKey]);
 
   /** Tahap 5: klik kanvas untuk alat struktur & overlay. true bila klik sudah ditangani. */
   useEffect(() => {
@@ -1333,8 +1372,8 @@ export function PlanFullscreenEditor({
       onChange({ ...site, sloof_added: [...(site.sloof_added || []), { id, x1: sloofDraft[0], y1: sloofDraft[1], x2: q[0], y2: q[1] }] });
       setSloofDraft(null);
       setStructHint('');
-      setStructTool('sloof');
-      setSelectedSloofKey(`m:${id}`);
+      setStructTool(null);
+      setSelectedBeamId(`S:${id}`);
       return true;
     }
     if (structTool === 'addPlint') {
@@ -1388,10 +1427,7 @@ export function PlanFullscreenEditor({
     if (structTool === 'delBeam') {
       const hit = beamHitAt(p);
       setHoverBeamId(null);
-      if (hit) {
-        const rest = (site.beams_added || []).filter((b) => b.id !== hit.id);
-        onChange({ ...site, beams_added: rest.length ? rest : undefined });
-      }
+      if (hit) onChange(removeEditBeam(site, hit));
       return true;
     }
     return false;
@@ -1413,16 +1449,14 @@ export function PlanFullscreenEditor({
     return w ? [w.x, w.y] : [snap(p[0]), snap(p[1])];
   }
 
-  /** Revisi 14 Des: balok tambahan di bawah kursor (hapus balok + sorot saat hover). */
-  function beamHitAt(p: { x: number; y: number }) {
-    return (site.beams_added || []).find((b) => {
-      if (b.floor !== floor) return false;
-      const dx = b.x2 - b.x1;
-      const dy = b.y2 - b.y1;
-      const L2 = dx * dx + dy * dy || 1;
-      const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
-      return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.25;
-    });
+  /** Balok / ring / sloof terdekat di bawah kursor (filter aktif). Balok terpilih menang bila bertumpuk. */
+  function beamHitAt(p: { x: number; y: number }, tol = 0.25) {
+    let best: { b: EditBeam; d: number } | null = null;
+    for (const b of beamEdit.list) {
+      const dd = beamDist(b, p.x, p.y) - (b.id === selectedBeamId ? 0.05 : b.auto ? 0 : 0.02);
+      if (dd <= tol && (!best || dd < best.d)) best = { b, d: dd };
+    }
+    return best?.b;
   }
   /** Notulen 02 (F): semua kolom (manual maupun saran sistem) bisa dipilih & digeser sejajar dinding. */
   const colId = (c: ColumnPoint) => c.manual_id ?? `${c.key?.x ?? c.x},${c.key?.y ?? c.y}`;
@@ -1436,13 +1470,6 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'column', id: colId(c), x: c.x, y: c.y, moved: false, col: c });
   };
 
-  const beginSloofDown = (e: React.PointerEvent, key: string) => {
-    if (e.ctrlKey || e.metaKey || canvasMode) return;
-    e.stopPropagation();
-    clearSelection();
-    setSelectedSloofKey(key);
-  };
-
   const beginCanvasDown = (e: React.PointerEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -1450,7 +1477,7 @@ export function PlanFullscreenEditor({
       setDrag({ kind: 'rotate', startPointerAngle: pointerAngleFromCenter(e.clientX, e.clientY), baseAngle: angle });
       return;
     }
-    if (!canvasMode && trySplitEdge(e)) return;
+    if (!canvasMode && !lockOn && trySplitEdge(e)) return;
     if (placingNote && !readOnly) {
       const p = toWorld(e.clientX, e.clientY);
       const created: RabPlanNote = { id: rabUid(), floor, x: snap(p.x), y: snap(p.y), text: 'Catatan baru' };
@@ -1553,6 +1580,71 @@ export function PlanFullscreenEditor({
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'ext', what, id, dx: p.x - x, dy: p.y - y, x, y, moved: false });
   };
+
+  /** Furnitur & aset di kanvas: seret untuk memindahkan. Saat tab Finishing terbuka digambar paling atas supaya tidak tertutup dinding/bukaan. */
+  const furnLayer = () =>
+    (site.furniture || [])
+      .filter((o) => (o.floor ?? 1) === floor)
+      .map((o) => {
+        const dg = drag?.kind === 'ext' && drag.what === 'furn' && drag.id === o.id ? drag : null;
+        const b = furnBox(o);
+        const cx = dg ? dg.x : o.x;
+        const cy = dg ? dg.y : o.y;
+        const sel = finishSel === `F|${o.id}` && sidebarTab === 'finish';
+        const img = furnAsset(o)?.image;
+        const sz = img ? furnSize(o) : null;
+        return (
+          <g key={o.id}>
+            {img && sz && (
+              <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
+            )}
+            {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
+            <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
+              <title>{furnitureName(site, o, d.pos)}</title>
+            </rect>
+          </g>
+        );
+      });
+
+  /** Update 22 Des: railing / parapet / kaca di denah — seret garisnya untuk menggeser, seret titik ujung untuk mengubah panjang (tab Finishing). */
+  const railKey = (e: FinishEdge) => `${e.ref.room_id}|${e.ref.src}|${e.ref.vid || ''}|${e.ref.idx}`;
+  const railLayer = () =>
+    finishEdges(site, floor, d.pos, true).map((e) => {
+      if (!e.fin) return null;
+      const key = railKey(e);
+      const dg = drag?.kind === 'rail' && drag.key === key ? drag : null;
+      const { P, Q, len } = finishSpan(e, dg ? { ...e.fin, from: dg.from, len: dg.len } : e.fin);
+      const sel = railSel === key;
+      const from = Math.min(Math.max(0, Number(e.fin.from) || 0), e.L);
+      const down = (mode: 'move' | 'a' | 'b') => (ev: React.PointerEvent) => {
+        if (ev.ctrlKey || ev.metaKey || ev.button !== 0) return;
+        ev.stopPropagation();
+        clearSelection();
+        setFinishSel(null);
+        setRailSel(key);
+        if (readOnly) return;
+        (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
+        const p = toWorld(ev.clientX, ev.clientY);
+        setDrag({ kind: 'rail', key, e, mode, t0: edgeT(e, p), from0: from, len0: len, from, len, moved: false });
+      };
+      return (
+        <g key={key} data-testid="rail-edit">
+          <line x1={P[0]} y1={P[1]} x2={Q[0]} y2={Q[1]} stroke={sel ? '#2563eb' : '#f59e0b'} strokeOpacity={sel ? 0.45 : 0.001} strokeWidth={0.22} pointerEvents="stroke" className={readOnly ? undefined : 'cursor-move'} data-testid="rail-span" onPointerDown={down('move')}>
+            <title>{e.label}</title>
+          </line>
+          {sel &&
+            !readOnly &&
+            ([['a', P], ['b', Q]] as ['a' | 'b', Pt][]).map(([m, q]) => (
+              <circle key={m} cx={q[0]} cy={q[1]} r={(0.1 * fontDot) / 100} fill="#ffffff" stroke="#2563eb" strokeWidth={0.035} className="cursor-ew-resize" data-testid="rail-dot" onPointerDown={down(m)} />
+            ))}
+          {dg && (
+            <text x={(P[0] + Q[0]) / 2} y={(P[1] + Q[1]) / 2 - 0.2} fontSize={0.14} fontWeight={700} textAnchor="middle" fill="#1d4ed8" pointerEvents="none">
+              {fmt2(len)} m · dari ujung {fmt2(dg.from)} m
+            </text>
+          )}
+        </g>
+      );
+    });
 
   const beginStairDown = (e: React.PointerEvent, id: string) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
@@ -1717,17 +1809,8 @@ export function PlanFullscreenEditor({
       }
     }
     // Balok manual di bawah kursor (tanpa elemen khusus): tunjukkan cara edit.
-    if (!text && !drag && e.pointerType === 'mouse' && !readOnly && !canvasMode && !structTool && showStruct && (site.beams_added || []).length) {
-      const p = toWorld(e.clientX, e.clientY);
-      const on = (site.beams_added || []).some((b) => {
-        if (b.floor !== floor || !beamView.includes(manualBeamLayer(site, floor, b))) return false;
-        const dx = b.x2 - b.x1;
-        const dy = b.y2 - b.y1;
-        const L2 = dx * dx + dy * dy || 1;
-        const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
-        return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.12;
-      });
-      if (on) text = 'Klik: Edit Balok · Drag: geser balok (kedua ujung) · Drag titik ujung: ubah panjang/arah';
+    if (!text && !drag && e.pointerType === 'mouse' && !readOnly && !canvasMode && !structTool && beamEdit.list.length) {
+      if (beamHitAt(toWorld(e.clientX, e.clientY), 0.15)) text = 'Klik: edit balok · Drag: geser balok (kedua ujung) · Drag titik ujung: ubah panjang/arah';
     }
     const box = canvasBoxRef.current?.getBoundingClientRect();
     if (!text || !box) {
@@ -1767,8 +1850,8 @@ export function PlanFullscreenEditor({
         setBeamCursor({ q: r.q, deg: r.deg });
       } else setBeamCursor({ q: [wp.x, wp.y], deg: null });
     } else if (beamCursor) setBeamCursor(null);
-    if (structTool === 'delBeam' && !drag) {
-      const hb = beamHitAt(toWorld(e.clientX, e.clientY));
+    if ((structTool === 'delBeam' || (beamEdit.list.length && !canvasMode && e.pointerType === 'mouse')) && !drag) {
+      const hb = beamHitAt(toWorld(e.clientX, e.clientY), structTool === 'delBeam' ? 0.25 : 0.15);
       const id = hb ? hb.id : null;
       if (id !== hoverBeamId) setHoverBeamId(id);
     } else if (hoverBeamId) setHoverBeamId(null);
@@ -1824,6 +1907,21 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved: drag.moved || Math.abs(nx - drag.x) > 0.01 || Math.abs(ny - drag.y) > 0.01 });
       return;
     }
+    if (drag.kind === 'rail') {
+      const s5 = (v: number) => Math.round(v * 20) / 20;
+      const { e: ed, from0, len0 } = drag;
+      const dt = s5(edgeT(ed, toWorld(e.clientX, e.clientY)) - drag.t0);
+      const end0 = from0 + len0;
+      let from = from0;
+      let len = len0;
+      if (drag.mode === 'move') from = Math.max(0, Math.min(ed.L - len0, from0 + dt));
+      else if (drag.mode === 'a') {
+        from = Math.max(0, Math.min(end0 - 0.1, from0 + dt));
+        len = end0 - from;
+      } else len = Math.max(0.1, Math.min(ed.L - from0, len0 + dt));
+      setDrag({ ...drag, from, len, moved: drag.moved || Math.abs(from - from0) > 0.01 || Math.abs(len - len0) > 0.01 });
+      return;
+    }
     if (drag.kind === 'pipePt') {
       // Revisi 17 Des: geser titik pipa — menempel ke titik sanitasi, Shift = kelipatan 45° dari titik tetangga.
       const p = toWorld(e.clientX, e.clientY);
@@ -1849,9 +1947,11 @@ export function PlanFullscreenEditor({
     if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
       // QA 18 Des: dots balok — ujung menempel sesuai mode tumpuan balok itu; seret garis = geser kedua ujung.
       const p = toWorld(e.clientX, e.clientY);
-      const b = (site.beams_added || []).find((x) => x.id === drag.id);
+      const b = beamEdit.list.find((x) => x.id === drag.id);
       if (!b) return;
-      const mode: 'SAME' | 'BELOW' | 'FREE' = b.attach === 'FREE' ? 'FREE' : b.attach === 'BELOW' && lowerCols.length ? 'BELOW' : 'SAME';
+      // Klik tanpa sengaja bergeser sedikit tidak memindahkan balok.
+      if (drag.kind === 'beamLine' && !drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) < 0.08) return;
+      const mode: 'SAME' | 'BELOW' | 'FREE' = b.attach === 'FREE' ? 'FREE' : b.attach === 'BELOW' && b.layer === 'BALOK' && lowerCols.length ? 'BELOW' : 'SAME';
       if (drag.kind === 'beamPt') {
         const other: Pt = drag.end === 1 ? [b.x2, b.y2] : [b.x1, b.y1];
         const q = e.shiftKey ? beamAngleEnd(site, floor, other, [p.x, p.y]).q : beamSnapAt([p.x, p.y], mode, b.id);
@@ -2042,7 +2142,8 @@ export function PlanFullscreenEditor({
       const orig = d.pos.get(drag.id);
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
         // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
-        onChange(autoMergeSides({ ...s, rooms: s.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) }, [drag.id]));
+        const s2 = moveBeamsWithRoom(s, drag.id, drag.rc.x - orig.x, drag.rc.y - orig.y, d.pos);
+        onChange(autoMergeSides({ ...s2, rooms: s2.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) }, [drag.id]));
       }
     } else if (drag.kind === 'column') {
       if (drag.moved) {
@@ -2059,6 +2160,14 @@ export function PlanFullscreenEditor({
         else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
       }
+    } else if (drag.kind === 'rail') {
+      if (drag.moved) {
+        const { ref } = drag.e;
+        const r2v = (v: number) => Math.round(v * 100) / 100;
+        const from = r2v(drag.from);
+        const full = drag.from + drag.len > drag.e.L - 0.005;
+        onChange({ ...site, rooms: site.rooms.map((r) => { const f0 = r.id === ref.room_id ? getFinish(r, ref) : undefined; return f0 ? setFinish(r, ref, { ...f0, from: from > 0 ? from : undefined, len: full ? undefined : r2v(drag.len) }) : r; }) });
+      }
     } else if (drag.kind === 'pipePt') {
       const pl = site.plumbing;
       if (drag.moved && pl) onChange({ ...site, plumbing: { ...pl, pipes: pl.pipes.map((x) => (x.id === drag.id ? pipeMovePt(x, drag.idx, drag.x, drag.y) : x)) } });
@@ -2070,15 +2179,21 @@ export function PlanFullscreenEditor({
       }
     } else if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
       const r3v = (v: number) => Math.round(v * 1000) / 1000;
-      if (drag.moved)
-        onChange({
-          ...site,
-          beams_added: (site.beams_added || []).map((b) => {
-            if (b.id !== drag.id) return b;
-            if (drag.kind === 'beamLine') return { ...b, x1: r3v(b.x1 + drag.dx), y1: r3v(b.y1 + drag.dy), x2: r3v(b.x2 + drag.dx), y2: r3v(b.y2 + drag.dy) };
-            return drag.end === 1 ? { ...b, x1: r3v(drag.x), y1: r3v(drag.y) } : { ...b, x2: r3v(drag.x), y2: r3v(drag.y) };
-          }),
-        });
+      const b = beamEdit.list.find((x) => x.id === drag.id);
+      if (drag.moved && b) {
+        // Balok asli sistem yang digeser otomatis jadi balok sendiri (bisa dikembalikan ke asli).
+        const res = patchEditBeam(
+          site,
+          b,
+          drag.kind === 'beamLine'
+            ? { x1: r3v(b.x1 + drag.dx), y1: r3v(b.y1 + drag.dy), x2: r3v(b.x2 + drag.dx), y2: r3v(b.y2 + drag.dy) }
+            : drag.end === 1
+              ? { x1: r3v(drag.x), y1: r3v(drag.y) }
+              : { x2: r3v(drag.x), y2: r3v(drag.y) }
+        );
+        onChange(res.site);
+        setSelectedBeamId(res.id);
+      }
     } else if (drag.kind === 'roofPt') {
       if (drag.moved) onChange(patchRoofLine(site, drag.rid, drag.lid, (l) => (drag.end === 1 ? { ...l, x1: drag.x, y1: drag.y } : { ...l, x2: drag.x, y2: drag.y })));
       setGuide(null);
@@ -2260,6 +2375,7 @@ export function PlanFullscreenEditor({
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickOp3d = (key: string, f: number) => {
+    if (lockOn && !extraShow.includes('GANTUNG')) return;
     if (f !== floor) onFloorChange(f);
     setSelectedRoomId(null);
     setSelectedOpKey(key);
@@ -2501,13 +2617,24 @@ export function PlanFullscreenEditor({
         tool={structTool}
         beamAttach={site.beam_attach}
         onBeamAttach={(v) => onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v })}
-        onTool={(t) => {
+        onTool={(t0) => {
+          // Update 22 Des: Edit / Hapus sloof = nyalakan filternya, lalu klik sloof (asli maupun tambahan) di denah.
+          const t = t0 === 'sloof' ? null : t0;
+          if (t0 === 'sloof') {
+            setStructTool(null);
+            setSloofDraft(null);
+            setPlacingNote(false);
+            if (!showStruct) onShowStructChange(true);
+            if (!beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+            setStructHint('Klik sloof di denah untuk mengubah, menggeser, atau menghapus.');
+            return;
+          }
           setStructTool(t);
           setSloofDraft(null);
-          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', sloof: 'Klik segmen sloof untuk mengedit atau menghapus', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', delBeam: 'Klik balok manual untuk menghapus' } as Record<string, string>)[t] || '' : '');
+          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
           setPlacingNote(false);
           if (t && !showStruct) onShowStructChange(true);
-          if ((t === 'sloof' || t === 'addSloof') && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+          if (t === 'addSloof' && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
           if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
           else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
             const k = manualBeamKind(site, floor);
@@ -2817,7 +2944,7 @@ export function PlanFullscreenEditor({
                   onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
                 />
               ) : sidebarTab === 'finish' ? (
-                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
@@ -2857,6 +2984,7 @@ export function PlanFullscreenEditor({
               level={level3d === 'ALL' && floors.length < 2 ? 'FLOOR' : level3d}
               selectedRoomId={selectedRoomId}
               onPickRoom={pick3d}
+              lockRooms={lockOn}
               mobile={mobile}
               show={show3}
               selectedOpKey={selectedOpKey}
@@ -2868,16 +2996,37 @@ export function PlanFullscreenEditor({
               }}
             />
           )}
+          {/* Update 22 Des: filter Tampilan aktif mengunci klik ke objek yang cocok saja. */}
+          {lockOn && !structTool && !canvasMode && !readOnly && (
+            <div className={`absolute left-1/2 top-3 z-[36] flex -translate-x-1/2 items-center gap-2 rounded-card border border-yellow-400 bg-white text-xs text-slate-800 shadow-md ${mobile ? 'w-max max-w-[55%] px-2 py-1' : 'w-max max-w-[min(26rem,45%)] px-3 py-1.5'}`} data-testid="filter-lock-notif">
+              <span>
+                Filter aktif: hanya <b>{lockNames}</b> yang bisa diklik &amp; diedit.
+              </span>
+              <button
+                type="button"
+                aria-label="Matikan filter"
+                title="Matikan filter"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                onClick={() => {
+                  setBeamView([]);
+                  setExtraShow(extraShow.filter((k) => QUIET_EXTRA.includes(k)));
+                  setPipeFilter(null);
+                }}
+                data-testid="filter-lock-off"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
               addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
-              sloof: ['Edit Sloof', 'Klik segmen sloof yang ingin diedit atau dihapus'],
               addSloof: ['Tambah Sloof', 'Pilih 2 titik lokasi yang ingin diberi Sloof'],
               addBeamInduk: ['Tambah Balok Induk', 'Pilih 2 titik lokasi yang ingin diberi Balok Induk'],
               addBeamAnak: ['Tambah Balok Anak', 'Pilih 2 titik lokasi yang ingin diberi Balok Anak'],
               addRing: ['Tambah Ring Balok', 'Pilih 2 titik lokasi yang ingin diberi Ring Balok'],
-              delBeam: ['Hapus Balok', 'Klik balok tambahan yang ingin dihapus'],
+              delBeam: ['Hapus Balok', 'Klik balok yang ingin dihapus (balok asli bisa dipulihkan lagi)'],
               plint: ['Edit Plint', 'Klik garis plint yang ingin diedit, dihapus atau dipulihkan'],
               addPlint: ['Tambah Plint', 'Pilih 2 titik lokasi plint baru'],
             };
@@ -3260,6 +3409,11 @@ export function PlanFullscreenEditor({
                             <DraftNumber value={Math.round((cur.side ?? TOPIAN_SIDE) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, side: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Topian lebih panjang tiap sisi (cm)" />
                             cm
                           </label>
+                          <label className="inline-flex items-center gap-1 text-slate-600" title="Lengkung kedua sudut luar topian. 0 = siku; paling besar selebar topian keluar.">
+                            Radius sudut
+                            <DraftNumber value={Math.round((cur.r ?? 0) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, r: v > 0 ? Math.min(v / 100, cur.depth) : undefined })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Radius sudut luar topian (cm)" data-testid="topian-radius" />
+                            cm
+                          </label>
                         </>
                       )}
                       {!luar && <span className="text-[0.6875rem] text-slate-400">Hanya untuk dinding Luar.</span>}
@@ -3278,16 +3432,46 @@ export function PlanFullscreenEditor({
             {selectedBeam && (
               <BeamInspector
                 beam={selectedBeam}
-                defaults={{ w: manualBeamW(site, selectedBeam.kind), h: manualBeamH(site, selectedBeam.kind) }}
+                defaults={editBeamDefaults(site, selectedBeam)}
                 readOnly={readOnly}
-                onPatch={(p) => onChange({ ...site, beams_added: (site.beams_added || []).map((b) => (b.id === selectedBeam.id ? { ...b, ...p } : b)) })}
+                onPatch={(p) => {
+                  const res = patchEditBeam(site, selectedBeam, p);
+                  onChange(res.site);
+                  setSelectedBeamId(res.id);
+                }}
                 onDelete={() => {
-                  const rest = (site.beams_added || []).filter((b) => b.id !== selectedBeam.id);
-                  onChange({ ...site, beams_added: rest.length ? rest : undefined });
+                  onChange(removeEditBeam(site, selectedBeam));
                   setSelectedBeamId(null);
                 }}
+                onRestore={
+                  selectedBeam.key && !selectedBeam.auto
+                    ? () => {
+                        onChange(restoreEditBeam(site, selectedBeam));
+                        setSelectedBeamId(null);
+                      }
+                    : undefined
+                }
                 onClose={() => setSelectedBeamId(null)}
               />
+            )}
+            {ghostBeam && !readOnly && (
+              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
+                <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
+                <button
+                  type="button"
+                  className={btnGhostSm}
+                  onClick={() => {
+                    onChange(restoreEditBeam(site, ghostBeam));
+                    setGhostBeamId(null);
+                  }}
+                  data-testid="beam-restore"
+                >
+                  <RotateCcw /> Pulihkan
+                </button>
+                <button type="button" aria-label="Tutup" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setGhostBeamId(null)}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             )}
 
             {selectedColumn && (
@@ -3356,26 +3540,6 @@ export function PlanFullscreenEditor({
                 onClose={() => setSelectedPlintKey(null)}
               />
             )}
-            {selectedSloof && (
-              <SloofInspector
-                seg={selectedSloof}
-                readOnly={readOnly}
-                onToggleRemoved={() => {
-                  const cur = site.sloof_removed || [];
-                  const next = cur.includes(selectedSloof.key) ? cur.filter((k) => k !== selectedSloof.key) : [...cur, selectedSloof.key];
-                  onChange({ ...site, sloof_removed: next.length ? next : undefined });
-                }}
-                onEdit={(g) => {
-                  onChange({ ...site, sloof_added: (site.sloof_added || []).map((m) => (m.id === selectedSloof.manual_id ? { ...m, ...g } : m)) });
-                }}
-                onDelete={() => {
-                  const rest = (site.sloof_added || []).filter((m) => m.id !== selectedSloof.manual_id);
-                  onChange({ ...site, sloof_added: rest.length ? rest : undefined });
-                  setSelectedSloofKey(null);
-                }}
-                onClose={() => setSelectedSloofKey(null)}
-              />
-            )}
 
 
 
@@ -3387,6 +3551,7 @@ export function PlanFullscreenEditor({
             ref={svgRef}
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
+            data-lock={lockOn && !canvasMode ? '' : undefined}
             onPointerDownCapture={(e) => {
               // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
               if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
@@ -3412,7 +3577,10 @@ export function PlanFullscreenEditor({
               // Mobile 10 Des: sentuhan di objek → geser denah dulu; tahan ±0,4 dtk untuk mengangkat objek.
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
-                if (obj && obj !== e.currentTarget && e.currentTarget.contains(obj)) {
+                // Tab Finishing: furnitur & railing langsung bisa diseret tanpa menahan dulu.
+                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '');
+                const onBeam = obj === e.currentTarget && beamEdit.list.length > 0 && !structTool && !!beamHitAt(toWorld(e.clientX, e.clientY), 0.25);
+                if (obj && !direct && (onBeam || (obj !== e.currentTarget && e.currentTarget.contains(obj)))) {
                   e.stopPropagation();
                   e.preventDefault();
                   endHold();
@@ -3444,17 +3612,12 @@ export function PlanFullscreenEditor({
               }
               // Notulen 02: klik balok manual (tanpa alat aktif) = buka inspektor balok P × L × T.
               // Notulen 02 revisi: balok/ring balok hanya bisa diedit bila filternya (Tampilan) aktif, seperti sloof.
-              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && showStruct && (site.beams_added || []).length > 0) {
+              // Update 22 Des: berlaku juga untuk balok, ring, dan sloof asli buatan sistem.
+              if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && beamEdit.list.length > 0) {
                 const p = toWorld(e.clientX, e.clientY);
-                const hit = (site.beams_added || []).find((b) => {
-                  if (b.floor !== floor || !beamView.includes(manualBeamLayer(site, floor, b))) return false;
-                  const dx = b.x2 - b.x1;
-                  const dy = b.y2 - b.y1;
-                  const L2 = dx * dx + dy * dy || 1;
-                  const t = Math.max(0, Math.min(1, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / L2));
-                  return Math.hypot(p.x - (b.x1 + t * dx), p.y - (b.y1 + t * dy)) < 0.12;
-                });
-                if (hit && (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid') !== 'beam-dot') {
+                const tid0 = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
+                const hit = tid0 === 'beam-dot' ? undefined : beamHitAt(p, e.pointerType === 'touch' ? 0.25 : 0.15);
+                if (hit) {
                   e.stopPropagation();
                   clearSelection();
                   setSelectedBeamId(hit.id);
@@ -3470,7 +3633,7 @@ export function PlanFullscreenEditor({
               }
               // Notulen 02 (A.2): X + klik kiri di dinding menang atas kolom/sloof/dinding di atasnya (kecuali titik).
               const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-              if (!canvasMode && tid !== 'plan-vertex' && tid !== 'inner-dot' && trySplitEdge(e)) e.preventDefault();
+              if (!canvasMode && !lockOn && tid !== 'plan-vertex' && tid !== 'inner-dot' && trySplitEdge(e)) e.preventDefault();
             }}
             onPointerDown={beginCanvasDown}
             onPointerMove={onMove}
@@ -3485,6 +3648,7 @@ export function PlanFullscreenEditor({
             role="img"
             aria-label={`Editor DWG lantai ${floor}`}
           >
+            {lockCss && !canvasMode && <style>{lockCss}</style>}
             <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
@@ -3749,28 +3913,7 @@ export function PlanFullscreenEditor({
                       const cy = dg ? dg.y : o.y;
                       return <rect key={o.id} x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.15 : 0} stroke={dg ? '#2563eb' : 'none'} strokeWidth={0.04} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="ext-object" aria-label={`Objek ${o.kind}`} onPointerDown={(e) => beginExtDown(e, 'object', o.id, o.x, o.y, 'vegetasi')} />;
                     })}
-                  {(site.furniture || [])
-                    .filter((o) => (o.floor ?? 1) === floor)
-                    .map((o) => {
-                      const dg = drag?.kind === 'ext' && drag.what === 'furn' && drag.id === o.id ? drag : null;
-                      const b = furnBox(o);
-                      const cx = dg ? dg.x : o.x;
-                      const cy = dg ? dg.y : o.y;
-                      const sel = finishSel === `F|${o.id}` && sidebarTab === 'finish';
-                      const img = furnAsset(o)?.image;
-                      const sz = img ? furnSize(o) : null;
-                      return (
-                        <g key={o.id}>
-                          {img && sz && (
-                            <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
-                          )}
-                          {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
-                          <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
-                            <title>{furnitureName(site, o, d.pos)}</title>
-                          </rect>
-                        </g>
-                      );
-                    })}
+                  {sidebarTab !== 'finish' && furnLayer()}
                 </g>
               )}
 
@@ -3928,37 +4071,25 @@ export function PlanFullscreenEditor({
               })}
 
               {/* Tahap 5: segmen sloof (mode Edit sloof) */}
-              {sloofEditing &&
-                sloofSegs.map((g) => {
-                  const sel = g.key === selectedSloofKey;
-                  return (
-                    <g
-                      key={g.key}
-                      onPointerDown={(e) => beginSloofDown(e, g.key)}
-                      onPointerEnter={() => setHoverSloofKey(g.key)}
-                      onPointerLeave={() => setHoverSloofKey((k) => (k === g.key ? null : k))}
-                      className="cursor-pointer"
-                      data-testid="plan-sloof-seg"
-                      data-removed={g.removed ? '1' : '0'}
-                      data-hover={hoverSloofKey === g.key ? '1' : undefined}
-                    >
-                      <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={0.3} />
-                      {/* Revisi 14 Des: sorot segmen di bawah kursor agar jelas sloof mana yang akan dihapus/diubah. */}
-                      {hoverSloofKey === g.key && <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#ef4444" strokeOpacity={0.35} strokeWidth={0.28} strokeLinecap="round" pointerEvents="none" />}
-                      <line
-                        x1={g.x1}
-                        y1={g.y1}
-                        x2={g.x2}
-                        y2={g.y2}
-                        stroke={g.removed ? '#94a3b8' : hoverSloofKey === g.key ? '#dc2626' : sel ? '#0f766e' : '#0d9488'}
-                        strokeOpacity={g.removed ? 0.8 : sel || hoverSloofKey === g.key ? 0.9 : 0.35}
-                        strokeWidth={sel || hoverSloofKey === g.key ? 0.12 : 0.07}
-                        strokeDasharray={g.removed ? '0.12 0.08' : undefined}
-                        pointerEvents="none"
-                      />
-                    </g>
-                  );
-                })}
+              {/* Update 22 Des: balok/sloof asli yang dihapus user = garis putus-putus, klik untuk memulihkan. */}
+              {!readOnly &&
+                !canvasMode &&
+                beamEdit.removed.map((g) => (
+                  <g
+                    key={g.id}
+                    className="cursor-pointer"
+                    data-testid="beam-ghost"
+                    onPointerDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.button !== 0) return;
+                      e.stopPropagation();
+                      clearSelection();
+                      setGhostBeamId(g.id);
+                    }}
+                  >
+                    <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="transparent" strokeWidth={0.3} />
+                    <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={ghostBeamId === g.id ? '#d97706' : '#94a3b8'} strokeWidth={ghostBeamId === g.id ? 0.08 : 0.05} strokeDasharray="0.12 0.08" pointerEvents="none" />
+                  </g>
+                ))}
               {plintEditing &&
                 plintSegs.map((g) => {
                   const sel = g.key === selectedPlintKey;
@@ -4016,13 +4147,14 @@ export function PlanFullscreenEditor({
                   ))}
                 </g>
               )}
-              {structTool === 'delBeam' &&
+              {hoverBeamId &&
+                hoverBeamId !== selectedBeamId &&
                 (() => {
-                  const hb = hoverBeamId ? (site.beams_added || []).find((b) => b.id === hoverBeamId) : null;
+                  const hb = beamEdit.list.find((b) => b.id === hoverBeamId);
                   if (!hb) return null;
-                  const bw = Math.max(0.15, Number(hb.w) || Number(site.structure?.beam_w) || 0.15);
+                  const bw = Math.max(0.15, Number(hb.w) || editBeamDefaults(site, hb).w);
                   return (
-                    <line x1={hb.x1} y1={hb.y1} x2={hb.x2} y2={hb.y2} stroke="#ef4444" strokeOpacity={0.45} strokeWidth={bw + 0.08} strokeLinecap="square" pointerEvents="none" data-testid="beam-del-hover" />
+                    <line x1={hb.x1} y1={hb.y1} x2={hb.x2} y2={hb.y2} stroke={structTool === 'delBeam' ? '#ef4444' : '#f59e0b'} strokeOpacity={0.45} strokeWidth={bw + 0.08} strokeLinecap="square" pointerEvents="none" data-testid={structTool === 'delBeam' ? 'beam-del-hover' : 'beam-hover'} />
                   );
                 })()}
               {railPick && railActive && (
@@ -4056,7 +4188,7 @@ export function PlanFullscreenEditor({
                   </text>
                 </g>
               )}
-              {sloofEditing && structTool === 'addSloof' && sloofDraft && (
+              {structTool === 'addSloof' && sloofDraft && (
                 <circle cx={sloofDraft[0]} cy={sloofDraft[1]} r={0.12} fill="#0d9488" stroke="#ffffff" strokeWidth={0.03} pointerEvents="none" data-testid="sloof-draft" />
               )}
 
@@ -4097,6 +4229,13 @@ export function PlanFullscreenEditor({
                   );
                 })}
 
+              {sidebarTab === 'finish' && !viewRoom && !canvasMode && (
+                <g data-testid="finish-drag-layer">
+                  {railLayer()}
+                  {furnLayer()}
+                  {aimEdge && <line x1={aimEdge.A[0]} y1={aimEdge.A[1]} x2={aimEdge.B[0]} y2={aimEdge.B[1]} stroke="#16a34a" strokeOpacity={0.6} strokeWidth={0.25} strokeLinecap="round" pointerEvents="none" data-testid="rail-aim" />}
+                </g>
+              )}
               {drag?.kind === 'room' &&
                 (() => {
                   const mr = rooms.find((r) => r.id === drag.id);
@@ -4506,8 +4645,8 @@ export function PlanFullscreenEditor({
                   else B = [mvP.x, mvP.y];
                 }
                 const k = fontDot / 100;
-                const bw = Math.max(0.12, Number(b.w) || Number(site.structure?.beam_w) || 0.15);
-                const col = b.kind === 'RING' ? '#dc2626' : b.kind === 'ANAK' ? '#0d9488' : '#7c3aed';
+                const bw = Math.max(0.12, Number(b.w) || editBeamDefaults(site, b).w);
+                const col = b.layer === 'RING' ? '#dc2626' : b.kind === 'ANAK' || b.kind === 'SLOOF' ? '#0d9488' : '#7c3aed';
                 return (
                   <g data-testid="beam-edit">
                     <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={col} strokeOpacity={0.35} strokeWidth={bw + 0.06} strokeLinecap="square" pointerEvents="none" />
@@ -4674,26 +4813,10 @@ export function PlanFullscreenEditor({
             </g>
           </svg>
 
-            {selectedRoom && selectedRc && !selectedOp && floatPos && (
-              popupOpen ? (
-              <div className="absolute z-20 w-[min(22rem,70%)]" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-popup">
-              <RoomShapeInspector
-                room={selectedRoom}
-                world={roomPolyOf(selectedRoom, selectedRc)}
-                readOnly={readOnly}
-                onRotate={(deg) => {
-                  const s = materialize(site);
-                  onChange({ ...s, rooms: s.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, rot: normRot(deg) || undefined } : x)) });
-                }}
-                onWorld={(w) => commitWorldPoly(selectedRoom.id, w)}
-                onResetRect={() => onChange({ ...site, rooms: site.rooms.map((x) => (x.id === selectedRoom.id ? { ...x, ...resetToBox(x) } : x)) })}
-                onClose={() => setPopupOpen(false)}
-              />
-              </div>
-              ) : (
+            {selectedRoom && selectedRc && !selectedOp && floatPos && !lockOn && (
                 <>
-                {/* Revisi 17 Des: tombol floating ruangan hanya ikon (2 × 2): Edit · Salin / Pengaturan · Informasi. */}
-                <div className="absolute z-20 grid grid-cols-2 gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-float-btns">
+                {/* Revisi 17 Des: tombol floating ruangan hanya ikon sejajar: Edit · Salin · Informasi. Update 22 Des: Pengaturan bentuk (sudut) pindah ke Edit Ruangan. */}
+                <div className="absolute z-20 flex gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-float-btns">
                 <button
                   type="button"
                   className={FLOAT_ICON_BTN}
@@ -4729,16 +4852,6 @@ export function PlanFullscreenEditor({
                 )}
                 <button
                   type="button"
-                  className={FLOAT_ICON_BTN}
-                  onClick={() => setPopupOpen(true)}
-                  title={`Pengaturan bentuk ${selectedRoom.name}`}
-                  aria-label={`Buka pengaturan bentuk ${selectedRoom.name}`}
-                  data-testid="room-popup-icon"
-                >
-                  <Settings2 className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
                   className={`${FLOAT_ICON_BTN} ${infoOpen ? 'ring-2 ring-primary' : ''}`}
                   onClick={() => setInfoOpen((v) => !v)}
                   aria-pressed={infoOpen}
@@ -4750,12 +4863,11 @@ export function PlanFullscreenEditor({
                 </button>
                 </div>
                 {infoOpen && (
-                  <div className="absolute z-20 w-[min(17rem,70%)]" style={{ left: floatPos.left + 88, top: floatPos.top }}>
+                  <div className="absolute z-20 w-[min(17rem,70%)]" style={{ left: floatPos.left, top: floatPos.top + 46 }}>
                     <RoomInfoCard site={site} room={selectedRoom} onClose={() => setInfoOpen(false)} />
                   </div>
                 )}
                 </>
-              )
             )}
 
           {multiRoomIds.length > 0 && !readOnly && (
@@ -4889,6 +5001,8 @@ export function PlanFullscreenEditor({
           zoomStyle={uiZoom}
           onUndo={undo}
           onRedo={redo}
+          onSaveNow={markSaved}
+          savedAt={savedAt}
           canUndo={pastRef.current.length > 0}
           canRedo={futureRef.current.length > 0}
           onClose={() => {
@@ -4950,140 +5064,3 @@ export function PlanFullscreenEditor({
   );
 }
 
-/** Tahap 3: panel putar ruangan & sisi miring (panjang sisi, sudut dalam) untuk ruangan terpilih. */
-function RoomShapeInspector({
-  room,
-  world,
-  readOnly,
-  onRotate,
-  onWorld,
-  onResetRect,
-  onClose,
-}: {
-  room: RabRoom;
-  world: Pt[];
-  readOnly: boolean;
-  onRotate: (deg: number) => void;
-  onWorld: (w: Pt[]) => void;
-  onResetRect: () => void;
-  onClose: () => void;
-}) {
-  const rot = normRot(room.rot);
-  const N = world.length;
-  const len = (k: number) => Math.hypot(world[(k + 1) % N][0] - world[k][0], world[(k + 1) % N][1] - world[k][1]);
-  const setLen = (k: number, L: number) => {
-    if (!(L > 0.05)) return;
-    const a = world[k];
-    const b = world[(k + 1) % N];
-    const cur = len(k) || 1;
-    const nb: Pt = [Math.round((a[0] + ((b[0] - a[0]) * L) / cur) * 1000) / 1000, Math.round((a[1] + ((b[1] - a[1]) * L) / cur) * 1000) / 1000];
-    onWorld(world.map((q, i) => (i === (k + 1) % N ? nb : q)));
-  };
-  const setAngle = (k: number, A: number) => {
-    if (!(A > 1 && A < 359)) return;
-    const cur = interiorAngle(world, k);
-    const p = world[k];
-    const nIdx = (k + 1) % N;
-    let best: Pt[] | null = null;
-    let bestErr = Infinity;
-    for (const sgn of [1, -1]) {
-      const q = world[nIdx];
-      const t = (sgn * (A - cur) * Math.PI) / 180;
-      const dx = q[0] - p[0];
-      const dy = q[1] - p[1];
-      const nq: Pt = [Math.round((p[0] + dx * Math.cos(t) - dy * Math.sin(t)) * 1000) / 1000, Math.round((p[1] + dx * Math.sin(t) + dy * Math.cos(t)) * 1000) / 1000];
-      const cand = world.map((w, i) => (i === nIdx ? nq : w));
-      const err = Math.abs(interiorAngle(cand, k) - A) - polyArea(cand) * 1e-6;
-      if (err < bestErr) {
-        bestErr = err;
-        best = cand;
-      }
-    }
-    if (best) onWorld(best);
-  };
-  const area = polyArea(world);
-  return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-amber-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="room-shape-inspector">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="font-bold text-slate-900">{room.name}</span>
-          <span className="ml-1.5 text-slate-500">
-            ({N !== 4 ? `${N} sisi` : hasPoly(room) ? 'sisi miring' : 'kotak'} · luas {fmt2(area)} m²)
-          </span>
-        </div>
-        <button type="button" aria-label="Tutup panel bentuk ruangan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-semibold text-slate-600">Putar ruangan</span>
-        <DraftNumber
-          value={rot}
-          decimals={1}
-          disabled={readOnly}
-          aria-label="Putar ruangan (derajat)"
-          onCommit={(v) => onRotate(v)}
-          className="h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
-        />
-        <span className="font-bold text-slate-600">°</span>
-        {!readOnly && (
-          <>
-            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot - 15)}>
-              −15°
-            </button>
-            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot + 15)}>
-              +15°
-            </button>
-            <button type="button" className={btnGhostSm} onClick={() => onRotate(rot + 90)}>
-              +90°
-            </button>
-            {rot !== 0 && (
-              <button type="button" className={btnGhostSm} onClick={() => onRotate(0)}>
-                0°
-              </button>
-            )}
-          </>
-        )}
-      </div>
-      <div className="grid grid-cols-[1fr_88px_88px] items-center gap-x-2 gap-y-1">
-        <span className="text-[0.6875rem] font-semibold text-slate-500">Sisi</span>
-        <span className="text-[0.6875rem] font-semibold text-slate-500">Panjang (m)</span>
-        <span className="text-[0.6875rem] font-semibold text-slate-500">Sudut di awal sisi</span>
-        {world.map((_, k) => {
-          const nm = N === 4 ? SIDE_NAMES[k] : `Panjang ${sideName(k, N)}`;
-          return (
-          <React.Fragment key={k}>
-            <span className="font-semibold text-slate-700">{nm}</span>
-            <DraftNumber
-              value={Math.round(len(k) * 1000) / 1000}
-              decimals={2}
-              disabled={readOnly}
-              aria-label={`Panjang sisi ${nm}`}
-              onCommit={(v) => setLen(k, v)}
-              className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
-            />
-            <DraftNumber
-              value={Math.round(interiorAngle(world, k) * 10) / 10}
-              decimals={1}
-              disabled={readOnly}
-              aria-label={`Sudut dalam awal sisi ${nm}`}
-              onCommit={(v) => setAngle(k, v)}
-              className="h-8 w-full rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900"
-            />
-          </React.Fragment>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {hasPoly(room) && !readOnly && (
-          <button type="button" className={btnGhostSm} onClick={onResetRect}>
-            Kembalikan kotak
-          </button>
-        )}
-        <span className="text-[0.6875rem] text-slate-500">
-          Drag titik sudut untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik. Snap: titik ruangan lain, sejajar sumbu X/Y, sudut kelipatan 15°, sejajar sisi berlawanan, grid 5 cm. Ubah panjang menggeser titik ujung sisi; ubah sudut memutar sisi itu di titik awalnya.
-        </span>
-      </div>
-    </div>
-  );
-}

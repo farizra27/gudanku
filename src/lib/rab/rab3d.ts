@@ -973,7 +973,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       }
     }
     // Pecah sloof di titik pergantian ruangan rendah ↔ normal supaya tiap potongan punya elevasinya sendiri.
-    const sloofPieces: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    const sloofPieces: { x1: number; y1: number; x2: number; y2: number; w?: number; h?: number }[] = [];
     for (const s0 of sloofSegments(site, pos)) {
       const L0 = Math.hypot(s0.x2 - s0.x1, s0.y2 - s0.y1);
       if (!lowPolys.some((o) => (Number(o.r.peil) || 0) < -1e-6 || !!o.r.peil_slope) || L0 < 0.1) {
@@ -990,13 +990,18 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         if (stk !== st0 || k === N) {
           const a = at(k0);
           const b = at(k);
-          if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) sloofPieces.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) sloofPieces.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: s0.w, h: s0.h });
           k0 = k;
           st0 = stk;
         }
       }
     }
+    const swAll = sw;
+    const shAll = sh;
     for (const sg of sloofPieces) {
+      // Update 22 Des: sloof bisa punya ukuran L × T sendiri.
+      const sw = sg.w ?? swAll;
+      const sh = sg.h ?? shAll;
       const L = Math.hypot(sg.x2 - sg.x1, sg.y2 - sg.y1) || 1;
       const ux = (sg.x2 - sg.x1) / L;
       const uy = (sg.y2 - sg.y1) / L;
