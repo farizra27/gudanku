@@ -6,7 +6,7 @@ import type { RabLampGroup, RabLampType, RabRoom, RabSiteModel } from '@/types/r
 import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
 import { beamDimsAt } from './rabElevation';
 import { ceilingClear } from './rabFloorFinish';
-import { ceilingTopZ } from './rabCeiling';
+import { CAP_GAP, ceilingTopZ, roofCaps } from './rabCeiling';
 import { ceilDropAt } from './rabCeilLevels';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { topianGeom } from './rabTopian';
@@ -341,6 +341,8 @@ export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, num
   const drop = at ? ceilDropAt(site, r, at.poly, at.x, at.y) : null;
   if (drop != null) return top - c - drop;
   if (c > 0) return top - c;
+  // Clearance 0 di bawah void rooftop: plafonnya tepat di bawah balok induk.
+  if (at && roofCaps(site, floorKey(r)).some((v) => pointInPoly(v, at.x, at.y))) return top - CAP_GAP;
   const upper = !r.area && floorsOf(site).some((f) => f > floorKey(r));
   return upper ? top + beamDimsAt(site, floorKey(r)).h : top;
 }

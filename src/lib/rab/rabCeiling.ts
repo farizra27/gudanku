@@ -3,10 +3,12 @@
  * plafon digambar c m di bawah balok dan menutup balok dari bawah. Murni hitungan denah (tanpa three.js).
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
-import { floorKey, roomPolyOf, type Rect } from './rabPlan';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { floorWallH } from './rabElevation';
 import { distToSeg, pointInPoly, type Pt } from './rabGeom';
 import { hasInnerSlab } from './rabRoomExtras';
+import { isRooftopRoom } from './rabRooftopIds';
+import { stairGeometry, stairsOn } from './rabStairs';
 
 const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const signed = (p: Pt[]) => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * q[1], 0) / 2;
@@ -87,6 +89,39 @@ function subtractTri(list: Pt[][], hole: Pt[]): Pt[][] {
 }
 
 export const subtractPolys = (poly: Pt[], holes: Pt[][]): Pt[][] => holes.flatMap(triangulate).reduce(subtractTri, triangulate(poly));
+
+/** Potongan (cembung) A ∩ B. */
+export const intersectPolys = (a: Pt[], b: Pt[]) => {
+  const out = subtractPolys(a, [b]);
+  return out.length ? subtractPolys(a, out) : subtractPolys(a, []);
+};
+
+/** Plafon Ceiling Clearance 0 di void rooftop digambar setipis ini di bawah balok induk (m) supaya mukanya tidak berimpit. */
+export const CAP_GAP = 0.005;
+const caps = new WeakMap<RabSiteModel, Map<number, Pt[][]>>();
+
+/**
+ * Void rooftop di atas lantai `floor` yang tidak menghilangkan plafon: void kuda-kuda & void biasa. Manhole dan void
+ * tempat tangga naik tetap terbuka. Tinggi plafonnya mengikuti Ceiling Clearance (0 = tepat di bawah balok induk).
+ */
+export function roofCaps(site: RabSiteModel, floor: number): Pt[][] {
+  if (!site.rooftop) return [];
+  let m = caps.get(site);
+  if (!m) caps.set(site, (m = new Map()));
+  const hit = m.get(floor);
+  if (hit) return hit;
+  const up = floorsOf(site).find((x) => x > floor);
+  const roofs = site.rooms.filter((r) => !r.view_hidden && isRooftopRoom(site, r) && r.voids?.length && (site.dak_lantai ? floorKey(r) === up : floorKey(r) === floor));
+  const pos = roofs.length ? layoutSite(site) : new Map<string, Rect>();
+  const steps = roofs.length ? stairsOn(site.stairs, floor).filter((s) => !s.view_only).flatMap((s) => stairGeometry(s).pieces.map((p) => p.poly)) : [];
+  const mid = (q: Pt[]): Pt => [q.reduce((n, p) => n + p[0], 0) / q.length, q.reduce((n, p) => n + p[1], 0) / q.length];
+  const out = roofs.flatMap((r) => {
+    const rc = pos.get(r.id);
+    return rc ? r.voids!.filter((v) => v.kind !== 'MANHOLE' && v.pts.length >= 3).map((v) => v.pts.map((q) => [rc.x + q.x, rc.y + q.y] as Pt)) : [];
+  }).filter((v) => !steps.some((q) => q.length >= 3 && pointInPoly(v, ...mid(q))));
+  m.set(floor, out);
+  return out;
+}
 
 /** Bagian lantai atas yang tidak berdak: void ruangan + bagian ruangan di luar garis dak dalam. */
 export function upperVoids(site: RabSiteModel, upper: RabRoom[], pos: Map<string, Rect>, voids: Pt[][]): Pt[][] {
