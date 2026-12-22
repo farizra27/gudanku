@@ -12,7 +12,7 @@ import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, 
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
-import { areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
+import { anyBeamOff, areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { frameLines } from './rabPlan';
 import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
@@ -1049,7 +1049,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         return out;
       };
       // Ruangan dengan Balok Lantai OFF: kepala kolom yang tidak lagi disentuh balok apa pun tidak ikut digambar (melayang).
-      const beamLines: [Pt, Pt][] | null = rooms.some((r) => r.slab_beam === false)
+      const beamLines: [Pt, Pt][] | null = anyBeamOff(rooms)
         ? [
             ...frameLines(site, f, pos).flatMap((wl) => slabBeamSpans(site, f, wl, pos).map(([a, b]) => [linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang)] as [Pt, Pt])),
             ...(site.beams_added || []).filter((b) => !b.unit_k && (b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1) === f).map((b) => [[b.x1, b.y1], [b.x2, b.y2]] as [Pt, Pt]),

@@ -837,8 +837,37 @@ export function offVoidSpans(site: RabSiteModel, floor: number, wl: WallLine, po
   return mergeIntervals(out);
 }
 
+/**
+ * Update 23 Des: bagian garis dinding `wl` di sisi ruangan yang Balok Lantainya dimatikan per sisi (slab_beam_off).
+ * Dipilih langsung oleh user, jadi baloknya hilang walaupun ruangan di sebelahnya ON.
+ */
+function sideOffSpans(rooms: RabRoom[], wl: WallLine, pos: Map<string, Rect>): [number, number][] {
+  const k = lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0));
+  const out: [number, number][] = [];
+  for (const r of rooms) {
+    const rc = r.slab_beam !== false && r.slab_beam_off?.length ? pos.get(r.id) : undefined;
+    if (!rc) continue;
+    roomEdges(r, rc).forEach((e, i) => {
+      if (!r.slab_beam_off!.includes(i) || lineKey(e.o, e.c, e.ang) !== k) return;
+      const a = Math.max(e.a, wl.a);
+      const b = Math.min(e.b, wl.b);
+      if (b - a > 0.01) out.push([a, b]);
+    });
+  }
+  return mergeIntervals(out);
+}
+
+/** Ada ruangan di daftar ini yang sebagian / seluruh Balok Lantainya OFF? */
+export const anyBeamOff = (rooms: RabRoom[]) => rooms.some((r) => r.slab_beam === false || !!r.slab_beam_off?.length);
+
 function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos = layoutSite(site)): [number, number][] {
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
+  const base = roomBeamSpans(site, rooms, floor, wl, pos);
+  const cut = sideOffSpans(rooms, wl, pos);
+  return cut.length ? subtractIntervals(base, cut).filter(([a, b]) => b - a > 0.05) : base;
+}
+
+function roomBeamSpans(site: RabSiteModel, rooms: RabRoom[], floor: number, wl: WallLine, pos: Map<string, Rect>): [number, number][] {
   if (!rooms.some((r) => r.slab_beam === false)) return [[wl.a, wl.b]];
   const k = lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0));
   const iv: [number, number][] = [];
@@ -855,6 +884,48 @@ function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos =
   }
   const cut = offVoidSpans(site, floor, wl, pos);
   return cut.length ? subtractIntervals(mergeIntervals(iv), cut).filter(([a, b]) => b - a > 0.05) : mergeIntervals(iv);
+}
+
+export interface SideBeam {
+  /** Sekarang ada balok di sisi ini? */
+  on: boolean;
+  /** Bisa diberi balok (ada garis rangka di sana dan tidak dimatikan dari tempat lain)? */
+  can: boolean;
+  /** Dimatikan dari ruangan sebelah / Edit Struktur. */
+  by?: string;
+}
+
+/** Update 23 Des: keadaan Balok Lantai tiap sisi satu ruangan, sesuai yang tergambar di denah & 3D. */
+export function roomSideBeams(site: RabSiteModel, room: RabRoom, pos = layoutSite(site)): SideBeam[] {
+  const rc = pos.get(room.id);
+  if (!rc) return [];
+  const f = floorKey(room);
+  const swap = (x: RabSiteModel, p: (r: RabRoom) => RabRoom): RabSiteModel => ({ ...x, rooms: x.rooms.map(p) });
+  const plain = (r: RabRoom): RabRoom => ({ ...r, slab_beam: undefined, slab_beam_off: undefined });
+  const mine = swap(site, (r) => (r.id === room.id ? plain(r) : r));
+  const none = swap(site, plain);
+  const edges = roomEdges(room, rc);
+  const lens = (s: RabSiteModel, spans: typeof slabBeamSpans) => {
+    const lines = frameLines(s, f, pos).map((wl) => ({ k: lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0)), iv: spans(s, f, wl, pos) }));
+    return edges.map((e) => {
+      const k = lineKey(e.o, e.c, e.ang);
+      return lines.reduce((n, l) => (l.k === k ? n + l.iv.reduce((m, [a, b]) => m + Math.max(0, Math.min(b, e.b) - Math.max(a, e.a)), 0) : n), 0);
+    });
+  };
+  const now = lens(site, slabBeamSpans);
+  const free = lens(mine, slabBeamSpans);
+  const all = lens(none, slabBeamSpansRaw);
+  const raw = lens(mine, slabBeamSpansRaw);
+  return edges.map((e, i) => {
+    const can = free[i] > 0.05;
+    if (can || all[i] <= 0.05) return { on: now[i] > 0.05, can };
+    if (raw[i] > 0.05) return { on: false, can, by: 'Edit Struktur' };
+    const k = lineKey(e.o, e.c, e.ang);
+    const other = site.rooms.find(
+      (r) => r.id !== room.id && floorKey(r) === f && pos.get(r.id) && roomEdges(r, pos.get(r.id)!).some((x, j) => (r.slab_beam === false || r.slab_beam_off?.includes(j)) && lineKey(x.o, x.c, x.ang) === k && Math.min(x.b, e.b) - Math.max(x.a, e.a) > 0.05)
+    );
+    return { on: false, can, by: other?.name };
+  });
 }
 
 /** Revisi 20 Des: panjang balok di puncak dinding lantai ini (as dinding dikurangi ruangan yang Balok Lantainya OFF). */

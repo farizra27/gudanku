@@ -222,7 +222,7 @@ export function resetToBox(r: RabRoom): Partial<RabRoom> {
   if (!isMultiSide(r)) return { poly: undefined };
   const sides = Array.from({ length: 4 }, (_, i) => r.sides[i] ?? 'LUAR') as RabRoom['sides'];
   const openings = r.openings?.map((o) => ({ ...o, side: o.side != null && o.side > 3 ? undefined : o.side, placements: o.placements?.map((p) => ({ ...p, offset: undefined })) }));
-  return { poly: undefined, sides, open_segments: undefined, open_head: undefined, wall_shape: undefined, ...(openings ? { openings } : {}) };
+  return { poly: undefined, sides, open_segments: undefined, open_head: undefined, slab_beam_off: undefined, wall_shape: undefined, ...(openings ? { openings } : {}) };
 }
 
 const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;

@@ -13,6 +13,7 @@ import { ceilingCanFollow, ceilingCm, linkCeiling, parentCeiling } from '@/lib/r
 import { CeilingLevels } from './CeilingLevels';
 import { LinkRow } from './UniversalControls';
 import { DraftNumber, Toggle } from './RabUi';
+import { roomSideBeams } from '@/lib/rab/rabStructure';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 
 const field =
@@ -47,12 +48,23 @@ export function RoomFloorCeilingSection({
   const setTypes = (list: RabFloorFinishType[]) => onSite({ ...site, floor_finish_types: list });
   const sides = roomSideLabels(r);
 
+  // Update 23 Des: balok bisa dimatikan per sisi.
+  const beams = roomSideBeams(site, r);
+  const someOff = r.slab_beam !== false && !!r.slab_beam_off?.length;
+  const toggleSide = (i: number) => {
+    // Dari ruangan OFF: sisi yang sekarang tanpa balok tetap tanpa balok, hanya sisi yang diketuk yang berubah.
+    const cur = r.slab_beam === false ? beams.flatMap((b, k) => (b.can && !b.on ? [k] : [])) : r.slab_beam_off || [];
+    const next = cur.includes(i) ? cur.filter((k) => k !== i) : [...cur, i].sort((a, b) => a - b);
+    setRoom({ slab_beam: undefined, slab_beam_off: next.length ? next : undefined });
+  };
+
   // Revisi 20 Des: opsi balok di puncak dinding ruangan ini (penopang dak lantai di atasnya) — hanya bila ada lantai di atas.
   const upper = floorsOf(site).some((f) => f > floorKey(r));
   return (
     <div className="flex flex-col gap-3" data-testid="room-floor-ceiling">
       {upper && !r.area && (
-        <div className="flex items-start justify-between gap-3 rounded-card border border-slate-200 bg-white p-3" data-testid="slab-beam-card">
+        <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-3" data-testid="slab-beam-card">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 text-xs">
             <b className="block text-slate-900">Balok Lantai untuk Dak Di Atas Ruangan Ini</b>
             <span className="text-slate-500">
@@ -61,7 +73,32 @@ export function RoomFloorCeilingSection({
                 : 'ON: balok di puncak dinding ruangan ini menopang dak lantai di atasnya.'}
             </span>
           </div>
-          <Toggle checked={r.slab_beam !== false} disabled={readOnly} label="Balok Lantai untuk Dak Di Atas Ruangan Ini" onChange={(v) => setRoom({ slab_beam: v ? undefined : false })} />
+          <Toggle checked={r.slab_beam !== false} disabled={readOnly} label="Balok Lantai untuk Dak Di Atas Ruangan Ini" onChange={(v) => setRoom({ slab_beam: v ? undefined : false, slab_beam_off: undefined })} />
+        </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Balok per sisi (ketuk untuk menghapus / memasang)</span>
+            <div className="grid grid-cols-2 gap-2">
+              {sides.map((s, i) => {
+                const { on, can, by } = beams[i] || { on: false, can: false };
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={readOnly || !can}
+                    title={by ? `Dimatikan dari ${by}` : undefined}
+                    onClick={() => toggleSide(i)}
+                    data-testid={`slab-beam-side-${i}`}
+                    className={`flex h-9 min-w-0 items-center justify-between gap-2 rounded-control border-[1.5px] px-2.5 text-xs font-semibold disabled:opacity-60 ${on ? 'border-primary bg-primary/5 text-slate-900' : 'border-dashed border-slate-300 bg-white text-slate-500'}`}
+                  >
+                    <span className="shrink-0">{s}</span>
+                    <span className="min-w-0 truncate font-normal">{on ? 'Ada balok' : by ? `Mati dari ${by}` : can ? 'Tanpa balok' : 'Tidak ada dinding'}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {someOff && <span className="text-xs text-slate-500">Balok di sisi yang dimatikan hilang walaupun dindingnya dipakai bersama ruangan lain.</span>}
+          </div>
         </div>
       )}
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">

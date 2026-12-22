@@ -118,10 +118,11 @@ export function headBeamTotals(site: RabSiteModel): { n: number; len: number; m3
   };
 }
 
-/** Pindahkan tinggi bukaan saat nomor sisi berubah. */
-export function mapHeads(r: RabRoom, to: (side: number) => number[]): Pick<RabRoom, 'open_head'> {
-  if (!r.open_head) return {};
+/** Pindahkan data per sisi (tinggi bukaan, sisi tanpa Balok Lantai) saat nomor sisi berubah. */
+export function mapHeads(r: RabRoom, to: (side: number) => number[]): Pick<RabRoom, 'open_head' | 'slab_beam_off'> {
+  const beams = r.slab_beam_off?.length ? { slab_beam_off: [...new Set(r.slab_beam_off.flatMap(to))].sort((a, b) => a - b) } : {};
+  if (!r.open_head) return beams;
   const out: Record<number, number> = {};
   for (const [k, v] of Object.entries(r.open_head)) for (const s of to(Number(k))) out[s] = v;
-  return { open_head: out };
+  return { open_head: out, ...beams };
 }
