@@ -292,7 +292,7 @@ interface Part {
 }
 
 async function collect(site: RabSiteModel, o: Export3DOpts, kit: RealKit, book: MatBook) {
-  const model = buildModel3(site, { struct: true, show: { gantung: true } });
+  const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true });
   const paint = makePaint3(site, model, true);
   const plaster = kit.matOf(WALL_ITEM, false);
   const parts = new Map<string, Part>();

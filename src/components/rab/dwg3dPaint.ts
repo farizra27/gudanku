@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type { RabSiteModel } from '@/types/rab';
-import { GROUND, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import { GROUND, SLAB_IN, type Item3, type Model3 } from '@/lib/rab/rab3d';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { makeOutside, makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
 import { tiltAt } from '@/lib/rab/rab3dGeom';
@@ -74,11 +74,21 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
       B.fromBufferAttribute(pa, i + 1);
       C.fromBufferAttribute(pa, i + 2);
       n.subVectors(C, B).cross(B.clone().sub(A)).normalize();
-      const cx = (A.x + B.x + C.x) / 3;
+      let cx = (A.x + B.x + C.x) / 3;
       const cy = (A.y + B.y + C.y) / 3;
-      const cz = (A.z + B.z + C.z) / 3;
+      let cz = (A.z + B.z + C.z) / 3;
       if (n.x * (cx - mid.x) + n.y * (cy - mid.y) + n.z * (cz - mid.z) < 0) n.negate();
       let hex = flatToo ? (beamAxis ? beamFlat(i, cy) : painter(cx, cz, cy)) : PAINT_CEIL;
+      if (flatToo && !beamAxis && so.type === 'box' && Math.abs(n.y) >= 0.7) {
+        // Puncak parapet: diuji per petak supaya batas warnanya tidak bergerigi.
+        const q = Math.floor(i / 6) * 6;
+        cx = cz = 0;
+        for (let k = 0; k < 6; k++) {
+          cx += pa.getX(q + k) / 6;
+          cz += pa.getZ(q + k) / 6;
+        }
+        hex = painter(cx, cz, cy);
+      }
       if (Math.abs(n.y) < 0.7) {
         // Muka tegak: titik uji 2 cm di depan muka → ruangan yang dihadap, atau luar bangunan.
         hex = bare && !outside(cx + n.x * 0.02, cz + n.z * 0.02, cy) ? bare : painter(cx + n.x * 0.02, cz + n.z * 0.02, cy);
@@ -101,7 +111,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     return g;
   };
-  /** Update 22 Des malam: muka tepi dak (sisi & bawah) yang menghadap luar bangunan, digambar 2 mm di depan pelatnya. */
+  /** Update 22 Des malam: muka tepi dak (sisi & bawah) yang menghadap luar bangunan, digambar di depan pelatnya, rata dengan muka plester. */
   const slabEdgeGeom = (it: Item3): THREE.BufferGeometry | null => {
     if (it.solid.type !== 'prism') return null;
     const { poly, z0, z1, tilt } = it.solid;
@@ -114,7 +124,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
       if (!real) tmpC.multiplyScalar(n[2] ? 1 : 0.8 + 0.2 * Math.abs(n[0] * 0.55 + n[1] * 0.83));
       for (let i = 1; i + 1 < q.length; i++)
         for (const v of [q[0], q[i], q[i + 1]]) {
-          P.push(v[0] + n[0] * 0.002, v[2] + n[2] * 0.002, v[1] + n[1] * 0.002);
+          P.push(v[0] + n[0] * SLAB_IN, v[2] + n[2] * 0.002, v[1] + n[1] * SLAB_IN);
           Q.push(tmpC.r, tmpC.g, tmpC.b, 1);
         }
     };
@@ -130,7 +140,9 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
         const [a, b, m] = [at(ts[k]), at(ts[k + 1]), at((ts[k] + ts[k + 1]) / 2)];
         if (pointInPoly(poly, m[0] + n[0] * 0.02, m[1] + n[1] * 0.02)) n = [-n[0], -n[1]];
         if (!outside(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05, up)) continue;
-        face([[...a, z0 + dz(...a)], [...b, z0 + dz(...b)], [...b, z1 + dz(...b)], [...a, z1 + dz(...a)]], [n[0], n[1], 0]);
+        // Lewat 6 mm ke balok & dinding di atas-bawahnya supaya tidak ada celah di sambungannya.
+        const [lo, hi] = [z0 - 0.006, z1 + 0.006];
+        face([[...a, lo + dz(...a)], [...b, lo + dz(...b)], [...b, hi + dz(...b)], [...a, hi + dz(...a)]], [n[0], n[1], 0]);
       }
     });
     // Muka bawah: hanya bila seluruh pelatnya di luar (balkon kantilever).
@@ -148,5 +160,12 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
   };
   /** Item ini tertutup cat (selain itu memakai material aslinya). */
   const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF')) && it.floor !== GROUND;
-  return { items, painted, paintGeom, slabEdgeGeom };
+  /** Warna cat muka tegak benda di titik (x, y, z) denah yang menghadap (nx, ny). */
+  const sideColor = (it: Item3, x: number, y: number, z: number, nx: number, ny: number, shade: boolean): [number, number, number] => {
+    const inner = it.kind === 'BEAM' && !it.hang && !outside(x + nx * 0.02, y + ny * 0.02, z);
+    tmpC.set(inner ? (real ? '#b9b6ae' : it.color || '#e2e8f0') : painter(x + nx * 0.02, y + ny * 0.02, z));
+    if (shade) tmpC.multiplyScalar(0.8 + 0.2 * Math.abs(nx * 0.55 + ny * 0.83));
+    return [tmpC.r, tmpC.g, tmpC.b];
+  };
+  return { items, painted, paintGeom, slabEdgeGeom, sideColor };
 }

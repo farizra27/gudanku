@@ -139,7 +139,18 @@ function paintZones(site: RabSiteModel, pos: Map<string, Rect>, bases: Map<numbe
  * Dipakai balok induk/anak/ring: hanya muka yang menghadap ke sana yang dicat, sisi dalam ruangan tertutup plafon.
  */
 export function makeOutside(site: RabSiteModel): (x: number, y: number, z: number) => boolean {
-  const zones = paintZones(site, layoutSite(site), floorBases(site)).filter((o) => !o.r.area && !isRooftopRoom(site, o.r));
+  const all = paintZones(site, layoutSite(site), floorBases(site));
+  // Teras/balkon yang digambar sebagai ruangan biasa: sisi Terbuka-nya menghadap udara luar → baloknya tampak, ikut dicat.
+  const openAir = (o: (typeof all)[number]) =>
+    o.pl.some((A, i) => {
+      const B = o.pl[(i + 1) % o.pl.length];
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (o.r.sides[i] !== 'TERBUKA' || L < 0.5) return false;
+      const m: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      const n: Pt = [(-(B[1] - A[1]) / L) * 0.3, ((B[0] - A[0]) / L) * 0.3];
+      return ![1, -1].every((k) => all.some((x) => x.f === o.f && pointInPoly(x.pl, m[0] + n[0] * k, m[1] + n[1] * k)));
+    });
+  const zones = all.filter((o) => !o.r.area && !isRooftopRoom(site, o.r) && !openAir(o));
   return (x, y, z) => !zones.some((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
 }
 

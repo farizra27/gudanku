@@ -56,7 +56,7 @@ export function elecItems(site: RabSiteModel, p: PlacedElec, open = false, selec
     add(slab(p, -w + 0.05, w - 0.05, -0.04, 0.02, t, t + 0.003), '#cbd5e1');
     add(slab(p, -w + 0.03, w - 0.03, -h + 0.015, -0.075, 0.02, 0.075), '#f3f4f6');
     add(slab(p, -0.018, 0.018, -h + 0.028, -0.09, 0.075, 0.083), '#1f2937');
-    add(slab(p, -0.008, 0.008, -h + 0.045, -h + 0.06, 0.083, 0.094), AMP_COLOR.C20);
+    add(slab(p, -0.008, 0.008, -h + 0.045, -h + 0.06, 0.083, 0.094), AMP_COLOR.C20, { lever: 0.012 });
     return out;
   }
   const mcbs = panelMcbs(site, p.d, p.floor);
