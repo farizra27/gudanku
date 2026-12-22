@@ -21,6 +21,7 @@ import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, par
 import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
+import { rebar3, type Rebar3Cage } from './rab3dRebar';
 import { fixtureZ } from './rabFixture';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
@@ -181,6 +182,8 @@ export interface Show3 {
   listrik?: boolean;
   /** Filter Pemipaan: pipa otomatis digambar & plafon disembunyikan. */
   pipa?: boolean;
+  /** Filter Besi Tulangan: hanya beton struktur (tembus pandang) & besinya. */
+  besi?: boolean;
 }
 
 export interface Wall3 {
@@ -201,6 +204,8 @@ export interface Model3 {
   bounds: { x0: number; y0: number; x1: number; y1: number; z1: number };
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
+  /** Besi tulangan & begel (filter Besi Tulangan). */
+  rebar?: Rebar3Cage[];
   /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
   lamps?: { key: string; floor: number; at: P3; color: string; /** Daya di titik ini (W). */ watt: number; /** Titik LED strip: tanpa pendar bundar. */ strip?: boolean }[];
   /** Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding — dua titik pertama di strip, dua berikutnya di tepi redup. */
@@ -301,6 +306,7 @@ const sameLine = (o: { o: LineO; c: number; ang?: number }, w: { o: LineO; c: nu
 
 /** Membangun model 3D seluruh bangunan (semua lantai). Filter lantai dilakukan di tampilan. */
 export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean } = {}): Model3 {
+  if (opts.show?.besi && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
   const sh3 = opts.show || {};
   const showCol = !!opts.struct || !!sh3.kolom;
   const showBalok = !!opts.struct || !!sh3.balok;
@@ -1647,6 +1653,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
   for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
+  if (sh3.besi) {
+    // Hanya rangka beton: kolom, balok, sloof & cakar ayam berikut besinya.
+    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
+    return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: [], rebar: rebar3(siteF, items, base) };
+  }
   return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };
 }
 

@@ -69,6 +69,7 @@ import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './Ex
 import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
+import { RebarPlanLayer } from './RebarPlanLayer';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
 import { netPrims } from '@/lib/rab/rabPipeNet';
@@ -1026,6 +1027,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PIPA')) a.add('pipe-fix-layer');
+    if (extraShow.includes('BESI')) a.add('plan-column');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
@@ -1040,6 +1042,7 @@ export function PlanFullscreenEditor({
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
     ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
     ...(extraShow.includes('PIPA') ? ['Pemipaan'] : []),
+    ...(extraShow.includes('BESI') ? ['Kolom'] : []),
     ...(lockAllow?.includes('pipe-filter-layer') ? ['Pipa'] : []),
   ].join(', ');
   const lockKey = lockAllow ? [...lockAllow, ...beamView].join('|') : '';
@@ -1055,7 +1058,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('PLINT')) h.add('PLINT');
     if (extraShow.includes('LISTRIK')) ['LISTRIK' as const, 'KABEL' as const].forEach((l) => h.add(l));
     if (extraShow.includes('PIPA')) h.add('FURNITUR');
-    if (extraShow.includes('KOLOM')) h.add('KOLOM');
+    if (extraShow.includes('KOLOM') || extraShow.includes('BESI')) h.add('KOLOM');
     if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
     return h;
   }, [beamView, extraShow]);
@@ -2573,6 +2576,7 @@ export function PlanFullscreenEditor({
       peil: !extraShow.includes('NO_PEIL'),
       listrik: extraShow.includes('LISTRIK'),
       pipa: netOn,
+      besi: extraShow.includes('BESI'),
     }),
     [extraShow, beamView, viewRoom, netOn]
   );
@@ -4683,6 +4687,8 @@ export function PlanFullscreenEditor({
                 onError={setTopErr}
               />
 
+              {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} />}
+
               {/* Alat pemipaan: kran, shower, WC, tower, septictank, pompa, floor drain — klik, seret */}
               {pipeView === 'PLAN' && (
                 <PipeFixLayer
@@ -5477,7 +5483,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow, viewStair, viewRoom, dims: showDims, dimModes }}
+          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI'), viewStair, viewRoom, dims: showDims, dimModes }}
           onClose={() => setPdfOpen(false)}
         />
       )}

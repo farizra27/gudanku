@@ -11,6 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
+import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
+import { rebarGroup } from './dwg3dRebar';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
@@ -59,7 +61,7 @@ function visOf(it: Item3, level: Level3, floor: number, lowest: number, sh?: Sho
   // Revisi 20 Des: filter Tampilan 2D Cakar Ayam / Sloof / Kolom → pondasi, sloof & kolom tanam ikut tampil di tab lantai
   // (utuh dari tab Ground; potongan di atas tanah yang dobel disembunyikan).
   if (it.gsub && sh) {
-    const on = it.gsub === 'CAKAR' ? !!sh.cakar : it.gsub === 'SLOOF' ? !!sh.sloof : !!sh.kolom;
+    const on = !!sh.besi || (it.gsub === 'CAKAR' ? !!sh.cakar : it.gsub === 'SLOOF' ? !!sh.sloof : !!sh.kolom);
     if (it.floor === GROUND) return on ? 1 : 0;
     if (on) return 0;
   }
@@ -242,12 +244,17 @@ export function Dwg3DView({
   const redraw = useCallback(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, []);
-  const [render, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, 'HIDDEN'));
-  const [wallMode, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
+  const [renderSet, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, 'HIDDEN'));
+  const [wallSet, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
-  const [paintMode, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, 'OFF'));
+  const [paintSet, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, 'OFF'));
+  // Filter Besi Tulangan: selalu Hidden Line tanpa cat supaya beton tembus pandang & besinya terlihat.
+  const besi = !!show?.besi;
+  const render: Render3 = besi ? 'HIDDEN' : renderSet;
+  const wallMode: WallMode3 = besi ? 'UP' : wallSet;
+  const paintMode: PaintMode3 = besi ? 'OFF' : paintSet;
   /** Revisi 20 Des: ruangan yang baru diklik di 3D → kartu kecil Edit Ruangan / Informasi di titik klik. */
   const [roomPop, setRoomPop] = useState<{ id: string; x: number; y: number; info: boolean } | null>(null);
   /** Revisi 20 Des: notifikasi singkat mode yang baru dipilih (ikon kategori). */
@@ -277,15 +284,15 @@ export function Dwg3DView({
   sunRef.current = sun;
   useEffect(() => {
     try {
-      localStorage.setItem(LS_RENDER, render);
-      localStorage.setItem(LS_WALL, wallMode);
+      localStorage.setItem(LS_RENDER, renderSet);
+      localStorage.setItem(LS_WALL, wallSet);
       localStorage.setItem(LS_DOOR, doorMode);
       localStorage.setItem(LS_ROOF, roofMode);
-      localStorage.setItem(LS_PAINT, paintMode);
+      localStorage.setItem(LS_PAINT, paintSet);
     } catch {
       /* abaikan */
     }
-  }, [render, wallMode, doorMode, roofMode, paintMode]);
+  }, [renderSet, wallSet, doorMode, roofMode, paintSet]);
   const showKey = JSON.stringify(show || {});
   // Mode Dicat: dinding & struktur berlapis plester + acian + cat 2 cm, tepi strukturnya rata dengan dinding.
   const plaster = paintMode === 'ON' && render !== 'WIRE';
@@ -1047,7 +1054,11 @@ export function Dwg3DView({
         m =
           it.kind === 'GLASS' && !sel
             ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
-            : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff);
+            : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff, besi && !sel ? 0.13 : 1);
+        if (besi && !sel) {
+          m.depthWrite = false;
+          (m as THREE.MeshBasicMaterial).color.set(0x94a3b8);
+        }
         // Update 22 Des: plafon hanya terlihat dari bawah (dari atas tetap tembus ke dalam ruangan).
         if (key.startsWith('ceil')) m.side = THREE.FrontSide;
         faceCache.set(key, m);
@@ -1152,7 +1163,7 @@ export function Dwg3DView({
             : it.kind === 'GLASS'
               ? edgeOf(0x7dd3fc)
               : struct
-                ? edgeOf(0x2563eb)
+                ? edgeOf(besi ? 0x94a3b8 : 0x2563eb)
                 : it.floor < top
                   ? edgeOf(0x94a3b8)
                   : edgeOf(0x1e293b);
@@ -1198,6 +1209,7 @@ export function Dwg3DView({
       }
       d.parts.push(p);
     }
+    if (model.rebar) group.add(rebarGroup(model.rebar, (f) => visOf({ kind: 'COLUMN', floor: f, ...(f === GROUND ? { gsub: 'SLOOF' as const } : {}) } as Item3, level, floor, lowest, show) === 1));
     const doors = [...doorMap.values()];
     c.scene.add(group);
     c.built = { group, parts, doors };
@@ -1457,6 +1469,16 @@ export function Dwg3DView({
             </span>
           ))}
       </div>
+      {besi && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-wrap justify-center gap-x-3 gap-y-1 rounded-card bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow" data-testid="dwg3d-rebar-legend">
+          {(Object.keys(REBAR3_LABEL) as Rebar3Type[]).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-4 rounded-full" style={{ background: REBAR3_COLOR[k] }} />
+              {REBAR3_LABEL[k]}
+            </span>
+          ))}
+        </div>
+      )}
       {isReal && (photoOk === false || (render === 'SUPER' && superOk === false)) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow" data-testid="dwg3d-real-loading">
           {photoOk === false ? 'Memuat tekstur foto…' : 'Memuat pohon & perabot 3D…'}
@@ -1523,13 +1545,13 @@ export function Dwg3DView({
         {(() => {
           type Cat = { k: string; name: string; icon: ReactNode; opts: readonly (readonly [string, string, string])[]; cur: string; set: (v: string) => void };
           const cats: Cat[] = [
-            { k: 'render', name: 'Tampilan', icon: <Box />, cur: render, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan'], ['SUPER', 'Super Realistis', 'Realistis + pohon, semak & rumput 3D, perabot sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi']] },
-            { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallMode, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
+            { k: 'render', name: 'Tampilan', icon: <Box />, cur: renderSet, set: (v) => setRender(v as Render3), opts: [['WIRE', 'Wireframe', 'Garis saja'], ['HIDDEN', 'Hidden Line', 'Garis + muka tertutup'], ['REAL', 'Realistis', 'Material bertekstur, cahaya matahari & bayangan'], ['SUPER', 'Super Realistis', 'Realistis + pohon, semak & rumput 3D, perabot sungguhan, lantai per jenis ruangan, Render Foto kualitas tinggi']] },
+            { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallSet, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
             { k: 'door', name: 'Bukaan', icon: <DoorOpen />, cur: doorMode, set: (v) => setDoorMode(v as DoorMode3), opts: [['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'], ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'], ['CLOSED', 'Tutup', 'Semua tertutup']] },
             ...(model.items.some((it) => it.kind === 'TRUSS')
               ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
               : []),
-            { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintMode, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya, tanpa plester'], ['ON', 'Dicat', 'Dinding diplester, diaci & dicat (2 cm per muka; warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
+            { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintSet, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya, tanpa plester'], ['ON', 'Dicat', 'Dinding diplester, diaci & dicat (2 cm per muka; warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
           ];
           return cats.map((c) => {
             const i = Math.max(0, c.opts.findIndex((o) => o[0] === c.cur));

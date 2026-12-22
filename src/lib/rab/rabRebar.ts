@@ -238,7 +238,8 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
         segs.push({ kind, floor: src, w: g.w ?? d.w, h: g.h ?? d.h, a: [g.x1, g.y1], b: [g.x2, g.y2] });
       }
     }
-  for (const b of countedBeams(site)) segs.push({ kind: b.kind, floor: b.floor, w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
+  // Balok lantai N berada di puncak lantai N − 1, sama dengan balok otomatis.
+  for (const b of countedBeams(site)) segs.push({ kind: b.kind, floor: b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1, w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
   // Ring dinding parapet & dinding kuda-kuda memakai isi besi Ring Balok; kolomnya kolom praktis.
   const smallCol = (floor: number, p: [number, number], h: number, w: number) => add({ kind: 'KP', floor, w, h: w, len: h, parts: [{ label: 'Hak', m: L.hook }, { label: 'Tinggi dinding', m: r3(h) }], stek: stekOf(h), a: p });
   for (const fr of parapetFrames(site, pos, parapetSkip(site, pos))) {
