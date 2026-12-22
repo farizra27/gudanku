@@ -191,7 +191,7 @@ const BUCKETS: { re: RegExp; phaseKeys: string[] }[] = [
   { re: /\b(atap|genteng|baja ringan|lisplank|listplank|bubungan|talang|nok)/, phaseKeys: ['atap', 'struktur'] },
   { re: /\bkusen\b(?!.*alumin)/, phaseKeys: ['kusen', 'dinding', 'struktur'] },
   { re: /\b(alumin|kaca|rayband|pintu|jendela)/, phaseKeys: ['kusen', 'finishing'] },
-  { re: /\b(plester|acian|benangan|tali air|cat|keramik|granit|plafon|plafond|gypsum|gipsum|polytur|plint|waterproof|kedap air|nat|homogenous|parket)/, phaseKeys: ['finishing'] },
+  { re: /\b(plester|acian|amplas|pengamplasan|benangan|tali air|cat|keramik|granit|plafon|plafond|gypsum|gipsum|polytur|plint|waterproof|kedap air|nat|homogenous|parket)/, phaseKeys: ['finishing'] },
   { re: /\b(instalasi|listrik|lampu|downlight|stop ?kontak|saklar|kabel|mcb|panel|penangkal petir|arde|grounding)/, phaseKeys: ['listrik', 'elektrikal', 'mep', 'instalasi', 'finishing'] },
   { re: /\b(pipa|plumbing|sanitair|closet|kloset|kran|floor ?drain|wastafel|water ?heater|exhaust|pompa|septic|septik|peresapan|tandon|toren|tangki|ground tank)/, phaseKeys: ['plumbing', 'sanitair', 'mep', 'instalasi', 'finishing'] },
   { re: /\b(kolam|pool|skimmer|skimer)/, phaseKeys: ['kolam', 'luar'] },
