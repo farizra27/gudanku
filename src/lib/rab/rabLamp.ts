@@ -177,7 +177,63 @@ export const lampRel = (world: Pt[], poly: Pt[]): [number, number][] => {
   return world.map((q) => [r3(q[0] - o[0]), r3(q[1] - o[1])]);
 };
 
+/** Update 22 Des malam: daya & temperatur warna bawaan tiap jenis lampu, dan lumen per watt-nya. */
+const LAMP_LIGHT: Record<RabLampType, { watt: number; kelvin: number; lm: number }> = {
+  DOWNLIGHT_TANAM: { watt: 9, kelvin: 3000, lm: 90 },
+  DOWNLIGHT_TEMPEL: { watt: 12, kelvin: 3000, lm: 90 },
+  PENDANT: { watt: 12, kelvin: 3000, lm: 90 },
+  CHANDELIER: { watt: 36, kelvin: 3000, lm: 90 },
+  SOROT: { watt: 7, kelvin: 3000, lm: 90 },
+  TL_LED: { watt: 16, kelvin: 6500, lm: 100 },
+  TL_FLUO: { watt: 36, kelvin: 6500, lm: 70 },
+};
+export const KELVIN_MIN = 1000;
+export const KELVIN_MAX = 6500;
+export const WATT_MAX = 500;
+type LightOf = { watt?: number; kelvin?: number };
+export const lampWatt = (g: LightOf, type: RabLampType) => Math.min(WATT_MAX, num(g.watt) || LAMP_LIGHT[type].watt);
+export const lampKelvin = (g: LightOf, type: RabLampType) => Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, num(g.kelvin) || LAMP_LIGHT[type].kelvin));
+/** Perkiraan terang satu lampu (lumen). */
+export const lampLumen = (g: LightOf, type: RabLampType) => Math.round(lampWatt(g, type) * LAMP_LIGHT[type].lm);
+
+export const KELVIN_CHIPS = [
+  { k: 3000, label: 'Warm White' },
+  { k: 4000, label: 'Neutral White' },
+  { k: 5000, label: 'Cool White' },
+  { k: 6500, label: 'Daylight' },
+] as const;
+
+/** Catatan singkat: seberapa kuning / putih cahaya pada satu nilai Kelvin. */
+export function kelvinNote(k: number): string {
+  if (k < 1800) return 'Jingga kemerahan seperti nyala lilin. Hanya untuk suasana, bukan penerangan utama.';
+  if (k < 2600) return 'Kuning pekat seperti bohlam pijar redup. Cocok untuk lampu hias & sudut santai.';
+  if (k < 3500) return 'Kuning hangat. Cocok untuk kamar tidur, ruang keluarga, dan ruang makan.';
+  if (k < 4600) return 'Putih netral, sedikit kekuningan. Cocok untuk dapur, kamar mandi, dan ruang kerja.';
+  if (k < 5800) return 'Putih bersih, hampir tanpa warna kuning. Cocok untuk ruang kerja, garasi, dan toko.';
+  return 'Putih terang sedikit kebiruan seperti siang hari. Cocok untuk area kerja, gudang, dan teras.';
+}
+
+/** Warna cahaya (sRGB hex) pada satu nilai Kelvin, menurut mata yang sudah beradaptasi (5000 K = putih). */
+export function kelvinHex(k: number): string {
+  // Pendekatan benda hitam (Tanner Helland), lalu dinormalkan ke 5000 K di ruang linear.
+  const rgb = (K: number) => {
+    const t = K / 100;
+    const c = (v: number) => Math.max(0, Math.min(255, v)) / 255;
+    return [
+      t <= 66 ? 1 : c(329.7 * (t - 60) ** -0.1332),
+      c(t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755),
+      t >= 66 ? 1 : t <= 19 ? 0 : c(138.52 * Math.log(t - 10) - 305.04),
+    ].map((v) => v ** 2.2);
+  };
+  const w = rgb(5000);
+  const v = rgb(k).map((x, i) => x / w[i]);
+  const m = Math.max(...v);
+  return `#${v.map((x) => Math.round(255 * (x / m) ** (1 / 2.2)).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export interface PlacedLamp {
+  watt: number;
+  kelvin: number;
   /** Kunci lampu: `<id ruangan>|<id kelompok>#<urutan>`. */
   key: string;
   gid: string;
@@ -214,6 +270,8 @@ export function roomLamps(site: RabSiteModel, r: RabRoom, rc: Rect): PlacedLamp[
       y: p[1],
       d: lampDia(g),
       drop: lampDrop(g),
+      watt: lampWatt(g, g.type),
+      kelvin: lampKelvin(g, g.type),
       roomId: r.id,
       ...(ang != null ? { ang } : {}),
       ...(pointInPoly(poly, p[0], p[1]) ? {} : { outside: true }),
@@ -244,6 +302,8 @@ export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<strin
       y: r3(g.o[1] + g.u[1] * t + g.n[1] * d),
       d: num(L.d) || LAMP_META.DOWNLIGHT_TEMPEL.d,
       drop: 0,
+      watt: lampWatt(L, 'DOWNLIGHT_TEMPEL'),
+      kelvin: lampKelvin(L, 'DOWNLIGHT_TEMPEL'),
       roomId: r.id,
       op: topianLampKey(o),
     };
@@ -321,29 +381,32 @@ export function lampPrims(site: RabSiteModel, rooms: RabRoom[], ops: PlacedOpeni
 }
 
 /** Jumlah lampu tergambar per jenis & ruangan mana saja yang sudah punya lampu. */
-export function lampTotals(list: RabRoom[]): { n: number; byType: Map<RabLampType, number>; rooms: Set<string>; topian: number } {
+export function lampTotals(list: RabRoom[]): { n: number; byType: Map<RabLampType, number>; /** Jumlah lampu per watt, tiap jenis. */ watts: Map<RabLampType, Map<number, number>>; rooms: Set<string>; topian: number } {
   const byType = new Map<RabLampType, number>();
+  const watts = new Map<RabLampType, Map<number, number>>();
   const rooms = new Set<string>();
   let n = 0;
   let topian = 0;
-  const add = (t: RabLampType, c: number) => {
+  const add = (t: RabLampType, c: number, g: LightOf) => {
+    const w = watts.get(t) ?? new Map<number, number>();
+    watts.set(t, w.set(lampWatt(g, t), (w.get(lampWatt(g, t)) || 0) + c));
     byType.set(t, (byType.get(t) || 0) + c);
     n += c;
   };
   for (const r of list) {
     for (const g of r.lamps || []) {
-      add(g.type, lampCount(g));
+      add(g.type, lampCount(g), g);
       rooms.add(r.id);
     }
     r.openings?.forEach((o) =>
       o.placements?.slice(0, o.count).forEach((p) => {
         if (p?.topian?.lamp && Number(p.topian.depth) > 0 && r.sides[o.side ?? 0] === 'LUAR') {
           const c = lampCount(p.topian.lamp);
-          add('DOWNLIGHT_TEMPEL', c);
+          add('DOWNLIGHT_TEMPEL', c, p.topian.lamp);
           topian += c;
         }
       }),
     );
   }
-  return { n, byType, rooms, topian };
+  return { n, byType, watts, rooms, topian };
 }

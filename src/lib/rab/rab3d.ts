@@ -9,7 +9,7 @@ import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
-import { columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
+import { areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { wallLines } from './rabPlan';
 import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
@@ -34,7 +34,7 @@ import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeili
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
-import { lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
+import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -180,7 +180,7 @@ export interface Model3 {
   /** Label ruangan (pusat denah & tinggi lantai). */
   labels: { roomId: string; floor: number; name: string; at: P3 }[];
   /** Update 22 Des: titik cahaya lampu dari tab Kelistrikan (satu-satunya lampu di 3D). */
-  lamps?: { key: string; floor: number; at: P3; cool?: boolean }[];
+  lamps?: { key: string; floor: number; at: P3; color: string; /** Daya di titik ini (W). */ watt: number }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
@@ -405,6 +405,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     };
     // 1) Pelat lantai per ruangan: bolong hanya oleh void (Revisi 3D 17 Des: tapak tangga lantai bawah tidak lagi
     //    melubangi dak — tangga terlihat dari atas hanya lewat void).
+    // Update 22 Des malam: Area yang memakai Dak Lantai setebal & selebar dak ruangan lain.
+    const isDak = (r: RabRoom) => !r.area || (f !== lowest && areaHasDak(site, r));
     const holesHere = [...(voidHoles.get(f) || [])];
     // Revisi 3D 17 Des: dak lantai 2 ke atas (termasuk rooftop) sampai sisi luar dinding, bukan as.
     const wallsHereBelow = f === lowest ? [] : [...wallLines(site, f, pos), ...(floors.includes(f - 1) ? wallLines(site, f - 1, pos) : [])];
@@ -413,10 +415,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const room = polys.get(r.id)!;
       const poly0 = site.dak_lantai && hasInnerSlab(r) ? r.inner_slab_polygon!.map((d) => [rc.x + d.x, rc.y + d.y] as Pt) : room;
       const poly =
-        f !== lowest && !r.area
+        f !== lowest && isDak(r)
           ? slabToOuterFace(
               poly0,
-              rooms.filter((o) => o.id !== r.id && !o.area).map((o) => polys.get(o.id)!),
+              rooms.filter((o) => o.id !== r.id && isDak(o)).map((o) => polys.get(o.id)!),
               wallsHereBelow,
               t2
             )
@@ -430,7 +432,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       // Revisi 17 Des: atas pelat = keramik jadi (lantai struktur + tebal pasangan lantai).
       const fin = r.area || isRooftopRoom(site, r) ? 0 : finishT(site, r);
       const top = roomZ(r) + fin;
-      const thick = (r.area ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
+      const thick = (!isDak(r) ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
       const tilt = r.area ? null : floorTilt(site, r, room, fin > 0);
       // Revisi 20 Des: anchor point kelandaian — pelat dipecah: bagian miring (bibir → anchor) & bagian datar.
@@ -647,7 +649,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const putLamp = (l: PlacedLamp, z: number) => {
       const li = lampItems(l, z);
       li.items.forEach(add);
-      for (const at of li.bulbs ?? [li.bulb]) lampPts3.push({ key: l.key, floor: f, at, ...(li.bulbs ? { cool: true } : {}) });
+      for (const at of li.bulbs ?? [li.bulb]) lampPts3.push({ key: l.key, floor: f, at, color: kelvinHex(l.kelvin), watt: l.watt / (li.bulbs?.length || 1) });
     };
     for (const r of rooms) {
       const rc = r.lamps?.length ? pos.get(r.id) : undefined;
