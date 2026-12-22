@@ -31,8 +31,14 @@ import {
   setSegLen,
 } from '@/lib/rab/rabPlumbing';
 import { FIT_LABEL, netColor, netTotals, pipeNetOf } from '@/lib/rab/rabPipeNet';
-import type { RabPipeKind, RabPlumbPipe, RabPlumbPoint, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
+import type { FurnitureKind, RabFurniture, RabPipeKind, RabPlumbPipe, RabPlumbPoint, RabPlumbPointKind, RabSiteModel } from '@/types/rab';
+import { fixtureTol, snapFixture } from '@/lib/rab/rabFixture';
+import { FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
+import { layoutSite } from '@/lib/rab/rabPlan';
+import { rabUid } from '@/lib/rab/rabStore';
 import { PipeAutoCard } from './PipeSettings';
+import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { FurnThumb } from './FinishingPanel';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 export type PlumbTool =
@@ -44,6 +50,9 @@ export type PlumbTool =
 /** Revisi 14 Des: tampilan pemipaan — denah lantai atau tampak dari mata angin. */
 export type PipeView = 'PLAN' | 'U' | 'S' | 'T' | 'B';
 export const PIPE_VIEW_LABEL: Record<Exclude<PipeView, 'PLAN'>, string> = { U: 'Tampak Utara', S: 'Tampak Selatan', T: 'Tampak Timur', B: 'Tampak Barat' };
+
+/** Alat air yang digambar sebagai furnitur, bisa diseret langsung dari tab Pemipaan. */
+const PALETTE_FURN: FurnitureKind[] = ['KRAN', 'SHOWER', 'KRAN_WC', 'WC', 'WASTAFEL', 'SINK_DAPUR', 'WATER_HEATER', 'TOWER_AIR'];
 
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`;
@@ -74,6 +83,9 @@ export function PlumbingSection({
   onPipeFilter,
   selPipe = null,
   onSelPipe,
+  toPlan,
+  selPoint = null,
+  onPlaced,
 }: {
   site: RabSiteModel;
   floor: number;
@@ -104,19 +116,61 @@ export function PlumbingSection({
   onPipeFilter?: (k: RabPipeKind | null) => void;
   selPipe?: string | null;
   onSelPipe?: (id: string | null) => void;
+  /** Seret alat dari panel ke denah. */
+  toPlan?: ToPlan;
+  /** Alat pemipaan terpilih di denah ("P|id" titik, "F|id" furnitur). */
+  selPoint?: string | null;
+  onPlaced?: (key: string) => void;
 }) {
   const pl = site.plumbing || { points: [], pipes: [] };
   const sum = plumbingSummary(site);
   const set = (next: typeof pl) => onSave({ ...site, plumbing: next.points.length || next.pipes.length ? next : undefined });
   const pipeKind = tool?.mode === 'pipe' ? tool.kind : null;
   const zMax = elevMax(site, floor);
+  const s5 = (v: number) => Math.round(v * 20) / 20;
+  const dropPoint = (kind: RabPlumbPointKind, p: { x: number; y: number }) => {
+    const q: RabPlumbPoint = { id: rabUid(), floor: BURIED_KINDS.includes(kind) ? Math.min(...floors) : floor, kind, x: s5(p.x), y: s5(p.y) };
+    set({ ...pl, points: [...pl.points, q] });
+    onTool(null);
+    if (BURIED_KINDS.includes(kind)) onGround?.();
+    onPlaced?.(`P|${q.id}`);
+  };
+  const dropFixture = (kind: FurnitureKind, p: { x: number; y: number }) => {
+    const f: RabFurniture = { id: rabUid(), kind, floor, x: s5(p.x), y: s5(p.y) };
+    onSave({ ...site, furniture: [...(site.furniture || []), snapFixture(site, f, layoutSite(site), fixtureTol(kind))] });
+    onPlaced?.(`F|${f.id}`);
+  };
   return (
     <div className="flex flex-col gap-3" data-testid="plumbing-panel">
       {!readOnly && (
         <>
           <div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Titik pemipaan (klik di denah)</div>
-            <p className="mb-1 text-xs text-slate-500">WC, wastafel, shower, kran, kran WC, water heater &amp; tower air ada di tab Finishing › Furniture. Titik di sini bisa digeser di kanvas dan diubah ukurannya di bawah.</p>
+            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Alat pemipaan (seret ke denah)</div>
+            <p className="mb-1 text-xs text-slate-500">Seret alat ke denah untuk menaruh, lalu seret di denah untuk memindahkan. Kran, shower, kran WC &amp; water heater otomatis menempel ke dinding terdekat, WC &amp; wastafel bila ditaruh dekat dinding; pipanya ikut menyambung ulang.</p>
+            {toPlan && (
+              <div className="mb-2 grid grid-cols-4 gap-1.5" data-testid="pipe-palette">
+                {PALETTE_FURN.map((k) => {
+                  const f0: RabFurniture = { id: 'x', kind: k, floor, x: 0, y: 0 };
+                  return (
+                    <PaletteItem
+                      key={k}
+                      toPlan={toPlan}
+                      disabled={ground}
+                      size={furnSize(f0)}
+                      title={ground ? 'Buka denah lantai dulu' : `Seret ${FURNITURE_LABEL[k]} ke denah`}
+                      testId={`pipe-tile-${k}`}
+                      className="flex cursor-grab flex-col items-center gap-1 rounded-control border border-slate-200 bg-white p-1.5 text-center text-[0.6875rem] font-semibold leading-tight text-slate-700 hover:border-primary hover:bg-primary/10 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
+                      preview={<FurnThumb f={f0} full />}
+                      onDrop={(p) => dropFixture(k, p)}
+                    >
+                      <FurnThumb f={f0} />
+                      <span className="line-clamp-2">{FURNITURE_LABEL[k]}</span>
+                    </PaletteItem>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mb-1 text-xs text-slate-500">Titik di bawah ini bisa diseret ke denah, atau klik dulu lalu klik di denah untuk menaruh beberapa sekaligus.</p>
             {(
               [
                 ['Di Ground (tertanam)', BURIED_KINDS],
@@ -128,9 +182,18 @@ export function PlumbingSection({
                 <div className="mb-1 text-[11px] font-semibold text-slate-600">{title}</div>
                 <div className="flex flex-wrap gap-1.5">
                   {ks.map((k) => (
-                    <button key={k} type="button" data-testid={`plumb-point-${k}`} className={chip(tool?.mode === 'point' && tool.kind === k)} onClick={() => onTool(tool?.mode === 'point' && tool.kind === k ? null : { mode: 'point', kind: k })}>
+                    <PaletteItem
+                      key={k}
+                      toPlan={toPlan}
+                      testId={`plumb-point-${k}`}
+                      title={`Seret ${POINT_LABEL[k]} ke denah, atau klik lalu klik di denah`}
+                      className={`${chip(tool?.mode === 'point' && tool.kind === k)} cursor-grab active:cursor-grabbing`}
+                      size={{ w: sanBox({ kind: k }).w, l: sanBox({ kind: k }).l }}
+                      onTap={() => onTool(tool?.mode === 'point' && tool.kind === k ? null : { mode: 'point', kind: k })}
+                      onDrop={(p) => dropPoint(k, p)}
+                    >
                       {POINT_LABEL[k]}
-                    </button>
+                    </PaletteItem>
                   ))}
                 </div>
               </div>
@@ -260,7 +323,7 @@ export function PlumbingSection({
       {pl.points
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
-          <SanPointCard key={q.id} q={q} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
+          <SanPointCard key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
         ))}
       {pl.pipes
         .filter((q) => q.floor === floor && (!pipeFilter || q.kind === pipeFilter))
@@ -328,13 +391,17 @@ const field = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 
 const lbl = 'flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-slate-600';
 
 /** Revisi 15 Des: titik sanitasi diedit seperti ruangan (ukuran P × L × kedalaman, putar, posisi, hapus). */
-function SanPointCard({ q, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
+function SanPointCard({ q, active, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; active?: boolean; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
   const buried = BURIED_KINDS.includes(q.kind);
   const inch = hasPointInch(q.kind);
   const sized = q.kind !== 'ROOF_DRAIN' && q.kind !== 'BUANG_HUJAN';
   const b = sanBox(q);
+  const box = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (active) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
   return (
-    <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="plumb-item">
+    <div ref={box} className={`flex flex-col gap-2 rounded-control border bg-white p-2 ${active ? 'border-sky-600 ring-1 ring-sky-600' : 'border-slate-200'}`} data-testid="plumb-item">
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="min-w-0 truncate font-semibold">
           {POINT_LABEL[q.kind]} <span className="font-normal text-slate-500">({fmt(q.x)}, {fmt(q.y)})</span>

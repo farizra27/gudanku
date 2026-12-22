@@ -68,6 +68,7 @@ import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
 import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
+import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
 import { netPrims } from '@/lib/rab/rabPipeNet';
@@ -326,7 +327,6 @@ type DragState =
   | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
-  | { kind: 'sanPt'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
   | { kind: 'roofPt'; rid: string; lid: string; end: 1 | 2; x: number; y: number; hint: string; moved: boolean }
   | { kind: 'roofLine'; rid: string; lid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
@@ -904,6 +904,8 @@ export function PlanFullscreenEditor({
   const [lampSel, setLampSel] = useState<string | null>(null);
   /** Update 22 Des: alat listrik terpilih & halaman Edit Rumah MCB. */
   const [elecSel, setElecSel] = useState<string | null>(null);
+  /** Alat pemipaan terpilih: "F|id" furnitur atau "P|id" titik pemipaan. */
+  const [pipeFixSel, setPipeFixSel] = useState<string | null>(null);
   const [panelPage, setPanelPage] = useState<string | null>(null);
   const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
@@ -1023,7 +1025,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
-    if (extraShow.includes('PIPA')) ['furn-layer', 'san-drag'].forEach((t) => a.add(t));
+    if (extraShow.includes('PIPA')) a.add('pipe-fix-layer');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
@@ -1371,6 +1373,7 @@ export function PlanFullscreenEditor({
     setWbSel(null);
     setLampSel(null);
     setElecSel(null);
+    setPipeFixSel(null);
   };
 
   const setEditLock = (v: boolean) => {
@@ -1799,9 +1802,10 @@ export function PlanFullscreenEditor({
               <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
             )}
             {dg && <g opacity={0.6}>{furniturePrims1(snapFixture(site, { ...o, x: cx, y: cy }, d.pos)).map((p, i) => renderPrim(p, i))}</g>}
-            <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
+            {/* Alat yang tersambung pipa dipilih & digeser lewat PipeFixLayer. */}
+            {!PIPE_FURN.includes(o.kind) && <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
               <title>{furnitureName(site, o, d.pos)}</title>
-            </rect>
+            </rect>}
           </g>
         );
       });
@@ -2006,8 +2010,8 @@ export function PlanFullscreenEditor({
         text = 'Klik: pilih sloof (Edit Sloof)';
       } else if (tid === 'plan-note') {
         text = 'Klik: edit catatan · Drag: geser catatan';
-      } else if (tid === 'san-drag') {
-        text = 'Drag: geser sanitasi/tower';
+      } else if (tid === 'pipe-fix-hit') {
+        text = 'Klik: atur alat · Drag: geser alat (alat dinding menempel ke dinding)';
       } else if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
         text = sloofDraft ? 'Klik: titik akhir balok · Shift: kunci sudut · Klik kanan: batal' : 'Klik: titik awal balok · Shift + klik kanan: ganti mode tumpuan';
       } else if (tid === 'plan-room') {
@@ -2144,13 +2148,6 @@ export function PlanFullscreenEditor({
         if (nb) q = snapPipe45(nb, [p.x, p.y]);
       }
       setDrag({ ...drag, x: q[0], y: q[1], moved: drag.moved || !pp || Math.hypot(q[0] - pp.pts[drag.idx][0], q[1] - pp.pts[drag.idx][1]) > 0.01 });
-      return;
-    }
-    if (drag.kind === 'sanPt') {
-      const p = toWorld(e.clientX, e.clientY);
-      const dx = Math.round((p.x - drag.sx) * 20) / 20;
-      const dy = Math.round((p.y - drag.sy) * 20) / 20;
-      setDrag({ ...drag, dx, dy, moved: drag.moved || Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 });
       return;
     }
     if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
@@ -2380,12 +2377,6 @@ export function PlanFullscreenEditor({
     } else if (drag.kind === 'pipePt') {
       const pl = site.plumbing;
       if (drag.moved && pl) onChange({ ...site, plumbing: { ...pl, pipes: pl.pipes.map((x) => (x.id === drag.id ? pipeMovePt(x, drag.idx, drag.x, drag.y) : x)) } });
-    } else if (drag.kind === 'sanPt') {
-      const pl = site.plumbing;
-      if (drag.moved && pl) {
-        const r3v = (v: number) => Math.round(v * 1000) / 1000;
-        onChange({ ...site, plumbing: { ...pl, points: pl.points.map((q) => (q.id === drag.id ? { ...q, x: r3v(q.x + drag.dx), y: r3v(q.y + drag.dy) } : q)) } });
-      }
     } else if (drag.kind === 'beamPt' || drag.kind === 'beamLine') {
       const r3v = (v: number) => Math.round(v * 1000) / 1000;
       const b = beamEdit.list.find((x) => x.id === drag.id);
@@ -3154,6 +3145,9 @@ export function PlanFullscreenEditor({
                 <PlumbingSection
                   site={site}
                   floor={floor}
+                  toPlan={toPlan}
+                  selPoint={pipeFixSel}
+                  onPlaced={setPipeFixSel}
                   readOnly={readOnly}
                   tool={plumbTool}
                   onTool={(t) => {
@@ -4689,6 +4683,33 @@ export function PlanFullscreenEditor({
                 onError={setTopErr}
               />
 
+              {/* Alat pemipaan: kran, shower, WC, tower, septictank, pompa, floor drain — klik, seret */}
+              {pipeView === 'PLAN' && (
+                <PipeFixLayer
+                  site={site}
+                  floor={floor}
+                  ground={ground2d}
+                  lowest={floor === lowestFloor}
+                  pos={d.pos}
+                  toWorld={toWorld}
+                  k={fontDot / 100}
+                  selected={pipeFixSel}
+                  readOnly={readOnly}
+                  disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick}
+                  renderSymbol={(p, i) => renderPrim(p, i)}
+                  onSelect={(key, tap) => {
+                    clearSelection();
+                    setPipeFixSel(key);
+                    if (key.startsWith('F|')) setFinishSel(key);
+                    if (!tap) return;
+                    // Klik tanpa menggeser = buka pengaturannya.
+                    setSidebarTab(key.startsWith('F|') ? 'finish' : 'pipe');
+                    setSidebarOpen(true);
+                  }}
+                  onSite={onChange}
+                />
+              )}
+
               {/* Update 22 Des: lampu — klik, seret (Shift = satu kelompok) */}
               <LampLayer
                 site={site}
@@ -4957,44 +4978,6 @@ export function PlanFullscreenEditor({
                   })}
               </g>
 
-              {/* Revisi 15 Des B5: titik sanitasi bisa digeser seperti ruangan (tab Pemipaan, tanpa alat aktif). */}
-              {sidebarTab === 'pipe' && !plumbTool && !readOnly && pipeView === 'PLAN' && (
-                <g data-testid="san-drag">
-                  {(site.plumbing?.points || [])
-                    .filter((q) => q.floor === floor && (ground2d || floor !== lowestFloor || !BURIED_KINDS.includes(q.kind)))
-                    .map((q) => {
-                      const b = sanBox(q);
-                      const mv = drag?.kind === 'sanPt' && drag.id === q.id ? drag : null;
-                      const cx = q.x + (mv?.dx || 0);
-                      const cy = q.y + (mv?.dy || 0);
-                      const a = Number(q.rot) || 0;
-                      return (
-                        <rect
-                          key={q.id}
-                          x={cx - b.w / 2}
-                          y={cy - b.l / 2}
-                          width={b.w}
-                          height={b.l}
-                          transform={a ? `rotate(${a} ${cx} ${cy})` : undefined}
-                          fill="#0ea5e9"
-                          fillOpacity={mv ? 0.2 : 0.06}
-                          stroke={mv ? '#0284c7' : 'none'}
-                          strokeWidth={0.03}
-                          className="cursor-move"
-                          data-testid="san-shape"
-                          aria-label={`Geser ${PLUMB_POINT_LABEL[q.kind]}`}
-                          onPointerDown={(e) => {
-                            if (e.ctrlKey || e.metaKey || e.button !== 0) return;
-                            e.stopPropagation();
-                            const p0 = toWorld(e.clientX, e.clientY);
-                            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-                            setDrag({ kind: 'sanPt', id: q.id, sx: p0.x, sy: p0.y, dx: 0, dy: 0, moved: false });
-                          }}
-                        />
-                      );
-                    })}
-                </g>
-              )}
               {/* Revisi 15 Des B5: filter Pipa Bersih/Kotor — elevasi tiap titik & panjang tiap ruas, klik untuk edit. */}
               {sidebarTab === 'pipe' && pipeFilter && pipeView === 'PLAN' && (
                 <g data-testid="pipe-filter-layer">

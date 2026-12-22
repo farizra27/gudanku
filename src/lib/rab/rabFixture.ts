@@ -12,6 +12,10 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Alat yang otomatis menempel ke dinding. */
 export const WALL_FIXTURES: FurnitureKind[] = ['WC', 'WASTAFEL', 'SHOWER', 'KRAN', 'KRAN_WC', 'WATER_HEATER'];
+/** Alat yang selalu terpasang di dinding: menempel ke dinding terdekat walaupun ditaruh agak jauh. */
+const ON_WALL: FurnitureKind[] = ['SHOWER', 'KRAN', 'KRAN_WC', 'WATER_HEATER'];
+/** Jarak tempel (m) saat alat diseret di denah. */
+export const fixtureTol = (k: FurnitureKind) => (ON_WALL.includes(k) ? 3 : 0.5);
 /** Elevasi pasang bawaan dari lantai (m): titik sambung air di dinding. */
 export const FIXTURE_Z: Partial<Record<FurnitureKind, number>> & Record<RabFixtureZKind, number> = { KRAN: 0.6, SHOWER: 1.0, KRAN_WC: 0.5, WATER_HEATER: 1.7 };
 type Uni = Pick<RabSiteModel, 'universal'>;
