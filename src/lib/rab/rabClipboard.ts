@@ -10,6 +10,7 @@ import type { RabBeamAdded, RabFurniture, RabManualColumn, RabObject, RabPlintSe
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { pointInPoly, type Pt } from './rabGeom';
 import { rabUid } from './rabStore';
+import { cloneElec } from './rabElecEdit';
 import { FURNITURE_LABEL } from './rabFurniture';
 
 export type RabClip =
@@ -142,6 +143,8 @@ export function pasteClip(site: RabSiteModel, clip: RabClip, floor: number, at: 
     unit_k: undefined,
     // Void, dak dalam & titik memakai koordinat relatif ruangan, jadi ikut tanpa diubah; id void dibuat baru.
     voids: clip.room.voids?.map((v) => ({ ...v, id: rabUid() })),
+    // Update 22 Des: saklar & stopkontak ikut (tombol ke lampu ruangan salinan); Rumah MCB & meteran tidak.
+    ...(clip.room.elec ? { elec: cloneElec(clip.room.elec, new Map([[clip.room.id, id]]), new Map(), false) } : {}),
   };
   const next: RabSiteModel = {
     ...site,

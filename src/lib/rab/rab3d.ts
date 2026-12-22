@@ -36,6 +36,9 @@ import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
+import { allElec } from './rabElec';
+import { cablesOf } from './rabCable';
+import { cableItems, elecItems } from './rab3dElec';
 import { plintSegments } from './rabPlint';
 import { roofTruss } from './rabRoofTruss';
 
@@ -87,6 +90,9 @@ export type Kind3 =
   | 'CEIL'
   /** Update 22 Des: lampu. */
   | 'LAMP'
+  /** Update 22 Des: saklar, stopkontak, Rumah MCB, meteran & kabel listrik (kabel hanya dengan filter Kelistrikan). */
+  | 'ELEC'
+  | 'CABLE'
   /** QA 18 Des: rangka atap (kuda-kuda, gording, kaso) — opsi tampilan. */
   | 'TRUSS';
 
@@ -116,6 +122,10 @@ export interface Item3 {
   /** Update 22 Des: kunci lampu pemilik bagian ini & bagian yang bercahaya. */
   lamp?: string;
   glow?: boolean;
+  /** Update 22 Des: id alat listrik, MCB & kabel. */
+  elec?: string;
+  mcb?: string;
+  cable?: string;
   /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
   ghost?: boolean;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
@@ -146,6 +156,8 @@ export interface Show3 {
   gantung?: boolean;
   plint?: boolean;
   peil?: boolean;
+  /** Update 22 Des: filter Kelistrikan — kabel digambar & plafon disembunyikan supaya kabel di atasnya terlihat. */
+  listrik?: boolean;
 }
 
 export interface Wall3 {
@@ -648,6 +660,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (g && zz) for (const l of topianLamps(site, o, pos)) putLamp(l, z0 + zz[1] + g.gap);
     }
+
+    // 2a'') Update 22 Des: alat listrik di dinding.
+    for (const p of allElec(site, f, pos)) if (rooms.some((r) => r.id === p.room.id)) elecItems(site, p).forEach(add);
 
     // 2b) Dinding Tambahan (lanjutan sisi).
     for (const r of rooms) {
@@ -1332,7 +1347,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   }
   const gs = site.ground;
   const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0) };
-  return { items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}) };
+  if (sh3.listrik) {
+    const shown = new Set(site.rooms.map(floorKey));
+    cableItems(cablesOf(site)).forEach((it) => shown.has(it.floor) && items.push(it));
+  }
+  return { items: sh3.listrik ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}) };
 }
 
 type Add = (it: Item3) => void;

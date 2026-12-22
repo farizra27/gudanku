@@ -623,6 +623,11 @@ export class RealKit {
         return this.std('san', { color: 0xf8fafc, roughness: 0.08, metalness: 0 });
       case 'LAMP':
         return this.std(`lamp${it.color}`, { color: col(0xf4f4f2), roughness: 0.35, metalness: it.color === '#b08d45' ? 0.8 : 0.1 });
+      case 'ELEC':
+        return this.std(`elec${it.color}`, { color: col(0xf7f7f5), roughness: 0.4 });
+      case 'CABLE':
+        // Sedikit menyala supaya warna kuningnya tetap terbaca di tempat teduh & malam hari.
+        return this.std(`cable${it.color}`, { color: col(0xe6b000), emissive: col(0xe6b000), emissiveIntensity: 0.6, roughness: 0.5 });
       case 'PIPE':
         return this.std(`pipe${it.color}`, { color: col(0x0284c7), roughness: 0.4 });
       case 'ROAD':

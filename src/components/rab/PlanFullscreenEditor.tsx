@@ -111,11 +111,17 @@ import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, poly
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { LampLayer } from './LampLayer';
+import { ElecLayer } from './ElecLayer';
+import { DeviceCard } from './ElecCards';
+import { PanelEditPage } from './PanelEditPage';
+import { allElec } from '@/lib/rab/rabElec';
+import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
 import { extraWallPts } from '@/lib/rab/rabExtraWall';
+import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
@@ -173,7 +179,8 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
   ATAP: '#7c3aed',
-  LISTRIK: '#d97706', // Update 22 Des: lampu & kelistrikan
+  LISTRIK: '#d97706',
+  KABEL: '#c99500', // Update 22 Des: lampu & kelistrikan
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -551,7 +558,7 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryExtraWalls(siteRef.current, raw);
+    const next = carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw));
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);
@@ -840,6 +847,9 @@ export function PlanFullscreenEditor({
   const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
   /** Update 22 Des: lampu terpilih di kanvas (kunci lampu). */
   const [lampSel, setLampSel] = useState<string | null>(null);
+  /** Update 22 Des: alat listrik terpilih & halaman Edit Rumah MCB. */
+  const [elecSel, setElecSel] = useState<string | null>(null);
+  const [panelPage, setPanelPage] = useState<string | null>(null);
   const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
   const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
@@ -853,6 +863,7 @@ export function PlanFullscreenEditor({
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
     setXwSel(null);
     setLampSel(null);
+    setElecSel(null);
     setSelectedCol(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
@@ -937,6 +948,8 @@ export function PlanFullscreenEditor({
   };
   /** Update 22 Des: lampu lantai ini (ruangan + topian). */
   const lamps = useMemo(() => allLamps(site, floor, d.pos), [site, floor, d.pos]);
+  const elecs = useMemo(() => allElec(site, floor, d.pos), [site, floor, d.pos]);
+  const selElec = elecSel ? elecs.find((p) => p.d.id === elecSel) || null : null;
   const selLamp = lampSel ? lamps.find((l) => l.key === lampSel) || null : null;
   const showBersih = extraShow.includes('BERSIH');
   const hidePeil = extraShow.includes('NO_PEIL');
@@ -953,7 +966,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
     if (extraShow.includes('GANTUNG')) a.add('plan-opening-hit');
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
-    if (extraShow.includes('LISTRIK')) a.add('lamp-layer');
+    if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
@@ -980,7 +993,7 @@ export function PlanFullscreenEditor({
     if (beamView.includes('RING')) h.add('RING');
     if (extraShow.includes('CAKAR')) h.add('PONDASI');
     if (extraShow.includes('PLINT')) h.add('PLINT');
-    if (extraShow.includes('LISTRIK')) h.add('LISTRIK');
+    if (extraShow.includes('LISTRIK')) ['LISTRIK' as const, 'KABEL' as const].forEach((l) => h.add(l));
     if (extraShow.includes('KOLOM')) h.add('KOLOM');
     if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
     return h;
@@ -994,7 +1007,9 @@ export function PlanFullscreenEditor({
     };
     // Revisi 14 Des: filter Tampilan → Plint (atau alat plint aktif) menggambar garis plint.
     const showPlint = extraShow.includes('PLINT') || structTool === 'plint' || structTool === 'addPlint';
-    return (showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims)
+    // Update 22 Des: kabel listrik — semua saat filter Kelistrikan aktif, atau milik alat yang sedang dipilih.
+    const cable = extraShow.includes('LISTRIK') ? cablePrims(site, floor) : elecSel ? cablePrims(site, floor, (c) => c.sw === elecSel || c.panel === elecSel || c.ends.includes(elecSel)) : [];
+    return [...(showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims), ...cable]
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
       .filter((p) => !(showBersih && p.layer === 'AS'))
@@ -1004,7 +1019,7 @@ export function PlanFullscreenEditor({
       // Revisi 15 Des: filter pipa aktif → pipa digambar ulang oleh lapisan filter (elevasi & panjang ruas).
       .filter((p) => !(pipeFilter && p.layer === 'PIPA'))
       .filter((p) => !inHidden(p));
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -1287,6 +1302,7 @@ export function PlanFullscreenEditor({
     setRailSel(null);
     setXwSel(null);
     setLampSel(null);
+    setElecSel(null);
   };
 
   // Update 22 Des: filter baru dinyalakan → pilihan objek yang tidak cocok dilepas.
@@ -2447,11 +2463,21 @@ export function PlanFullscreenEditor({
       gantung: extraShow.includes('GANTUNG'),
       plint: extraShow.includes('PLINT'),
       peil: !extraShow.includes('NO_PEIL'),
+      listrik: extraShow.includes('LISTRIK'),
     }),
     [extraShow, beamView, viewRoom]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickOp3d = (key: string, f: number) => {
+    const el = /^(lamp|elec):(.+)$/.exec(key);
+    if (el) {
+      if (lockOn && !extraShow.includes('LISTRIK')) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      if (el[1] === 'lamp') setLampSel(el[2]);
+      else setElecSel(el[2]);
+      return;
+    }
     if (lockOn && !extraShow.includes('GANTUNG')) return;
     if (f !== floor) onFloorChange(f);
     setSelectedRoomId(null);
@@ -3572,6 +3598,11 @@ export function PlanFullscreenEditor({
                   </div>
                 );
               })()}
+            {selElec && (
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="elec-inspector">
+                <DeviceCard key={selElec.d.id} site={site} p={selElec} pos={d.pos} readOnly={readOnly} onSite={onChange} onClose={() => setElecSel(null)} onOpenPanel={setPanelPage} />
+              </div>
+            )}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
@@ -4416,6 +4447,24 @@ export function PlanFullscreenEditor({
                 onSite={onChange}
               />
 
+              {/* Update 22 Des: saklar, stopkontak, Rumah MCB & meteran */}
+              <ElecLayer
+                site={site}
+                items={elecs.filter((p) => !hiddenRoomIds.has(p.room.id))}
+                pos={d.pos}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                selected={elecSel}
+                readOnly={readOnly}
+                disabled={canvasMode || (lockOn && !extraShow.includes('LISTRIK')) || !!structTool || placingNote || !!stairPick || !!railPick}
+                renderSymbol={(p, i) => renderPrim(p, i)}
+                onSelect={(p) => {
+                  clearSelection();
+                  setElecSel(p.d.id);
+                }}
+                onSite={onChange}
+              />
+
               {/* Tahap 3: titik sudut ruangan terpilih (drag + snap) */}
               {selectedRoom &&
                 selectedRc &&
@@ -5178,6 +5227,7 @@ export function PlanFullscreenEditor({
           }}
         />
       )}
+      {panelPage && <PanelEditPage site={site} id={panelPage} readOnly={readOnly} onSite={onChange} onClose={() => setPanelPage(null)} zoomStyle={uiZoom} />}
       {/* Modal edit catatan */}
       {pdfOpen && (
         <PdfDownloadModal

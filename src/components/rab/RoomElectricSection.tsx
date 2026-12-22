@@ -1,7 +1,7 @@
 'use client';
 /**
  * Update 22 Des: tab Kelistrikan (Edit Ruangan). Pratinjau 2D (lampu bisa diseret) & 3D (putar/zoom), jumlah, tata letak,
- * jenis lampu, dan lampu tempel di topian.
+ * jenis lampu, dan lampu tempel di topian. Bagian Saklar & MCB: saklar, stopkontak, Rumah MCB, meteran & jalur kabel.
  */
 import dynamic from 'next/dynamic';
 import React, { useMemo, useState } from 'react';
@@ -16,6 +16,13 @@ import { topianGeom } from '@/lib/rab/rabTopian';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { LampGroupCard, TopianLampControls, lampChip } from './LampCards';
 import { LampLayer } from './LampLayer';
+import { AddElecButtons, DeviceCard } from './ElecCards';
+import { ElecLayer, WallElevation } from './ElecLayer';
+import { PanelEditPage } from './PanelEditPage';
+import { allElec, deviceLabel, elecIssues, unitOf } from '@/lib/rab/rabElec';
+import { addDevice } from '@/lib/rab/rabElecEdit';
+import { cablePrims, cablesOf } from '@/lib/rab/rabCable';
+import { cableItems } from '@/lib/rab/rab3dElec';
 import { renderPrim } from './PlanFullscreenEditor';
 
 const Mini3D = dynamic(() => import('./Mini3D').then((m) => m.Mini3D), { ssr: false, loading: () => <div className="grid h-64 place-items-center text-xs text-slate-500">Memuat 3D…</div> });
@@ -48,7 +55,10 @@ function dims(L: ReturnType<typeof lampLayout>, f: ReturnType<typeof lampFrame>,
 }
 
 export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (next: RabSiteModel) => void }) {
-  const [mode, setMode] = useState<'2D' | '3D'>('2D');
+  const [mode, setMode] = useState<'2D' | 'WALL' | '3D'>('2D');
+  const [part, setPart] = useState<'LAMP' | 'ELEC'>('LAMP');
+  const [elecSel, setElecSel] = useState<string | null>(null);
+  const [panelPage, setPanelPage] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [newType, setNewType] = useState<RabLampType>('DOWNLIGHT_TANAM');
   const svg = React.useRef<SVGSVGElement>(null);
@@ -60,6 +70,17 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
   const model = useMemo(() => (mode === '3D' ? buildModel3(site) : null), [mode, site]);
   const poly = useMemo(() => (rc ? roomPolyOf(r, rc) : []), [r, rc]);
 
+  const devices = useMemo(() => allElec(site, floor, dr.pos), [site, floor, dr.pos]);
+  const mine = devices.filter((p) => p.room.id === r.id);
+  const selDev = mine.find((p) => p.d.id === elecSel) ?? mine[0] ?? null;
+  const issues = useMemo(() => elecIssues(site, dr.pos), [site, dr.pos]);
+  // Kabel: milik alat terpilih (atau semua yang lewat bila belum ada alat).
+  const cables = useMemo(() => {
+    const all = cablesOf(site);
+    const own = selDev ? all.filter((c) => c.sw === selDev.d.id || c.panel === selDev.d.id || c.ends.includes(selDev.d.id)) : [];
+    return new Set((own.length ? own : all).map((c) => c.id));
+  }, [site, selDev]);
+
   const items = useMemo<Item3[]>(() => {
     if (!model || !poly.length) return [];
     const z = model.base.get(floor) ?? 0;
@@ -68,13 +89,14 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
     const topKeys = new Set(tops.map((o) => topianGeom(site, o, dr.pos)?.pts[0].join()));
     const ghost = (solid: Item3['solid']): Item3 => ({ kind: 'WALL', floor, solid, color: '#94a3b8', ghost: true });
     return [
-      ...model.items.filter((i) => (i.roomId === r.id && ((i.kind === 'FLOOR' && i.floor === floor) || i.kind === 'LAMP' || i.kind === 'CEIL')) || (i.kind === 'TOPIAN' && i.floor === floor && i.solid.type === 'prism' && topKeys.has(i.solid.poly[0].join()))),
+      ...(part === 'ELEC' ? cableItems(cablesOf(site).filter((c) => cables.has(c.id)), floor) : []),
+      ...model.items.filter((i) => (i.roomId === r.id && ((i.kind === 'FLOOR' && i.floor === floor) || i.kind === 'LAMP' || i.kind === 'ELEC' || (i.kind === 'CEIL' && part === 'LAMP'))) || (i.kind === 'TOPIAN' && i.floor === floor && i.solid.type === 'prism' && topKeys.has(i.solid.poly[0].join()))),
       ...r.sides.flatMap((s, i) => {
         const [a, b] = sideFromTo(poly.length, i);
         return s === 'TERBUKA' || !poly[a] || !poly[b] ? [] : [ghost({ type: 'box', p0: poly[a], p1: poly[b], t, z0: z, z1: z + h })];
       }),
     ];
-  }, [model, poly, site, r, floor, tops, dr.pos]);
+  }, [model, poly, site, r, floor, tops, dr.pos, part, cables]);
 
   if (!rc) return null;
   const f = lampFrame(r, poly, drawWallT(site));
@@ -84,8 +106,11 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
   const selGroup = groups.find((g) => g.id === gid) ?? null;
   const total = lamps.length;
 
-  const xs = [...poly.map((p) => p[0]), ...lamps.map((l) => l.x)];
-  const ys = [...poly.map((p) => p[1]), ...lamps.map((l) => l.y)];
+  const elec = part === 'ELEC';
+  // Alat terpilih yang kabelnya ke ruangan lain: denah diperluas sampai semua ujung kabelnya terlihat.
+  const reach = elec && selDev ? cablesOf(site).filter((c) => cables.has(c.id)).flatMap((c) => c.segs.filter((s) => s.floor === floor).flatMap((s) => [s.a, s.b])) : [];
+  const xs = [...poly.map((p) => p[0]), ...lamps.map((l) => l.x), ...reach.map((p) => p[0])];
+  const ys = [...poly.map((p) => p[1]), ...lamps.map((l) => l.y), ...reach.map((p) => p[1])];
   const pad = 0.45;
   const vb = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 };
   // Skala teks & pegangan mengikuti kotak 340 × 256 px.
@@ -107,28 +132,48 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
 
   return (
     <div className="flex flex-col gap-2" data-testid="room-electric">
+      <div className="flex rounded-full bg-slate-200/70 p-0.5" role="tablist" aria-label="Bagian kelistrikan">
+        <button type="button" role="tab" aria-selected={!elec} className={seg(!elec)} onClick={() => { setPart('LAMP'); if (mode === 'WALL') setMode('2D'); }} data-testid="elec-part-LAMP">
+          Lampu
+        </button>
+        <button type="button" role="tab" aria-selected={elec} className={seg(elec)} onClick={() => setPart('ELEC')} data-testid="elec-part-ELEC">
+          Saklar, Stopkontak &amp; MCB
+        </button>
+      </div>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-bold text-slate-800">
-          Lampu <span className="font-medium text-slate-500" data-testid="lamp-total">· {total} titik</span>
+          {elec ? (
+            <>
+              Alat listrik <span className="font-medium text-slate-500" data-testid="elec-total">· {mine.length} buah</span>
+            </>
+          ) : (
+            <>
+              Lampu <span className="font-medium text-slate-500" data-testid="lamp-total">· {total} titik</span>
+            </>
+          )}
         </p>
-        <div className="flex w-36 rounded-full bg-slate-200/70 p-0.5" role="tablist" aria-label="Tampilan lampu">
-          {(['2D', '3D'] as const).map((m) => (
-            <button key={m} type="button" role="tab" aria-selected={mode === m} className={seg(mode === m)} onClick={() => setMode(m)} data-testid={`lamp-view-${m}`}>
-              {m}
+        <div className={`flex rounded-full bg-slate-200/70 p-0.5 ${elec ? 'w-52' : 'w-36'}`} role="tablist" aria-label="Tampilan">
+          {(elec ? (['2D', 'WALL', '3D'] as const) : (['2D', '3D'] as const)).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m} disabled={m === 'WALL' && !selDev} className={`${seg(mode === m)} disabled:opacity-40`} onClick={() => setMode(m)} data-testid={`lamp-view-${m}`}>
+              {m === 'WALL' ? 'Dinding' : m}
             </button>
           ))}
         </div>
       </div>
       <div className="overflow-hidden rounded-control border border-slate-200 bg-white">
         {mode === '3D' ? (
-          <Mini3D items={items} view={view} viewKey={`${r.id}|${r.length}|${r.width}`} className="h-64 w-full" onPick={(it) => it.lamp && setSel(it.lamp)} />
+          <Mini3D items={items} view={view} viewKey={`${r.id}|${r.length}|${r.width}`} className="h-64 w-full" onPick={(it) => (it.lamp ? setSel(it.lamp) : it.elec && setElecSel(it.elec))} />
+        ) : mode === 'WALL' && selDev ? (
+          <WallElevation site={site} sel={selDev} items={devices} pos={dr.pos} readOnly={readOnly} onSelect={setElecSel} onSite={onSite} className="block h-64 w-full" />
         ) : (
           <svg ref={svg} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} className="block h-64 w-full touch-none select-none" data-testid="lamp-plan">
             <polygon points={poly.map((q) => q.join(',')).join(' ')} fill="#fffbeb" pointerEvents="none" />
             <g opacity={0.5} pointerEvents="none">
-              {dr.prims.filter((p) => p.layer === 'DINDING' || p.layer === 'PINTU' || p.layer === 'JENDELA' || p.layer === 'TOPIAN').map((p, i) => renderPrim(p, i))}
+              {dr.prims.filter((p) => p.layer === 'DINDING' || p.layer === 'PINTU' || p.layer === 'JENDELA' || p.layer === 'TOPIAN' || (elec && p.layer === 'LISTRIK')).map((p, i) => renderPrim(p, i))}
             </g>
-            {selGroup &&
+            {elec && <g pointerEvents="none" data-testid="elec-cables">{cablePrims(site, floor, (c) => cables.has(c.id)).map((p, i) => renderPrim(p, i))}</g>}
+            {!elec &&
+              selGroup &&
               !selLamp?.op &&
               dims(lampLayout(selGroup, f), f, lamps.filter((l) => l.gid === selGroup.id).map((l) => [l.x, l.y])).map((d, i) => (
                 <g key={i} pointerEvents="none" data-testid="lamp-dim">
@@ -138,12 +183,59 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
                   </text>
                 </g>
               ))}
-            <LampLayer site={site} lamps={lamps} pos={dr.pos} toWorld={toWorld} k={k} selected={sel} readOnly={readOnly} symbols renderSymbol={(p, i) => renderPrim(p, i)} onSelect={(l) => setSel(l.key)} onSite={onSite} />
+            <LampLayer site={site} lamps={lamps} pos={dr.pos} toWorld={toWorld} k={k} selected={elec ? null : sel} readOnly={readOnly} disabled={elec} symbols renderSymbol={(p, i) => renderPrim(p, i)} onSelect={(l) => setSel(l.key)} onSite={onSite} />
+            <ElecLayer site={site} items={mine} pos={dr.pos} toWorld={toWorld} k={k} selected={elec ? (selDev?.d.id ?? null) : null} readOnly={readOnly} disabled={!elec} symbols renderSymbol={(p, i) => renderPrim(p, i)} onSelect={(p) => setElecSel(p.d.id)} onSite={onSite} />
           </svg>
         )}
       </div>
-      <p className="text-xs text-slate-500">{mode === '3D' ? 'Seret untuk memutar, scroll/cubit untuk zoom.' : total ? 'Seret lampu untuk menggeser (Shift = satu kelompok). Ukuran dalam cm.' : 'Belum ada lampu di ruangan ini.'}</p>
+      <p className="text-xs text-slate-500">
+        {mode === '3D'
+          ? 'Seret untuk memutar, scroll/cubit untuk zoom.'
+          : elec
+            ? mode === 'WALL'
+              ? 'Seret alat kiri-kanan dan naik-turun. Ukuran dalam cm.'
+              : mine.length
+                ? 'Seret alat menyusuri dinding. Garis kuning = kabel di atas plafon milik alat terpilih.'
+                : 'Belum ada alat listrik di ruangan ini.'
+            : total
+              ? 'Seret lampu untuk menggeser (Shift = satu kelompok). Ukuran dalam cm.'
+              : 'Belum ada lampu di ruangan ini.'}
+      </p>
 
+      {elec && (
+        <>
+          {issues.map((x, i) => (
+            <p key={i} className="rounded-control bg-amber-100 px-2 py-1.5 text-xs font-medium text-amber-900" data-testid="elec-issue">
+              {x.text}
+            </p>
+          ))}
+          {mine.length > 1 && (
+            <div className="flex flex-wrap gap-1.5" data-testid="elec-list">
+              {mine.map((p) => (
+                <button key={p.d.id} type="button" className={`${lampChip} ${selDev?.d.id === p.d.id ? '!border-amber-400 !bg-amber-50' : ''}`} aria-pressed={selDev?.d.id === p.d.id} onClick={() => setElecSel(p.d.id)}>
+                  {deviceLabel(p.d)}
+                </button>
+              ))}
+            </div>
+          )}
+          {selDev && <DeviceCard key={selDev.d.id} site={site} p={selDev} pos={dr.pos} readOnly={readOnly} onSite={onSite} onOpenPanel={setPanelPage} />}
+          {!readOnly && (
+            <AddElecButtons
+              hasPanel={devices.some((p) => p.d.kind === 'PANEL' && unitOf(p.room) === unitOf(r))}
+              hasMeter={site.rooms.some((x) => unitOf(x) === unitOf(r) && x.elec?.some((d) => d.kind === 'METER'))}
+              onAdd={(kind, use) => {
+                const a = addDevice(site, r.id, kind, use ? { use } : {}, dr.pos);
+                if (!a) return;
+                setElecSel(a.id);
+                onSite(a.site);
+              }}
+            />
+          )}
+        </>
+      )}
+      {panelPage && <PanelEditPage site={site} id={panelPage} readOnly={readOnly} onSite={onSite} onClose={() => setPanelPage(null)} />}
+      {!elec && (
+        <>
       {groups.map((g, i) => (
         <LampGroupCard key={g.id} site={site} room={r} rc={rc} group={g} title={`Lampu ${i + 1} · ${LAMP_META[g.type].label}`} readOnly={readOnly} active={groups.length > 1 && selGroup?.id === g.id} onSite={onSite} />
       ))}
@@ -183,6 +275,8 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

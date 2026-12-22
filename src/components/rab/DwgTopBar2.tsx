@@ -387,7 +387,7 @@ export function DwgTopBar2(p: TopBar2Props) {
         <button type="button" className={chip(p.extraShow.includes('PLINT'))} aria-pressed={p.extraShow.includes('PLINT')} data-testid="show-PLINT" title="Garis plint (muka dalam dinding, parapet Sisi Terbuka, tangga)" onClick={() => toggleExtra('PLINT')}>
           <Swatch c={PDF_STROKE.PLINT} /> Plint
         </button>
-        <button type="button" className={chip(p.extraShow.includes('LISTRIK'))} aria-pressed={p.extraShow.includes('LISTRIK')} data-testid="show-LISTRIK" title="Hanya lampu yang bisa diklik & digeser" onClick={() => toggleExtra('LISTRIK')}>
+        <button type="button" className={chip(p.extraShow.includes('LISTRIK'))} aria-pressed={p.extraShow.includes('LISTRIK')} data-testid="show-LISTRIK" title="Lampu, saklar, stopkontak, Rumah MCB & jalur kabel; hanya itu yang bisa diklik" onClick={() => toggleExtra('LISTRIK')}>
           <Swatch c={PDF_STROKE.LISTRIK} /> Kelistrikan
         </button>
         <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />

@@ -27,6 +27,7 @@ const EXTRA: { k: PdfExtra; label: string }[] = [
   { k: 'NO_PEIL', label: 'Sembunyikan Peil' },
   { k: 'NO_STAIR_IND', label: 'Sembunyikan Indikator Tangga' },
   { k: 'PLINT', label: 'Plint' },
+  { k: 'LISTRIK', label: 'Kabel Listrik' },
 ];
 
 export function PdfDownloadModal({

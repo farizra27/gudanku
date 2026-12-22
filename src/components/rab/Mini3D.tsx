@@ -12,9 +12,9 @@ export interface Mini3DView {
   to: P3;
 }
 
-export function Mini3D({ items, view, viewKey, className, onPick }: { items: Item3[]; view: Mini3DView; /** Ganti kunci = kamera kembali ke posisi awal. */ viewKey: string; className?: string; onPick?: (it: Item3) => void }) {
+export function Mini3D({ items, view, viewKey, className, onPick, rot, zoom, bg }: { items: Item3[]; view: Mini3DView; /** Ganti kunci = kamera kembali ke posisi awal. */ viewKey: string; className?: string; onPick?: (it: Item3) => void; /** Putar benda (derajat) di sumbu X/Y/Z terhadap titik pandang. */ rot?: P3; /** Zoom lewat tombol: n berubah = kalikan jarak kamera dengan f. */ zoom?: { n: number; f: number }; bg?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const ctx = useRef<{ r: THREE.WebGLRenderer; s: THREE.Scene; c: THREE.PerspectiveCamera; o: OrbitControls; g: THREE.Group; draw: () => void } | null>(null);
+  const ctx = useRef<{ r: THREE.WebGLRenderer; s: THREE.Scene; c: THREE.PerspectiveCamera; o: OrbitControls; g: THREE.Group; pv: THREE.Group; draw: () => void } | null>(null);
   const pick = useRef(onPick);
   pick.current = onPick;
   useEffect(() => {
@@ -32,7 +32,7 @@ export function Mini3D({ items, view, viewKey, className, onPick }: { items: Ite
     r.domElement.style.touchAction = 'none';
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
-    s.background = new THREE.Color(0xeef2f7);
+    s.background = new THREE.Color(bg || '#eef2f7');
     s.add(new THREE.HemisphereLight(0xffffff, 0xf1f0ec, 2.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(3, 6, 4);
@@ -40,7 +40,9 @@ export function Mini3D({ items, view, viewKey, className, onPick }: { items: Ite
     const c = new THREE.PerspectiveCamera(55, 1, 0.01, 200);
     const o = new OrbitControls(c, r.domElement);
     const g = new THREE.Group();
-    s.add(g);
+    const pv = new THREE.Group();
+    pv.add(g);
+    s.add(pv);
     let raf = 0;
     const draw = () => {
       if (!raf)
@@ -71,7 +73,7 @@ export function Mini3D({ items, view, viewKey, className, onPick }: { items: Ite
     };
     r.domElement.addEventListener('pointerdown', onDown);
     r.domElement.addEventListener('pointerup', onUp);
-    ctx.current = { r, s, c, o, g, draw };
+    ctx.current = { r, s, c, o, g, pv, draw };
     size();
     return () => {
       ro.disconnect();
@@ -83,6 +85,7 @@ export function Mini3D({ items, view, viewKey, className, onPick }: { items: Ite
       r.domElement.remove();
       ctx.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -124,8 +127,30 @@ export function Mini3D({ items, view, viewKey, className, onPick }: { items: Ite
     x.c.position.set(from[0], from[2], from[1]);
     x.o.target.set(to[0], to[2], to[1]);
     x.o.update();
+    x.pv.position.set(to[0], to[2], to[1]);
+    x.g.position.set(-to[0], -to[2], -to[1]);
     x.draw();
   }, [viewKey]);
+
+  const [rx, ry, rz] = rot || [0, 0, 0];
+  useEffect(() => {
+    const x = ctx.current;
+    if (!x) return;
+    const D = Math.PI / 180;
+    x.pv.rotation.set(rx * D, ry * D, rz * D);
+    x.draw();
+  }, [rx, ry, rz]);
+
+  const zn = zoom?.n ?? 0;
+  const zf = useRef(1);
+  zf.current = zoom?.f ?? 1;
+  useEffect(() => {
+    const x = ctx.current;
+    if (!x || !zn) return;
+    x.c.position.sub(x.o.target).multiplyScalar(zf.current).add(x.o.target);
+    x.o.update();
+    x.draw();
+  }, [zn]);
 
   return <div ref={box} className={className} data-testid="mini-3d" />;
 }
