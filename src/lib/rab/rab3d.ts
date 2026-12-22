@@ -34,6 +34,8 @@ import { ceilingParts, ceilingTopZ, subtractPolys, upperVoids } from './rabCeili
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
+import { lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
+import { lampItems } from './rab3dLamp';
 import { plintSegments } from './rabPlint';
 import { roofTruss } from './rabRoofTruss';
 
@@ -56,6 +58,8 @@ export type Solid3 =
   | { type: 'tris'; tris: P3[] }
   /** Tabung tegak (tower air). */
   | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
+  /** Update 22 Des: kerucut terpancung tegak (kap lampu) — r0 di bawah, r1 di atas. */
+  | { type: 'cone'; x: number; y: number; r0: number; r1: number; z0: number; z1: number }
   /** Revisi 3D 17 Des: garis saja (motif material atap: baris genteng, sambungan lembaran). */
   | { type: 'line'; segs: [P3, P3][] };
 
@@ -81,6 +85,8 @@ export type Kind3 =
   | 'FENCE'
   /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
   | 'CEIL'
+  /** Update 22 Des: lampu. */
+  | 'LAMP'
   /** QA 18 Des: rangka atap (kuda-kuda, gording, kaso) — opsi tampilan. */
   | 'TRUSS';
 
@@ -107,6 +113,11 @@ export interface Item3 {
   op?: string;
   /** Revisi 3D 17 Des: gerak daun pintu saat dibuka (putar di engsel / geser), sesuai jenis pintu. */
   anim?: DoorAnim;
+  /** Update 22 Des: kunci lampu pemilik bagian ini & bagian yang bercahaya. */
+  lamp?: string;
+  glow?: boolean;
+  /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
+  ghost?: boolean;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
   mat?: 'KAYU' | 'ALUMINIUM' | 'BESI' | 'KAIN';
   /** Revisi 20 Des: desain pintu (asset_id Master Desain Pintu) — foto ditempel di muka daun. */
@@ -156,6 +167,8 @@ export interface Model3 {
   /** Label ruangan (pusat denah & tinggi lantai). */
   /** lamp: tinggi plafon dari muka lantai (m) untuk lampu ruangan mode malam; kosong = tanpa lampu (rooftop/area). */
   labels: { roomId: string; floor: number; name: string; at: P3; lamp?: number }[];
+  /** Update 22 Des: titik cahaya lampu yang digambar (ruangan tanpa lampu memakai labels[].lamp). */
+  lamps?: { key: string; floor: number; at: P3 }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
   ground?: { e0: number; center: Pt; dir: Pt; pct: number };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
@@ -259,6 +272,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   const items: Item3[] = [];
   const walls: Wall3[] = [];
   const labels: Model3['labels'] = [];
+  const lampPts3: NonNullable<Model3['lamps']> = [];
   const opInfo: NonNullable<Model3['openings']> = [];
   const ops = placeOpenings(site, pos);
   const floors = [...base.keys()];
@@ -482,7 +496,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
       // Revisi 20 Des: filter Peil di 3D = elevasi lantai ruangan dari tanah ikut di label.
-      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || isRooftopRoom(site, r) ? undefined : ceilingTopZ(site, r, base) - ceilingClear(r) - top });
+      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05], lamp: r.area || r.lamps?.length || isRooftopRoom(site, r) ? undefined : ceilingTopZ(site, r, base) - ceilingClear(r) - top });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
@@ -615,6 +629,24 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (!g || !zz) continue;
       add({ kind: 'TOPIAN', floor: f, solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
+    }
+
+    // 2a') Update 22 Des: lampu ruangan (di bawah plafon) & lampu tempel topian.
+    const putLamp = (l: PlacedLamp, z: number) => {
+      const li = lampItems(l, z);
+      li.items.forEach(add);
+      lampPts3.push({ key: l.key, floor: f, at: li.bulb });
+    };
+    for (const r of rooms) {
+      const rc = r.lamps?.length ? pos.get(r.id) : undefined;
+      if (!rc) continue;
+      const z = lampMountZ(site, r, base);
+      for (const l of roomLamps(site, r, rc)) putLamp(l, z);
+    }
+    for (const o of fOps) {
+      const g = o.topian?.lamp ? topianGeom(site, o, pos) : null;
+      const zz = g && openingZ(o, height.get(f) ?? 3, head);
+      if (g && zz) for (const l of topianLamps(site, o, pos)) putLamp(l, z0 + zz[1] + g.gap);
     }
 
     // 2b) Dinding Tambahan (lanjutan sisi).
@@ -1300,7 +1332,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   }
   const gs = site.ground;
   const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0) };
-  return { items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo };
+  return { items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}) };
 }
 
 type Add = (it: Item3) => void;

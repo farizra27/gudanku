@@ -10,12 +10,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
+import { geomOf } from './dwg3dGeom';
 import { makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
 
 /** REAL = Realistis: material PBR bertekstur, matahari + bayangan, langit & tanah rumput. */
@@ -164,89 +164,6 @@ function readLs<T extends string>(k: string, ok: readonly T[], d: T): T {
   } catch {
     return d;
   }
-}
-
-/** Geometri three.js dari satu item model. */
-function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry {
-  const s = it.solid;
-  if (s.type === 'box') {
-    const dx = s.p1[0] - s.p0[0];
-    const dy = s.p1[1] - s.p0[1];
-    const len = Math.max(0.005, Math.hypot(dx, dy));
-    const h = Math.max(0.005, s.z1 - s.z0);
-    // Revisi 20 Des: mode Dicat — muka dibagi tiap ±seg m supaya warna bisa berganti di batas ruangan sepanjang dinding.
-    const g = seg > 0 ? new THREE.BoxGeometry(len, h, Math.max(0.01, s.t), Math.max(1, Math.ceil(len / seg))) : new THREE.BoxGeometry(len, h, Math.max(0.01, s.t));
-    g.rotateY(-Math.atan2(dy, dx));
-    g.translate((s.p0[0] + s.p1[0]) / 2, (s.z0 + s.z1) / 2, (s.p0[1] + s.p1[1]) / 2);
-    return g;
-  }
-  if (s.type === 'prism') {
-    const shape = new THREE.Shape(s.poly.map(([x, y]) => new THREE.Vector2(x, y)));
-    for (const h of s.holes || []) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.005, s.z1 - s.z0), bevelEnabled: false });
-    // Bidang denah (x, y) diekstrusi ke +z → putar +90° pada sumbu X: (x, y, d) → (x, -d, y), lalu angkat ke z1.
-    g.rotateX(Math.PI / 2);
-    g.translate(0, s.z1, 0);
-    // Revisi 3D 17 Des: pelat miring (kelandaian lantai) — geser tegak tiap titik menurut bidang a + gx·x + gy·y.
-    if (s.tilt) {
-      const [ta, gx, gy] = s.tilt;
-      const pa = g.getAttribute('position');
-      for (let i = 0; i < pa.count; i++) pa.setY(i, pa.getY(i) + ta + gx * pa.getX(i) + gy * pa.getZ(i));
-      pa.needsUpdate = true;
-      g.computeVertexNormals();
-    }
-    return g;
-  }
-  if (s.type === 'obox') {
-    const rd = round && s.round ? Math.min(s.round, s.w / 2.05, s.l / 2.05, (s.z1 - s.z0) / 2.05) : 0;
-    const g = rd > 0.004 ? new RoundedBoxGeometry(s.w, s.z1 - s.z0, s.l, 3, rd) : new THREE.BoxGeometry(Math.max(0.005, s.w), Math.max(0.005, s.z1 - s.z0), Math.max(0.005, s.l));
-    g.rotateY((-s.rot * Math.PI) / 180);
-    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
-    return g;
-  }
-  if (s.type === 'cyl') {
-    const g = new THREE.CylinderGeometry(s.r, s.r, Math.max(0.005, s.z1 - s.z0), 20);
-    g.translate(s.x, (s.z0 + s.z1) / 2, s.y);
-    return g;
-  }
-  if (s.type === 'tube') {
-    const A = new THREE.Vector3(s.a[0], s.a[2], s.a[1]);
-    const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
-    const d = B.clone().sub(A);
-    const len = Math.max(0.005, d.length());
-    const g = new THREE.CylinderGeometry(s.r, s.r, len, 6);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-    g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
-    return g;
-  }
-  if (s.type === 'hexa') {
-    // 8 titik: 0–3 bawah, 4–7 atas (urut sama) → 6 muka.
-    const P = [...s.bot, ...s.top].map((q) => [q[0], q[2], q[1]]);
-    const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-    const v: number[] = [];
-    // Update 22 Des: arah muka selalu ke luar (urutan titik denah bisa terbalik) — bayangan mode Realistis tidak berbintik.
-    const e = (i: number, j: number) => [P[j][0] - P[i][0], P[j][1] - P[i][1], P[j][2] - P[i][2]];
-    const [e1, e2, up] = [e(0, 1), e(0, 3), [0, 1, 2].map((k) => P[4][k] + P[5][k] + P[6][k] + P[7][k] - P[0][k] - P[1][k] - P[2][k] - P[3][k])];
-    const vol = up[0] * (e1[1] * e2[2] - e1[2] * e2[1]) + up[1] * (e1[2] * e2[0] - e1[0] * e2[2]) + up[2] * (e1[0] * e2[1] - e1[1] * e2[0]);
-    for (const [a, b, c, d] of quads) for (const i of vol >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(...P[i]);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-  const g = new THREE.BufferGeometry();
-  const v: number[] = [];
-  if (s.type === 'line') {
-    // Garis saja: mesh kosong; garis dibuat di lineGeomOf.
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    return g;
-  }
-  if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
-  else for (let i = 1; i + 1 < s.pts.length; i++)
-    for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.computeVertexNormals();
-  return g;
 }
 
 /** Revisi 3D 17 Des: geometri garis untuk solid 'line' (motif material atap). */
@@ -1081,7 +998,7 @@ export function Dwg3DView({
                   : edgeOf(0x1e293b);
       const lg = lineGeomOf(it);
       const edges = new THREE.LineSegments(
-        lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' ? 30 : 20),
+        lg ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' ? 30 : 20),
         (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL') ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.visible = v === 1 && (hidden || real);
@@ -1148,7 +1065,9 @@ export function Dwg3DView({
       if (level !== 'GROUND')
         for (const lb of model.labels)
           if (lb.lamp != null && (level === 'ALL' || lb.floor <= floor)) lampPts.push(new THREE.Vector3(lb.at[0], lb.at[2] - 0.05 + Math.max(2.2, lb.lamp), lb.at[1]));
-      kit.setLamps(lampPts);
+      // Update 22 Des: lampu yang digambar menyala di titiknya sendiri (bentuk lampunya sudah ada di model).
+      const own = level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => new THREE.Vector3(l.at[0], l.at[2], l.at[1]));
+      kit.setLamps(lampPts, own);
       kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';

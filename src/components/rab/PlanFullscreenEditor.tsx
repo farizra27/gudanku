@@ -110,6 +110,9 @@ import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
+import { LampLayer } from './LampLayer';
+import { LampGroupCard, TopianLampControls } from './LampCards';
+import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
 import { extraWallPts } from '@/lib/rab/rabExtraWall';
@@ -170,6 +173,7 @@ export const PLAN_STROKE: Record<Prim['layer'], string> = {
   FURNITUR: '#57534e',
   PLINT: '#c2410c',
   ATAP: '#7c3aed',
+  LISTRIK: '#d97706', // Update 22 Des: lampu & kelistrikan
 };
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP;
@@ -834,6 +838,8 @@ export function PlanFullscreenEditor({
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
   // Update 22 Des: Dinding Tambahan yang dipilih di kanvas.
   const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
+  /** Update 22 Des: lampu terpilih di kanvas (kunci lampu). */
+  const [lampSel, setLampSel] = useState<string | null>(null);
   const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
   const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
@@ -846,6 +852,7 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
     setXwSel(null);
+    setLampSel(null);
     setSelectedCol(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
@@ -928,6 +935,9 @@ export function PlanFullscreenEditor({
       }
     return best;
   };
+  /** Update 22 Des: lampu lantai ini (ruangan + topian). */
+  const lamps = useMemo(() => allLamps(site, floor, d.pos), [site, floor, d.pos]);
+  const selLamp = lampSel ? lamps.find((l) => l.key === lampSel) || null : null;
   const showBersih = extraShow.includes('BERSIH');
   const hidePeil = extraShow.includes('NO_PEIL');
   const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
@@ -943,6 +953,7 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
     if (extraShow.includes('GANTUNG')) a.add('plan-opening-hit');
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
+    if (extraShow.includes('LISTRIK')) a.add('lamp-layer');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [dimOthers, extraShow, sidebarTab, pipeFilter, pipeView]);
@@ -955,6 +966,7 @@ export function PlanFullscreenEditor({
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
+    ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
     ...(lockAllow?.includes('pipe-filter-layer') ? ['Pipa'] : []),
   ].join(', ');
   const lockKey = lockAllow ? [...lockAllow, ...beamView].join('|') : '';
@@ -968,6 +980,7 @@ export function PlanFullscreenEditor({
     if (beamView.includes('RING')) h.add('RING');
     if (extraShow.includes('CAKAR')) h.add('PONDASI');
     if (extraShow.includes('PLINT')) h.add('PLINT');
+    if (extraShow.includes('LISTRIK')) h.add('LISTRIK');
     if (extraShow.includes('KOLOM')) h.add('KOLOM');
     if (extraShow.includes('GANTUNG')) h.add('GANTUNG');
     return h;
@@ -1273,6 +1286,7 @@ export function PlanFullscreenEditor({
     setSelectedPlintKey(null);
     setRailSel(null);
     setXwSel(null);
+    setLampSel(null);
   };
 
   // Update 22 Des: filter baru dinyalakan → pilihan objek yang tidak cocok dilepas.
@@ -3477,6 +3491,7 @@ export function PlanFullscreenEditor({
                             <DraftNumber value={Math.round((cur.r ?? 0) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, r: v > 0 ? Math.min(v / 100, cur.depth) : undefined })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Radius sudut luar topian (cm)" data-testid="topian-radius" />
                             cm
                           </label>
+                          <TopianLampControls site={site} op={selectedOp} pos={d.pos} readOnly={readOnly} onSite={onChange} />
                         </>
                       )}
                       {!luar && <span className="text-[0.6875rem] text-slate-400">Hanya untuk dinding Luar.</span>}
@@ -3535,6 +3550,28 @@ export function PlanFullscreenEditor({
                 />
               </div>
             )}
+            {selLamp &&
+              (() => {
+                const lr = site.rooms.find((x) => x.id === selLamp.roomId);
+                const lrc = d.pos.get(selLamp.roomId);
+                const lg = lr?.lamps?.find((g) => g.id === selLamp.gid);
+                const lop = selLamp.op ? d.openings.find((o) => topianLampKey(o) === selLamp.op) : null;
+                if (!lr || !lrc || (!lg && !lop)) return null;
+                return (
+                  <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="lamp-inspector">
+                    {lg ? (
+                      <LampGroupCard site={site} room={lr} rc={lrc} group={lg} title={`${LAMP_META[lg.type].label} · ${lr.name}`} readOnly={readOnly} onSite={onChange} onClose={() => setLampSel(null)} />
+                    ) : (
+                      <div className="flex items-start gap-2 p-2">
+                        <TopianLampControls site={site} op={lop!} pos={d.pos} readOnly={readOnly} onSite={onChange} />
+                        <button type="button" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Tutup" onClick={() => setLampSel(null)}>
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
@@ -4359,6 +4396,24 @@ export function PlanFullscreenEditor({
                   onChange(saveExtraWall(materialize(site), rid, id, w, d.pos));
                   setXwSel((s) => (w && s ? { ...s, dot: null } : null));
                 }}
+              />
+
+              {/* Update 22 Des: lampu — klik, seret (Shift = satu kelompok) */}
+              <LampLayer
+                site={site}
+                lamps={lamps.filter((l) => !hiddenRoomIds.has(l.roomId))}
+                pos={d.pos}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                selected={lampSel}
+                readOnly={readOnly}
+                disabled={canvasMode || (lockOn && !extraShow.includes('LISTRIK')) || !!structTool || placingNote || !!stairPick || !!railPick}
+                renderSymbol={(p, i) => renderPrim(p, i)}
+                onSelect={(l) => {
+                  clearSelection();
+                  setLampSel(l.key);
+                }}
+                onSite={onChange}
               />
 
               {/* Tahap 3: titik sudut ruangan terpilih (drag + snap) */}

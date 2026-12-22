@@ -386,6 +386,8 @@ export class RealKit {
   /** Lampu plafon tiap ruangan (mode malam). */
   private lamps = new THREE.Group();
   private lampGeo = new THREE.CircleGeometry(0.14, 20).rotateX(Math.PI / 2);
+  /** Update 22 Des: muka lampu yang digambar — redup siang hari, menyala malam. */
+  private glowMat = new THREE.MeshStandardMaterial({ color: 0xfffbf0, emissive: 0xfff1d6, emissiveIntensity: 0.15, roughness: 0.4, side: THREE.DoubleSide, userData: { kit: true } });
   private lampMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xfff1d6, emissiveIntensity: 2, side: THREE.DoubleSide });
   private frame = { cx: 0, cy: 0, half: 10, z1: 3 };
   sunOpts: SunOpts = { hour: 10, day: 172, lat: -5.1, north: 0 };
@@ -475,6 +477,7 @@ export class RealKit {
 
   /** Material PBR untuk satu item model. */
   matOf(it: Item3, sel: boolean): THREE.Material {
+    if (it.glow && !sel) return this.glowMat;
     const spec = this.specOf(it);
     const key = sel ? `sel|${spec.key}` : spec.key;
     let m = this.mats.get(key);
@@ -618,6 +621,8 @@ export class RealKit {
         return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':
         return this.std('san', { color: 0xf8fafc, roughness: 0.08, metalness: 0 });
+      case 'LAMP':
+        return this.std(`lamp${it.color}`, { color: col(0xf4f4f2), roughness: 0.35, metalness: it.color === '#b08d45' ? 0.8 : 0.1 });
       case 'PIPE':
         return this.std(`pipe${it.color}`, { color: col(0x0284c7), roughness: 0.4 });
       case 'ROAD':
@@ -730,14 +735,15 @@ export class RealKit {
     this.exposure = 0.95 + 0.1 * (1 - day);
     // Lampu ruangan menyala saat senja/malam.
     const lampK = 1 - smooth(-3, 6, elev);
+    this.glowMat.emissiveIntensity = 0.15 + 2.6 * lampK;
     for (const o of this.lamps.children) {
-      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * lampK;
+      if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 7 * lampK * ((o.userData.k as number) ?? 1);
       else o.visible = lampK > 0.05;
     }
   }
 
   /** Lampu plafon di tengah tiap ruangan yang tampil (titik three: x, y = tinggi, z). */
-  setLamps(pts: THREE.Vector3[]) {
+  setLamps(pts: THREE.Vector3[], own: THREE.Vector3[] = []) {
     for (const o of [...this.lamps.children]) {
       this.lamps.remove(o);
       (o as THREE.PointLight).dispose?.();
@@ -749,6 +755,18 @@ export class RealKit {
       const m = new THREE.Mesh(this.lampGeo, this.lampMat);
       m.position.set(p.x, p.y - 0.02, p.z);
       this.lamps.add(l, m);
+    }
+    // Update 22 Des: lampu dari tab Kelistrikan. Terlalu banyak → diambil merata supaya semua bagian rumah tetap terang.
+    const left = Math.max(0, max - Math.min(max, pts.length));
+    const step = Math.max(1, own.length / Math.max(1, left));
+    for (let i = 0; i < Math.min(left, own.length); i++) {
+      const p = own[Math.min(own.length - 1, Math.floor(i * step))];
+      const l = new THREE.PointLight(0xffcf94, 0, 7, 2);
+      l.position.copy(p);
+      // Lampu yang berdekatan berbagi terang supaya ruangan berlampu banyak tidak silau.
+      const near = own.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3 && Math.abs(o.y - p.y) < 1.5).length;
+      l.userData.k = Math.max(0.15, near ** -0.75) * Math.min(1.5, step);
+      this.lamps.add(l);
     }
   }
 
@@ -812,6 +830,7 @@ export class RealKit {
     this.nightEnvRT?.dispose();
     this.lampGeo.dispose();
     this.lampMat.dispose();
+    this.glowMat.dispose();
     if (this.ground) {
       this.ground.geometry.dispose();
       (this.ground.material as THREE.Material).dispose();

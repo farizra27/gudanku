@@ -142,6 +142,8 @@ export interface RabRoom {
   corner_r?: Record<number, number>;
   /** Revisi 14 Des: Dinding Tambahan yang memanjangkan sisi ruangan (dak tidak ikut bertambah). Kosong = tidak ada. */
   extra_walls?: RabExtraWall[];
+  /** Update 22 Des: lampu ruangan (tab Kelistrikan). */
+  lamps?: RabLampGroup[];
   /** Revisi 15 Des: rooftop tambahan di lantai Rooftop (atap sendiri). Kosong = bukan rooftop tambahan. */
   roof?: RabRoof;
   /** Revisi 15 Des: tinggi dinding/parapet per sisi (m) — rooftop. Kosong = tinggi ruangan. */
@@ -369,6 +371,37 @@ export interface RabTopian {
   gap?: number;
   /** Update 22 Des: radius lengkung kedua sudut luar (m). Kosong = siku. */
   r?: number;
+  /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
+  lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'margin2'>;
+}
+
+/** Update 22 Des: jenis lampu. */
+export type RabLampType = 'DOWNLIGHT_TANAM' | 'DOWNLIGHT_TEMPEL' | 'PENDANT' | 'CHANDELIER' | 'SOROT';
+
+/**
+ * Update 22 Des: satu kelompok lampu di plafon ruangan. Tata letak otomatis simetris (margin tengah kiri-kanan &
+ * atas-bawah); jarak/margin yang diisi menggantikan hitungan otomatis; pts = posisi hasil seret.
+ */
+export interface RabLampGroup {
+  id: string;
+  type: RabLampType;
+  /** Jumlah lampu. */
+  n: number;
+  /** Jumlah baris (kosong = 1). */
+  rows?: number;
+  /** Arah barisan: X = timur–barat (bawaan sisi terpanjang), Y = utara–selatan. */
+  axis?: 'X' | 'Y';
+  /** Jarak antar-lampu dalam baris / margin ke dinding (m). Isi salah satu; yang lain mengikuti. */
+  gap?: number;
+  margin?: number;
+  /** Sama, untuk arah antar-baris. */
+  gap2?: number;
+  margin2?: number;
+  /** Posisi manual tiap lampu, relatif ke pojok kotak pembatas ruangan (m), sama dengan void. */
+  pts?: [number, number][];
+  /** Diameter lampu & panjang gantungan (m). Kosong = bawaan jenisnya. */
+  d?: number;
+  drop?: number;
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
