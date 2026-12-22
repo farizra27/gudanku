@@ -46,6 +46,7 @@ import { calcView } from './rabAreaRoom';
 import { arcAngles, hasRadius, roomFillets } from './rabRadius';
 import { ceilLevelPrims } from './rabCeilLevels';
 import { lampPrims } from './rabLamp';
+import { ledPrims } from './rabLed';
 import { elecPrims } from './rabElec';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
 import { rooftopPrims } from './rabRooftop';
@@ -1418,7 +1419,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   // Update 22 Des malam #2: tepi plafon bertingkat.
   prims.push(...ceilLevelPrims(site, rooms, pos));
   // Update 22 Des: titik lampu.
-  prims.push(...lampPrims(site, rooms, ops, pos), ...elecPrims(site, floor, pos));
+  prims.push(...lampPrims(site, rooms, ops, pos), ...ledPrims(site, floor), ...elecPrims(site, floor, pos));
   // Revisi 17 Des: elevasi lantai dari tanah (layer PEIL) bila bangunan dielevasi / berlantai atas.
   {
     const bases = floorBases(site);

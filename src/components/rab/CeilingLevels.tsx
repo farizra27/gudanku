@@ -45,6 +45,11 @@ export function CeilingLevels({ site, room: r, readOnly, onSite }: { site: RabSi
 
   const setRoom = (p: Partial<RabRoom>) => onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, ...p } : x)) });
   const setLevels = (list: RabCeilLevel[]) => setRoom({ ceil_levels: list.length ? list : undefined });
+  /** LED strip di tepi level yang dihapus ikut hilang. */
+  const delLevel = (id: string) => {
+    const [ls, leds] = [levels.filter((x) => x.id !== id), (r.leds || []).filter((x) => x.level !== id)];
+    setRoom({ ceil_levels: ls.length ? ls : undefined, ...(r.leds ? { leds: leds.length ? leds : undefined } : {}) });
+  };
   const put = (id: string, p: Partial<RabCeilLevel>) =>
     setLevels(
       levels.map((l) => {
@@ -233,7 +238,7 @@ export function CeilingLevels({ site, room: r, readOnly, onSite }: { site: RabSi
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-slate-800">Level {i + 2}</p>
             {!readOnly && (
-              <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-red-600 hover:bg-red-50" aria-label={`Hapus level ${i + 2}`} onClick={(e) => { e.stopPropagation(); setLevels(levels.filter((x) => x.id !== l.id)); }} data-testid="ceil-level-del">
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-red-600 hover:bg-red-50" aria-label={`Hapus level ${i + 2}`} onClick={(e) => { e.stopPropagation(); delLevel(l.id); }} data-testid="ceil-level-del">
                 <Trash2 size={16} />
               </button>
             )}

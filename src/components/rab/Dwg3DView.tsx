@@ -1187,7 +1187,8 @@ export function Dwg3DView({
       grid.visible = false;
       kit.sunOpts = sunRef.current;
       // Revisi 22 Des #2: hanya lampu dari tab Kelistrikan yang ada & menyala di 3D.
-      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, color: l.color, watt: l.watt, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
+      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, color: l.color, watt: l.watt, strip: l.strip, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
+      kit.setWashes(level === 'GROUND' ? [] : (model.washes || []).filter((w) => level === 'ALL' || w.floor <= floor));
       kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';

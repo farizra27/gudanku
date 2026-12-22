@@ -128,6 +128,7 @@ import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
 import { extraWallPts } from '@/lib/rab/rabExtraWall';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
+import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
@@ -581,7 +582,7 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw)));
+    const next = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw))));
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);

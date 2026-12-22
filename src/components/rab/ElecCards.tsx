@@ -10,6 +10,7 @@ import { LAMP_META, lampCount } from '@/lib/rab/rabLamp';
 import { deviceLabel, gangOf, MCB_META, mcbLoads, mcbTitle, panelMcbs, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import { cablesOf, NYM_SIZES, nymOf } from '@/lib/rab/rabCable';
 import { patchDevice, setButton, setGang, swapButtons, zRange } from '@/lib/rab/rabElecEdit';
+import { ledName } from '@/lib/rab/rabLed';
 import { DraftNumber } from './RabUi';
 import { lampChip, lampField } from './LampCards';
 
@@ -37,6 +38,7 @@ export function lampChoices(site: RabSiteModel, unit: number, pos: Map<string, R
       add(`${r.id}|${g.id}`, n > 1 ? `${nm} (semua ${n} titik)` : nm);
       if (n > 1) for (let k = 0; k < n; k++) add(`${r.id}|${g.id}#${k}`, `${nm} titik ${k + 1}`);
     });
+    (r.leds || []).forEach((l, i) => add(`${r.id}|${l.id}`, `${r.name} · ${ledName(l)}${r.leds!.length > 1 ? ` ${i + 1}` : ''}`));
     for (const o of ops) {
       if (o.room_id !== r.id || !o.topian?.lamp) continue;
       const g = o.topian.lamp;

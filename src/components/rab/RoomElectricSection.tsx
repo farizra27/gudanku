@@ -23,6 +23,8 @@ import { allElec, deviceLabel, elecIssues, unitOf } from '@/lib/rab/rabElec';
 import { addDevice } from '@/lib/rab/rabElecEdit';
 import { cablePrims, cablesOf } from '@/lib/rab/rabCable';
 import { cableItems } from '@/lib/rab/rab3dElec';
+import { LedStripSection } from './LedStripSection';
+import { ledPrims } from '@/lib/rab/rabLed';
 import { renderPrim } from './PlanFullscreenEditor';
 
 const Mini3D = dynamic(() => import('./Mini3D').then((m) => m.Mini3D), { ssr: false, loading: () => <div className="grid h-64 place-items-center text-xs text-slate-500">Memuat 3D…</div> });
@@ -171,6 +173,7 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
             <g opacity={0.5} pointerEvents="none">
               {dr.prims.filter((p) => p.layer === 'DINDING' || p.layer === 'PINTU' || p.layer === 'JENDELA' || p.layer === 'TOPIAN' || (elec && p.layer === 'LISTRIK')).map((p, i) => renderPrim(p, i))}
             </g>
+            {!elec && <g pointerEvents="none" data-testid="led-plan">{ledPrims(site, floor, r.id).map((p, i) => renderPrim(p, i))}</g>}
             {elec && <g pointerEvents="none" data-testid="elec-cables">{cablePrims(site, floor, (c) => cables.has(c.id)).map((p, i) => renderPrim(p, i))}</g>}
             {!elec &&
               selGroup &&
@@ -262,6 +265,8 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
           </button>
         </div>
       )}
+
+      <LedStripSection site={site} room={r} rc={rc} pos={dr.pos} readOnly={readOnly} onSite={onSite} />
 
       {tops.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-slate-200 pt-2">

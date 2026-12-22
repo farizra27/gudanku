@@ -9,6 +9,7 @@ import { roomHeights } from '@/lib/rab/rabFloorFinish';
 import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, lampCount, lampKelvin } from '@/lib/rab/rabLamp';
 import { patchLampGroup } from '@/lib/rab/rabLampEdit';
 import { ceilingCanFollow, ceilingCm, linkCeiling, mostCommon, parentCeiling, parentKelvin, setUniversal } from '@/lib/rab/rabUniversal';
+import { ledKelvin, ledName, ledsOf, patchLed } from '@/lib/rab/rabLed';
 import { KelvinControl } from './LampLightControls';
 import { DraftNumber, Toggle } from './RabUi';
 
@@ -92,6 +93,8 @@ interface LampRow {
   type: RabLampType;
   g: Light;
   topian: boolean;
+  /** LED strip putih: nama & panjangnya (menggantikan jenis & jumlah titik). */
+  led?: { name: string; len: number };
   put: (s: RabSiteModel, p: Partial<Pick<RabLampGroup, 'kelvin' | 'kelvin_free'>>) => RabSiteModel;
 }
 
@@ -99,6 +102,7 @@ interface LampRow {
 function lampRows(site: RabSiteModel): LampRow[] {
   return site.rooms.flatMap((room) => [
     ...(room.lamps || []).map((g): LampRow => ({ key: `${room.id}|${g.id}`, room, type: g.type, g, topian: false, put: (s, p) => patchLampGroup(s, room.id, g.id, p) })),
+    ...(room.leds || []).filter((l) => !l.rgb).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free }, topian: false, led: { name: ledName(l), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
     ...(room.openings || []).flatMap((o, oi) =>
       (o.placements || []).slice(0, o.count).flatMap((pl, ui): LampRow[] => {
         const t = pl?.topian;
@@ -146,13 +150,12 @@ export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel
               <span className="min-w-0 flex-1 leading-tight">
                 <b className="block truncate text-slate-900">{byFloor(site, r.room)}</b>
                 <span className="text-slate-500">
-                  {LAMP_META[r.type].label}
-                  {r.topian ? ' topian' : ''} · {lampCount(r.g)} titik
+                  {r.led ? `${r.led.name} · ${m2(r.led.len)} m` : `${LAMP_META[r.type].label}${r.topian ? ' topian' : ''} · ${lampCount(r.g)} titik`}
                 </span>
               </span>
-              <DraftNumber value={k} decimals={0} disabled={readOnly || linked} onCommit={(v) => onSave(r.put(site, { kelvin: Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, Math.round(v))) }))} className={`${small} w-16`} aria-label={`Kelvin ${LAMP_META[r.type].label} ${r.room.name}`} data-testid="uni-light-k" />
+              <DraftNumber value={k} decimals={0} disabled={readOnly || linked} onCommit={(v) => onSave(r.put(site, { kelvin: Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, Math.round(v))) }))} className={`${small} w-16`} aria-label={`Kelvin ${r.led?.name ?? LAMP_META[r.type].label} ${r.room.name}`} data-testid="uni-light-k" />
               <span className="text-slate-500">K</span>
-              {on && <LinkIcon linked={linked} disabled={readOnly} name={`${LAMP_META[r.type].label} ${r.room.name}`} onChange={(v) => onSave(r.put(site, v ? { kelvin_free: undefined } : { kelvin_free: true, kelvin: k }))} />}
+              {on && <LinkIcon linked={linked} disabled={readOnly} name={`${r.led?.name ?? LAMP_META[r.type].label} ${r.room.name}`} onChange={(v) => onSave(r.put(site, v ? { kelvin_free: undefined } : { kelvin_free: true, kelvin: k }))} />}
             </div>
           );
         })}

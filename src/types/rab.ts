@@ -217,6 +217,39 @@ export interface RabRoom {
   ceil_color?: string;
   /** Update 22 Des malam #2: level plafon tambahan (dual / triple level). Yang lebih akhir menang bila bertumpuk. */
   ceil_levels?: RabCeilLevel[];
+  /** Update 22 Des malam #2: LED strip putih / RGB. */
+  leds?: RabLedStrip[];
+}
+
+/** LEVEL = tepi level plafon, WALL_TOP = pertemuan dinding & plafon, WALL_H = mendatar di dinding, WALL_V = tegak di dinding. */
+export type RabLedPlace = 'LEVEL' | 'WALL_TOP' | 'WALL_H' | 'WALL_V';
+
+export interface RabLedStrip {
+  id: string;
+  place: RabLedPlace;
+  /** LEVEL: id level plafon. */
+  level?: string;
+  /** WALL_TOP: sisi yang dipasangi. Kosong = semua sisi berdinding. */
+  sides?: number[];
+  /** WALL_H / WALL_V: indeks sisi ruangan. */
+  side?: number;
+  /** Jarak dari titik awal sisi (as dinding) ke awal strip / garis tegak pertama (m). Kosong = penuh / di tengah. */
+  off?: number;
+  /** Elevasi dari lantai ruangan: WALL_H = strip, WALL_V = ujung bawah (m). */
+  z?: number;
+  /** WALL_H: panjang; WALL_V: tinggi (m). Kosong = penuh. */
+  len?: number;
+  /** WALL_V: jumlah garis & jarak antar-garis (m). */
+  n?: number;
+  gap?: number;
+  /** WALL_H: cahaya ke atas (bawaan ke bawah). */
+  up?: boolean;
+  /** RGB: warna cahaya (#rrggbb). Kosong = LED putih memakai Kelvin. */
+  rgb?: string;
+  /** Daya per meter (W). Kosong = 10. */
+  watt?: number;
+  kelvin?: number;
+  kelvin_free?: boolean;
 }
 
 /** RING = bingkai keliling, ISLAND = pulau tengah, SIDE = sepanjang satu sisi, FREE = dots. */

@@ -12,6 +12,7 @@ import { isWet } from './autoRab';
 import { roomHeights } from './rabFloorFinish';
 import { isRooftopRoom } from './rabRooftopIds';
 import { hasPoly, localPoly, roomArea } from './rabGeom';
+import { ledLamps } from './rabLed';
 import { allLamps, LAMP_META } from './rabLamp';
 import { gangOf, lampsOfKey } from './rabElec';
 
@@ -50,15 +51,15 @@ export interface RoomElecInfo {
   switches: { id: string; gang: number; buttons: string[] }[];
   sockets: number;
   ac: number;
-  lamps: { label: string; n: number; via: string[] }[];
+  lamps: { label: string; n: number; via: string[]; /** LED strip: tidak menggantikan perkiraan titik lampu. */ led?: boolean }[];
 }
 
 /** Isi listrik satu ruangan: tombol saklar → lampunya, dan lampu → saklarnya (di ruangan mana pun). */
 export function roomElecInfo(site: RabSiteModel, room: RabRoom): RoomElecInfo {
   const pos = layoutSite(site);
-  const lamps = allLamps(site, undefined, pos);
+  const lamps = [...allLamps(site, undefined, pos), ...ledLamps(site)];
   const nameOf = (id: string) => site.rooms.find((r) => r.id === id)?.name ?? '?';
-  const typeName = (l: (typeof lamps)[number]) => `${LAMP_META[l.type].label}${l.op ? ' (topian)' : ''}`;
+  const typeName = (l: (typeof lamps)[number]) => l.led ?? `${LAMP_META[l.type].label}${l.op ? ' (topian)' : ''}`;
   const hit = (key: string) => lampsOfKey(lamps, key);
   const own = room.elec || [];
   const switches = own
@@ -94,7 +95,7 @@ export function roomElecInfo(site: RabSiteModel, room: RabRoom): RoomElecInfo {
     const k = `${typeName(l)}|${v.join('|')}`;
     const g = groups.get(k);
     if (g) g.n++;
-    else groups.set(k, { label: typeName(l), n: 1, via: v });
+    else groups.set(k, { label: typeName(l), n: 1, via: v, ...(l.led ? { led: true } : {}) });
   }
   return {
     switches,
@@ -113,7 +114,7 @@ export function roomInfo(site: RabSiteModel, room: RabRoom): RoomInfo {
   const poly = rc ? roomPolyOf(room, rc) : [];
   const f = floorKey(room);
   const listrik = roomElecInfo(site, room);
-  const drawnLamps = listrik.lamps.reduce((a, l) => a + l.n, 0);
+  const drawnLamps = listrik.lamps.reduce((a, l) => a + (l.led ? 0 : l.n), 0);
   const heights = roomHeights(site, room);
   const free = hasPoly(room);
   const lp = free ? localPoly(room) : [];

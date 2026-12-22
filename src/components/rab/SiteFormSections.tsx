@@ -52,6 +52,7 @@ import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningS
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
+import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
@@ -99,7 +100,7 @@ function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void)
   }, [site]);
   const commit = (raw: RabSiteModel) => {
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryCeil(ref.current, carryElec(ref.current, carryExtraWalls(ref.current, raw)));
+    const next = carryLeds(ref.current, carryCeil(ref.current, carryElec(ref.current, carryExtraWalls(ref.current, raw))));
     ref.current = next;
     onSave(next);
   };
@@ -1325,7 +1326,7 @@ export function RoomsListSection({
           const dakTab = { id: 'dak', title: 'Ruangan Dak Lantai', icon: <Layers />, content: <RoomDotsPanel site={site} room={r} readOnly={readOnly} onPatch={setRoom} onSite={commit} /> };
           const dindingTab = { id: 'dinding', title: 'Dinding Tambahan', icon: <BrickWall />, badge: r.extra_walls?.length || undefined, content: <RoomExtraWallSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const lantaiTab = { id: 'lantai', title: 'Lantai & Plafon', icon: <PanelTopDashed />, content: <RoomFloorCeilingSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
-          const lampN = (r.lamps || []).reduce((t, g) => t + lampCount(g), 0);
+          const lampN = (r.lamps || []).reduce((t, g) => t + lampCount(g), 0) + (r.leds?.length || 0);
           const listrikTab = { id: 'listrik', title: 'Kelistrikan', icon: <Lightbulb />, badge: lampN || undefined, content: <RoomElectricSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const catTab = { id: 'cat', title: 'Warna Cat', icon: <PaintRoller />, badge: r.paint ? '●' : undefined, content: <RoomPaintSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
