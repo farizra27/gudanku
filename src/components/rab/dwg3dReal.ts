@@ -412,6 +412,12 @@ export function floorStyleOf(name: string): FloorStyle {
 }
 
 /** Update 22 Des: warna input → albedo cat (×0,8 linear) supaya putih murni tetap putih, tidak silau. */
+/** Pemipaan: kilap bahan alat sanitasi (keramik, logam, plastik/beton). */
+const FIXTURE_LOOK: Record<string, { roughness: number; metalness: number }> = {
+  KERAMIK: { roughness: 0.12, metalness: 0 },
+  LOGAM: { roughness: 0.28, metalness: 0.45 },
+  '': { roughness: 0.55, metalness: 0 },
+};
 const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
 
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
@@ -719,8 +725,10 @@ export class RealKit {
             key: `kain${it.color}`,
             make: () => new THREE.MeshPhysicalMaterial({ ...this.pbr('fabric', 'plaster', 2.2), side: THREE.DoubleSide, color: col(0xd6d3d1), roughness: 1, metalness: 0, sheen: 0.6, sheenRoughness: 0.7, sheenColor: col(0xd6d3d1) }),
           };
+        if (it.color) return this.std(`fx${it.mat ?? ''}${it.color}`, { color: col(0xffffff), ...FIXTURE_LOOK[it.mat ?? ''] });
         return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':
+        if (it.color) return this.std(`fx${it.mat ?? ''}${it.color}`, { color: col(0xffffff), ...FIXTURE_LOOK[it.mat ?? ''] });
         return this.std('san', { color: 0xf8fafc, roughness: 0.08, metalness: 0 });
       case 'LAMP':
         return this.std(`lamp${it.color}`, { color: col(0xf4f4f2), roughness: 0.35, metalness: it.color === '#b08d45' ? 0.8 : 0.1 });

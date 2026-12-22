@@ -22,8 +22,10 @@ import {
   POINT_LABEL,
   pipeLen,
   plumbingSummary,
-  SAN_KINDS,
-  SAN_SIZE,
+  BURIED_KINDS,
+  hasPointInch,
+  pointInch,
+  SAN_LID,
   sanBox,
   setPtZ,
   setSegLen,
@@ -64,6 +66,8 @@ export function PlumbingSection({
   floors,
   floorLabel,
   onFloor,
+  ground = false,
+  onGround,
   pipeFilter = null,
   onPipeFilter,
   selPipe = null,
@@ -90,6 +94,9 @@ export function PlumbingSection({
   floors: number[];
   floorLabel: (f: number) => string;
   onFloor: (f: number) => void;
+  /** Tab Ground 2D sedang aktif: septictank, resapan & bak kontrol. */
+  ground?: boolean;
+  onGround?: () => void;
   /** Revisi 15 Des: filter tampilan pipa (hanya satu jenis + elevasi tiap titik & panjang tiap ruas). */
   pipeFilter?: RabPipeKind | null;
   onPipeFilter?: (k: RabPipeKind | null) => void;
@@ -106,15 +113,26 @@ export function PlumbingSection({
       {!readOnly && (
         <>
           <div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Titik sanitasi (klik di denah)</div>
-            <p className="mb-1 text-xs text-slate-500">Kloset, wastafel, shower, kran &amp; tower air sekarang ada di tab Finishing (bergambar). Titik sanitasi bisa digeser di kanvas dan diubah ukurannya di bawah.</p>
-            <div className="flex flex-wrap gap-1.5">
-              {SAN_KINDS.map((k) => (
-                <button key={k} type="button" data-testid={`plumb-point-${k}`} className={chip(tool?.mode === 'point' && tool.kind === k)} onClick={() => onTool(tool?.mode === 'point' && tool.kind === k ? null : { mode: 'point', kind: k })}>
-                  {POINT_LABEL[k]}
-                </button>
-              ))}
-            </div>
+            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Titik pemipaan (klik di denah)</div>
+            <p className="mb-1 text-xs text-slate-500">WC, wastafel, shower, kran, kran WC, water heater &amp; tower air ada di tab Finishing › Furniture. Titik di sini bisa digeser di kanvas dan diubah ukurannya di bawah.</p>
+            {(
+              [
+                ['Di Ground (tertanam)', BURIED_KINDS],
+                ['Air bersih', ['SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG']],
+                ['Air kotor & air hujan', ['FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN']],
+              ] as [string, RabPlumbPointKind[]][]
+            ).map(([title, ks]) => (
+              <div key={title} className="mb-1.5">
+                <div className="mb-1 text-[11px] font-semibold text-slate-600">{title}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ks.map((k) => (
+                    <button key={k} type="button" data-testid={`plumb-point-${k}`} className={chip(tool?.mode === 'point' && tool.kind === k)} onClick={() => onTool(tool?.mode === 'point' && tool.kind === k ? null : { mode: 'point', kind: k })}>
+                      {POINT_LABEL[k]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
           <div>
             <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Jalur pipa (klik titik demi titik)</div>
@@ -183,8 +201,11 @@ export function PlumbingSection({
           <div data-testid="pipe-views">
             <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Tampilan pemipaan</div>
             <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={chip(view === 'PLAN' && ground)} onClick={() => { onView('PLAN'); onGround?.(); }} data-testid="pipe-view-ground">
+                Ground
+              </button>
               {floors.map((f) => (
-                <button key={f} type="button" className={chip(view === 'PLAN' && f === floor)} onClick={() => { onView('PLAN'); onFloor(f); }} data-testid={`pipe-view-floor-${f}`}>
+                <button key={f} type="button" className={chip(view === 'PLAN' && !ground && f === floor)} onClick={() => { onView('PLAN'); onFloor(f); }} data-testid={`pipe-view-floor-${f}`}>
                   Denah {floorLabel(f)}
                 </button>
               ))}
@@ -230,7 +251,7 @@ export function PlumbingSection({
       </div>
 
       {pl.points
-        .filter((q) => q.floor === floor)
+        .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
           <SanPointCard key={q.id} q={q} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
         ))}
@@ -259,7 +280,9 @@ const lbl = 'flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-slate-60
 
 /** Revisi 15 Des: titik sanitasi diedit seperti ruangan (ukuran P × L × kedalaman, putar, posisi, hapus). */
 function SanPointCard({ q, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
-  const sized = !!SAN_SIZE[q.kind];
+  const buried = BURIED_KINDS.includes(q.kind);
+  const inch = hasPointInch(q.kind);
+  const sized = q.kind !== 'ROOF_DRAIN' && q.kind !== 'BUANG_HUJAN';
   const b = sanBox(q);
   return (
     <div className="flex flex-col gap-2 rounded-control border border-slate-200 bg-white p-2" data-testid="plumb-item">
@@ -279,7 +302,7 @@ function SanPointCard({ q, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; re
             [
               ['P (m)', b.w, (v: number) => onPatch({ w: v })],
               ['L (m)', b.l, (v: number) => onPatch({ l: v })],
-              ['Dalam (m)', b.d, (v: number) => onPatch({ d: v })],
+              [q.kind === 'POMPA_TARIK' || q.kind === 'POMPA_DORONG' ? 'Tinggi (m)' : 'Dalam (m)', b.d, (v: number) => onPatch({ d: v })],
               ['Putar (°)', Number(q.rot) || 0, (v: number) => onPatch({ rot: ((v % 360) + 360) % 360 || undefined })],
             ] as [string, number, (v: number) => void][]
           ).map(([t, v, fn], i) => (
@@ -288,6 +311,19 @@ function SanPointCard({ q, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; re
               <DraftNumber value={Math.round(v * 100) / 100} decimals={i === 3 ? 0 : 2} disabled={readOnly} onCommit={(x) => (i === 3 ? fn(x) : x > 0 && fn(x))} className={field} aria-label={`${t} ${POINT_LABEL[q.kind]}`} />
             </label>
           ))}
+        </div>
+      )}
+      {buried && <p className="text-[11px] text-slate-500">Ukuran luar, sudah termasuk tutup beton {Math.round(SAN_LID * 100)} cm.</p>}
+      {inch && (
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={`Ukuran pipa ${POINT_LABEL[q.kind]}`} data-testid="point-inch">
+          {(['2', '3', '4'] as const).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={pointInch(q) === k} disabled={readOnly} className={chip(pointInch(q) === k)} onClick={() => onPatch({ inch: k })}>
+              {INCH_CHIP[k]}
+            </button>
+          ))}
+          <button type="button" disabled={readOnly} className={btnGhostSm} onClick={() => onPatch({ rot: ((Number(q.rot) || 0) + 90) % 360 || undefined })}>
+            Putar 90°
+          </button>
         </div>
       )}
     </div>

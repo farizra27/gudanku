@@ -9,6 +9,7 @@ import { copyFurniture } from '@/lib/rab/rabClipboard';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import React from 'react';
 import { ChevronLeft, ChevronRight, Copy, GripVertical, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { FIXTURE_Z, fixtureZ, snapFixture } from '@/lib/rab/rabFixture';
 import { CONCRETE_KINDS, FURNITURE_KINDS, FURNITURE_LABEL, furnAsset, furnSize, furniturePrims1, TOWER_DIM, TOWER_VOLS, towerVol } from '@/lib/rab/rabFurniture';
 import { rabUid } from '@/lib/rab/rabStore';
 import { FINISH_LABEL, PARAPET_MAT_LABEL, parapetMatOf, defaultFinish, finishEdges, finishFromType, finishSpan, getFinish, railingTypeUse, railingTypes, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
@@ -45,7 +46,11 @@ function FurnThumb({ f, full = false }: { f: RabFurniture; full?: boolean }) {
         <image href={img} x={-w / 2} y={-l / 2} width={w} height={l} preserveAspectRatio="none" />
       ) : (
         furniturePrims1({ ...f, x: 0, y: 0 }).map((p, i) =>
-          p.k === 'L' ? <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} /> : null
+          p.k === 'L' ? (
+            <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} />
+          ) : p.k === 'A' && p.a1 - p.a0 > 359 ? (
+            <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} />
+          ) : null
         )
       )}
     </svg>
@@ -343,7 +348,7 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
     const n = furn.length;
     const [kind, asset_id] = kindRaw.startsWith('ASET:') ? (['ASET', kindRaw.slice(5)] as const) : ([kindRaw as FurnitureKind, undefined] as const);
     const f: RabFurniture = { id: rabUid(), kind, ...(asset_id ? { asset_id } : {}), floor, x: at ? snap5(at.x) : Math.round(((anchor?.x ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100, y: at ? snap5(at.y) : Math.round(((anchor?.y ?? 1) + 0.6 + (n % 4) * 0.4) * 100) / 100 };
-    onSave({ ...site, furniture: [...(site.furniture || []), f] });
+    onSave({ ...site, furniture: [...(site.furniture || []), snapFixture(site, f, pos)] });
     onSel?.(`F|${f.id}`);
   };
   return (
@@ -353,7 +358,7 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
       </span>
       <p className="text-xs text-slate-500">
         Seret ke denah untuk menaruh, seret objek di denah untuk memindahkan, atau isi X/Y.{' '}
-        {beton ? 'Meja beton dan dinding meja beton ikut RAB, tetapi tidak menopang bangunan.' : 'Tower air dan sanitasi (WC/kloset, wastafel, shower, kran) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi & lubang tower air.'}
+        {beton ? 'Meja beton dan dinding meja beton ikut RAB, tetapi tidak menopang bangunan.' : 'Tower air dan sanitasi (WC, wastafel, shower, kran, kran WC, water heater) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi & lubang tower air.'}
       </p>
       {!readOnly && (
         <div className="grid grid-cols-3 gap-1.5" data-testid="furn-palette">
@@ -445,6 +450,12 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
                       </option>
                     ))}
                   </select>
+                </label>
+              )}
+              {FIXTURE_Z[f.kind] != null && (
+                <label className={lbl}>
+                  Elevasi (cm)
+                  <DraftNumber value={Math.round(fixtureZ(f) * 100)} decimals={0} disabled={readOnly} onCommit={(v) => v > 0 && setF(f.id, { z: v / 100 })} className={`${field} text-right`} aria-label="Elevasi pasang dari lantai" data-testid="fixture-z" />
                 </label>
               )}
               {f.kind === 'DINDING_MEJA' && (

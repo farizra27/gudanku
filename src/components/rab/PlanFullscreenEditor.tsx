@@ -68,7 +68,8 @@ import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
 import { PipeElevationView } from './PipeElevationView';
-import { nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, SAN_SIZE, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
+import { snapFixture } from '@/lib/rab/rabFixture';
+import { BURIED_KINDS, nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
 import type { RabPipeKind } from '@/types/rab';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
@@ -667,6 +668,13 @@ export function PlanFullscreenEditor({
   // Mode 3D Editor DWG: kanvas 2D ↔ 3D (Wireframe / Hidden Line, kamera bebas) + filter Seluruh Rumah.
   const [view3d, setView3d] = useState(false);
   const [level3d, setLevel3d] = useState<'FLOOR' | 'ALL' | 'GROUND'>('FLOOR');
+  // Pemipaan: tab Ground juga ada di 2D (septictank, resapan, bak kontrol) — denah lantai terbawah dipudarkan.
+  const lowestFloor = floors.length ? Math.min(...floors) : 1;
+  const ground2d = !view3d && level3d === 'GROUND';
+  useEffect(() => {
+    if (ground2d && floor !== lowestFloor) onFloorChange(lowestFloor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ground2d, floor, lowestFloor]);
   const [confirmClose, setConfirmClose] = useState(false);
   const [lastSaved, setLastSaved] = useState<number | null>(null);
   const [fontRoom, setFontRoom] = useDwgFontScale('room');
@@ -872,7 +880,6 @@ export function PlanFullscreenEditor({
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId, finishAssets.version]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
-  const lowestFloor = floors[0];
   const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
   // Update 22 Des: balok, ring, dan sloof (buatan user maupun asli sistem) untuk filter Tampilan yang aktif.
   const beamEdit = useMemo(() => (showStruct && beamView.length ? editBeams(site, floor, beamView, d.pos) : { list: [], removed: [] }), [site, floor, d.pos, showStruct, beamView]);
@@ -1064,8 +1071,10 @@ export function PlanFullscreenEditor({
       .filter((p) => !(hidePeil && p.layer === 'PEIL'))
       // Revisi 15 Des: filter pipa aktif → pipa digambar ulang oleh lapisan filter (elevasi & panjang ruas).
       .filter((p) => !(pipeFilter && p.layer === 'PIPA'))
+      // Benda tertanam (septictank, resapan, bak kontrol) hanya di tab Ground.
+      .filter((p) => ground2d || !p.g || floor !== lowestFloor)
       .filter((p) => !inHidden(p));
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -1779,7 +1788,7 @@ export function PlanFullscreenEditor({
             {img && sz && (
               <image href={img} x={cx - sz.w / 2} y={cy - sz.l / 2} width={sz.w} height={sz.l} preserveAspectRatio="none" transform={`rotate(${Number(o.rot) || 0} ${cx} ${cy})`} pointerEvents="none" />
             )}
-            {dg && <g opacity={0.6}>{furniturePrims1({ ...o, x: cx, y: cy }).map((p, i) => renderPrim(p, i))}</g>}
+            {dg && <g opacity={0.6}>{furniturePrims1(snapFixture(site, { ...o, x: cx, y: cy }, d.pos)).map((p, i) => renderPrim(p, i))}</g>}
             <rect x={cx - b.w / 2} y={cy - b.h / 2} width={b.w} height={b.h} fill={dg ? '#3b82f6' : 'transparent'} fillOpacity={dg ? 0.12 : 0} stroke={dg || sel ? '#2563eb' : 'none'} strokeDasharray={sel && !dg ? '0.08 0.06' : undefined} strokeWidth={0.03} pointerEvents="all" className={readOnly ? undefined : 'cursor-move'} data-testid="furn-object" aria-label={furnitureName(site, o, d.pos)} onPointerDown={(e) => beginExtDown(e, 'furn', o.id, o.x, o.y, 'finish')}>
               <title>{furnitureName(site, o, d.pos)}</title>
             </rect>
@@ -2347,7 +2356,7 @@ export function PlanFullscreenEditor({
         const pos = { x: drag.x, y: drag.y };
         if (drag.what === 'area') onChange({ ...site, areas: (site.areas || []).map((a) => (a.id === drag.id ? { ...a, ...pos } : a)) });
         else if (drag.what === 'wall') onChange({ ...site, walls: (site.walls || []).map((w) => (w.id === drag.id ? { ...w, ...pos } : w)) });
-        else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
+        else if (drag.what === 'furn') onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === drag.id ? snapFixture(site, { ...o, ...pos }, d.pos) : o)) });
         else onChange({ ...site, objects: (site.objects || []).map((o) => (o.id === drag.id ? { ...o, ...pos } : o)) });
       }
     } else if (drag.kind === 'rail') {
@@ -2498,23 +2507,24 @@ export function PlanFullscreenEditor({
   const tab3d = (on: boolean, small: boolean) =>
     `min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`;
   const floorTabs = (small: boolean) =>
-    (floors.length > 1 || view3d) && (
+    floors.length > 0 && (
       <div className={`flex gap-1 ${small ? 'min-w-0 overflow-x-auto' : ''}`} role="tablist" aria-label="Lantai DWG">
-        {view3d && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={level3d === 'GROUND'}
-            onClick={() => setLevel3d('GROUND')}
-            className={tab3d(level3d === 'GROUND', small)}
-            title="Di bawah ±0,00: cakar ayam, kolom tanam, sloof, pemipaan & sanitasi"
-            data-testid="dwg3d-ground"
-          >
-            Ground
-          </button>
-        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={level3d === 'GROUND'}
+          onClick={() => {
+            setLevel3d('GROUND');
+            if (!view3d && floor !== lowestFloor) onFloorChange(lowestFloor);
+          }}
+          className={tab3d(level3d === 'GROUND', small)}
+          title={view3d ? 'Di bawah ±0,00: cakar ayam, kolom tanam, sloof, pemipaan & sanitasi' : 'Di bawah ±0,00: septictank, resapan, bak kontrol & pipa'}
+          data-testid="dwg3d-ground"
+        >
+          Ground
+        </button>
         {floors.map((f) => {
-          const on = f === floor && !(view3d && level3d !== 'FLOOR');
+          const on = f === floor && level3d !== 'GROUND' && !(view3d && level3d === 'ALL');
           return (
             <button
               key={f}
@@ -3139,6 +3149,8 @@ export function PlanFullscreenEditor({
                     // Ganti ukuran/elevasi tidak menghapus draf; ganti jenis/alat menghapus draf.
                     const keep = t?.mode === 'pipe' && plumbTool?.mode === 'pipe' && t.kind === plumbTool.kind;
                     setPlumbTool(t);
+                    // Septictank, resapan & bak kontrol digambar di tab Ground.
+                    if (t?.mode === 'point') setLevel3d(BURIED_KINDS.includes(t.kind) ? 'GROUND' : level3d === 'GROUND' && t.kind !== 'SUMUR_BOR' ? 'FLOOR' : level3d);
                     if (!keep) {
                       setPlumbDraft([]);
                       setPlumbDraftZ([]);
@@ -3161,7 +3173,12 @@ export function PlanFullscreenEditor({
                   onView={setPipeView}
                   floors={floors}
                   floorLabel={(f) => floorName(site, f)}
-                  onFloor={onFloorChange}
+                  onFloor={(f) => {
+                    setLevel3d('FLOOR');
+                    onFloorChange(f);
+                  }}
+                  ground={ground2d}
+                  onGround={() => setLevel3d('GROUND')}
                   pipeFilter={pipeFilter}
                   onPipeFilter={(k) => {
                     setPipeFilter(k);
@@ -4105,9 +4122,9 @@ export function PlanFullscreenEditor({
                 <path d={underlayPath} fill="none" stroke="#94a3b8" strokeWidth={0.02} opacity={0.7} pointerEvents="none" data-testid="dwg-underlay" />
               )}
               <g pointerEvents="none">
-                {pipeDraw ? (
+                {pipeDraw || ground2d ? (
                   <>
-                    <g opacity={plumbFade} data-testid="plan-faded">{visiblePrims.filter((p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                    <g opacity={ground2d ? 0.3 : plumbFade} data-testid="plan-faded">{visiblePrims.filter((p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
                     <g>{visiblePrims.filter((p) => p.layer === 'PIPA' || p.layer === 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
                   </>
                 ) : dimOthers ? (
@@ -4928,9 +4945,9 @@ export function PlanFullscreenEditor({
               {sidebarTab === 'pipe' && !plumbTool && !readOnly && pipeView === 'PLAN' && (
                 <g data-testid="san-drag">
                   {(site.plumbing?.points || [])
-                    .filter((q) => q.floor === floor)
+                    .filter((q) => q.floor === floor && (ground2d || floor !== lowestFloor || !BURIED_KINDS.includes(q.kind)))
                     .map((q) => {
-                      const b = SAN_SIZE[q.kind] ? sanBox(q) : { w: 0.2, l: 0.2 };
+                      const b = sanBox(q);
                       const mv = drag?.kind === 'sanPt' && drag.id === q.id ? drag : null;
                       const cx = q.x + (mv?.dx || 0);
                       const cy = q.y + (mv?.dy || 0);

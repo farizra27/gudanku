@@ -18,8 +18,9 @@ import { headHeight, holeH, KUSEN } from './rabOpeningSize';
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
 import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
-import { INCH_MM, PIPE_COLOR, SAN_KINDS, sanBox, zAt } from './rabPlumbing';
+import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
+import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
 import { roadGeom } from './rabRoad';
@@ -69,6 +70,8 @@ export type Solid3 =
   | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
   /** Update 22 Des: kerucut terpancung tegak (kap lampu) — r0 di bawah, r1 di atas. */
   | { type: 'cone'; x: number; y: number; r0: number; r1: number; z0: number; z1: number }
+  /** Pemipaan: selimut halus antar penampang (kloset) — tiap penampang jumlah titiknya sama, urut dari bawah ke atas. */
+  | { type: 'loft'; rings: P3[][] }
   /** Revisi 3D 17 Des: garis saja (motif material atap: baris genteng, sambungan lembaran). */
   | { type: 'line'; segs: [P3, P3][] };
 
@@ -141,7 +144,7 @@ export interface Item3 {
   /** Update 22 Des: tembus pandang & tidak bisa diklik (dinding di pratinjau kecil). */
   ghost?: boolean;
   /** Revisi 20 Des: material kusen/daun/pagar (warna di `color`). */
-  mat?: 'KAYU' | 'ALUMINIUM' | 'BESI' | 'KAIN';
+  mat?: 'KAYU' | 'ALUMINIUM' | 'BESI' | 'KAIN' | 'KERAMIK' | 'LOGAM';
   /** Revisi 20 Des: desain pintu (asset_id Master Desain Pintu) — foto ditempel di muka daun. */
   design?: string;
   /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
@@ -354,6 +357,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   // Revisi 3D 17 Des: Tangga Tampilan (view_only) hanya gambar 2D — tidak dibuat 3D-nya.
   const stairs3 = (fl: number) => stairsOn(site.stairs, fl).filter((sx) => !sx.view_only);
   const add = (it: Item3) => items.push(it);
+  const roomAt = (f: number, x: number, y: number) => visibleRooms.find((r) => floorKey(r) === f && !r.area && pointInPoly(roomPolyOf(r, pos.get(r.id) as Rect), x, y));
+  /** Muka lantai jadi (peil, keramik & kelandaian) di satu titik denah. */
+  const floorAt = (f: number, x: number, y: number) => {
+    const r = roomAt(f, x, y);
+    if (!r) return base.get(f) ?? 0;
+    const fin = isRooftopRoom(site, r) ? 0 : finishT(site, r);
+    return roomZ(r) + fin + floorDz(site, r, roomPolyOf(r, pos.get(r.id) as Rect), x, y, fin > 0);
+  };
   const voidBeams = voidEdgeBeams(site, pos);
 
   // Void: dak_lantai → lubang di lantai ruangan itu sendiri; aturan lama (dak di atas ruangan) → lubang di lantai di atasnya.
@@ -1152,7 +1163,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     // 5) Furnitur & sanitasi (finishing).
     for (const fu of site.furniture || []) {
       if ((fu.floor ?? 1) !== f) continue;
-      furnParts(fu, z0, f, add);
+      if (SAN_FURN.includes(fu.kind)) {
+        const zf = floorAt(f, fu.x, fu.y);
+        const { w, l } = furnSize(fu);
+        fixtureParts(fu, zf).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
+      } else furnParts(fu, z0, f, add);
     }
     // 6) Pemipaan: pipa di atas lantai → lantai ini; di bawah ±0,00 lantai terbawah → Ground.
     const pl = site.plumbing;
@@ -1177,14 +1192,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     }
     for (const q of pl?.points || []) {
       if ((q.floor ?? 1) !== f) continue;
-      const sb = sanBox(q);
-      if (SAN_KINDS.includes(q.kind) && q.kind !== 'FLOOR_DRAIN') {
-        // Septictank, resapan, bak kontrol: tertanam di bawah lantai.
-        add({ kind: 'SAN', floor: f === lowest ? GROUND : f, solid: { type: 'obox', x: q.x, y: q.y, w: sb.w, l: sb.l, rot: Number(q.rot) || 0, z0: z0 - Math.max(0.1, sb.d), z1: z0 } });
-      } else {
-        const sz = q.kind === 'FLOOR_DRAIN' ? Math.max(0.1, sb.w) : 0.12;
-        add({ kind: 'SAN', floor: f, solid: { type: 'obox', x: q.x, y: q.y, w: sz, l: sz, rot: Number(q.rot) || 0, z0, z1: z0 + 0.03 } });
-      }
+      const buried = BURIED_KINDS.includes(q.kind);
+      // Septictank, resapan, bak kontrol: tutupnya rata muka tanah (atau lantai bila di dalam ruangan).
+      const inRoom = roomAt(f, q.x, q.y);
+      const zq = buried && !inRoom ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : floorAt(f, q.x, q.y);
+      const outZ = !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
+      for (const p of pointParts(q, outZ)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid });
     }
   }
 
@@ -1585,6 +1598,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     } else if (s.type === 'prism') s.poly.forEach((q) => grow(q[0], q[1], s.z1));
     else if (s.type === 'face') s.pts.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'tris') s.tris.forEach((q) => grow(q[0], q[1], q[2]));
+    else if (s.type === 'loft') s.rings[s.rings.length - 1].forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'hexa') s.top.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'line') s.segs.forEach(([a, b]) => (grow(a[0], a[1], a[2]), grow(b[0], b[1], b[2])));
     else if (s.type === 'tube') {
@@ -1979,23 +1993,12 @@ function furnParts(fu: RabFurniture, z0: number, f: number, add0: Add) {
     case 'DINDING_MEJA':
       it(0, 0, w, l, 0, num(fu.h, 0.85));
       return;
-    case 'WC':
-      it(0, l / 2 - 0.25, w, 0.5, 0, 0.4);
-      it(0, -l / 2 + 0.09, w, 0.18, 0, 0.75); // tangki
-      return;
     case 'KOMPOR':
     case 'SINK_DAPUR':
       it(0, 0, w, l, 0, 0.9);
       return;
     case 'WASTAFEL':
       it(0, 0, w, l, 0.7, 0.85);
-      return;
-    case 'SHOWER':
-      it(0, 0, w, l, 0, 0.05);
-      add({ kind: 'FURN', floor: f, solid: { type: 'tube', a: [fu.x, fu.y, z0], b: [fu.x, fu.y, z0 + 2.0], r: 0.015 } });
-      return;
-    case 'KRAN':
-      it(0, 0, Math.max(0.06, w), Math.max(0.06, l), 0.55, 0.65);
       return;
     case 'TOWER_AIR': {
       const dim = TOWER_DIM[towerVol(fu)];
