@@ -318,7 +318,7 @@ export interface RabRoomOpening {
 }
 
 /** Revisi 10 Des malam: furnitur bergambar & meja beton (berpusat di x,y; P = w, L = l). */
-export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'TOWER_AIR';
+export type FurnitureKind = 'KASUR_110' | 'KASUR_120' | 'KASUR_180' | 'SOFA_1' | 'SOFA_PANJANG' | 'MEJA_BUNDAR' | 'MEJA_PANJANG' | 'MEJA_KOTAK' | 'WC' | 'KOMPOR' | 'SINK_DAPUR' | 'MEJA_BETON' | 'DINDING_MEJA' | 'ASET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'TOWER_AIR' | 'KRAN_WC' | 'WATER_HEATER';
 export interface RabFurniture {
   id: string;
   kind: FurnitureKind;
@@ -334,6 +334,8 @@ export interface RabFurniture {
   h?: number;
   /** Jenis ASET: id aset Master Finishing. */
   asset_id?: string;
+  /** Pemipaan: elevasi pasang di dinding dari lantai (m), untuk kran, shower, kran WC & water heater. Kosong = bawaan. */
+  z?: number;
   /** Revisi 15 Des: TOWER_AIR kapasitas (liter): 100/250/300/500/750/1000. */
   vol?: number;
 }
@@ -943,7 +945,7 @@ export interface RabBeamAdded {
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
-export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL';
+export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG';
 export type RabPipeKind = 'BERSIH' | 'KOTOR' | 'HUJAN';
 export interface RabPlumbPoint {
   id: string;
@@ -956,6 +958,8 @@ export interface RabPlumbPoint {
   l?: number;
   d?: number;
   rot?: number;
+  /** Ukuran pipa (inci) untuk ROOF_DRAIN & BUANG_HUJAN. Kosong = bawaan. */
+  inch?: string;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }

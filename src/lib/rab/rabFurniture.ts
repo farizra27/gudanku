@@ -26,8 +26,10 @@ export const FURNITURE_LABEL: Record<FurnitureKind, string> = {
   DINDING_MEJA: 'Dinding meja beton',
   ASET: 'Aset Master Finishing',
   WASTAFEL: 'Wastafel',
-  SHOWER: 'Shower',
+  SHOWER: 'Shower dinding',
   KRAN: 'Kran air',
+  KRAN_WC: 'Kran WC (jet shower)',
+  WATER_HEATER: 'Water heater',
   TOWER_AIR: 'Tower air (toren)',
 };
 
@@ -51,8 +53,10 @@ export const FURNITURE_SIZE: Record<FurnitureKind, [number, number]> = {
   DINDING_MEJA: [0.6, 0.1],
   ASET: [1, 1],
   WASTAFEL: [0.5, 0.42],
-  SHOWER: [0.9, 0.9],
-  KRAN: [0.12, 0.12],
+  SHOWER: [0.3, 0.45],
+  KRAN: [0.08, 0.16],
+  KRAN_WC: [0.2, 0.1],
+  WATER_HEATER: [0.38, 0.32],
   TOWER_AIR: [0.86, 0.86],
 };
 
@@ -80,7 +84,7 @@ export function towerHoleLocal(d: number): { id: 'IN' | 'OUT' | 'OF' | 'DR'; u: 
 }
 
 /** Furnitur sanitasi (Finishing) → jenis titik sanitasi untuk hitungan RAB. */
-export const FIXTURE_POINT: Partial<Record<FurnitureKind, 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN'>> = { WC: 'KLOSET', WASTAFEL: 'WASTAFEL', SHOWER: 'SHOWER', KRAN: 'KRAN' };
+export const FIXTURE_POINT: Partial<Record<FurnitureKind, 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'KRAN_WC' | 'WATER_HEATER'>> = { WC: 'KLOSET', WASTAFEL: 'WASTAFEL', SHOWER: 'SHOWER', KRAN: 'KRAN', KRAN_WC: 'KRAN_WC', WATER_HEATER: 'WATER_HEATER' };
 
 /** Titik sambung pipa dunia dari furnitur sanitasi & lubang tower air (untuk snap pipa). */
 export function fixtureSnapPts(site: RabSiteModel, floor: number): [number, number][] {
@@ -272,23 +276,46 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
       break;
     }
     case 'SHOWER': {
-      // Revisi 15 Des: area shower — bak/tray, garis kemiringan ke floor drain tengah, kepala shower di dinding.
-      rect(-hw, -hl, hw, hl, 1.4);
-      seg(-hw, -hl, -0.05, -0.05);
-      seg(hw, -hl, 0.05, -0.05);
-      seg(-hw, hl, -0.05, 0.05);
-      seg(hw, hl, 0.05, 0.05);
-      rect(-0.05, -0.05, 0.05, 0.05);
-      circ(0, -hl + 0.1, 0.06);
-      circ(0, -hl + 0.1, 0.03);
-      seg(0, -hl, 0, -hl + 0.04);
+      // Shower dinding bergagang: kran campur di dinding, lengan, kepala hujan persegi & gagang.
+      const hs = Math.min(0.125, Math.max(0.09, w * 0.42));
+      const vc = hl - hs;
+      rect(-0.11, -hl, 0.11, -hl + 0.05, 1.4);
+      seg(0, -hl + 0.05, 0, vc - hs, 1.4);
+      rect(-hs, vc - hs, hs, vc + hs, 1.4);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) circ(i * hs * 0.55, vc + j * hs * 0.55, 0.008);
+      circ(0.055, -hl + 0.12, 0.03);
       break;
     }
     case 'KRAN': {
-      // Revisi 15 Des: kran tembok — badan + putaran + mulut kran.
-      circ(0, 0, Math.min(hw, hl) * 0.55);
-      seg(-hw, 0, hw, 0, 1.4);
-      seg(0, 0, 0, hl, 1.4);
+      // Kran tembok tampak atas: kerah dinding, badan, tuas putar & mulut kran.
+      seg(-hw * 0.7, -hl, hw * 0.7, -hl, 1.6);
+      seg(-0.012, -hl, -0.012, hl - 0.02);
+      seg(0.012, -hl, 0.012, hl - 0.02);
+      rect(-hw, -hl * 0.25, hw, hl * 0.02, 1.2);
+      circ(0, hl - 0.018, 0.018);
+      break;
+    }
+    case 'KRAN_WC': {
+      // Stop kran + jet shower: dua titik di dinding dihubungkan selang.
+      const us = hw - 0.02;
+      seg(-hw, -hl, hw, -hl, 1.6);
+      circ(-us, 0, 0.022);
+      seg(-us, -hl, -us, -0.02);
+      rect(us - 0.02, -hl, us + 0.02, 0.0, 1.2);
+      circ(us, 0.025, 0.02);
+      for (let i = 0; i < 8; i++) {
+        const [t0, t1] = [i / 8, (i + 1) / 8];
+        seg(-us + 2 * us * t0, 0.02 + 0.045 * Math.sin(Math.PI * t0), -us + 2 * us * t1, 0.02 + 0.045 * Math.sin(Math.PI * t1));
+      }
+      break;
+    }
+    case 'WATER_HEATER': {
+      rect(-hw, -hl, hw, hl, 1.4);
+      circ(0, 0, Math.min(hw, hl) * 0.62);
+      circ(-0.05, -hl + 0.04, 0.012);
+      circ(0.05, -hl + 0.04, 0.012);
+      const [tx, ty] = W(0, 0);
+      out.push({ k: 'T', layer: 'TEKS', x: tx, y: ty, h: 0.08, text: 'WH' });
       break;
     }
     case 'TOWER_AIR': {

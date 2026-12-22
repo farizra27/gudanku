@@ -767,10 +767,12 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   return out;
 }
 
-export type Prim =
+/** `g` = benda tertanam di tanah (septictank dll.): di editor hanya tampil di tab Ground. */
+export type Prim = (
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number; /** Revisi 14 Des: warna khusus (mis. elevasi pipa). Kosong = warna layer. */ c?: string }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
-  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number };
+  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number }
+) & { g?: 1 };
 
 const line = (layer: Layer, o: 'H' | 'V', c: number, a: number, b: number): Prim =>
   o === 'H' ? { k: 'L', layer, x1: a, y1: c, x2: b, y2: c } : { k: 'L', layer, x1: c, y1: a, x2: c, y2: b };

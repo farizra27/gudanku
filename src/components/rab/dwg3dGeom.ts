@@ -56,7 +56,7 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
     const d = B.clone().sub(A);
     const len = Math.max(0.005, d.length());
-    const g = new THREE.CylinderGeometry(s.r, s.r, len, s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
+    const g = new THREE.CylinderGeometry(s.r, s.r, len, it.kind === 'SAN' || it.kind === 'FURN' ? (s.r > 0.05 ? 24 : 14) : s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
     g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
     return g;
@@ -73,6 +73,31 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     for (const [a, b, c, d] of quads) for (const i of vol >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) v.push(...P[i]);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(solidTris(v), 3));
+    g.computeVertexNormals();
+    return g;
+  }
+  if (s.type === 'loft') {
+    // Selimut memakai titik bersama antar sisi supaya normalnya halus; tutup bawah & atas terpisah (tepi tajam).
+    const n = s.rings[0].length;
+    const v: number[] = [];
+    const idx: number[] = [];
+    for (const r of s.rings) for (const q of r) v.push(q[0], q[2], q[1]);
+    const area = s.rings[0].reduce((a, q, i) => a + q[0] * s.rings[0][(i + 1) % n][1] - s.rings[0][(i + 1) % n][0] * q[1], 0);
+    const tri = (a: number, b: number, c: number) => (area > 0 ? idx.push(a, c, b) : idx.push(a, b, c));
+    for (let k = 0; k + 1 < s.rings.length; k++)
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [k * n + i, k * n + ((i + 1) % n)];
+        tri(a, b, b + n);
+        tri(a, b + n, a + n);
+      }
+    for (const [ring, up] of [[s.rings[0], false], [s.rings[s.rings.length - 1], true]] as const) {
+      const o = v.length / 3;
+      for (const q of ring) v.push(q[0], q[2], q[1]);
+      for (let i = 1; i + 1 < n; i++) up ? tri(o, o + i, o + i + 1) : tri(o, o + i + 1, o + i);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setIndex(idx);
     g.computeVertexNormals();
     return g;
   }
