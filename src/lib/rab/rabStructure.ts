@@ -11,6 +11,7 @@
 import { areaBeamEdges, areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
+import { extraWallJoints, extraWallSegs } from './rabExtraWall';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineKey, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
@@ -110,6 +111,8 @@ export interface ColumnPoint {
   foot_anchor?: number;
   /** Revisi 17 Des: panjang kolom tanam di bawahnya (m) — K1 lantai terbawah: atas plat cakar ayam s/d lantai. */
   tanam?: number;
+  /** Update 22 Des: kolom praktis Dinding Tambahan — berdiri bebas setinggi dindingnya, tanpa balok di atasnya. */
+  free?: boolean;
 }
 
 /** Revisi 17 Des: tambahan panjang besi kolom di tiap ujung (m) — panjang besi = tinggi cor + 2 × 0,35. */
@@ -235,6 +238,17 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     }
   }
   // Tahap 5: ubahan user K1 ↔ KP (simpan saran awal) dan kolom praktis manual.
+  // Update 22 Des: kolom praktis otomatis di tiap ujung & sudut Dinding Tambahan (kecuali yang sudah ada kolomnya).
+  const freeH = new Map<string, number>();
+  for (const r of site.rooms) {
+    const rc = r.extra_walls?.length && floorKey(r) === floor ? pos.get(r.id) : undefined;
+    if (!rc) continue;
+    for (const j of extraWallJoints(extraWallSegs(r, roomPolyOf(r, rc)))) {
+      if (out.some((c) => Math.hypot(c.x - j.x, c.y - j.y) < 0.1)) continue;
+      out.push({ x: j.x, y: j.y, kind: 'KP', floor, height: r2(j.h), free: true });
+      freeH.set(`${j.x},${j.y}`, r2(j.h));
+    }
+  }
   const ovs = (site.column_overrides || []).filter((o) => o.floor === floor);
   const mans = (site.manual_columns || []).filter((m) => m.floor === floor);
   // Revisi 17 Des: kolom tanam hanya di bawah K1 lantai terbawah (posisi akhir setelah digeser).
@@ -253,8 +267,8 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     }
     if (ov.removed) continue;
     let c: ColumnPoint = c0;
-    if (ov.kind !== c.kind) c = { ...c, kind: ov.kind, suggested: c.kind, height: heightAt(c.x, c.y, ov.kind) };
-    if (ov.to) c = { ...c, key: { x: c0.x, y: c0.y }, x: r3(ov.to.x), y: r3(ov.to.y), height: heightAt(ov.to.x, ov.to.y, c.kind) };
+    if (ov.kind !== c.kind) c = { ...c, kind: ov.kind, suggested: c.kind, height: freeH.get(`${c.x},${c.y}`) ?? heightAt(c.x, c.y, ov.kind) };
+    if (ov.to) c = { ...c, key: { x: c0.x, y: c0.y }, x: r3(ov.to.x), y: r3(ov.to.y), height: c.free ? c.height : heightAt(ov.to.x, ov.to.y, c.kind) };
     if (ov.rot) c = { ...c, rot: ov.rot };
     if (Number(ov.w) > 0) c = { ...c, w: ov.w };
     if (Number(ov.l) > 0) c = { ...c, l: ov.l };
@@ -1085,8 +1099,11 @@ export function snapToWallOrOpen(site: RabSiteModel, floor: number, x: number, y
 }
 
 /** QA 18 Des: titik parapet rooftop yang sudah ditempati kolom lantai bawah yang diteruskan (tidak dibuatkan KP parapet). */
-export function parapetSkip(site: RabSiteModel, pos = layoutSite(site)): (floor: number, p: [number, number]) => boolean {
+export function parapetSkip(site: RabSiteModel, pos = layoutSite(site)): (floor: number, p: [number, number], extra?: boolean) => boolean {
   const rf = site.rooftop?.floor;
   const below = rf != null ? columnsOf(site, rf - 1, pos) : [];
-  return (f, p) => f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25);
+  // Update 22 Des: ruas parapet Dinding Tambahan yang bertemu kolom lantai ini (sudut ruangan / ruas dinding penuh) memakai kolom itu.
+  const own = new Map<number, ColumnPoint[]>();
+  const colsAt = (f: number) => own.get(f) ?? (own.set(f, columnsOf(site, f, pos)), own.get(f)!);
+  return (f, p, extra) => (f === rf && below.some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.25)) || (!!extra && f !== rf && colsAt(f).some((c) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.1));
 }

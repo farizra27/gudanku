@@ -12,7 +12,7 @@ import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { innerArea, roomClosedLength, roomOpenings, unitCount } from './rabRooms';
 import { contacts, floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { finishEdges, finishSpan } from './rabFinishing';
-import { extraWallKind } from './rabExtraWall';
+import { extraWallParts } from './rabExtraWall';
 import { hasSlab, roofless } from './rabStructure';
 import { isWetRoom } from './rabPlint';
 import { roomVoidArea } from './rabRoomExtras';
@@ -125,7 +125,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
         if (s !== 'LUAR' || isFacade(poly, i)) return;
         out += Math.max(0, Math.max(0, roomClosedLength(r, i) - (touch.get(`${r.id}:${i}`) || 0)) * h - ops(r, i));
       });
-      for (const w of r.extra_walls || []) if (extraWallKind(r, w.side) === 'LUAR') out += 2 * num(w.len) * num(w.h, h);
+      for (const g of extraWallParts(r)) if (g.kind === 'LUAR') out += 2 * g.len * (g.h || h);
       add('WALL_OUT', out * c, r.name);
     }
     // 2. Sika: lantai + naik dinding.

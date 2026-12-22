@@ -10,8 +10,9 @@
  * Modul ini hanya bergantung ke rabPlan/rabFinishing/rabGeom supaya bisa dipakai rabStructure tanpa impor melingkar.
  */
 import type { RabSiteModel } from '@/types/rab';
-import { floorKey, floorsOf, layoutSite, type Rect } from './rabPlan';
+import { drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
+import { extraWallSegs } from './rabExtraWall';
 import type { Pt } from './rabGeom';
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -33,6 +34,8 @@ export interface ParapetSpan {
   h: number;
   w: number;
   beton: boolean;
+  /** Update 22 Des: ruas parapet Dinding Tambahan. */
+  extra?: boolean;
 }
 
 /** Semua ruas parapet terpasang di satu lantai. */
@@ -44,6 +47,14 @@ export function parapetSpans(site: RabSiteModel, floor: number, pos: Map<string,
     const { P, Q, len } = finishSpan(e, f);
     if (len < 0.05) continue;
     out.push({ floor, roomId: e.room.id, label: e.label, A: P, B: Q, len, h: num(f.h_custom ?? f.h, 1), w: num(f.w, 0.15), beton: parapetMatOf(f) === 'BETON' });
+  }
+  for (const r of site.rooms) {
+    const rc = r.extra_walls?.length && !r.view_hidden && floorKey(r) === floor ? pos.get(r.id) : undefined;
+    if (!rc) continue;
+    for (const g of extraWallSegs(r, roomPolyOf(r, rc))) {
+      const len = Math.hypot(g.B[0] - g.A[0], g.B[1] - g.A[1]);
+      if (g.par && len >= 0.05) out.push({ floor, roomId: r.id, label: `${r.name} · Dinding Tambahan`, A: g.A, B: g.B, len, h: g.h, w: num(g.w.w, drawWallT(site)), beton: g.w.mat === 'BETON', extra: true });
+    }
   }
   return out;
 }
@@ -85,7 +96,7 @@ export interface ParapetFrame {
  * Kolom praktis + ring balok Dinding Parapet (bata) setinggi ≥ 50 cm, per lantai. `skip(p)` = titik yang sudah
  * ditempati kolom struktur (mis. K1 lantai bawah Rooftop yang diteruskan), tidak dibuatkan KP lagi.
  */
-export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layoutSite(site), skip?: (floor: number, p: Pt) => boolean): ParapetFrame[] {
+export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layoutSite(site), skip?: (floor: number, p: Pt, extra?: boolean) => boolean): ParapetFrame[] {
   const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
   const span = Math.max(1, num(st.max_span, 3));
   const kpW = num(st.prac_size, 0.13);
@@ -96,18 +107,18 @@ export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layou
     if (!sp.length) continue;
     const ringH = Math.max(...sp.map((s) => parapetRingH(s.h)));
     const kp: { p: Pt; h: number; rh: number }[] = [];
-    const addKp = (p: Pt, h: number) => {
+    const addKp = (p: Pt, h: number, extra?: boolean) => {
       const ex = kp.find((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 0.05);
       if (ex) {
         if (h > ex.h) {
           ex.h = h;
           ex.rh = parapetRingH(h);
         }
-      } else if (!skip?.(f, p)) kp.push({ p, h, rh: parapetRingH(h) });
+      } else if (!skip?.(f, p, extra)) kp.push({ p, h, rh: parapetRingH(h) });
     };
     for (const s of sp) {
       const n = Math.max(1, Math.ceil(s.len / span - 1e-6));
-      for (let i = 0; i <= n; i++) addKp([s.A[0] + ((s.B[0] - s.A[0]) * i) / n, s.A[1] + ((s.B[1] - s.A[1]) * i) / n], s.h);
+      for (let i = 0; i <= n; i++) addKp([s.A[0] + ((s.B[0] - s.A[0]) * i) / n, s.A[1] + ((s.B[1] - s.A[1]) * i) / n], s.h, s.extra);
     }
     out.push({
       floor: f,
@@ -123,7 +134,7 @@ export function parapetFrames(site: RabSiteModel, pos: Map<string, Rect> = layou
 }
 
 /** Kuantitas RAB rangka parapet: ring balok & kolom praktis (beton m3, bekisting m2). */
-export function parapetFrameQty(site: RabSiteModel, skip?: (floor: number, p: Pt) => boolean): { ringM3: number; ringForm: number; ringLen: number; kpM3: number; kpForm: number; kpN: number; parts: string } {
+export function parapetFrameQty(site: RabSiteModel, skip?: (floor: number, p: Pt, extra?: boolean) => boolean): { ringM3: number; ringForm: number; ringLen: number; kpM3: number; kpForm: number; kpN: number; parts: string } {
   let ringM3 = 0;
   let ringForm = 0;
   let ringLen = 0;

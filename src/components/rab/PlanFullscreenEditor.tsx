@@ -110,6 +110,10 @@ import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
+import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
+import { ExtraWallCard } from './RoomExtraWallSection';
+import { extraWallPts } from '@/lib/rab/rabExtraWall';
+import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -428,6 +432,48 @@ function stickFree(moving: Pt[], others: Pt[]): Pt {
   return best;
 }
 
+/**
+ * Update 22 Des: snap dots Dinding Tambahan — sudut ruangan/dinding lain/kolom → menempel dinding → sejajar X/Y → kelipatan
+ * 15° → grid 5 cm. Shift = kunci sudut 45°.
+ */
+export function extraWallSnap(site: RabSiteModel, floor: number, pos: Map<string, Rect>, columns: Pt[]) {
+  const here = site.rooms.flatMap((r) => {
+    const rc = floorKey(r) === floor ? pos.get(r.id) : undefined;
+    return rc ? [{ r, poly: roomPolyOf(r, rc) }] : [];
+  });
+  const corners = here.flatMap((o) => o.poly);
+  const loose = [...here.flatMap((o) => (o.r.extra_walls || []).flatMap((w) => extraWallPts(w, o.poly))), ...columns];
+  const targets = (own: Pt[]) => [...corners, ...loose.filter((q) => !own.some((v) => Math.hypot(v[0] - q[0], v[1] - q[1]) < 0.05))];
+  return {
+    dot(p: Pt, nb: Pt[], own: Pt[], shift: boolean): { p: Pt; hint: string } {
+      if (shift && nb.length) return { p: snapAngle45(p, nb, 23), hint: 'Kunci sudut 45°' };
+      const prev = nb[0] ?? p;
+      const sn = snapVertex(p, 1, [prev, p, nb[1] ?? prev], targets(own));
+      if (sn.hint.startsWith('Titik')) return { p: sn.p, hint: 'Menempel sudut / kolom' };
+      let best: Pt | null = null;
+      let bd = 0.12;
+      for (const { poly: w } of here)
+        for (let i = 0; i < w.length; i++) {
+          const [a, b] = [w[i], w[(i + 1) % w.length]];
+          const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+          const t = Math.max(0, Math.min(1, ((sn.p[0] - a[0]) * (b[0] - a[0]) + (sn.p[1] - a[1]) * (b[1] - a[1])) / L2));
+          const q: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (dd < bd) {
+            bd = dd;
+            best = q;
+          }
+        }
+      return best ? { p: best, hint: 'Menempel dinding' } : { p: sn.p, hint: sn.hint };
+    },
+    move(pts: Pt[], own: Pt[]): { d: Pt; hint: string } {
+      const s = stickFree(pts, targets(own));
+      if (s[0] || s[1]) return { d: s, hint: 'Menempel sudut / kolom' };
+      return { d: [snap(pts[0][0]) - pts[0][0], snap(pts[0][1]) - pts[0][1]], hint: '' };
+    },
+  };
+}
+
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -498,8 +544,10 @@ export function PlanFullscreenEditor({
   const lastCommitRef = useRef(0);
   const [, bumpHistory] = useState(0);
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const onChange = (next: RabSiteModel) => {
-    if (next === siteRef.current) return;
+  const onChange = (raw: RabSiteModel) => {
+    if (raw === siteRef.current) return;
+    // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
+    const next = carryExtraWalls(siteRef.current, raw);
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);
@@ -784,6 +832,10 @@ export function PlanFullscreenEditor({
   // Update 22 Des: balok, ring, dan sloof (buatan user maupun asli sistem) untuk filter Tampilan yang aktif.
   const beamEdit = useMemo(() => (showStruct && beamView.length ? editBeams(site, floor, beamView, d.pos) : { list: [], removed: [] }), [site, floor, d.pos, showStruct, beamView]);
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
+  // Update 22 Des: Dinding Tambahan yang dipilih di kanvas.
+  const [xwSel, setXwSel] = useState<ExtraWallSel | null>(null);
+  const xwRoom = xwSel ? site.rooms.find((r) => r.id === xwSel.room) || null : null;
+  const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
   const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
   const plintEditing = !readOnly && (structTool === 'plint' || structTool === 'addPlint' || (!structTool && extraShow.includes('PLINT')));
@@ -793,6 +845,7 @@ export function PlanFullscreenEditor({
   const ovDraw = useMemo(() => (ovFloor != null ? drawFloor(viewSite(site, 'canvas'), ovFloor) : null), [site, ovFloor]);
   useEffect(() => {
     // Ganti lantai: batalkan alat & pilihan struktur yang terikat lantai.
+    setXwSel(null);
     setSelectedCol(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
@@ -1219,6 +1272,7 @@ export function PlanFullscreenEditor({
     setGhostBeamId(null);
     setSelectedPlintKey(null);
     setRailSel(null);
+    setXwSel(null);
   };
 
   // Update 22 Des: filter baru dinyalakan → pilihan objek yang tidak cocok dilepas.
@@ -1558,6 +1612,9 @@ export function PlanFullscreenEditor({
       return rc ? roomPolyOf(o, rc) : [];
     });
 
+  /** Update 22 Des: snap dots Dinding Tambahan. */
+  const xwSnap = extraWallSnap(site, floor, d.pos, alignPts);
+
   /** Drag Area / Dinding tambahan / Vegetasi di kanvas (posisi x,y; objek = titik pusat). */
   const beginExtDown = (e: React.PointerEvent, what: 'area' | 'wall' | 'object' | 'furn', id: string, x: number, y: number, tab: 'area' | 'dinding' | 'vegetasi' | 'finish') => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
@@ -1775,6 +1832,12 @@ export function PlanFullscreenEditor({
       if (tid === 'plan-vertex' || tid === 'inner-dot') {
         const what = tid === 'inner-dot' ? 'titik dak' : 'titik ruangan';
         text = x ? `Klik kiri: hapus ${what} ini` : `Drag: geser ${what} · Tahan X + klik: hapus`;
+      } else if (tid === 'xw-dot') {
+        text = x ? 'Klik: hapus dots dinding ini' : 'Drag: geser dots · Shift: kunci sudut 45° · Tahan X + klik: hapus';
+      } else if (tid === 'xw-hit') {
+        text = x ? 'Klik: tambah dots di dinding ini' : 'Klik: edit Dinding Tambahan · Drag: geser dinding · Tahan X + klik: tambah dots';
+      } else if (tid === 'xw-plus') {
+        text = 'Klik: sambung 1 m · Drag: sambung dinding ke titik lain';
       } else if (tid === 'pipe-pt') {
         text = x ? 'Klik: hapus titik pipa ini' : 'Drag: geser titik pipa (elevasi tetap) · Shift: 45° · Tahan X + klik: hapus';
       } else if (tid === 'pipe-filtered-hit') {
@@ -1836,7 +1899,7 @@ export function PlanFullscreenEditor({
   const onMove = (e: React.PointerEvent) => {
     if (xHeldRef.current && !drag && e.pointerType === 'mouse') {
       const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-      const next = tid === 'plan-vertex' || tid === 'inner-dot' || tid === 'pipe-pt' ? 'del' : tid === 'pipe-filtered-hit' || edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
+      const next = tid === 'plan-vertex' || tid === 'inner-dot' || tid === 'pipe-pt' || tid === 'xw-dot' ? 'del' : tid === 'xw-hit' || tid === 'pipe-filtered-hit' || edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
     updateDotTip(e);
@@ -3454,6 +3517,24 @@ export function PlanFullscreenEditor({
                 onClose={() => setSelectedBeamId(null)}
               />
             )}
+            {xwRoom && xwWall && (
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(26rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="extra-wall-inspector">
+                <ExtraWallCard
+                  room={xwRoom}
+                  wall={xwWall}
+                  title={`Dinding Tambahan · ${xwRoom.name}`}
+                  readOnly={readOnly}
+                  dot={xwSel?.dot}
+                  seg={xwSel?.seg}
+                  onPut={(w) => {
+                    onChange(saveExtraWall(materialize(site), xwRoom.id, xwWall.id, w, d.pos));
+                    if (!w) setXwSel(null);
+                    else if ((w.pts?.length ?? 2) !== (xwWall.pts?.length ?? 2)) setXwSel((s) => (s ? { ...s, dot: null } : s));
+                  }}
+                  onClose={() => setXwSel(null)}
+                />
+              </div>
+            )}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
@@ -3578,7 +3659,7 @@ export function PlanFullscreenEditor({
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
                 // Tab Finishing: furnitur & railing langsung bisa diseret tanpa menahan dulu.
-                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '');
+                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^xw-(dot|plus)$/.test(obj?.getAttribute('data-testid') || '');
                 const onBeam = obj === e.currentTarget && beamEdit.list.length > 0 && !structTool && !!beamHitAt(toWorld(e.clientX, e.clientY), 0.25);
                 if (obj && !direct && (onBeam || (obj !== e.currentTarget && e.currentTarget.contains(obj)))) {
                   e.stopPropagation();
@@ -3633,7 +3714,7 @@ export function PlanFullscreenEditor({
               }
               // Notulen 02 (A.2): X + klik kiri di dinding menang atas kolom/sloof/dinding di atasnya (kecuali titik).
               const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-              if (!canvasMode && !lockOn && tid !== 'plan-vertex' && tid !== 'inner-dot' && trySplitEdge(e)) e.preventDefault();
+              if (!canvasMode && !lockOn && tid !== 'plan-vertex' && tid !== 'inner-dot' && !tid?.startsWith('xw-') && trySplitEdge(e)) e.preventDefault();
             }}
             onPointerDown={beginCanvasDown}
             onPointerMove={onMove}
@@ -4252,6 +4333,33 @@ export function PlanFullscreenEditor({
                     );
                   return <rect x={drag.rc.x} y={drag.rc.y} width={drag.rc.w} height={drag.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" />;
                 })()}
+
+              {/* Update 22 Des: Dinding Tambahan — klik, seret, tambah/hapus dots */}
+              <ExtraWallCanvas
+                items={rooms.flatMap((r) => {
+                  const rc = d.pos.get(r.id);
+                  return rc && r.extra_walls?.length && !hiddenRoomIds.has(r.id) && !r.view_hidden ? [{ room: r, poly: roomPolyOf(r, drag?.kind === 'room' && drag.id === r.id ? drag.rc : rc) }] : [];
+                })}
+                sel={xwSel}
+                showDots={selectedRoomId}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                wallT={d.wallT || 0.12}
+                disabled={canvasMode || lockOn || !!structTool || placingNote || !!stairPick || !!railPick}
+                readOnly={readOnly}
+                xHeld={() => xHeldRef.current}
+                snapDot={xwSnap.dot}
+                snapMove={xwSnap.move}
+                onSelect={(s) => {
+                  clearSelection();
+                  setXwSel(s);
+                }}
+                onMove={(rid, id, world) => onChange(moveExtraWall(materialize(site), rid, id, world, d.pos))}
+                onPut={(rid, id, w) => {
+                  onChange(saveExtraWall(materialize(site), rid, id, w, d.pos));
+                  setXwSel((s) => (w && s ? { ...s, dot: null } : null));
+                }}
+              />
 
               {/* Tahap 3: titik sudut ruangan terpilih (drag + snap) */}
               {selectedRoom &&

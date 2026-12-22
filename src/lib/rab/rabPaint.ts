@@ -7,9 +7,10 @@
  * - Mode Dicat menutupi semua struktur (kolom, balok, ring, dll.) dengan cat dinding di sebelahnya.
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
-import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
+import { drawWallT, floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { beamDimsAt, floorBases, floorWallH } from './rabElevation';
 import { finishEdges, finishSpan, type FinishEdge, type FinishRef } from './rabFinishing';
+import { extraWallSegs } from './rabExtraWall';
 import { isRooftopRoom } from './rabRooftopIds';
 import { pointInPoly, type Pt } from './rabGeom';
 
@@ -148,6 +149,15 @@ export function makePainter(site: RabSiteModel): Painter {
       ];
     }),
   );
+  // Update 22 Des: Dinding Tambahan yang diberi warna sendiri (dua muka).
+  for (const o of rooms)
+    for (const g of extraWallSegs(o.r, o.pl)) {
+      const c = normHex(g.w.color);
+      const L = Math.hypot(g.B[0] - g.A[0], g.B[1] - g.A[1]);
+      if (!c || L < 0.05) continue;
+      const zb = bases.get(o.f) ?? 0;
+      paras.push({ P: g.A, Q: g.B, nrm: [-(g.B[1] - g.A[1]) / L, (g.B[0] - g.A[0]) / L], half: Math.max(0.13, Number(g.w.w) || drawWallT(site)) / 2 + 0.05, z0: zb - 0.02, z1: zb + g.h + 0.05, inC: c, outC: c });
+    }
   if (!paras.length) return wall;
   return (x, y, z) => {
     let hit: (typeof paras)[number] | null = null;
