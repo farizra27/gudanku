@@ -55,6 +55,7 @@ import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
+import { hangW } from '@/lib/rab/rabWallMat';
 import { OPEN_BEAM, openHeadOf } from '@/lib/rab/rabOpenHead';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
@@ -1132,7 +1133,7 @@ export function RoomsListSection({
                     )}
                   </select>
                   {!r.area && !isRooftopRoom(site, r) && !r.open_edges?.[side] && (r.sides[i] === 'TERBUKA' || partial) && (
-                    // Bukaan tanpa pintu: kosong = terbuka penuh; terisi = balok gantung 10×10 cm + pasangan di atasnya.
+                    // Bukaan tanpa pintu: kosong = terbuka penuh; terisi = balok gantung + pasangan di atasnya.
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
                       Tinggi bukaan (cm)
                       <DraftNumber
@@ -1143,7 +1144,7 @@ export function RoomsListSection({
                         className="h-8 w-20 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs tabular-nums"
                         onCommit={(v) => commit(setOpenHead(cur(), r.id, side, Math.max(0, v) / 100))}
                       />
-                      <span className="w-full font-normal">{openHeadOf(r, side) ? `Balok gantung 10×10 cm, pasangan di atasnya ${fmt(Math.max(0, (Number(r.height) || 0) - openHeadOf(r, side)! - OPEN_BEAM) * 100)} cm` : '0 = terbuka penuh, tanpa pasangan'}</span>
+                      <span className="w-full font-normal">{openHeadOf(r, side) ? `Balok gantung ${fmt(hangW(site) * 100)}×10 cm, pasangan di atasnya ${fmt(Math.max(0, (Number(r.height) || 0) - openHeadOf(r, side)! - OPEN_BEAM) * 100)} cm` : '0 = terbuka penuh, tanpa pasangan'}</span>
                     </span>
                   )}
                   {placementOf(r, side, site) === 'PARAPET' && r.open_edges?.[side] && (

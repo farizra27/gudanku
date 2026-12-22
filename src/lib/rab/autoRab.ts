@@ -297,10 +297,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const LT = lintelTotals(site);
     rule(C, 'Beton balok gantung (lintel) pintu & jendela', 'm3', LT.m3, LT.why);
     rule(C, 'Bekisting balok gantung (2 sisi + bawah)', 'm2', LT.form, `panjang ${f(LT.len)} m × tinggi × 2 sisi + alas bolongan`);
-    // Bukaan tanpa pintu yang diberi tinggi: balok gantung 10×10 cm.
+    // Bukaan tanpa pintu yang diberi tinggi: balok gantung setinggi 10 cm.
     const HB = headBeamTotals(site);
-    rule(C, 'Beton balok gantung 10/10 bukaan tanpa daun', 'm3', HB.m3, HB.why);
-    rule(C, 'Bekisting balok gantung 10/10 (2 sisi + bawah)', 'm2', HB.form, `panjang ${f(HB.len)} m × 10 cm × 2 sisi + alas bukaan`);
+    rule(C, 'Beton balok gantung bukaan tanpa daun', 'm3', HB.m3, HB.why);
+    rule(C, 'Bekisting balok gantung bukaan tanpa daun (2 sisi + bawah)', 'm2', HB.form, `panjang ${f(HB.len)} m × 10 cm × 2 sisi + alas bukaan`);
     // Update 22 Des malam: balok anak/gantung manual di dinding (hanya yang terbentuk).
     const WB = wallBeamTotals(site);
     for (const [k, nm] of [['ANAK', 'balok anak'], ['GANTUNG', 'balok gantung manual']] as const) {

@@ -933,7 +933,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const hosts = own.length ? beamHosts(site, f, pos) : [];
         for (const b of own) {
           const wd = wallBeamDims(site, b);
-          for (const [p0, p1] of wallBeamSpans(b, hosts)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0, p1, t: wd.w + 0.012, z0: z0 + wd.elev, z1: z0 + wd.elev + wd.h } });
+          for (const [p0, p1] of wallBeamSpans(b, hosts)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0, p1, t: (b.kind === 'GANTUNG' && !(Number(b.w) > 0) ? Math.max(wd.w, t) : wd.w) + 0.012, z0: z0 + wd.elev, z1: z0 + wd.elev + wd.h } });
         }
       }
       // QA 18 Des: balok tepi void — dak lantai atas yang terpotong void ditutup penuh di sekeliling lubang.

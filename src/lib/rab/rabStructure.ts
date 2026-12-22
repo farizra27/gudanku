@@ -8,6 +8,7 @@
  * - Sloof = panjang as dinding lantai 1; ring balok = panjang as dinding tiap lantai.
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
+import { hangW } from './rabWallMat';
 import { areaBeamEdges, areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
@@ -959,12 +960,12 @@ function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2:
 }
 
 /**
- * DWG Notulen 01 T6: balok gantung di atas kusen pintu/jendela, selebar tebal dinding.
+ * DWG Notulen 01 T6: balok gantung di atas kusen pintu/jendela, selebar bahan dinding (hangW).
  * Panjang = lebar kusen + 2 × dudukan kiri/kanan (RabStructure.hang_seat, bawaan 15 cm).
  */
 export function hangerPrims(site: RabSiteModel, openings: PlacedOpening[]): Prim[] {
   const seat = Math.max(0, Number(structureOf(site).hang_seat ?? 0.15));
-  const t2 = drawWallT(site) / 2;
+  const t2 = hangW(site) / 2;
   const out: Prim[] = [];
   for (const op of openings) {
     const ang = op.ang ?? (op.o === 'V' ? 90 : 0);

@@ -1,14 +1,15 @@
 /**
  * Bukaan tanpa pintu (permintaan Fariz 22 Des): sisi/ruas dinding yang dibuka bisa diberi tinggi bukaan
  * (RabRoom.open_head, m dari lantai). Kosong = terbuka penuh, tanpa pasangan & tanpa balok.
- * Terisi = balok gantung 10×10 cm tepat di atas bukaan, lalu pasangan dinding dari atas balok sampai puncak dinding.
+ * Terisi = balok gantung (hebel: 10×10 cm) tepat di atas bukaan, lalu pasangan dinding dari atas balok sampai puncak dinding.
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { lineKey, relToWorld, type LineO } from './rabGeom';
 import { floorKey, layoutSite, roomEdges } from './rabPlan';
 import { roomOpenIntervals } from './rabRooms';
+import { hangW } from './rabWallMat';
 
-/** Ukuran balok gantung bukaan tanpa pintu (m). */
+/** Tinggi balok gantung bukaan tanpa pintu (m); lebarnya = lebar balok gantung proyek (hangW, hebel 10 cm). */
 export const OPEN_BEAM = 0.1;
 
 export interface HeadRun {
@@ -100,19 +101,20 @@ export function headQty(site: RabSiteModel, roomId: string): { bata: number; fac
   return { bata, face };
 }
 
-/** Balok gantung 10×10 cm bukaan tanpa pintu; dudukan = pengaturan balok gantung (bawaan 15 cm tiap sisi). */
+/** Balok gantung bukaan tanpa pintu; dudukan = pengaturan balok gantung (bawaan 15 cm tiap sisi). */
 export function headBeamTotals(site: RabSiteModel): { n: number; len: number; m3: number; form: number; why: string } {
   const s = site.structure?.hang_seat;
   const seat = s != null && Number(s) >= 0 ? Number(s) : 0.15;
   const list = headRuns(site);
   const open = list.reduce((a, h) => a + h.b - h.a, 0);
   const len = open + list.length * 2 * seat;
+  const w = hangW(site);
   return {
     n: list.length,
     len,
-    m3: len * OPEN_BEAM * OPEN_BEAM,
-    form: len * OPEN_BEAM * 2 + open * OPEN_BEAM,
-    why: `${list.length} bukaan tanpa pintu · panjang = bukaan + 2 × ${seat.toLocaleString('id-ID')} m · 10 × 10 cm`,
+    m3: len * w * OPEN_BEAM,
+    form: len * OPEN_BEAM * 2 + open * w,
+    why: `${list.length} bukaan tanpa pintu · panjang = bukaan + 2 × ${seat.toLocaleString('id-ID')} m · ${Math.round(w * 1000) / 10} × 10 cm`,
   };
 }
 

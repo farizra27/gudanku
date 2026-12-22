@@ -7,6 +7,7 @@ import type { RabSiteModel, RabWallBeam } from '@/types/rab';
 import { extraWallSegs } from './rabExtraWall';
 import { linePoint, type Pt } from './rabGeom';
 import { parapetSpans } from './rabParapetFrame';
+import { hangW } from './rabWallMat';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, wallLines, type Prim, type Rect } from './rabPlan';
 import { manualBeamW, manualBeamH } from './rabStructure';
 
@@ -53,7 +54,7 @@ const inHost = (h: BeamHost, p: Pt) => {
 /** Ukuran penampang (L × T) & elevasi bawah balok dari lantai (m). */
 export function wallBeamDims(site: RabSiteModel, b: Pick<RabWallBeam, 'kind' | 'w' | 'h' | 'elev' | 'floor'>): { w: number; h: number; elev: number } {
   const st = site.structure;
-  const w = Number(b.w) > 0 ? Number(b.w) : b.kind === 'GANTUNG' ? drawWallT(site) : manualBeamW(site, 'ANAK');
+  const w = Number(b.w) > 0 ? Number(b.w) : b.kind === 'GANTUNG' ? hangW(site) : manualBeamW(site, 'ANAK');
   const h = Number(b.h) > 0 ? Number(b.h) : b.kind === 'GANTUNG' ? Number(st?.hang_h) || 0.15 : manualBeamH(site, 'ANAK');
   const top = floorWallTop(site, b.floor);
   return { w, h, elev: b.elev != null && Number.isFinite(Number(b.elev)) ? Number(b.elev) : b.kind === 'GANTUNG' ? Math.min(2.1, r3(top - h)) : r3(top - h) };

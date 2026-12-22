@@ -1153,6 +1153,8 @@ export interface RabStructure {
   tanam_h?: number;
   /** Lebar dudukan kiri/kanan balok gantung (m). Dipakai di Tahap 6. */
   hang_seat?: number;
+  /** Lebar (tebal) balok gantung (m). Kosong = tebal bahan dinding tanpa plester (hebel/batako 10 cm, bata merah 11 cm). */
+  hang_w?: number;
   /** QA 18 Des: tinggi balok gantung (m). Kosong = 0,15. */
   hang_h?: number;
   /** Balok anak lebar × tinggi (m). */

@@ -122,9 +122,10 @@ export const SPEC_COMPONENTS: SpecComponent[] = [
     label: 'Balok Gantung',
     fields: [
       { key: 'hang_seat', label: 'Dudukan kiri/kanan (cm)', cm: true, dims: ['l'], fallback: 0.15 },
+      { key: 'hang_w', label: 'Lebar L (cm)', cm: true, dims: ['w'], fallback: 0.1 },
       { key: 'hang_h', label: 'Tinggi T (cm)', cm: true, dims: ['h'], fallback: 0.15 },
     ],
-    note: 'Panjang balok gantung = lebar kusen + 2 × dudukan. Lebar = tebal dinding. Topian menempel ke balok gantung.',
+    note: 'Panjang balok gantung = lebar kusen + 2 × dudukan. Lebar = tebal bahan dinding tanpa plester, acian & cat (hebel dan batako 10 cm, bata merah 11 cm); isi 0 untuk kembali otomatis. Topian menempel ke balok gantung.',
   },
   {
     id: 'balok_anak',
