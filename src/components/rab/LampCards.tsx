@@ -4,7 +4,7 @@ import React from 'react';
 import { RotateCw, Trash2, Wand2, X } from 'lucide-react';
 import type { RabLampGroup, RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, roomPolyOf, type PlacedOpening, type Rect } from '@/lib/rab/rabPlan';
-import { LAMP_META, LAMP_TYPES, lampCount, lampDia, lampDrop, lampFrame, lampLayout, spread } from '@/lib/rab/rabLamp';
+import { isTube, LAMP_META, LAMP_TYPES, lampCount, lampDia, lampDrop, lampFrame, lampLayout, spread } from '@/lib/rab/rabLamp';
 import { patchLampGroup, rotateLampGroup, setTopianLamp } from '@/lib/rab/rabLampEdit';
 import { ceilingClear } from '@/lib/rab/rabFloorFinish';
 import { topianGeom } from '@/lib/rab/rabTopian';
@@ -78,7 +78,7 @@ export function LampGroupCard({
       </div>
       <label className={lbl}>
         Jenis lampu
-        <select className={lampField} disabled={readOnly} value={g.type} onChange={(e) => put({ type: e.target.value as RabLampType, d: undefined, drop: undefined })} data-testid="lamp-type">
+        <select className={lampField} disabled={readOnly} value={g.type} onChange={(e) => put({ type: e.target.value as RabLampType, d: undefined, drop: undefined, turn: undefined })} data-testid="lamp-type">
           {LAMP_TYPES.map((t) => (
             <option key={t} value={t}>
               {LAMP_META[t].label}
@@ -119,14 +119,19 @@ export function LampGroupCard({
         </>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <Num label="Diameter (cm)" value={cm(lampDia(g))} disabled={readOnly} testId="lamp-d" onCommit={(v) => put({ d: v > 0 ? Math.min(3, v / 100) : undefined })} />
+        <Num label={isTube(g.type) ? 'Panjang lampu (cm)' : 'Diameter (cm)'} value={cm(lampDia(g))} disabled={readOnly} testId="lamp-d" onCommit={(v) => put({ d: v > 0 ? Math.min(3, v / 100) : undefined })} />
         {LAMP_META[g.type].drop > 0 && <Num label="Gantung turun (cm)" value={cm(lampDrop(g))} disabled={readOnly} testId="lamp-drop" onCommit={(v) => put({ drop: v > 0 ? Math.min(5, v / 100) : undefined })} />}
       </div>
-      {!readOnly && (n > 1 || custom) && (
+      {!readOnly && (n > 1 || custom || isTube(g.type)) && (
         <div className="flex flex-wrap gap-1.5">
-          {n > 1 && (
+          {(n > 1 || isTube(g.type)) && (
             <button type="button" className={lampChip} onClick={() => onSite(rotateLampGroup(site, r.id, g.id))} data-testid="lamp-rotate">
               <RotateCw /> Putar 90°
+            </button>
+          )}
+          {n > 1 && isTube(g.type) && (
+            <button type="button" className={lampChip} aria-pressed={!!g.turn} onClick={() => put({ turn: g.turn ? undefined : true })} data-testid="lamp-turn">
+              <RotateCw /> Tabung {g.turn ? 'searah barisan' : 'melintang'}
             </button>
           )}
           {custom && (
@@ -158,15 +163,14 @@ export function TopianLampControls({ site, op, pos, readOnly, onSite }: { site: 
         <>
           <div className="grid grid-cols-3 gap-2">
             <Num label="Jumlah" value={n} decimals={0} disabled={readOnly} testId="topian-lamp-n" onCommit={(v) => put({ n: Math.max(1, Math.min(20, Math.round(v))), gap: undefined, margin: undefined })} />
-            {n > 1 && (
-              <>
-                <Num label="Spacing (cm)" value={cm(s.gap)} disabled={readOnly} testId="topian-lamp-gap" onCommit={(v) => put({ gap: v > 0 ? Math.min(g.len / (n - 1), v / 100) : undefined, margin: undefined })} />
-                <Num label="Margin (cm)" value={cm(s.margin)} disabled={readOnly} testId="topian-lamp-margin" onCommit={(v) => put({ margin: Math.max(0, Math.min(g.len / 2, v / 100)), gap: undefined })} />
-              </>
-            )}
+            {n > 1 && <Num label="Spacing (cm)" value={cm(s.gap)} disabled={readOnly} testId="topian-lamp-gap" onCommit={(v) => put({ gap: v > 0 ? Math.min(g.len / (n - 1), v / 100) : undefined, margin: undefined })} />}
           </div>
-          {!readOnly && (L.pts || L.gap != null || L.margin != null) && (
-            <button type="button" className={`${lampChip} self-start`} onClick={() => put({ gap: undefined, margin: undefined })} data-testid="topian-lamp-auto">
+          <div className="grid grid-cols-2 gap-2">
+            <Num label={n > 1 ? 'Margin X kiri-kanan (cm)' : 'Margin X dari kiri (cm)'} title="Jarak lampu dari ujung topian" value={cm(n > 1 ? s.margin : Math.min(g.len, L.margin ?? g.len / 2))} disabled={readOnly} testId="topian-lamp-margin" onCommit={(v) => put({ margin: Math.max(0, Math.min(n > 1 ? g.len / 2 : g.len, v / 100)), gap: undefined })} />
+            <Num label="Margin Y dari dinding (cm)" title="Jarak lampu dari muka dinding" value={cm(Math.min(g.depth, L.margin2 ?? g.depth / 2))} disabled={readOnly} testId="topian-lamp-margin2" onCommit={(v) => put({ margin2: Math.max(0, Math.min(g.depth, v / 100)) })} />
+          </div>
+          {!readOnly && (L.pts || L.gap != null || L.margin != null || L.margin2 != null) && (
+            <button type="button" className={`${lampChip} self-start`} onClick={() => put({ gap: undefined, margin: undefined, margin2: undefined })} data-testid="topian-lamp-auto">
               <Wand2 /> Rapikan otomatis
             </button>
           )}

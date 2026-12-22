@@ -374,11 +374,12 @@ export interface RabTopian {
   /** Update 22 Des: radius lengkung kedua sudut luar (m). Kosong = siku. */
   r?: number;
   /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
-  lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'margin2'>;
+  /** Revisi 22 Des #2: margin = arah X (dari ujung topian), margin2 = arah Y (dari muka dinding, kosong = tengah lebar). */
+  lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'turn'>;
 }
 
 /** Update 22 Des: jenis lampu. */
-export type RabLampType = 'DOWNLIGHT_TANAM' | 'DOWNLIGHT_TEMPEL' | 'PENDANT' | 'CHANDELIER' | 'SOROT';
+export type RabLampType = 'DOWNLIGHT_TANAM' | 'DOWNLIGHT_TEMPEL' | 'PENDANT' | 'CHANDELIER' | 'SOROT' | 'TL_LED' | 'TL_FLUO';
 
 /**
  * Update 22 Des: satu kelompok lampu di plafon ruangan. Tata letak otomatis simetris (margin tengah kiri-kanan &
@@ -401,9 +402,11 @@ export interface RabLampGroup {
   margin2?: number;
   /** Posisi manual tiap lampu, relatif ke pojok kotak pembatas ruangan (m), sama dengan void. */
   pts?: [number, number][];
-  /** Diameter lampu & panjang gantungan (m). Kosong = bawaan jenisnya. */
+  /** Diameter lampu (lampu TL: panjang tabung) & panjang gantungan (m). Kosong = bawaan jenisnya. */
   d?: number;
   drop?: number;
+  /** Revisi 22 Des #2: lampu TL melintang terhadap arah barisan. */
+  turn?: boolean;
 }
 
 /** Update 22 Des: peralatan listrik di dinding. */

@@ -16,7 +16,11 @@ export const LAMP_META: Record<RabLampType, { label: string; short: string; d: n
   PENDANT: { label: 'Pendant Light', short: 'PL', d: 0.3, drop: 0.6, hint: 'Menggantung dengan kabel' },
   CHANDELIER: { label: 'Chandelier', short: 'CH', d: 0.7, drop: 0.5, hint: 'Lampu gantung bercabang' },
   SOROT: { label: 'Lampu Sorot', short: 'LS', d: 0.08, drop: 0, hint: 'Kepala lampu miring' },
+  TL_LED: { label: 'TL Neon LED', short: 'TL', d: 1.2, drop: 0, hint: 'Tubular Lamp LED ramping, menempel di bawah plafon' },
+  TL_FLUO: { label: 'TL Fluorescent Tube', short: 'TF', d: 1.2, drop: 0, hint: 'Tabung neon dengan rumah lampu & ballast' },
 };
+/** Lampu tabung (TL): `d` = panjang tabung, gambarnya memanjang searah barisan. */
+export const isTube = (t: RabLampType) => t === 'TL_LED' || t === 'TL_FLUO';
 export const LAMP_TYPES = Object.keys(LAMP_META) as RabLampType[];
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -185,6 +189,8 @@ export interface PlacedLamp {
   d: number;
   drop: number;
   roomId: string;
+  /** Lampu TL: arah tabung di denah (rad). */
+  ang?: number;
   /** Lampu topian: kunci bukaannya (room_id:opening_idx:unit_idx). */
   op?: string;
   /** Di luar ruangan (hasil seret / ruangan mengecil). */
@@ -196,8 +202,9 @@ export function roomLamps(site: RabSiteModel, r: RabRoom, rc: Rect): PlacedLamp[
   if (!r.lamps?.length) return [];
   const poly = roomPolyOf(r, rc);
   const f = lampFrame(r, poly, drawWallT(site));
-  return r.lamps.flatMap((g) =>
-    lampPts(g, poly, f).map((p, i) => ({
+  return r.lamps.flatMap((g) => {
+    const ang = isTube(g.type) ? f.ang + ((lampLayout(g, f).axis === 'Y') !== !!g.turn ? Math.PI / 2 : 0) : undefined;
+    return lampPts(g, poly, f).map((p, i) => ({
       key: `${r.id}|${g.id}#${i}`,
       gid: g.id,
       i,
@@ -208,14 +215,15 @@ export function roomLamps(site: RabSiteModel, r: RabRoom, rc: Rect): PlacedLamp[
       d: lampDia(g),
       drop: lampDrop(g),
       roomId: r.id,
+      ...(ang != null ? { ang } : {}),
       ...(pointInPoly(poly, p[0], p[1]) ? {} : { outside: true }),
-    })),
-  );
+    }));
+  });
 }
 
 export const topianLampKey = (o: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${o.room_id}:${o.opening_idx}:${o.unit_idx}`;
 
-/** Lampu tempel di bawah topian satu bukaan: berjajar sepanjang topian, di tengah lebarnya. */
+/** Lampu tempel di bawah topian satu bukaan: berjajar sepanjang topian; margin X/Y kosong = di tengah. */
 export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<string, Rect>): PlacedLamp[] {
   const L = o.topian?.lamp;
   const g = L ? topianGeom(site, o, pos) : null;
@@ -225,7 +233,7 @@ export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<strin
   const s = spread(g.len, n, L.gap, L.margin);
   const manual = L.pts?.length === n ? L.pts : null;
   return Array.from({ length: n }, (_, i) => {
-    const [t, d] = manual ? manual[i] : [n === 1 ? g.len / 2 : s.margin + i * s.gap, g.depth / 2];
+    const [t, d] = manual ? manual[i] : [n === 1 ? Math.min(g.len, L.margin ?? g.len / 2) : s.margin + i * s.gap, Math.min(g.depth, L.margin2 ?? g.depth / 2)];
     return {
       key: `${r.id}|${L.id}#${i}`,
       gid: L.id,
@@ -264,7 +272,7 @@ export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, num
 }
 
 /** Simbol denah satu lampu. */
-export function lampSymbol(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd'>): Prim[] {
+export function lampSymbol(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd' | 'ang'>): Prim[] {
   const { x, y } = l;
   const A = (r: number): Prim => ({ k: 'A', layer: 'LISTRIK', cx: r3(x), cy: r3(y), r: r3(r), a0: 0, a1: 359.9 });
   const S = (x1: number, y1: number, x2: number, y2: number): Prim => ({ k: 'L', layer: 'LISTRIK', x1: r3(x + x1), y1: r3(y + y1), x2: r3(x + x2), y2: r3(y + y2), w: 0.7 });
@@ -287,6 +295,14 @@ export function lampSymbol(l: Pick<PlacedLamp, 'x' | 'y' | 'type' | 'd'>): Prim[
     case 'CHANDELIER': {
       const R = Math.max(0.2, l.d / 2);
       return [A(R * 0.35), ...spokes(6, R * 0.35, R * 0.82), ...Array.from({ length: 6 }, (_, i): Prim => ({ k: 'A', layer: 'LISTRIK', cx: r3(x + Math.cos((i * Math.PI) / 3) * R), cy: r3(y + Math.sin((i * Math.PI) / 3) * R), r: r3(R * 0.18), a0: 0, a1: 359.9 }))];
+    }
+    case 'TL_LED':
+    case 'TL_FLUO': {
+      const [c, s] = [Math.cos(l.ang ?? 0), Math.sin(l.ang ?? 0)];
+      const T = (a: number, b: number, e: number, g: number) => S(a * c - b * s, a * s + b * c, e * c - g * s, e * s + g * c);
+      const [h, w] = [l.d / 2, l.type === 'TL_LED' ? 0.04 : 0.065];
+      const box = [T(-h, -w, h, -w), T(h, -w, h, w), T(h, w, -h, w), T(-h, w, -h, -w)];
+      return l.type === 'TL_LED' ? [...box, T(-h, 0, h, 0)] : [...box, T(-h + 0.05, -0.02, h - 0.05, -0.02), T(-h + 0.05, 0.02, h - 0.05, 0.02), T(-h + 0.05, -w, -h + 0.05, w), T(h - 0.05, -w, h - 0.05, w)];
     }
     default:
       return [A(0.06), S(0.06, -0.03, 0.2, -0.1), S(0.06, 0.03, 0.2, 0.1), S(0.2, -0.1, 0.2, 0.1)];

@@ -1219,7 +1219,7 @@ export function Dwg3DView({
       grid.visible = false;
       kit.sunOpts = sunRef.current;
       // Revisi 22 Des #2: hanya lampu dari tab Kelistrikan yang ada & menyala di 3D.
-      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
+      kit.setLamps(level === 'GROUND' ? [] : (model.lamps || []).filter((l) => level === 'ALL' || l.floor <= floor).map((l) => ({ key: l.key, cool: l.cool, at: new THREE.Vector3(l.at[0], l.at[2], l.at[1]) })));
       kit.attach(c.scene, model, gy, gr && gr.pct > 0 ? grid.rotation.clone() : null, grid.position.clone());
       // Tampilan Ground (di bawah ±0,00): tanah rumput disembunyikan supaya pondasi & pipa tanam terlihat.
       if (kit.ground) kit.ground.visible = level !== 'GROUND';
@@ -1257,7 +1257,7 @@ export function Dwg3DView({
     kit?.setLampsOff(lampOff);
     for (const p of c.built.parts) {
       if (!p.it.glow || !p.it.lamp) continue;
-      if (kit) p.mesh.material = kit.glowOf(p.it.lamp);
+      if (kit) p.mesh.material = kit.glowOf(p.it);
       else {
         p.mesh.userData.mat0 ??= p.mesh.material;
         p.mesh.material = lampOff.has(p.it.lamp) ? c.lampDark : (p.mesh.userData.mat0 as THREE.Material);
