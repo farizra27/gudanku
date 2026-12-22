@@ -3,12 +3,14 @@
  *
  * Aturan hitung (keputusan brainstorm 5 Des 2026):
  * - Lantai & plafon = P × L per ruangan.
- * - Bata: sisi Luar ×1, Dempet ruang ×0,5 (dinding dipakai berdua), Dempet tetangga ×1.
+ * - Bata: dinding yang dipakai berdua dihitung sekali menurut denah (rabWallShare); ruangan tanpa posisi memakai
+ *   jenis sisi: Luar ×1, Dempet ruang ×0,5, Dempet tetangga ×1.
  * - Plester / acian / cat: muka dalam tiap sisi ×1, sisi Luar tambah muka luar (×2 total).
  * - Bukaan (pintu/jendela) dikurangi bila pengaturan RAB "kurangi bukaan" aktif:
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
+import { wallShare } from './rabWallShare';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
@@ -186,6 +188,9 @@ export function roomClosedLength(room: RabRoom, side: number, len = sideLen(room
 const BATA_FACTOR: Record<WallSide, number> = { LUAR: 1, DEMPET_RUANG: 0.5, DEMPET_TETANGGA: 1, TERBUKA: 0 };
 const FACE_FACTOR: Record<WallSide, number> = { LUAR: 2, DEMPET_RUANG: 1, DEMPET_TETANGGA: 1, TERBUKA: 0 };
 
+/** Bagian bata sisi ke-i: menurut denah bila ruangan berposisi, selain itu menurut jenis sisi. */
+const bataFactor = (room: RabRoom, side: number, site: RabSiteModel) => (room.sides[side] === 'TERBUKA' ? 0 : wallShare(site, room, side) ?? BATA_FACTOR[room.sides[side]]);
+
 /** DWG Notulen 01 T1: ketebalan dinding jadi (m) untuk ukuran gross. */
 export function wallThickness(site: Pick<RabSiteModel, 'wall_t'>): number {
   const t = Number(site.wall_t);
@@ -215,7 +220,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     // Update 22 Des malam: dinding yang diubah bentuknya di 3D memakai luas bentuknya.
     const shape = wallShapeOf(room, side);
     const wallA = shape && effLen > 0 ? wallShapeArea(shape, sideLen(room, side), hs, roomOpenIntervals(room, side)) : effLen * hs;
-    bata += wallA * BATA_FACTOR[s];
+    bata += wallA * bataFactor(room, side, site);
     faces += wallA * FACE_FACTOR[s];
     keliling += effLen;
   });
@@ -227,7 +232,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     for (const f of fl) {
       const s1 = room.sides[(f.idx - 1 + N) % N];
       const s2 = room.sides[f.idx % N];
-      bata += f.dPerim * h * (BATA_FACTOR[s1] + BATA_FACTOR[s2]) / 2;
+      bata += f.dPerim * h * (bataFactor(room, (f.idx - 1 + N) % N, site) + bataFactor(room, f.idx % N, site)) / 2;
       faces += f.dPerim * h * (FACE_FACTOR[s1] + FACE_FACTOR[s2]) / 2;
       keliling += f.dPerim;
       rArea += f.dArea;
@@ -242,7 +247,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   }
   // Notulen 02 revisi 4: ruangan lebih rendah → dinding turun sampai lantainya (rata-rata dua ujung tiap sisi).
   if (hasPeil(room)) {
-    const ex = peilWallExtra(room, (i) => roomClosedLength(room, i), (i) => BATA_FACTOR[room.sides[i]]);
+    const ex = peilWallExtra(room, (i) => roomClosedLength(room, i), (i) => bataFactor(room, i, site));
     bata += ex.bata;
     faces += ex.face;
   }
@@ -270,10 +275,11 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
 
 export function freeWallQty(w: RabFreeWall): Partial<Record<QtyKind, number>> {
   const a = n(w.length) * n(w.height);
-  if (w.calc_deduct == null && w.calc_extra == null) return { BATA: a, PLESTER: a * FACE_FACTOR[w.side], ACI: a * FACE_FACTOR[w.side], CAT: a * FACE_FACTOR[w.side] };
+  const aB = a * (w.calc_share ?? 1);
+  if (w.calc_deduct == null && w.calc_extra == null) return { BATA: aB, PLESTER: a * FACE_FACTOR[w.side], ACI: a * FACE_FACTOR[w.side], CAT: a * FACE_FACTOR[w.side] };
   // Revisi 10 Des malam: dinding sisi Area — tambahan beda peil & potongan bukaan.
   const d = n(w.calc_deduct);
-  const bata = Math.max(0, a + (w.calc_extra?.bata || 0) - d);
+  const bata = Math.max(0, aB + (w.calc_extra?.bata || 0) - d);
   const face = Math.max(0, (a + (w.calc_extra?.face || 0)) * FACE_FACTOR[w.side] - d * FACE_FACTOR[w.side]);
   return { BATA: bata, PLESTER: face, ACI: face, CAT: face };
 }
@@ -338,9 +344,8 @@ function pickRooms<T extends { name: string; floor: number | null }>(list: T[], 
  */
 function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: number): string | null {
   if (kind !== 'BATA' && kind !== 'PLESTER' && kind !== 'ACI' && kind !== 'CAT') return null;
-  const fac = kind === 'BATA' ? BATA_FACTOR : FACE_FACTOR;
   let lenF = 0;
-  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i as number) * fac[sd]));
+  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i) * (kind === 'BATA' ? bataFactor(r, i, site) : FACE_FACTOR[sd])));
   const h = n(r.height);
   let txt = `${r.name}: (${fmt(r2(lenF))} m${kind === 'BATA' ? ' dinding efektif' : ' muka dinding'} × ${fmt(h)} m)`;
   if (site.deduct_openings) {

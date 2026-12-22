@@ -66,7 +66,7 @@ export function MaterialNeedsPanel({ site, sections, readOnly, onMat }: { site: 
           </tbody>
         </table>
         <p className="mt-1 text-xs text-slate-500">
-          Sisi yang menempel ruangan lain dihitung setengah karena dindingnya dipakai berdua.{' '}
+          Total untuk satu bangunan. Dinding yang dipakai berdua dihitung sekali, lalu dibagi rata ke ruangan yang memakainya.{' '}
           {site.deduct_openings ? 'Pintu dan jendela sudah dipotong.' : 'Pintu dan jendela belum dipotong; nyalakan "Kurangi luas bukaan" di Bukaan & Pagar bila ingin dipotong.'}
         </p>
       </div>

@@ -614,6 +614,8 @@ export interface RabFreeWall {
   /** Revisi 10 Des malam (hanya pandangan hitungan, tidak disimpan): luas bukaan yang dipotong (m²) & tambahan dinding beda peil sisi Area. */
   calc_deduct?: number;
   calc_extra?: { bata: number; face: number };
+  /** Hanya pandangan hitungan: bagian dinding sisi Area yang ditanggung Area (sisanya ditanggung ruangan yang menempel). */
+  calc_share?: number;
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */

@@ -75,7 +75,7 @@ const SIDES: WallSide[] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_TETANGGA', 'TERBUKA']
 const SIDE_HELP: Record<WallSide, string> = {
   LUAR: 'Sisi menghadap luar (halaman, jalan, taman). Dinding dihitung penuh; plester, acian & cat dihitung 2 muka (dalam + luar).',
   DEMPET_RUANG:
-    'Sisi menempel ruangan lain di bangunan yang sama. Dinding dipakai berdua, jadi bata dihitung setengah di tiap ruangan; plester/cat 1 muka (muka sebelah dihitung oleh ruangan sebelah).',
+    'Sisi menempel ruangan lain di bangunan yang sama. Dinding dipakai berdua, jadi bata dihitung sekali dan dibagi ke kedua ruangan (panjang yang menempel dibaca dari denah); plester/cat 1 muka (muka sebelah dihitung oleh ruangan sebelah).',
   DEMPET_TETANGGA: 'Sisi menempel bangunan tetangga. Dinding dibangun sendiri (bata penuh), tapi hanya muka dalam yang diplester & dicat.',
   TERBUKA: 'Dinding dihapus karena ruangan menyatu dengan ruangan sebelah (mis. ruang tamu + ruang keluarga, ruang berbentuk L). Tidak ada bata, plester & cat di sisi ini.',
 };
