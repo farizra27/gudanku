@@ -37,7 +37,7 @@ export function railingDims(t: Pick<RabRailingType, 'kind' | 'h' | 'w' | 'mm'>):
 }
 
 /** Gambar kecil furnitur (tampak denah) untuk palet. */
-function FurnThumb({ f, full = false }: { f: RabFurniture; full?: boolean }) {
+export function FurnThumb({ f, full = false }: { f: RabFurniture; full?: boolean }) {
   const { w, l } = furnSize(f);
   const img = furnAsset(f)?.image;
   const m = Math.max(w, l) * 0.04;
