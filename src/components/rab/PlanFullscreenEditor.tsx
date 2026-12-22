@@ -3203,6 +3203,7 @@ export function PlanFullscreenEditor({
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
               locked={editLock}
+              onSite={readOnly ? undefined : onChange}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
                 return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;

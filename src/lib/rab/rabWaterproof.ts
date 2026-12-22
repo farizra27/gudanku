@@ -7,9 +7,10 @@
  *           lantai kamar mandi, balkon, rooftop & dak outdoor + keliling dinding/parapetnya × tinggi naik dinding.
  * Semua sudah dikali jumlah unit seperti ringkasan lain. Hitungan RAB lain tidak berubah.
  */
+import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
-import { innerArea, roomClosedLength, roomOpenings, unitCount } from './rabRooms';
+import { innerArea, roomClosedLength, roomOpenIntervals, sideLen, roomOpenings, unitCount } from './rabRooms';
 import { contacts, floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { finishEdges, finishSpan } from './rabFinishing';
 import { extraWallParts } from './rabExtraWall';
@@ -123,7 +124,10 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
       let out = 0;
       r.sides.forEach((s, i) => {
         if (s !== 'LUAR' || isFacade(poly, i)) return;
-        out += Math.max(0, Math.max(0, roomClosedLength(r, i) - (touch.get(`${r.id}:${i}`) || 0)) * h - ops(r, i));
+        const shape = wallShapeOf(r, i);
+        const full = roomClosedLength(r, i);
+        const k = shape && full > 0 && h > 0 ? wallShapeArea(shape, sideLen(r, i), h, roomOpenIntervals(r, i)) / (full * h) : 1;
+        out += Math.max(0, Math.max(0, full - (touch.get(`${r.id}:${i}`) || 0)) * h * k - ops(r, i));
       });
       for (const g of extraWallParts(r)) if (g.kind === 'LUAR') out += 2 * g.len * (g.h || h);
       add('WALL_OUT', out * c, r.name);

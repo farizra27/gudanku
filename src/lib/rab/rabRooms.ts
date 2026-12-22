@@ -9,6 +9,7 @@
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
+import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
@@ -211,8 +212,11 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     const effLen = roomClosedLength(room, side);
     // Revisi 15 Des: tinggi per sisi (rooftop); kosong = tinggi ruangan.
     const hs = room.side_h?.[side] != null && Number(room.side_h[side]) >= 0 ? Number(room.side_h[side]) : h;
-    bata += effLen * hs * BATA_FACTOR[s];
-    faces += effLen * hs * FACE_FACTOR[s];
+    // Update 22 Des malam: dinding yang diubah bentuknya di 3D memakai luas bentuknya.
+    const shape = wallShapeOf(room, side);
+    const wallA = shape && effLen > 0 ? wallShapeArea(shape, sideLen(room, side), hs, roomOpenIntervals(room, side)) : effLen * hs;
+    bata += wallA * BATA_FACTOR[s];
+    faces += wallA * FACE_FACTOR[s];
     keliling += effLen;
   });
   // Revisi 14 Des: radius sudut → keliling/dinding berubah (busur menggantikan potongan dua sisi).

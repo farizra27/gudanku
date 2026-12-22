@@ -5,6 +5,7 @@
  * tangga (blok per anak tangga), dinding kuda-kuda & bidang atap rooftop, railing/parapet sisi terbuka.
  * Murni hitungan (tanpa three.js) supaya bisa dipakai ulang & diuji.
  */
+import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
 import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
@@ -558,16 +559,22 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
-    const lines = new Map<string, { o: LineO; c: number; ang: number; iv: [number, number][]; open: [number, number][]; hs: { a: number; b: number; h: number }[] }>();
+    const lines = new Map<string, { o: LineO; c: number; ang: number; iv: [number, number][]; open: [number, number][]; hs: { a: number; b: number; h: number }[]; shapes: LineShape[] }>();
     for (const r of rooms) {
       const rc = pos.get(r.id)!;
       roomEdges(r, rc).forEach((e) => {
         const k = lineKey(e.o, e.c, e.ang);
-        const L = lines.get(k) || { o: e.o, c: e.c, ang: e.ang, iv: [], open: [], hs: [] };
+        const L = lines.get(k) || { o: e.o, c: e.c, ang: e.ang, iv: [], open: [], hs: [], shapes: [] };
         const openW = roomOpenIntervals(r, e.side, e.b - e.a).map((iv) => relToWorld(e, iv));
         L.iv.push(...subtractIntervals([[e.a, e.b]], openW));
         if (!r.area) L.open.push(...openW);
         L.hs.push({ a: e.a, b: e.b, h: num(r.side_h?.[e.side], num(r.height, 3)) });
+        // Update 22 Des malam: bentuk dinding hasil edit dots di 3D.
+        const ws = r.area ? null : wallShapeOf(r, e.side);
+        if (ws) {
+          const [Ls, Hs] = [e.b - e.a, wallSideH(r, e.side)];
+          L.shapes.push({ a: e.a, b: e.b, pts: ws.map(([x, z]): Pt => [relToWorld(e, [x * Ls, x * Ls])[0], z * Hs]) });
+        }
         lines.set(k, L);
       });
     }
@@ -605,7 +612,19 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
         for (const low of [false, true]) {
           const HH = low ? Math.min(H, LOW_WALL_H) : H;
-          for (const [sa, sb, za, zb] of wallPieces(a - t2, b + t2, HH, holes)) {
+          const shaped = L.shapes.filter((x) => x.a < b - 0.01 && x.b > a + 0.01);
+          if (shaped.length) {
+            // Bagian di bawah lantai (hasil tarikan ke bawah) ikut digambar; tangga di atasnya tetap memotong puncak.
+            for (const pc of [...wallPieces(a - t2, b + t2, HH, holes), [a - t2, b + t2, -50, 0] as [number, number, number, number]])
+              for (const [s0, s1, b0, b1, t0, t1] of clipPiece(pc, shaped, [a, b])) {
+                const cap = (s: number, v: number) => (ceils.length ? Math.min(v, wallCeil(P(s), nrm) ?? v) : v);
+                const [u0, u1] = [Math.max(b0, cap(s0 + 0.001, t0)), Math.max(b1, cap(s1 - 0.001, t1))];
+                if (Math.max(u0 - b0, u1 - b1) < 0.003) continue;
+                const ring: [number, number][] = [[s0, t2], [s1, t2], [s1, -t2], [s0, -t2]];
+                const at = (zs: number[]) => ring.map(([s, d], k) => [...P(s, d), z0 + zs[k]] as SP3);
+                add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'hexa', bot: at([b0, b1, b1, b0]), top: at([u0, u1, u1, u0]) } });
+              }
+          } else for (const [sa, sb, za, zb] of wallPieces(a - t2, b + t2, HH, holes)) {
             const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => wallCeil(P(sv), nrm)) : null;
             if (!under || (under.length === 1 && Math.abs(under[0][3] - zb) < 1e-6 && Math.abs(under[0][4] - zb) < 1e-6)) {
               add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t, z0: z0 + za, z1: z0 + zb } });
