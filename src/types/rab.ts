@@ -98,6 +98,8 @@ export interface RabRoomArea {
 export interface RabRoom {
   /** Revisi 20 Des: Balok Lantai untuk dak di atas ruangan ini (balok di puncak dinding ruangan). false = OFF; kosong = ON. */
   slab_beam?: boolean;
+  /** Update 23 Des: nomor sisi yang Balok Lantainya dimatikan sendiri-sendiri (ruangan tetap ON). Kosong = semua sisi berbalok. */
+  slab_beam_off?: number[];
   /** Revisi 20 Des: warna cat dinding (mode 3D Dicat). */
   paint?: RabRoomPaint;
   id: string;
