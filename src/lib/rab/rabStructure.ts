@@ -12,7 +12,7 @@ import { areaBeamEdges, areaBeamPrims, areaColumnPrims, areaStructTotals } from 
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
 import { extraWallJoints, extraWallSegs } from './rabExtraWall';
-import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, wallLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
+import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, frameLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineKey, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
 import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } from './rabElevation';
@@ -162,7 +162,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   const raw = site;
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
-  const walls = wallLines(site, floor, pos);
+  const walls = frameLines(site, floor, pos);
   const pts: { x: number; y: number }[] = [];
   const addPt = (x: number, y: number) => {
     if (!pts.some((p) => Math.abs(p.x - x) < EPS && Math.abs(p.y - y) < EPS)) pts.push({ x: r3(x), y: r3(y) });
@@ -406,7 +406,7 @@ const norm360 = (d: number) => {
 /** Tahap 5: titik terdekat di as dinding (untuk menempelkan KP manual), null bila > maxDist. */
 export function snapToWall(site: RabSiteModel, floor: number, x: number, y: number, maxDist = 0.4): { x: number; y: number } | null {
   let best: { x: number; y: number; d: number } | null = null;
-  for (const w of wallLines(site, floor)) {
+  for (const w of frameLines(site, floor)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     const q = lineParam(w.o, w.c, x, y, ang);
     const t = Math.max(w.a, Math.min(w.b, q.t));
@@ -434,7 +434,7 @@ export function sloofSegments(site: RabSiteModel, pos = layoutSite(site), withRe
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const fl = floorsOf(site)[0];
   if (fl == null) return [];
-  const walls = wallLines(site, fl, pos);
+  const walls = frameLines(site, fl, pos);
   const k1 = columnsOf(site, fl, pos).filter((c) => c.kind === 'K1');
   const removed = new Set(site.sloof_removed || []);
   const out: (SloofSeg & { removed?: boolean })[] = [];
@@ -617,7 +617,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const floors = all.filter((f) => onlyFloor == null || f === onlyFloor);
   const fs: FloorStructure[] = floors.map((f) => {
     const cols = columnsOf(site, f, pos);
-    const walls = wallLines(site, f, pos);
+    const walls = frameLines(site, f, pos);
     const k1 = cols.filter((c) => c.kind === 'K1');
     const kp = cols.filter((c) => c.kind === 'KP');
     const of = slabOwnerFloor(site, f);
@@ -771,7 +771,7 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
     if (removed && !withRemoved) return;
     out.push({ key, x1: r3(p[0]), y1: r3(p[1]), x2: r3(q[0]), y2: r3(q[1]), len: r3(Math.hypot(q[0] - p[0], q[1] - p[1])), ...(removed ? { removed: true } : {}) });
   };
-  for (const w of wallLines(site, src, pos)) {
+  for (const w of frameLines(site, src, pos)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     const cols = k1.filter((c) => onLine(w, c.x, c.y)).map((c) => lineParam(w.o, w.c, c.x, c.y, ang).t);
     for (const [a, b] of slabBeamSpansRaw(site, src, w, pos)) {
@@ -809,7 +809,7 @@ function slabBeamSpansRaw(site: RabSiteModel, floor: number, wl: WallLine, pos =
 
 /** Revisi 20 Des: panjang balok di puncak dinding lantai ini (as dinding dikurangi ruangan yang Balok Lantainya OFF). */
 export function slabBeamLen(site: RabSiteModel, floor: number, pos = layoutSite(site)): number {
-  return wallLines(site, floor, pos).reduce((a, w) => a + slabBeamSpans(site, floor, w, pos).reduce((s, [x, y]) => s + (y - x), 0), 0);
+  return frameLines(site, floor, pos).reduce((a, w) => a + slabBeamSpans(site, floor, w, pos).reduce((s, [x, y]) => s + (y - x), 0), 0);
 }
 
 /** Tebak jenis pekerjaan struktur dari uraian. */
@@ -1021,7 +1021,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
   if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, g.w ?? st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];
   const src = kind === 'BALOK' ? floor - 1 : floor;
-  const auto = wallLines(site, src, pos).flatMap((w) => {
+  const auto = frameLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     // Revisi 20 Des: sisi ruangan yang Balok Lantainya OFF tidak digambar.
     return slabBeamSpans(site, src, w, pos).flatMap(([a, b]) => {

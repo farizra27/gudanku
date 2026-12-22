@@ -4,13 +4,14 @@
  * RabArea (pekerjaan Area lama: atap garasi, rabat, struktur area) + dinding tambahan untuk sisi yang berdinding,
  * sehingga ruangan bangunan dan hitungan Area lama tidak berubah.
  */
+import { extraWallParts } from './rabExtraWall';
 import { wallShare } from './rabWallShare';
 import { holeArea } from './rabOpeningSize';
 import type { RabArea, RabFreeWall, RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { isAttachedBalkon } from './rabBalkon';
 import { roomPolyOf } from './rabPlan';
 import { bboxOf, sideFromTo, type Pt } from './rabGeom';
-import { roomOpenings } from './rabRooms';
+import { wallOpenings } from './rabRooms';
 import { peilWallExtra } from './rabPeil';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -98,7 +99,7 @@ function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
   const deduct = new Map<number, number>();
   if (site.deduct_openings)
     for (const o of r.openings || []) {
-      const t = roomOpenings({ ...r, openings: [o] }, site)[0];
+      const t = wallOpenings({ ...r, openings: [o] }, site)[0];
       if (!t) continue;
       const side = o.side != null && walled[o.side] ? o.side : firstWalled;
       if (side < 0) continue;
@@ -122,6 +123,11 @@ function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
       ...(share != null && share < 1 ? { calc_share: share } : {}),
       ...(ex.bata > 0 || ex.face > 0 ? { calc_extra: ex } : {}),
     });
+  });
+  // Dinding Tambahan milik Area (mis. sayap balkon): bata + muka, sama dengan milik ruangan (beton dihitung di autoRab).
+  extraWallParts(r).forEach((g, k) => {
+    if (g.w.mat === 'BETON' || !(g.len > 0.01)) return;
+    out.push({ id: `${r.id}-x${k}`, name: `${r.name} dinding tambahan ${k + 1}`, floor: r.floor, unit_type_id: r.unit_type_id, length: r3(g.len), height: g.h, side: g.kind === 'DEMPET_TETANGGA' ? 'DEMPET_TETANGGA' : 'LUAR' });
   });
   return out;
 }

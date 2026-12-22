@@ -2,6 +2,7 @@
  * Revisi 14 Des: Shift + klik kiri dinding = ganti cepat Penempatan Dinding satu sisi ruangan, berurutan:
  * Luar → Dempet Ruang → Dempet Tetangga → Sisi Terbuka (railing/kaca) → Dinding Parapet → Tanpa Dinding → Luar.
  */
+import { roomOpenIntervals } from './rabRooms';
 import type { RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { finishFromType, railingTypes, resolveFinish } from './rabFinishing';
 import { applySideFixes, contacts, layoutSite, sideFixes } from './rabPlan';
@@ -113,4 +114,22 @@ export function autoMergeSides(site: RabSiteModel, roomIds: string[]): RabSiteMo
   }
   const fx = sideFixes(site).filter((f) => ids.has(f.room_id) && f.from === 'LUAR' && f.to === 'DEMPET_RUANG');
   return fx.length ? applySideFixes(site, fx) : site;
+}
+
+/** Tinggi bukaan tanpa pintu (m; 0 = terbuka penuh) di sisi ini dan sisi pasangannya yang sama-sama terbuka. */
+export function setOpenHead(site: RabSiteModel, roomId: string, side: number, h: number): RabSiteModel {
+  const hit = [{ room_id: roomId, side }, ...sharedPartners(site, roomId, side)];
+  return {
+    ...site,
+    rooms: site.rooms.map((r) => {
+      const mine = hit.filter((x) => x.room_id === r.id && (x.room_id === roomId || roomOpenIntervals(r, x.side).length > 0));
+      if (!mine.length) return r;
+      const oh = { ...(r.open_head || {}) };
+      for (const x of mine) {
+        if (h > 0) oh[x.side] = Math.round(h * 1000) / 1000;
+        else delete oh[x.side];
+      }
+      return { ...r, open_head: Object.keys(oh).length ? oh : undefined };
+    }),
+  };
 }

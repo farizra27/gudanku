@@ -4,7 +4,7 @@
  * melintang di antara dua balok sejajar jadi siku 90°).
  */
 import type { RabSiteModel } from '@/types/rab';
-import { layoutSite, wallLines } from './rabPlan';
+import { layoutSite, frameLines } from './rabPlan';
 import { linePoint, type Pt } from './rabGeom';
 
 export function snapAngleStep(from: Pt, p: Pt, step = 45): { u: Pt; deg: number; t: number } {
@@ -19,7 +19,7 @@ export function snapAngleStep(from: Pt, p: Pt, step = 45): { u: Pt; deg: number;
 /** Segmen acuan di lantai: as dinding + balok manual (lantai ini & lantai bawah). */
 function refSegments(site: RabSiteModel, floor: number, pos = layoutSite(site)): [Pt, Pt][] {
   const out: [Pt, Pt][] = [];
-  for (const w of wallLines(site, floor, pos)) {
+  for (const w of frameLines(site, floor, pos)) {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
     out.push([linePoint(w.o, w.c, w.a, ang), linePoint(w.o, w.c, w.b, ang)]);
   }

@@ -279,6 +279,16 @@ export function inwardSign(e: Pick<GEdge, 'o' | 'c' | 'ang'>, poly: Pt[]): 1 | -
   return lineParam(e.o, e.c, cx, cy, e.ang).off >= 0 ? 1 : -1;
 }
 
+/** Seperti inwardSign, tetapi dibaca di tengah sisinya: benar juga untuk ruangan bercoak (L, potongan kamar mandi). */
+export function insideSign(e: Pick<GEdge, 'o' | 'c' | 'ang' | 'a' | 'b'>, poly: Pt[]): 1 | -1 {
+  const m = (e.a + e.b) / 2;
+  const [p, q] = [linePoint(e.o, e.c, m, e.ang, 0.02), linePoint(e.o, e.c, m, e.ang, -0.02)];
+  const [ip, iq] = [pointInPoly(poly, p[0], p[1]), pointInPoly(poly, q[0], q[1])];
+  if (ip === iq) return inwardSign(e, poly);
+  const off = lineParam(e.o, e.c, p[0], p[1], e.ang).off >= 0 ? 1 : -1;
+  return (ip ? off : -off) as 1 | -1;
+}
+
 /** Parameter perpotongan garis (o1,c1,ang1) dengan ruas p0–p1; null bila sejajar / di luar ruas. */
 export function crossParam(o: LineO, c: number, ang: number, p0: Pt, p1: Pt, eps: number): number | null {
   const q0 = lineParam(o, c, p0[0], p0[1], ang);

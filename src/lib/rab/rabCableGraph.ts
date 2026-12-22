@@ -8,7 +8,7 @@
  * Kabel dicari dengan jalur terpendek di jaringan ini, jadi tidak ada kabel mendatar yang melayang (kecuali ke lampu).
  */
 import type { RabSiteModel } from '@/types/rab';
-import { drawWallT, floorKey, floorsOf, roomPolyOf, wallLines, type Rect } from './rabPlan';
+import { drawWallT, floorKey, floorsOf, roomPolyOf, frameLines, type Rect } from './rabPlan';
 import { beamDimsAt, floorWallH } from './rabElevation';
 import { roomOpenIntervals } from './rabRooms';
 import { slabBeamSpans } from './rabStructure';
@@ -129,7 +129,7 @@ export class CableGraph {
     };
     for (const f of floors) {
       const bd = beamDimsAt(site, f);
-      for (const wl of wallLines(site, f, pos)) for (const [a, b] of slabBeamSpans(site, f, wl, pos)) put(f, linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang), bd.w, bd.h);
+      for (const wl of frameLines(site, f, pos)) for (const [a, b] of slabBeamSpans(site, f, wl, pos)) put(f, linePoint(wl.o, wl.c, a, wl.ang), linePoint(wl.o, wl.c, b, wl.ang), bd.w, bd.h);
     }
     for (const mb of site.beams_added || []) {
       const single = floors.length < 2;

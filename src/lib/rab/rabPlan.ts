@@ -15,6 +15,7 @@ import {
   pointInPoly,
   sideFromTo,
   freeRoomEdges,
+  insideSign,
   inwardSign,
   isFreeRoom,
   lineKey,
@@ -204,7 +205,7 @@ export function contacts(site: RabSiteModel, pos = layoutSite(site)): Contact[] 
       for (const ea of eas) {
         for (const eb of ebs) {
           if (!onSameLine(ea, eb)) continue;
-          if (inwardSign(ea, pa) === inwardSign(eb, pb)) continue;
+          if (insideSign(ea, pa) === insideSign(eb, pb)) continue;
           const from = Math.max(ea.a, eb.a);
           const to = Math.min(ea.b, eb.b);
           if (to - from < MIN_OVERLAP) continue;
@@ -231,6 +232,12 @@ export function touchedLength(site: RabSiteModel, cs = contacts(site)): Map<stri
   return m;
 }
 
+/** Pagar yang dipasang di sisi tanpa dinding (mis. muka garasi). */
+export function gateOnOpenSide(site: RabSiteModel, r: RabRoom, o: RabRoomOpening): boolean {
+  const t = openingTypes(site).find((x) => x.id === o.type_id);
+  return t?.kind === 'PAGAR' && r.sides[o.side ?? defaultSide(r, t.kind)] === 'TERBUKA';
+}
+
 export interface SideFix {
   room_id: string;
   room: string;
@@ -243,11 +250,16 @@ export interface SideFix {
  * Usulan jenis sisi dari denah: sisi yang tertutup penuh ruangan lain → Dempet ruang;
  * sisi Dempet ruang yang tidak menempel apa pun → Luar. Tanpa dinding & Dempet tetangga tidak diubah,
  * kecuali Tanpa dinding yang tidak menempel apa pun (→ Luar).
+ * Ruang terbuka (teras, carport: ada sisi tanpa dinding yang menghadap udara luar) bukan penutup: dinding ke sana tetap
+ * Luar supaya topian & cat luar tetap bisa dipakai. Pasangannya tetap dihitung sekali (rabWallShare).
  */
 export function sideFixes(site: RabSiteModel): SideFix[] {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
-  const touched = touchedLength(site, contacts(site, pos));
+  const cs = contacts(site, pos);
+  const touched = touchedLength(site, cs);
+  const openAir = new Set(site.rooms.filter((r) => r.sides.some((s, i) => s === 'TERBUKA' && (touched.get(r.id)?.[i] || 0) < MIN_OVERLAP)).map((r) => r.id));
+  const indoor = touchedLength(site, cs.filter((c) => !openAir.has(c.a) && !openAir.has(c.b)));
   const out: SideFix[] = [];
   for (const r of site.rooms) {
     const rc = pos.get(r.id);
@@ -258,10 +270,11 @@ export function sideFixes(site: RabSiteModel): SideFix[] {
       if (isFreeRoom(r) && !ge) return;
       const len = ge ? ge.b - ge.a : i % 2 === 0 ? rc.w : rc.h;
       const ti = t[i] || 0;
-      const full = ti >= len - EPS * 2;
+      const full = (indoor.get(r.id)?.[i] || 0) >= len - EPS * 2;
+      const kept = s === 'TERBUKA' && (!!r.open_edges?.[i] || (r.openings || []).some((o) => (o.side ?? 0) === i && gateOnOpenSide(site, r, o)));
       let to: WallSide = s;
       if (full && s === 'LUAR') to = 'DEMPET_RUANG';
-      if (ti < MIN_OVERLAP && (s === 'DEMPET_RUANG' || s === 'TERBUKA')) to = 'LUAR';
+      if (ti < MIN_OVERLAP && (s === 'DEMPET_RUANG' || s === 'TERBUKA') && !kept) to = 'LUAR';
       if (to !== s) out.push({ room_id: r.id, room: r.name, side: i as number, from: s, to });
     });
   }
@@ -822,6 +835,22 @@ export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(si
       out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b), ...(L.o === 'D' ? { ang: L.ang } : {}) });
   }
   return out;
+}
+
+const frameCache = new WeakMap<RabSiteModel, RabSiteModel>();
+
+/** Garis rangka struktur = garis dinding + sisi berpagar tanpa dinding (muka garasi tetap punya kolom, balok & sloof). */
+export function frameLines(site: RabSiteModel, floor: number, pos = layoutSite(site)): WallLine[] {
+  let v = frameCache.get(site);
+  if (!v) {
+    const rooms = site.rooms.map((r) => {
+      const gates = new Set((r.openings || []).filter((o) => gateOnOpenSide(site, r, o)).map((o) => o.side ?? defaultSide(r, 'PAGAR')));
+      return gates.size ? { ...r, sides: r.sides.map((s, i) => (gates.has(i) ? 'LUAR' : s)) as RabRoom['sides'] } : r;
+    });
+    v = rooms.some((r, i) => r !== site.rooms[i]) ? { ...site, rooms } : site;
+    frameCache.set(site, v);
+  }
+  return wallLines(v, floor, pos);
 }
 
 export interface PlanDrawing {

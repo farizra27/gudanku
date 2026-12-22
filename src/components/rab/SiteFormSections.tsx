@@ -55,11 +55,12 @@ import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
+import { OPEN_BEAM, openHeadOf } from '@/lib/rab/rabOpenHead';
 import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
 import { roomVoidArea } from '@/lib/rab/rabRoomExtras';
-import { applySharedPlacement, placementOf, type SidePlacement } from '@/lib/rab/rabWallCycle';
+import { setOpenHead, applySharedPlacement, placementOf, type SidePlacement } from '@/lib/rab/rabWallCycle';
 import { copyRoom } from '@/lib/rab/rabClipboard';
 import { addFloor as addFloorTo, deleteFloor, floorContents, floorList, floorName, isRooftopFloor, moveFloor, renameFloor } from '@/lib/rab/rabFloors';
 import { addRooftop, isRooftopRoom } from '@/lib/rab/rabRooftop';
@@ -1130,6 +1131,21 @@ export function RoomsListSection({
                       </>
                     )}
                   </select>
+                  {!r.area && !isRooftopRoom(site, r) && !r.open_edges?.[side] && (r.sides[i] === 'TERBUKA' || partial) && (
+                    // Bukaan tanpa pintu: kosong = terbuka penuh; terisi = balok gantung 10×10 cm + pasangan di atasnya.
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
+                      Tinggi bukaan (cm)
+                      <DraftNumber
+                        value={Math.round((openHeadOf(r, side) ?? 0) * 100)}
+                        disabled={readOnly}
+                        aria-label={`Tinggi bukaan sisi ${nm}`}
+                        data-testid={`side-open-head-${side}`}
+                        className="h-8 w-20 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs tabular-nums"
+                        onCommit={(v) => commit(setOpenHead(cur(), r.id, side, Math.max(0, v) / 100))}
+                      />
+                      <span className="w-full font-normal">{openHeadOf(r, side) ? `Balok gantung 10×10 cm, pasangan di atasnya ${fmt(Math.max(0, (Number(r.height) || 0) - openHeadOf(r, side)! - OPEN_BEAM) * 100)} cm` : '0 = terbuka penuh, tanpa pasangan'}</span>
+                    </span>
+                  )}
                   {placementOf(r, side, site) === 'PARAPET' && r.open_edges?.[side] && (
                     // Revisi 16 Des: Parapet Dinding (bata + plester/aci + waterproof) atau Parapet Beton (P×L×T).
                     <select
@@ -1242,7 +1258,7 @@ export function RoomsListSection({
                     title="Posisi dinding tempat pintu/jendela"
                   >
                     {roomSideLabels(r).map((nm, i) => (
-                      <option key={i} value={i} disabled={r.sides[i] === 'TERBUKA'}>
+                      <option key={i} value={i} disabled={r.sides[i] === 'TERBUKA' && t.kind !== 'PAGAR'}>
                         {nm}
                       </option>
                     ))}

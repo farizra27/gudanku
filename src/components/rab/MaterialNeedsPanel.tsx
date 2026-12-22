@@ -13,8 +13,8 @@ const td = 'px-2 py-1.5';
 
 export function MaterialNeedsPanel({ site, sections, readOnly, onMat }: { site: RabSiteModel; sections: DraftSection[]; readOnly: boolean; onMat: (m: WallMat) => void }) {
   const wallRow = sections.flatMap((s) => s.rows).find((r) => WALL_MATS.some((k) => WALL_MAT[k].row === r.name));
-  const need = useMemo(() => wallNeed(site, wallRow?.volume), [site, wallRow?.volume]);
-  const { list, skipped } = useMemo(() => materialNeeds(sections), [sections]);
+  const need = useMemo(() => wallNeed(site, wallRow?.volume, sections), [site, wallRow?.volume, sections]);
+  const { list, skipped } = useMemo(() => materialNeeds(sections, need.mat), [sections, need.mat]);
   const M = WALL_MAT[need.mat];
   return (
     <div className="flex flex-col gap-4 rounded-card border border-slate-200 p-3" data-testid="material-needs">

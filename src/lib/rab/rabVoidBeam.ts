@@ -6,7 +6,7 @@
  * di bawah dinding kuda-kuda (as di tepi void) sehingga dinding kuda-kuda tertutup penuh sampai plafon lantai bawah.
  */
 import type { RabSiteModel } from '@/types/rab';
-import { floorKey, floorsOf, layoutSite, roomPolyOf, wallLines, type Rect } from './rabPlan';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, frameLines, type Rect } from './rabPlan';
 import { linePoint, pointInPoly, type Pt } from './rabGeom';
 import { hasInnerSlab } from './rabRoomExtras';
 import { structureOf } from './rabStructure';
@@ -39,7 +39,7 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
   const wallsOf = (f: number) => {
     let v = wallCache.get(f);
     if (!v) {
-      v = wallLines(site, f, pos).map((wl) => [linePoint(wl.o, wl.c, wl.a, wl.ang), linePoint(wl.o, wl.c, wl.b, wl.ang)] as [Pt, Pt]);
+      v = frameLines(site, f, pos).map((wl) => [linePoint(wl.o, wl.c, wl.a, wl.ang), linePoint(wl.o, wl.c, wl.b, wl.ang)] as [Pt, Pt]);
       wallCache.set(f, v);
     }
     return v;

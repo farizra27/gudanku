@@ -129,6 +129,8 @@ export interface RabRoom {
   openings?: RabRoomOpening[];
   /** Segmen dinding yang dihapus/dibuka di tiap sisi (rentang relatif 0..panjang sisi dalam m). */
   open_segments?: Partial<Record<number, [number, number][]>>;
+  /** Tinggi bukaan tanpa pintu per sisi (m dari lantai) untuk sisi/ruas yang dibuka. Kosong = terbuka penuh (rabOpenHead). */
+  open_head?: Record<number, number>;
   /** Ada dak beton di atas ruangan? Kosong = otomatis (ada lantai di atasnya & bukan balkon). */
   slab?: boolean;
   /** Putaran ruangan di denah (derajat, searah jarum jam, poros di tengah ruangan). Kosong/0 = tidak diputar (Tahap 3). */

@@ -11,6 +11,7 @@
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
 import { wallShare } from './rabWallShare';
+import { headQty } from './rabOpenHead';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
@@ -29,7 +30,7 @@ import { columnFaceExtra, outerSlabExtra, structKindOf, structQtyForUnit, struct
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
-import { layoutSite, roomPolyOf } from './rabPlan';
+import { gateOnOpenSide, layoutSite, roomPolyOf } from './rabPlan';
 import { areaPoly } from './rabAreaStruct';
 import type { Pt } from './rabGeom';
 
@@ -122,6 +123,12 @@ export function roomOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpen
   if (p && room.doors > 0) out.push({ type: p, count: Number(room.doors) });
   if (j && room.windows > 0) out.push({ type: j, count: Number(room.windows) });
   return out;
+}
+
+/** Bukaan yang memotong dinding: pagar di sisi tanpa dinding tidak memotong apa pun. */
+export function wallOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpeningType; count: number }[] {
+  if (!room.openings) return roomOpenings(room, site);
+  return roomOpenings({ ...room, openings: room.openings.filter((o) => !gateOnOpenSide(site, room, o)) }, site);
 }
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
@@ -252,9 +259,11 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += ex.face;
   }
   const ops = roomOpenings(room, site);
-  const opening = site.deduct_openings ? ops.reduce((a, o) => a + o.count * holeArea(o.type), 0) : 0;
-  const bataNet = Math.max(0, bata - opening);
-  const faceNet = Math.max(0, faces - opening * 2);
+  const opening = site.deduct_openings ? wallOpenings(room, site).reduce((a, o) => a + o.count * holeArea(o.type), 0) : 0;
+  // Bukaan tanpa pintu yang diberi tinggi: pasangan & muka dinding di atas balok gantungnya.
+  const above = headQty(site, room.id);
+  const bataNet = Math.max(0, bata - opening) + above.bata;
+  const faceNet = Math.max(0, faces - opening * 2) + above.face;
   // Revisi 14 Des: Rooftop — lantai dikurangi void (kuda-kuda, manhole), tanpa plafon.
   const roof = isRooftopRoom(site, room);
   // Revisi 15 Des: luas lantai = luas dikurangi void (semua ruangan). Rooftop = Dak (bukan pasangan lantai) → lantai 0.
@@ -350,12 +359,15 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
   let txt = `${r.name}: (${fmt(r2(lenF))} m${kind === 'BATA' ? ' dinding efektif' : ' muka dinding'} × ${fmt(h)} m)`;
   if (site.deduct_openings) {
     const mult = kind === 'BATA' ? 1 : 2;
-    const ops = roomOpenings(r, site);
+    const ops = wallOpenings(r, site);
     for (const k of ['PINTU', 'JENDELA'] as const) {
       const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * holeArea(o.type), 0) * mult;
       if (a > 0) txt += ` − ${k === 'PINTU' ? 'Pintu' : 'Jendela'} ${fmt(r2(a))} m²`;
     }
   }
+  const hq = headQty(site, r.id);
+  const up = kind === 'BATA' ? hq.bata : hq.face;
+  if (up > 0) txt += ` + atas bukaan tanpa pintu ${fmt(r2(up))} m²`;
   return `${txt} = ${fmt(value)} m²`;
 }
 
