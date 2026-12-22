@@ -23,7 +23,7 @@ import {
 } from '@/lib/rab/rabRooms';
 import { defaultSide, floorKey, floorsOf, patchOpeningPlacement, placeOpenings } from '@/lib/rab/rabPlan';
 import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
-import { hasSlab } from '@/lib/rab/rabStructure';
+import { areaHasDak, hasSlab } from '@/lib/rab/rabStructure';
 import type {
   RabAreaKind,
   DoorVariant,
@@ -758,7 +758,7 @@ export function RoomsListSection({
       ...s,
       rooms: [
         ...s.rooms,
-        { id, name: `${AREA_KIND_LABEL[kind]} ${n}`, floor: fl, unit_type_id: null, width: size.w, length: size.h, height: 3, sides: ['TERBUKA', 'TERBUKA', 'TERBUKA', 'TERBUKA'], doors: 0, windows: 0, slab: false, x: Math.round((x1 + 1) * 100) / 100, y: Math.round(y1 * 100) / 100, area: { kind } },
+        { id, name: `${AREA_KIND_LABEL[kind]} ${n}`, floor: fl, unit_type_id: null, width: size.w, length: size.h, height: 3, sides: ['TERBUKA', 'TERBUKA', 'TERBUKA', 'TERBUKA'], doors: 0, windows: 0, ...(s.dak_lantai && fl > Math.min(...s.rooms.map((r) => r.floor ?? 1)) && kind !== 'TOPIAN' && kind !== 'ATAP' ? {} : { slab: false }), x: Math.round((x1 + 1) * 100) / 100, y: Math.round(y1 * 100) / 100, area: { kind } },
       ],
     });
     setOpenIds(new Set([id]));
@@ -1214,7 +1214,7 @@ export function RoomsListSection({
 
         {!isRooftopRoom(site, r) && site.rooftop && floorKey(r) === site.rooftop.floor && <TopRoofSettings room={r} readOnly={readOnly} onPatch={setRoom} />}
 
-        {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} onChange={(a) => setRoom(r.id, { area: a })} />}
+        {r.area && <AreaSettings value={r.area} w={Number(r.width) || 0} h={Number(r.length) || 0} readOnly={readOnly} hasDak={!!site.dak_lantai && areaHasDak(site, r)} onChange={(a) => setRoom(r.id, { area: a, ...(site.dak_lantai && !!a.opts?.dak !== !!r.area?.opts?.dak ? { slab: !!a.opts?.dak } : {}) })} />}
 
         {/* Revisi 15 Des: tab ikon (Pintu & Jendela terbuka bawaan). Rooftop: Rooftop, Void Kuda-kuda, Manhole, Dinding Tambahan, Sudut Radius, Pintu Jendela. */}
         {(() => {

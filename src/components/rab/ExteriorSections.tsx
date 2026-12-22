@@ -532,8 +532,8 @@ const OPT_LABEL: { k: 'kolom' | 'sloof' | 'induk' | 'ring' | 'anak' | 'dak' | 'd
  * Revisi 10 Des malam: Pengaturan Area di form Ruangan (sub-tab Area): jenis area, struktur area
  * (kolom, sloof, balok induk, ring balok, balok anak, dak, dinding: bisa dinonaktifkan) dan atap garasi.
  */
-export function AreaSettings({ value, readOnly, onChange, w = 0, h = 0 }: { value: RabRoomArea; readOnly?: boolean; onChange: (v: RabRoomArea) => void; w?: number; h?: number }) {
-  const o = value.opts || {};
+export function AreaSettings({ value, readOnly, onChange, w = 0, h = 0, hasDak }: { value: RabRoomArea; readOnly?: boolean; /** Area ini memakai Dak Lantai (juga bila dipilih di Ruangan Dak Lantai). */ hasDak?: boolean; onChange: (v: RabRoomArea) => void; w?: number; h?: number }) {
+  const o: RabAreaOpts = { ...value.opts, ...(hasDak ? { dak: true } : {}) };
   const setOpt = (p: Partial<RabAreaOpts>) => onChange({ ...value, opts: { ...o, ...p } });
   return (
     <div className="flex flex-col gap-2 rounded-control border border-emerald-300 bg-emerald-50/40 p-2.5" data-testid="area-settings">
