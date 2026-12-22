@@ -546,7 +546,7 @@ export interface ToolMenuItem {
 }
 
 /** Revisi 15 Des: ikon bawaan item menu dari kata kerja label. */
-function autoMenuIcon(label: string): React.ReactNode {
+export function autoMenuIcon(label: string): React.ReactNode {
   const t = label.toLowerCase();
   if (t.startsWith('tambah')) return <Plus />;
   if (t.startsWith('hapus')) return <Trash2 />;

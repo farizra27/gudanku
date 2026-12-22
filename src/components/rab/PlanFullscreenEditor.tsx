@@ -107,7 +107,8 @@ import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay'
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { Export3DModal } from './Export3DModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
-import { DwgTopBar2, Switch, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
+import { StructBottomBar, useWideMonitor } from './StructBottomBar';
+import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
@@ -672,6 +673,10 @@ export function PlanFullscreenEditor({
   const [fontDot, setFontDot] = useDwgFontScale('dot');
   // Update 10 Des: tampilan mobile (≤ 767 px) — top bar ikon saja, skala UI, tanpa kartu bantuan di kanvas.
   const mobile = useMaxWidth(767);
+  // Batch 8: monitor 1920 px ke atas → Edit Struktur jadi bar bawah mengambang.
+  const wideMonitor = useWideMonitor();
+  const structBelow = wideMonitor && !mobile;
+  const leftPanelRef = useRef<HTMLDivElement>(null);
   /** Layar < 1920 px: tombol kanan top bar 1 jadi ikon saja (label lewat tooltip/aria-label). */
   const iconOnlyBar1 = useMaxWidth(1919);
   /**
@@ -2612,6 +2617,50 @@ export function PlanFullscreenEditor({
     setSidebarOpen(true);
   };
 
+  // Batch 8: fitur Edit Struktur dipakai bersama oleh top bar 2 (layar kecil) dan bar bawah (monitor 1920 px ke atas).
+  const structProps: StructMenuProps = {
+    lowest: floors[0] === floor,
+    filters: beamFiltersFor(site, floor),
+    beamView,
+    extraShow,
+    tool: structTool,
+    beamAttach: site.beam_attach,
+    onBeamAttach: (v) => onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v }),
+    onTool: (t0) => {
+      // Update 22 Des: Edit / Hapus sloof = nyalakan filternya, lalu klik sloof (asli maupun tambahan) di denah.
+      const t = t0 === 'sloof' ? null : t0;
+      if (t0 === 'sloof') {
+        setStructTool(null);
+        setSloofDraft(null);
+        setPlacingNote(false);
+        if (!showStruct) onShowStructChange(true);
+        if (!beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+        setStructHint('Klik sloof di denah untuk mengubah, menggeser, atau menghapus.');
+        return;
+      }
+      setStructTool(t);
+      setSloofDraft(null);
+      setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
+      setPlacingNote(false);
+      if (t && !showStruct) onShowStructChange(true);
+      if ((t === 'addWallAnak' || t === 'addWallGantung') && !extraShow.includes('GANTUNG')) setExtraShow([...extraShow, 'GANTUNG']);
+      if (t === 'addSloof' && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
+      if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
+      else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
+        const k = manualBeamKind(site, floor);
+        if (k && !beamView.includes(k)) setBeamView([...beamView, k]);
+      }
+    },
+    onEditSizes: () => {
+      setSidebarOpen(true);
+      setSidebarTab('struct');
+    },
+    onHint: (s) => {
+      if (!showStruct) onShowStructChange(true);
+      setStructHint(s);
+    },
+  };
+
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
       {selRoofLine &&
@@ -2827,50 +2876,12 @@ export function PlanFullscreenEditor({
       <DwgTopBar2
         readOnly={readOnly}
         floor={floor}
-        lowest={floors[0] === floor}
-        filters={beamFiltersFor(site, floor)}
-        beamView={beamView}
+        {...structProps}
+        structBelow={structBelow}
         onBeamView={setBeamView}
-        extraShow={extraShow}
         onExtraShow={setExtraShow}
         viewRoom={viewRoom}
         onViewRoom={setViewRoom}
-        tool={structTool}
-        beamAttach={site.beam_attach}
-        onBeamAttach={(v) => onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v })}
-        onTool={(t0) => {
-          // Update 22 Des: Edit / Hapus sloof = nyalakan filternya, lalu klik sloof (asli maupun tambahan) di denah.
-          const t = t0 === 'sloof' ? null : t0;
-          if (t0 === 'sloof') {
-            setStructTool(null);
-            setSloofDraft(null);
-            setPlacingNote(false);
-            if (!showStruct) onShowStructChange(true);
-            if (!beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
-            setStructHint('Klik sloof di denah untuk mengubah, menggeser, atau menghapus.');
-            return;
-          }
-          setStructTool(t);
-          setSloofDraft(null);
-          setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
-          setPlacingNote(false);
-          if (t && !showStruct) onShowStructChange(true);
-          if ((t === 'addWallAnak' || t === 'addWallGantung') && !extraShow.includes('GANTUNG')) setExtraShow([...extraShow, 'GANTUNG']);
-          if (t === 'addSloof' && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
-          if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
-          else if (t === 'addBeamInduk' || t === 'addBeamAnak' || t === 'delBeam') {
-            const k = manualBeamKind(site, floor);
-            if (k && !beamView.includes(k)) setBeamView([...beamView, k]);
-          }
-        }}
-        onEditSizes={() => {
-          setSidebarOpen(true);
-          setSidebarTab('struct');
-        }}
-        onHint={(s) => {
-          if (!showStruct) onShowStructChange(true);
-          setStructHint(s);
-        }}
         placingNote={placingNote}
         onNote={() => setPlacingNote((v) => !v)}
         onRelayout={relayout}
@@ -3407,6 +3418,7 @@ export function PlanFullscreenEditor({
               Objek diangkat, geser untuk memindahkan
             </div>
           )}
+          {structBelow && !readOnly && !view3d && !(sidebarTab === 'pipe' && pipeView !== 'PLAN') && <StructBottomBar menus={structMenus(structProps)} panelRef={leftPanelRef} />}
           {/* Kontrol Zoom */}
           {mobile ? (
             <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
@@ -3441,7 +3453,7 @@ export function PlanFullscreenEditor({
           {/* Revisi 17 Des: di HP, Edit Kolom tampil sebagai panel bawah selebar layar. */}
           {/* Revisi 3D 17 Des: di mode 3D, inspektor bukaan tampil di atas kanvas 3D (z-40). */}
           {/* Revisi 22 Des #2: inspektor bukaan di HP = panel bawah selebar layar yang bisa digulir; di komputer dibatasi tinggi kanvas. */}
-          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
+          <div ref={leftPanelRef} className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
             {selectedOp && (
               <div
                 className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}

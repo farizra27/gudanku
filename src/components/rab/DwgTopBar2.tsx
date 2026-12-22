@@ -192,21 +192,148 @@ export interface TopBar2Props {
   onRoad?: (r: RabRoad | undefined) => void;
   /** Update 10 Des: tampilan mobile (ikon saja, bisa digulung, slider Skala UI). */
   mobile?: boolean;
+  /** Edit Struktur tampil sebagai bar bawah mengambang (monitor lebar), jadi card-nya tidak ditampilkan di sini. */
+  structBelow?: boolean;
   uiScale?: number;
   onUiScale?: (v: number) => void;
   style?: React.CSSProperties;
 }
 
-export function DwgTopBar2(p: TopBar2Props) {
-  const compact = useMaxWidth(1920);
-  const mobile = !!p.mobile;
-  const [rolled, setRolled] = React.useState(false);
+export interface StructMenuItem extends ToolMenuItem {
+  testId: string;
+  /** Fitur yang bisa menjadi ikon tombol di bar bawah; kosong = pengaturan (ukuran, tumpuan). */
+  act?: 'add' | 'edit' | 'del' | 'move';
+  /** Ikon bar bawah bila berbeda dari ikon menunya. */
+  glyph?: string;
+}
+
+export interface StructMenu {
+  label: string;
+  icon: React.ReactNode;
+  glyph: string;
+  active: boolean;
+  testId: string;
+  items: StructMenuItem[];
+}
+
+export type StructMenuProps = Pick<TopBar2Props, 'lowest' | 'filters' | 'beamView' | 'extraShow' | 'tool' | 'onTool' | 'beamAttach' | 'onBeamAttach' | 'onEditSizes' | 'onHint'>;
+
+/** Semua fitur Edit Struktur di lantai ini; dipakai card top bar 2 dan bar bawah (StructBottomBar). */
+export function structMenus(p: StructMenuProps): StructMenu[] {
   const tool = p.tool;
   const toggleTool = (t: StructTool) => p.onTool(tool === t ? null : t);
   const hint = (s: string) => () => {
     p.onTool(null);
     p.onHint(s);
   };
+  const hasRing = p.filters.includes('RING');
+  const all: (StructMenu | false)[] = [
+    p.lowest && {
+      label: 'Cakar Ayam',
+      icon: <Grid2x2 />,
+      glyph: 'cakar',
+      active: false,
+      testId: 'menu-cakar',
+      items: [
+        { act: 'edit', label: 'Edit posisi cakar ayam', hint: 'Klik kolom induk', on: false, testId: 'tool-cakar-pos', onClick: hint('Klik kolom induk di denah, lalu pilih posisi cakar ayam (9 titik) di panel kolom') },
+        { label: 'Edit ukuran cakar ayam', hint: 'Tab Struktur', on: false, testId: 'tool-cakar-size', onClick: p.onEditSizes },
+      ],
+    },
+    {
+      label: 'Kolom',
+      icon: <Columns3 />,
+      glyph: 'kolom',
+      active: tool === 'addKP',
+      testId: 'menu-kolom',
+      items: [
+        { act: 'add', label: 'Tambah kolom', hint: 'Klik di dinding', on: tool === 'addKP', testId: 'tool-add-kp', onClick: () => toggleTool('addKP') },
+        { act: 'edit', label: 'Edit kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-edit-col', onClick: hint('Klik kolom di denah untuk mengubahnya') },
+        { act: 'del', label: 'Hapus kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-del-col', onClick: hint('Klik kolom di denah, lalu pilih Hapus') },
+        { act: 'move', label: 'Geser kolom', hint: 'Drag di sepanjang dinding', on: false, testId: 'tool-move-col', onClick: hint('Drag kolom di sepanjang dinding') },
+        { label: 'Edit ukuran kolom induk', hint: 'Tab Struktur', on: false, testId: 'tool-k1-size', onClick: p.onEditSizes },
+        { label: 'Edit ukuran kolom praktis', hint: 'Tab Struktur', on: false, testId: 'tool-kp-size', onClick: p.onEditSizes },
+      ],
+    },
+    p.lowest && {
+      label: 'Sloof',
+      icon: <Layers />,
+      glyph: 'sloof',
+      active: tool === 'addSloof',
+      testId: 'menu-sloof',
+      items: [
+        { act: 'add', label: 'Tambah sloof', hint: 'Klik 2 titik', on: tool === 'addSloof', testId: 'tool-add-sloof', onClick: () => toggleTool('addSloof') },
+        { act: 'edit', label: 'Edit sloof', hint: 'Klik sloof di denah', on: false, testId: 'tool-edit-sloof', onClick: () => p.onTool('sloof') },
+        { act: 'del', label: 'Hapus sloof', hint: 'Klik sloof, lalu Hapus', on: false, testId: 'tool-del-sloof', onClick: () => p.onTool('sloof') },
+        { label: 'Edit ukuran sloof', hint: 'Tab Struktur', on: false, testId: 'tool-sloof-size', onClick: p.onEditSizes },
+      ],
+    },
+    !p.lowest && {
+      label: 'Balok Struktur Lantai',
+      icon: <RectangleHorizontal />,
+      glyph: 'induk',
+      active: tool === 'addBeamInduk' || tool === 'addBeamAnak' || tool === 'delBeam',
+      testId: 'menu-balok',
+      items: [
+        { act: 'add', label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
+        { act: 'add', glyph: 'anak', label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
+        { act: 'edit', label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok di denah') },
+        { act: 'del', label: 'Hapus balok', hint: 'Klik balok', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
+        { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
+        { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
+        { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'beam-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
+        { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
+        { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
+      ],
+    },
+    // Update 22 Des malam: balok anak/gantung manual di dinding (semua lantai).
+    {
+      label: 'Balok di Dinding',
+      icon: <RectangleHorizontal />,
+      glyph: 'wallAnak',
+      active: tool === 'addWallAnak' || tool === 'addWallGantung',
+      testId: 'menu-wall-beam',
+      items: [
+        { act: 'add', label: 'Tambah balok anak', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallAnak', testId: 'tool-add-wall-anak', onClick: () => toggleTool('addWallAnak') },
+        { act: 'add', glyph: 'wallGantung', label: 'Tambah balok gantung', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallGantung', testId: 'tool-add-wall-gantung', onClick: () => toggleTool('addWallGantung') },
+        { act: 'edit', label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di menu Tampilan dulu, lalu klik balok di denah') },
+      ],
+    },
+    // Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen).
+    {
+      label: 'Plint',
+      icon: <PanelBottom />,
+      glyph: 'plint',
+      active: tool === 'plint' || tool === 'addPlint',
+      testId: 'menu-plint',
+      items: [
+        { act: 'add', label: 'Tambah plint', hint: 'Klik 2 titik', on: tool === 'addPlint', testId: 'tool-add-plint', onClick: () => toggleTool('addPlint') },
+        { act: 'edit', label: 'Edit plint', hint: 'Klik garis plint', on: tool === 'plint', testId: 'tool-edit-plint', onClick: () => toggleTool('plint') },
+        { act: 'del', label: 'Hapus plint', hint: 'Klik garis plint', on: false, testId: 'tool-del-plint', onClick: () => p.onTool('plint') },
+      ],
+    },
+    {
+      label: 'Ring Balok Atap',
+      icon: <SquareDashed />,
+      glyph: 'ring',
+      active: false,
+      testId: 'menu-ring',
+      items: [
+        { act: 'add', label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addRing', testId: 'tool-add-ring', onClick: () => toggleTool('addRing') },
+        { act: 'edit', label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
+        { act: 'del', label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
+        { label: 'Ujung ring di kolom lantai ini', hint: 'Tumpuan ring baru', on: p.beamAttach !== 'FREE', testId: 'ring-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
+        { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'ring-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
+        { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
+      ],
+    },
+  ];
+  return all.filter((m): m is StructMenu => !!m);
+}
+
+export function DwgTopBar2(p: TopBar2Props) {
+  const compact = useMaxWidth(1920);
+  const mobile = !!p.mobile;
+  const [rolled, setRolled] = React.useState(false);
   const menuBtn = `${btnSecondary} !min-h-[32px] !px-2.5 !text-xs !font-semibold [&_svg]:!h-3.5 [&_svg]:!w-3.5`;
   const hasBalok = p.filters.includes('BALOK');
   const hasRing = p.filters.includes('RING');
@@ -241,112 +368,11 @@ export function DwgTopBar2(p: TopBar2Props) {
 
   return (
     <div className={`flex items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'flex-wrap px-2 py-1' : 'flex-wrap px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      {!p.readOnly && (
+      {!p.readOnly && !p.structBelow && (
         <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur">
-          {p.lowest && (
-            <ToolMenu
-              label="Cakar Ayam"
-              icon={<Grid2x2 />}
-              active={false}
-              btnClass={menuBtn}
-              testId="menu-cakar"
-              items={[
-                { label: 'Edit posisi cakar ayam', hint: 'Klik kolom induk', on: false, testId: 'tool-cakar-pos', onClick: hint('Klik kolom induk di denah, lalu pilih posisi cakar ayam (9 titik) di panel kolom') },
-                { label: 'Edit ukuran cakar ayam', hint: 'Tab Struktur', on: false, testId: 'tool-cakar-size', onClick: p.onEditSizes },
-              ]}
-            />
-          )}
-          <ToolMenu
-            label="Kolom"
-            icon={<Columns3 />}
-            active={tool === 'addKP'}
-            btnClass={menuBtn}
-            testId="menu-kolom"
-            items={[
-              { label: 'Tambah kolom', hint: 'Klik di dinding', on: tool === 'addKP', testId: 'tool-add-kp', onClick: () => toggleTool('addKP') },
-              { label: 'Edit kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-edit-col', onClick: hint('Klik kolom di denah untuk mengubahnya') },
-              { label: 'Hapus kolom', hint: 'Klik kolom di denah', on: false, testId: 'tool-del-col', onClick: hint('Klik kolom di denah, lalu pilih Hapus') },
-              { label: 'Geser kolom', hint: 'Drag di sepanjang dinding', on: false, testId: 'tool-move-col', onClick: hint('Drag kolom di sepanjang dinding') },
-              { label: 'Edit ukuran kolom induk', hint: 'Tab Struktur', on: false, testId: 'tool-k1-size', onClick: p.onEditSizes },
-              { label: 'Edit ukuran kolom praktis', hint: 'Tab Struktur', on: false, testId: 'tool-kp-size', onClick: p.onEditSizes },
-            ]}
-          />
-          {p.lowest && (
-            <ToolMenu
-              label="Sloof"
-              icon={<Layers />}
-              active={tool === 'addSloof'}
-              btnClass={menuBtn}
-              testId="menu-sloof"
-              items={[
-                { label: 'Tambah sloof', hint: 'Klik 2 titik', on: tool === 'addSloof', testId: 'tool-add-sloof', onClick: () => toggleTool('addSloof') },
-                { label: 'Edit sloof', hint: 'Klik sloof di denah', on: false, testId: 'tool-edit-sloof', onClick: () => p.onTool('sloof') },
-                { label: 'Hapus sloof', hint: 'Klik sloof, lalu Hapus', on: false, testId: 'tool-del-sloof', onClick: () => p.onTool('sloof') },
-                { label: 'Edit ukuran sloof', hint: 'Tab Struktur', on: false, testId: 'tool-sloof-size', onClick: p.onEditSizes },
-              ]}
-            />
-          )}
-          {!p.lowest && (
-            <ToolMenu
-              label="Balok Struktur Lantai"
-              icon={<RectangleHorizontal />}
-              active={tool === 'addBeamInduk' || tool === 'addBeamAnak' || tool === 'delBeam'}
-              btnClass={menuBtn}
-              testId="menu-balok"
-              items={[
-                { label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
-                { label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
-                { label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok di denah') },
-                { label: 'Hapus balok', hint: 'Klik balok', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
-                { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
-                { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
-                { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'beam-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
-                { label: 'Edit ukuran balok induk', hint: 'Tab Struktur', on: false, testId: 'balok-edit-size', onClick: p.onEditSizes },
-                { label: 'Edit ukuran balok anak', hint: 'Tab Struktur', on: false, testId: 'balok-anak-size', onClick: p.onEditSizes },
-              ]}
-            />
-          )}
-          {/* Update 22 Des malam: balok anak/gantung manual di dinding (semua lantai). */}
-          <ToolMenu
-            label="Balok di Dinding"
-            icon={<RectangleHorizontal />}
-            active={tool === 'addWallAnak' || tool === 'addWallGantung'}
-            btnClass={menuBtn}
-            testId="menu-wall-beam"
-            items={[
-              { label: 'Tambah balok anak', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallAnak', testId: 'tool-add-wall-anak', onClick: () => toggleTool('addWallAnak') },
-              { label: 'Tambah balok gantung', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallGantung', testId: 'tool-add-wall-gantung', onClick: () => toggleTool('addWallGantung') },
-              { label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di menu Tampilan dulu, lalu klik balok di denah') },
-            ]}
-          />
-          {/* Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen). */}
-          <ToolMenu
-            label="Plint"
-            icon={<PanelBottom />}
-            active={tool === 'plint' || tool === 'addPlint'}
-            btnClass={menuBtn}
-            testId="menu-plint"
-            items={[
-              { label: 'Tambah plint', hint: 'Klik 2 titik', on: tool === 'addPlint', testId: 'tool-add-plint', onClick: () => toggleTool('addPlint') },
-              { label: 'Edit plint', hint: 'Klik garis plint', on: tool === 'plint', testId: 'tool-edit-plint', onClick: () => toggleTool('plint') },
-              { label: 'Hapus plint', hint: 'Klik garis plint', on: false, testId: 'tool-del-plint', onClick: () => p.onTool('plint') },
-            ]}
-          />
-          <ToolMenu
-            label="Ring Balok Atap"
-            icon={<SquareDashed />}
-            active={false}
-            btnClass={menuBtn}
-            testId="menu-ring"
-            items={[
-              { label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addRing', testId: 'tool-add-ring', onClick: () => toggleTool('addRing') },
-              { label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
-              { label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
-              { label: 'Ujung ring di kolom lantai ini', hint: 'Tumpuan ring baru', on: p.beamAttach !== 'FREE', testId: 'ring-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
-              { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'ring-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
-              { label: 'Edit ukuran ring balok', hint: 'Tab Struktur', on: false, testId: 'tool-ring-size', onClick: p.onEditSizes },
-            ]}
-          />
+          {structMenus(p).map((m) => (
+            <ToolMenu key={m.testId} label={m.label} icon={m.icon} active={m.active} btnClass={menuBtn} testId={m.testId} items={m.items} />
+          ))}
         </BarCard>
       )}
 
