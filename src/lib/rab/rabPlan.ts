@@ -626,6 +626,10 @@ export function patchOpeningPlacement(
         if (patch.sill != null && Number.isFinite(patch.sill)) cur.sill = r3(Math.max(0, patch.sill));
         else delete cur.sill;
       }
+      if ('elev' in patch) {
+        if (patch.elev != null && Number.isFinite(patch.elev)) cur.elev = r3(patch.elev);
+        else delete cur.elev;
+      }
       placements[unitIdx] = cur;
       list[targetIdx] = { ...chip, placements };
       return { ...r, openings: list, doors: 0, windows: 0 };

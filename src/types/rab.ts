@@ -239,6 +239,8 @@ export interface RabOpeningPlacement {
   topian?: RabTopian;
   /** Revisi 17 Des: elevasi sisi bawah jendela ini dari lantai jadi (m). Kosong = ikut tipe jendela. */
   sill?: number;
+  /** Revisi 22 Des #2 (pagar): elevasi kaki pagar dari ±0,00 lantainya (m). Kosong = otomatis rata lantai miring. */
+  elev?: number;
 }
 
 /** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */
@@ -371,8 +373,13 @@ export interface RabTopian {
   side?: number;
   /** QA 18 Des: jarak bawah topian dari ambang atas bolongan pintu/jendela (m). Kosong = 0 (tepat di atas kusen). */
   gap?: number;
-  /** Update 22 Des: radius lengkung kedua sudut luar (m). Kosong = siku. */
+  /** Update 22 Des: radius lengkung kedua sudut luar (m). Kosong = siku. Diabaikan bila `rs` ada. */
   r?: number;
+  /**
+   * Revisi 22 Des #2: radius per sudut (m, 0 = siku), urut keliling pelat: [awal di dinding, akhir di dinding, akhir luar,
+   * awal luar]; awal/akhir menurut arah garis dinding di denah.
+   */
+  rs?: [number, number, number, number];
   /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
   /** Revisi 22 Des #2: margin = arah X (dari ujung topian), margin2 = arah Y (dari muka dinding, kosong = tengah lebar). */
   lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'turn'>;
@@ -579,6 +586,9 @@ export interface RabFreeWall {
   x?: number;
   y?: number;
   dir?: 'H' | 'V';
+  /** Revisi 22 Des #2: elevasi kaki pagar di ujung awal & akhir dari ±0,00 lantainya (m). Kosong = ikut lantai / tanah di bawahnya. */
+  elev?: number;
+  elev2?: number;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
   /** Revisi 10 Des malam (hanya pandangan hitungan, tidak disimpan): luas bukaan yang dipotong (m²) & tambahan dinding beda peil sisi Area. */

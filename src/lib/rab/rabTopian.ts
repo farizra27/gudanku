@@ -3,7 +3,7 @@
  * Pelat beton menempel di muka luar dinding, tepat di atas ambang atas bukaan, menonjol keluar `depth` m,
  * lebih panjang `side` m di kiri & kanan bolongan, tebal `t` m.
  */
-import type { RabSiteModel } from '@/types/rab';
+import type { RabSiteModel, RabTopian } from '@/types/rab';
 import { centroidOf, linePoint, type Pt } from './rabGeom';
 import { drawWallT, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
 
@@ -18,8 +18,9 @@ export interface TopianGeom {
   t: number;
   /** QA 18 Des: jarak bawah topian dari ambang atas bolongan (m). */
   gap: number;
-  /** Update 22 Des: radius sudut luar yang dipakai (m), dibatasi lebar & ½ panjang topian. */
+  /** Radius sudut terbesar & per sudut yang dipakai (m), dibatasi lebar & panjang topian (urutan = RabTopian.rs). */
   r: number;
+  rs: [number, number, number, number];
   /** Luas denah pelat (m²). */
   area: number;
   /** Update 22 Des: bingkai pelat — pojok di muka dinding, arah sepanjang & arah keluar. */
@@ -29,6 +30,14 @@ export interface TopianGeom {
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Radius tiap sudut yang muat: dua sudut di satu sisi tidak boleh melebihi panjang sisinya. */
+export function topianRadii(tp: Pick<RabTopian, 'r' | 'rs'>, len: number, d: number): [number, number, number, number] {
+  const raw = tp.rs ?? [0, 0, Number(tp.r) || 0, Number(tp.r) || 0];
+  const v = raw.map((x) => Math.max(0, Math.min(Number(x) || 0, d, len)));
+  const k = Math.min(1, ...([[0, 1, len], [2, 3, len], [1, 2, d], [3, 0, d]] as const).map(([i, j, L]) => (v[i] + v[j] > L ? L / (v[i] + v[j]) : 1)));
+  return v.map((x) => (x * k > 0.004 ? r3(x * k) : 0)) as [number, number, number, number];
+}
 
 /** Geometri topian satu bukaan (null bila tidak ada / bukan dinding Luar). */
 export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string, Rect>): TopianGeom | null {
@@ -60,28 +69,27 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
   const d = Number(tp.depth);
   const P = (p: Pt, k: number): Pt => [r3(p[0] + nx * k), r3(p[1] + ny * k)];
   const len = b - a;
-  const rad = Math.max(0, Math.min(Number(tp.r) || 0, d, len / 2));
-  const outer: Pt[] = [];
-  if (rad > 0.004) {
-    const ux = dx / L;
-    const uy = dy / L;
-    const N = 10;
-    const arc = (c: Pt, from: number) => {
-      for (let i = 0; i <= N; i++) {
-        const th = from + ((Math.PI / 2) * i) / N;
-        outer.push([r3(c[0] + rad * (Math.cos(th) * ux + Math.sin(th) * nx)), r3(c[1] + rad * (Math.cos(th) * uy + Math.sin(th) * ny))]);
-      }
-    };
-    const C = (p: Pt, s: number): Pt => [p[0] + s * ux * rad + nx * (f + d - rad), p[1] + s * uy * rad + ny * (f + d - rad)];
-    arc(C(B, -1), 0);
-    arc(C(A, 1), Math.PI / 2);
-  } else outer.push(P(B, f + d), P(A, f + d));
+  const rs = topianRadii(tp, len, d);
+  const [ux, uy] = [dx / L, dy / L];
+  const O = P(A, f);
+  const N = 10;
+  // Sudut berurutan mengelilingi pelat; sudut beradius digambar sebagai busur seperempat lingkaran.
+  const round = ([[0, 0, Math.PI], [len, 0, 1.5 * Math.PI], [len, d, 0], [0, d, 0.5 * Math.PI]] as const).flatMap(([t, k, from], i): Pt[] => {
+    const rad = rs[i];
+    const at = (q: number, w: number): Pt => [r3(A[0] + ux * q + nx * (f + w)), r3(A[1] + uy * q + ny * (f + w))];
+    if (!rad) return [at(t, k)];
+    const [ct, ck] = [t ? t - rad : rad, k ? k - rad : rad];
+    return Array.from({ length: N + 1 }, (_, j) => {
+      const th = from + ((Math.PI / 2) * j) / N;
+      return at(ct + rad * Math.cos(th), ck + rad * Math.sin(th));
+    });
+  });
   // Titik kembar (mis. radius = lebar penuh) dibuang supaya poligon 3D tetap sah.
-  const pts = [P(A, f), P(B, f), ...outer].filter((q, i, arr) => {
+  const pts = round.filter((q, i, arr) => {
     const p = arr[(i + arr.length - 1) % arr.length];
     return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.002;
   });
-  return { o: P(A, f), u: [dx / L, dy / L], n: [nx, ny], pts, r: rad > 0.004 ? r3(rad) : 0, area: len * d - (rad > 0.004 ? 2 * (1 - Math.PI / 4) * rad * rad : 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
+  return { o: O, u: [dx / L, dy / L], n: [nx, ny], pts, r: Math.max(...rs), rs, area: len * d - (1 - Math.PI / 4) * rs.reduce((q, v) => q + v * v, 0), len: r3(b - a), depth: d, t: Number(tp.t) > 0 ? Number(tp.t) : TOPIAN_T, gap: Math.max(0, Number(tp.gap) || 0) };
 }
 
 /** Garis denah topian (layer TOPIAN): kotak + garis silang tipis penanda pelat. */
@@ -115,7 +123,7 @@ export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: n
     n++;
     m2 += g.r ? g.area : g.len * g.depth;
     m3 += (g.r ? g.area : g.len * g.depth) * g.t;
-    parts.push(`${o.type.code} ${g.len.toLocaleString('id-ID')} × ${g.depth.toLocaleString('id-ID')} × ${g.t.toLocaleString('id-ID')} m${g.r ? ` (radius sudut ${g.r.toLocaleString('id-ID')} m)` : ''}`);
+    parts.push(`${o.type.code} ${g.len.toLocaleString('id-ID')} × ${g.depth.toLocaleString('id-ID')} × ${g.t.toLocaleString('id-ID')} m${g.r ? ` (radius ${g.rs.filter((v) => v > 0).length} sudut ${[...new Set(g.rs.filter((v) => v > 0))].map((v) => v.toLocaleString('id-ID')).join(' / ')} m)` : ''}`);
   }
   return { n, m2: r3(m2), m3: r3(m3), why: parts.join(' + ') };
 }
