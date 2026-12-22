@@ -36,6 +36,7 @@ import { lineParam } from './rabGeom';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
+import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
@@ -584,7 +585,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const z = openingZ(o, H, head);
           if (!z) continue;
           const dv = doorInfo(o, P, polys.get(o.room_id), t2);
-          openingParts(o, z, (s, off) => P(s, off), z0, t, f, wk, add, dv);
+          openingParts(o, z, (s, off) => P(s, off), o.type.kind === 'PAGAR' ? z0 + gateElev(site, o, pos, base).z : z0, t, f, wk, add, dv);
           // QA 18 Des: balok gantung (lintel) di atas bolongan pintu/jendela — topian menempel ke balok ini.
           const ld = showBalok || sh3.gantung ? lintelDims(site, o, pos) : null;
           // Update 22 Des: balok gantung di bawah tangga ikut dipotong bidang bawah tangga.
@@ -715,7 +716,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const B: Pt = w.dir === 'V' ? [A[0], A[1] + L] : [A[0] + L, A[1]];
       const h = num(w.height, 1.8);
       const wk = `${f}|pagar|${w.id}`;
-      for (const low of [false, true]) fenceParts(w.kind, A, B, z0, low ? Math.min(h, LOW_WALL_H) : h, f, wk, low, add);
+      // Revisi 22 Des #2: kaki pagar mengikuti lantai miring / tanah di bawahnya, atau elevasi yang diisi.
+      const ev = fenceElev(site, w, pos, base);
+      for (const low of [false, true]) fenceParts(w.kind, A, B, z0 + ev.a, low ? Math.min(h, LOW_WALL_H) : h, f, wk, low, add, ev.b - ev.a);
       walls.push({ key: wk, floor: f, a: A, b: B, out: [0, 0] });
     }
 
@@ -1586,10 +1589,22 @@ export function openingLook(t: { kind?: string; mat?: 'KAYU' | 'ALUMINIUM' | 'BE
 export const ALU_BLACK = '#1f2937';
 export const ALU_WHITE = '#f8fafc';
 
-function fenceSpan(kind: string, A: Pt, B: Pt, z: number, h: number, f: number, wk: string, low: boolean, add: Add) {
+/** z = kaki pagar di A; rise = selisih tinggi kaki di B (pagar miring mengikuti lantai: tiang tetap tegak, palang sejajar lantai). */
+function fenceSpan(kind: string, A: Pt, B: Pt, z: number, h: number, f: number, wk: string, low: boolean, add: Add, rise = 0) {
   const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
   if (L < 0.02) return;
-  const it = (solid: Solid3) => add({ kind: 'FENCE', floor: f, wallKey: wk, low, solid });
+  const it = (solid0: Solid3) => {
+    let solid = solid0;
+    if (Math.abs(rise) > 0.002 && solid.type === 'obox') {
+      const dz = (rise * ((solid.x - A[0]) * (B[0] - A[0]) + (solid.y - A[1]) * (B[1] - A[1]))) / (L * L);
+      solid = { ...solid, z0: solid.z0 + dz, z1: solid.z1 + dz };
+    } else if (Math.abs(rise) > 0.002 && solid.type === 'box') {
+      const n: Pt = [(-(B[1] - A[1]) / L) * (solid.t / 2), ((B[0] - A[0]) / L) * (solid.t / 2)];
+      const quad = (za: number): SP3[] => [[A[0] + n[0], A[1] + n[1], za], [B[0] + n[0], B[1] + n[1], za + rise], [B[0] - n[0], B[1] - n[1], za + rise], [A[0] - n[0], A[1] - n[1], za]];
+      solid = { type: 'hexa', bot: quad(solid.z0), top: quad(solid.z1) };
+    }
+    add({ kind: 'FENCE', floor: f, wallKey: wk, low, solid });
+  };
   if (kind === 'PAGAR_KAYU') {
     // Revisi 20 Des: pagar kayu — tiang, dua balok melintang & papan tegak 9 cm berjarak 3 cm.
     const ux = (B[0] - A[0]) / L;

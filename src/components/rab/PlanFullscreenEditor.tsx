@@ -78,7 +78,7 @@ import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
-import { elev0, setRoomsElevCm } from '@/lib/rab/rabElevation';
+import { elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
 import {
   beamFiltersFor,
@@ -117,6 +117,8 @@ import { PanelEditPage } from './PanelEditPage';
 import { allElec } from '@/lib/rab/rabElec';
 import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
+import { TopianRadiusControls } from './TopianRadiusControls';
+import { gateElev } from '@/lib/rab/rabFence';
 import { LAMP_META, allLamps, topianLampKey } from '@/lib/rab/rabLamp';
 import { ExtraWallCanvas, type ExtraWallSel } from './ExtraWallCanvas';
 import { ExtraWallCard } from './RoomExtraWallSection';
@@ -3373,13 +3375,14 @@ export function PlanFullscreenEditor({
           {/* Banner info & Inspektor Bukaan bawah-kiri */}
           {/* Revisi 17 Des: di HP, Edit Kolom tampil sebagai panel bawah selebar layar. */}
           {/* Revisi 3D 17 Des: di mode 3D, inspektor bukaan tampil di atas kanvas 3D (z-40). */}
-          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] flex-col gap-1.5`}>
+          {/* Revisi 22 Des #2: inspektor bukaan di HP = panel bawah selebar layar yang bisa digulir; di komputer dibatasi tinggi kanvas. */}
+          <div className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
             {selectedOp && (
               <div
-                className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur"
+                className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}
                 data-testid="opening-inspector"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex shrink-0 items-center justify-between gap-2 bg-white px-3 pb-1 pt-3">
                   <div className="min-w-0">
                     <span className="font-bold text-slate-900">
                       {selectedOp.type.code} · {selectedOp.type.name}
@@ -3545,6 +3548,23 @@ export function PlanFullscreenEditor({
                     </div>
                   );
                 })()}
+                {/* Revisi 22 Des #2: elevasi kaki pagar di bolongan dinding. */}
+                {selectedOp.type.kind === 'PAGAR' && selectedOp.opening_idx >= 0 && (() => {
+                  const ev = gateElev(site, selectedOp, d.pos, floorBases(site));
+                  const put = (v: number | undefined) => onChange(patchOpeningPlacement(site, selectedOp.room_id, selectedOp.opening_idx, selectedOp.unit_idx, { elev: v }));
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2" data-testid="gate-elev">
+                      <label className="inline-flex items-center gap-1 font-semibold text-slate-700" title="Kaki pagar dari ±0,00 lantai ini (boleh minus)">
+                        Elevasi pagar
+                        <DraftNumber value={Math.round(ev.z * 1000) / 10} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => put(v / 100)} className="h-8 w-16 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Elevasi pagar (cm)" data-testid="gate-elev-in" />
+                        cm
+                      </label>
+                      <button type="button" disabled={readOnly || ev.auto} className={`min-h-[32px] rounded-full border px-2.5 font-semibold ${ev.auto ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`} onClick={() => put(undefined)} data-testid="gate-elev-auto">
+                        Ikut kelandaian lantai
+                      </button>
+                    </div>
+                  );
+                })()}
                 {/* Revisi 17 Des: Topian (kanopi beton) — hanya bukaan di dinding Luar. */}
                 {(() => {
                   const ro = rooms.find((r) => r.id === selectedOp.room_id);
@@ -3580,11 +3600,7 @@ export function PlanFullscreenEditor({
                             <DraftNumber value={Math.round((cur.side ?? TOPIAN_SIDE) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, side: v / 100 })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Topian lebih panjang tiap sisi (cm)" />
                             cm
                           </label>
-                          <label className="inline-flex items-center gap-1 text-slate-600" title="Lengkung kedua sudut luar topian. 0 = siku; paling besar selebar topian keluar.">
-                            Radius sudut
-                            <DraftNumber value={Math.round((cur.r ?? 0) * 100)} disabled={readOnly} onCommit={(v) => v >= 0 && put({ ...cur, r: v > 0 ? Math.min(v / 100, cur.depth) : undefined })} className="h-8 w-12 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold" aria-label="Radius sudut luar topian (cm)" data-testid="topian-radius" />
-                            cm
-                          </label>
+                          <TopianRadiusControls site={site} op={selectedOp} pos={d.pos} value={cur} readOnly={readOnly} onChange={put} />
                           <TopianLampControls site={site} op={selectedOp} pos={d.pos} readOnly={readOnly} onSite={onChange} />
                         </>
                       )}

@@ -10,7 +10,9 @@ import { ArrowLeftRight, BrickWall, Car, ChevronDown, ChevronUp, Copy, PencilLin
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import type { GarageRoof, RabArea, RabAreaKind, RabAreaOpts, RabFreeWall, RabObject, RabObjectKind, RabRoomArea, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabStore';
-import { drawFloor, floorsOf } from '@/lib/rab/rabPlan';
+import { drawFloor, floorsOf, layoutSite } from '@/lib/rab/rabPlan';
+import { floorBases } from '@/lib/rab/rabElevation';
+import { fenceElev } from '@/lib/rab/rabFence';
 import {
   AREA_KIND_LABEL,
   GARAGE_ROOF_LABEL,
@@ -256,6 +258,8 @@ export function WallsExtraSection({ site, readOnly, onSave, floor, kinds, title 
       walls: [...site.walls, { id: rabUid(), name: `${WALL_KIND_LABEL[kind]} ${site.walls.filter((w) => w.kind === kind).length + 1}`, floor: 1, unit_type_id: null, length: 6, height: kind === 'PAGAR_BESI' ? 1.5 : 2, side: 'LUAR', kind, ...sp, dir: 'H' }],
     });
   };
+  const pos = React.useMemo(() => layoutSite(site), [site]);
+  const bases = React.useMemo(() => floorBases(site), [site]);
   const list = site.walls.filter((w) => !kinds || kinds.includes(w.kind ?? 'NONE'));
   const addable = (Object.keys(WALL_KIND_LABEL) as WallKind[]).filter((k) => !kinds || kinds.includes(k));
   return (
@@ -316,6 +320,25 @@ export function WallsExtraSection({ site, readOnly, onSave, floor, kinds, title 
               </>
             )}
           </div>
+          {w.kind && (() => {
+            const ev = fenceElev(site, w, pos, bases);
+            const cm = (v: number) => Math.round(v * 1000) / 10;
+            return (
+              <div className="flex flex-wrap items-end gap-2" data-testid="fence-elev">
+                <label className={`${lbl} w-24`} title="Kaki pagar di ujung awal, dari ±0,00 lantai ini (boleh minus)">
+                  Elevasi awal (cm)
+                  <DraftNumber value={cm(ev.a)} decimals={1} disabled={readOnly} allowNegative onCommit={(v) => set(w.id, { elev: v / 100, elev2: ev.b })} className={`${field} text-right`} data-testid="fence-elev-a" />
+                </label>
+                <label className={`${lbl} w-24`} title="Kaki pagar di ujung akhir, dari ±0,00 lantai ini (boleh minus)">
+                  Elevasi akhir (cm)
+                  <DraftNumber value={cm(ev.b)} decimals={1} disabled={readOnly} allowNegative onCommit={(v) => set(w.id, { elev: ev.a, elev2: v / 100 })} className={`${field} text-right`} data-testid="fence-elev-b" />
+                </label>
+                <button type="button" disabled={readOnly || ev.auto} className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold ${ev.auto ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={() => set(w.id, { elev: undefined, elev2: undefined })} data-testid="fence-elev-auto">
+                  Ikut kelandaian lantai
+                </button>
+              </div>
+            );
+          })()}
         </div>
       ))}
     </section>
