@@ -8,6 +8,7 @@
 import type { RabFloorFinishType, RabRoom, RabSiteModel } from '@/types/rab';
 import { floorBases, floorWallH, roomElev } from './rabElevation';
 import { floorKey } from './rabPlan';
+import { ceilingCm } from './rabUniversal';
 
 export const DEFAULT_FINISH: RabFloorFinishType = { id: 'KERAMIK_5', name: 'Keramik + spesi', t_cm: 5 };
 
@@ -37,8 +38,8 @@ export function finishTLow(site: RabSiteModel, r: RabRoom): number {
   return Math.max(0, finishT(site, r) - n(s.slope_cm) / 100);
 }
 
-/** Ceiling Clearance (m). */
-export const ceilingClear = (r: Pick<RabRoom, 'ceiling_cm'>) => Math.max(0, n(r.ceiling_cm)) / 100;
+/** Ceiling Clearance yang berlaku (m): universal bila ruangan tersambung, selain itu milik ruangan. */
+export const ceilingClear = (site: Pick<RabSiteModel, 'universal' | 'rooftop'>, r: RabRoom) => ceilingCm(site, r) / 100;
 
 export interface RoomHeights {
   /** Tinggi dinding (lantai struktur s/d bawah balok), m. */
@@ -59,7 +60,7 @@ export function roomHeights(site: RabSiteModel, r: RabRoom, bases = floorBases(s
   // Update 22 Des: titik 0 Ceiling Clearance = bawah balok induk lantai itu, juga untuk ruangan yang peilnya beda.
   const wall = r.area ? Math.max(0, n(r.height)) : Math.max(0, Math.round(((bases.get(floorKey(r)) ?? elevStruct) + floorWallH(site, floorKey(r)) - elevStruct) * 1000) / 1000);
   const finish = finishT(site, r);
-  const ceiling = ceilingClear(r);
+  const ceiling = ceilingClear(site, r);
   return {
     wall,
     finish,

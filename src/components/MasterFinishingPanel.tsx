@@ -8,7 +8,7 @@
 import React, { useRef, useState } from 'react';
 import { RotateCcw, Trash2, Upload } from 'lucide-react';
 import { assetPrims, deleteAsset, importAssetFile, updateAsset, useFinishAssets } from '@/lib/rab/rabAssets';
-import { FURNITURE_KINDS, FURNITURE_LABEL, FURNITURE_SIZE, furniturePrims1 } from '@/lib/rab/rabFurniture';
+import { CONCRETE_KINDS, FURNITURE_KINDS, FURNITURE_LABEL, FURNITURE_SIZE, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { POINT_KINDS, POINT_LABEL } from '@/lib/rab/rabPlumbing';
 import type { MasterFinishingAsset } from '@/types/rab';
 import type { Prim } from '@/lib/rab/rabPlan';
@@ -106,7 +106,7 @@ export function MasterFinishingPanel() {
   const byTarget = new Map(rows.filter((r) => r.target).map((r) => [r.target!, r]));
   const free = rows.filter((r) => !r.target);
   const builtins: { target: string; label: string; group: string; prims: Prim[]; w: number; l: number }[] = [
-    ...FURNITURE_KINDS.map((k) => ({ target: k, label: FURNITURE_LABEL[k], group: 'Furnitur & Meja Beton', prims: furniturePrims1({ id: 'p', kind: k, floor: 1, x: 0, y: 0 }).filter((p) => p.k !== 'T'), w: FURNITURE_SIZE[k][0], l: FURNITURE_SIZE[k][1] })),
+    ...FURNITURE_KINDS.map((k) => ({ target: k, label: FURNITURE_LABEL[k], group: CONCRETE_KINDS.includes(k) ? 'Beton non-Struktur' : 'Furniture', prims: furniturePrims1({ id: 'p', kind: k, floor: 1, x: 0, y: 0 }).filter((p) => p.k !== 'T'), w: FURNITURE_SIZE[k][0], l: FURNITURE_SIZE[k][1] })),
     ...POINT_KINDS.map((k) => ({ target: k, label: POINT_LABEL[k], group: 'Sanitasi & Pemipaan', prims: [] as Prim[], w: 0.4, l: 0.4 })),
   ];
   const groups = [...new Set(builtins.map((b) => b.group))];

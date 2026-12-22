@@ -9,6 +9,7 @@ import { ceilingClear } from './rabFloorFinish';
 import { ceilingTopZ } from './rabCeiling';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { topianGeom } from './rabTopian';
+import { parentKelvin } from './rabUniversal';
 
 export const LAMP_META: Record<RabLampType, { label: string; short: string; d: number; drop: number; hint: string }> = {
   DOWNLIGHT_TANAM: { label: 'Downlight Tanam', short: 'DT', d: 0.1, drop: 0, hint: 'Rata dengan plafon, tidak menonjol' },
@@ -190,9 +191,11 @@ const LAMP_LIGHT: Record<RabLampType, { watt: number; kelvin: number; lm: number
 export const KELVIN_MIN = 1000;
 export const KELVIN_MAX = 6500;
 export const WATT_MAX = 500;
-type LightOf = { watt?: number; kelvin?: number };
+type LightOf = { watt?: number; kelvin?: number; kelvin_free?: boolean };
 export const lampWatt = (g: LightOf, type: RabLampType) => Math.min(WATT_MAX, num(g.watt) || LAMP_LIGHT[type].watt);
-export const lampKelvin = (g: LightOf, type: RabLampType) => Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, num(g.kelvin) || LAMP_LIGHT[type].kelvin));
+/** Kelvin yang berlaku: universal bila lampu tersambung, lalu milik lampu, lalu bawaan jenisnya. */
+export const lampKelvin = (g: LightOf, type: RabLampType, site: Pick<RabSiteModel, 'universal'>) =>
+  Math.max(KELVIN_MIN, Math.min(KELVIN_MAX, parentKelvin(site, g) ?? (num(g.kelvin) || LAMP_LIGHT[type].kelvin)));
 /** Perkiraan terang satu lampu (lumen). */
 export const lampLumen = (g: LightOf, type: RabLampType) => Math.round(lampWatt(g, type) * LAMP_LIGHT[type].lm);
 
@@ -271,7 +274,7 @@ export function roomLamps(site: RabSiteModel, r: RabRoom, rc: Rect): PlacedLamp[
       d: lampDia(g),
       drop: lampDrop(g),
       watt: lampWatt(g, g.type),
-      kelvin: lampKelvin(g, g.type),
+      kelvin: lampKelvin(g, g.type, site),
       roomId: r.id,
       ...(ang != null ? { ang } : {}),
       ...(pointInPoly(poly, p[0], p[1]) ? {} : { outside: true }),
@@ -306,7 +309,7 @@ export function topianLamps(site: RabSiteModel, o: PlacedOpening, pos: Map<strin
       d: num(L.d) || LAMP_META.DOWNLIGHT_TEMPEL.d,
       drop: 0,
       watt: lampWatt(L, 'DOWNLIGHT_TEMPEL'),
-      kelvin: lampKelvin(L, 'DOWNLIGHT_TEMPEL'),
+      kelvin: lampKelvin(L, 'DOWNLIGHT_TEMPEL', site),
       roomId: r.id,
       op: topianLampKey(o),
     };
@@ -328,7 +331,7 @@ export function allLamps(site: RabSiteModel, floor?: number, pos: Map<string, Re
 /** Elevasi titik pasang lampu ruangan (m): bawah plafon; tanpa Ceiling Clearance = bawah dak (atau bawah balok bila tanpa dak). */
 export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, number>): number {
   const top = ceilingTopZ(site, r, base);
-  const c = ceilingClear(r);
+  const c = ceilingClear(site, r);
   if (c > 0) return top - c;
   const upper = !r.area && floorsOf(site).some((f) => f > floorKey(r));
   return upper ? top + beamDimsAt(site, floorKey(r)).h : top;
