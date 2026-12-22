@@ -4,7 +4,8 @@
  */
 import type { RabElecDevice, RabElecKind, RabMcb, RabMcbRole, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
-import { roomElev, floorBases } from './rabElevation';
+import { roomElev, floorBases, floorWallH } from './rabElevation';
+import { parentElecZ } from './rabUniversal';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { allLamps, type PlacedLamp } from './rabLamp';
 import { ledLamps } from './rabLed';
@@ -43,7 +44,23 @@ export function deviceSize(d: RabElecDevice, mcbN = 5): { w: number; h: number; 
   return { w: Math.max(4, mcbN) * MCB_W + 0.09, h: 0.22, t: 0.07 };
 }
 
+/** Batas elevasi titik tengah alat (m). */
+export const zRange = (site: RabSiteModel, r: RabRoom, d: RabElecDevice): [number, number] => {
+  const h = deviceSize(d).h / 2;
+  return [r3(h), r3(Math.max(h, (r.area ? Number(r.height) || 3 : floorWallH(site, floorKey(r))) - h))];
+};
+
+/** Alat dengan elevasi yang berlaku: elevasi universal (dibatasi tinggi dinding ruangannya) atau nilainya sendiri. */
+export function withElecZ(site: RabSiteModel, r: RabRoom, d: RabElecDevice): RabElecDevice {
+  const up = parentElecZ(site, d);
+  if (up == null) return d;
+  const [z0, z1] = zRange(site, r, d);
+  const z = Math.max(z0, Math.min(z1, up));
+  return z === d.z ? d : { ...d, z };
+}
+
 export interface PlacedElec {
+  /** Data alat; `z` sudah memakai elevasi yang berlaku (universal / sendiri). */
   d: RabElecDevice;
   room: RabRoom;
   floor: number;
@@ -86,7 +103,8 @@ export function sideFrame(poly: Pt[], side: number): SideFrame | null {
   return { A, B, len, d, n };
 }
 
-export function placeDevice(site: RabSiteModel, r: RabRoom, rc: Rect, d: RabElecDevice, bases = floorBases(site)): PlacedElec | null {
+export function placeDevice(site: RabSiteModel, r: RabRoom, rc: Rect, d0: RabElecDevice, bases = floorBases(site)): PlacedElec | null {
+  const d = withElecZ(site, r, d0);
   const f = sideFrame(roomPolyOf(r, rc), d.side);
   if (!f) return null;
   const s = deviceSize(d, d.kind === 'PANEL' ? panelMcbs(site, d, floorKey(r)).length : 0);

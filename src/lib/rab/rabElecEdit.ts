@@ -5,7 +5,7 @@ import { floorWallH } from './rabElevation';
 import { headHeight } from './rabOpeningSize';
 import { openingZ } from './rab3d';
 import { distToSeg, linePoint, pointInPoly, sideFromTo, type Pt } from './rabGeom';
-import { AC_Z, deviceSize, ELEC_META, gangOf, mainPanel, panelMcbs, placeDevice, sideFrame, twoWayOf, unitOf } from './rabElec';
+import { AC_Z, deviceSize, ELEC_META, gangOf, mainPanel, panelMcbs, placeDevice, sideFrame, twoWayOf, unitOf, withElecZ } from './rabElec';
 import { rabUid } from './rabStore';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -43,12 +43,6 @@ export function patchDevice(site: RabSiteModel, id: string, p: Partial<RabElecDe
   return { ...next, rooms: next.rooms.map((r) => (r.elec?.some((d) => d.mcb && gone.has(d.mcb)) ? { ...r, elec: r.elec.map((d) => (d.mcb && gone.has(d.mcb) ? { ...d, mcb: undefined } : d)) } : r)) };
 }
 
-/** Batas elevasi titik tengah alat (m). */
-export const zRange = (site: RabSiteModel, r: RabRoom, d: RabElecDevice): [number, number] => {
-  const h = deviceSize(d).h / 2;
-  return [r3(h), r3(Math.max(h, (r.area ? Number(r.height) || 3 : floorWallH(site, floorKey(r))) - h))];
-};
-
 interface Hole {
   a: number;
   b: number;
@@ -78,7 +72,8 @@ export function sideHoles(site: RabSiteModel, r: RabRoom, side: number, pos: Map
 }
 
 /** Tempat kosong terdekat di sisi itu (tidak menimpa bolongan & alat lain). */
-function freeOff(site: RabSiteModel, r: RabRoom, d: RabElecDevice, pos: Map<string, Rect>): number {
+function freeOff(site: RabSiteModel, r: RabRoom, d0: RabElecDevice, pos: Map<string, Rect>): number {
+  const d = withElecZ(site, r, d0);
   const rc = pos.get(r.id);
   const f = rc && sideFrame(roomPolyOf(r, rc), d.side);
   if (!f) return d.off;
@@ -86,7 +81,7 @@ function freeOff(site: RabSiteModel, r: RabRoom, d: RabElecDevice, pos: Map<stri
   const m = s.w / 2 + 0.05;
   const busy = [
     ...sideHoles(site, r, d.side, pos).filter((h) => h.z0 < d.z + s.h / 2 && h.z1 > d.z - s.h / 2),
-    ...(r.elec || []).filter((x) => x.id !== d.id && x.side === d.side && !!x.out === !!d.out && Math.abs(x.z - d.z) < 0.25).map((x) => ({ a: x.off - deviceSize(x).w / 2, b: x.off + deviceSize(x).w / 2 })),
+    ...(r.elec || []).map((x) => withElecZ(site, r, x)).filter((x) => x.id !== d.id && x.side === d.side && !!x.out === !!d.out && Math.abs(x.z - d.z) < 0.25).map((x) => ({ a: x.off - deviceSize(x).w / 2, b: x.off + deviceSize(x).w / 2 })),
   ];
   const ok = (o: number) => o >= m + 0.05 && o <= f.len - m - 0.05 && busy.every((h) => o + m <= h.a || o - m >= h.b);
   for (let k = 0; k < 200; k++) {

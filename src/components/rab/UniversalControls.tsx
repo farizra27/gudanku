@@ -8,9 +8,12 @@ import { floorKey, patchOpeningPlacement } from '@/lib/rab/rabPlan';
 import { roomHeights } from '@/lib/rab/rabFloorFinish';
 import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, LAMP_TYPES, lampCount, lampKelvin, lampWatt, WATT_MAX } from '@/lib/rab/rabLamp';
 import { patchLampGroup } from '@/lib/rab/rabLampEdit';
-import { ceilingCanFollow, ceilingCm, linkCeiling, mostCommon, parentCeiling, parentKelvin, parentWatt, setUniversal } from '@/lib/rab/rabUniversal';
+import { ceilingCanFollow, ceilingCm, elecZKind, linkCeiling, mostCommon, parentCeiling, parentElecZ, parentKelvin, parentWatt, setUniversal, type ElecZKind } from '@/lib/rab/rabUniversal';
 import { LED_WATT, ledColor, ledKelvin, ledName, ledsOf, ledWatt, patchLed } from '@/lib/rab/rabLed';
 import { KelvinControl } from './LampLightControls';
+import { AC_Z, deviceLabel, ELEC_META, withElecZ, zRange } from '@/lib/rab/rabElec';
+import { patchDevice } from '@/lib/rab/rabElecEdit';
+import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { DraftNumber, Toggle } from './RabUi';
 
 const small =
@@ -212,6 +215,73 @@ export function LightingSection({ site, readOnly, onSave }: { site: RabSiteModel
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const ELEC_KINDS: { k: ElecZKind; label: string; z: number }[] = [
+  { k: 'SAKLAR', label: 'Saklar', z: ELEC_META.SAKLAR.z },
+  { k: 'STOPKONTAK', label: 'Stopkontak listrik', z: ELEC_META.STOPKONTAK.z },
+  { k: 'AC', label: 'Stopkontak AC', z: AC_Z },
+];
+/** Elevasi universal tertinggi (cm); dinding yang lebih rendah membatasi alatnya sendiri. */
+const ELEC_MAX = 600;
+const toCm = (m: number) => Math.round(m * 1000) / 10;
+
+/** Tab Kelistrikan: elevasi universal saklar, stopkontak listrik & stopkontak AC (dari lantai ruangan ke titik tengah alat). */
+export function ElecSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+  const all = site.rooms.flatMap((room) => (room.elec || []).map((d) => ({ room, d: withElecZ(site, room, d) })));
+  const put = (k: ElecZKind, z: number | undefined) => {
+    const next = { ...site.universal?.elec_z, [k]: z };
+    if (z == null) delete next[k];
+    onSave(setUniversal(site, { elec_z: Object.keys(next).length ? next : undefined }));
+  };
+  return (
+    <div className="flex flex-col gap-4" data-testid="elec-section">
+      {ELEC_KINDS.map(({ k, label, z }) => {
+        const rows = all.filter((x) => elecZKind(x.d) === k);
+        const uni = site.universal?.elec_z?.[k];
+        const on = uni != null;
+        const free = rows.filter((x) => x.d.z_free);
+        const low = label.toLowerCase().replace('ac', 'AC');
+        return (
+          <div key={k} className="flex flex-col gap-1.5" data-testid={`uni-elec-${k}`}>
+            <Master
+              title={`Elevasi ${low} universal`}
+              desc={on ? `Semua ${low} memakai elevasi ini, kecuali yang diputus.` : `Nyalakan untuk mengatur elevasi semua ${low} sekaligus.`}
+              on={on}
+              readOnly={readOnly}
+              onToggle={(v) => put(k, v ? mostCommon(rows.map((x) => x.d.z), z) : undefined)}
+              testId={`uni-elec-master-${k}`}
+            >
+              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                Dari lantai ruangan ke tengah {low} (cm)
+                <DraftNumber value={toCm(uni ?? z)} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && put(k, Math.min(ELEC_MAX, v) / 100)} className={`${small} w-full`} aria-label={`Elevasi ${low} universal (cm)`} data-testid={`uni-elec-cm-${k}`} />
+              </label>
+            </Master>
+            <ListHead title={label} free={free.length} total={rows.length} on={on} readOnly={readOnly} onAll={() => onSave(free.reduce((s, x) => patchDevice(s, x.d.id, { z_free: undefined }), site))} />
+            {!rows.length && <p className="text-xs text-slate-500">Belum ada {low}. Tambahkan di Edit Ruangan, tab Kelistrikan.</p>}
+            {rows.map(({ room, d }) => {
+              const linked = parentElecZ(site, d) != null;
+              const name = `${deviceLabel(d)} ${room.name}`;
+              const [z0, z1] = zRange(site, room, d);
+              // Dinding ruangan ini lebih rendah dari elevasi universal.
+              const cut = linked && Math.abs(d.z - uni!) > 0.0005;
+              return (
+                <div key={d.id} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-elec-row">
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <b className="block truncate text-slate-900">{byFloor(site, room)}</b>
+                    <span className={cut ? 'font-semibold text-amber-800' : 'text-slate-500'}>{cut ? 'Dibatasi tinggi dinding' : `${deviceLabel(d)} · ${roomSideLabels(room)[d.side] ?? 'dinding'}${d.out ? ', luar' : ''}`}</span>
+                  </span>
+                  <DraftNumber value={toCm(d.z)} decimals={1} disabled={readOnly || linked} onCommit={(v) => onSave(patchDevice(site, d.id, { z: Math.max(z0, Math.min(z1, v / 100)) }))} className={`${small} w-16`} aria-label={`Elevasi ${name} (cm)`} data-testid="uni-elec-row-cm" />
+                  <span className="text-slate-500">cm</span>
+                  {on && <LinkIcon testId="uni-elec-link" linked={linked} disabled={readOnly} name={`elevasi ${name}`} onChange={(v) => onSave(patchDevice(site, d.id, v ? { z_free: undefined } : { z_free: true, z: d.z }))} />}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }

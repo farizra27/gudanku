@@ -520,6 +520,8 @@ export interface RabElecDevice {
   off: number;
   /** Elevasi titik tengah alat dari lantai ruangan (m). */
   z: number;
+  /** true = tidak ikut elevasi universal (RabSiteModel.universal.elec_z). */
+  z_free?: boolean;
   /** true = dipasang di muka luar dinding. */
   out?: boolean;
   /** SAKLAR: jumlah tombol (1–4) & lampu tiap tombol — kunci lampu `<ruangan>|<kelompok>` (satu kelompok) atau `…#<urutan>`. */
@@ -1075,7 +1077,7 @@ export interface RabSiteModel {
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>> };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>> };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

@@ -3,7 +3,7 @@
  * Selama induknya menyala, semua lampu / ruangan mengikutinya kecuali yang diputus (`kelvin_free` / `ceiling_free`).
  * Nilai masing-masing tetap tersimpan, jadi mematikan induk mengembalikan keadaan semula.
  */
-import type { RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabElecDevice, RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
 import { isRooftopRoom } from './rabRooftopIds';
 
 type Uni = Pick<RabSiteModel, 'universal'>;
@@ -24,6 +24,17 @@ export const parentKelvin = (site: Uni, g: { kelvin_free?: boolean }): number | 
 export const parentWatt = (site: Uni, g: { watt_free?: boolean }, type: RabLampType | 'LED'): number | null => {
   const w = g.watt_free ? undefined : site.universal?.watt?.[type];
   return w != null && w > 0 ? w : null;
+};
+
+/** Alat listrik yang elevasinya bisa diatur universal. */
+export type ElecZKind = 'SAKLAR' | 'STOPKONTAK' | 'AC';
+export const elecZKind = (d: Pick<RabElecDevice, 'kind' | 'use'>): ElecZKind | null => (d.kind === 'SAKLAR' ? 'SAKLAR' : d.kind === 'STOPKONTAK' ? (d.use === 'AC' ? 'AC' : 'STOPKONTAK') : null);
+
+/** Elevasi induk (m dari lantai) yang berlaku untuk alat ini; null = memakai nilainya sendiri. */
+export const parentElecZ = (site: Uni, d: Pick<RabElecDevice, 'kind' | 'use' | 'z_free'>): number | null => {
+  const k = d.z_free ? null : elecZKind(d);
+  const z = k ? site.universal?.elec_z?.[k] : undefined;
+  return z != null && z > 0 ? z : null;
 };
 
 /** Area (teras, carport) dan Rooftop tidak ikut Ceiling Clearance universal. */

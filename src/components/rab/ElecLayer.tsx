@@ -4,8 +4,9 @@ import React from 'react';
 import type { RabSiteModel } from '@/types/rab';
 import { roomPolyOf, type Rect } from '@/lib/rab/rabPlan';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { deviceLabel, deviceSize, elecSymbol, gangOf, panelMcbs, sideFrame, type PlacedElec } from '@/lib/rab/rabElec';
-import { moveDevice, patchDevice, sideHoles, snapDevice, zRange, type DeviceSpot } from '@/lib/rab/rabElecEdit';
+import { deviceLabel, deviceSize, elecSymbol, gangOf, panelMcbs, sideFrame, zRange, type PlacedElec } from '@/lib/rab/rabElec';
+import { parentElecZ } from '@/lib/rab/rabUniversal';
+import { moveDevice, patchDevice, sideHoles, snapDevice, type DeviceSpot } from '@/lib/rab/rabElecEdit';
 import { floorWallH } from '@/lib/rab/rabElevation';
 import type { Prim } from '@/lib/rab/rabPlan';
 
@@ -247,11 +248,14 @@ export function WallElevation({ site, sel, items, pos, readOnly, onSelect, onSit
                 if (!c.moved && Math.hypot(off - p.d.off, z - p.d.z) < 3 * px) return;
                 const T = 6 * px;
                 const hints: string[] = [];
+                // Elevasi yang ikut universal terkunci; alat hanya bergeser kiri-kanan.
+                const lock = parentElecZ(site, p.d) != null;
                 const others = mates.filter((m) => m.d.id !== p.d.id);
                 const ox = [L / 2, ...others.map((m) => m.d.off)].find((c0) => Math.abs(c0 - off) < T);
-                const oz = [p.d.z, ...others.map((m) => m.d.z)].find((c0) => Math.abs(c0 - z) < T);
+                const oz = lock ? p.d.z : [p.d.z, ...others.map((m) => m.d.z)].find((c0) => Math.abs(c0 - z) < T);
                 if (ox != null) hints.push(ox === L / 2 ? 'Tengah dinding' : 'Sejajar alat lain');
-                if (oz != null && oz !== p.d.z) hints.push('Setinggi alat lain');
+                if (lock) hints.push('Elevasi ikut universal');
+                else if (oz != null && oz !== p.d.z) hints.push('Setinggi alat lain');
                 off = ox ?? Math.round(off / 0.05) * 0.05;
                 z = oz ?? Math.round(z / 0.05) * 0.05;
                 const [z0, z1] = zRange(site, r, p.d);
@@ -260,7 +264,7 @@ export function WallElevation({ site, sel, items, pos, readOnly, onSelect, onSit
               onPointerUp={() => {
                 const c = ref.current;
                 put(null);
-                if (c?.moved) onSite(patchDevice(site, c.id, { off: Math.round(c.off * 1000) / 1000, z: Math.round(c.z * 1000) / 1000 }));
+                if (c?.moved) onSite(patchDevice(site, c.id, { off: Math.round(c.off * 1000) / 1000, ...(parentElecZ(site, p.d) == null ? { z: Math.round(c.z * 1000) / 1000 } : {}) }));
               }}
               onPointerCancel={() => put(null)}
             />
