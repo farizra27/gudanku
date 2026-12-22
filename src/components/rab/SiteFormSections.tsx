@@ -1327,6 +1327,7 @@ export function RoomsListSection({
                 },
                 { id: 'manhole', title: 'Manhole', icon: <SquareDashedBottom />, badge: (r.voids || []).filter((v) => v.kind === 'MANHOLE').length || undefined, content: <RooftopManholeTab site={site} room={r} readOnly={readOnly} onSite={commit} /> },
                 dindingTab,
+                catTab,
                 radiusTab,
                 { ...bukaanTab, title: 'Pintu Jendela' },
               ]

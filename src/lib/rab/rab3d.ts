@@ -114,6 +114,8 @@ export interface Item3 {
   color?: string;
   /** Revisi 3D 17 Des: balok — Balok Struktur Lantai atau Ring Balok Atap (filter Tampilan 2D). */
   sub?: 'BALOK' | 'RING' | 'PARAPET';
+  /** Update 22 Des malam: balok gantung di atas pintu/jendela — dicat di kedua muka seperti dinding. */
+  hang?: boolean;
   /** Revisi 20 Des: item tab Ground yang boleh tampil di tab lantai bila filter Tampilan-nya aktif. */
   gsub?: 'CAKAR' | 'SLOOF' | 'TANAM';
   /** Revisi 3D 17 Des: kusen/daun/kaca milik bukaan ini (kunci room_id:opening_idx:unit_idx) → klik = Edit Pintu/Jendela. */
@@ -454,6 +456,45 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
         }
       } else add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
+      // Update 22 Des malam: void (atau sisa dak) yang menempel dinding luar disisakan bibir dak setebal dinding, supaya
+      // tidak ada celah di muka luar antara balok dan dinding lantai ini.
+      if (f !== lowest && isDak(r) && (holes.length || poly0 !== room)) {
+        const others = rooms.filter((o) => o.id !== r.id && isDak(o)).map((o) => polys.get(o.id)!);
+        room.forEach((A, i) => {
+          const B = room[(i + 1) % room.length];
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          if (L < 0.1) return;
+          const u: Pt = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+          let n: Pt = [-u[1], u[0]];
+          const at = (s: number, d: number): Pt => [A[0] + u[0] * s + n[0] * d, A[1] + u[1] * s + n[1] * d];
+          if (!pointInPoly(room, ...at(L / 2, 0.02))) n = [-n[0], -n[1]];
+          const N = Math.max(2, Math.round(L / 0.05));
+          const bare = (k: number) => {
+            const s = ((k + 0.5) * L) / N;
+            const q = at(s, t2 + 0.02);
+            const o = at(s, -0.3);
+            const w = at(s, 0);
+            return (
+              (!pointInPoly(poly, ...q) || holes.some((h) => pointInPoly(h, ...q))) &&
+              !others.some((pl) => pointInPoly(pl, ...o)) &&
+              wallsHereBelow.some((x) => {
+                const lp = lineParam(x.o, x.c, w[0], w[1], x.ang ?? (x.o === 'V' ? 90 : 0));
+                return Math.abs(lp.off) <= t2 + 0.03 && lp.t >= x.a - 0.02 && lp.t <= x.b + 0.02;
+              })
+            );
+          };
+          let from = -1;
+          for (let k = 0; k <= N; k++) {
+            const on = k < N && bare(k);
+            if (on && from < 0) from = k;
+            if (!on && from >= 0) {
+              const [s0, s1] = [(from * L) / N, (k * L) / N];
+              add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly: [at(s0, -t2), at(s1, -t2), at(s1, t2), at(s0, t2)], z0: top - thick, z1: top } });
+              from = -1;
+            }
+          }
+        });
+      }
       // Revisi 3D 17 Des: penahan peil — ruangan yang lebih rendah dari lantai dasarnya ditutup dinding penahan
       // di sekelilingnya (dari bawah pelat sampai muka lantai bangunan), mengikuti kelandaian.
       // QA 18 Des: hanya sisi yang diberi penahan (Peil › Penahan tanah per sisi); "Tanpa penahan" = tidak digambar.
@@ -593,7 +634,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           // Update 22 Des: balok gantung di bawah tangga ikut dipotong bidang bawah tangga.
           const lc = ld && ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(o.a - ld.seat + (o.b - o.a + 2 * ld.seat) * k), nrm))) : null;
           const lz = ld ? Math.min(z[1] + ld.h, H, lc ?? Infinity) : 0;
-          if (ld && lz > z[1] + 0.01) add({ kind: 'BEAM', floor: f, sub: 'BALOK', solid: { type: 'box', p0: P(o.a - ld.seat), p1: P(o.b + ld.seat), t: t + 0.01, z0: z0 + z[1], z1: z0 + lz } });
+          if (ld && lz > z[1] + 0.01) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0: P(o.a - ld.seat), p1: P(o.b + ld.seat), t: t + 0.01, z0: z0 + z[1], z1: z0 + lz } });
           const mp = P((o.a + o.b) / 2);
           opInfo.push({ key: dv.key, floor: f, label: `${o.type.code || ''} · ${o.type.name || ''}`, at: [mp[0], mp[1], z0 + (z[0] + z[1]) / 2], door: o.type.kind === 'PINTU' });
         }

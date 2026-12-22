@@ -12,7 +12,8 @@ import { beamDimsAt, floorBases, floorWallH } from './rabElevation';
 import { finishEdges, finishSpan, type FinishEdge, type FinishRef } from './rabFinishing';
 import { extraWallSegs } from './rabExtraWall';
 import { isRooftopRoom } from './rabRooftopIds';
-import { pointInPoly, type Pt } from './rabGeom';
+import { voidBox } from './rabRooftop';
+import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 
 /** Cat bawaan dinding dalam (putih tulang) & luar. */
 export const PAINT_IN_DEFAULT = '#f4f1ea';
@@ -74,6 +75,46 @@ export function roomParapets(site: RabSiteModel, r: RabRoom): FinishEdge[] {
   return finishEdges(site, floorKey(r), undefined, true).filter((e) => e.room.id === r.id && e.fin?.kind === 'PARAPET');
 }
 
+/** Update 22 Des malam: parapet manhole rooftop — satu kunci cat per manhole. */
+export const manholePaintKey = (vid: string) => `MANHOLE|${vid}|0`;
+
+/** Update 22 Des malam: arah muka "dalam" satu ruas Dinding Tambahan = menghadap titik tengah ruangannya. */
+export function extraWallInner(A: Pt, B: Pt, poly: Pt[]): Pt {
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+  const c: Pt = [poly.reduce((s, q) => s + q[0], 0) / poly.length, poly.reduce((s, q) => s + q[1], 0) / poly.length];
+  const k = -(B[1] - A[1]) * (c[0] - A[0]) + (B[0] - A[0]) * (c[1] - A[1]) >= 0 ? 1 : -1;
+  return [(-k * (B[1] - A[1])) / L, (k * (B[0] - A[0])) / L];
+}
+
+/** Update 22 Des malam: sisi ruangan yang diputus dari cat luar bangunan. */
+export function ownExtSides(r: RabRoom, pl: Pt[]): { A: Pt; B: Pt; c: string }[] {
+  return Object.entries(r.paint?.ext || {}).flatMap(([k, v]) => {
+    const c = normHex(v);
+    const [ia, ib] = sideFromTo(pl.length, Number(k));
+    const [A, B] = [pl[ia], pl[ib]];
+    return c && A && B ? [{ A, B, c }] : [];
+  });
+}
+
+/** Batas pergantian cat luar di denah: benda yang melintasinya (balok, tepi dak) dipotong di titik ini. */
+export function paintBreaks(site: RabSiteModel): Pt[] {
+  const pos = layoutSite(site);
+  return site.rooms.flatMap((r) => (r.paint?.ext && pos.get(r.id) ? ownExtSides(r, roomPolyOf(r, pos.get(r.id) as Rect)).flatMap((s) => [s.A, s.B]) : []));
+}
+
+/** Potongan 0…1 sepanjang ruas P→Q di titik-titik batas yang menempel ruas itu. */
+export function splitAt(P: Pt, Q: Pt, breaks: Pt[]): number[] {
+  const L2 = (Q[0] - P[0]) ** 2 + (Q[1] - P[1]) ** 2;
+  if (L2 < 1e-6) return [0, 1];
+  const L = Math.sqrt(L2);
+  const ts = breaks.flatMap((b) => {
+    const t = ((b[0] - P[0]) * (Q[0] - P[0]) + (b[1] - P[1]) * (Q[1] - P[1])) / L2;
+    const d = Math.abs((Q[0] - P[0]) * (b[1] - P[1]) - (Q[1] - P[1]) * (b[0] - P[0])) / L;
+    return d < 0.25 && t * L > 0.02 && (1 - t) * L > 0.02 ? [t] : [];
+  });
+  return [...new Set([0, ...ts.map((t) => Math.round(t * 1e4) / 1e4), 1])].sort((a, b) => a - b);
+}
+
 /** (x, y denah, z tegak) titik di depan muka → hex. */
 export type Painter = (x: number, y: number, z: number) => string;
 
@@ -111,10 +152,42 @@ export function makePainter(site: RabSiteModel): Painter {
   const pos = layoutSite(site);
   const bases = floorBases(site);
   const rooms = paintZones(site, pos, bases);
-  const ext = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
+  const ext0 = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
+  // Update 22 Des malam: sisi yang diputus dari cat luar bangunan punya cat luar sendiri (dari lantainya sampai lantai di atasnya).
+  const floors = [...bases.keys()].sort((a, b) => a - b);
+  const own = rooms.flatMap((o) =>
+    ownExtSides(o.r, o.pl).map(({ A, B, c }) => {
+      const up = floors.find((f) => f > o.f);
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      // Normal ke luar ruangan.
+      const n: Pt = [-(B[1] - A[1]) / L, (B[0] - A[0]) / L];
+      const k = pointInPoly(o.pl, (A[0] + B[0]) / 2 + n[0] * 0.05, (A[1] + B[1]) / 2 + n[1] * 0.05) ? -1 : 1;
+      return { A, B, c, n: [n[0] * k, n[1] * k] as Pt, z0: o.f === floors[0] ? -Infinity : (bases.get(o.f) ?? 0) - 0.02, z1: up != null ? (bases.get(up) ?? 0) - 0.02 : Infinity };
+    }),
+  );
+  const halfT = drawWallT(site) / 2;
+  const extAt: Painter = (x, y, z) => {
+    let best = ext0;
+    let bd = 0.4;
+    for (const s of own) {
+      if (z < s.z0 || z > s.z1) continue;
+      // Hanya titik di depan sisi itu (bukan lanjutan garisnya), supaya tidak merembet ke sisi sebelah.
+      const L2 = (s.B[0] - s.A[0]) ** 2 + (s.B[1] - s.A[1]) ** 2 || 1;
+      const t = (((x - s.A[0]) * (s.B[0] - s.A[0]) + (y - s.A[1]) * (s.B[1] - s.A[1])) / L2) * Math.sqrt(L2);
+      const over = Math.max(0, -t, t - Math.sqrt(L2));
+      const perp = (x - s.A[0]) * s.n[0] + (y - s.A[1]) * s.n[1];
+      if (perp < 0.005) continue; // muka sisi sebelah, bukan di depan sisi ini
+      const d = Math.hypot(perp, over);
+      if (d < bd && over <= perp + 0.005 && over <= halfT + 0.005) {
+        bd = d;
+        best = s.c;
+      }
+    }
+    return best;
+  };
   const wall: Painter = (x, y, z) => {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
-    if (!hit) return ext;
+    if (!hit) return extAt(x, y, z);
     let best = 0;
     let bd = Infinity;
     for (let i = 0; i < hit.pl.length; i++) {
@@ -125,7 +198,7 @@ export function makePainter(site: RabSiteModel): Painter {
       }
     }
     // Area terbuka (teras, balkon, rooftop) = luar bangunan, kecuali diberi warna sendiri.
-    return sidePaint(hit.r, best) ?? (hit.r.area ? ext : PAINT_IN_DEFAULT);
+    return sidePaint(hit.r, best) ?? (hit.r.area ? extAt(x, y, z) : PAINT_IN_DEFAULT);
   };
   // Dinding parapet: ruas as, tebal, rentang tegak & sisi dalamnya.
   const paras = [...new Set(rooms.map((o) => o.f))].flatMap((f) =>
@@ -166,11 +239,35 @@ export function makePainter(site: RabSiteModel): Painter {
   // Update 22 Des: Dinding Tambahan yang diberi warna sendiri (dua muka).
   for (const o of rooms)
     for (const g of extraWallSegs(o.r, o.pl)) {
-      const c = normHex(g.w.color);
+      const sg = g.w.segs?.[g.i];
+      const c = normHex(sg?.color) ?? normHex(g.w.color);
+      const c2 = normHex(sg?.color2) ?? normHex(g.w.color2) ?? c;
       const L = Math.hypot(g.B[0] - g.A[0], g.B[1] - g.A[1]);
-      if (!c || L < 0.05) continue;
+      if ((!c && !c2) || L < 0.05) continue;
       const zb = bases.get(o.f) ?? 0;
-      paras.push({ P: g.A, Q: g.B, nrm: [-(g.B[1] - g.A[1]) / L, (g.B[0] - g.A[0]) / L], half: Math.max(0.13, Number(g.w.w) || drawWallT(site)) / 2 + 0.05, z0: zb - 0.02, z1: zb + g.h + 0.05, inC: c, outC: c });
+      paras.push({ P: g.A, Q: g.B, nrm: extraWallInner(g.A, g.B, o.pl), half: Math.max(0.13, Number(g.w.w) || drawWallT(site)) / 2 + 0.05, z0: zb - 0.02, z1: zb + g.h + 0.05, inC: c, outC: c2 });
+    }
+  // Update 22 Des malam: parapet keliling manhole (muka dalam = ke lubang).
+  for (const o of rooms)
+    for (const v of o.r.voids || []) {
+      if (v.kind !== 'MANHOLE' || !v.parapet?.on || v.pts.length < 3) continue;
+      const k = manholePaintKey(v.id);
+      const pp = o.r.paint?.parapet;
+      const inC = normHex(pp?.in?.[k]) ?? normHex(pp?.in?.['*']);
+      const outC = normHex(pp?.out?.[k]) ?? normHex(pp?.out?.['*']);
+      if (!inC && !outC) continue;
+      const rc = pos.get(o.r.id) as Rect;
+      const w = Number(v.parapet.w) || drawWallT(site);
+      const b = voidBox(v);
+      const [x0, y0, x1, y1] = [rc.x + b.x - w / 2, rc.y + b.y - w / 2, rc.x + b.x + b.w + w / 2, rc.y + b.y + b.l + w / 2];
+      const z0 = bases.get(o.f) ?? 0;
+      const ring: [Pt, Pt, Pt][] = [
+        [[x0, y0], [x1, y0], [0, 1]],
+        [[x1, y0], [x1, y1], [-1, 0]],
+        [[x1, y1], [x0, y1], [0, -1]],
+        [[x0, y1], [x0, y0], [1, 0]],
+      ];
+      for (const [P, Q, nrm] of ring) paras.push({ P, Q, nrm, half: w / 2 + 0.05, z0: z0 - 0.02, z1: z0 + (Number(v.parapet.h) || 0) + 0.05, inC, outC });
     }
   if (!paras.length) return wall;
   return (x, y, z) => {
