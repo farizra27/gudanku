@@ -1061,6 +1061,8 @@ export interface RabSiteModel {
   wp_upstand_cm?: number;
   /** Update 22 Des: jumlah lapis cat (alkali, dinding, plafon). Kosong = 1 / 3 / 3. Lihat rabPaintCoats.ts. */
   paint_coats?: { ALKALI?: number; DINDING?: number; PLAFON?: number };
+  /** Update 22 Des: bahan dinding utama. Kosong = hebel. Lihat rabWallMat.ts. */
+  wall_mat?: 'HEBEL' | 'BATA_MERAH' | 'BATAKO';
   /** T7: pemipaan & sanitasi. */
   plumbing?: RabPlumbing;
   /** Tahap 5: filter tampilan balok di denah & DXF (sloof, balok struktur lantai, ring balok atap). */

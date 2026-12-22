@@ -8,6 +8,7 @@
  */
 import type { CostCategory, RabHeader, RabRapBreakdown, RabWorkItem } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
+import { sameWallMat } from './rabWallMat';
 import { COAT_DEFAULT, coatsInName, paintStepOf, samePaintStep, stripCoats } from './rabPaintCoats';
 
 export interface CoefLine {
@@ -59,6 +60,18 @@ export const COEF_SEED: SeedEntry[] = [
       { cat: M, name: 'Perekat bata ringan', unit: 'kg', coef: 3.5, match: ['perekat', 'mortar', 'thinbed'] },
       { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.1 },
       { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.2 },
+    ],
+  },
+  {
+    label: 'Pasangan batako 40x20x10 (12,5 buah/m²; semen & pasir perkiraan)',
+    when: [['batako', 'bataco', 'conblock']],
+    units: ['m2'],
+    lines: [
+      { cat: M, name: 'Batako 40x20x10', unit: 'bh', coef: 12.5, match: ['batako', 'bataco', 'conblock'] },
+      { cat: M, name: 'Semen PC', unit: 'kg', coef: 4, match: SEMEN },
+      { cat: M, name: 'Pasir pasang', unit: 'm3', coef: 0.012, match: PASIR_PASANG },
+      { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.1 },
+      { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.3 },
     ],
   },
   {
@@ -337,7 +350,7 @@ export function historyFor(
     const h = locked.get(it.rab_id);
     if (!h || it.id === item.id || normUnit(it.unit) !== u || !(Number(it.volume) > 0) || !byItem.get(it.id)?.length) continue;
     // Update 22 Des: amplas / alkali / cat tidak saling meniru; jumlah lapis berbeda → koefisien riwayat tidak dipakai.
-    if (!samePaintStep(item.work_name, it.work_name)) continue;
+    if (!samePaintStep(item.work_name, it.work_name) || !sameWallMat(item.work_name, it.work_name)) continue;
     const ca = coatsInName(item.work_name);
     const cb = coatsInName(it.work_name);
     if (paintStepOf(item.work_name) && ca != null && cb != null && ca !== cb) continue;

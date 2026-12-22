@@ -5,14 +5,16 @@
  * Pengguna memilih bagian yang dipakai, lalu "Pakai ke lembar RAB" menambahkan baris Bagian + item.
  */
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, PaintRoller, RefreshCw, Ruler, Sparkles, Zap } from 'lucide-react';
+import { Boxes, CheckCircle2, ClipboardList, ListTree, PaintRoller, RefreshCw, Ruler, Sparkles, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
-import { addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg } from '@/lib/rab/rabStore';
+import { addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
+import { syncWallName } from '@/lib/rab/rabWallMat';
+import { MaterialNeedsPanel } from './MaterialNeedsPanel';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
 import { useMaterialSpecs } from '@/lib/rab/materialSpecs';
@@ -26,6 +28,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const sections = useMemo(() => (site ? buildAutoRab(site, priceOf, specs) : []), [site, priceOf, specs]);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState(false);
+  const [needs, setNeeds] = useState(false);
   const [done, setDone] = useState<number | null>(null);
 
   // DWG Notulen 01 T2: status sinkron tiap baris saran terhadap baris RAB yang sudah ditambahkan.
@@ -40,7 +43,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const rowState = (ref?: string, volume?: number, name = '') => {
     const it = ref ? inSheet.get(ref) : undefined;
     if (!it) return null;
-    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null };
+    return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null };
   };
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
   const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0);
@@ -67,14 +70,10 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
 
   return (
     <section className="flex flex-col gap-3 rounded-card border-2 border-primary/50 bg-white p-4 shadow-sm" data-testid="auto-rab">
-      {/* Revisi 15 Des: judul + Lihat rincian sejajar (rincian rata kanan) */}
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
           <Sparkles className="h-4 w-4 text-amber-500" /> Saran RAB lengkap
         </h3>
-        <button type="button" className="shrink-0 text-sm font-semibold text-sky-700 underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid="auto-rab-detail">
-          {open ? 'Tutup rincian' : 'Lihat rincian'}
-        </button>
       </div>
       <p className="-mt-2 text-xs text-slate-500">
         Disusun otomatis dari ruangan, denah dan struktur: {chosen.length} bagian · {items} item · <b className="text-slate-800">{formatRupiah(total)}</b>
@@ -130,6 +129,33 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         })}
       </div>
 
+      {/* Revisi 15 Des: keterangan di atas tombol Pakai ke Lembar RAB */}
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-slate-500">
+          <Zap className="inline h-3 w-3 text-amber-500" /> ikut berubah bila ruangan diubah · <Ruler className="inline h-3 w-3 text-sky-600" /> dihitung sekali dari denah (bisa diketik ulang).
+          Harga dari Master Pekerjaan / RAB lama yang uraiannya mirip.
+          {existing > 0 && ` Lembar sudah berisi ${existing} item; saran ditambahkan di bawahnya.`}
+        </p>
+        {/* Update 22 Des: Kebutuhan Material & Lihat rincian sejajar tombol Pakai, rata kanan. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && (
+            <button type="button" className={`${btnPrimary} max-sm:w-full max-sm:justify-center`} onClick={apply} disabled={!chosen.length}>
+              <ClipboardList /> Pakai ke lembar RAB
+            </button>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:ml-0 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+            <button type="button" className={`${btnSecondary} max-sm:px-2`} onClick={() => setNeeds((v) => !v)} aria-expanded={needs} data-testid="material-needs-btn">
+              <Boxes /> Kebutuhan Material
+            </button>
+            <button type="button" className={`${btnSecondary} max-sm:px-2`} onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid="auto-rab-detail">
+              <ListTree /> {open ? 'Tutup rincian' : 'Lihat rincian'}
+            </button>
+          </div>
+        </div>
+      </div>
+      {needs && site && (
+        <MaterialNeedsPanel site={site} sections={chosen} readOnly={readOnly} onMat={(m) => void run(() => updateSite(activeUser, header.id, { ...site, wall_mat: m }))} />
+      )}
       {open && (
         <div className="overflow-x-auto rounded-card border border-slate-200">
           <table className="w-full min-w-[720px] text-sm">
@@ -196,20 +222,6 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
           </table>
         </div>
       )}
-
-      {/* Revisi 15 Des: keterangan di atas tombol Pakai ke Lembar RAB */}
-      <div className="flex flex-col gap-2">
-        <p className="text-xs text-slate-500">
-          <Zap className="inline h-3 w-3 text-amber-500" /> ikut berubah bila ruangan diubah · <Ruler className="inline h-3 w-3 text-sky-600" /> dihitung sekali dari denah (bisa diketik ulang).
-          Harga dari Master Pekerjaan / RAB lama yang uraiannya mirip.
-          {existing > 0 && ` Lembar sudah berisi ${existing} item; saran ditambahkan di bawahnya.`}
-        </p>
-        {!readOnly && (
-          <button type="button" className={`${btnPrimary} self-start max-sm:w-full max-sm:justify-center`} onClick={apply} disabled={!chosen.length}>
-            <ClipboardList /> Pakai ke lembar RAB
-          </button>
-        )}
-      </div>
       {updated != null && <p className="text-sm font-semibold text-emerald-700">{updated} baris RAB diperbarui volumenya (harga satuan tidak diubah).</p>}
       {done != null && <p className="text-sm font-semibold text-emerald-700">{done} baris ditambahkan ke lembar RAB. Buka Menu → Penawaran Klien untuk melihatnya.</p>}
     </section>

@@ -31,6 +31,7 @@ import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } f
 import { headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
 import { autoVolumeFor, volumeModeOf } from './rabRooms';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
+import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
 import { canUseRabApp } from '@/lib/roles';
 
@@ -1193,9 +1194,10 @@ export async function updateRabFromDwg(
     const vol = Math.round(d.volume * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
     // Update 22 Des: jumlah lapis cat diganti di Ringkasan bangunan → uraian "(n lapis)" ikut.
-    const rename = d.name ? syncCoats(it.work_name, d.name) : null;
+    const wall = d.name ? syncWallName(it.work_name, d.name) : null;
+    const rename = wall ?? (d.name ? syncCoats(it.work_name, d.name) : null);
     if (rename) {
-      await T.items().update(it.id, { work_name: rename, updated_at: nowIso() });
+      await T.items().update(it.id, { work_name: rename, updated_at: nowIso(), ...(wall ? { highlight_status: 'CEK_HARGA' as const } : {}) });
       if (!changedVol) changed++;
     }
     if (!changedVol && it.volume_formula_text === (d.explain ?? it.volume_formula_text)) continue;
