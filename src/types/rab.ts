@@ -144,6 +144,8 @@ export interface RabRoom {
   extra_walls?: RabExtraWall[];
   /** Update 22 Des: lampu ruangan (tab Kelistrikan). */
   lamps?: RabLampGroup[];
+  /** Update 22 Des: saklar, stopkontak, Rumah MCB & meteran di dinding ruangan ini. */
+  elec?: RabElecDevice[];
   /** Revisi 15 Des: rooftop tambahan di lantai Rooftop (atap sendiri). Kosong = bukan rooftop tambahan. */
   roof?: RabRoof;
   /** Revisi 15 Des: tinggi dinding/parapet per sisi (m) — rooftop. Kosong = tinggi ruangan. */
@@ -402,6 +404,41 @@ export interface RabLampGroup {
   /** Diameter lampu & panjang gantungan (m). Kosong = bawaan jenisnya. */
   d?: number;
   drop?: number;
+}
+
+/** Update 22 Des: peralatan listrik di dinding. */
+export type RabElecKind = 'SAKLAR' | 'STOPKONTAK' | 'PANEL' | 'METER';
+
+/** Fungsi satu MCB: SUMBER & LANTAI = C20, AC & STOPKONTAK = C16, LAMPU = C10. */
+export type RabMcbRole = 'SUMBER' | 'LANTAI' | 'AC' | 'STOPKONTAK' | 'LAMPU';
+
+export interface RabMcb {
+  id: string;
+  role: RabMcbRole;
+  /** LANTAI: lantai yang diberi listrik. */
+  floor?: number;
+  label?: string;
+}
+
+export interface RabElecDevice {
+  id: string;
+  kind: RabElecKind;
+  /** Indeks sisi ruangan & jarak titik tengah alat dari titik awal sisi (m). */
+  side: number;
+  off: number;
+  /** Elevasi titik tengah alat dari lantai ruangan (m). */
+  z: number;
+  /** true = dipasang di muka luar dinding. */
+  out?: boolean;
+  /** SAKLAR: jumlah tombol (1–4) & lampu tiap tombol — kunci lampu `<ruangan>|<kelompok>` (satu kelompok) atau `…#<urutan>`. */
+  gang?: number;
+  btn?: string[][];
+  /** STOPKONTAK: listrik biasa atau AC. */
+  use?: 'LISTRIK' | 'AC';
+  /** SAKLAR / STOPKONTAK: MCB yang dipakai. Kosong = dibagi otomatis. */
+  mcb?: string;
+  /** PANEL: isi Rumah MCB dari kiri ke kanan. Kosong = susunan bawaan. */
+  mcbs?: RabMcb[];
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */

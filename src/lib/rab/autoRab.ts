@@ -31,6 +31,7 @@ import { parapetFrameQty } from './rabParapetFrame';
 import { voidBeamQty } from './rabVoidBeam';
 import { calcView } from './rabAreaRoom';
 import { LAMP_META, lampTotals } from './rabLamp';
+import { elecTotals } from './rabElec';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
 import { missingValleyLen } from './rabRoofValley';
@@ -441,9 +442,19 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const lamps = estRooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
   rule(K, 'Instalasi titik lampu', 'titik', lamps + LT.n, LT.n ? `${LT.n} lampu dari denah (${LT.rooms.size} ruangan${LT.topian ? `, ${LT.topian} di topian` : ''})${lamps ? ` + ${lamps} perkiraan untuk ${estRooms.length} ruangan tanpa gambar lampu (1 titik tiap ± 9 m²)` : ''}` : '1 titik tiap ± 9 m² (min. 1 per ruangan)');
   for (const [t, c] of LT.byType) rule(K, `Lampu ${LAMP_META[t].label.replace(/^Lampu /, '')}`, 'bh', c, 'jumlah lampu di denah (tab Kelistrikan)');
-  rule(K, 'Instalasi saklar', 'titik', site.rooms.length, '1 per ruangan');
-  rule(K, 'Instalasi stop kontak', 'titik', dryRooms.filter((r) => !isOpen(r.name)).length * 2, '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
-  fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
+  // Update 22 Des: saklar, stopkontak, Rumah MCB & meteran yang digambar dihitung dari gambar; ruangan lain tetap perkiraan.
+  const ET = elecTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
+  const swEst = site.rooms.filter((r) => !ET.switchRooms.has(r.id)).length;
+  rule(K, 'Instalasi saklar', 'titik', ET.switches + swEst, ET.switches ? `${ET.switches} saklar (${ET.buttons} tombol) dari denah${swEst ? ` + ${swEst} perkiraan untuk ruangan tanpa saklar (1 per ruangan)` : ''}` : '1 per ruangan');
+  const skEst = dryRooms.filter((r) => !isOpen(r.name) && !ET.socketRooms.has(r.id)).length * 2;
+  rule(K, 'Instalasi stop kontak', 'titik', ET.sockets + skEst, ET.sockets ? `${ET.sockets} stopkontak dari denah${skEst ? ` + ${skEst} perkiraan untuk ruangan tanpa gambar stopkontak (2 per ruangan)` : ''}` : '2 per ruangan (kecuali kamar mandi & ruang terbuka)');
+  if (ET.ac) rule(K, 'Instalasi stop kontak AC', 'titik', ET.ac, 'jumlah stopkontak AC di denah');
+  if (ET.panels) {
+    rule(K, 'Rumah MCB (box panel)', 'bh', ET.panels, 'jumlah Rumah MCB di denah');
+    for (const a of ['C20', 'C16', 'C10'] as const) if (ET.mcb[a]) rule(K, `MCB ${a}`, 'bh', ET.mcb[a], `isi ${ET.panels} Rumah MCB`);
+    fixed(K, 'Grounding', 'ls', 1, 'lumpsum');
+  } else fixed(K, 'Panel MCB & grounding', 'ls', 1, 'lumpsum');
+  if (ET.meters) rule(K, 'Meteran listrik (kWh meter)', 'bh', ET.meters, 'jumlah meteran di denah');
 
   // L. Eksterior & Taman (DWG Notulen 01 T4b): Area, garasi, pagar, vegetasi dari denah.
   // Revisi 10 Des malam: finishing tepi terbuka & void (kosong = tidak ada baris).

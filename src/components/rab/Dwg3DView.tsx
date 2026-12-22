@@ -515,7 +515,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.op && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (p.it.kind === 'FLOOR' && p.mesh.visible) || ((p.it.op || p.it.kind === 'ELEC' || p.it.kind === 'LAMP') && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -974,8 +974,10 @@ export function Dwg3DView({
         mesh.receiveShadow = true;
       }
       mesh.userData.roomId = it.roomId;
-      if (it.op) {
-        mesh.userData.op = it.op;
+      // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : null);
+      if (pickKey) {
+        mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
       }
       const v0 = visOf(it, level, floor, lowest, show);
@@ -987,7 +989,7 @@ export function Dwg3DView({
         ? edgeOf(0xca8a04)
         : v === 2
           ? edgeOf(0xcbd5e1)
-          : it.kind === 'PIPE'
+          : it.kind === 'PIPE' || it.kind === 'CABLE'
             ? edgeOf(it.color || '#0284c7')
             : it.kind === 'GLASS'
               ? edgeOf(0x7dd3fc)
@@ -1494,7 +1496,7 @@ export function Dwg3DView({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          {roomPop.info && renderRoomInfo && <div className="w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
+          {roomPop.info && renderRoomInfo && <div className="max-h-[60vh] w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
         </div>
       )}
 

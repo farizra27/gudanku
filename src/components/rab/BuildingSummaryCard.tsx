@@ -8,11 +8,13 @@ import React, { useMemo } from 'react';
 import type { RabSiteModel } from '@/types/rab';
 import { buildingDims } from '@/lib/rab/rabStructure';
 import { buildingSummary, fmt } from '@/lib/rab/rabRooms';
+import { cableTotals } from '@/lib/rab/rabCable';
 import { Toggle } from './RabUi';
 
 export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (next: RabSiteModel) => void }) {
   const sum = useMemo(() => buildingSummary(site), [site]);
   const dims = useMemo(() => buildingDims(site).all, [site]);
+  const cable = useMemo(() => cableTotals(site), [site]);
   // Revisi 20 Des: selalu sudut luar ketemu sudut luar (as dinding + tebal dinding), bukan as ke as.
   const p = dims ? dims.p_outer : 0;
   const l = dims ? dims.l_outer : 0;
@@ -50,6 +52,25 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
           </div>
         )}
       </div>
+      {cable.total > 0 && (
+        <div className="rounded-card border border-slate-200 bg-white p-3" data-testid="sum-kabel">
+          <div className="text-xs text-slate-500">Total Panjang Kabel</div>
+          <div className="text-lg font-bold tabular-nums text-slate-900" data-testid="sum-kabel-total">
+            {fmt(cable.total)} <span className="text-xs font-normal text-slate-500">m</span>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+            {cable.rows.map((x) => (
+              <div key={x.size} className="flex items-baseline justify-between gap-3 text-xs" data-testid={`sum-kabel-${x.size}`}>
+                <span className="min-w-0">
+                  <b className="text-slate-800">{x.label}</b> <span className="text-slate-500">{x.use}</span>
+                </span>
+                <b className="shrink-0 tabular-nums text-slate-900">{fmt(x.len)} m</b>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 text-xs text-slate-500">Panjang jalur di denah, belum termasuk sisa potongan dan sambungan. Belum masuk ke RAB.</div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
         <Toggle checked={!!site.gross_dims} disabled={readOnly} label="Ukuran gross" onChange={(v) => onChange({ ...site, gross_dims: v })} />
         <span>Ukuran ruangan sudah termasuk dinding (gross / out-to-out); ukuran dalam = P − 2 × tebal dinding</span>

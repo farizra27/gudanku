@@ -51,6 +51,7 @@ import { RoomPaintSection } from './RoomPaintSection';
 import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningSize';
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
+import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
@@ -95,7 +96,7 @@ function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void)
   }, [site]);
   const commit = (raw: RabSiteModel) => {
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryExtraWalls(ref.current, raw);
+    const next = carryElec(ref.current, carryExtraWalls(ref.current, raw));
     ref.current = next;
     onSave(next);
   };

@@ -12,6 +12,8 @@ import { openingTypes, sideLen } from './rabRooms';
 import { beamKey, parseBeamKey } from './rabStructure';
 import { detachedUnits, parentUnitSite } from './rabUnitRab';
 
+import { cloneElec } from './rabElecEdit';
+
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Cerminkan ruangan (lokal) secara horizontal: titik, sisi, bukaan, segmen terbuka, arah daun. */
@@ -107,6 +109,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...(r.voids ? { voids: r.voids.map((v) => ({ ...v, pts: mPts(v.pts) })) } : {}),
     // Lampu hasil seret ikut dicerminkan; lampu otomatis menghitung ulang sendiri.
     ...(r.lamps?.some((g) => g.pts) ? { lamps: mirrorLamps(r) } : {}),
+    ...(r.elec?.length ? { elec: r.elec.map((d) => ({ ...d, side: to(d.side), off: flip[to(d.side)] ? r3(lenOld(d.side) - d.off) : d.off })) } : {}),
     ...(r.extra_walls?.length ? { extra_walls: mirrorExtraWalls(r) } : {}),
     ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: to(r.peil_slope.side) } } : {}),
     ...(r.retain ? { retain: r.retain.map((x) => ({ ...x, side: to(x.side) })) } : {}),
@@ -166,6 +169,9 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
       });
     }
   }
+  // Update 22 Des: listrik unit salinan berdiri sendiri (id baru, tombol & MCB mengarah ke lampu/panel unit itu).
+  const elecIds = new Map<string, string>();
+  for (const r of newRooms) if (r.elec) r.elec = cloneElec(r.elec, idMap, elecIds, true);
   for (const r of newRooms) if (r.merged_into_id) r.merged_into_id = idMap.get(r.merged_into_id) ?? null;
 
   // Semua objek lain di denah ikut disalin (transformasi per lantai yang sama dengan ruangan).
