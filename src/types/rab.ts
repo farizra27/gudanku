@@ -1041,6 +1041,21 @@ export interface RabPipeValve {
 
 export type DimMode = 'CORNER' | 'INTERSECTION' | 'COLUMN_OUTER' | 'BUILDING';
 
+/** Batch 20: kop lembar gambar kerja + letak garis potongan (m di denah; kosong = otomatis). */
+export interface RabWorkSheet {
+  owner?: string;
+  location?: string;
+  drawn?: string;
+  checked?: string;
+  company?: string;
+  paper?: 'A3' | 'A4';
+  /** Penyebut skala denah, tampak & potongan. Kosong = otomatis. */
+  scale?: number;
+  /** Potongan A–A: garis tegak di denah (x). Potongan B–B: garis mendatar (y). */
+  cut_x?: number;
+  cut_y?: number;
+}
+
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
 export interface RabPlanNote {
   id: string;
@@ -1238,6 +1253,8 @@ export interface RabSiteModel {
   /** Revisi 14 Des: Rooftop. Kosong = tidak ada rooftop. */
   rooftop?: RabRooftop;
   wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
+  /** Batch 20: isian kop & pilihan terakhir lembar gambar kerja. */
+  work_sheet?: RabWorkSheet;
   /** Batch 19: true = muka luar bercat waterproofing tetap dihitung juga di Pengecatan dinding (cat dobel). Kosong = sekali. */
   wp_paint_both?: boolean;
   /** Revisi Batch 19: true = parapet & dinding tambahan tidak memakai cat waterproofing eksterior (cukup cat dinding). */
