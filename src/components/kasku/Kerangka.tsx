@@ -2,10 +2,10 @@
 
 import React, { useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Calculator, ChartColumn, HandCoins, LogOut, Menu, Minus, Moon, Plus, Settings, Sun, Warehouse, X } from 'lucide-react';
+import { BookOpen, ChartColumn, HandCoins, LogOut, Menu, Minus, Moon, Plus, Settings, Sun, X } from 'lucide-react';
 import { modeOnline } from '@/lib/kasku/admin';
-import { roleLabel } from '@/lib/roles';
-import { applyTheme, readStoredThemeMode, resolveTheme, storeThemeMode } from '@/lib/themeMode';
+import { KASKU_HOME, roleLabel } from '@/lib/roles';
+import { applyTheme, storeThemeMode, titipkanTema } from '@/lib/themeMode';
 import { KonteksAkun, useAdmin } from './useKasKu';
 import { useSinkron } from './Sinkron';
 import s from './kasku.module.css';
@@ -14,6 +14,7 @@ import s from './kasku.module.css';
  * Sidebar KasKu: susunan dan gaya sama dengan AppShell (GudanKu & RaB.Ku). Di HP tulisannya sedikit lebih besar.
  * Semua tautan memakai <a> biasa, bukan <Link>: halaman dibuka penuh supaya service worker KasKu bisa
  * menyajikannya tanpa internet, dan sinkron GudanKu tidak ikut berjalan di /kasku.
+ * Pindah ke GudanKu atau RaB.Ku lewat Settings, jadi tidak ada tautannya di sini.
  */
 interface ItemMenu {
   href: string;
@@ -26,10 +27,15 @@ const MENU_KAS: ItemMenu[] = [
   { href: '/kasku?aksi=hitung', label: 'Hitung Uang di Laci', ikon: HandCoins },
 ];
 const MENU_ADMIN: ItemMenu[] = [{ href: '/kasku/pendamping', label: 'Pendamping', ikon: ChartColumn }];
-const MENU_APLIKASI: ItemMenu[] = [
-  { href: '/', label: 'GudanKu', ikon: Warehouse },
-  { href: '/rab', label: 'RaB.Ku', ikon: Calculator },
-];
+
+/** Dikirim menu saat buku sudah terbuka, supaya halaman tidak dimuat ulang dan ketikan tidak hilang. */
+export const PERISTIWA_AKSI = 'kasku-aksi';
+
+/** true = buku yang sedang terbuka sudah menanganinya, jadi tautannya tidak perlu dibuka. */
+function aksiDiBuku(href: string): boolean {
+  const aksi = new URLSearchParams(href.split('?')[1]).get('aksi');
+  return Boolean(aksi) && window.location.pathname === KASKU_HOME && !window.dispatchEvent(new CustomEvent(PERISTIWA_AKSI, { detail: aksi, cancelable: true }));
+}
 
 const gayaItem = (aktif: boolean) =>
   `flex min-h-[52px] w-full items-center gap-3 rounded-control px-3.5 py-2 text-left text-base font-medium transition-colors md:min-h-[44px] md:text-sm ${
@@ -38,8 +44,12 @@ const gayaItem = (aktif: boolean) =>
 
 function Item({ item, tutup }: { item: ItemMenu; tutup?: () => void }) {
   const aktif = usePathname() === item.href;
+  const klik = (e: React.MouseEvent) => {
+    tutup?.();
+    if (aksiDiBuku(item.href)) e.preventDefault();
+  };
   return (
-    <a href={item.href} onClick={tutup} aria-current={aktif ? 'page' : undefined} className={gayaItem(aktif)}>
+    <a href={item.href} onClick={klik} aria-current={aktif ? 'page' : undefined} className={gayaItem(aktif)}>
       <item.ikon className="h-5 w-5 shrink-0 md:h-4.5 md:w-4.5" />
       <span className="flex-1">{item.label}</span>
     </a>
@@ -47,12 +57,15 @@ function Item({ item, tutup }: { item: ItemMenu; tutup?: () => void }) {
 }
 
 function SakelarTema() {
+  const admin = useAdmin();
   const akun = useContext(KonteksAkun);
   const [gelap, setGelap] = useState(false);
-  useEffect(() => setGelap(resolveTheme(readStoredThemeMode(akun?.id) ?? 'LIGHT') === 'DARK'), [akun?.id]);
+  // Dibaca dari halaman, bukan dari pilihan akun: skrip di <head> memasang tema terakhir di perangkat ini
+  useEffect(() => setGelap(document.documentElement.classList.contains('dark')), []);
   const ganti = () => {
     const mode = gelap ? 'LIGHT' : 'DARK';
     storeThemeMode(mode, akun?.id);
+    if (admin && akun?.id) titipkanTema(mode, akun.id);
     applyTheme(mode);
     setGelap(!gelap);
   };
@@ -88,7 +101,10 @@ function IsiSidebar({ tutup, keluar }: { tutup?: () => void; keluar: () => void 
       </div>
       <a
         href="/kasku?aksi=keluar"
-        onClick={tutup}
+        onClick={(e) => {
+          tutup?.();
+          if (aksiDiBuku('/kasku?aksi=keluar')) e.preventDefault();
+        }}
         className="mb-3 flex min-h-touch-lg items-center justify-center gap-2 rounded-control bg-primary px-3 py-2.5 text-center text-base font-bold text-primary-fg shadow-sm transition hover:bg-primary-hover md:text-sm"
       >
         <Minus className="h-4 w-4 shrink-0" />
@@ -97,14 +113,6 @@ function IsiSidebar({ tutup, keluar }: { tutup?: () => void; keluar: () => void 
       <nav aria-label="Menu KasKu" className="flex flex-col gap-1">
         {[...MENU_KAS, ...(admin ? MENU_ADMIN : [])].map((m) => <Item key={m.href} item={m} tutup={tutup} />)}
       </nav>
-      {admin && (
-        <>
-          <hr className="my-2 border-white/10" />
-          <nav aria-label="Aplikasi lain" className="flex flex-col gap-1">
-            {MENU_APLIKASI.map((m) => <Item key={m.href} item={m} tutup={tutup} />)}
-          </nav>
-        </>
-      )}
       {(admin || modeOnline) && (
         <div className="mt-auto border-t border-white/10 pt-2.5">
           {admin && <Item item={{ href: '/settings', label: 'Settings', ikon: Settings }} tutup={tutup} />}
@@ -208,7 +216,7 @@ export function Kerangka({ children }: { children: React.ReactNode }) {
   }, [tutupPanel]);
   return (
     <KonteksMenu.Provider value={bukaPanel}>
-      <aside aria-label="Sidebar KasKu" className={`hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4 ${s.tanpaCetak}`}>
+      <aside aria-label="Sidebar KasKu" className={`hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-white/5 md:bg-brand md:p-4 ${s.samping} ${s.tanpaCetak}`}>
         <IsiSidebar keluar={bukaTanya} />
       </aside>
       {panel && <PanelGeser tutup={tutupPanel} keluar={bukaTanya} />}

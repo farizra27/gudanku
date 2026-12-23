@@ -151,5 +151,30 @@ export function storeThemeMode(mode: ThemeMode, userId?: string | null) {
   }
 }
 
+/**
+ * Tema yang dipilih OWNER/ADMIN di KasKu, per user. KasKu tidak menulis data GudanKu, jadi GudanKu yang
+ * menyimpannya ke akun saat dibuka (ThemeContext). Tanpa ini tema akun yang lama langsung menimpanya.
+ */
+const TITIPAN_KEY = 'gk_theme_titipan';
+
+export function titipkanTema(mode: ThemeMode, userId: string) {
+  try {
+    localStorage.setItem(TITIPAN_KEY, JSON.stringify({ userId, mode }));
+  } catch {
+    /* mode privat: abaikan */
+  }
+}
+
+export function ambilTemaTitipan(userId: string): ThemeMode | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(TITIPAN_KEY) || 'null') as { userId?: string; mode?: string } | null;
+    if (v?.userId !== userId) return null;
+    localStorage.removeItem(TITIPAN_KEY);
+    return normalizeThemeMode(v.mode);
+  } catch {
+    return null;
+  }
+}
+
 /** Skrip inline <head>: pasang class `dark` sebelum halaman tampil (tanpa kedip putih). */
 export const THEME_INLINE_SCRIPT = `(function(){try{var v=localStorage.getItem('${THEME_STORAGE_KEY}')||'LIGHT';var d=v==='DARK';if(v==='AUTO_SUNRISE_SUNSET'){var r=${DEFAULT_SUNRISE_MIN},s=${DEFAULT_SUNSET_MIN};try{var t=JSON.parse(localStorage.getItem('${SUN_TIMES_KEY}')||'null');if(t&&typeof t.rise==='number'){r=t.rise;s=t.set;}}catch(e){}var n=new Date(),m=n.getHours()*60+n.getMinutes();d=!(m>=r&&m<s);}var h=document.documentElement;if(d){h.classList.add('dark');h.style.colorScheme='dark';}h.dataset.themeMode=v;}catch(e){}})();`;

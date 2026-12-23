@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useAppData } from '@/context/AppDataContext';
 import { saveOwnThemeMode } from '@/lib/inventoryEngine';
 import {
+  ambilTemaTitipan,
   applyTheme,
   normalizeThemeMode,
   readStoredThemeMode,
@@ -86,6 +87,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     },
     [snapshot, userId, reload, apply]
   );
+
+  // Tema yang diganti OWNER/ADMIN di KasKu disimpan ke akun di sini
+  useEffect(() => {
+    const titipan = userId ? ambilTemaTitipan(userId) : null;
+    if (titipan) void saveThemeMode(titipan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   const toggleQuick = useCallback(
     () => saveThemeMode(resolveTheme(themeMode) === 'DARK' ? 'LIGHT' : 'DARK'),

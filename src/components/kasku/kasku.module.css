@@ -22,6 +22,19 @@
 .akar button { font-family: inherit; touch-action: manipulation; }
 .akar :focus-visible { outline: 3px solid rgb(var(--gk-primary)); outline-offset: 2px; box-shadow: 0 0 0 2px rgb(var(--gk-brand)); }
 
+/* ---- Monitor ultrawide: sidebar menjadi bar atas. Batasnya sama dengan ULTRAWIDE_QUERY di AppShell ---- */
+@media screen and (min-aspect-ratio: 21/10) and (min-width: 1800px) {
+  aside.samping { position: sticky; inset: 0 0 auto; padding: 8px 24px; border-right: 0; width: auto; }
+  aside.samping > div { flex-direction: row; align-items: center; gap: 8px; width: 100%; max-width: 72rem; height: 48px; margin: 0 auto; overflow: visible; }
+  aside.samping > div > * { flex: none; margin: 0; padding-top: 0; padding-bottom: 0; border: 0; }
+  aside.samping > div > a { order: 1; min-height: 44px; margin-left: auto; }
+  aside.samping > div > nav, aside.samping > div > nav + div { flex-direction: row; display: flex; }
+  aside.samping > div > nav + div { order: 2; }
+  aside.samping nav a, aside.samping nav + div > * { width: auto; }
+  .isiHalaman.isiHalaman { padding-left: 0; }
+  .isiHalaman header { top: 64px; }
+}
+
 /* ---- Buku (HP) ---- */
 .hp { max-width: 520px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 .denganKop { display: flex; flex-direction: column; min-height: 100dvh; }

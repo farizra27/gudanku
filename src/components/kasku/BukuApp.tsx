@@ -8,7 +8,7 @@ import {
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
 import { KonteksAkses, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
-import { Kop } from './Kerangka';
+import { Kop, PERISTIWA_AKSI } from './Kerangka';
 import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
 
@@ -157,7 +157,28 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     buka({ n: 'hitung' });
   };
 
-  // Tombol di sidebar membuka /kasku?aksi=…; dijalankan sekali, lalu alamatnya dibersihkan
+  // Tombol menu saat buku terbuka. Catatan yang sedang diisi tidak pernah dibuang.
+  const jalankanAksi = (aksi: string) => {
+    if (draf && ['berapa', 'untukMana', 'untukApa', 'tulis', 'tanggal'].includes(layar.n)) {
+      if (layar.n === 'berapa' && draf.nominal === 0 && aksi !== 'hitung') isiDraf({ jenis: aksi === 'masuk' ? 'masuk' : 'keluar' });
+      return;
+    }
+    if (aksi === 'keluar') mulaiCatat('keluar');
+    else if (aksi === 'masuk') mulaiCatat('masuk');
+    else if (aksi === 'hitung' && layar.n !== 'hitung') mulaiHitung();
+  };
+  const aksiTerbaru = useRef(jalankanAksi);
+  aksiTerbaru.current = jalankanAksi;
+  useEffect(() => {
+    const tangani = (e: Event) => {
+      e.preventDefault();
+      aksiTerbaru.current((e as CustomEvent<string>).detail);
+    };
+    window.addEventListener(PERISTIWA_AKSI, tangani);
+    return () => window.removeEventListener(PERISTIWA_AKSI, tangani);
+  }, []);
+
+  // Dari halaman lain, tombol menu membuka /kasku?aksi=…; dijalankan sekali, lalu alamatnya dibersihkan
   const aksiAwal = useRef(false);
   useEffect(() => {
     if (aksiAwal.current) return;
@@ -165,9 +186,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     const aksi = new URLSearchParams(window.location.search).get('aksi');
     if (!aksi) return;
     window.history.replaceState(window.history.state, '', window.location.pathname);
-    if (aksi === 'keluar') mulaiCatat('keluar');
-    else if (aksi === 'masuk') mulaiCatat('masuk');
-    else if (aksi === 'hitung') mulaiHitung();
+    jalankanAksi(aksi);
   });
 
   const kotakPesan = pesan && (
