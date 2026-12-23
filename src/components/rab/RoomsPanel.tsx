@@ -53,8 +53,9 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
   }, [header.site]);
   const base = () => latest.current;
   const save = (next: RabSiteModel) => {
+    const seen = latest.current;
     latest.current = next;
-    void run(() => updateSite(activeUser, header.id, next));
+    void run(() => updateSite(activeUser, header.id, next, seen));
   };
 
   const setWall = (id: string, p: Partial<RabFreeWall>) => save({ ...base(), walls: base().walls.map((w) => (w.id === id ? { ...w, ...p } : w)) });
@@ -245,7 +246,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
           </div>
         </details>
         <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
-        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} checkOpen={checkOpen} onCheckOpened={onCheckOpened} />
+        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (

@@ -6,6 +6,7 @@
  * - Klik "Buka Editor DWG Fullscreen" untuk masuk ke mode edit layar penuh (zoom, putar 360°, panel kiri, catatan, dimensi).
  * - Unduh DXF menyertakan dinding, struktur, dimensi panjang dinding, dan catatan.
  */
+import { useLive } from '@/lib/live/hooks';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2, ListChecks } from 'lucide-react';
@@ -40,6 +41,7 @@ export function PlanView({
   rabId,
   checkOpen,
   onCheckOpened,
+  live,
 }: {
   /** Buka editor langsung di Cek Denah (dari jendela PDF Penawaran). */
   checkOpen?: boolean;
@@ -58,6 +60,8 @@ export function PlanView({
   badge?: string;
   /** Import DXF: angka berubah = langsung buka Editor DWG fullscreen. */
   openSignal?: number;
+  /** Live & Bagikan: RAB pemilik denah ini. Kosong = tanpa Live. */
+  live?: { projectId: string; projectName: string; rabId: string };
 }) {
   const floors = floorsOf(site);
   const [floorSel, setFloorSel] = useState<number | null>(null);
@@ -75,6 +79,13 @@ export function PlanView({
     onCheckOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkOpen]);
+  // Live: orang yang diikuti membuka / menutup Editor DWG → ikut (bukan untuk denah import).
+  const { peers, follow } = useLive();
+  const followed = badge ? undefined : peers.find((p) => p.cid === follow);
+  const followDwg = followed ? !!followed.view?.dwg : null;
+  React.useEffect(() => {
+    if (followDwg !== null) setFullscreen(followDwg);
+  }, [followDwg]);
   const openRef = React.useRef(openSignal);
   React.useEffect(() => {
     if (openSignal != null && openSignal !== openRef.current) setFullscreen(true);
@@ -396,6 +407,7 @@ export function PlanView({
           underlay={underlay}
           badge={badge}
           rabId={rabId}
+          live={live}
         />
       )}
     </div>

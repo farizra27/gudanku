@@ -15,6 +15,8 @@ import { StatTile, btnPrimary, btnSecondary, pct, rp } from '@/components/rab/Ra
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
 import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
+import { useAccessVersion } from '@/lib/live/hooks';
+import { levelOf } from '@/lib/live/access';
 import type { ProjectRecord } from '@/types/database';
 import type { RabHeader } from '@/types/rab';
 
@@ -286,9 +288,18 @@ function M2Indicator({ perM2, avg }: { perM2: number | null; avg: number | null 
   );
 }
 
+function useLevel(r: Row) {
+  const { activeUser, onlineMode } = useAppData();
+  useAccessVersion();
+  return onlineMode ? levelOf(r.project.project_id, activeUser?.role) : 3;
+}
+
 function ProjectAction({ r }: { r: Row }) {
+  const level = useLevel(r);
   // Teks & ikon tetap; lebar minimal = muat teks+ikon, maksimal mengikuti lebar kartu
   const cls = 'inline-flex min-h-[44px] w-full min-w-fit items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-4 text-sm font-semibold';
+  if (level < 1) return null;
+  if (level < 2 && !r.header) return <span className="text-xs text-slate-500">Akses Anda hanya lihat.</span>;
   if (r.header) {
     return (
       <Link href={`/rab/${r.header.id}`} data-testid="open-rab" className={`${cls} bg-brand text-brand-fg hover:bg-brand/90`}>
@@ -305,6 +316,7 @@ function ProjectAction({ r }: { r: Row }) {
 }
 
 function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: () => void }) {
+  const closed = useLevel(r) < 1;
   const origin = projectOrigin(r.project);
   const approved = r.status === 'Disetujui' || r.status === 'Ada Addendum';
   return (
@@ -318,7 +330,7 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{r.status}</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{closed ? 'Tidak dibagikan' : r.status}</span>
           <button
             type="button"
             data-testid="project-edit"
@@ -351,7 +363,7 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
           </div>
         </div>
       ) : (
-        <div className="rounded-control border border-dashed border-slate-300 p-3 text-xs text-slate-500">Belum ada RAB untuk proyek ini.</div>
+        <div className="rounded-control border border-dashed border-slate-300 p-3 text-xs text-slate-500">{closed ? 'RAB proyek ini tidak dibagikan ke Anda.' : 'Belum ada RAB untuk proyek ini.'}</div>
       )}
       {r.header && (
         <div className="flex items-start justify-between gap-2 text-xs">

@@ -7,6 +7,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAppData } from '@/context/AppDataContext';
 import { onRemoteChange } from '@/lib/syncEngine';
+import { useAccessSync } from '@/lib/live/hooks';
+import { onLiveData } from '@/lib/live/session';
 import { ensureDefaultCompanionRules, loadRabData } from '@/lib/rab/rabStore';
 import type { RabDataSnapshot } from '@/types/rab';
 
@@ -39,6 +41,7 @@ export function RabDataProvider({ children }: { children: React.ReactNode }) {
   const reloadRab = useCallback(async () => {
     setRab(await loadRabData());
   }, []);
+  useAccessSync(reloadRab);
 
   useEffect(() => {
     let alive = true;
@@ -52,9 +55,11 @@ export function RabDataProvider({ children }: { children: React.ReactNode }) {
       if (alive) setRab(data);
     })();
     const off = onRemoteChange(() => void reloadRab());
+    const offLive = onLiveData(() => void reloadRab());
     return () => {
       alive = false;
       off();
+      offLive();
     };
   }, [userKey, reloadRab]);
 

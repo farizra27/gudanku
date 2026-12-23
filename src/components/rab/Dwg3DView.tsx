@@ -6,6 +6,7 @@
  * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
+import type { LiveCam } from '@/components/live/LiveCanvasLayer';
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { TemplateFrame3D, type TplPlace } from './TemplateTools';
 import type { TplPose } from '@/lib/rab/rabTemplate';
@@ -235,6 +236,7 @@ export function Dwg3DView({
   mezzId,
   landId,
   camRef,
+  liveCam,
   tplPlace,
   onTplPose,
   first,
@@ -243,6 +245,8 @@ export function Dwg3DView({
   first?: { render: Render3; wall: WallMode3; paint: PaintMode3 };
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
   camRef?: React.MutableRefObject<WallCam | null>;
+  /** Live: baca & atur posisi kamera (mode ikuti). */
+  liveCam?: React.MutableRefObject<LiveCam | null>;
   /** Template yang sedang ditempatkan. */
   tplPlace?: TplPlace | null;
   onTplPose?: (p: TplPose) => void;
@@ -310,6 +314,8 @@ export function Dwg3DView({
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
+  const liveCamOut = useRef(liveCam);
+  liveCamOut.current = liveCam;
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -515,6 +521,16 @@ export function Dwg3DView({
     camera.rotation.order = 'YXZ';
     const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }) };
     ctx.current = c;
+    if (liveCamOut.current)
+      liveCamOut.current.current = {
+        get: () => [camera.position.x, camera.position.y, camera.position.z, c.yaw, c.pitch],
+        set: ([x, y, z, yaw, pitch]) => {
+          camera.position.set(x, y, z);
+          c.yaw = yaw;
+          c.pitch = pitch;
+          c.dirty = true;
+        },
+      };
     resetCamera();
 
     const resize = () => {

@@ -19,6 +19,8 @@ import { db } from './dexieDb';
 import { getAuthClient, isOnlineMode } from './supabaseClient';
 import type { SyncOutboxEntry } from '@/types/database';
 import { recordRecentOnline, rowLabel } from './recentOnline';
+import { merge3 } from './live/delta';
+import { getBases, putBases } from './live/baseStore';
 
 /** Tabel Dexie yang dicerminkan ke cloud. offline_sync_queue, app_meta & sync_outbox tetap lokal. */
 export const SYNC_TABLES = [
@@ -132,9 +134,16 @@ function isRemoteTx(tx: Transaction | null | undefined): boolean {
   return false;
 }
 
+/**
+ * Kapan tiap record terakhir ditulis di perangkat ini. Outbox baru terisi sesaat setelah transaksi selesai, jadi
+ * tanpa catatan ini jawaban pull yang sudah di jalan bisa mengembalikan ubahan yang baru saja dibuat.
+ */
+const localWritten = new Map<string, number>();
+
 function rememberKey(tx: Transaction | null | undefined, table: string, rowId: unknown) {
   if (rowId === undefined || rowId === null || rowId === '') return;
   if (isRemoteTx(tx)) return;
+  localWritten.set(`${table}|${String(rowId)}`, Date.now());
   const entry: SyncOutboxEntry = {
     key: `${table}|${String(rowId)}`,
     table_name: table,
@@ -155,8 +164,36 @@ function rememberKey(tx: Transaction | null | undefined, table: string, rowId: u
   }
 }
 
+/** Live RaB.Ku: kunci record yang baru ditulis di perangkat ini (setelah transaksi berhasil). */
+const localWriteListeners = new Set<(entries: SyncOutboxEntry[]) => void>();
+export function onLocalWrite(fn: (entries: SyncOutboxEntry[]) => void): () => void {
+  localWriteListeners.add(fn);
+  return () => void localWriteListeners.delete(fn);
+}
+
+/** Tulis data dari pengguna lain: tidak masuk outbox (pengirimnya yang menyimpan ke cloud). */
+export function writeAsRemote(tables: string[], fn: () => Promise<void>): Promise<void> {
+  return db.transaction('rw', tables.map((n) => db.table(n)), async (tx) => {
+    (tx as GkTransaction).__gkRemote = true;
+    await fn();
+  });
+}
+
+/**
+ * Record yang baru diterima lewat Live belum tentu sudah ada di cloud. Selama 10 detik pull tidak menimpanya
+ * dengan isi cloud yang lebih lama; pull berikutnya (jendela 2 menit) membawanya lagi.
+ */
+const LIVE_GRACE_MS = 10_000;
+const liveTouched = new Map<string, number>();
+const liveSkipped = new Set<string>();
+export function markLiveTouched(keys: string[]) {
+  const now = Date.now();
+  for (const k of keys) liveTouched.set(k, now);
+}
+
 async function flushKeys(entries: SyncOutboxEntry[]) {
   if (entries.length === 0) return;
+  localWriteListeners.forEach((fn) => fn(entries));
   try {
     await db.sync_outbox.bulkPut(entries);
   } catch (err) {
@@ -254,6 +291,52 @@ async function buildRemoteRow(e: SyncOutboxEntry) {
     : { table_name: e.table_name, row_id: e.row_id, data: {}, deleted: true };
 }
 
+/** Pilihan tampilan yang tersimpan di denah tetapi milik tiap perangkat: tidak ditimpa pilihan orang lain. */
+export const SITE_VIEW_KEYS = ['show_dims', 'dim_mode', 'dim_modes', 'beam_view'] as const;
+type Rec = Record<string, unknown>;
+function keepViewKeys(mine: Rec | undefined, next: Rec): Rec {
+  const a = mine?.site as Rec | undefined;
+  const b = next.site as Rec | undefined;
+  if (!a || !b) return next;
+  const site = { ...b };
+  for (const k of SITE_VIEW_KEYS) {
+    if (a[k] === undefined) delete site[k];
+    else site[k] = a[k];
+  }
+  return { ...next, site };
+}
+
+/**
+ * Header RAB memuat seluruh denah dalam satu record. Sebelum dikirim, ubahan di perangkat ini dipasang di atas
+ * versi cloud terbaru supaya ubahan orang lain (mis. dibuat saat perangkat ini offline) tidak tertimpa.
+ */
+async function mergeRabHeaders(entries: SyncOutboxEntry[]) {
+  const client = getAuthClient();
+  const ids = entries.filter((e) => e.table_name === 'rab_headers').map((e) => e.row_id);
+  if (!client || !ids.length) return;
+  const bases = await getBases(ids);
+  const known = ids.filter((id) => bases.has(id));
+  if (!known.length) return;
+  const { data, error } = await client.from('sync_records').select('row_id,data,deleted').eq('table_name', 'rab_headers').in('row_id', known);
+  if (error) throw new Error(error.message);
+  const rows = ((data || []) as { row_id: string; data: Rec; deleted: boolean }[]).filter((r) => !r.deleted);
+  if (!rows.length) return;
+  let changed = false;
+  await writeAsRemote(['rab_headers'], async () => {
+    for (const r of rows) {
+      const mine = (await db.table('rab_headers').get(r.row_id)) as Rec | undefined;
+      if (!mine) continue;
+      const clean = sanitize('rab_headers', mine);
+      const next = merge3(bases.get(r.row_id) as Rec, clean, r.data);
+      if (JSON.stringify(next) === JSON.stringify(clean)) continue;
+      await db.table('rab_headers').put(next);
+      changed = true;
+    }
+  });
+  await putBases(rows.map((r) => [r.row_id, r.data]));
+  if (changed) changeListeners.forEach((fn) => fn());
+}
+
 async function removeFromOutboxIfUnchanged(entries: SyncOutboxEntry[]) {
   await db.transaction('rw', db.sync_outbox, async () => {
     for (const e of entries) {
@@ -284,6 +367,7 @@ async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
   const client = getAuthClient();
   if (!client) return { pushed: 0, rejected: 0 };
   const entries = await db.sync_outbox.orderBy('queued_at').toArray();
+  await mergeRabHeaders(entries);
   let pushed = 0;
   let rejected = 0;
   const rejectedEntries: SyncOutboxEntry[] = [];
@@ -308,6 +392,7 @@ async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
     const { error } = await client.from('sync_records').upsert(rows, { onConflict: 'table_name,row_id' });
     if (!error) {
       await removeFromOutboxIfUnchanged(chunk);
+      await putBases(rows.filter((r) => r.table_name === 'rab_headers' && !r.deleted).map((r) => [r.row_id, r.data]));
       noteRecentOnline(chunk, rows);
       pushed += chunk.length;
       continue;
@@ -336,6 +421,7 @@ async function pushOutbox(): Promise<{ pushed: number; rejected: number }> {
 async function restoreFromRemote(entries: SyncOutboxEntry[]) {
   const client = getAuthClient();
   if (!client) return;
+  const since = Date.now();
   const rows: RemoteRow[] = [];
   for (const e of entries) {
     const { data } = await client
@@ -348,20 +434,27 @@ async function restoreFromRemote(entries: SyncOutboxEntry[]) {
       (data as RemoteRow | null) || { table_name: e.table_name, row_id: e.row_id, data: {}, deleted: true, updated_at: '' }
     );
   }
-  await applyRemoteRows(rows, new Set());
+  await applyRemoteRows(rows, new Set(), since);
 }
 
 // ---------------------------------------------------------------------------
 // Pull
 // ---------------------------------------------------------------------------
-async function applyRemoteRows(rows: RemoteRow[], skipKeys: Set<string>): Promise<number> {
+/** `since` = saat permintaan ke cloud dikirim: record yang ditulis di sini sesudahnya lebih baru daripada jawabannya. */
+async function applyRemoteRows(rows: RemoteRow[], skipKeys: Set<string>, since: number): Promise<number> {
   if (rows.length === 0) return 0;
   const tables = [...SYNC_TABLES.map((n) => db.table(n)), db.app_meta];
   let applied = 0;
+  const bases: [string, Rec][] = [];
   await db.transaction('rw', tables, async (tx) => {
     (tx as GkTransaction).__gkRemote = true;
     for (const r of rows) {
-      if (skipKeys.has(`${r.table_name}|${r.row_id}`)) continue;
+      const key = `${r.table_name}|${r.row_id}`;
+      if (skipKeys.has(key) || (localWritten.get(key) ?? 0) >= since) continue;
+      if ((liveTouched.get(key) ?? 0) >= since) {
+        liveSkipped.add(key);
+        continue;
+      }
       if (r.table_name === SETTINGS_TABLE) {
         if (!SHARED_META_KEYS.includes(r.row_id)) continue;
         if (r.deleted) await db.app_meta.delete(r.row_id);
@@ -375,11 +468,14 @@ async function applyRemoteRows(rows: RemoteRow[], skipKeys: Set<string>): Promis
         await table.delete(r.row_id);
       } else {
         // Pertahankan field lokal yang memang tidak dikirim ke cloud (mis. password lama di mode lokal).
-        await table.put(r.data);
+        const mine = r.table_name === 'rab_headers' ? ((await table.get(r.row_id)) as Rec | undefined) : undefined;
+        await table.put(keepViewKeys(mine, r.data));
+        if (r.table_name === 'rab_headers') bases.push([r.row_id, r.data]);
       }
       applied += 1;
     }
   });
+  await putBases(bases);
   return applied;
 }
 
@@ -388,6 +484,7 @@ async function pullChanges(fullReload = false): Promise<number> {
   if (!client) return 0;
   const cursor = fullReload ? null : ((await getMeta('sync_cursor')) as string | undefined) || null;
   const since = cursor ? new Date(Date.parse(cursor) - PULL_OVERLAP_MS).toISOString() : null;
+  const startedAt = Date.now();
   const rows: RemoteRow[] = [];
   for (let offset = 0; ; offset += PULL_PAGE) {
     let q = client
@@ -405,12 +502,49 @@ async function pullChanges(fullReload = false): Promise<number> {
     if (page.length < PULL_PAGE) break;
   }
   if (rows.length === 0) return 0;
-  const outboxKeys = new Set((await db.sync_outbox.toArray()).map((e) => e.key));
-  await applyRemoteRows(rows, outboxKeys);
+  const skip = new Set((await db.sync_outbox.toArray()).map((e) => e.key));
+  const now = Date.now();
+  let late = 0;
+  for (const r of rows) {
+    const k = `${r.table_name}|${r.row_id}`;
+    const at = liveTouched.get(k);
+    if (at === undefined) continue;
+    if (now - at < LIVE_GRACE_MS) {
+      skip.add(k);
+      liveSkipped.add(k);
+    } else {
+      liveTouched.delete(k);
+      if (liveSkipped.delete(k)) late += 1;
+    }
+  }
+  await applyRemoteRows(rows, skip, startedAt);
   const maxUpdated = rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), cursor || '');
   await setMeta('sync_cursor', maxUpdated);
   // Hanya record yang benar-benar baru (bukan jendela overlap) dihitung sebagai perubahan.
-  return cursor ? rows.filter((r) => r.updated_at > cursor).length : rows.length;
+  return late + (cursor ? rows.filter((r) => r.updated_at > cursor).length : rows.length);
+}
+
+/** Akses proyek baru dibuka kembali: ambil ulang semua record RaB.Ku (pull biasa hanya membawa yang baru berubah). */
+export async function pullRabAgain(): Promise<void> {
+  const client = getAuthClient();
+  if (!client) return;
+  const startedAt = Date.now();
+  const rows: RemoteRow[] = [];
+  for (let offset = 0; ; offset += PULL_PAGE) {
+    const { data, error } = await client
+      .from('sync_records')
+      .select('table_name,row_id,data,deleted,updated_at')
+      .like('table_name', 'rab\\_%')
+      .eq('deleted', false)
+      .order('table_name')
+      .order('row_id')
+      .range(offset, offset + PULL_PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data || []) as RemoteRow[]));
+    if ((data || []).length < PULL_PAGE) break;
+  }
+  await applyRemoteRows(rows, new Set((await db.sync_outbox.toArray()).map((e) => e.key)), startedAt);
+  changeListeners.forEach((fn) => fn());
 }
 
 // ---------------------------------------------------------------------------
@@ -430,7 +564,9 @@ export function schedulePush(delayMs = 1500) {
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     pushTimer = null;
-    void runSyncCycle();
+    // Siklus yang sedang berjalan mungkin sudah lewat tahap kirim: jalankan sekali lagi sesudahnya.
+    if (running) void running.then(() => runSyncCycle());
+    else void runSyncCycle();
   }, delayMs);
 }
 

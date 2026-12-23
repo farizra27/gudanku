@@ -36,6 +36,8 @@ import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
 import { isTileRef, tileSync } from './rabFloorTile';
 import { canUseRabApp } from '@/lib/roles';
+import { levelOf } from '@/lib/live/access';
+import { diff, merge3 } from '@/lib/live/delta';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
 const T = {
@@ -74,6 +76,7 @@ export function assertOwner(user: UserRecord | null | undefined) {
   if (!user || !user.is_active || !canUseRabApp(user)) {
     throw new Error('Akses ditolak: aplikasi RaB.Ku khusus untuk role Owner, Admin, dan Staff RaB.Ku.');
   }
+  actorRole = user.role;
 }
 
 export async function loadRabData(): Promise<RabDataSnapshot> {
@@ -118,10 +121,18 @@ async function getHeaderOrThrow(id: string): Promise<RabHeader> {
   return h;
 }
 
+/** Peran pengguna aktif terakhir (diisi assertOwner di awal setiap aksi). */
+let actorRole: string | null = null;
+/** Bagikan: proyek yang hanya boleh dilihat tidak bisa diubah (RLS di server menolak juga). */
+function assertMayEdit(h: Pick<RabHeader, 'project_id'>) {
+  if (levelOf(h.project_id, actorRole) < 2) throw new Error('Akses Anda di proyek ini hanya lihat. Minta Pemilik proyek memberi izin edit lewat Bagikan.');
+}
+
 export const APPROVED_RO_MSG = 'RAB ini sudah Disetujui (hanya baca). Buat versi baru untuk mengubahnya.';
 
 async function assertEditable(rabId: string): Promise<RabHeader> {
   const h = await getHeaderOrThrow(rabId);
+  assertMayEdit(h);
   if (h.status === 'LOCKED') throw new Error('RAB sudah dikunci (LOCKED). Perubahan dicatat lewat Addendum.');
   // Revisi 16 Des (B6): versi Disetujui hanya baca. Perubahan lewat versi baru (bisa impor/bandingkan) atau Addendum.
   if (h.approved_at) throw new Error(APPROVED_RO_MSG);
@@ -161,6 +172,7 @@ export interface CreateRabInput {
  */
 export async function createRab(input: CreateRabInput): Promise<string> {
   assertOwner(input.user);
+  assertMayEdit(input.project);
   const all = await T.headers().toArray();
   if (all.some((h) => h.project_id === input.project.project_id && h.is_active_revision)) {
     throw new Error('Proyek ini sudah punya RAB. Buka RAB yang ada atau simpan sebagai revisi baru.');
@@ -249,6 +261,7 @@ export type HeaderPatch = Partial<
 export async function updateRabHeader(user: UserRecord | null, id: string, patch: HeaderPatch) {
   assertOwner(user);
   const h = await getHeaderOrThrow(id);
+  assertMayEdit(h);
   if (h.status === 'LOCKED' && Object.keys(patch).some((k) => k !== 'notes')) {
     throw new Error('RAB sudah dikunci (LOCKED). Angka kontrak tidak bisa diubah.');
   }
@@ -264,6 +277,7 @@ export async function updateRabHeader(user: UserRecord | null, id: string, patch
 export async function saveAsNewRevision(user: UserRecord | null, rabId: string): Promise<string> {
   assertOwner(user);
   const src = await getHeaderOrThrow(rabId);
+  assertMayEdit(src);
   if (!src.is_active_revision) throw new Error('Hanya revisi aktif yang bisa dijadikan revisi baru.');
   const siblings = (await T.headers().where('project_id').equals(src.project_id).toArray()).filter((h) => h.rab_code === src.rab_code);
   const nextNo = Math.max(...siblings.map((h) => h.revision_no)) + 1;
@@ -336,6 +350,7 @@ export async function lockRab(
 export async function createVersion(user: UserRecord | null, srcId: string, name: string): Promise<string> {
   assertOwner(user);
   const src = await getHeaderOrThrow(srcId);
+  assertMayEdit(src);
   const label = name.trim();
   if (!label) throw new Error('Nama versi wajib diisi.');
   const siblings = await T.headers().where('project_id').equals(src.project_id).toArray();
@@ -370,7 +385,7 @@ export async function createVersion(user: UserRecord | null, srcId: string, name
 /** Ganti nama versi (juga untuk RAB lama yang LOCKED: nama bukan angka kontrak). */
 export async function renameVersion(user: UserRecord | null, id: string, name: string) {
   assertOwner(user);
-  await getHeaderOrThrow(id);
+  assertMayEdit(await getHeaderOrThrow(id));
   const label = name.trim();
   if (!label) throw new Error('Nama versi wajib diisi.');
   await T.headers().update(id, { revision_label: label, updated_at: nowIso() });
@@ -380,6 +395,7 @@ export async function renameVersion(user: UserRecord | null, id: string, name: s
 export async function deleteVersion(user: UserRecord | null, id: string) {
   assertOwner(user);
   const h = await getHeaderOrThrow(id);
+  assertMayEdit(h);
   const siblings = await T.headers().where('project_id').equals(h.project_id).toArray();
   if (siblings.length <= 1) throw new Error('Ini satu-satunya versi RAB proyek ini, tidak bisa dihapus.');
   const items = await T.items().where('rab_id').equals(id).primaryKeys();
@@ -399,6 +415,7 @@ export async function deleteVersion(user: UserRecord | null, id: string) {
 export async function setVersionApproved(user: UserRecord | null, id: string, approved: boolean) {
   assertOwner(user);
   const h = await getHeaderOrThrow(id);
+  assertMayEdit(h);
   const ts = nowIso();
   const siblings = await T.headers().where('project_id').equals(h.project_id).toArray();
   await db.transaction('rw', [T.headers()], async () => {
@@ -416,6 +433,7 @@ export async function setVersionApproved(user: UserRecord | null, id: string, ap
 export async function saveRab(user: UserRecord | null, rabId: string, phaseNameById: Map<string, string>) {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
+  assertMayEdit(h);
   const items = await T.items().where('rab_id').equals(rabId).toArray();
   const ts = nowIso();
   const year = new Date().getFullYear();
@@ -665,24 +683,40 @@ export async function setShoppingChecked(
 ) {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
+  assertMayEdit(h);
   const next = { ...(h.shopping_checked || {}) };
   if (check) next[key] = { ...check, at: nowIso(), by: user?.user_id ?? null };
   else delete next[key];
   await T.headers().update(rabId, { shopping_checked: next, updated_at: nowIso() });
 }
 
-/** Simpan Ruangan & Ukuran lalu hitung ulang volume otomatis. */
-export async function updateSite(user: UserRecord | null, rabId: string, site: RabSiteModel): Promise<number> {
+/** Antrean tulis denah: simpan beruntun diproses berurutan. */
+let siteQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Simpan Ruangan & Ukuran lalu hitung ulang volume otomatis.
+ * `base` = denah yang dilihat pengguna saat mengubah. Bila denah tersimpan sudah berbeda (diubah orang lain lewat
+ * Live), hanya bagian yang diubah pengguna yang dipasang di atasnya.
+ */
+export function updateSite(user: UserRecord | null, rabId: string, site: RabSiteModel, base?: RabSiteModel): Promise<number> {
   assertOwner(user);
-  await assertEditable(rabId);
-  await T.headers().update(rabId, { site, updated_at: nowIso() });
-  return applyAutoVolumes(rabId);
+  const job = siteQueue.then(async () => {
+    // Baca lalu tulis dalam satu transaksi: ubahan dari Live / sinkron tidak bisa menyelip di antaranya.
+    await db.transaction('rw', [T.headers()], async () => {
+      const h = await assertEditable(rabId);
+      const next = base && h.site && diff(base, h.site) ? merge3(base, site, h.site) : site;
+      await T.headers().update(rabId, { site: next, updated_at: nowIso() });
+    });
+    return applyAutoVolumes(rabId);
+  });
+  siteQueue = job.catch(() => undefined);
+  return job;
 }
 
 /** Batch 26: isian surat penawaran. Tidak mengubah angka RAB, jadi versi Disetujui pun boleh. */
 export async function updateOffer(user: UserRecord | null, rabId: string, offer: RabOffer | undefined) {
   assertOwner(user);
-  await getHeaderOrThrow(rabId);
+  assertMayEdit(await getHeaderOrThrow(rabId));
   await T.headers().update(rabId, { offer, updated_at: nowIso() });
 }
 
@@ -960,6 +994,7 @@ export async function deleteBreakdown(user: UserRecord | null, id: string) {
 export async function createAddendum(user: UserRecord | null, rabId: string, title: string): Promise<string> {
   assertOwner(user);
   const h = await getHeaderOrThrow(rabId);
+  assertMayEdit(h);
   if (h.status !== 'LOCKED' && !h.approved_at) throw new Error('Addendum hanya bisa dibuat untuk versi RAB yang disetujui.');
   const existing = await T.addendums().where('rab_id').equals(rabId).toArray();
   const next = existing.reduce((m, a) => Math.max(m, Number(a.addendum_code.replace(/\D+/g, '')) || 0), 0) + 1;
@@ -979,6 +1014,7 @@ export async function createAddendum(user: UserRecord | null, rabId: string, tit
 async function assertAddendumDraft(addendumId: string) {
   const a = await T.addendums().get(addendumId);
   if (!a) throw new Error('Addendum tidak ditemukan.');
+  assertMayEdit(await getHeaderOrThrow(a.rab_id));
   if (a.status === 'APPROVED') throw new Error('Addendum sudah disetujui dan terkunci.');
   return a;
 }

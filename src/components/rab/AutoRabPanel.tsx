@@ -163,7 +163,7 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         </div>
       </div>
       {needs && site && (
-        <MaterialNeedsPanel site={site} sections={chosen} readOnly={readOnly} onMat={(m) => void run(() => updateSite(activeUser, header.id, { ...site, wall_mat: m }))} />
+        <MaterialNeedsPanel site={site} sections={chosen} readOnly={readOnly} onMat={(m) => void run(() => updateSite(activeUser, header.id, { ...site, wall_mat: m }, site))} />
       )}
       {open && (
         <div className="overflow-x-auto rounded-card border border-slate-200">
