@@ -34,7 +34,7 @@ Aplikasi berjalan **Offline-First di Dexie IndexedDB** secara langsung dengan se
 7. **Settings (`/settings`)**: Tab `Pengaturan akun` (semua role), Tab `Daftar Pengguna` (khusus `OWNER`), Tab `Master Kategori` (`OWNER` & `ADMIN_GUDANG`).
 
 ## KasKu (`/kasku`) — Buku Kas
-Buku kas harian dan proyek untuk satu pencatat, tampil seperti buku tulis bergaris.
+Buku kas harian dan proyek untuk satu pencatat. Tampilannya memakai design system GudanKu (`Dsg.Sys-30.11.26`), termasuk Mode Malam dan kontras; huruf di layar buku sengaja lebih besar.
 - `/kasku` (HP pencatat): Uang keluar / Uang masuk → Berapa? → Untuk mana? → Untuk apa?, coret, pindahkan proyek, hitung uang di laci, foto nota, dan kirim salinan.
 - `/kasku/pendamping` (monitor): nilai kontrak, keuntungan dan margin, halaman bulanan (cetak/PDF, Excel), hasil hitung laci, dan gabung salinan.
 - **Data kas terpisah dari database.** `RootProviders` tidak memasang `AppDataProvider`/`AppShell` di `/kasku`, jadi sinkron GudanKu tidak berjalan di sana. Catatan kas hanya ada di IndexedDB `KasKu` pada perangkat itu; pindah perangkat lewat berkas salinan (penggabungan aman diulang).

@@ -7,7 +7,7 @@ import { UI_SCALE_INLINE_SCRIPT } from '@/lib/uiScale';
 import { CONTRAST_INLINE_SCRIPT } from '@/lib/contrast';
 import { THEME_INLINE_SCRIPT } from '@/lib/themeMode';
 
-// KasKu (/kasku) punya tampilan & service worker sendiri: tema, skala, dan pemulih chunk GudanKu tidak dijalankan di sana.
+// KasKu (/kasku) ikut tema, kontras & ukuran font GudanKu, tetapi punya service worker sendiri: skala UI dan pemulih chunk tidak dijalankan di sana.
 const kecualiKasku = (script: string) => `if(!/^\\/kasku(\\/|$)/.test(location.pathname)){${script}}`;
 
 // Design system: Plus Jakarta Sans disimpan di dalam aplikasi (tetap tampil saat offline).
@@ -43,11 +43,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="id" className={jakarta.variable} suppressHydrationWarning>
       <head>
         {/* Notulen 7: terapkan ukuran font tersimpan sebelum render pertama (tanpa flicker) */}
-        <script dangerouslySetInnerHTML={{ __html: kecualiKasku(FONT_SCALE_INLINE_SCRIPT) }} />
+        <script dangerouslySetInnerHTML={{ __html: FONT_SCALE_INLINE_SCRIPT }} />
         {/* Notulen 8.1: pasang Mode Malam sebelum render pertama (tanpa kedip putih) */}
-        <script dangerouslySetInnerHTML={{ __html: kecualiKasku(THEME_INLINE_SCRIPT) }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INLINE_SCRIPT }} />
         {/* QA 11 Des 2026: kontras per perangkat sebelum render pertama */}
-        <script dangerouslySetInnerHTML={{ __html: kecualiKasku(CONTRAST_INLINE_SCRIPT) }} />
+        <script dangerouslySetInnerHTML={{ __html: CONTRAST_INLINE_SCRIPT }} />
         {/* 15 Des 2026: Skala UI (monitor < 1920x1080) sebelum render pertama */}
         <script dangerouslySetInnerHTML={{ __html: kecualiKasku(UI_SCALE_INLINE_SCRIPT) }} />
         {/* Pulihkan otomatis dari ChunkLoadError (file build lama setelah build ulang):

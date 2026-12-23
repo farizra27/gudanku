@@ -1,7 +1,7 @@
 // KasKu — service worker sendiri (scope /kasku), terpisah dari /sw.js milik GudanKu.
 // Berbeda dengan GudanKu, file build IKUT disimpan supaya aplikasi terbuka penuh tanpa internet.
 // Halaman baru disimpan hanya setelah semua file build-nya tersimpan, jadi pasangannya selalu cocok.
-const CACHE = 'kasku-v1';
+const CACHE = 'kasku-v2';
 const HALAMAN = ['/kasku', '/kasku/pendamping'];
 const LAIN = ['/kasku/manifest.json', '/kasku/icon-192.png', '/kasku/icon-512.png'];
 const BATAS_TUNGGU = 4000;

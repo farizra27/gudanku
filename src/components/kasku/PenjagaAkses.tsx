@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { KASKU_HOME } from '@/lib/roles';
 import { perbaruiAcuan } from '@/lib/kasku/acuan';
 import { KonteksAkses, usePeriksaAkses } from './useKasKu';
+import { Kerangka } from './Kerangka';
 import s from './kasku.module.css';
 
 /** Dipasang di layout, jadi berlaku untuk semua halaman di bawah /kasku. */
@@ -54,5 +55,5 @@ export function PenjagaAkses({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
-  return <KonteksAkses.Provider value={akses}>{children}</KonteksAkses.Provider>;
+  return <KonteksAkses.Provider value={akses}><Kerangka>{children}</Kerangka></KonteksAkses.Provider>;
 }

@@ -72,8 +72,9 @@ export function titik(n: number): string {
   return String(Math.abs(Math.trunc(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/** Format sama dengan formatRupiah() GudanKu: "Rp. 1.500.000", negatif "-Rp. 5.000". */
 export function rupiah(n: number): string {
-  return `${n < 0 ? '−' : ''}Rp ${titik(n)}`;
+  return `${n < 0 ? '-' : ''}Rp. ${titik(n)}`;
 }
 
 /** Tanda selalu ditulis, supaya arti tidak bergantung pada warna. */
