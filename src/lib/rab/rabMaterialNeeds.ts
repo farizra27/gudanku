@@ -82,6 +82,25 @@ export interface MaterialNeed {
   from: string[];
 }
 
+/** Perkiraan bahan satu ruangan (Informasi Ruang → Rincian Material): luas pekerjaannya × koefisien Lihat Saran. */
+export function roomMaterials(site: RabSiteModel, room: RabRoom): MaterialNeed[] {
+  const q = roomQty(room, site);
+  const rows: [string, string, number][] = [
+    ['Plesteran 1:4', 'm2', q.PLESTER],
+    ['Acian', 'm2', q.ACI],
+    ['Rangka & plafon gypsum 9mm', 'm2', q.PLAFON],
+    ['Pasang keramik lantai 60x60', 'm2', q.LANTAI],
+    ['Pengamplasan dinding', 'm2', q.CAT],
+    ['Cat alkali dinding', 'm2', q.CAT],
+    ['Pengecatan dinding', 'm2', q.CAT],
+    ['Pengecatan plafon', 'm2', q.PLAFON],
+  ];
+  const wall = roomWallNeed(site, room);
+  if (wall.m2 > 0) rows.unshift([WALL_MAT[wall.mat].row, 'm2', wall.m2]);
+  const sec: DraftSection = { key: 'RUANG', title: room.name, rows: rows.map(([name, unit, volume]) => ({ type: 'ITEM', name, unit, volume: r2(volume), source: 'AUTO' as DraftSection['rows'][number]['source'], explain: '', price: 0, priceFrom: null })) };
+  return materialNeeds([sec], wall.mat).list;
+}
+
 /** Jumlah bahan dari baris Saran RAB. `skipped` = baris yang belum punya koefisien bahan. `site` = rincian atap (batang, buah). */
 export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', site?: RabSiteModel): { list: MaterialNeed[]; skipped: string[] } {
   const map = new Map<string, MaterialNeed>();

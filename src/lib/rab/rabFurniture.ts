@@ -130,7 +130,7 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
   if (asset) {
     // Master Finishing: simbol diganti aset impor (DXF/SVG/gambar).
     const out = assetPrims(asset, f.x, f.y, w, l, Number(f.rot) || 0);
-    if (f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA') out.push({ k: 'T', layer: 'TEKS', x: Math.round(f.x * 1000) / 1000, y: Math.round((f.y + l / 2 + 0.18) * 1000) / 1000, h: 0.1, text: FURNITURE_LABEL[f.kind] });
+    if (f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA') out.push({ k: 'T', layer: 'FURNITUR', x: Math.round(f.x * 1000) / 1000, y: Math.round((f.y + l / 2 + 0.18) * 1000) / 1000, h: 0.1, text: FURNITURE_LABEL[f.kind] });
     return out;
   }
   const a = ((Number(f.rot) || 0) * Math.PI) / 180;
@@ -315,7 +315,7 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
       circ(-0.05, -hl + 0.04, 0.012);
       circ(0.05, -hl + 0.04, 0.012);
       const [tx, ty] = W(0, 0);
-      out.push({ k: 'T', layer: 'TEKS', x: tx, y: ty, h: 0.08, text: 'WH' });
+      out.push({ k: 'T', layer: 'FURNITUR', x: tx, y: ty, h: 0.08, text: 'WH' });
       break;
     }
     case 'TOWER_AIR': {
@@ -329,9 +329,9 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
         circ(h.u, h.v, 0.035);
         seg(h.u - 0.035, h.v, h.u + 0.035, h.v);
         const [tx, ty] = W(h.u, h.v + 0.09);
-        out.push({ k: 'T', layer: 'TEKS', x: tx, y: ty, h: 0.06, text: h.id });
+        out.push({ k: 'T', layer: 'FURNITUR', x: tx, y: ty, h: 0.06, text: h.id });
       }
-      out.push({ k: 'T', layer: 'TEKS', x: r3(f.x), y: r3(f.y + R + 0.18), h: 0.1, text: `Tower air ${towerVol(f)} L` });
+      out.push({ k: 'T', layer: 'FURNITUR', x: r3(f.x), y: r3(f.y + R + 0.18), h: 0.1, text: `Tower air ${towerVol(f)} L` });
       break;
     }
     case 'MEJA_BETON': {
@@ -346,12 +346,12 @@ export function furniturePrims1(f: RabFurniture): Prim[] {
     }
   }
   const label = f.kind === 'MEJA_BETON' || f.kind === 'DINDING_MEJA' ? FURNITURE_LABEL[f.kind] : '';
-  if (label) out.push({ k: 'T', layer: 'TEKS', x: r3(f.x), y: r3(f.y + hl + 0.18), h: 0.1, text: label });
+  if (label) out.push({ k: 'T', layer: 'FURNITUR', x: r3(f.x), y: r3(f.y + hl + 0.18), h: 0.1, text: label });
   return out;
 }
 
 export function furniturePrims(site: RabSiteModel, floor: number): Prim[] {
-  return (site.furniture || []).filter((f) => (f.floor ?? 1) === floor).flatMap(furniturePrims1);
+  return (site.furniture || []).filter((f) => (f.floor ?? 1) === floor).flatMap((f) => (FIXTURE_POINT[f.kind] || f.kind === 'TOWER_AIR' || f.kind === 'SINK_DAPUR' ? furniturePrims1(f).map((p) => ({ ...p, fx: 1 as const })) : furniturePrims1(f)));
 }
 
 /** Kotak pembatas di dunia (untuk drag di kanvas). */

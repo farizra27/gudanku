@@ -29,13 +29,13 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Lock, LockOpen, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, ClipboardPaste, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Lock, LockOpen, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
 import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap';
-import { clipLabel, copyRoom, pasteClip, readClip } from '@/lib/rab/rabClipboard';
+import { clipLabel, copyRoom, onClipChange, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
@@ -87,6 +87,11 @@ import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, ro
 import { SlopeAnchorEdit } from './SlopeAnchorEdit';
 import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
+import { GroundRoadPanel, RoadGroundIcon } from './GroundRoadPanel';
+import { OpeningSizeNote } from './OpeningSizeNote';
+import { flashEl, flashText, SearchPanel } from './SearchPanel';
+import type { SearchGo, SearchHit } from '@/lib/rab/rabSearch';
+import { hiddenGroups, primHidden } from '@/lib/rab/rabHide';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
 import { elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
@@ -166,7 +171,7 @@ import { StairsSection, defaultStairHeight } from './StairsPanel';
 import { createAutoStair, type AutoShape } from '@/lib/rab/rabStairAuto';
 import { holeH, windowSill } from '@/lib/rab/rabOpeningSize';
 import { pipeDeletePt, pipeDeleteSeg, pipeInsertPt, pipeLinked, pipeMovePt, pipeSegHit } from '@/lib/rab/rabPipeEdit';
-import { FinishingSection } from './FinishingPanel';
+import { FinishingSection, openFinTab } from './FinishingPanel';
 import { finishEdges, finishSpan, getFinish, setFinish, type FinishEdge } from '@/lib/rab/rabFinishing';
 import { beamDist, editBeamDefaults, editBeams, moveBeamsWithRoom, patchEditBeam, removeEditBeam, restoreEditBeam, type EditBeam } from '@/lib/rab/rabBeamEdit';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
@@ -240,7 +245,7 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
+type SideTab = 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -262,6 +267,7 @@ const WinRestoreIcon = () => (
 );
 /** Notulen 02: urutan tab vertikal sidebar (ikon saja; judul tampil di tooltip & kepala panel). */
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
+  { id: 'search', label: 'Cari', icon: <Search /> },
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
   { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
@@ -269,11 +275,13 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
   { id: 'finish', label: 'Finishing', icon: <Fence /> },
   { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
+  // Revisi 24 Des: Tanah & Jalan pindah dari Settings ke sini (di antara Struktur dan garis pemisah).
+  { id: 'ground', label: 'Tanah & Jalan', icon: <RoadGroundIcon /> },
   { id: 'pipe', label: 'Pemipaan', icon: <Droplets /> },
   { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
 ];
 
-/** `textScale`: skala huruf teks ruangan (layer TEKS) di kanvas, dari Settings top bar 2 (Notulen 02). */
+/** `textScale`: skala huruf nama & ukuran ruangan di kanvas, dari Settings top bar 2. Teks furnitur, pintu & jendela tidak ikut. */
 export function renderPrim(p: Prim, i: number, textScale = 1) {
   if (p.k === 'L') {
     return (
@@ -297,7 +305,7 @@ export function renderPrim(p: Prim, i: number, textScale = 1) {
       key={i}
       x={p.x}
       y={p.y}
-      fontSize={p.layer === 'TEKS' ? p.h * textScale : p.h}
+      fontSize={p.nm ? p.h * textScale : p.h}
       textAnchor="middle"
       dominantBaseline="middle"
       fill={PLAN_STROKE[p.layer]}
@@ -773,7 +781,7 @@ export function PlanFullscreenEditor({
   const [wallCycleMsg, setWallCycleMsg] = useState('');
   useEffect(() => {
     if (!wallCycleMsg) return;
-    const t = window.setTimeout(() => setWallCycleMsg(''), 1800);
+    const t = window.setTimeout(() => setWallCycleMsg(''), wallCycleMsg.length > 45 ? 3500 : 1800);
     return () => window.clearTimeout(t);
   }, [wallCycleMsg]);
   const sideFocus = useSideFocus();
@@ -1154,6 +1162,8 @@ export function PlanFullscreenEditor({
   }, [beamView, extraShow]);
   const netOn = extraShow.includes('PIPA') || sidebarTab === 'pipe';
   const pipesShown = netOn || ground2d;
+  // Revisi 24 Des: Hide Furniture & Aksesoris (ikut aktif di Bersih); alat yang filternya menyala tetap tampil.
+  const hideGrp = useMemo(() => hiddenGroups(extraShow, pipesShown), [extraShow, pipesShown]);
   const visiblePrims = useMemo(() => {
     const inHidden = (p: Prim) => {
       if (!hiddenRects.length) return false;
@@ -1174,13 +1184,14 @@ export function PlanFullscreenEditor({
       // Revisi 14 Des: di Bersih, Dinding Dempet Tetangga tidak ditebalkan (sama dengan dinding lain).
       .filter((p) => !(showBersih && p.k === 'L' && p.layer === 'DINDING' && p.w === 1.5))
       .filter((p) => !(hidePeil && p.layer === 'PEIL'))
+      .filter((p) => !primHidden(p, hideGrp))
       // Revisi 15 Des: filter pipa aktif → pipa digambar ulang oleh lapisan filter (elevasi & panjang ruas).
       .filter((p) => !(pipeFilter && p.layer === 'PIPA'))
       // Benda tertanam (septictank, resapan, bak kontrol) hanya di tab Ground.
       .filter((p) => ground2d || !p.g || floor !== lowestFloor)
       .filter((p) => !inHidden(p));
     return [...rest, ...pipes];
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, pipesShown]);
+  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, hideGrp, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, pipesShown]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -1301,8 +1312,54 @@ export function PlanFullscreenEditor({
   const lastWorldRef = useRef<{ x: number; y: number } | null>(null);
   const copySelectedRoom = (id: string) => {
     const c = copyRoom(site, id);
-    if (c) setWallCycleMsg(`Disalin: ${clipLabel(c)}. Tekan Ctrl+V di kanvas untuk menempel.`);
+    if (!c) setWallCycleMsg('Ruangan ini tidak bisa disalin.');
   };
+  // Revisi 24 Des: di HP tidak ada Ctrl+V → tap + tahan kanvas memunculkan tombol Paste di titik itu.
+  const [pasteAt, setPasteAt] = useState<{ x: number; y: number; at: Pt; label: string } | null>(null);
+  const pasteHold = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const endPasteHold = () => {
+    if (pasteHold.current) window.clearTimeout(pasteHold.current.timer);
+    pasteHold.current = null;
+  };
+  const startPasteHold = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch' || replayRef.current) return;
+    const second = !!pasteHold.current;
+    endPasteHold();
+    setPasteAt(null);
+    if (second || readOnly || editLock || structTool || placingNote || stairPick || railPick || tplPlace) return;
+    const { clientX, clientY, pointerId } = e;
+    pasteHold.current = {
+      id: pointerId,
+      x: clientX,
+      y: clientY,
+      timer: window.setTimeout(() => {
+        const clip = readClip();
+        const box = canvasBoxRef.current?.getBoundingClientRect();
+        if (!clip || !box) return;
+        const w = toWorld(clientX, clientY);
+        const k = box.width / (canvasBoxRef.current!.clientWidth || box.width);
+        setPasteAt({ x: (clientX - box.left) / k, y: (clientY - box.top) / k, at: [snap(w.x), snap(w.y)], label: clipLabel(clip) });
+      }, 500),
+    };
+  };
+  const pasteNow = (at: Pt) => {
+    const clip = readClip();
+    if (!clip || readOnly) return;
+    const res = pasteClip(site, clip, floor, at);
+    onChange(res.site);
+    if (clip.kind === 'ROOM') setSelectedRoomId(res.newId);
+    setWallCycleMsg(`Ditempel: ${clipLabel(clip)} di ${floorName(site, floor)}`);
+  };
+  const mobileRef = useRef(mobile);
+  mobileRef.current = mobile;
+  useEffect(
+    () =>
+      onClipChange(() => {
+        const c = readClip();
+        if (c) setWallCycleMsg(`Disalin: ${clipLabel(c)}. ${mobileRef.current ? 'Tap + tahan kanvas untuk menempel.' : 'Tekan Ctrl+V di kanvas untuk menempel.'}`);
+      }),
+    []
+  );
   const cpRef = useRef<(k: 'c' | 'v') => boolean>(() => false);
   cpRef.current = (k) => {
     if (readOnly) return false;
@@ -1314,11 +1371,7 @@ export function PlanFullscreenEditor({
     const clip = readClip();
     if (!clip) return false;
     const w = lastWorldRef.current;
-    const at: Pt = w ? [snap(w.x), snap(w.y)] : [clip.anchor[0] + 1, clip.anchor[1] + 1];
-    const res = pasteClip(site, clip, floor, at);
-    onChange(res.site);
-    if (clip.kind === 'ROOM') setSelectedRoomId(res.newId);
-    setWallCycleMsg(`Ditempel: ${clipLabel(clip)} di ${floorName(site, floor)}`);
+    pasteNow(w ? [snap(w.x), snap(w.y)] : [clip.anchor[0] + 1, clip.anchor[1] + 1]);
     return true;
   };
   useEffect(() => {
@@ -1597,6 +1650,66 @@ export function PlanFullscreenEditor({
     setPipeNetSel(null);
     setPipeNetErr('');
   };
+
+  /** Cari: buka lantai, tab, lalu pilih & tengahkan benda yang diklik; menu diberi kilatan di panelnya. */
+  const [pendGo, setPendGo] = useState<SearchGo | null>(null);
+  const goSearch = (h: SearchHit) => {
+    if (h.go.floor != null && h.go.floor !== floor) onFloorChange(h.go.floor);
+    setPendGo(h.go);
+  };
+  useEffect(() => {
+    const go = pendGo;
+    if (!go || (go.floor != null && go.floor !== floor)) return;
+    setPendGo(null);
+    const later = (f: () => void) => window.setTimeout(f, 120);
+    if (go.do === 'pdf') setPdfOpen(true);
+    else if (go.do === 'work') setWorkOpen(true);
+    else if (go.do === 'exp3d') setExp3dOpen(true);
+    else if (go.do === 'view2d') setCanvasView('2D');
+    else if (go.do === 'view3d') setCanvasView('3D');
+    else if (go.do === 'elev') setCanvasView('TAMPAK');
+    else if (go.do === 'note') {
+      setCanvasView('2D');
+      if (!readOnly) setPlacingNote(true);
+    } else if (go.do === 'lock') setEditLock(!editLock);
+    else if (go.do === 'add-room') document.querySelector<HTMLElement>('[data-testid="rail-add"]')?.click();
+    if (go.do) return;
+    if (go.bar) {
+      const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const seen = () => q(go.el || go.bar!);
+      if (mobile) setSidebarOpen(false);
+      if (!q(go.bar)) q('struct-toolbar')?.querySelector('button')?.click();
+      later(() => {
+        if (!go.el || !seen()) q(`${go.bar}-toggle`)?.click();
+        later(() => flashEl(seen()));
+      });
+      return;
+    }
+    if (go.tab === 'finish' && go.fin) openFinTab(go.fin);
+    if (go.area) setAreaSub(go.area);
+    if (go.pick) {
+      clearSelection();
+      const { k, id } = go.pick;
+      if (k === 'room') setSelectedRoomId(id);
+      else if (k === 'area') setSelectedAreaId(id);
+      else if (k === 'stair') setSelectedStairId(id);
+      else if (k === 'furn') setFinishSel(`F|${id}`);
+      else if (k === 'op') setSelectedOpKey(id);
+      else if (k === 'lamp') setLampSel(id);
+      else if (k === 'elec') setElecSel(id);
+      else setPipeFixSel(id);
+    }
+    if (go.at) {
+      setPan({ x: go.at[0] - vb.cx, y: go.at[1] - vb.cy });
+      setZoom((z) => Math.max(z, 1.8));
+    }
+    if (go.tab && !(mobile && go.at)) {
+      setSidebarTab(go.tab);
+      setSidebarOpen(true);
+    } else if (mobile) setSidebarOpen(false);
+    if (go.find) later(() => flashText(go.find!));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendGo, floor]);
 
   const setEditLock = (v: boolean) => {
     setEditLockRaw(v);
@@ -2015,7 +2128,7 @@ export function PlanFullscreenEditor({
   /** Furnitur & aset di kanvas: seret untuk memindahkan. Saat tab Finishing terbuka digambar paling atas supaya tidak tertutup dinding/bukaan. */
   const furnLayer = () =>
     (site.furniture || [])
-      .filter((o) => (o.floor ?? 1) === floor)
+      .filter((o) => (o.floor ?? 1) === floor && !(PIPE_FURN.includes(o.kind) ? hideGrp.pipe : hideGrp.furn))
       .map((o) => {
         const dg = drag?.kind === 'ext' && drag.what === 'furn' && drag.id === o.id ? drag : null;
         const b = furnBox(o);
@@ -2296,6 +2409,11 @@ export function PlanFullscreenEditor({
       const id = hb ? hb.id : null;
       if (id !== hoverBeamId) setHoverBeamId(id);
     } else if (hoverBeamId) setHoverBeamId(null);
+    const ph = pasteHold.current;
+    if (ph && e.pointerId === ph.id && Math.hypot(e.clientX - ph.x, e.clientY - ph.y) > 8) {
+      endPasteHold();
+      if (pasteAt) setPasteAt(null); // objek yang terangkat jadi diseret
+    }
     const hold = holdRef.current;
     if (hold && !hold.lifted && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold(); // jari bergeser → tetap geser denah
     if (!drag) return;
@@ -2555,6 +2673,7 @@ export function PlanFullscreenEditor({
   };
 
   const onUp = (e?: React.PointerEvent) => {
+    if (!replayRef.current) endPasteHold();
     const hold = holdRef.current;
     if (hold && e && e.pointerId === hold.id && !replayRef.current) {
       endHold();
@@ -2802,8 +2921,11 @@ export function PlanFullscreenEditor({
       listrik: extraShow.includes('LISTRIK'),
       pipa: netOn,
       besi: extraShow.includes('BESI'),
+      hideFurn: hideGrp.furn,
+      hideElec: hideGrp.elec,
+      hidePipe: hideGrp.pipe,
     }),
-    [extraShow, beamView, viewRoom, netOn]
+    [extraShow, beamView, viewRoom, netOn, hideGrp]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickLater = useRef<[string, number] | null>(null);
@@ -3232,11 +3354,6 @@ export function PlanFullscreenEditor({
         onFontRoom={setFontRoom}
         fontDot={fontDot}
         onFontDot={setFontDot}
-        elev0Cm={Math.round(elev0(site) * 100)}
-        ground={site.ground}
-        onGround={readOnly ? undefined : (g) => onChange({ ...site, ground: g })}
-        road={site.road}
-        onRoad={readOnly ? undefined : (r) => onChange({ ...site, road: r })}
         mobile={mobile}
         uiScale={uiScale}
         onUiScale={setUiScale}
@@ -3429,6 +3546,17 @@ export function PlanFullscreenEditor({
                   )}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                 </>
+              ) : sidebarTab === 'search' ? (
+                <SearchPanel site={site} onGo={goSearch} />
+              ) : sidebarTab === 'ground' ? (
+                <GroundRoadPanel
+                  elev0Cm={Math.round(elev0(site) * 100)}
+                  ground={site.ground}
+                  road={site.road}
+                  readOnly={readOnly}
+                  onGround={(g) => onChange({ ...site, ground: g })}
+                  onRoad={(r) => onChange({ ...site, road: r })}
+                />
               ) : sidebarTab === 'tpl' ? (
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
               ) : sidebarTab === 'stairs' ? (
@@ -3621,6 +3749,7 @@ export function PlanFullscreenEditor({
               lockRooms={lockOn}
               mobile={mobile}
               show={show3}
+              dotsRoomId={sidebarOpen && sidebarTab === 'rooms' ? selectedRoomId : null}
               selectedOpKey={selectedOpKey}
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
@@ -3832,7 +3961,22 @@ export function PlanFullscreenEditor({
               {wallCycleMsg}
             </div>
           )}
-          {liftHint && (
+          {pasteAt && !view3d && (
+            <div className="absolute z-40 -translate-x-1/2 -translate-y-full pb-3" style={{ left: `clamp(5.5rem, ${pasteAt.x}px, calc(100% - 5.5rem))`, top: Math.max(60, pasteAt.y) }}>
+              <button
+                type="button"
+                className="inline-flex min-h-[44px] max-w-[11rem] items-center gap-2 rounded-control border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 shadow-lg active:bg-slate-100"
+                onClick={() => {
+                  pasteNow(pasteAt.at);
+                  setPasteAt(null);
+                }}
+                data-testid="paste-float"
+              >
+                <ClipboardPaste className="h-4 w-4 shrink-0 text-primary" /> <span className="truncate">Paste {pasteAt.label}</span>
+              </button>
+            </div>
+          )}
+          {liftHint && !pasteAt && (
             <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="lift-hint">
               Objek diangkat, geser untuk memindahkan
             </div>
@@ -4012,6 +4156,7 @@ export function PlanFullscreenEditor({
                     </>
                   );
                 })()}
+                <OpeningSizeNote t={selectedOp.type} />
                 {/* Revisi 17 Des: elevasi & ambang atas per jendela (bukan per tipe) — jendela bisa ditumpuk vertikal. */}
                 {selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (() => {
                   const own = selectedOp.sill != null;
@@ -4362,6 +4507,7 @@ export function PlanFullscreenEditor({
             className="block h-full w-full touch-none select-none"
             data-lock={lockOn && !canvasMode ? '' : undefined}
             onPointerDownCapture={(e) => {
+              startPasteHold(e);
               // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
               if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
                 e.stopPropagation();
@@ -4449,6 +4595,7 @@ export function PlanFullscreenEditor({
             onPointerUp={onUp}
             onPointerCancel={() => {
               endHold();
+              endPasteHold();
               setDrag(null);
             }}
             onPointerLeave={() => {
@@ -5283,7 +5430,7 @@ export function PlanFullscreenEditor({
               {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} />}
 
               {/* Alat pemipaan: kran, shower, WC, tower, septictank, pompa, floor drain — klik, seret */}
-              {pipeView === 'PLAN' && (
+              {pipeView === 'PLAN' && !hideGrp.pipe && (
                 <PipeFixLayer
                   site={site}
                   floor={floor}
@@ -5335,7 +5482,7 @@ export function PlanFullscreenEditor({
               {/* Update 22 Des: lampu — klik, seret (Shift = satu kelompok) */}
               <LampLayer
                 site={site}
-                lamps={lamps.filter((l) => !hiddenRoomIds.has(l.roomId))}
+                lamps={hideGrp.elec ? [] : lamps.filter((l) => !hiddenRoomIds.has(l.roomId))}
                 pos={d.pos}
                 toWorld={toWorld}
                 k={fontDot / 100}
@@ -5353,7 +5500,7 @@ export function PlanFullscreenEditor({
               {/* Update 22 Des: saklar, stopkontak, Rumah MCB & meteran */}
               <ElecLayer
                 site={site}
-                items={elecs.filter((p) => !hiddenRoomIds.has(p.room.id))}
+                items={hideGrp.elec ? [] : elecs.filter((p) => !hiddenRoomIds.has(p.room.id))}
                 pos={d.pos}
                 toWorld={toWorld}
                 k={fontDot / 100}

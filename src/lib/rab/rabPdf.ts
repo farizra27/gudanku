@@ -11,9 +11,10 @@ import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } f
 import { dimensionPrimsMulti } from './rabPlanExtras';
 import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter } from './rabStructure';
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
+import { primHidden, type HideExtra } from './rabHide';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 
-export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA';
+export type PdfExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA' | HideExtra;
 
 export interface PdfViewOpts {
   showStruct: boolean;
@@ -126,7 +127,10 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
   if (o.extra.includes('LISTRIK')) prims = [...prims, ...cablePrims(site, floor)];
   if (o.extra.includes('PIPA')) prims = [...prims, ...netPrims(site, floor)];
   if (o.extra.includes('PLINT')) prims = [...prims, ...plintPrims(site, floor)];
+  const has = (k: PdfExtra) => o.extra.includes(k);
+  const hide = { furn: has('NO_FURN'), elec: has('NO_LISTRIK'), pipe: has('NO_PIPA'), topian: has('NO_TOPIAN') };
   prims = prims
+    .filter((p) => !primHidden(p, hide))
     .filter((p) => !(o.viewRoom && p.layer === 'TANGGA'))
     .filter((p) => !(o.extra.includes('BERSIH') && p.layer === 'AS'))
     // Revisi 14 Des: di Bersih, Dinding Dempet Tetangga tidak ditebalkan.
@@ -150,12 +154,28 @@ export interface PdfPage {
   bounds: Bounds;
 }
 
+/** Ukuran halaman A3 lanskap (pt) dan penempatan denah di dalamnya; dipakai PDF & pratinjaunya. */
+export const PDF_PAGE = { W: 1191, H: 842, M: 40 };
+export function pageFit(b: Bounds): { sc: number; X: (x: number) => number; /** Dari atas halaman. */ Y: (y: number) => number } {
+  const { W, H, M } = PDF_PAGE;
+  const pad = 1.4; // ruang untuk garis dimensi di luar batas bangunan
+  const x0 = b.x0 - pad;
+  const y0 = b.y0 - pad;
+  const bw = Math.max(0.5, b.x1 - b.x0 + 2 * pad);
+  const bh = Math.max(0.5, b.y1 - b.y0 + 2 * pad);
+  const sc = Math.min((W - M * 2) / bw, (H - M * 2 - 24) / bh);
+  const ox = M + (W - M * 2 - bw * sc) / 2 - x0 * sc;
+  const oy = M + 24 + (H - M * 2 - 24 - bh * sc) / 2;
+  return { sc, X: (x) => ox + x * sc, Y: (y) => oy + (y - y0) * sc };
+}
+/** Tebal garis lapisan di halaman (pt). */
+export const pdfLineW = (l: Prim['layer'], sc: number) => Math.max(0.3, (l === 'AS' || l === 'DIMENSI' ? 0.012 : 0.025) * sc);
+export const pdfTextH = (h: number, sc: number) => Math.max(2.5, h * sc);
+
 /** Bangun file PDF (A3 lanskap, satu halaman per lantai). */
 export function buildPdf(pages: PdfPage[], docTitle: string, mono = false): Uint8Array {
   const col = (l: Prim['layer']) => (mono ? '0 0 0' : hex(PDF_STROKE[l]));
-  const W = 1191;
-  const H = 842;
-  const M = 40;
+  const { W, H, M } = PDF_PAGE;
   const objs: string[] = [];
   const add = (s: string) => objs.push(s) && objs.length;
   // 1 katalog, 2 pages, 3 font; halaman mulai di 4
@@ -163,27 +183,22 @@ export function buildPdf(pages: PdfPage[], docTitle: string, mono = false): Uint
   objs.push('<< /Type /Catalog /Pages 2 0 R >>');
   objs.push('PAGES_PLACEHOLDER');
   objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  for (let pg of pages) {
-    const pad = 1.4; // ruang untuk garis dimensi di luar batas bangunan
-    pg = { ...pg, bounds: { x0: pg.bounds.x0 - pad, y0: pg.bounds.y0 - pad, x1: pg.bounds.x1 + pad, y1: pg.bounds.y1 + pad } };
-    const bw = Math.max(0.5, pg.bounds.x1 - pg.bounds.x0);
-    const bh = Math.max(0.5, pg.bounds.y1 - pg.bounds.y0);
-    const sc = Math.min((W - M * 2) / bw, (H - M * 2 - 24) / bh);
-    const ox = M + ((W - M * 2) - bw * sc) / 2 - pg.bounds.x0 * sc;
-    const oy = H - M - 24 - ((H - M * 2 - 24) - bh * sc) / 2; // y dunia ke bawah → PDF ke atas
-    const X = (x: number) => ox + x * sc;
-    const Y = (y: number) => oy - (y - pg.bounds.y0) * sc - 0; // baris atas = y0
+  for (const pg of pages) {
+    const fit = pageFit(pg.bounds);
+    const sc = fit.sc;
+    const X = fit.X;
+    const Y = (y: number) => H - fit.Y(y); // y dunia ke bawah → PDF ke atas
     const c: string[] = [];
     c.push(`0 g BT /F1 12 Tf ${M} ${H - M + 4} Td (${latin1(pg.title)}) Tj ET`);
     let cur = '';
     for (const p of pg.prims) {
       if (p.k !== 'T' && p.layer !== cur) {
         cur = p.layer;
-        c.push(`${col(p.layer)} RG ${n2(Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
+        c.push(`${col(p.layer)} RG ${n2(pdfLineW(p.layer, sc))} w ${p.layer === 'AS' || p.layer === 'PONDASI' ? '[4 2] 0 d' : '[] 0 d'}`);
       }
       if (p.k === 'L' && p.w && p.w !== 1) {
         // Revisi 10 Des malam: garis tebal (mis. Dempet Tetangga) → tebal sementara lalu kembali ke tebal lapisan.
-        const base = Math.max(0.3, (p.layer === 'AS' || p.layer === 'DIMENSI' ? 0.012 : 0.025) * sc);
+        const base = pdfLineW(p.layer, sc);
         c.push(`${n2(base * p.w)} w ${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S ${n2(base)} w`);
       } else if (p.k === 'L') c.push(`${n2(X(p.x1))} ${n2(Y(p.y1))} m ${n2(X(p.x2))} ${n2(Y(p.y2))} l S`);
       else if (p.k === 'A') {
@@ -195,7 +210,7 @@ export function buildPdf(pages: PdfPage[], docTitle: string, mono = false): Uint
         }
         c.push(pts.join(' ') + ' S');
       } else {
-        const size = Math.max(2.5, p.h * sc);
+        const size = pdfTextH(p.h, sc);
         const w = p.text.length * size * 0.5;
         const rad = ((p.rot || 0) * Math.PI) / 180;
         const cs = Math.cos(-rad);
