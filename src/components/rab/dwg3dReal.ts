@@ -763,6 +763,7 @@ export class RealKit {
         return this.tileMat('floor', 0.16);
       }
       case 'STAIR':
+        if (it.mezz && it.color) return this.std(`mezz${it.color}`, { color: col(0xffffff), roughness: 0.95 });
         return this.tileMat('stair', 0.22);
       case 'COLUMN':
       case 'BEAM':

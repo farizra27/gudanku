@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { DimMode, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { buildModel3, GROUND, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import { MEZZ_BRICK, MEZZ_SOIL } from '@/lib/rab/rabMezz';
 import { TANK_BRICK, TANK_WATER } from '@/lib/rab/rab3dSan';
 import { floorName } from '@/lib/rab/rabFloors';
 import { orthoDraw, VIEW_AXES, type OrthoAxes, type OrthoItem, type OrthoResult, type OrthoView, type V3 } from '@/lib/rab/rabOrtho';
@@ -82,7 +83,7 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
     tri,
     edges,
     rgb,
-    cut: it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
+    cut: it.mezz && it.color ? (it.color === MEZZ_SOIL ? 4 : it.color === MEZZ_BRICK ? 2 : 1) : it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
     solid: !OPEN_SOLID.has(s.type),
     glass: it.kind === 'GLASS' && see,
   };
