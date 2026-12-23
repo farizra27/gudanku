@@ -1245,7 +1245,7 @@ export interface RabBeamAdded {
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
-export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG' | 'GROUND_TANK' | 'METERAN_AIR';
+export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'BUANG_GOT' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG' | 'GROUND_TANK' | 'METERAN_AIR';
 /** Ground tank (tandon bawah). Ukuran luar & kedalaman di w/l/d titiknya; tebal dalam meter. Kosong = bawaan. */
 export interface RabGroundTank {
   /** Dinding beton bertulang (bawaan) atau bata merah + kolom praktis. */
@@ -1275,8 +1275,12 @@ export interface RabPlumbPoint {
   rot?: number;
   /** Rincian GROUND_TANK. */
   tank?: RabGroundTank;
-  /** Ukuran pipa (inci) untuk ROOF_DRAIN & BUANG_HUJAN. Kosong = bawaan. */
+  /** Ukuran pipa (inci) untuk ROOF_DRAIN, BUANG_HUJAN & BUANG_GOT. Kosong = bawaan. */
   inch?: string;
+  /** Tampilan BUANG_HUJAN / BUANG_GOT: 1 = bak bergril, 2 = ujung pipa. Kosong = bak (di lantai atas selalu pipa). */
+  look?: 1 | 2;
+  /** Elevasi sumber air dari muka tanah / lantai (m; minus = tertanam). Kosong = bawaan. */
+  elev?: number;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }
@@ -1304,7 +1308,7 @@ export interface RabPlumbing {
 /** Pemipaan otomatis: satu sisi pipa digeser user. Dikenali dari jaringan, arah, dan letak asalnya. */
 export interface RabPipeMove {
   id: string;
-  /** Jaringan: BERSIH, KOTOR (WC) atau BUANGAN (floor drain, roof drain, wastafel). */
+  /** Jaringan: BERSIH, KOTOR (WC) atau BUANGAN (floor drain, wastafel) atau HUJAN (roof drain). */
   net: string;
   /** Arah sisi: 0 = x, 1 = y, 2 = tegak. */
   ax: 0 | 1 | 2;

@@ -1,7 +1,7 @@
 /** Pemipaan otomatis: bentuk 3D pipa, knee, T & ball valve. */
 import type { RabSiteModel } from '@/types/rab';
 import { GROUND, type Item3, type P3 } from './rab3d';
-import { PIPE_COLOR, wallOd } from './rabPlumbing';
+import { pipeShade, wallOd } from './rabPlumbing';
 import { drawWallT } from './rabPlan';
 import { pipeNetOf } from './rabPipeNet';
 
@@ -13,13 +13,13 @@ export function pipeItems(site: RabSiteModel, inside: boolean): Item3[] {
   const add = (under: boolean, floor: number, a: P3, b: P3, r: number, color: string, ghost = false) => {
     if (under || inside) out.push({ kind: 'PIPE', floor: under ? GROUND : floor, color, net: true, ...(ghost && !under ? { xray: true as const } : {}), solid: { type: 'tube', a, b, r } });
   };
-  for (const s of net.segs) add(s.under, s.floor, s.a, s.b, wallOd(s.inch) / 2, PIPE_COLOR[s.kind], s.hid);
+  for (const s of net.segs) add(s.under, s.floor, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), s.hid);
   const shift = (p: P3, d: P3, k: number): P3 => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
   for (const f of net.fits) {
     const r = wallOd(f.inch) / 2;
     if (f.type !== 'VALVE') {
       // Sambungan: selongsong sedikit lebih besar di tiap cabang.
-      for (const d of f.arms || []) add(f.under, f.floor, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, PIPE_COLOR[f.kind], f.hid);
+      for (const d of f.arms || []) add(f.under, f.floor, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, pipeShade(f.kind, f.inch), f.hid);
       continue;
     }
     const d = f.dir || [1, 0, 0];

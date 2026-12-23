@@ -1,7 +1,8 @@
 /**
  * Pemipaan otomatis: pencari jalur. Jaringan titik siku (x, y, tingkat elevasi) dari muka dinding semua lantai; jalur termurah
  * menyusuri dinding di bawah lantai, belok seperlunya, dan naik/turun hanya di dinding yang tidak ada pintu/jendelanya.
- * Kolom, balok, sloof, dan tangga tidak bisa ditembus; hanya dak yang boleh.
+ * Kolom, balok, sloof, dan tangga tidak bisa ditembus; hanya dak & pondasi yang boleh, dan pondasi hanya dilintasi (tidak disusuri).
+ * Pipa tidak berjalan di tengah dinding; yang di dalam dinding hanya pipa tegak menuju alatnya (sambungan alat, bukan jalur ini).
  */
 import type { RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf, type Rect } from './rabPlan';
@@ -38,7 +39,16 @@ export interface Obstacle {
   z0: number;
   z1: number;
 }
+export interface Footing {
+  top: [number, number, number][];
+  bot: [number, number, number][];
+  /** Arah memanjang pondasi. */
+  u: Pt;
+  box: BBox;
+}
 export interface House {
+  /** Pondasi menerus: boleh ditembus melintang, tidak boleh ada pipa di dalamnya. */
+  footings: Footing[];
   /** Struktur yang tidak boleh ditembus pipa (pelat/dak boleh). */
   solids: Obstacle[];
   /** Muka lantai jadi di titik denah (void atau di luar rumah: -Infinity). */
@@ -88,6 +98,42 @@ function solidsOf(items: Item3[]): Obstacle[] {
     out.push({ kind, poly, z0, z1, box: boxOf(poly) });
   }
   return out;
+}
+
+/** Pondasi menerus (batu kali) dari model 3D. */
+function footingsOf(items: Item3[]): Footing[] {
+  const out: Footing[] = [];
+  for (const it of items) {
+    if (it.kind !== 'FOOT' || it.gsub === 'CAKAR' || it.solid.type !== 'hexa') continue;
+    const { top, bot } = it.solid;
+    let [u, L]: [Pt, number] = [[1, 0], 0];
+    top.forEach((p, i) => {
+      const q = top[(i + 1) % top.length];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l > L) [u, L] = [[(q[0] - p[0]) / l, (q[1] - p[1]) / l], l];
+    });
+    out.push({ top, bot, u, box: boxOf([...top, ...bot].map((q) => [q[0], q[1]] as Pt)) });
+  }
+  return out;
+}
+/** Penampang pondasi pada elevasi `z`; null = di luar tingginya. */
+export function footingAt(f: Footing, z: number, r: number): Pt[] | null {
+  const [zt, zb] = [Math.max(...f.top.map((q) => q[2])), Math.min(...f.bot.map((q) => q[2]))];
+  if (z > zt + r || z < zb - r) return null;
+  const k = Math.max(0, Math.min(1, (zt - z) / Math.max(0.01, zt - zb)));
+  return f.top.map((q, i) => [q[0] + (f.bot[i][0] - q[0]) * k, q[1] + (f.bot[i][1] - q[1]) * k] as Pt);
+}
+/** Pipa mendatar yang menyusuri di dalam pondasi, atau pipa tegak yang berdiri di dalamnya. */
+export function inFooting(h: House, a: Q3, b: Q3, r: number): boolean {
+  const flat = Math.abs(a[2] - b[2]) < 0.01;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  return h.footings.some((f) => {
+    if (!inBox(f.box, mx, my, L / 2 + r)) return false;
+    if (flat && Math.abs((b[0] - a[0]) * f.u[0] + (b[1] - a[1]) * f.u[1]) < 0.7 * L) return false;
+    const p = footingAt(f, Math.min(a[2], b[2]), flat ? r : 0);
+    return !!p && segPoly([a[0], a[1]], [b[0], b[1]], p) < r - 0.004;
+  });
 }
 
 const houses = new WeakMap<RabSiteModel, House>();
@@ -153,7 +199,7 @@ function makeHouse(site: RabSiteModel): House {
   const slabs = model.items.flatMap((i) => (i.kind === 'FLOOR' && i.solid.type === 'prism' ? [{ f: i.floor, s: i.solid, box: boxOf(i.solid.poly) }] : []));
   const finish = (f: number, x: number, y: number) =>
     slabs.reduce((z, { f: g, s, box }) => (g === f && inBox(box, x, y, 0.001) && pointInPoly(s.poly, x, y) && !s.holes?.some((o) => pointInPoly(o, x, y)) ? Math.max(z, s.z1 + tiltAt(s.tilt, x, y)) : z), -Infinity);
-  return { solids: solidsOf(model.items), finish, floors, lowest: Math.min(...floors), base, top, ceil, under, st, k: drawWallT(site) / 2, pos, ...(site.rooftop?.floor != null ? { roof: site.rooftop.floor } : {}) };
+  return { solids: solidsOf(model.items), footings: footingsOf(model.items), finish, floors, lowest: Math.min(...floors), base, top, ceil, under, st, k: drawWallT(site) / 2, pos, ...(site.rooftop?.floor != null ? { roof: site.rooftop.floor } : {}) };
 }
 
 /**
@@ -176,6 +222,8 @@ const IN_WALL = 4;
 const IN_ROOM = 8;
 /** Melintang terhadap dinding di dekatnya. */
 const CROSS = 16;
+/** Segaris di dalam tebal dinding, termasuk di bawah pintu & jendela. */
+const IN_LINE = 32;
 
 class Heap {
   private k: number[] = [];
@@ -262,7 +310,7 @@ const SOLID = 400;
 export interface RouterOpt {
   /** Jarak as pipa dari as dinding untuk jalur di samping dinding (mulai dari yang terdekat). */
   lanes: number[];
-  /** Pipa air bersih: tegak di dalam dinding, mendatar di bawah lantai. */
+  /** Pipa air bersih: mendatar di bawah lantai, tingkat TOP hanya untuk geser pendek ke dalam dinding. */
   inWall: boolean;
   /** Jari-jari pipa (m). */
   r: number;
@@ -290,7 +338,7 @@ export class PipeRouter {
     for (const s of h.st.values())
       for (const f of s.faces) {
         const [ax, c] = Math.abs(f.u[0]) < 0.02 ? [X, f.A[0]] : Math.abs(f.u[1]) < 0.02 ? [Y, f.A[1]] : [null, 0];
-        if (ax) for (const d of o.inWall ? [0, ...o.lanes] : o.lanes) ax.push(r3(c - d), r3(c + d));
+        if (ax) for (const d of o.lanes) ax.push(r3(c - d), r3(c + d));
       }
     // Garis bantu di kiri-kanan kolom & balok supaya pipa bisa mengitarinya.
     const [EX, EY]: number[][] = [[], []];
@@ -300,6 +348,18 @@ export class PipeRouter {
       const thin = b.kind === 'BALOK' ? 0.5 : Infinity;
       if (b.box[2] - b.box[0] < thin) EX.push(r3(b.box[0] - g), r3(b.box[2] + g));
       if (b.box[3] - b.box[1] < thin) EY.push(r3(b.box[1] - g), r3(b.box[3] + g));
+    }
+    // Di kiri-kanan pondasi, untuk pipa yang tertanam di tanah.
+    for (const l of levels) {
+      if (l.kind !== 'UNDER') continue;
+      for (const f of h.footings) {
+        const p = footingAt(f, l.z, o.r);
+        if (!p) continue;
+        const b = boxOf(p);
+        const g = o.r + 0.02;
+        if (Math.abs(f.u[0]) > 0.98) EY.push(r3(b[1] - g), r3(b[3] + g));
+        else if (Math.abs(f.u[1]) > 0.98) EX.push(r3(b[0] - g), r3(b[2] + g));
+      }
     }
     const uniq = (a: number[], extra: number[], side: number[]) => {
       const base = [...new Set(a)].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.004);
@@ -343,6 +403,7 @@ export class PipeRouter {
       const gap = q.gaps.some(([a, b]) => t > a && t < b);
       if (d < this.h.k) {
         o |= ax === 2 || along ? (gap ? IN_GAP : IN_WALL) : CROSS;
+        if (along) o |= IN_LINE;
         if (ax !== 2 && !along) o |= CROSS;
       } else if (ax === 2 || along) o |= gap ? IN_GAP : IN_FACE;
       else o |= CROSS;
@@ -356,14 +417,14 @@ export class PipeRouter {
     const c = this.flags(l.f, x, y, ax);
     if (l.kind === 'UNDER') {
       if (this.boxes.some(([bx, by, r]) => Math.abs(x - bx) < r && Math.abs(y - by) < r)) return 40;
-      return c & IN_WALL ? 3 : c & IN_FACE ? 1 : c & IN_ROOM ? 1.5 : 1.2;
+      return c & IN_LINE ? 8 : c & IN_FACE ? 1 : c & IN_ROOM ? 1.5 : 1.2;
     }
     if (l.kind === 'FLOOR') {
       // Di bawah lantai (di dalam adukan di atas pelat), merapat ke dinding. Di lantai yang lebih rendah pipanya akan terlihat.
       const top = this.h.finish(l.f, x, y);
-      if (top === -Infinity) return c & IN_WALL ? 6 : 15;
+      if (top === -Infinity) return c & IN_LINE ? 30 : 15;
       const bare = l.f !== this.h.roof && top < l.z + this.o.r - 0.004 ? 2.5 : 1;
-      return (c & IN_WALL ? 4 : c & (IN_FACE | IN_GAP) ? 1 : c & CROSS ? 1.2 : 1.9) * bare;
+      return (c & IN_LINE ? 30 : c & (IN_FACE | IN_GAP) ? 1 : c & CROSS ? 1.2 : 1.9) * bare;
     }
     // TOP pipa air bersih: hanya geser pendek dari samping balok ke dalam dinding, tidak menyusuri bawah balok.
     if (this.o.inWall) return c & CROSS && !(c & IN_WALL) ? 4 : 60;
@@ -377,11 +438,11 @@ export class PipeRouter {
     if (b.kind === 'FLOOR') {
       // Menembus pelat: di samping balok, di dalam rumah.
       const c = this.flags(b.f, x, y);
-      return (c & IN_WALL ? 1.5 : this.h.finish(b.f, x, y) > -Infinity ? 1.2 : 12) + own;
+      return (c & IN_WALL ? 12 : this.h.finish(b.f, x, y) > -Infinity ? 1.2 : 12) + own;
     }
     const c = this.flags(b.f, x, y);
-    if (this.o.inWall) return (c & IN_GAP ? 40 : c & IN_WALL ? 1 : c & IN_FACE ? 4 : 16) + own;
-    return (c & IN_GAP ? 10 : c & IN_FACE ? (c & IN_ROOM ? 1 : 1.3) : 16) + own;
+    // Pipa tegak menempel di muka dinding, tidak pernah di tengah dinding.
+    return (c & IN_GAP ? (this.o.inWall ? 40 : 10) : c & IN_WALL ? 30 : c & IN_FACE ? (c & IN_ROOM ? 1 : 1.3) : 16) + own;
   }
 
   /** Struktur setinggi tingkat `l` (mendatar) atau di antara `l` dan `l + 1` (tegak). */
@@ -392,6 +453,11 @@ export class PipeRouter {
     let list = this.solids.get(key);
     if (!list) this.solids.set(key, (list = this.h.solids.filter((o) => o.z0 < z1 + this.o.r && o.z1 > z0 - this.o.r)));
     return !!pipeHit(list, [a[0], a[1], z0], [b[0], b[1], z1], this.o.r);
+  }
+
+  /** Menyusuri / berdiri di dalam pondasi: jalan terakhir. */
+  private foot(a: Q3, b: Q3): number {
+    return inFooting(this.h, a, b, this.o.r) ? 60 : 0;
   }
 
   private crowd(l: number, kind: 0 | 1, a: Pt, b: Pt): number {
@@ -419,15 +485,15 @@ export class PipeRouter {
     if (kind === 0) {
       const [a, b] = [this.xs[ix], this.xs[ix + 1]];
       const y = this.ys[iy];
-      w = (b - a) * (this.hit(l, 0, [a, y], [b, y]) ? SOLID : this.flat(L, (a + b) / 2, y, 0) + this.crowd(l, 0, [a, y], [b, y]));
+      w = (b - a) * (this.hit(l, 0, [a, y], [b, y]) ? SOLID : this.flat(L, (a + b) / 2, y, 0) + (L.kind === 'UNDER' ? this.foot([a, y, L.z], [b, y, L.z]) : 0) + this.crowd(l, 0, [a, y], [b, y]));
     } else if (kind === 1) {
       const [a, b] = [this.ys[iy], this.ys[iy + 1]];
       const x = this.xs[ix];
-      w = (b - a) * (this.hit(l, 1, [x, a], [x, b]) ? SOLID : this.flat(L, x, (a + b) / 2, 1) + this.crowd(l, 1, [x, a], [x, b]));
+      w = (b - a) * (this.hit(l, 1, [x, a], [x, b]) ? SOLID : this.flat(L, x, (a + b) / 2, 1) + (L.kind === 'UNDER' ? this.foot([x, a, L.z], [x, b, L.z]) : 0) + this.crowd(l, 1, [x, a], [x, b]));
     } else {
       const U = this.levels[l + 1];
       const p: Pt = [this.xs[ix], this.ys[iy]];
-      w = Math.max(0.1, U.z - L.z) * (this.hit(l, 2, p, p) ? SOLID : this.rise(L, U, p[0], p[1]));
+      w = Math.max(0.1, U.z - L.z) * (this.hit(l, 2, p, p) ? SOLID : this.rise(L, U, p[0], p[1]) + (L.kind === 'UNDER' ? this.foot([p[0], p[1], L.z], [p[0], p[1], U.z]) : 0));
     }
     m[i] = w;
     return w;

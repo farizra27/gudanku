@@ -19,7 +19,7 @@ const PARTS: { k: RabPipePart; label: string; sizes: string[] }[] = [
   { k: 'MAIN', label: 'Induk air bersih (lebih dari satu alat)', sizes: ['0.5', '0.75', '1', '1.5'] },
   { k: 'BRANCH', label: 'Cabang air bersih (satu alat)', sizes: ['0.5', '0.75', '1'] },
   { k: 'WC', label: 'WC ke septictank & resapan', sizes: ['3', '4'] },
-  { k: 'FLOOR_DRAIN', label: 'Floor drain & gabungannya', sizes: ['2', '3', '4'] },
+  { k: 'FLOOR_DRAIN', label: 'Floor drain ke got (dan gabungannya)', sizes: ['2', '3', '4'] },
   { k: 'WASTAFEL', label: 'Buangan wastafel & sink', sizes: ['1.5', '2', '3'] },
 ];
 const KINDS: RabFixtureZKind[] = ['KRAN', 'SHOWER', 'KRAN_WC', 'WATER_HEATER'];
