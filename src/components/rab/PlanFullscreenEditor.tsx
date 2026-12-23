@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, Lock, LockOpen, PencilLine, Plus, Settings2 } from 'lucide-react';
+import { AlertCircle, GraduationCap, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Lock, LockOpen, PencilLine, Plus, Settings2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -70,6 +70,9 @@ import { drawWallT, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
 import { PipeNetLayer } from './PipeNetLayer';
+import { rayFloor, TemplateBar, TemplateFrame2D, TemplatePanel, type TplPlace } from './TemplateTools';
+import type { WallCam } from './WallShape3D';
+import { insertTemplate, replaceWithTemplate, siteBox, snapPose, type TplPose } from '@/lib/rab/rabTemplate';
 import { PipeNetCard } from './PipeCards';
 import { RebarPlanLayer } from './RebarPlanLayer';
 import { PlumbingSection, type PipeView, type PlumbTool } from './PlumbingPanel';
@@ -119,7 +122,7 @@ import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintIns
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
-import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTopian } from '@/types/rab';
+import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTemplate, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { LampLayer } from './LampLayer';
 import { ElecLayer } from './ElecLayer';
@@ -232,7 +235,7 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
+type SideTab = 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -256,6 +259,7 @@ const WinRestoreIcon = () => (
 const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[] = [
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
+  { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
   { id: 'finish', label: 'Finishing', icon: <Fence /> },
@@ -615,12 +619,18 @@ export function PlanFullscreenEditor({
     }
     lastCommitRef.current = now;
     futureRef.current = [];
+    // Denah diubah lewat cara lain: template yang baru ditempel dianggap selesai ditempatkan.
+    if (tplBusy.current) tplBusy.current = false;
+    else setTplPlace(null);
     siteRef.current = next;
     onChangeRaw(next);
     setLastSaved(now);
     bumpHistory((n) => n + 1);
   };
-  const { notify } = useAppData();
+  /** Template yang baru ditempel dan masih bisa digeser, diputar & dicerminkan sebagai satu kesatuan. */
+  const [tplPlace, setTplPlace] = useState<(TplPlace & { roomIds: string[] }) | null>(null);
+  const tplBusy = useRef(false);
+  const { notify, activeUser } = useAppData();
   const markSaved = () => {
     // QA 18 Des: pop-up feedback CRUD saat file DWG disimpan.
     notify('Gambar DWG berhasil disimpan.', 'success', { title: 'DWG tersimpan', lines: [site.rooms.length + ' ruangan · ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })] });
@@ -633,6 +643,7 @@ export function PlanFullscreenEditor({
     const prev = pastRef.current.pop();
     if (!prev) return;
     futureRef.current.push(siteRef.current);
+    setTplPlace(null);
     siteRef.current = prev;
     lastCommitRef.current = 0;
     onChangeRaw(prev);
@@ -643,6 +654,7 @@ export function PlanFullscreenEditor({
     const nxt = futureRef.current.pop();
     if (!nxt) return;
     pastRef.current.push(siteRef.current);
+    setTplPlace(null);
     siteRef.current = nxt;
     lastCommitRef.current = 0;
     onChangeRaw(nxt);
@@ -1311,7 +1323,8 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (exp3dOpen) setExp3dOpen(false);
+      if (tplPlace) setTplPlace(null);
+      else if (exp3dOpen) setExp3dOpen(false);
       else if (pdfOpen) setPdfOpen(false);
       else if (workOpen) setWorkOpen(false);
       else if (editingNote) setEditingNote(null);
@@ -1328,7 +1341,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, tplPlace, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1396,6 +1409,68 @@ export function PlanFullscreenEditor({
     const q = toWorld(cx + 100, cy);
     return { x: p.x, y: p.y, ppm: 100 / (Math.hypot(q.x - p.x, q.y - p.y) || 1) };
   };
+  /** Seperti toPlan, tetapi juga di 3D: titik di lantai aktif di bawah kursor. */
+  const cam3dRef = useRef<WallCam | null>(null);
+  const toPlanAny = (cx: number, cy: number) => {
+    if (canvasView !== '3D') return toPlan(cx, cy);
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    const cam = cam3dRef.current;
+    if (!cam || !box || cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) return null;
+    const z = floorBases(site).get(floor) ?? 0;
+    const p = rayFloor(cam, cx, cy, z);
+    const q = p && rayFloor(cam, cx + 20, cy, z);
+    return p && q ? { x: p[0], y: p[1], ppm: 20 / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1) } : null;
+  };
+
+  // --- Template ruangan & rumah ---
+  const putTemplate = (t: RabTemplate, base: RabSiteModel, f: number, pose: TplPose) => {
+    const r = insertTemplate(base, t, pose, f);
+    tplBusy.current = true;
+    onChange(r.site);
+    tplBusy.current = false;
+    setTplPlace({ t, base, floor: f, pose, notes: r.notes, roomIds: r.roomIds });
+  };
+  const placeTemplate = (t: RabTemplate, p?: { x: number; y: number }) => {
+    if (readOnly) return;
+    clearSelection();
+    setMultiRoomIds([]);
+    if (canvasView === 'TAMPAK') setCanvasView('2D');
+    if (mobile) setSidebarOpen(false);
+    // Proyek masih kosong: rumah menjadi denah proyek ini, lengkap dengan ukuran struktur & pengaturannya.
+    if (t.kind === 'HOUSE' && !site.rooms.length) return useAsPlan(t);
+    let at = p;
+    if (!at) {
+      const box = canvasBoxRef.current?.getBoundingClientRect();
+      const m = box && toPlanAny(box.left + box.width / 2, box.top + box.height / 2);
+      const b = siteBox(site);
+      // Rumah yang diketuk ditaruh di sebelah kanan bangunan yang ada supaya tidak menumpuk.
+      at = t.kind === 'HOUSE' && b ? { x: b.x + b.w + 3 + t.w / 2, y: b.y + b.h / 2 } : m || (b ? { x: b.x + b.w + 1 + t.w / 2, y: b.y + b.h / 2 } : { x: 0, y: 0 });
+    }
+    const base = siteRef.current;
+    putTemplate(t, base, floor, snapPose(base, floor, t, { x: at.x, y: at.y, rot: 0, mirror: false }));
+  };
+  const useAsPlan = (t: RabTemplate) => {
+    const next = replaceWithTemplate(siteRef.current, t);
+    onChange(next);
+    const fl = floorsOf(next);
+    onFloorChange(fl.includes(1) ? 1 : (fl[0] ?? 1));
+    setWallCycleMsg(`Denah proyek memakai template ${t.name}`);
+  };
+  const doneTemplate = () => {
+    if (!tplPlace) return;
+    if (tplPlace.t.kind === 'ROOM') setSelectedRoomId(tplPlace.roomIds[0] ?? null);
+    setTplPlace(null);
+  };
+  const cancelTemplate = () => {
+    if (!tplPlace) return;
+    onChange(tplPlace.base);
+    setTplPlace(null);
+  };
+  useEffect(() => {
+    // Ruangan ditempel di lantai tertentu: pindah lantai = penempatan selesai.
+    setTplPlace((x) => (x && x.t.kind === 'ROOM' && x.floor !== floor ? null : x));
+  }, [floor]);
+
   /** Jarak titik sepanjang tepi A→B (m). */
   const edgeT = (e: FinishEdge, p: { x: number; y: number }) => ((p.x - e.A[0]) * (e.B[0] - e.A[0]) + (p.y - e.A[1]) * (e.B[1] - e.A[1])) / (e.L || 1);
 
@@ -3288,6 +3363,8 @@ export function PlanFullscreenEditor({
                   )}
                   {areaSub === 'vegetasi' && <ObjectsSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />}
                 </>
+              ) : sidebarTab === 'tpl' ? (
+                <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
               ) : sidebarTab === 'stairs' ? (
                 <StairsSection
                   site={site}
@@ -3457,6 +3534,9 @@ export function PlanFullscreenEditor({
               onEditRoom={edit3d}
               locked={editLock}
               onSite={readOnly ? undefined : onChange}
+              camRef={cam3dRef}
+              tplPlace={tplPlace}
+              onTplPose={(p) => tplPlace && putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)}
               lispKey={lispRun?.on ? lispSel : null}
               onLisp={(k, dt) => {
                 setLispSel(k);
@@ -3651,6 +3731,7 @@ export function PlanFullscreenEditor({
           )}
           </div>
 
+          {tplPlace && !readOnly && canvasView !== 'TAMPAK' && <TemplateBar place={tplPlace} mobile={mobile} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} onCancel={cancelTemplate} onDone={doneTemplate} />}
           {wallCycleMsg && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="wall-cycle-msg">
               {wallCycleMsg}
@@ -4210,7 +4291,7 @@ export function PlanFullscreenEditor({
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
                 // Tab Finishing: furnitur & railing langsung bisa diseret tanpa menahan dulu.
-                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^xw-(dot|plus)$/.test(obj?.getAttribute('data-testid') || '');
+                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^(xw-(dot|plus)|tpl-frame-hit)$/.test(obj?.getAttribute('data-testid') || '');
                 const onBeam = obj === e.currentTarget && beamEdit.list.length > 0 && !structTool && !!beamHitAt(toWorld(e.clientX, e.clientY), 0.25);
                 if (obj && !direct && (onBeam || (obj !== e.currentTarget && e.currentTarget.contains(obj)))) {
                   e.stopPropagation();
@@ -5670,6 +5751,7 @@ export function PlanFullscreenEditor({
                   })}
 
               </g>
+              {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
             </g>
           </svg>
 
@@ -5709,6 +5791,21 @@ export function PlanFullscreenEditor({
                   </button>
                 ) : (
                   <span />
+                )}
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className={FLOAT_ICON_BTN}
+                    onClick={() => {
+                      setSidebarTab('tpl');
+                      setSidebarOpen(true);
+                    }}
+                    title="Simpan ruangan ini sebagai template untuk proyek lain"
+                    aria-label={`Jadikan ${selectedRoom.name} template`}
+                    data-testid="room-template-float"
+                  >
+                    <LayoutTemplate className="h-4 w-4" />
+                  </button>
                 )}
                 <button
                   type="button"
