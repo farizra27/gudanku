@@ -1,6 +1,6 @@
 'use client';
 
-import { RAB_HOME, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, roleLabel } from '@/lib/roles';
+import { KASKU_HOME, RAB_HOME, isKaskuOnlyRole, isLogoutRequest, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -210,6 +210,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (rabOnlyBlocked) router.replace(RAB_HOME);
   }, [rabOnlyBlocked, router]);
+  // Role khusus KasKu (STAFF_KASKU): rute apa pun di luar /kasku kembali ke /kasku. Mode online sudah dialihkan lebih
+  // awal di AppDataContext; ini untuk mode lokal dan bila role berubah saat aplikasi sedang terbuka.
+  const kaskuOnly = isKaskuOnlyRole(activeUser?.role) && !(authStatus === 'local' && isLogoutRequest());
+  useEffect(() => {
+    if (kaskuOnly && (authStatus === 'local' || authStatus === 'ready')) window.location.replace(KASKU_HOME);
+  }, [kaskuOnly, authStatus]);
   const isRab = rabOnly || onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
@@ -529,6 +535,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
   if (onlineMode && authStatus === 'signed_out') return <OnlineLoginScreen />;
   if (onlineMode && authStatus === 'needs_init') return <DeviceInitScreen />;
+  if (kaskuOnly) {
+    return <div className="flex min-h-screen items-center justify-center bg-app text-sm font-medium text-slate-500">Membuka KasKu...</div>;
+  }
 
   return (
     <ShellProvider value={{ railOpen: wide ? wideNavOpen : railShown, toggleRail, wideNav: ownTopBar && wide && wideNavOpen ? renderWideNav() : null }}>

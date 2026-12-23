@@ -1,12 +1,14 @@
 /**
  * Akses KasKu di perangkat ini, menurut akun GudanKu yang sedang login:
  *  - 'penuh'   : OWNER atau ADMIN aktif
+ *  - 'staff'   : STAFF_KASKU aktif (pencatat), hanya KasKu
  *  - 'ditolak' : role lain, atau akun nonaktif
- *  - 'tanpa'   : tidak ada akun GudanKu yang login (HP pencatat), buku tetap bisa dipakai
+ *  - 'login'   : mode online dan belum ada akun yang login
+ *  - 'lokal'   : mode lokal tanpa akun (build tanpa Supabase), buku tetap bisa dipakai
  * Hanya MEMBACA data lokal GudanKu yang sudah ada (IndexedDB), tanpa Supabase dan tanpa membuat database
  * bila GudanKu belum pernah dibuka. Pemeriksaan di perangkat; pengaman data sebenarnya nanti RLS saat ada sinkron.
  */
-import { canUseAllKasku } from '@/lib/roles';
+import { canUseAllKasku, isKaskuOnlyRole } from '@/lib/roles';
 
 const DB_GUDANKU = 'GudanKuPWA_v2';
 const modeOnline = Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim());
@@ -17,12 +19,14 @@ const tunggu = <T>(r: IDBRequest<T>) =>
     r.onerror = () => tidak(r.error);
   });
 
-export type AksesKasKu = 'penuh' | 'ditolak' | 'tanpa';
+export type AksesKasKu = 'penuh' | 'staff' | 'ditolak' | 'login' | 'lokal';
+
+const tanpaAkun: AksesKasKu = modeOnline ? 'login' : 'lokal';
 
 export async function aksesPerangkat(): Promise<AksesKasKu> {
   // Browser tanpa indexedDB.databases(): akun tidak bisa diperiksa tanpa membuat database GudanKu
   const daftar = await Promise.resolve().then(() => indexedDB.databases()).catch(() => []);
-  if (!daftar.some((d) => d.name === DB_GUDANKU)) return 'tanpa';
+  if (!daftar.some((d) => d.name === DB_GUDANKU)) return tanpaAkun;
   let db: IDBDatabase | undefined;
   try {
     db = await tunggu(indexedDB.open(DB_GUDANKU));
@@ -30,8 +34,9 @@ export async function aksesPerangkat(): Promise<AksesKasKu> {
     const meta = tx.objectStore('app_meta');
     // Mode online: cache akun ini dihapus GudanKu saat logout
     const entri = await tunggu(meta.get(modeOnline ? 'online_account' : 'active_user_id'));
-    if (typeof entri?.value !== 'string') return 'tanpa';
+    if (typeof entri?.value !== 'string') return tanpaAkun;
     const akun = modeOnline ? JSON.parse(entri.value) : await tunggu(tx.objectStore('users').get(entri.value));
+    if (isKaskuOnlyRole(akun?.role) && akun.is_active !== false) return 'staff';
     return canUseAllKasku(akun) ? 'penuh' : 'ditolak';
   } catch {
     return 'ditolak';

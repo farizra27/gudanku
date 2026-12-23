@@ -1,20 +1,20 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { coretCatatan, idBaru, mulaiBuku, pindahkanCatatan, simpanCatatan, simpanHitung, type IsianCatatan } from '@/lib/kasku/db';
 import { kecilkanFoto, kirimSalinan } from '@/lib/kasku/berkas';
 import {
   bertanda, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
-import { useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
+import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
 import s from './kasku.module.css';
 
 type Layar =
   | { n: 'buku' }
   | { n: 'berapa' } | { n: 'untukMana' } | { n: 'untukApa' } | { n: 'tulis' } | { n: 'tanggal' }
   | { n: 'baris'; id: string } | { n: 'coret'; id: string } | { n: 'pindah'; id: string }
-  | { n: 'hitung' } | { n: 'hasil' };
+  | { n: 'hitung' } | { n: 'hasil' } | { n: 'keluar' };
 
 interface Pesan {
   teks: string;
@@ -88,6 +88,7 @@ function Kepala({ kembali, judul }: { kembali: () => void; judul?: string }) {
 function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const { catatan, proyek, hitung } = isi;
   const admin = useAdmin();
+  const staff = useContext(KonteksAkses) === 'staff';
   const hariIni = tanggalLokal();
   const saldo = saldoLaci(buku, catatan);
   const { layar, buka, kembali, keAwal } = useLayar<Layar>({ n: 'buku' });
@@ -411,6 +412,20 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     );
   }
 
+  if (layar.n === 'keluar') {
+    return (
+      <main className={s.hp}>
+        <Kepala kembali={kembali} />
+        <div className={s.isi}>
+          <h1 className={s.judul}>Keluar dari akun?</h1>
+          <p>Catatan tetap ada di HP ini. Untuk membukanya lagi perlu email dan password.</p>
+          <button type="button" className={cls(s.tombol, s.utama)} onClick={kembali}>Tidak jadi</button>
+          <a className={s.tombol} href="/?keluar=1">Ya, keluar</a>
+        </div>
+      </main>
+    );
+  }
+
   // ---------- Buku ----------
   const bulanIni = hariIni.slice(0, 7);
   const bulan = bulanDipilih ?? bulanIni;
@@ -478,6 +493,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
         >
           Kirim salinan ke Fariz
         </button>
+        {staff && <button type="button" className={cls(s.tombol, s.polos)} onClick={() => buka({ n: 'keluar' })}>Keluar akun</button>}
         {admin && (
           <>
             <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Halaman pendamping</a>

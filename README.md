@@ -37,8 +37,9 @@ Aplikasi berjalan **Offline-First di Dexie IndexedDB** secara langsung dengan se
 Buku kas harian dan proyek untuk satu pencatat, tampil seperti buku tulis bergaris.
 - `/kasku` (HP pencatat): Uang keluar / Uang masuk → Berapa? → Untuk mana? → Untuk apa?, coret, pindahkan proyek, hitung uang di laci, foto nota, dan kirim salinan.
 - `/kasku/pendamping` (monitor): proyek dan nilai kontrak, keuntungan dan margin, halaman bulanan (cetak/PDF, Excel), hasil hitung laci, dan gabung salinan.
-- **Terpisah dari database.** `RootProviders` tidak memasang `AppDataProvider`/`AppShell` di `/kasku`, jadi tidak ada login, sinkron, maupun permintaan ke Supabase. Data hanya ada di IndexedDB `KasKu` pada perangkat itu; pindah perangkat lewat berkas salinan (penggabungan aman diulang).
-- **Akses:** OWNER dan ADMIN mendapat akses penuh yang sama (tombol KasKu di Settings › Aplikasi, tombol pindah antara buku, halaman pendamping, dan GudanKu). Role lain dan akun nonaktif ditolak oleh `PenjagaAkses`. Perangkat tanpa login GudanKu (HP pencatat) tetap bisa memakai bukunya sendiri.
+- **Terpisah dari database.** `RootProviders` tidak memasang `AppDataProvider`/`AppShell` di `/kasku`, jadi tidak ada sinkron maupun permintaan ke Supabase (login lewat halaman GudanKu, lalu hanya dibaca dari data lokal). Data hanya ada di IndexedDB `KasKu` pada perangkat itu; pindah perangkat lewat berkas salinan (penggabungan aman diulang).
+- **Akses:** wajib login di mode online. OWNER dan ADMIN mendapat akses penuh yang sama. **Staff KasKu** (`STAFF_KASKU`) hanya bisa memakai KasKu: setelah login, atau saat membuka alamat lain mana pun, langsung kembali ke `/kasku`, dan data GudanKu/RaB.Ku tidak pernah diunduh ke HP-nya. Role lain dan akun nonaktif ditolak oleh `PenjagaAkses`.
+- **Sebelum membuat akun Staff KasKu** jalankan `supabase/migration_role_staff_kasku.sql` di SQL Editor (menambah role dan menutup data GudanKu & RaB.Ku lewat RLS).
 - **Aturan:** saldo dan keuntungan selalu dihitung, tidak disimpan; catatan tidak bisa dihapus atau diubah, hanya dicoret (dijaga di `src/lib/kasku/db.ts`); nominal bilangan bulat rupiah.
 - **Offline:** `public/kasku-sw.js` (scope `/kasku`) menyimpan halaman beserta file build-nya, terpisah dari `public/sw.js`.
 - Uji hitungan: `npm run test:kasku`.

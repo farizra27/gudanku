@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { aksesPerangkat, type AksesKasKu } from '@/lib/kasku/admin';
 import { bacaSemua } from '@/lib/kasku/db';
@@ -59,8 +59,10 @@ export function useServiceWorker(): void {
   }, []);
 }
 
-/** null = masih diperiksa */
-export function useAkses(): AksesKasKu | null {
+export const KonteksAkses = createContext<AksesKasKu | null>(null);
+
+/** null = masih diperiksa. Dibaca sekali oleh PenjagaAkses, lalu dibagikan lewat KonteksAkses. */
+export function usePeriksaAkses(): AksesKasKu | null {
   const [akses, setAkses] = useState<AksesKasKu | null>(null);
   useEffect(() => {
     void aksesPerangkat().then(setAkses);
@@ -68,7 +70,7 @@ export function useAkses(): AksesKasKu | null {
   return akses;
 }
 
-/** true bila perangkat ini login sebagai OWNER atau ADMIN GudanKu; di HP pencatat selalu false. */
+/** true bila perangkat ini login sebagai OWNER atau ADMIN GudanKu; untuk Staff KasKu selalu false. */
 export function useAdmin(): boolean {
-  return useAkses() === 'penuh';
+  return useContext(KonteksAkses) === 'penuh';
 }
