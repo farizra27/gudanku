@@ -191,6 +191,8 @@ export interface RabRoom {
   wall_shape?: Partial<Record<number, [number, number][]>>;
   /** Lisplang beton di sisi dak ruangan ini (lihat rabLisplang.ts). Kosong = ikut pengaturan lantai. */
   lisp?: Partial<Record<number, RabLispSide>>;
+  /** Bidang roster di dinding, Dinding Tambahan & parapet ruangan ini. */
+  rosters?: RabRosterPanel[];
   /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
   top_roof?: { material: TopRoofMaterial; space?: 'INDOOR' | 'SEMI' | 'OUTDOOR' };
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
@@ -787,6 +789,8 @@ export interface RabFreeWall {
   calc_share?: number;
   /** Hanya pandangan hitungan: jumlah muka dinding sisi Area yang diplester & dicat (0..2). */
   calc_face?: number;
+  /** Bidang roster di pagar dinding ini. */
+  rosters?: RabRosterPanel[];
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
@@ -1004,6 +1008,27 @@ export interface RabSloofSegment {
 }
 
 export type RabLispShape = 'POLOS' | 'BERTINGKAT' | 'KLASIK';
+
+/** Motif keping roster. */
+export type RabRosterMotif = 'LIPAT' | 'KOTAK' | 'BULAT' | 'MIRING';
+/** Satu bidang roster di dinding (m). Ukuran keping kosong = 20 × 20 × 10 cm, motif kosong = LIPAT. */
+export interface RabRosterPanel {
+  id: string;
+  /** Dinding: `S:sisi`, `X:dinding tambahan:ruas`, `E:sumber:void:tepi` (parapet), atau `F` (pagar dinding). */
+  on: string;
+  /** Sudut kiri bawah: jarak dari awal dinding & dari kaki dinding. */
+  s: number;
+  z: number;
+  /** Jumlah keping mendatar & tegak. */
+  nx: number;
+  nz: number;
+  w?: number;
+  h?: number;
+  t?: number;
+  motif?: RabRosterMotif;
+  /** Warna cat. Kosong = warna asli, tanpa baris cat. */
+  color?: string;
+}
 
 /** Ukuran lisplang beton (m). Kosong = bawaan: tebal 8 cm, tinggi = balok + dak, rata atas dak, bentuk polos, warna cat luar. */
 export interface RabLispStyle {

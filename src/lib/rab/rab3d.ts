@@ -36,6 +36,7 @@ import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
 import { lispHexas, lispOn } from './rabLisplang';
+import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldOf, type RosterItem } from './rabRoster';
 import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
 import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
@@ -75,6 +76,8 @@ export type Solid3 =
   | { type: 'obox'; x: number; y: number; w: number; l: number; rot: number; z0: number; z1: number; /** Update 22 Des: radius tepi (m) untuk benda empuk (kasur, sofa) di mode Realistis. */ round?: number }
   /** Update 22 Des: kumpulan segitiga datar (plafon) — hanya terlihat dari sisi normalnya (bawah). */
   | { type: 'tris'; tris: P3[] }
+  /** Benda pejal dari segitiga (muka luar searah jarum jam terbalik di koordinat denah), mis. roster. */
+  | { type: 'mesh'; tris: P3[] }
   /** Tabung tegak (tower air). */
   | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
   /** Update 22 Des: kerucut terpancung tegak (kap lampu) — r0 di bawah, r1 di atas. */
@@ -104,6 +107,7 @@ export type Kind3 =
   | 'TOPIAN'
   /** Lisplang beton di tepi dak & balok luar. */
   | 'LISP'
+  | 'ROSTER'
   | 'ROAD'
   | 'FENCE'
   /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
@@ -165,6 +169,8 @@ export interface Item3 {
   elec?: string;
   /** Kunci lisplang beton (lihat rabLisplang). */
   lisp?: string;
+  /** Id bidang roster. */
+  roster?: string;
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -281,6 +287,10 @@ export function openingZ(o: Pick<PlacedOpening, 'type' | 'sill'>, wallH: number,
   const top = Math.min(Math.max(head, hh), wallH - 0.02);
   return [Math.max(0, top - hh), top];
 }
+
+/** Dinding yang bisa diberi roster & bidang rosternya di satu lantai. */
+export const rosterHostsOf = (site: RabSiteModel, f: number) => rosterHosts(site, f, (o, H) => openingZ(o, H, headHeight(site)));
+export const rostersOf = (site: RabSiteModel, f: number) => rosterItems(site, f, (o, H) => openingZ(o, H, headHeight(site)));
 
 /** Kurangi rentang [0, H] dengan rentang-rentang lubang. */
 function subtractZ(H: number, holes: [number, number][]): [number, number][] {
@@ -705,6 +715,20 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     /** Batas atas dinding di titik as q (normal n) relatif lantai; null = tidak di bawah tangga. */
     const wallCeil = (q: Pt, n: Pt): number | null => minZ(ceils.map((c, i) => wallUnderStair(c, q, n, t2, isHostOf(i))));
     const colCeil = (q: Pt, hw: number, hl: number): number | null => minZ(ceils.map((c, i) => columnUnderStair(c, q, hw, hl, isHostOf(i))));
+    const rosters = rostersOf(site, f).filter((x) => !rosterError(x));
+    /** Bidang roster: tinggi penuh, dan baris bawahnya saja untuk varian dinding rendah. */
+    const putRoster = (x: RosterItem, wk: string) => {
+      const rows = Math.min(x.p.nz, Math.floor((LOW_WALL_H - x.z0) / x.h + 0.01));
+      for (const low of [false, true])
+        if (!low || rows > 0) add({ kind: 'ROSTER', floor: f, wallKey: wk, low, roster: x.id, color: normHex(x.p.color) ?? ROSTER_COLOR, solid: { type: 'mesh', tris: rosterMesh(x, z0, low ? rows : x.p.nz) } });
+    };
+    /** Dinding ber-roster selain dinding ruangan: potongan [awal, akhir, bawah, atas] di sekeliling lubangnya. */
+    const rosterCut = (on: string, owner: string, wk: string, s0: number, s1: number, H: number, low: boolean): [number, number, number, number][] | null => {
+      const mine = rosters.filter((x) => x.host.key === `${owner}:${on}`);
+      if (!mine.length) return null;
+      if (!low) for (const x of mine) putRoster(x, wk);
+      return wallPieces(s0, s1, H, mine.map((x) => ({ a: x.s0, b: x.s1, z: [x.z0, x.z1] })));
+    };
     for (const [key, L] of lines) {
       const segs = subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open));
       segs.forEach(([a, b], si) => {
@@ -720,6 +744,15 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           .map((o) => ({ a: o.a, b: o.b, z: openingZ(o, H, head) }))
           .filter((h): h is { a: number; b: number; z: [number, number] } => !!h.z);
         const wk = `${f}|${key}|${si}`;
+        for (const x of rosters) {
+          if (!x.host.on.startsWith('S:')) continue;
+          const q = [x.s0, x.s1].map((s) => lineParam(L.o, L.c, ...worldOf(x.host, s), L.ang));
+          const [qa, qb] = [Math.min(q[0].t, q[1].t), Math.max(q[0].t, q[1].t)];
+          if (q.some((v) => Math.abs(v.off) > t2 + EPS) || qb < a - EPS || qa > b + EPS) continue;
+          holes.push({ a: qa, b: qb, z: [x.z0, Math.min(x.z1, H)] });
+          const m = (qa + qb) / 2;
+          if (m >= a && m < b) putRoster(x, wk);
+        }
         const P = (s: number, off = 0): Pt => linePoint(L.o, L.c, s, L.ang, off);
         const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
         // Mode Dicat: potongan di samping bukaan dibelah setinggi bukaannya, jadi muka tegaknya entah terlihat penuh atau tertanam penuh.
@@ -988,8 +1021,13 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const p1: Pt = [sg.B[0] + u[0] * e1, sg.B[1] + u[1] * e1];
         const framed = sg.par && sg.w.mat !== 'BETON' && (showRing || opts.struct !== false);
         const H = framed ? sg.h - parapetRingH(sg.h) : sg.h;
-        for (const low of [false, true])
-          add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: shift(p0, u, -skin), p1: shift(p1, u, skin), t: flush(th), z0, z1: z0 + (low ? Math.min(H, LOW_WALL_H) : H) } });
+        for (const low of [false, true]) {
+          const HH = low ? Math.min(H, LOW_WALL_H) : H;
+          const cut = rosterCut(`X:${sg.w.id}:${sg.i}`, r.id, wk, -e0 - skin, L + e1 + skin, HH, low);
+          for (const [sa, sb, za, zb] of cut ?? [])
+            add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: shift(sg.A, u, sa), p1: shift(sg.A, u, sb), t: flush(th), z0: z0 + za, z1: z0 + zb } });
+          if (!cut) add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: shift(p0, u, -skin), p1: shift(p1, u, skin), t: flush(th), z0, z1: z0 + HH } });
+        }
         face(f, sg.A, sg.B, flush(th) / 2);
         walls.push({ key: wk, floor: f, a: sg.A, b: sg.B, out: [0, 0] });
       }
@@ -1015,7 +1053,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const uy = (p1[1] - p0[1]) / len;
       const [par, pw] = [fin.kind === 'PARAPET', num(fin.w, 0.15)];
       if (par) face(f, p0, p1, flush(pw) / 2);
-      for (const low of [false, true]) railParts(fin.kind, par ? shift(p0, [ux, uy], -skin) : p0, par ? shift(p1, [ux, uy], skin) : p1, rz, low ? Math.min(hw, LOW_WALL_H) : hw, par ? flush(pw) : pw, f, wk, low, add);
+      for (const low of [false, true]) {
+        const HH = low ? Math.min(hw, LOW_WALL_H) : hw;
+        const cut = par ? rosterCut(`E:${e.ref.src}:${e.ref.vid ?? ''}:${e.ref.idx}`, r.id, wk, -skin, len + skin, HH, low) : null;
+        for (const [sa, sb, za, zb] of cut ?? []) railParts(fin.kind, shift(p0, [ux, uy], sa), shift(p0, [ux, uy], sb), rz + za, zb - za, flush(pw), f, wk, low, add);
+        if (!cut) railParts(fin.kind, par ? shift(p0, [ux, uy], -skin) : p0, par ? shift(p1, [ux, uy], skin) : p1, rz, HH, par ? flush(pw) : pw, f, wk, low, add);
+      }
       const inL = pointInPoly(poly, (p0[0] + p1[0]) / 2 - uy * 0.3, (p0[1] + p1[1]) / 2 + ux * 0.3);
       walls.push({ key: wk, floor: f, a: p0, b: p1, out: inL ? [uy, -ux] : [-uy, ux] });
     }
@@ -1031,7 +1074,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const wk = `${f}|pagar|${w.id}`;
       // Revisi 22 Des #2: kaki pagar mengikuti lantai miring / tanah di bawahnya, atau elevasi yang diisi.
       const ev = fenceElev(site, w, pos, base);
-      for (const low of [false, true]) fenceParts(w.kind, A, B, z0 + ev.a, low ? Math.min(h, LOW_WALL_H) : h, f, wk, low, add, ev.b - ev.a);
+      for (const low of [false, true]) {
+        const HH = low ? Math.min(h, LOW_WALL_H) : h;
+        const rise = ev.b - ev.a;
+        const cut = rosterCut('F', w.id, wk, 0, L, HH, low);
+        const at = (s: number): Pt => [A[0] + ((B[0] - A[0]) * s) / L, A[1] + ((B[1] - A[1]) * s) / L];
+        for (const [sa, sb, za, zb] of cut ?? []) fenceParts(w.kind, at(sa), at(sb), z0 + ev.a + za + (rise * sa) / L, zb - za, f, wk, low, add, (rise * (sb - sa)) / L);
+        if (!cut) fenceParts(w.kind, A, B, z0 + ev.a, HH, f, wk, low, add, rise);
+      }
       walls.push({ key: wk, floor: f, a: A, b: B, out: [0, 0] });
     }
 
@@ -1710,7 +1760,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       grow(s.p1[0], s.p1[1], s.z1);
     } else if (s.type === 'prism') s.poly.forEach((q) => grow(q[0], q[1], s.z1));
     else if (s.type === 'face') s.pts.forEach((q) => grow(q[0], q[1], q[2]));
-    else if (s.type === 'tris') s.tris.forEach((q) => grow(q[0], q[1], q[2]));
+    else if (s.type === 'tris' || s.type === 'mesh') s.tris.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'loft') s.rings[s.rings.length - 1].forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'hexa') s.top.forEach((q) => grow(q[0], q[1], q[2]));
     else if (s.type === 'line') s.segs.forEach(([a, b]) => (grow(a[0], a[1], a[2]), grow(b[0], b[1], b[2])));

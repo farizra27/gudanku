@@ -7,6 +7,7 @@
  */
 import type { GarageRoof, RabArea, RabAreaKind, RabFreeWall, RabObject, RabObjectKind, RabSiteModel } from '@/types/rab';
 import { layoutSite, type Prim } from './rabPlan';
+import { rosterFenceArea } from './rabRoster';
 import { balkonArea, balkonPrims, isAttachedBalkon } from './rabBalkon';
 import { areaStructTotals } from './rabAreaStruct';
 import { calcView } from './rabAreaRoom';
@@ -265,7 +266,7 @@ export function exteriorRows(site: RabSiteModel): ExteriorRow[] {
     const ws = (site.walls || []).filter((w) => w.kind === kind);
     if (!ws.length) continue;
     if (kind === 'PAGAR_BESI') add(`${WALL_KIND_LABEL[kind]}`, "m'", ws.reduce((s, w) => s + n(w.length), 0), ws.map((w) => `${f(n(w.length))} m'`).join(' + '));
-    else add(`${WALL_KIND_LABEL[kind]}`, 'm2', ws.reduce((s, w) => s + n(w.length) * n(w.height), 0), ws.map((w) => `${f(n(w.length))} m × ${f(n(w.height))} m`).join(' + '));
+    else add(`${WALL_KIND_LABEL[kind]}`, 'm2', ws.reduce((s, w) => s + n(w.length) * n(w.height) - (site.deduct_openings ? rosterFenceArea(w) : 0), 0), ws.map((w) => `${f(n(w.length))} m × ${f(n(w.height))} m${site.deduct_openings && w.rosters?.length ? ` − roster ${f(rosterFenceArea(w))} m²` : ''}`).join(' + '));
   }
   for (const k of VEGETATION_KINDS) {
     const c = (site.objects || []).filter((o) => o.kind === k).length;

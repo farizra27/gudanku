@@ -13,12 +13,12 @@ import { WallsExtraSection } from './ExteriorSections';
 
 const SUBS: OpeningKind[] = ['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'];
 
-export function BukaanPagarSection({ site, readOnly, onSave, floor }: { site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number }) {
+export function BukaanPagarSection({ site, readOnly, onSave, floor, roster }: { site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number; /** Palet roster berkeping (hanya di Editor DWG, karena dipasang di denah). */ roster?: React.ReactNode }) {
   const [sub, setSub] = React.useState<OpeningKind>('PINTU');
   const types = openingTypes(site);
   const count = (k: OpeningKind) =>
     types.filter((t) => t.kind === k).length +
-    (k === 'PAGAR' ? site.walls.filter((w) => w.kind !== 'PAGAR_ROSTER').length : k === 'ROSTER' ? site.walls.filter((w) => w.kind === 'PAGAR_ROSTER').length : 0);
+    (k === 'PAGAR' ? site.walls.filter((w) => w.kind !== 'PAGAR_ROSTER').length : k === 'ROSTER' ? site.walls.filter((w) => w.kind === 'PAGAR_ROSTER').length + [...site.rooms, ...site.walls].reduce((a, x) => a + (x.rosters?.length || 0), 0) : 0);
   return (
     <div className="flex flex-col gap-3" data-testid="bukaan-pagar">
       <div className="flex flex-wrap gap-1" role="tablist" aria-label="Bukaan & Pagar">
@@ -35,6 +35,7 @@ export function BukaanPagarSection({ site, readOnly, onSave, floor }: { site: Ra
           </button>
         ))}
       </div>
+      {sub === 'ROSTER' && roster}
       <OpeningTypesSection site={site} readOnly={readOnly} onSave={onSave} compact kinds={[sub]} />
       {sub === 'PAGAR' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_DINDING', 'PAGAR_BESI', 'NONE']} title="Pagar & dinding berdiri sendiri" />}
       {sub === 'ROSTER' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_ROSTER']} title="Pagar roster berdiri sendiri" />}

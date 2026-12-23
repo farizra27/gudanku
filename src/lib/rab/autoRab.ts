@@ -29,6 +29,7 @@ import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
 import { ceilTotals } from './rabCeilLevels';
 import { lispTotals } from './rabLisplang';
+import { rosterBuy, rosterRows } from './rabRoster';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -394,6 +395,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(D, 'Pasang keramik dinding kamar mandi 25x40 (t=1,8m)', 'm2', kmWall, `keliling kamar mandi × 1,8 m${tq ? ` · beli ≈ ${tq.detail}` : ''}`);
   }
 
+  // Roster berkeping: satu baris per motif & ukuran keping.
+  const RS = rosterRows(site);
+  for (const r of RS) rule(D, r.name, 'm2', r.m2, `${r.pcs} keping terpasang, beli ${rosterBuy(r)} keping (cadangan 5%): ${r.parts.join(' + ')}`);
+
   // E. Kusen pintu & jendela (per tipe)
   const E = sec('KUSEN', 'Pekerjaan Kusen, Pintu & Jendela');
   const counts = new Map<string, number>();
@@ -524,6 +529,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(I, 'Pengamplasan lisplang beton', 'm2', LP.face, lpWhy);
   rule(I, withCoats('Cat alkali lisplang beton', coatsOf(site, 'ALKALI')), 'm2', LP.face, lpWhy);
   rule(I, withCoats('Cat lisplang beton', coatsOf(site, 'DINDING')), 'm2', LP.face, lpWhy);
+  rule(I, withCoats('Cat roster', coatsOf(site, 'DINDING')), 'm2', RS.reduce((a, r) => a + r.paint, 0), 'luas bidang roster berwarna × 2 muka; sisi dalam lubangnya belum dihitung');
   // Urutan cat parapet sama dengan dinding: amplas → alkali → cat.
   rule(I, 'Pengamplasan parapet (2 muka + atas)', 'm2', parA, parWhy);
   rule(I, withCoats('Cat alkali parapet', coatsOf(site, 'ALKALI')), 'm2', parA, parWhy);
