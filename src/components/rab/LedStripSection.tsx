@@ -56,8 +56,6 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
   const solid = r.sides.map((s, i) => ({ i, on: s !== 'TERBUKA' })).filter((x) => x.on).map((x) => x.i);
   const picked = l.sides ?? solid;
   const len = placed?.len ?? 0;
-  const linked = parentKelvin(site, l) != null;
-  const wLinked = parentWatt(site, l, 'LED') != null;
   return (
     <div className="flex flex-col gap-2 rounded-control bg-slate-50 p-2" data-testid="led-card">
       <div className="flex items-center gap-2">
@@ -162,6 +160,17 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
         </>
       )}
       {len < 0.01 && <p className="rounded-control bg-amber-100 px-2 py-1.5 text-xs font-medium text-amber-900">Strip ini belum punya jalur. Pilih level atau dinding yang dipasangi.</p>}
+      <LedLook site={site} led={l} readOnly={readOnly} onPut={put} />
+    </div>
+  );
+}
+
+/** Cahaya: putih / RGB, warna, Kelvin & daya per meter (dipakai juga oleh panel kisi & rak). */
+export function LedLook({ site, led: l, readOnly, onPut: put }: { site: RabSiteModel; led: RabLedStrip; readOnly?: boolean; onPut: (p: Partial<RabLedStrip>) => void }) {
+  const linked = parentKelvin(site, l) != null;
+  const wLinked = parentWatt(site, l, 'LED') != null;
+  return (
+    <>
       <div className="flex rounded-full bg-slate-200/70 p-0.5" role="radiogroup" aria-label="Jenis LED">
         <button type="button" role="radio" aria-checked={!l.rgb} disabled={readOnly} className={seg(!l.rgb)} onClick={() => l.rgb && put({ rgb: undefined })} data-testid="led-white">
           Putih
@@ -192,7 +201,7 @@ function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { sit
         Daya per meter (W)
         <DraftNumber value={ledWatt(l, site)} decimals={1} disabled={readOnly || wLinked} onCommit={(v) => put({ watt: v > 0 && v !== LED_WATT ? v : undefined })} className={lampField} aria-label="Daya LED per meter (W)" data-testid="led-watt" />
       </label>
-    </div>
+    </>
   );
 }
 

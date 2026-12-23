@@ -46,6 +46,7 @@ import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from '
 import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
+import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
@@ -1188,6 +1189,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         });
       }
     }
+
+    // Batch 21: panel kisi kayu & rak dinding.
+    for (const p of decorsOf(siteF)) if (p.floor === f && rooms.some((r) => r.id === p.room.id)) decorItems(p).forEach(add);
 
     // 5) Furnitur & sanitasi (finishing).
     for (const fu of site.furniture || []) {

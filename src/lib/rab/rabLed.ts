@@ -2,7 +2,7 @@
  * Update 22 Des malam #2 (Batch 3): LED strip putih & RGB. Jalurnya di tepi level plafon, di pertemuan dinding & plafon, atau
  * di dinding (mendatar / tegak); terputus di pintu & jendela. Satu strip = satu titik listrik, dihitung per meter.
  */
-import type { RabLedPlace, RabLedStrip, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabLedPlace, RabLedStrip, RabRoom, RabSiteModel, RabWallDecor } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { floorBases, roomElev } from './rabElevation';
 import { ceilingTopZ } from './rabCeiling';
@@ -14,6 +14,7 @@ import { parentKelvin, parentWatt } from './rabUniversal';
 import { sideFrame } from './rabElec';
 import { sideHoles } from './rabElecEdit';
 import { rabUid } from './rabStore';
+import { decorAsLeds, decorFromLeds, decorLedRuns, decorLeds, decorsOf, patchDecorLed } from './rabWallDecor';
 
 type P3 = [number, number, number];
 
@@ -71,6 +72,13 @@ export interface PlacedLed {
 }
 
 export const ledName = (l: RabLedStrip) => `LED strip ${l.rgb ? 'RGB' : 'putih'}`;
+
+/** Batch 21: semua LED ruangan, termasuk milik panel kisi & rak. */
+export const roomLeds = (r: RabRoom): RabLedStrip[] => [...(r.leds || []), ...decorLeds(r)];
+export const roomLedName = (r: RabRoom, l: RabLedStrip) => {
+  const d = r.leds?.some((x) => x.id === l.id) ? undefined : r.wall_decor?.find((x) => x.id === l.id);
+  return d ? `LED ${d.kind === 'SLAT' ? 'panel kisi' : 'rak'} ${l.rgb ? 'RGB' : 'putih'}` : ledName(l);
+};
 
 /** Panjang & rentang pasang satu sisi (dari muka dinding ke muka dinding). */
 export function ledSpan(site: RabSiteModel, r: RabRoom, l: RabLedStrip, poly: Pt[]) {
@@ -196,18 +204,22 @@ const cache = new WeakMap<RabSiteModel, PlacedLed[]>();
 /** Semua LED strip proyek (disimpan per versi denah). */
 export function ledsOf(site: RabSiteModel): PlacedLed[] {
   const rooms = [...site.rooms, ...(site.calc_area_rooms || [])];
-  if (!rooms.some((r) => r.leds?.length)) return [];
+  if (!rooms.some((r) => r.leds?.length || r.wall_decor?.some((d) => d.led))) return [];
   const hit = cache.get(site);
   if (hit) return hit;
   const pos = layoutSite(site);
   const bases = floorBases(site);
+  const decors = decorsOf(site);
   const out = rooms.flatMap((r) => {
-    if (!r.leds?.length) return [];
+    const own = decorLeds(r);
+    if (!r.leds?.length && !own.length) return [];
     const poly = roomPolyOf(r, pos.get(r.id) ?? { x: num(r.x), y: num(r.y), w: num(r.width) || 1, h: num(r.length) || 1 });
-    return r.leds.map((led): PlacedLed => {
-      const runs = runsOf(site, r, poly, led, pos, bases);
+    return [...(r.leds || []), ...own].map((led, i): PlacedLed => {
+      // Batch 21: LED panel kisi & rak memakai jalur bendanya sendiri.
+      const host = i >= (r.leds?.length ?? 0) ? decors.find((p) => p.room.id === r.id && p.d.id === led.id) : undefined;
+      const runs = host ? decorLedRuns(host) : i >= (r.leds?.length ?? 0) ? [] : runsOf(site, r, poly, led, pos, bases);
       const len = runs.reduce((t, q) => t + Math.hypot(q.a[0] - q.b[0], q.a[1] - q.b[1], q.a[2] - q.b[2]), 0);
-      return { led, room: r, floor: floorKey(r), key: ledKey(r.id, led.id), runs, len, watt: len * ledWatt(led, site), color: ledColor(led, site), label: ledName(led) };
+      return { led, room: r, floor: floorKey(r), key: ledKey(r.id, led.id), runs, len, watt: len * ledWatt(led, site), color: ledColor(led, site), label: roomLedName(r, led) };
     });
   });
   cache.set(site, out);
@@ -303,6 +315,8 @@ export function addLed(site: RabSiteModel, roomId: string, rgb: boolean): RabSit
 
 /** Ubah satu strip (null = hapus). */
 export function patchLed(site: RabSiteModel, roomId: string, id: string, p: Partial<RabLedStrip> | null): RabSiteModel {
+  const host = site.rooms.find((r) => r.id === roomId);
+  if (host && !host.leds?.some((l) => l.id === id) && host.wall_decor?.some((d) => d.id === id)) return patchDecorLed(site, roomId, id, p);
   return setRoom(site, roomId, (r) => {
     const list = (r.leds || []).flatMap((l) => {
       if (l.id !== id) return [l];
@@ -333,8 +347,27 @@ export function moveLed(site: RabSiteModel, r: RabRoom, l: RabLedStrip, place: R
   });
 }
 
-/** Jumlah sudut ruangan berubah → strip tetap di dinding & titik yang sama. */
+const asLeds = new WeakMap<RabWallDecor[], RabLedStrip[]>();
+const decorLedsOf = (site: RabSiteModel): RabSiteModel => ({
+  ...site,
+  rooms: site.rooms.map((r) => {
+    if (!r.wall_decor) return r.leds ? { ...r, leds: undefined } : r;
+    const leds = asLeds.get(r.wall_decor) ?? decorAsLeds(r.wall_decor);
+    asLeds.set(r.wall_decor, leds);
+    return { ...r, leds };
+  }),
+});
+
+/** Jumlah sudut ruangan berubah → strip, panel kisi & rak tetap di dinding & titik yang sama. */
 export function carryLeds(prev: RabSiteModel, next: RabSiteModel): RabSiteModel {
+  const out = carryStrips(prev, next);
+  const old = new Map(prev.rooms.map((r) => [r.id, r]));
+  if (prev.rooms === next.rooms || !next.rooms.some((r) => r.wall_decor && r.sides.length !== (old.get(r.id)?.sides.length ?? r.sides.length))) return out;
+  const moved = new Map(carryStrips(decorLedsOf(prev), decorLedsOf(next)).rooms.map((r) => [r.id, r.leds]));
+  return { ...out, rooms: out.rooms.map((r) => (r.wall_decor && r.sides.length !== (old.get(r.id)?.sides.length ?? r.sides.length) ? { ...r, wall_decor: decorFromLeds(r.wall_decor, moved.get(r.id)!) } : r)) };
+}
+
+function carryStrips(prev: RabSiteModel, next: RabSiteModel): RabSiteModel {
   if (prev.rooms === next.rooms) return next;
   const old = new Map(prev.rooms.map((r) => [r.id, r]));
   const moved = next.rooms.filter((r) => {

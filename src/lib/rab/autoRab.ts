@@ -41,6 +41,7 @@ import { calcView } from './rabAreaRoom';
 import { LAMP_META, lampTotals } from './rabLamp';
 import { elecTotals } from './rabElec';
 import { LED_PSU_W, ledTotals } from './rabLed';
+import { decorTotals } from './rabWallDecor';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
 import { FASCIA_BAR, GUTTER_BAR, roofParts, STEEL_BAR } from './rabRoofFrame';
@@ -606,6 +607,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(FN, 'Pasangan bata dinding meja beton', 'm2', fr.bataM2, fr.bataParts.join(' + '));
   rule(FN, 'Plester & acian dinding meja beton (2 muka)', 'm2', fr.bataM2 * 2, `${f(fr.bataM2)} m² × 2 muka`);
   for (const [mm, m2] of [...fin.kaca.entries()].sort((a, b) => a[0] - b[0])) rule(FN, `Railing kaca tempered ${mm} mm`, 'm2', m2, fin.kacaParts.filter((x) => x.endsWith(`(${mm} mm)`)).join(' + '));
+  // Batch 21: panel kisi & rak dinding (LED-nya masuk Pekerjaan Listrik).
+  const DT = decorTotals(site);
+  const IN = sec('INTERIOR', 'Pekerjaan Interior');
+  rule(IN, 'Panel kisi kayu', 'm2', Math.round(DT.panel * 100) / 100, DT.whyPanel);
+  rule(IN, 'Rak dinding multiplek 18 mm + HPL', "m'", Math.round(DT.shelf * 100) / 100, DT.whyShelf);
   const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
   for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);
 

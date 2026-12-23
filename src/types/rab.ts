@@ -221,6 +221,34 @@ export interface RabRoom {
   ceil_levels?: RabCeilLevel[];
   /** Update 22 Des malam #2: LED strip putih / RGB. */
   leds?: RabLedStrip[];
+  /** Batch 21: panel kisi kayu & rak dinding. */
+  wall_decor?: RabWallDecor[];
+}
+
+/** Batch 21: SLAT = panel kisi kayu, SHELF = rak dinding. Kosong = ukuran bawaan. */
+export interface RabWallDecor {
+  id: string;
+  kind: 'SLAT' | 'SHELF';
+  /** Indeks sisi ruangan. */
+  side: number;
+  /** Jarak dari titik awal sisi (as dinding) & lebar benda di dinding (m). */
+  off?: number;
+  len?: number;
+  /** Tepi bawah dari lantai ruangan & tinggi (m). */
+  z?: number;
+  h?: number;
+  /** Tebal panel / dalam rak (m). */
+  depth?: number;
+  /** Warna kayu (#rrggbb). */
+  color?: string;
+  /** SLAT: lebar kisi & sela (m). */
+  slat_w?: number;
+  slat_gap?: number;
+  /** SHELF: jumlah papan & tegakan di kedua ujung. */
+  n?: number;
+  box?: boolean;
+  /** LED: garis tegak di sela kisi (n garis) / di bawah tiap papan rak. Kosong = tanpa LED. */
+  led?: Pick<RabLedStrip, 'rgb' | 'watt' | 'kelvin' | 'kelvin_free' | 'watt_free' | 'n'>;
 }
 
 /** LEVEL = tepi level plafon, WALL_TOP = pertemuan dinding & plafon, WALL_H = mendatar di dinding, WALL_V = tegak di dinding. */

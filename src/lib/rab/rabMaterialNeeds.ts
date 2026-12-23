@@ -10,6 +10,7 @@ import { calcView } from './rabAreaRoom';
 import { seedFor } from './rabCoefficients';
 import { freeWallQty, roomQty, unitCount } from './rabRooms';
 import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
+import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
 import { WALL_MAT, wallMatOfSite, type WallMat } from './rabWallMat';
 
 export interface WallNeedRow {
@@ -87,9 +88,13 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   const parts = site?.rooftop && frame ? roofParts(calcView(site)) : null;
   const roof = parts && frame ? roofNeeds(calcView(site!), parts.area > 0 ? Math.round((frame.volume / parts.area) * 100) / 100 : 1) : [];
   for (const n of roof) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Atap'] });
+  // Batch 21: batang kisi, lembar multiplek & HPL dari ukuran panel dan rak.
+  const decor = site && sections.some((s) => s.key === 'INTERIOR') ? decorNeeds(calcView(site)) : [];
+  for (const n of decor) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Interior'] });
   for (const s of sections)
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
+      if (decor.length && s.key === 'INTERIOR' && DECOR_NEED_ROWS.test(row.name)) continue;
       if (roof.length && s.key === 'ATAP' && ROOF_NEED_ROWS.test(row.name)) continue;
       if (roof.length && s.key === 'ATAP' && row.name.startsWith('Penutup atap ') && row.unit !== 'm2') {
         map.set(row.name, { name: row.name.replace(/^Penutup atap /, ''), unit: row.unit, qty: row.volume, from: [row.name] });

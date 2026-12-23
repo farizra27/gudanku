@@ -9,6 +9,7 @@ import { parentElecZ } from './rabUniversal';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { allLamps, type PlacedLamp } from './rabLamp';
 import { ledLamps } from './rabLed';
+import { panelDepthAt } from './rabWallDecor';
 import { floorName } from './rabFloors';
 import { isRooftopRoom } from './rabRooftopIds';
 
@@ -105,12 +106,14 @@ export function sideFrame(poly: Pt[], side: number): SideFrame | null {
 
 export function placeDevice(site: RabSiteModel, r: RabRoom, rc: Rect, d0: RabElecDevice, bases = floorBases(site)): PlacedElec | null {
   const d = withElecZ(site, r, d0);
-  const f = sideFrame(roomPolyOf(r, rc), d.side);
+  const poly = roomPolyOf(r, rc);
+  const f = sideFrame(poly, d.side);
   if (!f) return null;
   const s = deviceSize(d, d.kind === 'PANEL' ? panelMcbs(site, d, floorKey(r)).length : 0);
   const off = Math.max(Math.min(s.w / 2, f.len / 2), Math.min(f.len - Math.min(s.w / 2, f.len / 2), Number(d.off) || 0));
   const n: Pt = d.out ? [-f.n[0], -f.n[1]] : f.n;
-  const k = drawWallT(site) / 2;
+  // Batch 21: di panel kisi, alat menempel di muka panelnya.
+  const k = drawWallT(site) / 2 + (d.out || !r.wall_decor ? 0 : panelDepthAt(site, r, d.side, off, Number(d.z) || 0, poly));
   return {
     d,
     room: r,
