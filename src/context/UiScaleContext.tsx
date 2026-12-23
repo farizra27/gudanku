@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { isKaskuPath } from '@/lib/roles';
 import { useAppData } from '@/context/AppDataContext';
 import { saveOwnUiScale } from '@/lib/inventoryEngine';
 import { getDeviceClass, type DeviceClass } from '@/lib/fontScale';
@@ -30,7 +32,9 @@ export function UiScaleProvider({ children }: { children: React.ReactNode }) {
   const map: UiScaleByDevice = activeUser ? activeUser.ui_scale_by_device || {} : readStoredUiScaleMap();
   const mapKey = JSON.stringify(map);
   const uiScale = resolveUiScale(map, deviceClass);
-  const zoom = uiZoomFor(previewScale ?? uiScale, deviceClass, width);
+  // KasKu selalu 100%: pilihannya bisa disimpan dari sana, tetapi hanya dipakai GudanKu & RaB.Ku
+  const diKasku = isKaskuPath(usePathname());
+  const zoom = diKasku ? 1 : uiZoomFor(previewScale ?? uiScale, deviceClass, width);
 
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);

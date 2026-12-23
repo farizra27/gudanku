@@ -37,6 +37,9 @@ export const UI_SCALE_OPTIONS: { value: UiScale; label: string; hint: string }[]
 /** Jenis perangkat yang bisa memakai Skala UI. */
 export const UI_SCALE_DEVICES: DeviceClass[] = ['TABLET', 'DESKTOP'];
 
+/** Monitor ultrawide: sidebar menjadi bar menu di atas (AppShell; batas yang sama ada di kasku.module.css). */
+export const ULTRAWIDE_QUERY = '(min-aspect-ratio: 21/10) and (min-width: 1800px)';
+
 export const UI_SCALE_DEVICE_KEY = 'gk_ui_scale_by_device';
 
 export function normalizeUiScale(v: unknown): UiScale {

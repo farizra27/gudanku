@@ -68,6 +68,11 @@ export function isKaskuOnlyRole(role: string | null | undefined): boolean {
 }
 
 export const KASKU_HOME = '/kasku';
+export const KASKU_SETTINGS = '/kasku/settings';
+
+export function isKaskuPath(pathname: string | null | undefined): boolean {
+  return pathname === KASKU_HOME || !!pathname?.startsWith(`${KASKU_HOME}/`);
+}
 
 /** KasKu mengarahkan ke `/?keluar=1` untuk logout, karena KasKu sendiri tidak memuat kode Supabase. */
 export function isLogoutRequest(): boolean {

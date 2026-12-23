@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeftRight, ChevronRight, Home } from 'lucide-react';
+import { KASKU_HOME, KASKU_SETTINGS } from '@/lib/roles';
 import type { AppDatabaseSnapshot } from '@/types/database';
 
 interface Crumb {
@@ -56,6 +57,10 @@ export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return [{ label: 'Dashboard' }];
   if (path === '/settings' && settingsSection) return [ROOT, { label: 'Settings', href: '/settings' }, { label: settingsSection }];
+  if (path === KASKU_SETTINGS) {
+    const kasku = { label: 'KasKu', href: KASKU_HOME };
+    return settingsSection ? [kasku, { label: 'Settings', href: KASKU_SETTINGS }, { label: settingsSection }] : [kasku, { label: 'Settings' }];
+  }
   const trail = STATIC_TRAILS[path];
   if (trail) return [ROOT, ...trail];
   const rabMatch = path.match(/^\/rab\/([^/]+)$/);
@@ -187,7 +192,7 @@ export function Breadcrumbs({ snapshot, rabOnly = false }: { snapshot: AppDataba
                   href={c.href}
                   onClick={() => {
                     // Klik "Settings" saat sedang di dalam menu Settings → kembali ke daftar menu
-                    if (c.href === '/settings') window.dispatchEvent(new Event(SETTINGS_HOME_EVENT));
+                    if (c.href === '/settings' || c.href === KASKU_SETTINGS) window.dispatchEvent(new Event(SETTINGS_HOME_EVENT));
                   }}
                   className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                 >
