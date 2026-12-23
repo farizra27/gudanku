@@ -12,7 +12,7 @@
  */
 import { wallBeamTotals } from './rabWallBeam';
 import { exposedBase } from './rabBaseFace';
-import { rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
+import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
@@ -43,7 +43,7 @@ import { elecTotals } from './rabElec';
 import { LED_PSU_W, ledTotals } from './rabLed';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
-import { missingValleyLen } from './rabRoofValley';
+import { FASCIA_BAR, GUTTER_BAR, roofParts, STEEL_BAR } from './rabRoofFrame';
 import { tileQty } from './rabPieceQty';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
@@ -212,8 +212,10 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const roofTop = site.rooms.filter((r) => floorKey(r) === floors[floors.length - 1]);
   const roofPerim = roofTop.reduce((a, r) => a + roomQty(r, site).KELILING, 0) > 0 ? 2 * (bw + bh) + 4 * 0.6 * 2 : 0;
   const roofArea = roofPlan > 0 ? (roofPlan + 2 * (bw + bh) * 0.6) / Math.cos(Math.PI / 6) : 0;
+  // Batch 18: "Atap (tanpa dak)" bukan ruangan yang dihuni, jadi tidak diberi perkiraan lampu, saklar & stop kontak.
+  const lived = site.rooms.filter((r) => !(r.slab === false && kudaVoid(r)));
   const wet = site.rooms.filter((r) => isWet(r.name));
-  const dryRooms = site.rooms.filter((r) => !isWet(r.name));
+  const dryRooms = lived.filter((r) => !isWet(r.name));
   const sloofLen = SS.qty.SLOOF.m || 0;
 
   const sections: DraftSection[] = [];
@@ -404,19 +406,30 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const RT = rooftopQty(site);
   if (RT && site.rooftop) {
     // Revisi 14 Des: atap di atas void kuda-kuda rooftop. Revisi 15 Des: semua rooftop + pelana satu sisi/gabungan (luas per bidang miring).
-    rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek) dihitung per bidang miring`);
+    // Batch 18: jumlah batang kanal C & reng dari rangka sebenarnya (volume baris tetap m² supaya harga tidak dobel).
+    const P = roofParts(site);
+    rule(F, 'Rangka atap baja ringan', 'm2', RT.roofArea, `denah atap ${f(RT.roofPlan)} m² (void kuda-kuda + overstek) dihitung per bidang miring${P ? ` · ${P.parts.join(' · ')} · kanal C75 ${f(P.c75)} m ≈ ${P.c75Bars} batang @${STEEL_BAR} m · sekrup ± ${f(P.screws)} buah · dynabolt ± ${f(P.dynabolt)} buah` : ''}`);
     // Revisi 16 Des: material atap dari Master Spesifikasi (hitungan bertumpuk per bidang); kosong = baris m² lama.
     const RM = roofMaterialQty(site, specs);
     if (RM.totals.length) {
       for (const t of RM.totals) rule(F, `Penutup atap ${t.ref.name}`, t.unit === 'm²' ? 'm2' : t.unit, t.qty, t.parts.join(' + '));
-      const reng = RM.totals.reduce((a, t) => a + t.reng, 0);
-      rule(F, 'Reng atap (jarak = panjang efektif genteng)', "m'", Math.ceil(reng), RM.totals.filter((t) => t.reng > 0).map((t) => `${t.ref.name}: luas ${f(t.area)} m² ÷ jarak reng`).join(' + '));
+      if (P) rule(F, 'Reng atap baja ringan', "m'", Math.ceil(P.reng - 1e-9), `baris reng tiap bidang miring, dari tritisan sampai nok ≈ ${P.rengBars} batang @${STEEL_BAR} m · ${P.parts.join(' · ')}`);
+      const rengRow = F.rows.find((x) => x.name === 'Reng atap baja ringan');
+      if (rengRow) rengRow.ref = dwgRefOf('ATAP', 'Reng atap');
     } else rule(F, 'Penutup atap genteng metal', 'm2', RT.roofArea, 'sama dengan luas rangka');
-    rule(F, 'Lisplang GRC', "m'", RT.eaves, 'panjang garis Eaves');
-    rule(F, 'Bubungan / nok atap', "m'", RT.ridge + RT.hip, `Ridge ${f(RT.ridge)} m + Hip ${f(RT.hip)} m`);
+    if (P) {
+      rule(F, 'Lisplang GRC', "m'", P.fascia, `tepi tritisan ${f(P.fasciaEave)} m${P.fasciaRake > 0 ? ` + tepi miring ${f(P.fasciaRake)} m` : ''} ≈ ${P.fasciaBars} lembar @${FASCIA_BAR} m`);
+      rule(F, 'Bubungan / nok atap', "m'", P.ridge + P.hip, `Ridge ${f(P.ridge)} m + Hip ${f(P.hip)} m (panjang miring) ≈ ${f(P.nokPcs)} buah nok`);
+      rule(F, 'Talang air datar', "m'", P.gutter, `tepi bawah bidang miring ≈ ${P.gutterBars} batang @${GUTTER_BAR} m`);
+      rule(F, 'Pipa talang tegak PVC 3"', "m'", P.pipeLen, `${P.pipes} titik turun`);
+    }
     // Revisi 16 Des: sudut dalam 90° tanpa garis Valley tetap dihitung talang (perkiraan garis bagi 45°).
-    const MV = missingValleyLen(site);
-    rule(F, 'Talang jurai dalam (valley)', "m'", RT.valley + MV.len, MV.n ? `garis Valley ${f(RT.valley)} m + ${MV.n} sudut dalam belum digambar ${f(MV.len)} m` : 'panjang garis Valley');
+    if (P) rule(F, 'Talang jurai dalam (valley)', "m'", P.valley + P.valleyMissing, P.valleyMissing > 0 ? `garis Valley ${f(P.valley)} m (panjang miring) + sudut dalam belum digambar ${f(P.valleyMissing)} m` : 'garis Valley, panjang miring');
+    // Batch 18: ampig (sopi-sopi) = dinding segitiga di ujung atap pelana.
+    if (P) {
+      rule(F, 'Pasangan bata ampig / sopi-sopi atap', 'm2', P.gable, `${P.gableN} bidang di bawah ujung atap pelana`);
+      rule(F, 'Plester & acian ampig / sopi-sopi atap (2 muka)', 'm2', P.gable * 2, `${f(P.gable)} m² × 2 muka`);
+    }
     rule(F, 'Pasangan bata dinding kuda-kuda (rooftop)', 'm2', RT.kudaWall, RT.kudaParts);
     rule(F, 'Plester & acian dinding kuda-kuda (2 muka)', 'm2', RT.kudaWall * 2, `${f(RT.kudaWall)} m² × 2 muka`);
     // Revisi 3D 17 Des: ring balok + kolom praktis dinding kuda-kuda rooftop.
@@ -513,7 +526,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const K = sec('LISTRIK', 'Pekerjaan Listrik');
   // Update 22 Des: ruangan yang lampunya digambar (tab Kelistrikan) dihitung dari gambar; sisanya tetap perkiraan luas.
   const LT = lampTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
-  const estRooms = site.rooms.filter((r) => !LT.rooms.has(r.id));
+  const estRooms = lived.filter((r) => !LT.rooms.has(r.id));
   const lamps = estRooms.reduce((a, r) => a + Math.max(1, Math.round(roomQty(r, site).LANTAI / 9)), 0);
   rule(K, 'Instalasi titik lampu', 'titik', lamps + LT.n, LT.n ? `${LT.n} lampu dari denah (${LT.rooms.size} ruangan${LT.topian ? `, ${LT.topian} di topian` : ''})${lamps ? ` + ${lamps} perkiraan untuk ${estRooms.length} ruangan tanpa gambar lampu (1 titik tiap ± 9 m²)` : ''}` : '1 titik tiap ± 9 m² (min. 1 per ruangan)');
   for (const [t, c] of LT.byType) rule(K, `Lampu ${LAMP_META[t].label.replace(/^Lampu /, '')}`, 'bh', c, `jumlah lampu di denah (tab Kelistrikan): ${[...(LT.watts.get(t) || [])].sort((a, b) => a[0] - b[0]).map(([w, q]) => `${q} × ${w.toLocaleString('id-ID')} W`).join(', ')}`);
@@ -530,7 +543,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   }
   // Update 22 Des: saklar, stopkontak, Rumah MCB & meteran yang digambar dihitung dari gambar; ruangan lain tetap perkiraan.
   const ET = elecTotals(site, [...site.rooms, ...(site.calc_area_rooms || [])]);
-  const swEst = site.rooms.filter((r) => !ET.switchRooms.has(r.id)).length;
+  const swEst = lived.filter((r) => !ET.switchRooms.has(r.id)).length;
   rule(K, 'Instalasi saklar', 'titik', ET.switches + swEst, ET.switches ? `${ET.switches} saklar (${ET.buttons} tombol) dari denah${swEst ? ` + ${swEst} perkiraan untuk ruangan tanpa saklar (1 per ruangan)` : ''}` : '1 per ruangan');
   if (ET.two) rule(K, 'Tombol saklar tukar (two-way)', 'bh', ET.two, `${ET.two / 2} pasang tombol two-way di denah, 2 tombol tiap pasang`);
   const skEst = dryRooms.filter((r) => !isOpen(r.name) && !ET.socketRooms.has(r.id)).length * 2;

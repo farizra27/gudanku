@@ -652,6 +652,14 @@ export interface RabRoof {
   /** Revisi 16 Des: switch "Pisah material atap" — material per bidang (kunci = id bidang, mis. 'S', 'U', 'T', 'B'). */
   split_mat?: boolean;
   plane_mat?: Record<string, RoofMatRef>;
+  /** Batch 18: jarak kuda-kuda baja ringan (m) & jarak reng (cm). Kosong = otomatis menurut penutup atap. */
+  truss_gap?: number;
+  reng_gap_cm?: number;
+  /** Batch 18: buah nok per meter. Kosong = otomatis (genteng beton 3, tanah liat 3,5, lainnya 1). */
+  nok_per_m?: number;
+  /** Batch 18: tanpa talang datar di tepi atap / tanpa dinding ampig (sopi-sopi). */
+  no_gutter?: boolean;
+  no_gable?: boolean;
 }
 
 /** Revisi 16 Des: rujukan material atap + salinan ukuran efektif (untuk gambar bila master belum termuat). */

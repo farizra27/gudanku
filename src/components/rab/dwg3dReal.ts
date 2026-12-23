@@ -666,7 +666,7 @@ export class RealKit {
         if (it.solid.type === 'tube') return this.std(`ridge${it.color}`, { color: col(0x7c2d12), roughness: 0.6 });
         return this.std(`roofx${it.color}`, { ...this.pbr('plaster', 'plaster', 0.3), color: col(0xf8fafc), roughness: 1 });
       case 'TRUSS':
-        return this.std('truss', { ...this.pbr('laminate', 'wood'), color: 0xc9a07a, roughness: 1 });
+        return this.std(`truss${it.color ?? ''}`, { color: 0xb8c0c8, roughness: 0.45, metalness: 0.6 });
       case 'RAIL':
         // Revisi 20 Des: parapet = dinding bata berplester (sebelumnya ikut logam railing → tampak hitam).
         if (it.sub === 'PARAPET') return this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });

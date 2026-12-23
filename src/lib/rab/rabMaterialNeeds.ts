@@ -9,6 +9,7 @@ import type { DraftSection } from './autoRab';
 import { calcView } from './rabAreaRoom';
 import { seedFor } from './rabCoefficients';
 import { freeWallQty, roomQty, unitCount } from './rabRooms';
+import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
 import { WALL_MAT, wallMatOfSite, type WallMat } from './rabWallMat';
 
 export interface WallNeedRow {
@@ -34,7 +35,7 @@ const up = (v: number) => Math.ceil(r2(v) - 1e-9);
 export const wallPcs = (m2: number, mat: WallMat) => up(m2 * WALL_MAT[mat].perM2);
 
 /** Baris RAB dinding bata di luar dinding ruangan: parapet & dinding kuda-kuda. */
-const isSideWallRow = (name: string) => /^Pasangan bata (parapet|dinding kuda-kuda)/.test(name);
+const isSideWallRow = (name: string) => /^Pasangan bata (parapet|dinding kuda-kuda|ampig)/.test(name);
 
 /** Kebutuhan bata satu ruangan (untuk Informasi Ruangan). */
 export function roomWallNeed(site: RabSiteModel, room: RabRoom): { mat: WallMat; m2: number; pcs: number } {
@@ -76,13 +77,24 @@ export interface MaterialNeed {
   from: string[];
 }
 
-/** Jumlah bahan dari baris Saran RAB. `skipped` = baris yang belum punya koefisien bahan. */
-export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL'): { list: MaterialNeed[]; skipped: string[] } {
+/** Jumlah bahan dari baris Saran RAB. `skipped` = baris yang belum punya koefisien bahan. `site` = rincian atap (batang, buah). */
+export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', site?: RabSiteModel): { list: MaterialNeed[]; skipped: string[] } {
   const map = new Map<string, MaterialNeed>();
   const skipped: string[] = [];
+  // Batch 18: atap dihitung dari geometrinya (batang & buah), dikali jumlah unit bila ada unit duplikat ber-RAB.
+  const roofRows = sections.find((s) => s.key === 'ATAP')?.rows || [];
+  const frame = roofRows.find((r) => r.name === 'Rangka atap baja ringan');
+  const parts = site?.rooftop && frame ? roofParts(calcView(site)) : null;
+  const roof = parts && frame ? roofNeeds(calcView(site!), parts.area > 0 ? Math.round((frame.volume / parts.area) * 100) / 100 : 1) : [];
+  for (const n of roof) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Atap'] });
   for (const s of sections)
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
+      if (roof.length && s.key === 'ATAP' && ROOF_NEED_ROWS.test(row.name)) continue;
+      if (roof.length && s.key === 'ATAP' && row.name.startsWith('Penutup atap ') && row.unit !== 'm2') {
+        map.set(row.name, { name: row.name.replace(/^Penutup atap /, ''), unit: row.unit, qty: row.volume, from: [row.name] });
+        continue;
+      }
       const t = row.name.toLowerCase();
       // Cat waterproofing tidak memakai koefisien cat tembok; urugan tanah memakai tanah galian, bukan pasir urug.
       const seeds = /waterproof|kedap air|urugan tanah/.test(t) ? [] : [seedFor(isSideWallRow(row.name) ? WALL_MAT[mat].row : row.name, row.unit, { hasAlkaliRow: true })];
@@ -99,6 +111,6 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL'):
         map.set(k, cur);
       }
     }
-  const whole = new Set(['bh', 'lbr', 'btg']);
+  const whole = new Set(['bh', 'lbr', 'btg', 'biji', 'lembar']);
   return { list: [...map.values()].map((m) => ({ ...m, qty: whole.has(m.unit) ? up(m.qty) : r2(m.qty) })), skipped };
 }

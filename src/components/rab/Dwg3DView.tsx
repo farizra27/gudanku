@@ -33,7 +33,7 @@ export type Level3 = 'FLOOR' | 'ALL' | 'GROUND';
 /** Revisi 3D 17 Des: pintu — terbuka saat kamera mendekat (Otomatis), selalu terbuka, atau selalu tertutup. */
 export type DoorMode3 = 'AUTO' | 'OPEN' | 'CLOSED';
 const LS_DOOR = 'rabku.dwg3d.door';
-/** QA 18 Des: atap — penutup saja, rangka saja (kuda-kuda, gording, kaso), atau keduanya. */
+/** QA 18 Des: atap — penutup saja, rangka saja (kuda-kuda & reng baja ringan), atau keduanya. */
 export type RoofMode3 = 'COVER' | 'FRAME' | 'BOTH';
 const LS_ROOF = 'rabku.dwg3d.roof';
 /** Jarak kamera (m) ke tengah pintu agar pintu terbuka otomatis. */
@@ -1549,7 +1549,7 @@ export function Dwg3DView({
             { k: 'wall', name: 'Dinding', icon: <BrickWall />, cur: wallSet, set: (v) => setWallMode(v as WallMode3), opts: [['UP', 'Tegak', 'Semua dinding setinggi aslinya'], ['CUT', 'Potong', 'Dinding yang menghalangi pandangan dipendekkan'], ['DOWN', 'Rendah', 'Semua dinding dipendekkan']] },
             { k: 'door', name: 'Bukaan', icon: <DoorOpen />, cur: doorMode, set: (v) => setDoorMode(v as DoorMode3), opts: [['AUTO', 'Otomatis', 'Pintu, jendela & pagar terbuka saat kamera mendekat'], ['OPEN', 'Buka', 'Semua pintu, jendela swing & pagar terbuka'], ['CLOSED', 'Tutup', 'Semua tertutup']] },
             ...(model.items.some((it) => it.kind === 'TRUSS')
-              ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda, gording, kaso'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
+              ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda & reng baja ringan'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
               : []),
             { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintSet, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya, tanpa plester'], ['ON', 'Dicat', 'Dinding diplester, diaci & dicat (2 cm per muka; warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
           ];

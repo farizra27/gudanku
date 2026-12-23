@@ -584,6 +584,11 @@ function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
               + Rooftop
             </button>
           )}
+          {!cur.rooftop && (
+            <button type="button" className="rounded-full border border-violet-200 px-3 py-1 font-semibold text-violet-700 hover:bg-violet-50" data-testid="floor-add-roof" title="Atap menumpu langsung di ring balok lantai teratas, tanpa dak rooftop" onClick={() => edit(addRooftop(cur, true))}>
+              + Atap (tanpa dak)
+            </button>
+          )}
           <span className="flex-1" />
           {draft && (
             <button type="button" className="rounded-full border border-slate-300 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50" data-testid="floor-cancel" onClick={() => { setDraft(null); setConfirmDel(null); }}>
