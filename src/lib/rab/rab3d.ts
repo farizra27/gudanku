@@ -38,6 +38,7 @@ import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
 import { cantsOf, cantSupports, cantWorld } from './rabCantilever';
+import { cornerHole, cornersOf, cornerSide3, lintelSpan } from './rabCornerGlass';
 import { lispHexas, lispOn } from './rabLisplang';
 import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldOf, type RosterItem } from './rabRoster';
 import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
@@ -702,6 +703,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     /** Batas atas dinding di titik as q (normal n) relatif lantai; null = tidak di bawah tangga. */
     const wallCeil = (q: Pt, n: Pt): number | null => minZ(ceils.map((c, i) => wallUnderStair(c, q, n, t2, isHostOf(i))));
     const colCeil = (q: Pt, hw: number, hl: number): number | null => minZ(ceils.map((c, i) => columnUnderStair(c, q, hw, hl, isHostOf(i))));
+    const corners = cornersOf(site, pos, f);
     const rosters = rostersOf(site, f).filter((x) => !rosterError(x));
     /** Bidang roster: tinggi penuh, dan baris bawahnya saja untuk varian dinding rendah. */
     const putRoster = (x: RosterItem, wk: string) => {
@@ -728,7 +730,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           .map((o) => (sameLine(o, L) ? o : projOpening(o, L, t2 + EPS)))
           .filter((o): o is PlacedOpening => !!o && o.b > a - EPS && o.a < b + EPS);
         const holes = here
-          .map((o) => ({ a: o.a, b: o.b, z: openingZ(o, H, head) }))
+          .map((o) => ({ a: cornerHole(o, f2)[0], b: cornerHole(o, f2)[1], z: openingZ(o, H, head) }))
           .filter((h): h is { a: number; b: number; z: [number, number] } => !!h.z);
         const wk = `${f}|${key}|${si}`;
         for (const x of rosters) {
@@ -795,15 +797,18 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const z = openingZ(o, H, head);
           if (!z) continue;
           const dv = doorInfo(o, P, polys.get(o.room_id), t2);
-          openingParts(o, z, (s, off) => P(s, off), o.type.kind === 'PAGAR' ? z0 + gateElev(site, o, pos, base).z : z0, tw, f, wk, add, dv);
+          const cg = o.corner && corners.find((c) => c.id === o.corner!.id);
+          if (cg) for (const it of cornerSide3(cg, o.corner!.on, z0, tw)) add({ ...it, floor: f, wallKey: wk });
+          else openingParts(o, z, (s, off) => P(s, off), o.type.kind === 'PAGAR' ? z0 + gateElev(site, o, pos, base).z : z0, tw, f, wk, add, dv);
           // QA 18 Des: balok gantung (lintel) di atas bolongan pintu/jendela — topian menempel ke balok ini.
           const ld = showBalok || sh3.gantung ? lintelDims(site, o, pos) : null;
+          const [la, lb] = ld ? lintelSpan(o, ld.seat, skin ? tw : t + 0.01) : [o.a, o.b];
           // Update 22 Des: balok gantung di bawah tangga ikut dipotong bidang bawah tangga.
-          const lc = ld && ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(o.a - ld.seat + (o.b - o.a + 2 * ld.seat) * k), nrm))) : null;
+          const lc = ld && ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(la + (lb - la) * k), nrm))) : null;
           const lz = ld ? Math.min(z[1] + ld.h, H, lc ?? Infinity) : 0;
-          if (ld && lz > z[1] + 0.01) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0: P(o.a - ld.seat), p1: P(o.b + ld.seat), t: skin ? tw : t + 0.01, z0: z0 + z[1], z1: z0 + lz } });
+          if (ld && lz > z[1] + 0.01) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0: P(la), p1: P(lb), t: skin ? tw : t + 0.01, z0: z0 + z[1], z1: z0 + lz } });
           const mp = P((o.a + o.b) / 2);
-          opInfo.push({ key: dv.key, floor: f, label: `${o.type.code || ''} · ${o.type.name || ''}`, at: [mp[0], mp[1], z0 + (z[0] + z[1]) / 2], door: o.type.kind === 'PINTU' });
+          if (!cg || (cg.g.sash && cg.g.sash.on === o.corner!.on)) opInfo.push({ key: cg ? `ks:${cg.id}` : dv.key, floor: f, label: `${o.type.code || ''} · ${o.type.name || ''}`, at: [mp[0], mp[1], z0 + (z[0] + z[1]) / 2], door: o.type.kind === 'PINTU' });
         }
         // Dinding luar / dalam: cek ruangan di kedua sisi titik tengah.
         const pa = P(a);

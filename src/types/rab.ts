@@ -193,6 +193,8 @@ export interface RabRoom {
   lisp?: Partial<Record<number, RabLispSide>>;
   /** Bidang roster di dinding, Dinding Tambahan & parapet ruangan ini. */
   rosters?: RabRosterPanel[];
+  /** Kaca mati sudut di titik sudut ruangan ini (lihat rabCornerGlass.ts). */
+  corner_glass?: RabCornerGlass[];
   /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
   top_roof?: { material: TopRoofMaterial; space?: 'INDOOR' | 'SEMI' | 'OUTDOOR' };
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
@@ -1028,6 +1030,26 @@ export interface RabSloofSegment {
 }
 
 export type RabLispShape = 'POLOS' | 'BERTINGKAT' | 'KLASIK';
+
+/** Kaca mati sudut: jendela yang menyambung di dua sisi lewat titik sudut ke-v ruangan. */
+export interface RabCornerGlass {
+  id: string;
+  v: number;
+  /** Lebar (m) dari as sudut: a = di sisi yang berakhir di titik v, b = di sisi yang mulai di titik v. */
+  a: number;
+  b: number;
+  h: number;
+  /** Elevasi sisi bawah dari lantai jadi (m). Kosong = ambang atas sejajar pintu. */
+  z?: number;
+  /** Pertemuan di sudut: kosong = kaca langsung ke kaca, ALU = tiang aluminium. */
+  joint?: 'ALU';
+  /** Daun jendela di ujung satu sisi. */
+  sash?: { on: 'A' | 'B'; w: number };
+  /** Kusen putih. Kosong = hitam. */
+  white?: boolean;
+  /** Kolom sudut berdiri di tepi kaca sisi A, B, atau keduanya. Kosong = sisi yang lebih sempit. */
+  col?: 'A' | 'B' | 'AB';
+}
 
 /** Motif keping roster. */
 export type RabRosterMotif = 'LIPAT' | 'KOTAK' | 'BULAT' | 'MIRING';

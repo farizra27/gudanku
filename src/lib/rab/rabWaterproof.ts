@@ -7,6 +7,7 @@
  *           lantai kamar mandi, balkon, rooftop & dak outdoor + keliling dinding/parapetnya × tinggi naik dinding.
  * Semua sudah dikali jumlah unit seperti ringkasan lain. Hitungan RAB lain tidak berubah.
  */
+import { cornerGlassArea } from './rabCornerGlass';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
@@ -90,7 +91,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
     (r.openings || []).filter((o) => (o.side ?? 0) === side).reduce((a, o) => {
       const t = roomOpenings({ ...r, openings: [o] }, site)[0];
       return a + (t ? t.count * holeArea(t.type) : 0);
-    }, 0);
+    }, 0) + cornerGlassArea(r, side);
   const wallOut = new Map<string, number>();
   /** Normal keluar sisi i searah fasad (± 45°)? */
   const isFacade = (poly: Pt[], i: number): boolean => {

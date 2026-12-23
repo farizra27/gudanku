@@ -13,6 +13,7 @@ import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
 import { hasFloorTiles, tileLabel, tileProducts, tileRef, tileRowName, TILE_COLOR } from './rabFloorTile';
 import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
 import { rosterBuy, rosterRows } from './rabRoster';
+import { cornerNeeds, cornerRows } from './rabCornerGlass';
 import { WALL_MAT, wallMatOfSite, type WallMat } from './rabWallMat';
 
 export interface WallNeedRow {
@@ -98,6 +99,7 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   const tiles = cv ? tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id)) : [];
   const tiled = new Set<string>();
   const rosters = site ? rosterRows(calcView(site)) : [];
+  const corners = site ? cornerRows(calcView(site)) : [];
   for (const s of sections)
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
@@ -105,6 +107,17 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
       if (roof.length && s.key === 'ATAP' && ROOF_NEED_ROWS.test(row.name)) continue;
       if (roof.length && s.key === 'ATAP' && row.name.startsWith('Penutup atap ') && row.unit !== 'm2') {
         map.set(row.name, { name: row.name.replace(/^Penutup atap /, ''), unit: row.unit, qty: row.volume, from: [row.name] });
+        continue;
+      }
+      const cg = corners.find((x) => x.name === row.name);
+      if (cg) {
+        for (const l of cornerNeeds(cg, row.volume)) {
+          const k = `${l.name}|${l.unit}`;
+          const cur = map.get(k) || { name: l.name, unit: l.unit, qty: 0, from: [] };
+          cur.qty += l.qty;
+          cur.from.push(row.name);
+          map.set(k, cur);
+        }
         continue;
       }
       const t = row.name.toLowerCase();

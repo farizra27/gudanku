@@ -39,6 +39,7 @@ import { hasPeil, peilLabel, slopeAnchor } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { topianPrims } from './rabTopian';
 import { lispPrims } from './rabLisplang';
+import { cornerHole, cornerOpenings, cornerPrims, cornersOf, hasCorner } from './rabCornerGlass';
 import { rosterPrims } from './rabRoster';
 import { rostersOf } from './rab3d';
 import { roadPrims } from './rabRoad';
@@ -509,6 +510,8 @@ export interface PlacedOpening {
   topian?: RabTopian;
   /** Revisi 17 Des: elevasi jendela ini sendiri (m dari lantai jadi). Kosong = ikut tipe. */
   sill?: number;
+  /** Setengah kaca sudut (bukaan semu, opening_idx negatif). end = ujung rentang yang berada di titik sudut: -1 = a, 1 = b. */
+  corner?: { id: string; on: 'A' | 'B'; end: 1 | -1 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -601,6 +604,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
       });
     });
   }
+  if (hasCorner(site)) out.push(...cornerOpenings(site, pos));
   return out;
 }
 
@@ -1291,7 +1295,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     }
   }
   for (const w of WL) {
-    const holes = ops.filter((o) => onSameLine(o, w)).map((o) => [o.a, o.b] as [number, number]);
+    const holes = ops.filter((o) => onSameLine(o, w)).map((o) => cornerHole(o, t2));
     const asCut = fillets.length ? filletCut(w, false) : [];
     if (fillets.length) holes.push(...filletCut(w, true));
     // Revisi 10 Des malam: pita dinding (tanpa bukaan) untuk tampilan Bersih (arsir miring) di kanvas.
@@ -1315,7 +1319,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     }
   }
 
-  for (const o of ops) prims.push(...openingPrims(o, t2));
+  for (const o of ops) if (!o.corner) prims.push(...openingPrims(o, t2));
+  for (const c of cornersOf(site, pos, floor)) prims.push(...cornerPrims(site, c, t2));
   // Revisi 14 Des: rooftop (atap + garis atap, dinding kuda-kuda, manhole).
   if (site.rooftop?.floor === floor) prims.push(...rooftopPrims(site, floor, t2, pos), ...roofPatternPrims(site, floor, pos));
 
@@ -1519,7 +1524,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       if (hit && !junctions.some((k) => Math.hypot(k[0] - e[0], k[1] - e[1]) < 0.02)) junctions.push(e);
     })
   );
-  return { prims, bounds: { x0, y0, x1, y1 }, ...(Number.isFinite(viewBounds.x0) ? { viewBounds } : {}), openings: ops, pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
+  return { prims, bounds: { x0, y0, x1, y1 }, ...(Number.isFinite(viewBounds.x0) ? { viewBounds } : {}), openings: ops.filter((o) => !o.corner), pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
 }
 
 const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });

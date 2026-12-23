@@ -31,6 +31,7 @@ import { ceilTotals } from './rabCeilLevels';
 import { cantTotals } from './rabCantilever';
 import { lispTotals } from './rabLisplang';
 import { rosterBuy, rosterRows } from './rabRoster';
+import { cornerRows } from './rabCornerGlass';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -430,6 +431,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     // Uraian sengaja tanpa kata 'pintu'/'jendela' agar tidak tertimpa jumlah total semua tipe.
     rule(E, `${label} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan`);
   }
+  for (const c of cornerRows(site)) rule(E, c.name, 'unit', c.n, `${c.n} buah di ${c.parts.join(', ')} · per unit: aluminium ${f(c.alu)} m, kaca 8 mm ${f(c.glass)} m²`);
   if ((counts.size && [...counts.values()].some((v) => v > 0))) {
     const nDoor = openingTypes(site).filter((t) => t.kind === 'PINTU').reduce((a, t) => a + (counts.get(t.id) || 0), 0);
     rule(E, 'Kunci & engsel pintu', 'set', nDoor, `${nDoor} pintu`);

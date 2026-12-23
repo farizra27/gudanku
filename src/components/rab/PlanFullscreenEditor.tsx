@@ -131,6 +131,7 @@ import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
 import { CantCanvas, CantControls, CantPalette, dropCant } from './CantileverTools';
+import { CornerCanvas, CornerPalette, CornerPanel, dropCorner, type CornerPreset } from './CornerGlassTools';
 import { presetBox, withBox, type CantPreset } from '@/lib/rab/rabCantilever';
 import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
 import { rostersOf } from '@/lib/rab/rab3d';
@@ -916,6 +917,11 @@ export function PlanFullscreenEditor({
   const [rosterSel, setRosterSel] = useState<string | null>(null);
   const [rosterPick, setRosterPick] = useState<RabRosterMotif | null>(null);
   const [rosterAim, setRosterAim] = useState<{ x: number; y: number } | null>(null);
+  /** Kaca sudut: terpilih, model yang menunggu klik sudut, titik yang dituju, dan alasan pemasangan ditolak. */
+  const [cgSel, setCgSel] = useState<string | null>(null);
+  const [cgPick, setCgPick] = useState<CornerPreset | null>(null);
+  const [cgAim, setCgAim] = useState<{ x: number; y: number } | null>(null);
+  const [cgNote, setCgNote] = useState('');
   /** Kantilever: bentuk yang menunggu klik jendela & titik yang dituju saat menyeret dari palet (terpilih = bukaannya). */
   const [cantPick, setCantPick] = useState<CantPreset | null>(null);
   const [cantAim, setCantAim] = useState<{ x: number; y: number } | null>(null);
@@ -953,6 +959,7 @@ export function PlanFullscreenEditor({
     setXwSel(null);
     setLispSel(null);
     setRosterSel(null);
+    setCgSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1296,11 +1303,12 @@ export function PlanFullscreenEditor({
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
       else if (cantPick) setCantPick(null);
+      else if (cgPick) setCgPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1379,6 +1387,15 @@ export function PlanFullscreenEditor({
     clearSelection();
     setRosterSel(r.id);
   };
+  const placeCorner = (preset: CornerPreset, p: { x: number; y: number }) => {
+    const r = dropCorner(site, floor, p, preset);
+    if (typeof r === 'string') return setCgNote(r);
+    setCgNote('');
+    onChange(r.site);
+    setCgPick(null);
+    clearSelection();
+    setCgSel(r.id);
+  };
   const placeCant = (preset: CantPreset, p: { x: number; y: number }) => {
     const r = dropCant(site, floor, p, preset);
     if (!r) return;
@@ -1389,7 +1406,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1430,6 +1447,7 @@ export function PlanFullscreenEditor({
     setLispSel(null);
     setLispDot(null);
     setRosterSel(null);
+    setCgSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2663,6 +2681,13 @@ export function PlanFullscreenEditor({
       setRosterSel(key.slice(7));
       return;
     }
+    if (key.startsWith('ks:')) {
+      if (lockOn) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setCgSel(key.slice(3));
+      return;
+    }
     if (key.startsWith('cant:')) {
       if (lockOn) return;
       if (f !== floor) onFloorChange(f);
@@ -3305,6 +3330,10 @@ export function PlanFullscreenEditor({
                   onSave={onChange}
                   floor={floor}
                   roster={<RosterPalette pick={rosterPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setRosterPick} onAim={setRosterAim} onDrop={placeRoster} />}
+                  corner={<CornerPalette pick={cgPick} note={cgNote} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={(m) => {
+                    setCgNote('');
+                    setCgPick(m);
+                  }} onAim={setCgAim} onDrop={placeCorner} />}
                   cantilever={<CantPalette pick={cantPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setCantPick} onAim={setCantAim} onDrop={placeCant} />}
                 />
               )}
@@ -3357,6 +3386,8 @@ export function PlanFullscreenEditor({
               }}
               lispDot={lispDot}
               rosterId={rosterItem?.id ?? null}
+              cornerId={cgSel}
+              onCornerSelect={setCgSel}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
                 return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
@@ -3864,6 +3895,7 @@ export function PlanFullscreenEditor({
                 onClose={() => setSelectedBeamId(null)}
               />
             )}
+            {cgSel && <CornerPanel site={site} id={cgSel} floor={floor} readOnly={readOnly} onSite={onChange} onClose={() => setCgSel(null)} />}
             {rosterItem && <RosterPanel key={rosterItem.id} site={site} item={rosterItem} readOnly={readOnly} onSite={onChange} onSelect={setRosterSel} onClose={() => setRosterSel(null)} />}
             {(structTool === 'lisplang' || lispRun) && (
               <LisplangPanel
@@ -4822,6 +4854,27 @@ export function PlanFullscreenEditor({
                   }}
                 />
               )}
+
+              {/* Kaca sudut: klik sudut untuk memasang, seret ke sudut lain, tarik lebar tiap sisi & batas daun */}
+              <CornerCanvas
+                site={site}
+                floor={floor}
+                hidden={hiddenRoomIds}
+                picking={!readOnly && !!cgPick}
+                aim={cgAim}
+                selected={cgSel}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                wallT={drawWallT(site)}
+                disabled={(canvasMode && !cgPick) || lockOn || !!structTool}
+                readOnly={readOnly}
+                onSelect={(id) => {
+                  clearSelection();
+                  setCgSel(id);
+                }}
+                onPlace={(p) => placeCorner(cgPick!, p)}
+                onSite={onChange}
+              />
 
               {/* Roster berkeping: klik, geser sepanjang dinding atau ke dinding lain, tarik ujungnya */}
               <RosterCanvas
