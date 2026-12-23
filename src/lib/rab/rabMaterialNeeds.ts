@@ -10,6 +10,7 @@ import { calcView } from './rabAreaRoom';
 import { seedFor } from './rabCoefficients';
 import { freeWallQty, roomQty, unitCount } from './rabRooms';
 import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
+import { hasFloorTiles, tileLabel, tileProducts, tileRef, tileRowName, TILE_COLOR } from './rabFloorTile';
 import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
 import { WALL_MAT, wallMatOfSite, type WallMat } from './rabWallMat';
 
@@ -91,6 +92,10 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   // Batch 21: batang kisi, lembar multiplek & HPL dari ukuran panel dan rak.
   const decor = site && sections.some((s) => s.key === 'INTERIOR') ? decorNeeds(calcView(site)) : [];
   for (const n of decor) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Interior'] });
+  // Batch 22: keramik lantai per produk (dus) dari susunan kepingnya; unit duplikat menambah sebanding volumenya.
+  const cv = site && hasFloorTiles(site) ? calcView(site) : null;
+  const tiles = cv ? tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id)) : [];
+  const tiled = new Set<string>();
   for (const s of sections)
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
@@ -107,8 +112,19 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
       if (/plester/.test(t) && /\baci(an)?\b/.test(t)) seeds.push(seedFor('Acian', row.unit));
       const lines = seeds.flatMap((x) => (x ? x.lines : []));
       if (!lines.length) skipped.push(row.name);
+      const own = tiles.filter((p) => tileRef(tileRowName(p.tile)) === row.ref);
+      if (own.length && !tiled.has(row.ref!)) {
+        tiled.add(row.ref!);
+        const k = row.volume / own.reduce((a, p) => a + p.m2, 0);
+        for (const p of own) {
+          const pcs = Math.ceil(p.buy * (Math.abs(k - 1) > 0.001 ? k : 1) - 1e-9);
+          const pack = Number(p.tile.pack) || 0;
+          map.set(`tile|${p.key}`, { name: `${tileLabel(p.tile)} cm, warna ${(p.tile.color || TILE_COLOR).toUpperCase()}`, unit: pack ? 'dus' : 'keping', qty: pack ? Math.ceil(pcs / pack - 1e-9) : pcs, from: [`${row.name}: ${p.rooms.map((r) => r.name).join(', ')}`] });
+        }
+      }
       for (const l of lines) {
         if (l.cat !== 'MATERIAL') continue;
+        if (own.length && /^Keramik \/ granit/.test(l.name)) continue;
         const k = `${l.name}|${l.unit}`;
         const cur = map.get(k) || { name: l.name, unit: l.unit, qty: 0, from: [] };
         cur.qty += l.coef * row.volume;

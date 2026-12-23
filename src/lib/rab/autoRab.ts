@@ -18,7 +18,7 @@ import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
 import { coatsOf, samePaintStep, stripCoats, withCoats } from './rabPaintCoats';
-import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary } from './rabRooms';
+import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary, unitCount } from './rabRooms';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
@@ -46,6 +46,7 @@ import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
 import { FASCIA_BAR, GUTTER_BAR, roofParts, STEEL_BAR } from './rabRoofFrame';
 import { tileQty } from './rabPieceQty';
+import { hasFloorTiles, sameTile, tileDetail, tileProducts, tileRef, tileRows } from './rabFloorTile';
 import { extraWallBeton } from './rabExtraWall';
 import { furnitureRab, towerRows } from './rabFurniture';
 
@@ -115,7 +116,7 @@ export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], 
     const name = stripCoats(rawName);
     let best: { s: number; year: string; hint: PriceHint } | null = null;
     for (const m of ms) {
-      if (normUnit(m.unit) !== u || !samePaintStep(name, m.work_name) || !sameWallMat(name, m.work_name)) continue;
+      if (normUnit(m.unit) !== u || !samePaintStep(name, m.work_name) || !sameWallMat(name, m.work_name) || !sameTile(name, m.work_name)) continue;
       const s = similarity(name, stripCoats(m.work_name));
       if (s < 0.5) continue;
       const year = String(m.reference_year || 0);
@@ -125,7 +126,7 @@ export function makePriceFinder(masters: RabWorkMaster[], items: RabWorkItem[], 
     if (best) return best.hint;
     let bi: { s: number; at: string; it: RabWorkItem } | null = null;
     for (const it of its) {
-      if (normUnit(it.unit) !== u || !samePaintStep(name, it.work_name) || !sameWallMat(name, it.work_name)) continue;
+      if (normUnit(it.unit) !== u || !samePaintStep(name, it.work_name) || !sameWallMat(name, it.work_name) || !sameTile(name, it.work_name)) continue;
       const s = similarity(name, stripCoats(it.work_name));
       if (s < 0.5) continue;
       if (!bi || s > bi.s + 0.05 || (Math.abs(s - bi.s) <= 0.05 && it.updated_at > bi.at)) bi = { s, at: it.updated_at, it };
@@ -471,9 +472,18 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   // H. Lantai
   const H = sec('LANTAI', 'Pekerjaan Lantai');
-  auto(H, 'Pasang keramik lantai 60x60', 'm2');
+  // Batch 22: satu baris per jenis & ukuran keramik ruangan; dus dan sisa potongan dari susunan kepingnya.
+  if (hasFloorTiles(site)) {
+    for (const g of tileRows(tileProducts(site, (r) => roomQty(r, site).LANTAI, (r) => unitCount(site.unit_types, r.unit_type_id)))) {
+      auto(H, g.name, 'm2');
+      const row = H.rows.find((x) => x.name === g.name);
+      if (!row) continue;
+      row.ref = tileRef(g.name);
+      row.explain = `${row.explain} · beli ≈ ${g.products.map((p) => tileDetail(site, p)).join(' · ')}`;
+    }
+  } else auto(H, 'Pasang keramik lantai 60x60', 'm2');
   // Revisi 16 Des (B5): jumlah dus keramik lantai dari Master Spesifikasi (volume tetap m²).
-  if (site.mat_pick?.lantai) {
+  if (site.mat_pick?.lantai && !hasFloorTiles(site)) {
     const row = H.rows.find((x) => x.name === 'Pasang keramik lantai 60x60');
     const tq = row ? tileQty(Number(row.volume), site.mat_pick.lantai, specs) : null;
     if (row && tq) row.explain = `${row.explain} · beli ≈ ${tq.detail}`;

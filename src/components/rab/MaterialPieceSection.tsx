@@ -9,10 +9,12 @@ import type { MasterMaterialSpec, RabMaterialPick, RabSiteModel, RoofMatRef } fr
 import { describeVersion, activeVersion, useMaterialSpecs } from '@/lib/rab/materialSpecs';
 import { matRefOf } from '@/lib/rab/rabRoofMaterial';
 import { pipeBatang, pipeKey, pipeRef, tileQty } from '@/lib/rab/rabPieceQty';
-import { autoVolumeFor1, roomQty } from '@/lib/rab/rabRooms';
+import { autoVolumeFor1, roomQty, unitCount } from '@/lib/rab/rabRooms';
 import { PIPE_LABEL } from '@/lib/rab/rabPlumbing';
 import { allPlumbing } from '@/lib/rab/rabPipeRab';
 import { isWet } from '@/lib/rab/autoRab';
+import { hasFloorTiles, tileDetail, tileProducts } from '@/lib/rab/rabFloorTile';
+import { calcView } from '@/lib/rab/rabAreaRoom';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -43,7 +45,13 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
     for (const k of Object.keys(next) as (keyof RabMaterialPick)[]) if (!next[k] || (k === 'pipe' && !Object.keys(next.pipe || {}).length)) delete next[k];
     onChange({ ...site, mat_pick: Object.keys(next).length ? next : undefined });
   };
-  const lantaiM2 = useMemo(() => autoVolumeFor1({ work_name: 'Pasang keramik lantai 60x60', unit: 'm2' }, 'Pekerjaan Lantai', site)?.value || 0, [site]);
+  const lantaiM2 = useMemo(() => autoVolumeFor1({ work_name: 'Pasang keramik lantai', unit: 'm2' }, 'Pekerjaan Lantai', site)?.value || 0, [site]);
+  // Batch 22: keramik diatur per ruangan (Edit Ruangan › Lantai & Plafon) → daftar per produk, bukan satu pilihan.
+  const products = useMemo(() => {
+    if (!hasFloorTiles(site)) return null;
+    const cv = calcView(site);
+    return tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id));
+  }, [site]);
   const kmM2 = useMemo(() => site.rooms.filter((r) => isWet(r.name)).reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0), [site]);
   const ps = useMemo(() => allPlumbing(site).pipes, [site]);
   const lq = pick.lantai ? tileQty(lantaiM2, pick.lantai, all) : null;
@@ -63,8 +71,18 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1 text-xs">
           <span className="font-semibold text-slate-600">Keramik lantai · {fmt(lantaiM2)} m²</span>
-          <Pick specs={tiles} value={pick.lantai} disabled={readOnly} onPick={(r) => setPick({ lantai: r })} testid="piece-lantai" empty="— pilih spesifikasi —" />
-          {lq && (
+          {products ? (
+            <ul className="flex flex-col gap-1 text-slate-600" data-testid="piece-tiles">
+              {products.map((p) => (
+                <li key={p.key}>
+                  {tileDetail(site, p)} <span className="text-slate-500">({p.rooms.map((r) => r.name).join(', ')})</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Pick specs={tiles} value={pick.lantai} disabled={readOnly} onPick={(r) => setPick({ lantai: r })} testid="piece-lantai" empty="— pilih spesifikasi —" />
+          )}
+          {lq && !products && (
             <span className="text-slate-600" data-testid="piece-lantai-qty">
               <b className="text-slate-900">
                 {fmt(lq.qty)} {lq.unit}

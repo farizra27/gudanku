@@ -15,7 +15,7 @@ import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dReba
 import { rebarGroup } from './dwg3dRebar';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
-import { designTexture, floorStyleOf, planeUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { designTexture, floorStyleOf, floorTileTexture, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
@@ -1041,8 +1041,9 @@ export function Dwg3DView({
       // QA 18 Des: semua jenis boleh berwarna sendiri (tower air biru, penahan batu kali, dll.).
       const own = !!it.color;
       // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
-      const dtx = !sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null;
-      const key = sel ? 'sel' : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      const tile = !sel && !besi && it.tile ? floorTileTexture(it.tile).map : null;
+      const dtx = tile ?? (!sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null);
+      const key = sel ? 'sel' : tile ? `tile-${tile.uuid}` : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m && dtx) {
         const dm = faceMat(0xffffff);
@@ -1123,6 +1124,7 @@ export function Dwg3DView({
           planeUV(g, new THREE.Vector3(sf.pts[0][0], sf.pts[0][2], sf.pts[0][1]), new THREE.Vector3(sf.pts[1][0], sf.pts[1][2], sf.pts[1][1]));
         else worldUV(g);
       }
+      if (it.tile) tileUV(g, it.tile);
       const mesh = new THREE.Mesh(g, painted ? (kit ? paintMatOf(kit.matOf(PLASTER, false), it.solid.type === 'box' || it.solid.type === 'obox') : paintFlat) : kit ? kit.matOf(it, sel) : faceOf(it, sel));
       if (kit) {
         mesh.castShadow = it.kind !== 'GLASS' && it.kind !== 'CEIL';

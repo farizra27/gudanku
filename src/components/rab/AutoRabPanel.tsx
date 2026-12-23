@@ -14,6 +14,7 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import { syncWallName } from '@/lib/rab/rabWallMat';
+import { tileSync } from '@/lib/rab/rabFloorTile';
 import { MaterialNeedsPanel } from './MaterialNeedsPanel';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
@@ -46,7 +47,10 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
     return { it, outdated: Math.abs(Number(it.volume) - Number(volume)) >= 0.005 || syncCoats(it.work_name, name) != null || syncWallName(it.work_name, name) != null };
   };
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
-  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0);
+  // Batch 22: ukuran keramik baru yang belum ada di lembar & ukuran lama yang tidak dipakai lagi.
+  const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
+  const tileGone = rows.filter((r) => tiles.gone.has(r.dwg_source_ref || '') && Number(r.volume) > 0).length;
+  const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0) + tiles.add.length + tileGone;
   const chosen = sections.filter((s) => !off.has(s.key));
   const total = chosen.reduce((a, s) => a + sectionTotal(s), 0);
   const items = chosen.reduce((a, s) => a + s.rows.length, 0);
@@ -94,6 +98,11 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         </div>
       )}
 
+      {tiles.add.length > 0 && !readOnly && (
+        <p className="rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="tile-new-rows">
+          Keramik baru belum ada di lembar: {tiles.add.map((r) => r.name!.replace(/^Pasang /, '')).join(', ')}. Tekan Update RAB untuk menambahkannya di bawah baris keramik yang ada, lalu cek harganya.
+        </p>
+      )}
       {prep.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-200 bg-amber-50 px-3 py-2" data-testid="paint-prep">
           <p className="min-w-0 flex-1 text-xs text-amber-900">
