@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Download,
   FileDown,
+  FileText,
   FileSpreadsheet,
   Handshake,
   Layers,
@@ -58,7 +59,7 @@ import {
   setVersionApproved,
 } from '@/lib/rab/rabStore';
 import { getPhases, getProject, getTaskPhasePairs } from '@/lib/rab/gudangkuRead';
-import { buildClientOffer, exportClientOfferXlsx, printClientOffer } from '@/lib/rab/clientOffer';
+import { buildClientOffer, exportClientOfferXlsx, printClientOffer, type ClientOfferDoc } from '@/lib/rab/clientOffer';
 import { isItemRow, orderedSheetRows, type PhaseGuessContext } from '@/lib/rab/rabSheet';
 import { MAIN_TAB_ID, fmtDateDmy, isApproved, projectVersions, rabDisplayName, rowTabId, sheetTabs, versionLabel } from '@/lib/rab/rabVersions';
 import { SheetTable, type SheetView } from '@/components/rab/SheetTable';
@@ -69,6 +70,7 @@ import { NegotiationPanel } from '@/components/rab/NegotiationPanel';
 import { GuardrailPanel } from '@/components/rab/GuardrailPanel';
 import { AddendumPanel } from '@/components/rab/AddendumPanel';
 import { RoomsPanel } from '@/components/rab/RoomsPanel';
+import { OfferPdfModal } from '@/components/rab/OfferPdfModal';
 import { VersionCompareModal } from '@/components/rab/VersionCompareModal';
 import { ShoppingPanel } from '@/components/rab/ShoppingPanel';
 import { NotificationBell } from '@/components/TopBarPanels';
@@ -104,6 +106,7 @@ export default function RabWorksheetPage() {
   const [tabMenuPos, setTabMenuPos] = useState<{ left: number; top: number } | null>(null);
   const [activeTab, setActiveTab] = useState<string>(MAIN_TAB_ID);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [offer, setOffer] = useState<ClientOfferDoc | null>(null);
   const [query, setQuery] = useState('');
   /** Modal input nama: versi baru, ganti nama versi, tab baru, ganti nama tab. */
   const [nameAsk, setNameAsk] = useState<null | { kind: 'NEW_VERSION' | 'RENAME_VERSION' | 'NEW_TAB' | 'RENAME_TAB'; id?: string; value: string }>(null);
@@ -202,14 +205,23 @@ export default function RabWorksheetPage() {
       : { label: 'Belum disimpan', cls: 'border-amber-200 bg-amber-50 text-amber-800' };
   const tabItemCount = tabRows.filter(isItemRow).length;
 
+  const offerDoc = (rows: typeof sheetRows) => ({
+    ...buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner', sheetRows: rows }),
+    revisionLabel: rabDisplayName(header, project),
+  });
+  const openOffer = () => {
+    setDlOpen(false);
+    try {
+      setOffer(offerDoc(sheetRows));
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), 'error');
+    }
+  };
   const exportDoc = (kind: 'pdf' | 'xlsx') => {
     setDlOpen(false);
     try {
       const name = rabDisplayName(header, project);
-      const make = (rows: typeof sheetRows) => ({
-        ...buildClientOffer({ header, project, phases, items, totals, ownerName: activeUser?.full_name || 'Owner', sheetRows: rows }),
-        revisionLabel: name,
-      });
+      const make = offerDoc;
       const doc = make(sheetRows);
       if (kind === 'pdf') printClientOffer(doc);
       // Excel: satu sheet per tab lembar
@@ -446,6 +458,7 @@ export default function RabWorksheetPage() {
                 <div role="menu" className="absolute right-0 top-12 z-40 w-56 overflow-hidden rounded-card border border-slate-200 bg-white py-1 shadow-lg">
                   <MenuItem testid="dl-xlsx" icon={<FileSpreadsheet />} label="Download ke Excel" onClick={() => exportDoc('xlsx')} />
                   <MenuItem testid="dl-pdf" icon={<FileDown />} label="Download ke PDF" onClick={() => exportDoc('pdf')} />
+                  <MenuItem testid="dl-offer" icon={<FileText />} label="PDF Penawaran Klien" hint="Kop, gambar 3D, termin" onClick={openOffer} />
                 </div>
               </>
             )}
@@ -644,6 +657,8 @@ export default function RabWorksheetPage() {
           </form>
         </RabModal>
       )}
+
+      {offer && <OfferPdfModal header={header} doc={offer} onClose={() => setOffer(null)} />}
 
       {compareOpen && <VersionCompareModal header={header} versions={versions} items={items} project={project} tabId={tabId} readOnly={readOnly} onClose={() => setCompareOpen(false)} />}
 

@@ -10,6 +10,8 @@ export type SheetOp =
   | { t: 'hatch'; loops: [number, number][][]; fill: Rgb; gap: number; c: Rgb; w: number }
   | { t: 'text'; x: number; y: number; h: number; s: string; c: Rgb; bold?: boolean; align?: 'L' | 'C' | 'R'; rot?: number; max?: number }
   | { t: 'img'; x: number; y: number; w: number; h: number; pw: number; ph: number; data: Uint8Array }
+  /** Batch 26: foto JPEG (warna RGB) dipasang apa adanya. */
+  | { t: 'jpg'; x: number; y: number; w: number; h: number; pw: number; ph: number; data: Uint8Array }
   /** Batasi gambar berikutnya di dalam kotak; `null` = selesai. */
   | { t: 'clip'; box: { x: number; y: number; w: number; h: number } | null };
 export interface SheetPage {
@@ -114,6 +116,10 @@ export async function buildSheetPdf(pages: SheetPage[], title: string, mono = fa
           for (let i = 0; i < data.length; i += 3) data[i] = data[i + 1] = data[i + 2] = Math.round(o.data[i] * 0.3 + o.data[i + 1] * 0.59 + o.data[i + 2] * 0.11);
         }
         const id = await stream(`/Type /XObject /Subtype /Image /Width ${o.pw} /Height ${o.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true`, data);
+        imgs.push(id);
+        c.push(`q ${f(o.w * MM)} 0 0 ${f(o.h * MM)} ${X(o.x)} ${Y(o.y + o.h)} cm /I${id} Do Q`);
+      } else if (o.t === 'jpg') {
+        const id = add(`<< /Type /XObject /Subtype /Image /Width ${o.pw} /Height ${o.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${o.data.length} >>\nstream\n`, o.data, '\nendstream');
         imgs.push(id);
         c.push(`q ${f(o.w * MM)} 0 0 ${f(o.h * MM)} ${X(o.x)} ${Y(o.y + o.h)} cm /I${id} Do Q`);
       } else if (o.box) {

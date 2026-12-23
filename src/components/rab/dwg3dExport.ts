@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import type { RabSiteModel } from '@/types/rab';
 import { buildModel3, GROUND, type Item3 } from '@/lib/rab/rab3d';
 import { floorName } from '@/lib/rab/rabFloors';
-import { geomOf } from './dwg3dGeom';
+import { makeSeams } from './dwg3dEdges';
+import { geomOf, sealTris } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
 import { planeUV, RealKit, tileUV, worldUV } from './dwg3dReal';
 
@@ -488,6 +489,145 @@ export async function export3D(site: RabSiteModel, title: string, o: Export3DOpt
     return { blob, name: `3D ${title}.${o.format.toLowerCase()}`.replace(/[\\/:*?"<>|]/g, '-'), tris };
   } finally {
     book.dispose();
+    kit.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+}
+
+/** Susunan benda untuk foto: bahan & geometri sama persis dengan mode Realistis (Dicat) di layar 3D. */
+async function realMeshes(site: RabSiteModel, model: ReturnType<typeof buildModel3>, kit: RealKit, mats: THREE.Material[]): Promise<THREE.Mesh[]> {
+  const paint = makePaint3(site, model, true);
+  const seams = makeSeams(paint.items, (it, x, y, z, nx, ny) => paint.sideColor(it, x, y, z, nx, ny, false));
+  const base = kit.matOf(WALL_ITEM, false) as THREE.MeshStandardMaterial;
+  const painted = (solid: boolean) => {
+    const m = base.clone();
+    m.vertexColors = true;
+    m.color.set(0xffffff);
+    m.userData = {};
+    if (solid) {
+      m.side = THREE.FrontSide;
+      m.shadowSide = THREE.DoubleSide;
+    }
+    mats.push(m);
+    return m;
+  };
+  const [solidMat, flatMat] = [painted(true), painted(false)];
+  const lowest = Math.min(...model.base.keys());
+  const out: THREE.Mesh[] = [];
+  let tick = 0;
+  for (const it of paint.items) {
+    if (!wanted(it, { format: 'GLB', furn: true, truss: true, road: true })) continue;
+    if (++tick % 400 === 0) await new Promise((r) => setTimeout(r));
+    const pt = paint.painted(it);
+    const g = pt ? paint.paintGeom(geomOf(it, 0.1), false, it) : geomOf(it, 0, true);
+    if (pt) seams(it, g);
+    const s = it.solid;
+    if (it.kind === 'CEIL' && s.type === 'tris') sealTris(g);
+    if (kit.textured(pt ? WALL_ITEM : it)) {
+      if (it.kind === 'ROOF' && s.type === 'face' && s.pts.length >= 3) planeUV(g, new THREE.Vector3(s.pts[0][0], s.pts[0][2], s.pts[0][1]), new THREE.Vector3(s.pts[1][0], s.pts[1][2], s.pts[1][1]));
+      else worldUV(g);
+    }
+    if (it.tile) tileUV(g, it.tile);
+    const m = new THREE.Mesh(g, pt ? (s.type === 'box' || s.type === 'obox' ? solidMat : flatMat) : kit.matOf(it, false));
+    m.castShadow = it.kind !== 'GLASS' && it.kind !== 'CEIL';
+    m.receiveShadow = true;
+    m.userData.road = it.kind === 'ROAD';
+    if (it.kind === 'GLASS') m.renderOrder = 1;
+    out.push(m);
+    const eg = it.kind === 'FLOOR' && it.floor > lowest ? paint.slabEdgeGeom(it) : null;
+    if (eg) {
+      worldUV(eg);
+      const em = new THREE.Mesh(eg, flatMat);
+      em.receiveShadow = true;
+      out.push(em);
+    }
+  }
+  return out;
+}
+
+export type ViewKey = 'DEPAN_KIRI' | 'DEPAN_KANAN' | 'BELAKANG' | 'ATAS';
+/** Arah mendatar kamera terhadap muka depan (derajat, + = ke kanan penonton) & tinggi pandangnya. */
+const VIEW: Record<ViewKey, { turn: number; pitch: number }> = {
+  DEPAN_KIRI: { turn: -35, pitch: 9 },
+  DEPAN_KANAN: { turn: 35, pitch: 9 },
+  BELAKANG: { turn: 145, pitch: 12 },
+  ATAS: { turn: -30, pitch: 38 },
+};
+/** Arah keluar muka depan di denah (x, y). Muka depan = fasad yang dipilih, bawaan Selatan (bawah denah). */
+const FRONT = { S: [0, 1], U: [0, -1], T: [1, 0], B: [-1, 0] } as const;
+
+/** Batch 26: gambar perspektif seluruh bangunan (mode Dicat, siang) untuk surat penawaran, sebagai JPEG. */
+export async function renderViews(site: RabSiteModel, views: ViewKey[], w = 1400, h = 800, onStep?: (i: number) => void): Promise<Map<ViewKey, Blob>> {
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Komputer: bayangan sudut & bayangan matahari halus seperti mode Realistis; HP memakai versi ringan.
+  const kit = new RealKit(renderer, window.matchMedia('(pointer: coarse)').matches);
+  const mats: THREE.Material[] = [];
+  const geos: THREE.BufferGeometry[] = [];
+  const out = new Map<ViewKey, Blob>();
+  try {
+    await kit.load();
+    const model = buildModel3(site, { struct: true, show: { gantung: true }, plaster: true });
+    const scene = new THREE.Scene();
+    const bound = new THREE.Box3();
+    for (const m of await realMeshes(site, model, kit, mats)) {
+      geos.push(m.geometry);
+      scene.add(m);
+      if (!m.userData.road) bound.expandByObject(m);
+    }
+    if (bound.isEmpty()) throw new Error('Belum ada ruangan yang bisa digambar.');
+    const [fx, fy] = FRONT[site.wp_facade && site.wp_facade !== 'NONE' ? site.wp_facade : 'S'];
+    // Pagi / sore menurut arah muka depan: matahari diletakkan serong di depan bangunan.
+    const face = Math.atan2(fx, fy);
+    const gr = model.ground;
+    const gy = !gr || gr.e0 < 0.11 ? Math.min(0, (gr?.e0 ?? 0) - 0.11) : 0;
+    const mid = bound.getCenter(new THREE.Vector3());
+    kit.attach(scene, model, gy, null, new THREE.Vector3(mid.x, gy, mid.z));
+    const dist0 = kit.sun.position.distanceTo(kit.sun.target.position);
+    const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 2000);
+    const corner = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? bound.max.x : bound.min.x, i & 2 ? bound.max.y : Math.max(gy, bound.min.y), i & 4 ? bound.max.z : bound.min.z));
+    for (const [i, v] of views.entries()) {
+      onStep?.(i);
+      await new Promise((r) => setTimeout(r));
+      const { turn, pitch } = VIEW[v];
+      const at = face + THREE.MathUtils.degToRad(turn);
+      const p = THREE.MathUtils.degToRad(pitch);
+      const dir = new THREE.Vector3(Math.sin(at) * Math.cos(p), Math.sin(p), Math.cos(at) * Math.cos(p));
+      // Cahaya sedikit di samping kamera supaya kedua muka yang difoto terang.
+      const s = at + (turn < 0 ? 0.25 : -0.25);
+      kit.sun.position.copy(kit.sun.target.position).add(new THREE.Vector3(Math.sin(s) * 0.75, 0.66, Math.cos(s) * 0.75).setLength(dist0));
+      // Mundur secukupnya, lalu geser & rapatkan sampai kotak bangunan pas di tengah bingkai.
+      const look = mid.clone();
+      let d = bound.getSize(new THREE.Vector3()).length() * 1.6 + 2;
+      for (let k = 0; k < 6; k++) {
+        camera.position.copy(look).addScaledVector(dir, d);
+        camera.lookAt(look);
+        camera.updateMatrixWorld();
+        const pr = corner.map((c) => c.clone().project(camera));
+        const [x0, x1] = [Math.min(...pr.map((c) => c.x)), Math.max(...pr.map((c) => c.x))];
+        const [y0, y1] = [Math.min(...pr.map((c) => c.y)), Math.max(...pr.map((c) => c.y))];
+        const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * d;
+        look.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), ((x0 + x1) / 2) * tv * camera.aspect);
+        look.addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), ((y0 + y1) / 2) * tv);
+        d *= Math.max((x1 - x0) / 2 / 0.92, (y1 - y0) / 2 / 0.9);
+      }
+      camera.position.copy(look).addScaledVector(dir, d);
+      camera.position.y = Math.max(camera.position.y, gy + 1.5);
+      camera.lookAt(look);
+      kit.render(scene, camera);
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+      if (blob) out.set(v, blob);
+    }
+    return out;
+  } finally {
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
     kit.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
