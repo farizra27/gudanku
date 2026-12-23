@@ -46,6 +46,10 @@ export interface Catatan {
   foto: string | null;
   dibuat: string;
   dicoret: string | null;
+  /** true = fotonya ada di server dan diambil saat dilihat (foto = null di perangkat ini) */
+  ada_foto?: boolean;
+  /** Nama akun pencatat, diisi database */
+  oleh?: string | null;
 }
 
 export interface HitungLaci {

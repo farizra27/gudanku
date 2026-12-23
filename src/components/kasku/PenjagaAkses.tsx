@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { KASKU_HOME } from '@/lib/roles';
 import { perbaruiAcuan } from '@/lib/kasku/acuan';
+import { mulaiSinkron } from '@/lib/kasku/sinkron';
 import { KonteksAkses, usePeriksaAkses } from './useKasKu';
 import { Kerangka } from './Kerangka';
 import s from './kasku.module.css';
@@ -25,9 +26,11 @@ export function PenjagaAkses({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'visible') void perbaruiAcuan();
     };
     segarkan();
+    const hentikanSinkron = mulaiSinkron();
     window.addEventListener('online', segarkan);
     document.addEventListener('visibilitychange', segarkan);
     return () => {
+      hentikanSinkron();
       window.removeEventListener('online', segarkan);
       document.removeEventListener('visibilitychange', segarkan);
     };
