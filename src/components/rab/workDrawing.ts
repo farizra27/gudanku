@@ -52,7 +52,7 @@ const cm = (v: number) => String(Math.round(v * 100));
 
 const KIND_RGB: Partial<Record<Item3['kind'], Rgb>> = {
   WALL: [226, 232, 240], KUDA: [226, 232, 240], COLUMN: [226, 232, 240], BEAM: [226, 232, 240], FLOOR: [226, 232, 240], STAIR: [214, 220, 229], ROOF: [148, 163, 184], RAIL: [100, 116, 139],
-  GLASS: [186, 230, 253], FRAME: [148, 163, 184], LEAF: [214, 199, 178], FENCE: [100, 116, 139], TOPIAN: [214, 220, 229], LISP: [214, 220, 229], ROSTER: [241, 240, 236], FURN: [231, 229, 228], SAN: [241, 245, 249], FOOT: [203, 213, 225], SLOOF: [226, 232, 240], CEIL: [241, 245, 249], TRUSS: [148, 163, 184],
+  GLASS: [186, 230, 253], FRAME: [148, 163, 184], LEAF: [214, 199, 178], FENCE: [100, 116, 139], TOPIAN: [214, 220, 229], LISP: [214, 220, 229], ROSTER: [241, 240, 236], ARCH: [250, 250, 247], FURN: [231, 229, 228], SAN: [241, 245, 249], FOOT: [203, 213, 225], SLOOF: [226, 232, 240], CEIL: [241, 245, 249], TRUSS: [148, 163, 184],
 };
 const CONCRETE = new Set<Item3['kind']>(['COLUMN', 'BEAM', 'FLOOR', 'STAIR', 'SLOOF', 'FOOT', 'TOPIAN', 'LISP']);
 const OPEN_SOLID = new Set(['face', 'tris', 'line', 'loft']);

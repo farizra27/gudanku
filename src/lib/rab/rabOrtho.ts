@@ -150,7 +150,20 @@ function mergeLines(list: OrthoLine[]): OrthoLine[] {
     return Math.hypot(p[0] - l.a[0] - dx * t, p[1] - l.a[1] - dy * t) < 0.02;
   };
   const long = (l: OrthoLine) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) > 0.15;
-  return out.filter((l) => l.k !== 'EDGE' || long(l) || out.some((o) => o !== l && long(o) && (near(l.a, o) || near(l.b, o))));
+  const longs = out.filter(long);
+  const keep = out.filter((l) => l.k !== 'EDGE' || long(l) || longs.some((o) => near(l.a, o) || near(l.b, o)));
+  // Lengkung = ruas-ruas pendek yang saling menyambung: ikuti dari ujung yang sudah dipakai.
+  const kept = new Set(keep);
+  let rest = out.filter((l) => !kept.has(l));
+  let tip = keep.filter((l) => !long(l));
+  while (tip.length && rest.length) {
+    const next = rest.filter((l) => tip.some((o) => near(l.a, o) || near(l.b, o)));
+    const hit = new Set(next);
+    rest = rest.filter((l) => !hit.has(l));
+    keep.push(...next);
+    tip = next;
+  }
+  return keep;
 }
 
 export interface OrthoAxes {

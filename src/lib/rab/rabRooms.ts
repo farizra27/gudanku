@@ -31,6 +31,7 @@ import { columnFaceExtra, outerSlabExtra, structKindOf, structQtyForUnit, struct
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
+import { archFieldArea } from './rabArch';
 import { rosterWallArea } from './rabRoster';
 import { cornerGlassArea } from './rabCornerGlass';
 import { gateOnOpenSide, layoutSite, roomPolyOf } from './rabPlan';
@@ -502,6 +503,14 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
     if (cf > 0) {
       total += cf;
       parts.push(`Sisi kolom timbul: ${fmt(cf)}`);
+    }
+  }
+  // Bidang ornamen arch punya baris cat sendiri; amplas & alkalinya tetap di baris dinding.
+  if (kind === 'CAT' && paintStepOf(item.work_name) === 'CAT' && total > 0) {
+    const cut = Math.min(total, rooms.reduce((a, r) => a + archFieldArea(r) * unitCount(site.unit_types, r.unit_type_id), 0));
+    if (cut > 0.005) {
+      total -= cut;
+      parts.push(`(−${fmt(cut)} bidang ornamen arch, sudah di Cat bidang ornamen arch)`);
     }
   }
   // Batch 19: muka luar yang sudah punya baris "Cat waterproofing eksterior" tidak dicat dua kali.

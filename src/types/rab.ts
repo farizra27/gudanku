@@ -193,6 +193,8 @@ export interface RabRoom {
   lisp?: Partial<Record<number, RabLispSide>>;
   /** Bidang roster di dinding, Dinding Tambahan & parapet ruangan ini. */
   rosters?: RabRosterPanel[];
+  /** Ornamen arch di muka dinding ruangan. */
+  arches?: RabArch[];
   /** Kaca mati sudut di titik sudut ruangan ini (lihat rabCornerGlass.ts). */
   corner_glass?: RabCornerGlass[];
   /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
@@ -551,6 +553,32 @@ export interface RabTopian {
   /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
   /** Revisi 22 Des #2: margin = arah X (dari ujung topian), margin2 = arah Y (dari muka dinding, kosong = tengah lebar). */
   lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'turn'>;
+}
+
+/** Ornamen arch: hiasan lengkung di satu muka dinding. Ukuran dalam meter. */
+export interface RabArch {
+  id: string;
+  /** Sisi ruangan & mukanya (kosong = muka luar ruangan). */
+  side: number;
+  face?: 'IN';
+  /** Kaki kiri dari awal sisi, dan elevasi kakinya dari lantai. */
+  s: number;
+  z: number;
+  /** Lebar, tinggi kaki lurus, tinggi lengkung (kosong = setengah lingkaran). */
+  w: number;
+  leg: number;
+  rise?: number;
+  /** Bentuk bebas: dots di antara kedua pangkal [bagian lebar 0..1, bagian tinggi lengkung]. */
+  pts?: [number, number][];
+  /** Lebar & tonjolan list (kosong = 10 cm & 3 cm). */
+  lw?: number;
+  out?: number;
+  /** Bidang dalamnya cekung 3 cm. */
+  deep?: boolean;
+  field?: string;
+  list?: string;
+  /** Duduk di atas topian/kantilever `bukaan:unit` ruangan ini, sejauh d dari tengah pelatnya. */
+  sit?: { on: string; d: number };
 }
 
 /** Sisi bingkai kantilever dilihat dari luar rumah: atas, kanan, bawah, kiri. */

@@ -38,6 +38,7 @@ import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
 import { cantsOf, cantSupports, cantWorld } from './rabCantilever';
+import { ARCH_DEEP, ARCH_FIELD_COLOR, ARCH_LIST_COLOR, archError, archItems, archMesh, deepSteps } from './rabArch';
 import { cornerHole, cornersOf, cornerSide3, lintelSpan } from './rabCornerGlass';
 import { lispHexas, lispOn } from './rabLisplang';
 import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldOf, type RosterItem } from './rabRoster';
@@ -112,6 +113,7 @@ export type Kind3 =
   /** Lisplang beton di tepi dak & balok luar. */
   | 'LISP'
   | 'ROSTER'
+  | 'ARCH'
   | 'ROAD'
   | 'FENCE'
   /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
@@ -178,6 +180,8 @@ export interface Item3 {
   lisp?: string;
   /** Id bidang roster. */
   roster?: string;
+  /** Id ornamen arch. */
+  arch?: string;
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -705,6 +709,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const colCeil = (q: Pt, hw: number, hl: number): number | null => minZ(ceils.map((c, i) => columnUnderStair(c, q, hw, hl, isHostOf(i))));
     const corners = cornersOf(site, pos, f);
     const rosters = rostersOf(site, f).filter((x) => !rosterError(x));
+    const arches = archItems(site, f).filter((x) => !archError(x));
     /** Bidang roster: tinggi penuh, dan baris bawahnya saja untuk varian dinding rendah. */
     const putRoster = (x: RosterItem, wk: string) => {
       const rows = Math.min(x.p.nz, Math.floor((LOW_WALL_H - x.z0) / x.h + 0.01));
@@ -742,6 +747,25 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const m = (qa + qb) / 2;
           if (m >= a && m < b) putRoster(x, wk);
         }
+        // Ornamen arch: list & bidangnya menempel di muka dinding. Bidang cekung memotong plester depannya 3 cm saja: dinding
+        // dilubangi bertingkat (tepinya tertutup list) lalu diisi lagi dengan dinding yang lebih tipis di belakangnya.
+        const nicheHoles: { a: number; b: number; z: [number, number]; dir: number }[] = [];
+        for (const x of arches) {
+          const q = [x.s0, x.s1].map((s) => lineParam(L.o, L.c, ...worldOf(x.host, s), L.ang));
+          const [qa, qb] = [Math.min(q[0].t, q[1].t), Math.max(q[0].t, q[1].t)];
+          const m = (qa + qb) / 2;
+          if (q.some((v) => Math.abs(v.off) > t2 + EPS) || m < a || m >= b) continue;
+          const face = lineParam(L.o, L.c, ...worldOf(x.host, (x.s0 + x.s1) / 2, x.dir), L.ang);
+          const deep = x.p.deep && skin && !L.shapes.some((v) => v.a < qb && v.b > qa) ? ARCH_DEEP : 0;
+          const g = archMesh(x, z0, f2 + 0.0005, deep);
+          add({ kind: 'ARCH', floor: f, wallKey: wk, low: false, arch: x.id, color: normHex(x.p.field) ?? ARCH_FIELD_COLOR, solid: { type: 'mesh', tris: g.field } });
+          add({ kind: 'ARCH', floor: f, wallKey: wk, low: false, arch: x.id, color: normHex(x.p.list) ?? ARCH_LIST_COLOR, solid: { type: 'mesh', tris: g.list } });
+          if (deep)
+            for (const [u, v, h] of deepSteps(x.p, x.shape)) {
+              const e = [u, v].map((d) => (q[1].t > q[0].t ? q[0].t + d : q[0].t - d));
+              nicheHoles.push({ a: Math.min(...e), b: Math.max(...e), z: [x.z0, x.z0 + h], dir: Math.sign(face.off) });
+            }
+        }
         const P = (s: number, off = 0): Pt => linePoint(L.o, L.c, s, L.ang, off);
         const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
         // Mode Dicat: potongan di samping bukaan dibelah setinggi bukaannya, jadi muka tegaknya entah terlihat penuh atau tertanam penuh.
@@ -771,7 +795,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
                 const at = (zs: number[]) => ring.map(([s, d], k) => [...P(s, d), z0 + zs[k]] as SP3);
                 add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'hexa', bot: at([b0, b1, b1, b0]), top: at([u0, u1, u1, u0]) } });
               }
-          } else for (const [sa, sb, za, zb] of jambCut(wallPieces(a - f2, b + f2, HH, holes))) {
+          } else for (const [sa, sb, za, zb] of jambCut(wallPieces(a - f2, b + f2, HH, low ? holes : [...holes, ...nicheHoles]))) {
             const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => wallCeil(P(sv), nrm)) : null;
             if (!under || (under.length === 1 && Math.abs(under[0][3] - zb) < 1e-6 && Math.abs(under[0][4] - zb) < 1e-6)) {
               add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t: tw, z0: z0 + za, z1: z0 + zb } });
@@ -788,6 +812,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
               add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'hexa', bot, top: bot.map((q, k) => [q[0], q[1], z0 + tops[k]] as SP3) } });
             }
           }
+        }
+        for (const h of nicheHoles) {
+          // Sedikit lebih dalam dari bidang arch supaya sambungannya tidak tembus ke muka bidang.
+          const cut = ARCH_DEEP + 0.008;
+          const o = (-h.dir * cut) / 2;
+          add({ kind: 'WALL', floor: f, wallKey: wk, low: false, solid: { type: 'box', p0: P(h.a, o), p1: P(h.b, o), t: tw - cut, z0: z0 + h.z[0], z1: z0 + h.z[1] } });
         }
         // Kusen & daun pintu/jendela, pagar & roster di bolongan dinding.
         for (const o of here) {
