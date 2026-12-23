@@ -7,7 +7,7 @@ import {
   bertanda, cariMaterial, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
-import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
+import { KonteksAkses, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
 import { Kop } from './Kerangka';
 import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
@@ -16,7 +16,7 @@ type Layar =
   | { n: 'buku' }
   | { n: 'berapa' } | { n: 'untukMana' } | { n: 'untukApa' } | { n: 'tulis' } | { n: 'tanggal' }
   | { n: 'baris'; id: string } | { n: 'coret'; id: string } | { n: 'pindah'; id: string }
-  | { n: 'hitung' } | { n: 'hasil' } | { n: 'keluar' };
+  | { n: 'hitung' } | { n: 'hasil' };
 
 interface Pesan {
   teks: string;
@@ -24,6 +24,16 @@ interface Pesan {
 }
 
 const cls = (...x: (string | false | undefined)[]) => x.filter(Boolean).join(' ');
+
+/** Top bar selebar halaman, isi buku tetap satu kolom. */
+function DenganKop({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={s.denganKop}>
+      <Kop />
+      <main className={s.hp}>{children}</main>
+    </div>
+  );
+}
 
 export function BukuApp() {
   useServiceWorker();
@@ -51,15 +61,13 @@ function MulaiBuku() {
   const [gagal, setGagal] = useState(false);
   if (menunggu) {
     return (
-      <main className={s.hp}>
-        <Kop />
+      <DenganKop>
         <div className={s.isi}>{menunggu}</div>
-      </main>
+      </DenganKop>
     );
   }
   return (
-    <main className={s.hp}>
-      <Kop />
+    <DenganKop>
       <div className={s.isi}>
         <h1 className={s.judul}>Berapa uang di laci sekarang?</h1>
         <PapanAngka nilai={nominal} ubah={setNominal} />
@@ -76,7 +84,7 @@ function MulaiBuku() {
           <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Pasang dari salinan lama</a>
         )}
       </div>
-    </main>
+    </DenganKop>
   );
 }
 
@@ -106,8 +114,6 @@ function Kepala({ kembali, judul }: { kembali: () => void; judul?: string }) {
 
 function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const { catatan, proyek, hitung } = isi;
-  const admin = useAdmin();
-  const staff = useContext(KonteksAkses) === 'staff';
   const perPerangkat = !useSinkron().bersama;
   const hariIni = tanggalLokal();
   const saldo = saldoLaci(buku, catatan);
@@ -143,6 +149,26 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     setDraf({ id: idBaru(), tanggal: hariIni, jenis, nominal: 0, proyek_id: null, dari: 'laci', keterangan: '', foto: null });
     buka({ n: 'berapa' });
   };
+
+  const mulaiHitung = () => {
+    setPesan(null);
+    setFisik(0);
+    idHitung.current = idBaru();
+    buka({ n: 'hitung' });
+  };
+
+  // Tombol di sidebar membuka /kasku?aksi=…; dijalankan sekali, lalu alamatnya dibersihkan
+  const aksiAwal = useRef(false);
+  useEffect(() => {
+    if (aksiAwal.current) return;
+    aksiAwal.current = true;
+    const aksi = new URLSearchParams(window.location.search).get('aksi');
+    if (!aksi) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    if (aksi === 'keluar') mulaiCatat('keluar');
+    else if (aksi === 'masuk') mulaiCatat('masuk');
+    else if (aksi === 'hitung') mulaiHitung();
+  });
 
   const kotakPesan = pesan && (
     <div className={s.pesan} role="status">
@@ -436,20 +462,6 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     );
   }
 
-  if (layar.n === 'keluar') {
-    return (
-      <main className={s.hp}>
-        <Kepala kembali={kembali} />
-        <div className={s.isi}>
-          <h1 className={s.judul}>Keluar dari akun?</h1>
-          <p>Catatan tetap ada di HP ini. Untuk membukanya lagi perlu email dan password.</p>
-          <button type="button" className={cls(s.tombol, s.utama)} onClick={kembali}>Tidak jadi</button>
-          <a className={s.tombol} href="/?keluar=1">Ya, keluar</a>
-        </div>
-      </main>
-    );
-  }
-
   // ---------- Buku ----------
   const bulanIni = hariIni.slice(0, 7);
   const bulan = bulanDipilih ?? bulanIni;
@@ -460,8 +472,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const singkat = (b: string) => tanggalPendek(`${b}-01`).slice(2);
 
   return (
-    <main className={s.hp}>
-      <Kop />
+    <DenganKop>
       <div className={s.isi}>
         <div className={s.bulan}>
           <button type="button" className={s.tombol} disabled={!adaSebelum} onClick={() => setBulan(geserBulan(bulan, -1))}>‹ {singkat(geserBulan(bulan, -1))}</button>
@@ -479,12 +490,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
           <button
             type="button"
             className={s.tombol}
-            onClick={() => {
-              setPesan(null);
-              setFisik(0);
-              idHitung.current = idBaru();
-              buka({ n: 'hitung' });
-            }}
+            onClick={mulaiHitung}
           >
             Hitung uang di laci
           </button>
@@ -522,14 +528,12 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
             Kirim salinan ke Fariz
           </button>
         )}
-        {staff && <button type="button" className={cls(s.tombol, s.polos)} onClick={() => buka({ n: 'keluar' })}>Keluar akun</button>}
-        {admin && <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>}
       </div>
       <div className={s.kaki}>
         <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>
         <button type="button" className={s.tombol} onClick={() => mulaiCatat('masuk')}>+ Uang masuk</button>
       </div>
-    </main>
+    </DenganKop>
   );
 }
 

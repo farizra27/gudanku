@@ -216,6 +216,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (kaskuOnly && (authStatus === 'local' || authStatus === 'ready')) window.location.replace(KASKU_HOME);
   }, [kaskuOnly, authStatus]);
+  // Tombol Keluar di sidebar KasKu membuka `/?keluar=1` (Staff KasKu sudah ditangani di AppDataContext).
+  useEffect(() => {
+    if (!onlineMode || (authStatus !== 'ready' && authStatus !== 'needs_init') || !isLogoutRequest()) return;
+    window.history.replaceState(null, '', '/');
+    void logout();
+  }, [onlineMode, authStatus, logout]);
   const isRab = rabOnly || onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
