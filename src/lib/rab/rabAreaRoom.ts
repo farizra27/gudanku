@@ -135,6 +135,9 @@ function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
 }
 
 const cache = new WeakMap<RabSiteModel, RabSiteModel>();
+const rawOf = new WeakMap<RabSiteModel, RabSiteModel>();
+/** Denah lengkap (termasuk ruangan ber-area) di balik pandangan hitungan `calcView`. */
+export const rawView = (site: RabSiteModel): RabSiteModel => rawOf.get(site) ?? site;
 
 /**
  * Pandangan hitungan: ruangan ber-area dikeluarkan dari daftar ruangan dan menjadi Area (+ dinding sisi).
@@ -157,6 +160,7 @@ export function calcView(site: RabSiteModel): RabSiteModel {
     calc_area_rooms: ar,
   };
   cache.set(site, out);
+  rawOf.set(out, site);
   return out;
 }
 

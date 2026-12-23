@@ -16,11 +16,15 @@ import { extraWallJoints, extraWallSegs } from './rabExtraWall';
 import { drawWallT, floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf, frameLines, type PlacedOpening, type Prim, type Rect, type WallLine } from './rabPlan';
 import { isFreeRoom, lineKey, lineParam, linePoint, pointInPoly, roomArea, sideFromTo } from './rabGeom';
 import { depthAt, hasPeil } from './rabPeil';
-import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } from './rabElevation';
+import { beamDimsAt, buildingCenter, elev0, floorWallH, groundAt, isRingFloor, ringDims } from './rabElevation';
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
-import { calcView } from './rabAreaRoom';
+import { calcView, rawView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
 import { shiftCornerCols } from './rabCornerGlass';
+import { lintelDims } from './rabTopian';
+import { columnUnderStair, stairCeil } from './rab3dGeom';
+import { floorToFloor } from './rabStairAuto';
+import { wallSideH, wallTopAt } from './rabWallShape';
 import { voidBeamAxis, voidEdgeBeams } from './rabVoidBeam';
 import { parapetColExtra, parapetFrames, parapetHeightNear, parapetSpans } from './rabParapetFrame';
 
@@ -165,6 +169,25 @@ export function columnSlabT(site: RabSiteModel, floor: number, x: number, y: num
   return of != null && roomsAt(site, of, pos, x, y).some((r) => hasSlab(r, site)) ? structureOf(site).slab_t : 0;
 }
 
+/** Tinggi bebas di bawah tangga untuk kolom di titik ini (m dari lantai); null = tidak di bawah tangga. */
+function stairTopAt(site: RabSiteModel, floor: number, pos: Map<string, Rect>, x: number, y: number, half: number): number | null {
+  let z: number | null = null;
+  for (const t of stairsOn(site.stairs, floor)) {
+    if (t.view_only || t.kind === 'TRAP') continue;
+    const c = stairCeil(t, floorToFloor(site, floor, Number(t.height) || 3));
+    if (!c.inside(x, y)) continue;
+    const near = site.rooms
+      .filter((r) => floorKey(r) === floor && pos.get(r.id))
+      .map((r) => ({ id: r.id, pl: roomPolyOf(r, pos.get(r.id)!), a: roomArea(r) }))
+      .sort((p, q) => p.a - q.a);
+    const roomId = (q: [number, number]) => near.find((o) => pointInPoly(o.pl, q[0], q[1]))?.id ?? null;
+    const host = c.foot ? roomId(c.foot) : null;
+    const v = columnUnderStair(c, [x, y], half, half, (q) => host != null && roomId(q) === host);
+    if (v != null) z = z == null ? v : Math.min(z, v);
+  }
+  return z;
+}
+
 /** Titik kolom satu lantai. */
 export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(site)): ColumnPoint[] {
   const raw = site;
@@ -233,6 +256,29 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     const slab = (of === floor ? rs : of == null ? [] : roomsAt(site, of, pos, x, y)).some((r) => hasSlab(r, site)) ? st.slab_t : 0;
     return r2(wall + beamDimsAt(site, floor).h + slab + ex + pex);
   };
+  /** Kolom praktis mengikuti tinggi dinding: tinggi dinding tertinggi di titik itu bila lebih rendah dari dinding ruangannya. */
+  const lowKp = (x: number, y: number): number | null => {
+    let top = -1;
+    for (const r of site.rooms) {
+      const rc = floorKey(r) === floor ? pos.get(r.id) : undefined;
+      if (!rc) continue;
+      for (const e of roomEdges(r, rc)) {
+        if (r.sides[e.side] === 'TERBUKA') continue;
+        const q = lineParam(e.o, e.c, x, y, e.ang);
+        if (Math.abs(q.off) > 0.05 || q.t < e.a - EPS || q.t > e.b + EPS) continue;
+        top = Math.max(top, wallTopAt(r, e.side, (e.rev ? e.b - q.t : q.t - e.a) / Math.max(0.01, e.b - e.a)));
+      }
+    }
+    const full = Math.max(0, ...roomsAt(site, floor, pos, x, y).map((r) => Number(r.height) || 0));
+    return top >= 0 && top < full - 0.01 ? top : null;
+  };
+  /** Kolom apa pun berhenti di bidang bawah tangga; kolom praktis juga berhenti di puncak dinding rendah. */
+  const fit = (c: ColumnPoint): ColumnPoint => {
+    if (c.free) return c;
+    const d = columnDims(st, c);
+    const h = Math.min(c.kind === 'KP' ? (lowKp(c.x, c.y) ?? Infinity) : Infinity, stairTopAt(site, floor, pos, c.x, c.y, Math.max(d.w, d.l) / 2 - 0.005) ?? Infinity);
+    return h < c.height - 0.01 ? { ...c, height: r2(h), free: true } : c;
+  };
   const center = buildingCenter(site, pos);
   const e0 = elev0(site);
   /** Revisi 17 Des: kolom tanam K1 lantai terbawah = atas plat cakar ayam s/d lantai (otomatis + elevasi lantai dari tanah). */
@@ -255,7 +301,8 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       for (let k = 1; k <= n; k++) {
         const t = r3(along[i] + (gap * k) / (n + 1));
         const [x, y] = w.o === 'D' ? linePoint('D', w.c, t, w.ang).map(r3) : w.o === 'H' ? [t, w.c] : [w.c, t];
-        out.push({ x, y, kind: 'KP', floor, height: heightAt(x, y, 'KP') });
+        const c = fit({ x, y, kind: 'KP', floor, height: heightAt(x, y, 'KP') });
+        if (c.height > 0.1) out.push(c);
       }
     }
   }
@@ -279,6 +326,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       const t = c.kind === 'K1' ? tanamAt(c.x, c.y) : undefined;
       return t == null ? c : { ...c, tanam: t };
     });
+  for (let i = 0; i < out.length; i++) if (out[i].kind === 'K1') out[i] = fit(out[i]);
   if (!ovs.length && !mans.length) return withTanam(out);
   // Update 22 Des malam: kolom di garis Dinding Parapet (bukan di dinding penuh) setinggi parapetnya. K1 tetap setinggi
   // lantai karena bisa memikul atap/dak, kecuali di Rooftop; tinggi yang diisi user selalu dipakai.
@@ -300,18 +348,18 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
     }
     if (ov.removed) continue;
     let c: ColumnPoint = c0;
-    if (ov.kind !== c.kind) c = { ...c, kind: ov.kind, suggested: c.kind, height: freeH.get(`${c.x},${c.y}`) ?? heightAt(c.x, c.y, ov.kind) };
-    if (ov.to) c = { ...c, key: { x: c0.x, y: c0.y }, x: r3(ov.to.x), y: r3(ov.to.y), height: c.free ? c.height : heightAt(ov.to.x, ov.to.y, c.kind) };
+    if (ov.kind !== c.kind) c = { ...c, kind: ov.kind, suggested: c.kind, height: freeH.get(`${c.x},${c.y}`) ?? heightAt(c.x, c.y, ov.kind), free: freeH.has(`${c.x},${c.y}`) || undefined };
+    if (ov.to) c = { ...c, key: { x: c0.x, y: c0.y }, x: r3(ov.to.x), y: r3(ov.to.y), height: freeH.has(`${c0.x},${c0.y}`) ? c.height : heightAt(ov.to.x, ov.to.y, c.kind) };
     if (ov.rot) c = { ...c, rot: ov.rot };
     if (Number(ov.w) > 0) c = { ...c, w: ov.w };
     if (Number(ov.l) > 0) c = { ...c, l: ov.l };
     if (ov.foot_anchor != null) c = { ...c, foot_anchor: ov.foot_anchor };
-    res.push(limit(c, ov.h));
+    res.push(limit(fit(c), ov.h));
   }
   for (const m of mans) {
     if (res.some((c) => Math.abs(c.x - m.x) < EPS && Math.abs(c.y - m.y) < EPS)) continue;
     const kind = m.kind === 'K1' ? 'K1' : 'KP';
-    res.push(limit({
+    res.push(limit(fit({
       x: r3(m.x),
       y: r3(m.y),
       kind,
@@ -322,7 +370,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       ...(Number(m.w) > 0 ? { w: m.w } : {}),
       ...(Number(m.l) > 0 ? { l: m.l } : {}),
       ...(m.foot_anchor != null ? { foot_anchor: m.foot_anchor } : {}),
-    }, m.h));
+    }), m.h));
   }
   return withTanam(res);
 }
@@ -624,7 +672,7 @@ export function slabRoomsOn(site: RabSiteModel, full: RabSiteModel, f: number): 
 }
 
 export function structureSummary(site: RabSiteModel, onlyFloor?: number | null): StructureSummary {
-  const full = site;
+  const full = rawView(site);
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const pos = layoutSite(site);
@@ -674,6 +722,9 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   // Revisi 20 Des: volume balok di puncak dinding per lantai dengan ukurannya sendiri (balok induk vs ring balok).
   const topBeamM3 = fs.reduce((a, f) => { const d = beamDimsAt(site, f.floor); return a + f.beam_len * d.w * d.h; }, 0);
   const RD = ringDims(st);
+  // Balok di atas dinding Area.
+  const AW = floors.flatMap((f) => areaWallBeams(full, f));
+  const awLen = (ring: boolean) => AW.filter((b) => (b.kind === 'RING') === ring).reduce((a, b) => a + b.len, 0);
   const slabA = fs.reduce((a, f) => a + f.slab_area, 0);
   const k1Count = fs.reduce((a, f) => a + f.k1, 0);
   const kpCount = fs.reduce((a, f) => a + f.kp, 0);
@@ -695,8 +746,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     floors: fs,
     foot_count: foot,
     beams: {
-      floor_m: r2(fs.filter((f) => !isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0)),
-      roof_m: r2(fs.filter((f) => isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0)),
+      floor_m: r2(fs.filter((f) => !isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0) + awLen(false)),
+      roof_m: r2(fs.filter((f) => isRingFloor(site, f.floor)).reduce((a, f) => a + f.beam_len, 0) + awLen(true)),
     },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
@@ -704,8 +755,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
       KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(colM3('KP')) },
       SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + sloofExtraM3 + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
-        m: r2(ringLen + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
-        m3: r2(topBeamM3 + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
+        m: r2(ringLen + awLen(true) + awLen(false) + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
+        m3: r2(topBeamM3 + AW.reduce((a, b) => a + b.len * b.w * b.h, 0) + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
       },
       DAK: { m2: r2(slabA + AT.dakM2), m3: r2((slabA + AT.dakM2) * st.slab_t) },
     },
@@ -801,6 +852,56 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
     push(beamKey(src, p[0], p[1], q[0], q[1]), p, q, { w: b.w, h: b.h });
   }
   if (manualBeamKind(site, floor) === kind) for (const [p, q] of areaBeamEdges(site, floor, kind, true)) push(beamKey(floor, p[0], p[1], q[0], q[1], true), p, q);
+  return out;
+}
+
+export interface AreaWallBeam {
+  floor: number;
+  kind: 'INDUK' | 'RING';
+  a: [number, number];
+  b: [number, number];
+  len: number;
+  w: number;
+  h: number;
+  /** Dasar balok dari lantai (m) = puncak dinding Area. */
+  z: number;
+}
+
+/** Balok di atas dinding Area lantai `f` yang belum menjadi balok dinding ruangan. Dinding rendah: ring di puncak dindingnya. */
+export function areaWallBeams(full: RabSiteModel, f: number, pos = layoutSite(full)): AreaWallBeam[] {
+  const areas = full.rooms.filter((r) => r.area && !r.view_hidden && floorKey(r) === f && pos.get(r.id));
+  if (!areas.length) return [];
+  const site = calcView(full);
+  const st = structureOf(full);
+  const top = floorWallH(full, f);
+  const taken = new Map<string, [number, number][]>();
+  const take = (k: string, iv: [number, number]) => taken.set(k, [...(taken.get(k) || []), iv]);
+  for (const wl of frameLines(site, f, pos)) for (const iv of slabBeamSpans(site, f, wl, pos)) take(lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0)), iv);
+  const ringed = manualBeamKind(site, f) === 'RING' ? areaBeamEdges(site, f, 'RING') : [];
+  const on = new Map<string, [number, number][]>();
+  for (const wl of frameLines(full, f, pos)) on.set(lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0)), [...(on.get(lineKey(wl.o, wl.c, wl.ang ?? (wl.o === 'V' ? 90 : 0))) || []), ...slabBeamSpans(full, f, wl, pos)]);
+  const out: AreaWallBeam[] = [];
+  for (const r of areas)
+    for (const e of roomEdges(r, pos.get(r.id)!)) {
+      const k = lineKey(e.o, e.c, e.ang);
+      // Sisi berpagar tanpa dinding (muka garasi): balok setinggi dinding lantai.
+      const hw = r.sides[e.side] === 'TERBUKA' ? top : wallSideH(r, e.side);
+      const low = hw < top - 0.05;
+      if (hw < 0.3) continue;
+      const mine = (on.get(k) || []).map(([a, b]): [number, number] => [Math.max(a, e.a), Math.min(b, e.b)]).filter(([a, b]) => b - a > 0.05);
+      const rings = low ? [] : ringed.flatMap(([p, q]): [number, number][] => {
+        const [s, t] = [lineParam(e.o, e.c, p[0], p[1], e.ang), lineParam(e.o, e.c, q[0], q[1], e.ang)];
+        return Math.abs(s.off) < 0.05 && Math.abs(t.off) < 0.05 ? [[Math.min(s.t, t.t), Math.max(s.t, t.t)]] : [];
+      });
+      for (const [a, b] of subtractIntervals(mergeIntervals(mine), mergeIntervals([...(taken.get(k) || []), ...rings]))) {
+        if (b - a < 0.05) continue;
+        take(k, [a, b]);
+        const kind = low || isRingFloor(site, f) ? 'RING' : 'INDUK';
+        const d = kind === 'RING' ? ringDims(st) : beamDimsAt(site, f);
+        const h = low ? Math.min(d.h, r3(hw / 2)) : d.h;
+        out.push({ floor: f, kind, a: linePoint(e.o, e.c, a, e.ang).map(r3) as [number, number], b: linePoint(e.o, e.c, b, e.ang).map(r3) as [number, number], len: r3(b - a), w: d.w, h, z: low ? r3(hw - h) : top });
+      }
+    }
   return out;
 }
 
@@ -1089,11 +1190,11 @@ function bandPrims(layer: Prim['layer'], x1: number, y1: number, x2: number, y2:
 export function hangerPrims(site: RabSiteModel, openings: PlacedOpening[]): Prim[] {
   const seat = Math.max(0, Number(structureOf(site).hang_seat ?? 0.15));
   const t2 = hangW(site) / 2;
+  const pos = layoutSite(site);
   const out: Prim[] = [];
   for (const op of openings) {
     const ang = op.ang ?? (op.o === 'V' ? 90 : 0);
-    const a = op.a - seat;
-    const b = op.b + seat;
+    const [a, b] = lintelDims(site, op, pos)?.span ?? [op.a - seat, op.b + seat];
     const rect: [number, number][] = [
       [a, -t2],
       [b, -t2],
@@ -1140,6 +1241,7 @@ export function belowRooftop(site: RabSiteModel, floor: number): number | null {
 
 /** Tahap 5: gambar sloof / balok struktur lantai / ring balok atap dengan warna berbeda dari dinding. */
 export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, pos = layoutSite(site)): Prim[] {
+  const full = rawView(site);
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
@@ -1164,7 +1266,8 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   // Revisi 15 Des: Balok Ring lantai bawah Rooftop ikut balok induk/anak manual di lantai Rooftop (ukuran sama).
   const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
   const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
-  return [...auto, ...voids, ...extra, ...roofBeams];
+  const areaWalls = areaWallBeams(full, src).flatMap((b) => bandPrims(kind, b.a[0], b.a[1], b.b[0], b.b[1], b.w));
+  return [...auto, ...areaWalls, ...voids, ...extra, ...roofBeams];
 }
 
 /** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */

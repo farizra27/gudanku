@@ -13,7 +13,7 @@ import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, 
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
-import { anyBeamOff, areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
+import { anyBeamOff, areaHasDak, areaWallBeams, autoBeamSegs, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { frameLines } from './rabPlan';
 import { headHeight, KUSEN, openingZ } from './rabOpeningSize';
 
@@ -40,7 +40,7 @@ import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
 import { cantsOf, cantSupports, cantWorld } from './rabCantilever';
 import { ARCH_DEEP, ARCH_FIELD_COLOR, ARCH_LIST_COLOR, archError, archItems, archMesh, deepSteps } from './rabArch';
-import { cornerHole, cornersOf, cornerSide3, lintelSpan } from './rabCornerGlass';
+import { cornerHole, cornersOf, cornerSide3 } from './rabCornerGlass';
 import { lispHexas, lispOn } from './rabLisplang';
 import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldOf, type RosterItem } from './rabRoster';
 import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
@@ -50,6 +50,8 @@ import { coverZ, clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slab
 import { CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
+import { calcView } from './rabAreaRoom';
+import { areaColumnPoints } from './rabAreaStruct';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
@@ -883,8 +885,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           if (cg) for (const it of cornerSide3(cg, o.corner!.on, z0, tw)) add({ ...it, floor: f, wallKey: wk });
           else openingParts(o, z, (s, off) => P(s, off), o.type.kind === 'PAGAR' ? z0 + gateElev(site, o, pos, base).z : z0, tw, f, wk, add, dv);
           // QA 18 Des: balok gantung (lintel) di atas bolongan pintu/jendela — topian menempel ke balok ini.
-          const ld = showBalok || sh3.gantung ? lintelDims(site, o, pos) : null;
-          const [la, lb] = ld ? lintelSpan(o, ld.seat, skin ? tw : t + 0.01) : [o.a, o.b];
+          const ld = showBalok || sh3.gantung ? lintelDims(site, o, pos, skin ? tw : t + 0.01) : null;
+          const [la, lb] = ld?.span ?? [o.a, o.b];
           // Update 22 Des: balok gantung di bawah tangga ikut dipotong bidang bawah tangga.
           const lc = ld && ceils.length ? minZ([0, 0.25, 0.5, 0.75, 1].map((k) => wallCeil(P(la + (lb - la) * k), nrm))) : null;
           const lz = ld ? Math.min(z[1] + ld.h, H, lc ?? Infinity) : 0;
@@ -1262,14 +1264,36 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         if (beamOn(beamSub) && !c.free && carriesBeam(c.x, c.y) && !stairHit([c.x, c.y])) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'obox', ...colBox(f, c.x, c.y, Math.max(w, bw), Math.max(l, bw), rot), z0: wTop, z1: wTop + bh } });
       }
       // Revisi 3D 17 Des: ujung balok diperpanjang ½ lebar balok sehingga sisi luar balok bertemu membentuk siku 90°.
-      for (const wl of beamOn(beamSub) ? frameLines(site, f, pos) : []) {
+      const calc = calcView(site);
+      for (const wl of beamOn(beamSub) ? frameLines(calc, f, pos) : []) {
         // Revisi 20 Des: sisi ruangan yang opsi Balok Lantai-nya OFF tidak diberi balok.
-        for (const [sa, sb] of slabBeamSpans(site, f, wl, pos)) {
+        for (const [sa, sb] of slabBeamSpans(calc, f, wl, pos)) {
           if (sb - sa < 0.05) continue;
           const A = linePoint(wl.o, wl.c, sa - bwF / 2, wl.ang);
           const B = linePoint(wl.o, wl.c, sb + bwF / 2, wl.ang);
           for (const [p0, p1] of beamSpans(A, B, bw)) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'box', p0, p1, t: bwF, z0: wTop, z1: wTop + bh } });
         }
+      }
+      // Balok di atas dinding Area, dan balok sisi Area yang dipilih di opsi struktur Area (mis. balok tepi balkon).
+      const boxBeam = (A: Pt, B: Pt, w: number, z: number, h: number) => {
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+        const [ex, ey] = [((B[0] - A[0]) / L) * (w / 2), ((B[1] - A[1]) / L) * (w / 2)];
+        for (const [p0, p1] of beamSpans([A[0] - ex, A[1] - ey], [B[0] + ex, B[1] + ey], w)) add({ kind: 'BEAM', floor: f, sub: beamSub, solid: { type: 'box', p0, p1, t: flush(w), z0: z, z1: z + h } });
+      };
+      if (beamOn(beamSub)) {
+        for (const b of areaWallBeams(site, f, pos)) boxBeam(b.a, b.b, b.w, b.z >= wallH - 0.005 ? wTop : z0 + b.z, b.h);
+        const next = floors.filter((x) => x > f).sort((a, b) => a - b)[0];
+        const main = frameLines(calc, f, pos);
+        for (const g of [...(next != null ? autoBeamSegs(site, next, 'BALOK', pos) : []), ...autoBeamSegs(site, f, 'RING', pos)]) {
+          if (!g.key.startsWith('A')) continue;
+          const [mx, my] = [(g.x1 + g.x2) / 2, (g.y1 + g.y2) / 2];
+          if (main.some((wl) => { const q = lineParam(wl.o, wl.c, mx, my, wl.ang); return Math.abs(q.off) < 0.05 && slabBeamSpans(calc, f, wl, pos).some(([a, b]) => q.t > a && q.t < b); })) continue;
+          boxBeam([g.x1, g.y1], [g.x2, g.y2], st.beam_w, wTop + bh - st.beam_h, st.beam_h);
+        }
+      }
+      if (showCol) {
+        const have = columnsOf(site, f, pos);
+        for (const c of areaColumnPoints(site)) if (c.floor === f && !have.some((q) => Math.hypot(q.x - c.p[0], q.y - c.p[1]) < 0.15)) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', ...colBox(f, c.p[0], c.p[1], st.col_size, Number(st.col_l) || st.col_size, 0), z0, z1: z0 + c.h } });
       }
       // QA 18 Des: balok induk / anak manual = Balok Struktur Lantai → selalu di bawah dak lantainya sendiri (di puncak
       // dinding lantai bawahnya), apa pun tumpuannya (kolom lantai ini / kolom lantai bawah / bebas) — sama dengan denah

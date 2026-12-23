@@ -16,6 +16,18 @@ const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** Tinggi dinding penuh sisi ke-i (m). */
 export const wallSideH = (r: RabRoom, i: number): number => (r.side_h?.[i] != null && n(r.side_h[i]) >= 0 ? n(r.side_h[i]) : n(r.height));
 
+/** Tinggi dinding sisi ke-i (m) di pecahan panjang `u` (0..1), mengikuti bentuk dinding yang diedit. */
+export function wallTopAt(r: RabRoom, i: number, u: number): number {
+  const s = wallShapeOf(r, i);
+  if (!s) return wallSideH(r, i);
+  const x = Math.max(0.002, Math.min(0.998, u));
+  const zs = s.flatMap(([a, z], k) => {
+    const [b, w] = s[(k + 1) % s.length];
+    return a > x !== b > x ? [z + ((w - z) * (x - a)) / (b - a)] : [];
+  });
+  return Math.max(0, ...zs) * wallSideH(r, i);
+}
+
 export const wallShapeOf = (r: RabRoom, i: number): WallShapePts | null => {
   const s = r.wall_shape?.[i];
   return s && s.length >= 3 ? s : null;

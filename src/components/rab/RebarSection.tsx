@@ -4,14 +4,15 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
-import { isMat } from '@/lib/rab/rabRebarMat';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, columnBarGroups, coverOf, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { isMat, uLap } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
 import { LISP_T } from '@/lib/rab/rabLisplang';
 import { ringDims } from '@/lib/rab/rabElevation';
 import { fmt } from '@/lib/rab/rabRooms';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { hangW } from '@/lib/rab/rabWallMat';
+import { BarPlacer } from './BarPlacer';
 import { DraftNumber } from './RabUi';
 
 const field =
@@ -23,7 +24,7 @@ const LENS: { k: keyof RebarLengths; label: string; max: number }[] = [
   { k: 'hook', label: 'Hak (hook) ujung tulangan', max: 50 },
   { k: 'anchor', label: 'Anchorage di cakar ayam', max: 100 },
   { k: 'stek', label: 'Stek kolom lantai atas', max: 200 },
-  { k: 'stek_roof', label: 'Stek rooftop', max: 200 },
+  { k: 'stek_roof', label: 'Tekukan ujung atas kolom teratas', max: 200 },
   { k: 'kp_stek', label: 'Stek kolom praktis (termasuk hak)', max: 200 },
   { k: 'begel_hook', label: 'Hak begel', max: 20 },
   { k: 'cover', label: 'Selimut beton', max: 10 },
@@ -48,27 +49,29 @@ function sectionSize(site: RabSiteModel, k: RabRebarKind): { w: number; h: numbe
   return { w: hangW(site), h: Number(st.hang_h) > 0 ? Number(st.hang_h) : 0.15 };
 }
 
-/** Gambar penampang: beton, begel dengan haknya, dan titik tulangan. */
-export function RebarCrossSection({ w, h, spec, cover, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; label: string }) {
-  const b = spec.begel_d / 1000;
-  const x = Math.max(0.01, w / 2 - cover - b / 2);
-  const y = Math.max(0.01, h / 2 - cover - b / 2);
-  const m = 0.012;
-  const hk = Math.min(x, y) * 0.55;
+/** Potongan topian: tulangan utama di atas, ditambatkan ke balok gantung; besi U di ujung bebas; tulangan bagi di bawahnya. */
+function TopianSection({ spec, cover, beam, label }: { spec: RabRebarSpec; cover: number; beam: { w: number; h: number; cover: number }; label: string }) {
+  const [t, depth] = [TOPIAN_T, 0.8];
+  const [r, rb] = [Math.max(spec.d / 1000, 0.007), Math.max(spec.begel_d / 2000, 0.005)];
+  const { w, h, cover: c } = beam;
+  const y = cover + r / 2;
+  const lap = uLap(depth);
+  const n = Math.floor((depth - 2 * cover) / spec.begel_s + 1e-6) + 1;
   return (
-    <svg viewBox={`${-w / 2 - m} ${-h / 2 - m} ${w + 2 * m} ${h + 2 * m}`} className="h-28 w-24 shrink-0" role="img" aria-label={label}>
-      <rect x={-w / 2} y={-h / 2} width={w} height={h} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.003} />
-      <rect x={-x} y={-y} width={2 * x} height={2 * y} rx={b * 1.5} fill="none" stroke="#0f766e" strokeWidth={Math.max(b, 0.004)} />
-      <path d={`M ${-x} ${-y + b} l ${hk} ${hk} M ${-x + b} ${-y} l ${hk} ${hk}`} stroke="#0f766e" strokeWidth={Math.max(b, 0.004)} strokeLinecap="round" />
-      {barLayout(spec.n, w, h, cover, spec.begel_d, spec.d).map(([px, py], i) => (
-        <circle key={i} cx={px} cy={py} r={Math.max(spec.d / 2000, 0.004)} fill="#b91c1c" />
+    <svg viewBox={`${-w - 0.02} -0.02 ${w + depth + 0.04} ${h + 0.04}`} className="w-full" role="img" aria-label={label} data-testid="topian-section">
+      <path d={`M ${-w} 0 H ${depth} V ${t} H 0 V ${h} H ${-w} Z`} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.004} />
+      <rect x={-w + c} y={c} width={w - 2 * c} height={h - 2 * c} fill="none" stroke="#0f766e" strokeWidth={0.005} strokeDasharray="0.012 0.008" />
+      <path d={`M ${-c - r * 2} ${h - c - r} H ${-w + c + r} V ${y} H ${depth - cover}`} fill="none" stroke="#b91c1c" strokeWidth={r} strokeLinejoin="round" />
+      <path d={`M ${depth - cover - lap} ${y + r * 0.9} H ${depth - cover} V ${t - cover} H ${depth - cover - lap}`} fill="none" stroke="#7f1d1d" strokeWidth={r * 0.8} strokeLinejoin="round" />
+      {Array.from({ length: n }, (_, i) => (
+        <circle key={i} cx={depth / 2 + (i - (n - 1) / 2) * spec.begel_s} cy={y + r / 2 + rb} r={rb} fill="#0f766e" />
       ))}
     </svg>
   );
 }
 
 /** Potongan pelat: tulangan utama (titik) & tulangan bagi (garis). `cup` = cakar ayam: mangkok + penutup dengan kaki setebal pelat. */
-function SlabCrossSection({ w, h, spec, cover, top, cup, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; top: boolean; cup?: boolean; label: string }) {
+function SlabCrossSection({ w, h, spec, cover, cup, label }: { w: number; h: number; spec: RabRebarSpec; cover: number; cup?: boolean; label: string }) {
   const [r, rb] = [Math.max(spec.d / 2000, 0.005), Math.max(spec.begel_d / 1000, 0.006)];
   const n = Math.max(2, Math.floor((w - 2 * cover) / spec.begel_s + 1e-6) + 1);
   const cupPath = (up: boolean, y: number) => {
@@ -82,7 +85,7 @@ function SlabCrossSection({ w, h, spec, cover, top, cup, label }: { w: number; h
     <svg viewBox={`-0.02 -0.02 ${w + 0.04} ${h + 0.04}`} className="w-full" role="img" aria-label={label}>
       <rect width={w} height={h} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.004} />
       {Array.from({ length: Math.min(2, Math.max(1, spec.n)) }, (_, l) => {
-        const up = top ? l === 0 : l === 1;
+        const up = l === 1;
         const y = up ? cover + r : h - cover - r;
         const y2 = y + (up ? 1 : -1) * (r + rb / 2);
         return (
@@ -127,7 +130,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
   const setN = (k: RabRebarKind, v: number, max: number) => {
     const bad = v < REBAR_MIN_N[k];
     setLow((q) => (bad ? { k, i: (q?.i ?? 0) + 1 } : null));
-    if (!bad && v <= max) set(k, { n: Math.round(v) });
+    if (!bad && v <= max) set(k, { n: Math.round(v), at: undefined });
   };
   const setSiku = (v: number) => {
     const ok = v >= SIKU_N[0] && v <= SIKU_N[1];
@@ -163,8 +166,14 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                 {r && mat ? `${k === 'DAK' ? '' : `${r.n} buah · `}${r.m2 ? `${fmt(r.m2)} m² · ` : ''}utama ${fmt(r.main_m)} m' · bagi ${fmt(r.begel_m)} m'${r.siku_n ? ` · siku ${fmt(r.siku_n)} buah ${fmt(r.siku_m!)} m'` : ''} · ${fmt(r.kg)} kg` : r ? `${r.n} buah · tulangan ${fmt(r.main_m + r.stek_m)} m' · begel ${fmt(r.begel_n)} buah · ${fmt(r.kg)} kg` : 'Tidak ada di denah'}
               </span>
             </summary>
-            <div className={`flex gap-3 border-t border-slate-100 p-3 ${mat ? 'flex-col' : ''}`}>
-              {mat ? <SlabCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} top={k === 'TOPIAN'} cup={k === 'CAKAR'} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} /> : <RebarCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} />}
+            <div className="flex flex-col gap-3 border-t border-slate-100 p-3">
+              {k === 'TOPIAN' ? (
+                <TopianSection spec={s} cover={L.cover} beam={{ ...sectionSize(site, 'GANTUNG'), cover: coverOf(site, 'GANTUNG') }} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} />
+              ) : mat ? (
+                <SlabCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} cup={k === 'CAKAR'} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} />
+              ) : (
+                <BarPlacer kind={k} spec={s} w={size.w} h={size.h} cover={coverOf(site, k)} readOnly={readOnly} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} onChange={(at) => set(k, at ? { at, n: 4 + at.length } : { at: undefined, n: Math.max(REBAR_MIN_N[k], s.n) })} />
+              )}
               <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                 {k !== 'TANGGA' && k !== 'CAKAR' && (
                   <label className={lbl}>
@@ -202,6 +211,12 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                   {mat ? 'Jarak besi (cm)' : 'Jarak begel (cm)'}
                   <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(s.begel_s)} onCommit={(v) => v >= 5 && v <= 100 && set(k, { begel_s: v / 100 })} data-testid="rebar-bs" />
                 </label>
+                {!mat && (
+                  <label className={lbl}>
+                    Selimut beton (cm)
+                    <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(coverOf(site, k))} onCommit={(v) => v >= 0.5 && v <= 10 && set(k, { cover: v / 100 })} data-testid="rebar-cover" />
+                  </label>
+                )}
                 <label className="col-span-2 flex min-h-[32px] items-center gap-2 text-xs text-slate-700">
                   <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!s.ulir} onChange={(e) => set(k, { ulir: e.target.checked })} data-testid="rebar-ulir" />
                   Besi ulir (D). Kosong = polos (Ø)

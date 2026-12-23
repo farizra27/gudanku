@@ -9,6 +9,7 @@ import { centroidOf, linePoint, polyArea, type Pt } from './rabGeom';
 import { headHeight, openingZ } from './rabOpeningSize';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
 import { hangW } from './rabWallMat';
+import { rawView } from './rabAreaRoom';
 
 export const CANT_T = 0.08;
 export const CANT_D = 0.4;
@@ -252,6 +253,7 @@ export interface CantTotals {
 }
 
 export function cantTotals(site: RabSiteModel): CantTotals {
+  site = rawView(site);
   const out: CantTotals = { n: 0, m3: 0, form: 0, face: 0, why: '', sill: { n: 0, m3: 0, form: 0, why: '' }, post: { n: 0, m3: 0, form: 0, why: '' } };
   const f = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
   const why: string[] = [];
