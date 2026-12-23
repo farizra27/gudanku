@@ -18,6 +18,8 @@ export interface WallCam {
   project: (x: number, y: number, z: number) => [number, number] | null;
   ray: (cx: number, cy: number) => { o: [number, number, number]; d: [number, number, number] };
   eye: [number, number, number];
+  /** Gambar tampak/potongan (tegak lurus): pegangan maju-mundur tidak ditampilkan karena arahnya tidak terlihat. */
+  flat?: boolean;
 }
 export interface WallShapeHandle {
   place: (cam: WallCam) => void;
