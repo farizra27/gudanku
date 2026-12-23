@@ -237,7 +237,10 @@ export function Dwg3DView({
   camRef,
   tplPlace,
   onTplPose,
+  first,
 }: {
+  /** Tampilan awal bila perangkat ini belum pernah memilih (halaman klien). */
+  first?: { render: Render3; wall: WallMode3; paint: PaintMode3 };
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
   camRef?: React.MutableRefObject<WallCam | null>;
   /** Template yang sedang ditempatkan. */
@@ -312,12 +315,12 @@ export function Dwg3DView({
   const redraw = useCallback(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, []);
-  const [renderSet, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, 'HIDDEN'));
-  const [wallSet, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, 'CUT'));
+  const [renderSet, setRender] = useState<Render3>(() => readLs(LS_RENDER, ['WIRE', 'HIDDEN', 'REAL', 'SUPER'] as const, first?.render ?? 'HIDDEN'));
+  const [wallSet, setWallMode] = useState<WallMode3>(() => readLs(LS_WALL, ['UP', 'CUT', 'DOWN'] as const, first?.wall ?? 'CUT'));
   const [help, setHelp] = useState(!mobile);
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
-  const [paintSet, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, 'OFF'));
+  const [paintSet, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, first?.paint ?? 'OFF'));
   // Filter Besi Tulangan: selalu Hidden Line tanpa cat supaya beton tembus pandang & besinya terlihat.
   const besi = !!show?.besi;
   const render: Render3 = besi ? 'HIDDEN' : renderSet;
@@ -1963,8 +1966,12 @@ export function Dwg3DView({
               <div><b>Shift</b> bergerak lebih cepat</div>
               <div><b>Tahan roda scroll</b> + gerak mouse = putar &amp; tilting (atau klik kanan)</div>
               <div><b>Putar roda</b> maju/mundur searah pandangan</div>
-              <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
-              <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
+              {!locked && (
+                <>
+                  <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
+                  <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
+                </>
+              )}
               <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu</div>
               <div><b>Ikon kiri atas</b> klik berulang untuk ganti Tampilan · Dinding · Bukaan · Atap · Cat</div>
             </div>

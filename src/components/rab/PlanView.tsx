@@ -36,7 +36,10 @@ export function PlanView({
   underlay,
   badge,
   openSignal,
+  rabId,
 }: {
+  /** Id RAB (hanya denah utama): menyalakan menu Tautan 3D klien. */
+  rabId?: string;
   site: RabSiteModel;
   readOnly: boolean;
   onChange: (next: RabSiteModel) => void;
@@ -364,6 +367,7 @@ export function PlanView({
           onClose={() => setFullscreen(false)}
           underlay={underlay}
           badge={badge}
+          rabId={rabId}
         />
       )}
     </div>

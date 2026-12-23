@@ -8,7 +8,8 @@ import { CONTRAST_INLINE_SCRIPT } from '@/lib/contrast';
 import { THEME_INLINE_SCRIPT } from '@/lib/themeMode';
 
 // KasKu (/kasku) ikut tema, kontras & ukuran font GudanKu, tetapi punya service worker sendiri: skala UI dan pemulih chunk tidak dijalankan di sana.
-const kecualiKasku = (script: string) => `if(!/^\\/kasku(\\/|$)/.test(location.pathname)){${script}}`;
+// /lihat = halaman klien: ukurannya apa adanya (tanpa skala UI).
+const kecualiKasku = (script: string) => `if(!/^\\/(kasku|lihat)(\\/|$)/.test(location.pathname)){${script}}`;
 
 // Design system: Plus Jakarta Sans disimpan di dalam aplikasi (tetap tampil saat offline).
 const jakarta = localFont({

@@ -18,7 +18,8 @@ import { isKaskuPath } from '@/lib/roles';
  */
 export function RootProviders({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (isKaskuPath(pathname)) return <>{children}</>;
+  // Halaman klien (/lihat/<token>) dibuka tanpa login: tidak memasang provider data, sinkron, maupun AppShell.
+  if (isKaskuPath(pathname) || pathname?.startsWith('/lihat/')) return <>{children}</>;
   return (
     <AppDataProvider>
       <FontScaleProvider>
