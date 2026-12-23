@@ -2,7 +2,7 @@
 // - File build Next.js (/_next/...) TIDAK pernah di-cache oleh SW: nama file berubah setiap build,
 //   sehingga cache lama bisa menyebabkan ChunkLoadError setelah build ulang.
 // - Halaman (navigasi) memakai network-first; cache hanya dipakai saat benar-benar offline.
-const CACHE_NAME = 'gudanku-next-pwa-v44';
+const CACHE_NAME = 'gudanku-next-pwa-v45';
 
 const CORE_ROUTES = [
   '/',
@@ -37,7 +37,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && !k.startsWith('kasku-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -50,6 +50,8 @@ self.addEventListener('fetch', (event) => {
 
   // Biarkan browser mengambil aset build langsung dari server (tanpa SW).
   if (url.pathname.startsWith('/_next/')) return;
+  // KasKu punya service worker sendiri (/kasku-sw.js).
+  if (url.pathname === '/kasku' || url.pathname.startsWith('/kasku/')) return;
   // API route (impor harga Google Sheet / URL / pencarian) selalu langsung ke server.
   if (url.pathname.startsWith('/api/')) return;
 

@@ -32,3 +32,12 @@ Aplikasi berjalan **Offline-First di Dexie IndexedDB** secara langsung dengan se
 5. **Progres Kerja (`/progres-kerja`)**: CRUD Master Progres Kerja & Master Task (khusus `OWNER`), kalkulasi durasi otomatis, serta deduplikasi kebutuhan alat/material (*Dibaca Satu*).
 6. **Riwayat Harga (`/riwayat-harga`)**: statistik harga beli, grafik Harian/Bulanan/Tahunan, dan Quick Estimator.
 7. **Settings (`/settings`)**: Tab `Pengaturan akun` (semua role), Tab `Daftar Pengguna` (khusus `OWNER`), Tab `Master Kategori` (`OWNER` & `ADMIN_GUDANG`).
+
+## KasKu (`/kasku`) — Buku Kas
+Buku kas harian dan proyek untuk satu pencatat, tampil seperti buku tulis bergaris.
+- `/kasku` (HP pencatat): Uang keluar / Uang masuk → Berapa? → Untuk mana? → Untuk apa?, coret, pindahkan proyek, hitung uang di laci, foto nota, dan kirim salinan.
+- `/kasku/pendamping` (monitor): proyek dan nilai kontrak, keuntungan dan margin, halaman bulanan (cetak/PDF, Excel), hasil hitung laci, dan gabung salinan.
+- **Terpisah dari database.** `RootProviders` tidak memasang `AppDataProvider`/`AppShell` di `/kasku`, jadi tidak ada login, sinkron, maupun permintaan ke Supabase. Data hanya ada di IndexedDB `KasKu` pada perangkat itu; pindah perangkat lewat berkas salinan (penggabungan aman diulang).
+- **Aturan:** saldo dan keuntungan selalu dihitung, tidak disimpan; catatan tidak bisa dihapus atau diubah, hanya dicoret (dijaga di `src/lib/kasku/db.ts`); nominal bilangan bulat rupiah.
+- **Offline:** `public/kasku-sw.js` (scope `/kasku`) menyimpan halaman beserta file build-nya, terpisah dari `public/sw.js`.
+- Uji hitungan: `npm run test:kasku`.
