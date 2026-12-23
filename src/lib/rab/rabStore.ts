@@ -19,6 +19,7 @@ import type {
   RabDataSnapshot,
   RabHeader,
   RabHistoricalImport,
+  RabOffer,
   RabRapBreakdown,
   RabWorkItem,
   RabWorkMaster,
@@ -676,6 +677,13 @@ export async function updateSite(user: UserRecord | null, rabId: string, site: R
   await assertEditable(rabId);
   await T.headers().update(rabId, { site, updated_at: nowIso() });
   return applyAutoVolumes(rabId);
+}
+
+/** Batch 26: isian surat penawaran. Tidak mengubah angka RAB, jadi versi Disetujui pun boleh. */
+export async function updateOffer(user: UserRecord | null, rabId: string, offer: RabOffer | undefined) {
+  assertOwner(user);
+  await getHeaderOrThrow(rabId);
+  await T.headers().update(rabId, { offer, updated_at: nowIso() });
 }
 
 export async function setRapMode(user: UserRecord | null, itemId: string, mode: RapMode) {
