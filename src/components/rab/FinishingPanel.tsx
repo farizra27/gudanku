@@ -484,9 +484,15 @@ const TABS = [
   { id: 'furn', label: 'Furniture' },
   { id: 'beton', label: 'Beton non-Struktur' },
 ] as const;
-type FinTab = (typeof TABS)[number]['id'];
+export type FinTab = (typeof TABS)[number]['id'];
 /** Tab terakhir diingat selama editor terbuka (panel dilepas saat pindah tab sidebar). */
 let lastTab: FinTab = 'light';
+let applyTab: ((t: FinTab) => void) | null = null;
+/** Cari: buka tab Finishing tertentu, baik panelnya sudah terpasang maupun belum. */
+export function openFinTab(t: FinTab) {
+  lastTab = t;
+  applyTab?.(t);
+}
 
 /** Update 22 Des malam #2: tab Finishing dibagi Lighting, Kelistrikan, Ceiling, Pengecatan, Tipe Railing, Furniture, Beton non-Struktur. */
 export function FinishingSection(props: FinishingProps) {
@@ -496,6 +502,12 @@ export function FinishingSection(props: FinishingProps) {
     lastTab = t;
     setTabRaw(t);
   };
+  React.useEffect(() => {
+    applyTab = setTabRaw;
+    return () => {
+      applyTab = null;
+    };
+  }, []);
   // Furnitur yang dipilih di denah / 3D membuka tab tempatnya.
   const selKind = selKey?.startsWith('F|') ? site.furniture?.find((f) => `F|${f.id}` === selKey)?.kind : undefined;
   React.useEffect(() => {

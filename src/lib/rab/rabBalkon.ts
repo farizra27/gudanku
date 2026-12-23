@@ -93,8 +93,8 @@ export function balkonPrims(site: RabSiteModel, a: RabArea, pos?: ReturnType<typ
   }
   const cx = p.reduce((s, q) => s + q[0], 0) / p.length;
   const cy = p.reduce((s, q) => s + q[1], 0) / p.length;
-  prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy - 0.1), h: 0.2, text: a.name || 'Balkon' });
-  prims.push({ k: 'T', layer: 'TEKS', x: r3(cx), y: r3(cy + 0.2), h: 0.14, text: `${r2(polyArea(p))} m² \u00b7 ${p.length} sisi` });
+  prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: r3(cx), y: r3(cy - 0.1), h: 0.2, text: a.name || 'Balkon' });
+  prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: r3(cx), y: r3(cy + 0.2), h: 0.14, text: `${r2(polyArea(p))} m² \u00b7 ${p.length} sisi` });
   return { prims, pts: p };
 }
 

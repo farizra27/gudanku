@@ -25,6 +25,9 @@ import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dReba
 import { rebarGroup } from './dwg3dRebar';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
+import { layoutSite, roomPolyOf } from '@/lib/rab/rabPlan';
+import { dotName } from '@/lib/rab/rabRoomShape';
+import { PIPE_FURN } from './PipeFixLayer';
 import { designTexture, floorStyleOf, floorTileTexture, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
@@ -208,6 +211,7 @@ export function Dwg3DView({
   floor,
   level,
   selectedRoomId,
+  dotsRoomId,
   onPickRoom,
   lockRooms = false,
   mobile,
@@ -263,6 +267,8 @@ export function Dwg3DView({
   /** FLOOR = lantai aktif & di bawahnya · ALL = Seluruh Rumah · GROUND = di bawah ±0,00 (pondasi, sloof, pipa & sanitasi tanam). */
   level: Level3;
   selectedRoomId: string | null;
+  /** Edit Ruangan sedang terbuka: sudut-sudut ruangan ini diberi huruf dots (A, B, C, ...). */
+  dotsRoomId?: string | null;
   onPickRoom: (roomId: string | null) => void;
   /** Update 22 Des: filter Tampilan aktif → ruangan tidak bisa diklik. */
   lockRooms?: boolean;
@@ -281,6 +287,7 @@ export function Dwg3DView({
   const boxRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
   const holdRef = useRef<HTMLDivElement>(null);
   const swRef = useRef<SwitchPopupHandle>(null);
   const wallRef = useRef<WallShapeHandle>(null);
@@ -356,7 +363,16 @@ export function Dwg3DView({
   // Pengaman: bila data denah memicu error, mode 3D tetap terbuka (model kosong + pesan), tidak membuat halaman crash.
   const { model, modelErr } = useMemo((): { model: Model3; modelErr: string | null } => {
     try {
-      return { model: buildModel3(site, { struct: showStruct, show, plaster }), modelErr: null };
+      const m = buildModel3(site, { struct: showStruct, show, plaster });
+      const { hideFurn: hf, hideElec: he, hidePipe: hp } = show || {};
+      if (hf || he || hp)
+        m.items = m.items.filter((it) => {
+          if (it.kind === 'FURN') return !(it.furn && (PIPE_FURN as string[]).includes(it.furn.kind) ? hp : hf);
+          if (it.kind === 'LAMP' || it.kind === 'ELEC') return !he;
+          if (it.kind === 'SAN' || it.kind === 'PIPE') return !hp || it.floor === GROUND;
+          return true;
+        });
+      return { model: m, modelErr: null };
     } catch (e) {
       console.error('[Dwg3D] gagal membangun model 3D', e);
       return {
@@ -367,6 +383,16 @@ export function Dwg3DView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, showStruct, showKey, plaster]);
 
+  const roomDots = useMemo((): [number, number, number][] => {
+    const r = dotsRoomId ? site.rooms.find((x) => x.id === dotsRoomId) : null;
+    const rc = r ? layoutSite(site).get(r.id) : null;
+    if (!r || !rc) return [];
+    const z = model.labels.find((l) => l.roomId === r.id)?.at[2] ?? model.base.get(r.floor ?? 1) ?? 0;
+    return roomPolyOf(r, rc).map((q) => [q[0], q[1], z + 0.05]);
+  }, [site, dotsRoomId, model]);
+  useEffect(() => {
+    redraw();
+  }, [roomDots, wallEdit, redraw]);
   // Revisi 22 Des #2: saklar → tombol → lampu; keadaan hanya untuk tampilan (tidak disimpan).
   // Update 22 Des malam: siang bawaannya OFF, malam ON; berganti siang/malam mengembalikan ke bawaan.
   const switches = useMemo(() => {
@@ -883,6 +909,7 @@ export function Dwg3DView({
         if ((live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit) c.kit.render(scene, camera);
         else renderer.render(scene, camera);
         placeLabels();
+        placeDots();
         placeSwitch();
         const view: WallCam = {
           eye: [camera.position.x, camera.position.z, camera.position.y],
@@ -985,6 +1012,28 @@ export function Dwg3DView({
         }
         node.style.display = 'block';
         node.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+      }
+    }
+    /** Huruf dots Edit Ruangan: menghadap kamera, besarnya mengikuti jarak (perspektif). */
+    function placeDots() {
+      const host = dotsRef.current;
+      if (!host?.children.length) return;
+      const w = box!.clientWidth;
+      const h = box!.clientHeight;
+      const v = new THREE.Vector3();
+      for (const node of Array.from(host.children) as HTMLElement[]) {
+        const [x, y, z] = (node.dataset.at || '').split(',').map(Number);
+        v.set(x, z, y);
+        const d = v.distanceTo(camera.position);
+        v.project(camera);
+        if (v.z > 1 || v.z < -1) {
+          node.style.display = 'none';
+          continue;
+        }
+        const k = Math.min(2.2, Math.max(0.6, 14 / Math.max(0.5, d)));
+        node.style.display = 'grid';
+        node.style.zIndex = String(Math.max(1, Math.round(1000 - d * 5)));
+        node.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%) scale(${k.toFixed(3)})`;
       }
     }
     (c as unknown as { apply: () => void }).apply = () => {
@@ -1526,6 +1575,21 @@ export function Dwg3DView({
           onClose={() => setSwPop(null)}
         />
       )}
+      {/* Revisi 24 Des: huruf dots di sudut ruangan yang sedang diedit, selalu menghadap pengguna & mengecil bila jauh. */}
+      <div ref={dotsRef} className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" style={shot ? { display: 'none' } : undefined} data-testid="dwg3d-dots">
+        {!wallEdit &&
+          roomDots.map((q, i) => (
+            <span
+              key={i}
+              data-at={q.join(',')}
+              className="absolute left-0 top-0 grid h-7 w-7 origin-center place-items-center rounded-full border-2 border-white bg-primary text-xs font-bold text-slate-900 shadow-md"
+              style={{ display: 'none' }}
+              data-testid="dwg3d-dot"
+            >
+              {dotName(i)}
+            </span>
+          ))}
+      </div>
       {/* Label nama ruangan */}
       <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" style={shot ? { display: 'none' } : undefined}>
         {model.labels
@@ -1821,7 +1885,7 @@ export function Dwg3DView({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          {roomPop.info && renderRoomInfo && <div className="max-h-[60vh] w-[17rem] max-w-[80vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
+          {roomPop.info && renderRoomInfo && <div className="max-h-[60vh] w-[22rem] max-w-[86vw]">{renderRoomInfo(roomPop.id, () => setRoomPop({ ...roomPop, info: false }))}</div>}
         </div>
       )}
 

@@ -238,6 +238,10 @@ export interface Show3 {
   pipa?: boolean;
   /** Filter Besi Tulangan: hanya beton struktur (tembus pandang) & besinya. */
   besi?: boolean;
+  /** Hide Furniture & Aksesoris: benda ini tidak digambar (cahaya lampu tetap). */
+  hideFurn?: boolean;
+  hideElec?: boolean;
+  hidePipe?: boolean;
 }
 
 export interface Wall3 {

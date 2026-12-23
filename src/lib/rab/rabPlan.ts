@@ -783,7 +783,7 @@ export type Prim = (
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number; /** Revisi 14 Des: warna khusus (mis. elevasi pipa). Kosong = warna layer. */ c?: string }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
   | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number }
-) & { g?: 1 };
+) & { g?: 1; /** Nama & ukuran ruangan/area: satu-satunya teks yang ikut slider Font ruangan. */ nm?: 1; /** Alat yang tersambung pipa (kran, shower, WC, dst.) di layer FURNITUR. */ fx?: 1 };
 
 const line = (layer: Layer, o: 'H' | 'V', c: number, a: number, b: number): Prim =>
   o === 'H' ? { k: 'L', layer, x1: a, y1: c, x2: b, y2: c } : { k: 'L', layer, x1: c, y1: a, x2: c, y2: b };
@@ -1134,7 +1134,7 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   // Revisi 10 Des malam: nama dibungkus ke baris sebanyak yang perlu agar muat selebar ruangan (ikut skala Font Ruangan).
   const est = (t: string) => t.length * h * scale * 0.58;
   const room = Math.max(0.3, width - 0.4);
-  if (est(name) <= room || !name.includes(' ')) return [{ k: 'T', layer: 'TEKS', x: cx, y: r3(cy - 0.12), h, text: name }];
+  if (est(name) <= room || !name.includes(' ')) return [{ k: 'T', layer: 'TEKS', nm: 1, x: cx, y: r3(cy - 0.12), h, text: name }];
   const lines: string[] = [];
   let cur = '';
   for (const w of name.split(' ').filter(Boolean)) {
@@ -1147,7 +1147,7 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   if (cur) lines.push(cur);
   const step = h * 1.1 * scale;
   const top = cy - 0.12 - ((lines.length - 1) * step) / 2;
-  return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', x: cx, y: r3(top + i * step), h, text }));
+  return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', nm: 1, x: cx, y: r3(top + i * step), h, text }));
 }
 
 const NAME_OBSTACLE = new Set<Layer>(['FURNITUR', 'PINTU', 'JENDELA', 'TANGGA', 'SANITASI', 'PIPA', 'VEGETASI', 'KENDARAAN', 'CATATAN', 'TEKS', 'PAGAR']);
@@ -1372,24 +1372,25 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       const down = bottom - cy + (0.34 + 0.1) * k * nameScale + 0.03;
       return (x: number, y: number) => ({ x0: x - hw, y0: y - up, x1: x + hw, y1: y + down });
     };
-    const freeAt = (rectAt: ReturnType<typeof geo>, x: number, y: number) => {
+    const freeAt = (rectAt: ReturnType<typeof geo>, x: number, y: number, strict: boolean) => {
       const r = rectAt(x, y);
       if (r.x0 < box.x0 + 0.04 || r.x1 > box.x1 - 0.04 || r.y0 < box.y0 + 0.04 || r.y1 > box.y1 - 0.04) return false;
       if (![[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].every(([a, b]) => inside(a, b))) return false;
       if (taken.some((t) => overlap(t, r))) return false;
-      return !obstacles.some((o) => primHitsRect(o, r));
+      return !strict || !obstacles.some((o) => primHitsRect(o, r));
     };
     const sx = (box.x1 - box.x0) / 2;
     const sy = (box.y1 - box.y0) / 2;
-    // Revisi 11 Des: coba ukuran normal dulu di semua posisi; kalau tetap menabrak, perkecil bertahap (min 0,45).
+    // Revisi 24 Des: furnitur, pintu & jendela hanya menggeser letak nama, tidak mengecilkan hurufnya. Huruf mengecil
+    // hanya bila tidak muat di ruangannya sendiri atau menimpa nama ruangan lain / void.
     const ks = [k0, k0 * 0.85, k0 * 0.7, 0.55, 0.45].filter((k, i, arr) => k >= 0.45 && arr.indexOf(k) === i);
-    for (const k of ks) {
+    for (const [k, strict] of [[k0, true] as const, ...ks.map((k) => [k, false] as const)]) {
       const rectAt = geo(k);
       const tries: [number, number][] = [[cx, cy]];
       for (const f of [0.25, 0.45, 0.65]) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) tries.push([r3(cx + dx * f * sx), r3(cy + dy * f * sy)]);
       tries[0] = [r3(cx), r3(cy)];
       for (const [x, y] of tries)
-        if (freeAt(rectAt, x, y)) {
+        if (freeAt(rectAt, x, y, strict)) {
           taken.push(rectAt(x, y));
           return [x, y, Math.round(k * 100) / 100] as const;
         }
@@ -1410,7 +1411,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       const [nx, ny, nk] = placeName(r3(cx), cy, r.name, roomSpanW(poly), (x, y) => pointInPoly(poly, x, y), bboxOf(poly));
       const nmp = roomNamePrims(r.name, nx, ny, roomSpanW(poly), nameScale, nk);
       prims.push(...nmp);
-      prims.push({ k: 'T', layer: 'TEKS', x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
+      prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
     const cx = rc.x + rc.w / 2;
@@ -1420,7 +1421,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     const [nx, ny, nk] = placeName(cx, cy, r.name, rc.w, () => true, { x0: rc.x, y0: rc.y, x1: rc.x + rc.w, y1: rc.y + rc.h });
     const nmp = roomNamePrims(r.name, nx, ny, rc.w, nameScale, nk);
     prims.push(...nmp);
-    prims.push({ k: 'T', layer: 'TEKS', x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
+    prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
   }
 
   // Notulen 02 revisi 4: label peil, arsir penahan tanah dan panah kemiringan (hanya ruangan ber-peil).

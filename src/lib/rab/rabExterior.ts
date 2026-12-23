@@ -121,8 +121,8 @@ function areaPrims(a: RabArea): Prim[] {
     }
   }
   if (a.kind === 'TOPIAN') sub += ' · cantilever';
-  out.push({ k: 'T', layer: 'TEKS', x: r3(a.x + w / 2), y: r3(a.y + h / 2 - 0.1), h: 0.2, text: a.name || AREA_KIND_LABEL[a.kind] });
-  out.push({ k: 'T', layer: 'TEKS', x: r3(a.x + w / 2), y: r3(a.y + h / 2 + 0.2), h: 0.14, text: sub });
+  out.push({ k: 'T', layer: 'TEKS', nm: 1, x: r3(a.x + w / 2), y: r3(a.y + h / 2 - 0.1), h: 0.2, text: a.name || AREA_KIND_LABEL[a.kind] });
+  out.push({ k: 'T', layer: 'TEKS', nm: 1, x: r3(a.x + w / 2), y: r3(a.y + h / 2 + 0.2), h: 0.14, text: sub });
   return out;
 }
 

@@ -50,6 +50,7 @@ import { lampCount } from '@/lib/rab/rabLamp';
 import { RoomPaintSection } from './RoomPaintSection';
 import { WallDecorSection } from './WallDecorSection';
 import { ArchSection } from './ArchTools';
+import { OpeningSizeNote } from './OpeningSizeNote';
 import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningSize';
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
@@ -417,6 +418,7 @@ export function OpeningTypesSection({
                       <DraftNumber value={d.height} decimals={2} aria-label={`Tinggi ${d.code}`} onCommit={(v) => v > 0 && putDraft({ height: v })} className={`${field} h-9 text-right`} />
                     </label>
                   </div>
+                  <OpeningSizeNote t={d} />
                   {renderVariantControls(d, putDraft)}
                   <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />
                   <div className="flex justify-end gap-2">
@@ -480,6 +482,7 @@ export function OpeningTypesSection({
                 )}
               </div>
               <div className="flex flex-col gap-1.5 pl-[72px]">
+                <OpeningSizeNote t={t} />
                 {renderVariantControls(t)}
                 <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />
               </div>
