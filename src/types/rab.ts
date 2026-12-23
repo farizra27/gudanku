@@ -65,6 +65,39 @@ export interface RabHeader {
   saved_at?: string | null;
   /** QA 11 Des 2026: tab lembar (Tab 1 = default, id 'main'). Baris memakai RabWorkItem.tab_id. */
   tabs?: RabSheetTab[];
+  /** Batch 26 (lokal): isian surat penawaran klien (kop, termin, syarat). Bukan angka RAB, jadi boleh diubah di versi Disetujui. */
+  offer?: RabOffer;
+}
+
+/** Batch 26: isian PDF penawaran klien. Kosong = memakai bawaan. */
+export interface RabOffer {
+  company?: RabOfferCompany;
+  number?: string;
+  /** Kepada Yth. Kosong = pemilik proyek. */
+  to?: string;
+  subject?: string;
+  /** Masa berlaku penawaran & lama pekerjaan (hari). */
+  valid_days?: number;
+  work_days?: number;
+  /** LENGKAP = lampiran rincian tiap pekerjaan; kosong = ringkas per Bagian. */
+  detail?: 'LENGKAP';
+  terms?: RabOfferTerm[];
+  bank?: string;
+  notes?: string;
+  signer?: string;
+  signer_role?: string;
+}
+export interface RabOfferCompany {
+  name?: string;
+  address?: string;
+  /** Telepon, email, dll. dalam satu baris. */
+  contact?: string;
+  /** Logo kecil (data URL PNG). */
+  logo?: string;
+}
+export interface RabOfferTerm {
+  label: string;
+  pct: number;
 }
 
 export interface RabSheetTab {
