@@ -1651,12 +1651,6 @@ export function PlanFullscreenEditor({
     setPipeNetErr('');
   };
 
-  /** Informasi Ruang → Masukkan ke RAB: simpan, tutup editor, lalu gulir ke kartu Saran RAB lengkap. */
-  const toRab = () => {
-    if (!readOnly) markSaved();
-    onClose();
-    window.setTimeout(() => document.querySelector('[data-testid="auto-rab"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
-  };
   /** Cari: buka lantai, tab, lalu pilih & tengahkan benda yang diklik; menu diberi kilatan di panelnya. */
   const [pendGo, setPendGo] = useState<SearchGo | null>(null);
   const goSearch = (h: SearchHit) => {
@@ -3779,7 +3773,7 @@ export function PlanFullscreenEditor({
               onCornerSelect={setCgSel}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
-                return r ? <RoomInfoCard site={site} room={r} onClose={close} onRab={toRab} /> : null;
+                return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
               }}
             />
           )}
@@ -6110,7 +6104,7 @@ export function PlanFullscreenEditor({
                 </div>
                 {infoOpen && (
                   <RoomInfoFloat left={floatPos.left} top={floatPos.top + 46}>
-                    <RoomInfoCard site={site} room={selectedRoom} onClose={() => setInfoOpen(false)} onRab={toRab} />
+                    <RoomInfoCard site={site} room={selectedRoom} onClose={() => setInfoOpen(false)} />
                   </RoomInfoFloat>
                 )}
                 </>

@@ -1,10 +1,10 @@
 'use client';
 /**
  * Revisi 17 Des: kartu Informasi Ruangan (luas, bukaan, sisi, plester/aci/cat, plafon, furnitur). Update 22 Des: P × L × T, ukuran pintu & jendela, saklar, stopkontak, lampu & sambungannya.
- * Revisi 24 Des: tampilan baru — chip jenis, denah mini, ubin angka, dan tombol Masukkan ke RAB / Rincian Material.
+ * Revisi 24 Des: tampilan baru — chip jenis, denah mini, ubin angka, dan tombol Rincian Material.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, BedDouble, BrickWall, CheckCircle2, CornerDownRight, DoorOpen, Ellipsis, Grid2x2, Lightbulb, Plug, Snowflake, SquareStack, ToggleLeft, Triangle, TriangleAlert, X, Zap } from 'lucide-react';
+import { BedDouble, BrickWall, CheckCircle2, CornerDownRight, DoorOpen, Ellipsis, Grid2x2, Lightbulb, Plug, Snowflake, SquareStack, ToggleLeft, Triangle, TriangleAlert, X, Zap } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { roomInfo } from '@/lib/rab/rabRoomInfo';
 import { roomMaterials, roomWallNeed } from '@/lib/rab/rabMaterialNeeds';
@@ -12,7 +12,7 @@ import { WALL_MAT } from '@/lib/rab/rabWallMat';
 import { floorName } from '@/lib/rab/rabFloors';
 import { drawFloor, floorKey, type Prim } from '@/lib/rab/rabPlan';
 import { renderPrim } from './PlanFullscreenEditor';
-import { btnPrimary, btnSecondary } from './RabUi';
+import { btnSecondary } from './RabUi';
 
 const f2 = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const SIDE_CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -147,7 +147,7 @@ const kindOf = (room: RabRoom, rooftop?: boolean): string => {
   return hit ? hit[1] : room.area ? 'Area' : 'Ruangan';
 };
 
-export function RoomInfoCard({ site, room, onClose, onRab }: { site: RabSiteModel; room: RabRoom; onClose: () => void; /** Buka Saran RAB lengkap (menutup editor). */ onRab?: () => void }) {
+export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room: RabRoom; onClose: () => void }) {
   const info = useMemo(() => roomInfo(site, room), [site, room]);
   const bata = useMemo(() => roomWallNeed(site, room), [site, room]);
   const [mats, setMats] = useState(false);
@@ -318,11 +318,6 @@ export function RoomInfoCard({ site, room, onClose, onRab }: { site: RabSiteMode
         </Section>
       </div>
       <footer className="flex gap-2 border-t border-slate-200 p-3">
-        {onRab && (
-          <button type="button" className={`${btnPrimary} flex-1 !px-2`} onClick={onRab} title="Simpan, tutup editor, lalu buka Saran RAB lengkap" data-testid="info-to-rab">
-            Masukkan ke RAB <ArrowRight />
-          </button>
-        )}
         <button
           type="button"
           className={`${btnSecondary} flex-1 !px-2 ${mats ? '!border-primary !bg-primary/10' : ''}`}
