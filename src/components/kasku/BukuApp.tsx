@@ -7,7 +7,7 @@ import {
   bertanda, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
-import { useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
+import { useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
 import s from './kasku.module.css';
 
 type Layar =
@@ -87,6 +87,7 @@ function Kepala({ kembali, judul }: { kembali: () => void; judul?: string }) {
 
 function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const { catatan, proyek, hitung } = isi;
+  const admin = useAdmin();
   const hariIni = tanggalLokal();
   const saldo = saldoLaci(buku, catatan);
   const { layar, buka, kembali, keAwal } = useLayar<Layar>({ n: 'buku' });
@@ -477,6 +478,12 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
         >
           Kirim salinan ke Fariz
         </button>
+        {admin && (
+          <>
+            <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Halaman pendamping</a>
+            <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>
+          </>
+        )}
       </div>
       <div className={s.kaki}>
         <button type="button" className={cls(s.tombol, s.keluar)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>

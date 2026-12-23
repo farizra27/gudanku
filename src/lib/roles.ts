@@ -52,3 +52,8 @@ export function isPathAllowedForRabOnly(pathname: string | null | undefined): bo
 export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'ADMIN';
 }
+
+/** KasKu (/kasku): ADMIN aktif mendapat jalan ke semua layarnya (buku dan halaman pendamping). */
+export function canUseAllKasku(user: { role?: string | null; is_active?: boolean | null } | null | undefined): boolean {
+  return !!user && user.is_active !== false && user.role === 'ADMIN';
+}

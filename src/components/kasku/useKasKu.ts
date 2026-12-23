@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
+import { perangkatAdmin } from '@/lib/kasku/admin';
 import { bacaSemua } from '@/lib/kasku/db';
 import type { IsiBuku } from '@/lib/kasku/hitung';
 
@@ -56,4 +57,13 @@ export function useServiceWorker(): void {
       navigator.serviceWorker.register('/kasku-sw.js', { scope: '/kasku' }).catch(() => undefined);
     }
   }, []);
+}
+
+/** true bila perangkat ini login sebagai ADMIN GudanKu; di HP pencatat selalu false. */
+export function useAdmin(): boolean {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    void perangkatAdmin().then(setAdmin);
+  }, []);
+  return admin;
 }

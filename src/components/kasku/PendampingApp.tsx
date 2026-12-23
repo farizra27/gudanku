@@ -8,7 +8,7 @@ import {
   angka, bacaSalinan, geserBulan, halamanBulan, namaBulan, persen, rekapProyek, rupiah, tanggalLokal, tanggalPendek, titik, totalHarian,
   type Buku, type Catatan, type IsiBuku, type Proyek,
 } from '@/lib/kasku/hitung';
-import { useIsiBuku, useServiceWorker } from './useKasKu';
+import { useAdmin, useIsiBuku, useServiceWorker } from './useKasKu';
 import s from './kasku.module.css';
 
 const cls = (...x: (string | false | undefined)[]) => x.filter(Boolean).join(' ');
@@ -26,6 +26,7 @@ function kolom(c: Catatan) {
 export function PendampingApp() {
   useServiceWorker();
   const { isi, gagal } = useIsiBuku();
+  const admin = useAdmin();
   const [kabar, setKabar] = useState('');
   const [bulan, setBulan] = useState(() => tanggalLokal().slice(0, 7));
   const [sunting, setSunting] = useState<Proyek | 'baru' | null>(null);
@@ -72,6 +73,7 @@ export function PendampingApp() {
             Kirim salinan
           </button>
           <a className={s.tombol} href="/kasku">Buka buku</a>
+          {admin && <a className={s.tombol} href="/">Ke GudanKu</a>}
         </div>
       </header>
       {kabar && <p className={cls(s.kabar, s.tanpaCetak)} role="status">{kabar}</p>}

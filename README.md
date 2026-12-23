@@ -38,6 +38,7 @@ Buku kas harian dan proyek untuk satu pencatat, tampil seperti buku tulis bergar
 - `/kasku` (HP pencatat): Uang keluar / Uang masuk → Berapa? → Untuk mana? → Untuk apa?, coret, pindahkan proyek, hitung uang di laci, foto nota, dan kirim salinan.
 - `/kasku/pendamping` (monitor): proyek dan nilai kontrak, keuntungan dan margin, halaman bulanan (cetak/PDF, Excel), hasil hitung laci, dan gabung salinan.
 - **Terpisah dari database.** `RootProviders` tidak memasang `AppDataProvider`/`AppShell` di `/kasku`, jadi tidak ada login, sinkron, maupun permintaan ke Supabase. Data hanya ada di IndexedDB `KasKu` pada perangkat itu; pindah perangkat lewat berkas salinan (penggabungan aman diulang).
+- **Admin:** akun ADMIN GudanKu mendapat tombol KasKu di Settings › Aplikasi, serta tombol pindah antara buku, halaman pendamping, dan GudanKu. Ini jalan masuk, bukan pembatas: tanpa sinkron, alamat `/kasku` tidak dikunci per role.
 - **Aturan:** saldo dan keuntungan selalu dihitung, tidak disimpan; catatan tidak bisa dihapus atau diubah, hanya dicoret (dijaga di `src/lib/kasku/db.ts`); nominal bilangan bulat rupiah.
 - **Offline:** `public/kasku-sw.js` (scope `/kasku`) menyimpan halaman beserta file build-nya, terpisah dari `public/sw.js`.
 - Uji hitungan: `npm run test:kasku`.
