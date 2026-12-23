@@ -784,6 +784,7 @@ export class RealKit {
       case 'ROSTER':
         return this.std(`roster${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xf1f0ec), roughness: 1 });
       case 'ARCH':
+        if (it.mat === 'KERAMIK') return this.std(`niche${it.color ?? ''}`, { color: col(0xe7e5e4), roughness: 0.35, metalness: 0 });
         return this.std(`arch${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xfafaf7), roughness: 1 });
       case 'FENCE':
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
@@ -791,6 +792,8 @@ export class RealKit {
         if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });
         return this.std(`metal${it.color ?? ''}`, { color: col(0x2f2f33), roughness: 0.32, metalness: 0.9 });
       case 'GLASS':
+        // Kaca buram shower screen: menyaring pandangan, tidak memantul.
+        if (it.color) return { key: `glass${it.color}`, make: () => new THREE.MeshPhysicalMaterial({ color: col(0xeef4f6), roughness: 0.75, metalness: 0, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.5 }) };
         return {
           key: 'glass',
           make: () =>

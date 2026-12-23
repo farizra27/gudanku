@@ -13,6 +13,7 @@ import { Lisplang3D } from './Lisplang3D';
 import { Cant3D } from './CantileverTools';
 import { Corner3D } from './CornerGlassTools';
 import { Arch3D } from './ArchTools';
+import { Bath3D } from './BathTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -222,6 +223,7 @@ export function Dwg3DView({
   cornerId,
   onCornerSelect,
   archId,
+  bathId,
   camRef,
   tplPlace,
   onTplPose,
@@ -233,6 +235,8 @@ export function Dwg3DView({
   onTplPose?: (p: TplPose) => void;
   /** Ornamen arch terpilih. */
   archId?: string | null;
+  /** Shower screen (`scr:id`), niche (`nic:id`) atau waterproofing dinding (`wp:ruangan`) terpilih. */
+  bathId?: string | null;
   /** Bidang roster terpilih (diedit di muka dindingnya). */
   rosterId?: string | null;
   /** Kaca sudut terpilih. */
@@ -277,6 +281,7 @@ export function Dwg3DView({
   const cantRef = useRef<WallShapeHandle>(null);
   const cornerRef = useRef<WallShapeHandle>(null);
   const archRef = useRef<WallShapeHandle>(null);
+  const bathRef = useRef<WallShapeHandle>(null);
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
@@ -676,7 +681,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -889,6 +894,7 @@ export function Dwg3DView({
         cantRef.current?.place(view);
         cornerRef.current?.place(view);
         archRef.current?.place(view);
+        bathRef.current?.place(view);
         tplRef.current?.place(view);
         if (camOut.current) camOut.current.current = view;
       }
@@ -1095,7 +1101,7 @@ export function Dwg3DView({
       // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
       const tile = !sel && !besi && it.tile ? floorTileTexture(it.tile).map : null;
       const dtx = tile ?? (!sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null);
-      const key = sel ? 'sel' : tile ? `tile-${tile.uuid}` : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? 'glass' : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      const key = sel ? 'sel' : tile ? `tile-${tile.uuid}` : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? `glass${it.color ?? ''}` : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m && dtx) {
         const dm = faceMat(0xffffff);
@@ -1106,7 +1112,7 @@ export function Dwg3DView({
       if (!m) {
         m =
           it.kind === 'GLASS' && !sel
-            ? new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
+            ? new THREE.MeshBasicMaterial({ color: it.color ? 0xe2edf1 : 0xbae6fd, transparent: true, opacity: it.color ? 0.75 : 0.35, depthWrite: false, side: THREE.DoubleSide })
             : faceMat(sel ? 0xfde68a : it.kind === 'PIPE' || own ? new THREE.Color(it.color || '#0284c7').getHex() : FACE[it.kind] ?? 0xffffff, besi && !sel ? 0.13 : 1);
         if (besi && !sel) {
           m.depthWrite = false;
@@ -1194,7 +1200,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.bath ? `bath:${it.bath}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1818,6 +1824,7 @@ export function Dwg3DView({
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {tplPlace && onTplPose && onSite && !locked && !shot && !wallEdit && <TemplateFrame3D ref={tplRef} place={tplPlace} floor={floor} base={model.base.get(tplPlace.t.kind === 'HOUSE' ? 1 : tplPlace.floor) ?? 0} onPose={onTplPose} requestDraw={redraw} />}
+      {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}
       {selectedOpKey && onSite && !locked && !shot && !wallEdit && <Cant3D ref={cantRef} key={selectedOpKey} site={site} opKey={selectedOpKey} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}

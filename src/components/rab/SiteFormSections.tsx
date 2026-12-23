@@ -6,7 +6,7 @@
 import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -54,6 +54,8 @@ import { headHeight, holeH, windowHead, windowSill } from '@/lib/rab/rabOpeningS
 import { roomElevCm, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import { RoomRadiusSection } from './RoomRadiusSection';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
+import { isBathRoom } from '@/lib/rab/rabBath';
+import { BathSection } from './BathTools';
 import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
@@ -1336,6 +1338,7 @@ export function RoomsListSection({
           const lampN = (r.lamps || []).reduce((t, g) => t + lampCount(g), 0) + (r.leds?.length || 0);
           const interiorTab = { id: 'interior', title: 'Panel Kisi & Rak', icon: <LibraryBig />, badge: r.wall_decor?.length || undefined, content: <WallDecorSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const ornamenTab = { id: 'ornamen', title: 'Ornamen Dinding', icon: <DoorOpen />, badge: r.arches?.length || undefined, content: <ArchSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
+          const kmTab = { id: 'km', title: 'Kamar Mandi', icon: <ShowerHead />, badge: (r.screens?.length || 0) + (r.niches?.length || 0) || undefined, content: <BathSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const listrikTab = { id: 'listrik', title: 'Kelistrikan', icon: <Lightbulb />, badge: lampN || undefined, content: <RoomElectricSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const catTab = { id: 'cat', title: 'Warna Cat', icon: <PaintRoller />, badge: r.paint ? '●' : undefined, content: <RoomPaintSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
@@ -1362,6 +1365,7 @@ export function RoomsListSection({
             : [
                 bukaanTab,
                 lantaiTab,
+                ...(isBathRoom(r) ? [kmTab] : []),
                 listrikTab,
                 catTab,
                 interiorTab,

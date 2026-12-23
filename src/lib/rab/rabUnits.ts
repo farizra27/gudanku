@@ -3,6 +3,7 @@
  * salinannya, sehingga bisa diedit penuh dan RAB-nya mengikuti denahnya sendiri. Mode MIRROR (k ganjil) dicerminkan.
  * Semua objek lain (dinding tambahan, area, objek, catatan, kolom/sloof/balok manual, pemipaan) ikut disalin & ditandai unit_k.
  */
+import { mapBath } from './rabBath';
 import { mapArches } from './rabArch';
 import { mapCorners } from './rabCornerGlass';
 import { mapHeads } from './rabOpenHead';
@@ -123,6 +124,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...mapLisp(r.lisp, (o) => [{ side: to(o), flip: flip[to(o)] }]),
     ...mapRosters(r.rosters, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
     ...mapArches(r.arches, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
+    ...mapBath(r, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
     ...mapCorners(r.corner_glass, (v) => (N === 4 ? [1, 0, 3, 2][v] : (N - v) % N), true),
     ...(r.wall_shape ? { wall_shape: mapShapes(r.wall_shape, (o) => ({ side: to(o), flip: flip[to(o)] })) } : {}),
     ...(openings ? { openings } : {}),

@@ -47,6 +47,7 @@ import { calcView } from './rabAreaRoom';
 import { LAMP_META, lampTotals } from './rabLamp';
 import { elecTotals } from './rabElec';
 import { LED_PSU_W, ledTotals } from './rabLed';
+import { bathTotals } from './rabBath';
 import { decorTotals } from './rabWallDecor';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
@@ -672,6 +673,14 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const IN = sec('INTERIOR', 'Pekerjaan Interior');
   rule(IN, 'Panel kisi kayu', 'm2', Math.round(DT.panel * 100) / 100, DT.whyPanel);
   rule(IN, 'Rak dinding multiplek 18 mm + HPL', "m'", Math.round(DT.shelf * 100) / 100, DT.whyShelf);
+  // Kamar mandi: shower screen, tanggul & niche (waterproofing dindingnya di Pekerjaan Waterproofing).
+  const BT = bathTotals(site);
+  const KM = sec('KAMAR_MANDI', 'Pekerjaan Kamar Mandi');
+  for (const [mm, g] of [...BT.glass].sort((a, b) => a[0] - b[0])) rule(KM, `Shower screen kaca tempered ${mm} mm (profil & pasang)`, 'm2', g.m2, `panjang kaca × tinggi: ${g.why.join(' + ')}`);
+  rule(KM, 'Pintu shower kaca (engsel, handel & karet seal)', 'set', BT.doors.swing, BT.why.door.join(' + '));
+  rule(KM, 'Pintu shower kaca geser (rel, roda, handel & karet seal)', 'set', BT.doors.slide, BT.why.door.join(' + '));
+  rule(KM, 'Tanggul shower bata + keramik', "m'", BT.curb, BT.why.curb.join(' + '));
+  rule(KM, 'Niche dinding (bobok, waterproofing & keramik)', 'unit', BT.niche, `${BT.why.niche.join(' + ')}; keramik ${f(BT.nicheM2)} m²`);
   const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
   for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);
 

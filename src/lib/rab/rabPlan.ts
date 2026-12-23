@@ -52,6 +52,7 @@ import { arcAngles, hasRadius, roomFillets } from './rabRadius';
 import { ceilLevelPrims } from './rabCeilLevels';
 import { lampPrims } from './rabLamp';
 import { ledPrims } from './rabLed';
+import { bathPrims } from './rabBath';
 import { decorPrims } from './rabWallDecor';
 import { elecPrims } from './rabElec';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
@@ -1336,7 +1337,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   prims.push(...neighborWallPrims(rooms, pos, t2));
   // Revisi 10 Des malam: railing/parapet/kaca di Sisi Terbuka & tepi void.
   prims.push(...finishPrims(site, floor, pos));
-  prims.push(...furniturePrims(site, floor), ...decorPrims(site, floor));
+  prims.push(...furniturePrims(site, floor), ...decorPrims(site, floor), ...bathPrims(site, floor, pos));
 
   // Nama ruangan.
   // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).

@@ -7,6 +7,7 @@
  *           lantai kamar mandi, balkon, rooftop & dak outdoor + keliling dinding/parapetnya × tinggi naik dinding.
  * Semua sudah dikali jumlah unit seperti ringkasan lain. Hitungan RAB lain tidak berubah.
  */
+import { wpWalls } from './rabBath';
 import { archFieldArea } from './rabArch';
 import { cornerGlassArea } from './rabCornerGlass';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
@@ -151,6 +152,9 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
       // Rooftop: dinding kuda-kuda di keliling void ikut dilapis setinggi naik dinding.
       if (isRooftopRoom(site, r)) for (const v of r.voids || []) if (v.kind === 'KUDA' && kudaWallH(v) > 0) { const xs = v.pts.map((q) => q.x); const ys = v.pts.map((q) => q.y); per += 2 * (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)); }
       corner += per * c;
+      // Kamar mandi dengan tinggi waterproofing sendiri: per sisi, dikurangi pintu & jendela.
+      const own = k === 'KM' ? wpWalls(site, r, up, pos) : null;
+      if (own) return add(k, (floor + own.area) * c, `${r.name} (lantai ${f2(floor)} + dinding ${own.parts.join(' + ')})`);
       add(k, (floor + per * up) * c, `${r.name} (lantai ${f2(floor)} + keliling ${f2(per)} × ${f2(up)})`);
     };
     const k = kindOf(r);
