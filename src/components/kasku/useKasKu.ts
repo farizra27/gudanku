@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { aksesPerangkat, type AksesKasKu } from '@/lib/kasku/admin';
+import { akunPerangkat, type AkunPerangkat, type AksesKasKu } from '@/lib/kasku/admin';
 import { bacaSemua } from '@/lib/kasku/db';
 import type { IsiBuku } from '@/lib/kasku/hitung';
 
@@ -60,14 +60,15 @@ export function useServiceWorker(): void {
 }
 
 export const KonteksAkses = createContext<AksesKasKu | null>(null);
+export const KonteksAkun = createContext<AkunPerangkat | null>(null);
 
-/** null = masih diperiksa. Dibaca sekali oleh PenjagaAkses, lalu dibagikan lewat KonteksAkses. */
-export function usePeriksaAkses(): AksesKasKu | null {
-  const [akses, setAkses] = useState<AksesKasKu | null>(null);
+/** null = masih diperiksa. Dibaca sekali oleh PenjagaAkses, lalu dibagikan lewat konteks. */
+export function usePeriksaAkun(): AkunPerangkat | null {
+  const [akun, setAkun] = useState<AkunPerangkat | null>(null);
   useEffect(() => {
-    void aksesPerangkat().then(setAkses);
+    void akunPerangkat().then(setAkun);
   }, []);
-  return akses;
+  return akun;
 }
 
 /** true bila perangkat ini login sebagai OWNER atau ADMIN GudanKu; untuk Staff KasKu selalu false. */

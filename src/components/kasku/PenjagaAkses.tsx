@@ -5,13 +5,14 @@ import { usePathname } from 'next/navigation';
 import { KASKU_HOME } from '@/lib/roles';
 import { perbaruiAcuan } from '@/lib/kasku/acuan';
 import { mulaiSinkron } from '@/lib/kasku/sinkron';
-import { KonteksAkses, usePeriksaAkses } from './useKasKu';
+import { KonteksAkses, KonteksAkun, usePeriksaAkun } from './useKasKu';
 import { Kerangka } from './Kerangka';
 import s from './kasku.module.css';
 
 /** Dipasang di layout, jadi berlaku untuk semua halaman di bawah /kasku. */
 export function PenjagaAkses({ children }: { children: React.ReactNode }) {
-  const akses = usePeriksaAkses();
+  const akun = usePeriksaAkun();
+  const akses = akun?.akses ?? null;
   const pathname = usePathname();
   // Staff KasKu hanya memakai buku; halaman pendamping (nilai kontrak, margin) khusus OWNER & ADMIN
   const staffSalahAlamat = akses === 'staff' && pathname !== KASKU_HOME;
@@ -58,5 +59,11 @@ export function PenjagaAkses({ children }: { children: React.ReactNode }) {
       </main>
     );
   }
-  return <KonteksAkses.Provider value={akses}><Kerangka>{children}</Kerangka></KonteksAkses.Provider>;
+  return (
+    <KonteksAkun.Provider value={akun}>
+      <KonteksAkses.Provider value={akses}>
+        <Kerangka>{children}</Kerangka>
+      </KonteksAkses.Provider>
+    </KonteksAkun.Provider>
+  );
 }

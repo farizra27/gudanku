@@ -8,7 +8,7 @@ import {
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
 import { KonteksAkses, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
-import { Kop, PERISTIWA_CATAT } from './Kerangka';
+import { Kop, PERISTIWA_AKSI } from './Kerangka';
 import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
 
@@ -24,6 +24,16 @@ interface Pesan {
 }
 
 const cls = (...x: (string | false | undefined)[]) => x.filter(Boolean).join(' ');
+
+/** Top bar selebar halaman, isi buku tetap satu kolom. */
+function DenganKop({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={s.denganKop}>
+      <Kop />
+      <main className={s.hp}>{children}</main>
+    </div>
+  );
+}
 
 export function BukuApp() {
   useServiceWorker();
@@ -51,15 +61,13 @@ function MulaiBuku() {
   const [gagal, setGagal] = useState(false);
   if (menunggu) {
     return (
-      <main className={s.hp}>
-        <Kop />
+      <DenganKop>
         <div className={s.isi}>{menunggu}</div>
-      </main>
+      </DenganKop>
     );
   }
   return (
-    <main className={s.hp}>
-      <Kop />
+    <DenganKop>
       <div className={s.isi}>
         <h1 className={s.judul}>Berapa uang di laci sekarang?</h1>
         <PapanAngka nilai={nominal} ubah={setNominal} />
@@ -76,7 +84,7 @@ function MulaiBuku() {
           <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Pasang dari salinan lama</a>
         )}
       </div>
-    </main>
+    </DenganKop>
   );
 }
 
@@ -142,25 +150,44 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     buka({ n: 'berapa' });
   };
 
-  // Tombol "Catat Uang Keluar" di menu. Catatan yang sedang diisi tidak pernah dibuang.
-  const catatDariMenu = useRef(() => undefined as void);
-  catatDariMenu.current = () => {
-    const mengisi = draf && ['berapa', 'untukMana', 'untukApa', 'tulis', 'tanggal'].includes(layar.n);
-    if (!mengisi) mulaiCatat('keluar');
-    else if (layar.n === 'berapa' && draf.nominal === 0) isiDraf({ jenis: 'keluar' });
+  const mulaiHitung = () => {
+    setPesan(null);
+    setFisik(0);
+    idHitung.current = idBaru();
+    buka({ n: 'hitung' });
   };
-  useEffect(() => {
-    const catat = (e: Event) => {
-      e.preventDefault();
-      catatDariMenu.current();
-    };
-    window.addEventListener(PERISTIWA_CATAT, catat);
-    if (new URLSearchParams(window.location.search).get('catat') === 'keluar') {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
-      catatDariMenu.current();
+
+  // Tombol menu saat buku terbuka. Catatan yang sedang diisi tidak pernah dibuang.
+  const jalankanAksi = (aksi: string) => {
+    if (draf && ['berapa', 'untukMana', 'untukApa', 'tulis', 'tanggal'].includes(layar.n)) {
+      if (layar.n === 'berapa' && draf.nominal === 0 && aksi !== 'hitung') isiDraf({ jenis: aksi === 'masuk' ? 'masuk' : 'keluar' });
+      return;
     }
-    return () => window.removeEventListener(PERISTIWA_CATAT, catat);
+    if (aksi === 'keluar') mulaiCatat('keluar');
+    else if (aksi === 'masuk') mulaiCatat('masuk');
+    else if (aksi === 'hitung' && layar.n !== 'hitung') mulaiHitung();
+  };
+  const aksiTerbaru = useRef(jalankanAksi);
+  aksiTerbaru.current = jalankanAksi;
+  useEffect(() => {
+    const tangani = (e: Event) => {
+      e.preventDefault();
+      aksiTerbaru.current((e as CustomEvent<string>).detail);
+    };
+    window.addEventListener(PERISTIWA_AKSI, tangani);
+    return () => window.removeEventListener(PERISTIWA_AKSI, tangani);
   }, []);
+
+  // Dari halaman lain, tombol menu membuka /kasku?aksi=…; dijalankan sekali, lalu alamatnya dibersihkan
+  const aksiAwal = useRef(false);
+  useEffect(() => {
+    if (aksiAwal.current) return;
+    aksiAwal.current = true;
+    const aksi = new URLSearchParams(window.location.search).get('aksi');
+    if (!aksi) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    jalankanAksi(aksi);
+  });
 
   const kotakPesan = pesan && (
     <div className={s.pesan} role="status">
@@ -464,8 +491,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const singkat = (b: string) => tanggalPendek(`${b}-01`).slice(2);
 
   return (
-    <main className={s.hp}>
-      <Kop />
+    <DenganKop>
       <div className={s.isi}>
         <div className={s.bulan}>
           <button type="button" className={s.tombol} disabled={!adaSebelum} onClick={() => setBulan(geserBulan(bulan, -1))}>‹ {singkat(geserBulan(bulan, -1))}</button>
@@ -483,12 +509,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
           <button
             type="button"
             className={s.tombol}
-            onClick={() => {
-              setPesan(null);
-              setFisik(0);
-              idHitung.current = idBaru();
-              buka({ n: 'hitung' });
-            }}
+            onClick={mulaiHitung}
           >
             Hitung uang di laci
           </button>
@@ -531,7 +552,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
         <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>
         <button type="button" className={s.tombol} onClick={() => mulaiCatat('masuk')}>+ Uang masuk</button>
       </div>
-    </main>
+    </DenganKop>
   );
 }
 

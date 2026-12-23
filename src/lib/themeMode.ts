@@ -151,30 +151,26 @@ export function storeThemeMode(mode: ThemeMode, userId?: string | null) {
   }
 }
 
-/** Tema yang dipilih OWNER/ADMIN di KasKu. KasKu tidak menulis data GudanKu; GudanKu menyimpannya ke akun saat dibuka. */
+/**
+ * Tema yang dipilih OWNER/ADMIN di KasKu, per user. KasKu tidak menulis data GudanKu, jadi GudanKu yang
+ * menyimpannya ke akun saat dibuka (ThemeContext). Tanpa ini tema akun yang lama langsung menimpanya.
+ */
 const TITIPAN_KEY = 'gk_theme_titipan';
 
-export function titipkanTema(mode: ThemeMode) {
+export function titipkanTema(mode: ThemeMode, userId: string) {
   try {
-    localStorage.setItem(TITIPAN_KEY, mode);
+    localStorage.setItem(TITIPAN_KEY, JSON.stringify({ userId, mode }));
   } catch {
     /* mode privat: abaikan */
   }
 }
 
-export function hapusTemaTitipan() {
+export function ambilTemaTitipan(userId: string): ThemeMode | null {
   try {
+    const v = JSON.parse(localStorage.getItem(TITIPAN_KEY) || 'null') as { userId?: string; mode?: string } | null;
+    if (v?.userId !== userId) return null;
     localStorage.removeItem(TITIPAN_KEY);
-  } catch {
-    /* abaikan */
-  }
-}
-
-export function ambilTemaTitipan(): ThemeMode | null {
-  try {
-    const v = localStorage.getItem(TITIPAN_KEY);
-    localStorage.removeItem(TITIPAN_KEY);
-    return v ? normalizeThemeMode(v) : null;
+    return normalizeThemeMode(v.mode);
   } catch {
     return null;
   }
