@@ -40,6 +40,21 @@ export function sidePaint(r: RabRoom, side: number): string | null {
   return normHex(p.sides?.[String(side)]) ?? normHex(p.all);
 }
 
+/** Batch 23: ruangan yang ikut cat dalam universal (Area & Rooftop = luar bangunan). */
+export const paintInFollows = (site: RabSiteModel, r: RabRoom): boolean => !r.area && !isRooftopRoom(site, r);
+
+/** Batch 23: warna induk cat dalam untuk ruangan ini: universal → "Semua sisi" ruangan → bawaan. */
+export const paintInParent = (site: RabSiteModel, r: RabRoom): string => (paintInFollows(site, r) ? normHex(site.universal?.paint_in) : null) ?? normHex(r.paint?.all) ?? PAINT_IN_DEFAULT;
+
+/** Batch 23: cat muka dalam satu sisi yang berlaku; null = tidak diatur sama sekali. */
+export function innerPaint(site: RabSiteModel, r: RabRoom, side: number): string | null {
+  const uni = paintInFollows(site, r) && !r.paint?.in_free?.includes(side) ? normHex(site.universal?.paint_in) : null;
+  return uni ?? sidePaint(r, side);
+}
+
+/** Batch 23: bagian yang dicat: balok, atau dak (tepi / bawah) milik ruangan di atasnya. Kosong = dinding & struktur lain. */
+export type PaintPart = 'BEAM' | { slab: string; under?: boolean };
+
 /** Ruangan yang punya warna cat (untuk menu "Copy Warna dari Ruangan"). */
 export function paintedRooms(site: RabSiteModel, exceptId?: string): RabRoom[] {
   return site.rooms.filter((r) => r.id !== exceptId && r.paint && (normHex(r.paint.all) || Object.values(r.paint.sides || {}).some((v) => normHex(v))));
@@ -99,7 +114,15 @@ export function ownExtSides(r: RabRoom, pl: Pt[]): { A: Pt; B: Pt; c: string }[]
 /** Batas pergantian cat luar di denah: benda yang melintasinya (balok, tepi dak) dipotong di titik ini. */
 export function paintBreaks(site: RabSiteModel): Pt[] {
   const pos = layoutSite(site);
-  return site.rooms.flatMap((r) => (r.paint?.ext && pos.get(r.id) ? ownExtSides(r, roomPolyOf(r, pos.get(r.id) as Rect)).flatMap((s) => [s.A, s.B]) : []));
+  return site.rooms.flatMap((r) => {
+    const p = r.paint;
+    const rc = pos.get(r.id);
+    if (!p || !rc) return [];
+    const pl = roomPolyOf(r, rc);
+    // Batch 23: balok & dak yang diputus juga berganti warna tepat di ujung sisinya.
+    const own = site.paint_parts ? [p.beam, p.beam_in, p.slab].flatMap((rec) => Object.keys(rec || {}).flatMap((k) => [pl[Number(k)], pl[(Number(k) + 1) % pl.length]])).filter(Boolean) : [];
+    return [...(p.ext ? ownExtSides(r, pl).flatMap((s) => [s.A, s.B]) : []), ...own];
+  });
 }
 
 /** Potongan 0…1 sepanjang ruas P→Q di titik-titik batas yang menempel ruas itu. */
@@ -116,7 +139,7 @@ export function splitAt(P: Pt, Q: Pt, breaks: Pt[]): number[] {
 }
 
 /** (x, y denah, z tegak) titik di depan muka → hex. */
-export type Painter = (x: number, y: number, z: number) => string;
+export type Painter = (x: number, y: number, z: number, part?: PaintPart) => string;
 
 /** Ruangan & rentang tegak yang dicakup cat dalamnya, lantai teratas & ruangan terkecil lebih dulu. */
 function paintZones(site: RabSiteModel, pos: Map<string, Rect>, bases: Map<number, number>) {
@@ -152,6 +175,71 @@ export function makeOutside(site: RabSiteModel): (x: number, y: number, z: numbe
     });
   const zones = all.filter((o) => !o.r.area && !isRooftopRoom(site, o.r) && !openAir(o));
   return (x, y, z) => !zones.some((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
+}
+
+/** Indeks sisi poligon yang paling dekat dengan titik. */
+export function nearestSide(pl: Pt[], x: number, y: number): number {
+  let best = 0;
+  let bd = Infinity;
+  for (let i = 0; i < pl.length; i++) {
+    const d = segDist([x, y], pl[i], pl[(i + 1) % pl.length]);
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export interface PaintSpot {
+  room: RabRoom;
+  side: number;
+  /** Titiknya di dalam ruangan (muka dalam) atau di depan sisi luarnya. */
+  inner: boolean;
+}
+
+/**
+ * Batch 23: pemilik satu titik di depan muka dinding/balok: ruangan yang memuatnya, atau sisi ruangan yang muka luarnya
+ * tepat di belakang titik itu (ruangan di bawah balok dulu, lalu ruangan yang berdiri di atasnya).
+ */
+export function paintLocator(site: RabSiteModel): (x: number, y: number, z: number) => PaintSpot | null {
+  const bases = floorBases(site);
+  const rooms = paintZones(site, layoutSite(site), bases);
+  const floors = [...bases.keys()].sort((a, b) => a - b);
+  const halfT = drawWallT(site) / 2;
+  const sides = rooms.flatMap((o) => {
+    const b = bases.get(o.f) ?? 0;
+    const up = floors.find((f) => f > o.f);
+    return o.pl.map((A, side) => {
+      const B = o.pl[(side + 1) % o.pl.length];
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      const n: Pt = [-(B[1] - A[1]) / L, (B[0] - A[0]) / L];
+      const k = pointInPoly(o.pl, (A[0] + B[0]) / 2 + n[0] * 0.05, (A[1] + B[1]) / 2 + n[1] * 0.05) ? -1 : 1;
+      return { room: o.r, side, A, L, u: [(B[0] - A[0]) / L, (B[1] - A[1]) / L] as Pt, n: [n[0] * k, n[1] * k] as Pt, b, z0: o.f === floors[0] ? -Infinity : b - 0.02, z1: up != null ? (bases.get(up) ?? 0) - 0.02 : Infinity };
+    });
+  });
+  return (x, y, z) => {
+    const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
+    if (hit) return { room: hit.r, side: nearestSide(hit.pl, x, y), inner: true };
+    let best: PaintSpot | null = null;
+    let score = Infinity;
+    for (const s of sides) {
+      const stand = z < s.z0;
+      if (z > s.z1 || (stand && z < s.b - 1)) continue;
+      const perp = (x - s.A[0]) * s.n[0] + (y - s.A[1]) * s.n[1];
+      if (perp < 0.005) continue;
+      const t = (x - s.A[0]) * s.u[0] + (y - s.A[1]) * s.u[1];
+      const over = Math.max(0, -t, t - s.L);
+      const d = Math.hypot(perp, over);
+      if (d >= 0.4 || over > perp + 0.005 || over > halfT + 0.005) continue;
+      const sc = d + (stand ? 1 : 0);
+      if (sc < score) {
+        score = sc;
+        best = { room: s.room, side: s.side, inner: false };
+      }
+    }
+    return best;
+  };
 }
 
 /**
@@ -199,17 +287,22 @@ export function makePainter(site: RabSiteModel): Painter {
   const wall: Painter = (x, y, z) => {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
     if (!hit) return extAt(x, y, z);
-    let best = 0;
-    let bd = Infinity;
-    for (let i = 0; i < hit.pl.length; i++) {
-      const d = segDist([x, y], hit.pl[i], hit.pl[(i + 1) % hit.pl.length]);
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
-    }
     // Area terbuka (teras, balkon, rooftop) = luar bangunan, kecuali diberi warna sendiri.
-    return sidePaint(hit.r, best) ?? (hit.r.area ? extAt(x, y, z) : PAINT_IN_DEFAULT);
+    return innerPaint(site, hit.r, nearestSide(hit.pl, x, y)) ?? (hit.r.area ? extAt(x, y, z) : PAINT_IN_DEFAULT);
+  };
+  // Batch 23: balok & dak punya warna sendiri per sisi, terlepas dari dinding di sisinya.
+  const locate = site.paint_parts ? paintLocator(site) : null;
+  const byId = new Map(rooms.map((o) => [o.r.id, o]));
+  const partAt = (x: number, y: number, z: number, part: PaintPart): string => {
+    if (part !== 'BEAM') {
+      const o = byId.get(part.slab);
+      return (part.under ? normHex(o?.r.paint?.slab_under) : o ? normHex(o.r.paint?.slab?.[String(nearestSide(o.pl, x, y))]) : null) ?? ext0;
+    }
+    const s = locate!(x, y, z);
+    if (!s) return ext0;
+    const p = s.room.paint;
+    if (!s.inner) return normHex(p?.beam?.[String(s.side)]) ?? ext0;
+    return normHex(p?.beam_in?.[String(s.side)]) ?? (s.room.area ? (normHex(p?.all) ?? ext0) : paintInParent(site, s.room));
   };
   // Dinding parapet: ruas as, tebal, rentang tegak & sisi dalamnya.
   const paras = [...new Set(rooms.map((o) => o.f))].flatMap((f) =>
@@ -280,8 +373,9 @@ export function makePainter(site: RabSiteModel): Painter {
       ];
       for (const [P, Q, nrm] of ring) paras.push({ P, Q, nrm, half: w / 2 + 0.05, z0: z0 - 0.02, z1: z0 + (Number(v.parapet.h) || 0) + 0.05, inC, outC });
     }
-  if (!paras.length) return wall;
-  return (x, y, z) => {
+  if (!paras.length && !locate) return wall;
+  return (x, y, z, part) => {
+    if (part && locate) return partAt(x, y, z, part);
     let hit: (typeof paras)[number] | null = null;
     let bd = Infinity;
     for (const p of paras) {

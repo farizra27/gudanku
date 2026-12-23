@@ -469,6 +469,17 @@ export interface RabRoomPaint {
   parapet?: { in?: Record<string, string>; out?: Record<string, string> };
   /** Update 22 Des malam: cat muka LUAR per sisi (kunci = indeks sisi), terlepas dari cat luar bangunan. Kosong = ikut cat luar. */
   ext?: Record<string, string>;
+  /** Batch 23: sisi (indeks) yang diputus dari cat dalam universal (RabSiteModel.universal.paint_in). */
+  in_free?: number[];
+  /**
+   * Batch 23: balok tampak & dak yang diputus dari cat universalnya, per sisi. beam_in = muka balok yang menghadap ke ruangan
+   * ini, beam = muka luar balok, slab = tepi dak lantai ruangan ini, slab_under = bawah daknya (kantilever).
+   * Berlaku setelah RabSiteModel.paint_parts; sebelumnya balok & dak ikut warna dinding di sisinya.
+   */
+  beam_in?: Record<string, string>;
+  beam?: Record<string, string>;
+  slab?: Record<string, string>;
+  slab_under?: string;
 }
 
 /** Revisi 17 Des: Topian (sun shading / kanopi beton / cantilever slab) di atas pintu/jendela pada dinding Luar. */
@@ -1186,6 +1197,8 @@ export interface RabRoad {
 export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
+  /** Batch 23: warna balok & dak sudah terpisah dari warna dinding di sisinya (lihat rabPaintFaces.ts). */
+  paint_parts?: boolean;
   /** Update 22 Des malam: sloof & pondasi yang tampak di atas tanah (sisi luar) diplester, diaci & dicat. Kosong = tidak. */
   paint_base?: { color?: string; /** Bagian & tahap yang dimatikan. Kosong = semua dikerjakan. */ off?: RabBaseFinish[] };
   /**
@@ -1203,7 +1216,7 @@ export interface RabSiteModel {
   floor_tile?: RabFloorTile;
   floor_tile_spare?: number;
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Batch 23: cat dinding dalam semua ruangan. */ paint_in?: string; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number };
   /** Pemipaan otomatis: sisi pipa & ball valve yang diatur user. */
   pipe_edits?: { moves?: RabPipeMove[]; valves?: RabPipeValve[] };
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
