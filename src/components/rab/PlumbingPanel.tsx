@@ -37,6 +37,7 @@ import { FURNITURE_LABEL, furnSize } from '@/lib/rab/rabFurniture';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { rabUid } from '@/lib/rab/rabStore';
 import { PipeAutoCard } from './PipeSettings';
+import { TankFields } from './TankTools';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
 import { FurnThumb } from './FinishingPanel';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -174,7 +175,7 @@ export function PlumbingSection({
             {(
               [
                 ['Di Ground (tertanam)', BURIED_KINDS],
-                ['Air bersih', ['SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG']],
+                ['Air bersih', ['SUMUR_BOR', 'METERAN_AIR', 'POMPA_TARIK', 'POMPA_DORONG']],
                 ['Air kotor & air hujan', ['FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN']],
               ] as [string, RabPlumbPointKind[]][]
             ).map(([title, ks]) => (
@@ -323,7 +324,8 @@ export function PlumbingSection({
       {pl.points
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
-          <SanPointCard key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
+          <SanPointCard
+                site={site} key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
         ))}
       {pl.pipes
         .filter((q) => q.floor === floor && (!pipeFilter || q.kind === pipeFilter))
@@ -391,7 +393,7 @@ const field = 'h-8 w-full rounded-control border border-slate-200 bg-white px-2 
 const lbl = 'flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-slate-600';
 
 /** Revisi 15 Des: titik sanitasi diedit seperti ruangan (ukuran P × L × kedalaman, putar, posisi, hapus). */
-function SanPointCard({ q, active, readOnly, onPatch, onDelete }: { q: RabPlumbPoint; active?: boolean; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
+function SanPointCard({ site, q, active, readOnly, onPatch, onDelete }: { site: RabSiteModel; q: RabPlumbPoint; active?: boolean; readOnly?: boolean; onPatch: (p: Partial<RabPlumbPoint>) => void; onDelete: () => void }) {
   const buried = BURIED_KINDS.includes(q.kind);
   const inch = hasPointInch(q.kind);
   const sized = q.kind !== 'ROOF_DRAIN' && q.kind !== 'BUANG_HUJAN';
@@ -418,7 +420,7 @@ function SanPointCard({ q, active, readOnly, onPatch, onDelete }: { q: RabPlumbP
             [
               ['P (m)', b.w, (v: number) => onPatch({ w: v })],
               ['L (m)', b.l, (v: number) => onPatch({ l: v })],
-              [q.kind === 'POMPA_TARIK' || q.kind === 'POMPA_DORONG' ? 'Tinggi (m)' : 'Dalam (m)', b.d, (v: number) => onPatch({ d: v })],
+              [q.kind === 'POMPA_TARIK' || q.kind === 'POMPA_DORONG' || q.kind === 'METERAN_AIR' ? 'Tinggi (m)' : 'Dalam (m)', b.d, (v: number) => onPatch({ d: v })],
               ['Putar (°)', Number(q.rot) || 0, (v: number) => onPatch({ rot: ((v % 360) + 360) % 360 || undefined })],
             ] as [string, number, (v: number) => void][]
           ).map(([t, v, fn], i) => (
@@ -429,7 +431,8 @@ function SanPointCard({ q, active, readOnly, onPatch, onDelete }: { q: RabPlumbP
           ))}
         </div>
       )}
-      {buried && <p className="text-[11px] text-slate-500">Ukuran luar, sudah termasuk tutup beton {Math.round(SAN_LID * 100)} cm.</p>}
+      {q.kind === 'GROUND_TANK' && <TankFields site={site} q={q} readOnly={readOnly} onPatch={onPatch} />}
+      {buried && q.kind !== 'GROUND_TANK' && <p className="text-[11px] text-slate-500">Ukuran luar, sudah termasuk tutup beton {Math.round(SAN_LID * 100)} cm.</p>}
       {inch && (
         <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={`Ukuran pipa ${POINT_LABEL[q.kind]}`} data-testid="point-inch">
           {(['2', '3', '4'] as const).map((k) => (

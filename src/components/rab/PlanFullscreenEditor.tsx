@@ -135,6 +135,8 @@ import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
 import { CantCanvas, CantControls, CantPalette, dropCant } from './CantileverTools';
 import { CornerCanvas, CornerPalette, CornerPanel, dropCorner, type CornerPreset } from './CornerGlassTools';
+import { TankCanvas } from './TankTools';
+import { tankById } from '@/lib/rab/rabTank';
 import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick } from './BathTools';
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
 import { archItems, type ArchPreset } from '@/lib/rab/rabArch';
@@ -975,6 +977,8 @@ export function PlanFullscreenEditor({
   const [elecSel, setElecSel] = useState<string | null>(null);
   /** Alat pemipaan terpilih: "F|id" furnitur atau "P|id" titik pemipaan. */
   const [pipeFixSel, setPipeFixSel] = useState<string | null>(null);
+  /** Ground tank terpilih (id titiknya): pegangannya tampil di denah Ground, 3D & potongan. */
+  const tankOn = pipeFixSel?.startsWith('P|') ? (tankById(site, pipeFixSel.slice(2))?.id ?? null) : null;
   /** Sisi pipa / ball valve otomatis yang terpilih di kanvas & alasan geseran terakhir ditolak. */
   const [pipeNetSel, setPipeNetSel] = useState<string | null>(null);
   const [pipeNetErr, setPipeNetErr] = useState('');
@@ -2816,6 +2820,19 @@ export function PlanFullscreenEditor({
       setCgSel(key.slice(3));
       return;
     }
+    if (key.startsWith('tank:')) {
+      const q = tankById(site, key.slice(5));
+      if (!q || lockOn) return;
+      if (q.floor !== floor) {
+        pickLater.current = [key, q.floor];
+        onFloorChange(q.floor);
+        return;
+      }
+      clearSelection();
+      setPipeFixSel(`P|${q.id}`);
+      setSidebarTab('pipe');
+      return;
+    }
     if (key.startsWith('bath:')) {
       if (lockOn) return;
       if (f !== floor) onFloorChange(f);
@@ -3532,6 +3549,7 @@ export function PlanFullscreenEditor({
               cornerId={cgSel}
               archId={archItem?.id ?? null}
               bathId={bathOn}
+              tankId={tankOn}
               onSite={onChange}
               onPick={(k, f) => {
                 if (!editLock) clearSelection();
@@ -3576,6 +3594,7 @@ export function PlanFullscreenEditor({
               cornerId={cgSel}
               archId={archItem?.id ?? null}
               bathId={bathOn}
+              tankId={tankOn}
               onCornerSelect={setCgSel}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
@@ -5223,6 +5242,7 @@ export function PlanFullscreenEditor({
                   onSite={onChange}
                 />
               )}
+              {tankOn && ground2d && !readOnly && <TankCanvas key={tankOn} site={site} id={tankOn} toWorld={toWorld} k={fontDot / 100} disabled={canvasMode || lockOn || !!structTool} onSite={onChange} />}
 
               {/* Pipa otomatis: seret sisi pipa & ball valve */}
               {pipeView === 'PLAN' && pipesShown && (

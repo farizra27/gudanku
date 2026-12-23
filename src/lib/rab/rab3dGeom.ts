@@ -288,3 +288,18 @@ export function clipUnder(sa: number, sb: number, za: number, zb: number, ceil: 
 
 /** Elevasi ruangan dengan kelandaian: dipakai untuk penahan peil. */
 export const roomHasLow = (r: RabRoom) => n(r.peil) < -1e-6 || (!!r.peil_slope && n(r.peil_slope.lip) < -1e-6);
+
+/** Muka jadi lantai ruangan atau Area (carport, teras) di satu titik; null = di luar keduanya (muka tanah). */
+export function coverZ(site: RabSiteModel, polyOf: (r: RabRoom) => Pt[] | null, base: Map<number, number>, floor: number, x: number, y: number): number | null {
+  const at = (area: boolean) => {
+    for (const r of site.rooms) {
+      if ((r.floor ?? 1) !== floor || !!r.area !== area) continue;
+      const poly = polyOf(r);
+      if (!poly || !pointInPoly(poly, x, y)) continue;
+      const fin = area ? 0 : finishT(site, r);
+      return (base.get(floor) ?? 0) + n(r.peil) + fin + floorDz(site, r, poly, x, y, fin > 0);
+    }
+    return null;
+  };
+  return at(false) ?? at(true);
+}

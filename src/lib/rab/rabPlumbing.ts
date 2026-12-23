@@ -33,6 +33,8 @@ export const POINT_LABEL: Record<RabPlumbPointKind, string> = {
   SUMUR_BOR: 'Sumur bor',
   POMPA_TARIK: 'Pompa tarik',
   POMPA_DORONG: 'Pompa dorong',
+  GROUND_TANK: 'Ground tank',
+  METERAN_AIR: 'Meteran PDAM',
 };
 export const POINT_SHORT: Record<RabPlumbPointKind, string> = {
   KLOSET: 'KL',
@@ -50,12 +52,14 @@ export const POINT_SHORT: Record<RabPlumbPointKind, string> = {
   SUMUR_BOR: 'SB',
   POMPA_TARIK: 'PT',
   POMPA_DORONG: 'PD',
+  GROUND_TANK: 'GT',
+  METERAN_AIR: 'MA',
 };
 export const POINT_KINDS = Object.keys(POINT_LABEL) as RabPlumbPointKind[];
 /** Revisi 15 Des: titik sanitasi yang digambar di tab Pemipaan (kloset/wastafel/shower/kran pindah ke Finishing). */
-export const SAN_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN', 'SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG'];
+export const SAN_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN', 'SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG', 'GROUND_TANK', 'METERAN_AIR'];
 /** Titik yang tertanam di tanah: tampil di tab Ground (2D & 3D), bukan di Lantai 1. */
-export const BURIED_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL'];
+export const BURIED_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'GROUND_TANK'];
 /** Tebal tutup beton septictank, resapan & bak kontrol (m); sudah termasuk dalam kedalaman yang diisi. */
 export const SAN_LID = 0.1;
 /** Ukuran bawaan titik sanitasi: P × L × kedalaman (m). */
@@ -68,6 +72,8 @@ export const SAN_SIZE: Partial<Record<RabPlumbPointKind, [number, number, number
   SUMUR_BOR: [0.6, 0.6, 30],
   POMPA_TARIK: [0.45, 0.28, 0.35],
   POMPA_DORONG: [0.3, 0.24, 0.3],
+  GROUND_TANK: [2, 1.5, 1.8],
+  METERAN_AIR: [0.4, 0.25, 0.25],
 };
 /** Ukuran pipa bawaan titik air hujan (inci). */
 const POINT_INCH: Partial<Record<RabPlumbPointKind, string>> = { ROOF_DRAIN: '2', BUANG_HUJAN: '3' };
@@ -85,6 +91,20 @@ export function sanBox(q: Pick<RabPlumbPoint, 'kind' | 'w' | 'l' | 'd' | 'inch'>
   const dflt = SAN_SIZE[q.kind] || [0.2, 0.2, 0];
   const pos = (v: unknown, d: number) => (Number(v) > 0 ? Number(v) : d);
   return { w: pos(q.w, dflt[0]), l: pos(q.l, dflt[1]), d: pos(q.d, dflt[2]) };
+}
+export const TANK_DEFAULT = { mat: 'BETON' as const, wall: 0.15, base: 0.15, lid: 0.12, hole: 0.6, finish: 'ACI' as const, bar_d: 10, bar_s: 0.15 };
+/** Ruang udara di atas muka air ground tank (m), tempat pelampung & pipa luber. */
+export const TANK_AIR = 0.2;
+/** Bentuk ground tank dari ukuran luarnya: tebal, ruang dalam, lubang orang [u, v, sisi], dan isi air (liter). */
+export function tankShape(q: Pick<RabPlumbPoint, 'kind' | 'w' | 'l' | 'd' | 'inch' | 'tank'>) {
+  const { w, l, d } = sanBox(q);
+  const o = { ...TANK_DEFAULT, ...q.tank };
+  const iw = r3(Math.max(0.1, w - 2 * o.wall));
+  const il = r3(Math.max(0.1, l - 2 * o.wall));
+  const ih = r3(Math.max(0.1, d - o.base - o.lid));
+  const m = r3(Math.min(o.hole, iw, il));
+  const water = r3(Math.max(0, ih - TANK_AIR));
+  return { ...o, w, l, d, iw, il, ih, water, hole: [r3(-iw / 2 + m / 2), r3(-il / 2 + m / 2), m] as [number, number, number], liter: iw * il * water * 1000 };
 }
 /** Titik acuan snap pipa: pusat & tengah sisi titik sanitasi, titik sambung furnitur sanitasi & lubang tower air. */
 export function plumbSnapPts(site: RabSiteModel, floor: number): Pt[] {
@@ -189,7 +209,8 @@ export function pipeKnees(p: Pick<RabPlumbPipe, 'pts' | 'z' | 'vert'>): Knee[] {
 
 export function hasPlumbing(site: RabSiteModel): boolean {
   const p = site.plumbing;
-  return !!p && (p.points.length > 0 || p.pipes.length > 0);
+  // Ground tank punya bagian RAB sendiri (Pekerjaan Ground Tank), jadi tidak mengganti taksiran sanitasi.
+  return !!p && (p.points.some((q) => q.kind !== 'GROUND_TANK') || p.pipes.length > 0);
 }
 
 export function pipeLength(pts: [number, number][]): number {
@@ -394,8 +415,8 @@ export function pipeRow(site: RabSiteModel, p: PlumbSummary['pipes'][number], sp
 export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[], s: PlumbSummary = plumbingSummary(site)): PlumbRow[] {
   if (!hasPlumbing(site)) return [];
   const rows: PlumbRow[] = [];
-  const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit', KRAN_WC: 'set', SUMUR_BOR: 'titik', BUANG_HUJAN: 'titik' };
-  for (const k of POINT_KINDS) if (s.points[k] > 0 && !hasPointInch(k) && k !== 'SUMUR_BOR') rows.push([POINT_LABEL[k], unit[k] || 'unit', s.points[k], `${s.points[k]} titik digambar di denah`]);
+  const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit', KRAN_WC: 'set', SUMUR_BOR: 'titik', BUANG_HUJAN: 'titik', METERAN_AIR: 'titik' };
+  for (const k of POINT_KINDS) if (s.points[k] > 0 && !hasPointInch(k) && k !== 'SUMUR_BOR' && k !== 'GROUND_TANK') rows.push([POINT_LABEL[k], unit[k] || 'unit', s.points[k], `${s.points[k]} titik digambar di denah`]);
   // Roof drain & pembuangan air hujan per ukuran pipa; sumur bor per kedalaman.
   const by = new Map<string, { k: RabPlumbPointKind; n: number }>();
   for (const q of site.plumbing?.points || []) {
@@ -406,7 +427,7 @@ export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[], s
   for (const [name, e] of by) rows.push([name, unit[e.k] || 'unit', e.n, `${e.n} titik digambar di denah`]);
   // Revisi 15 Des: titik sanitasi berukuran (galian & pasangan) ditulis ukurannya.
   for (const q of site.plumbing?.points || []) {
-    if (!BURIED_KINDS.includes(q.kind)) continue;
+    if (!BURIED_KINDS.includes(q.kind) || q.kind === 'GROUND_TANK') continue;
     const { w, l, d } = sanBox(q);
     rows.push([`Galian ${POINT_LABEL[q.kind].toLowerCase()} ${r2(w)}×${r2(l)}×${r2(d)} m`, 'm3', r2(w * l * d), `${r2(w)} × ${r2(l)} × ${r2(d)} m`]);
     rows.push([`Tutup beton ${Math.round(SAN_LID * 100)} cm ${POINT_LABEL[q.kind].toLowerCase()} ${r2(w)}×${r2(l)} m`, 'm2', r2(w * l), `${r2(w)} × ${r2(l)} m, sudah termasuk dalam ukuran luar`]);
@@ -493,6 +514,25 @@ export function sanPrims(q: RabPlumbPoint): Prim[] {
       text = POINT_LABEL[q.kind];
       break;
     }
+    case 'GROUND_TANK': {
+      const k = tankShape(q);
+      const c = k.wall;
+      box(-hw, -hl, hw, hl, 1.4);
+      box(-hw + c, -hl + c, hw - c, hl - c);
+      // Lubang orang dengan silang, dan garis muka air.
+      const [u, v, m] = [k.hole[0], k.hole[1], k.hole[2] / 2];
+      box(u - m, v - m, u + m, v + m);
+      seg(u - m, v - m, u + m, v + m);
+      seg(u - m, v + m, u + m, v - m);
+      text = `Ground tank ${Math.round(k.liter).toLocaleString('id-ID')} L`;
+      break;
+    }
+    case 'METERAN_AIR':
+      box(-hw, -hl, hw, hl, 1.4);
+      circ(0, 0, Math.min(hw, hl) * 0.7);
+      seg(0, 0, Math.min(hw, hl) * 0.45, -Math.min(hw, hl) * 0.45);
+      text = POINT_LABEL[q.kind];
+      break;
     default:
       box(-hw, -hl, hw, hl, 1.4);
       box(-hw + t, -hl + t, hw - t, hl - t);

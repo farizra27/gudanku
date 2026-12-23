@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { DimMode, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { buildModel3, GROUND, type Item3, type Model3 } from '@/lib/rab/rab3d';
+import { TANK_BRICK, TANK_WATER } from '@/lib/rab/rab3dSan';
 import { floorName } from '@/lib/rab/rabFloors';
 import { orthoDraw, VIEW_AXES, type OrthoAxes, type OrthoItem, type OrthoResult, type OrthoView, type V3 } from '@/lib/rab/rabOrtho';
 import { drawFloor, floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from '@/lib/rab/rabPlan';
@@ -81,7 +82,7 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
     tri,
     edges,
     rgb,
-    cut: CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
+    cut: it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
     solid: !OPEN_SOLID.has(s.type),
     glass: it.kind === 'GLASS' && see,
   };
@@ -92,6 +93,8 @@ export function sceneOf(m: Model3, furn: boolean, section: boolean): OrthoItem[]
     if (it.low || it.ghost || it.kind === 'PIPE' || it.kind === 'CABLE' || it.kind === 'ELEC' || it.kind === 'LAMP' || it.kind === 'ROAD') return false;
     // Rangka atap hanya terlihat di potongan; pondasi & sloof hanya digambar di potongan.
     if (it.kind === 'TRUSS') return section;
+    // Ground tank selalu ikut di potongan.
+    if (it.tank) return section;
     if (it.kind === 'FURN' || it.kind === 'SAN') return furn && it.floor !== GROUND;
     if (it.kind === 'CEIL') return section;
     if (it.floor === GROUND) return section && (it.kind === 'FOOT' || it.kind === 'SLOOF' || it.kind === 'COLUMN');
