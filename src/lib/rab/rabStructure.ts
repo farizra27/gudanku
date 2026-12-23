@@ -20,6 +20,7 @@ import { beamDimsAt, buildingCenter, elev0, groundAt, isRingFloor, ringDims } fr
 import { stairCenter, stairGeometry, stairSloofLen, stairsOn } from './rabStairs';
 import { calcView } from './rabAreaRoom';
 import { mergeIntervals, subtractIntervals } from './rabRooms';
+import { shiftCornerCols } from './rabCornerGlass';
 import { voidBeamAxis, voidEdgeBeams } from './rabVoidBeam';
 import { parapetColExtra, parapetFrames, parapetHeightNear, parapetSpans } from './rabParapetFrame';
 
@@ -170,7 +171,7 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const walls = frameLines(site, floor, pos);
-  const pts: { x: number; y: number }[] = [];
+  let pts: { x: number; y: number }[] = [];
   const addPt = (x: number, y: number) => {
     if (!pts.some((p) => Math.abs(p.x - x) < EPS && Math.abs(p.y - y) < EPS)) pts.push({ x: r3(x), y: r3(y) });
   };
@@ -203,6 +204,8 @@ export function columnsOf(site: RabSiteModel, floor: number, pos = layoutSite(si
       addPt(w.c, w.b);
     }
   }
+  // Kaca mati sudut: kolom di titik sudutnya digeser ke tepi kaca.
+  pts = shiftCornerCols(site, floor, pos, pts, columnDims(st, { kind: 'K1' }).w);
   // Notulen 02 revisi 4: kolom di lantai terbawah yang menyentuh ruangan rendah bertambah panjang sedalam beda peil di titik itu.
   const lowestFloor = floorsOf(site)[0];
   const peilExtra = (rs: RabRoom[], x: number, y: number) => {

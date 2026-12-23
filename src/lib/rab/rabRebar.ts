@@ -20,6 +20,7 @@ import { floorToFloor } from './rabStairAuto';
 import { barLen, isMat, MAT_KINDS, meshLines, stairBars, type MatBar } from './rabRebarMat';
 import { autoBeamSegs, beamFiltersFor, columnDims, columnSlabT, columnsOf, countedBeams, manualBeamH, manualBeamW, parapetSkip, sloofSegments, slabRoomsOn, structureOf, structureSummary, type ColumnPoint } from './rabStructure';
 import { lispOn, lispQty } from './rabLisplang';
+import { lintelSpan } from './rabCornerGlass';
 import { cantsOf, cantSupports, cantWorld, plateArea, plateFlat } from './rabCantilever';
 import { lintelDims, topianGeom } from './rabTopian';
 import { formedWallBeams, wallBeamDims } from './rabWallBeam';
@@ -296,7 +297,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   const floorOfRoom = new Map(site.rooms.map((r) => [r.id, floorKey(r)]));
   for (const o of placeOpenings(site, pos)) {
     const d = lintelDims(site, o, pos);
-    if (d) free.push({ kind: 'GANTUNG', floor: floorOfRoom.get(o.room_id) ?? 1, w: hangW(site), h: d.h, a: along(o, o.a - d.seat), b: along(o, o.b + d.seat) });
+    if (d) free.push({ kind: 'GANTUNG', floor: floorOfRoom.get(o.room_id) ?? 1, w: hangW(site), h: d.h, a: along(o, lintelSpan(o, d.seat, hangW(site))[0]), b: along(o, lintelSpan(o, d.seat, hangW(site))[1]) });
   }
   // Kantilever: balok ambang bawah & kolom praktis yang menahan bingkainya.
   for (const g of cantsOf(site, undefined, pos)) {

@@ -9,6 +9,7 @@
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { Lisplang3D } from './Lisplang3D';
 import { Cant3D } from './CantileverTools';
+import { Corner3D } from './CornerGlassTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -215,9 +216,14 @@ export function Dwg3DView({
   lispDot = null,
   onLisp,
   rosterId,
+  cornerId,
+  onCornerSelect,
 }: {
   /** Bidang roster terpilih (diedit di muka dindingnya). */
   rosterId?: string | null;
+  /** Kaca sudut terpilih. */
+  cornerId?: string | null;
+  onCornerSelect?: (id: string) => void;
   /** Lisplang beton terpilih (diedit lewat dots di 3D). */
   lispKey?: string | null;
   lispDot?: number | null;
@@ -255,6 +261,7 @@ export function Dwg3DView({
   const lispRef = useRef<WallShapeHandle>(null);
   const rosterRef = useRef<WallShapeHandle>(null);
   const cantRef = useRef<WallShapeHandle>(null);
+  const cornerRef = useRef<WallShapeHandle>(null);
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -862,6 +869,7 @@ export function Dwg3DView({
         lispRef.current?.place(view);
         rosterRef.current?.place(view);
         cantRef.current?.place(view);
+        cornerRef.current?.place(view);
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1787,6 +1795,7 @@ export function Dwg3DView({
 
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
+      {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}
       {selectedOpKey && onSite && !locked && !shot && !wallEdit && <Cant3D ref={cantRef} key={selectedOpKey} site={site} opKey={selectedOpKey} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}

@@ -3,6 +3,7 @@
  * Pelat beton menempel di muka luar dinding, tepat di atas ambang atas bukaan, menonjol keluar `depth` m,
  * lebih panjang `side` m di kiri & kanan bolongan, tebal `t` m.
  */
+import { lintelSpan } from './rabCornerGlass';
 import { cantPrims, cantsOf, cantTopPoly, outsideFrame } from './rabCantilever';
 import { hangW } from './rabWallMat';
 import type { RabSiteModel, RabTopian } from '@/types/rab';
@@ -293,7 +294,8 @@ export function lintelTotals(site: RabSiteModel): { n: number; len: number; m3: 
     if (o.type.kind !== 'PINTU' && o.type.kind !== 'JENDELA') continue;
     const g = topianGeom(site, o, pos);
     const h = g ? Math.max(h0, g.gap + g.t) : h0;
-    const L = o.b - o.a + 2 * seat;
+    const [l0, l1] = lintelSpan(o, seat, w);
+    const L = l1 - l0;
     n++;
     if (g) nTop++;
     len += L;
