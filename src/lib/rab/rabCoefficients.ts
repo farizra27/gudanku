@@ -63,6 +63,18 @@ export const COEF_SEED: SeedEntry[] = [
     ],
   },
   {
+    label: 'Pasang roster (semen & pasir perkiraan)',
+    when: [['pasang roster']],
+    not: ['tipe'],
+    units: ['m2'],
+    lines: [
+      { cat: M, name: 'Semen PC', unit: 'kg', coef: 8, match: SEMEN },
+      { cat: M, name: 'Pasir pasang', unit: 'm3', coef: 0.02, match: PASIR_PASANG },
+      { cat: U, name: 'Tukang batu', unit: 'OH', coef: 0.1 },
+      { cat: U, name: 'Pekerja', unit: 'OH', coef: 0.3 },
+    ],
+  },
+  {
     label: 'Pasangan batako 40x20x10 (12,5 buah/m²; semen & pasir perkiraan)',
     when: [['batako', 'bataco', 'conblock']],
     units: ['m2'],

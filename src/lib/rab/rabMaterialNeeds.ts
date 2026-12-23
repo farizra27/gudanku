@@ -12,6 +12,7 @@ import { freeWallQty, roomQty, unitCount } from './rabRooms';
 import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
 import { hasFloorTiles, tileLabel, tileProducts, tileRef, tileRowName, TILE_COLOR } from './rabFloorTile';
 import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
+import { rosterBuy, rosterRows } from './rabRoster';
 import { WALL_MAT, wallMatOfSite, type WallMat } from './rabWallMat';
 
 export interface WallNeedRow {
@@ -96,6 +97,7 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   const cv = site && hasFloorTiles(site) ? calcView(site) : null;
   const tiles = cv ? tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id)) : [];
   const tiled = new Set<string>();
+  const rosters = site ? rosterRows(calcView(site)) : [];
   for (const s of sections)
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
@@ -112,6 +114,8 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
       if (/plester/.test(t) && /\baci(an)?\b/.test(t)) seeds.push(seedFor('Acian', row.unit));
       const lines = seeds.flatMap((x) => (x ? x.lines : []));
       if (!lines.length) skipped.push(row.name);
+      const rs = rosters.find((x) => x.name === row.name);
+      if (rs) map.set(rs.size, { name: rs.size, unit: 'keping', qty: rosterBuy(rs, row.volume), from: [row.name] });
       const own = tiles.filter((p) => tileRef(tileRowName(p.tile)) === row.ref);
       if (own.length && !tiled.has(row.ref!)) {
         tiled.add(row.ref!);

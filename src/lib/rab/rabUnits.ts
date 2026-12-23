@@ -5,6 +5,7 @@
  */
 import { mapHeads } from './rabOpenHead';
 import { mapLisp } from './rabLisplang';
+import { mapRosters } from './rabRoster';
 import { mirrorLeds } from './rabLed';
 import { decorAsLeds, decorFromLeds } from './rabWallDecor';
 import { mapShapes } from './rabWallShape';
@@ -116,6 +117,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...(openSeg ? { open_segments: openSeg } : {}),
     ...mapHeads(r, (o) => [to(o)]),
     ...mapLisp(r.lisp, (o) => [{ side: to(o), flip: flip[to(o)] }]),
+    ...mapRosters(r.rosters, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
     ...(r.wall_shape ? { wall_shape: mapShapes(r.wall_shape, (o) => ({ side: to(o), flip: flip[to(o)] })) } : {}),
     ...(openings ? { openings } : {}),
     ...(r.inner_slab_polygon ? { inner_slab_polygon: mPts(r.inner_slab_polygon) } : {}),

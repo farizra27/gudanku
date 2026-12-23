@@ -66,7 +66,7 @@ import { columnRebar, rebarSpec, specText } from '@/lib/rab/rabRebar';
 import { RebarSection } from './RebarSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
-import { unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
+import { drawWallT, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
 import { PipeNetLayer } from './PipeNetLayer';
@@ -119,7 +119,7 @@ import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintIns
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
-import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabSiteModel, RabTopian } from '@/types/rab';
+import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { LampLayer } from './LampLayer';
 import { ElecLayer } from './ElecLayer';
@@ -130,6 +130,8 @@ import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
+import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
+import { rostersOf } from '@/lib/rab/rab3d';
 import { LisplangCanvas, LisplangPanel } from './LisplangTools';
 import { lispFloors, lispRuns, nearestLisp, setLispSide } from '@/lib/rab/rabLisplang';
 import { beamHosts, snapWallBeam, wallBeamPrims, wallBeamState } from '@/lib/rab/rabWallBeam';
@@ -908,6 +910,11 @@ export function PlanFullscreenEditor({
   const [lispAim, setLispAim] = useState<string | null>(null);
   const lispList = useMemo(() => lispRuns(site, floor).filter((g) => !site.rooms.find((r) => r.id === g.roomId)?.view_hidden), [site, floor]);
   const lispRun = lispSel ? lispList.find((g) => g.key === lispSel) || null : null;
+  /** Roster berkeping: bidang terpilih, motif yang menunggu klik dinding, dan titik yang dituju saat menyeret dari palet. */
+  const [rosterSel, setRosterSel] = useState<string | null>(null);
+  const [rosterPick, setRosterPick] = useState<RabRosterMotif | null>(null);
+  const [rosterAim, setRosterAim] = useState<{ x: number; y: number } | null>(null);
+  const rosterItem = useMemo(() => (rosterSel ? rostersOf(site, floor).find((x) => x.id === rosterSel) || null : null), [site, floor, rosterSel]);
   /** Update 22 Des malam: dots topian terpilih (milik bukaan terpilih). */
   const [topDot, setTopDot] = useState<number | null>(null);
   const [topErr, setTopErr] = useState('');
@@ -940,6 +947,7 @@ export function PlanFullscreenEditor({
     setPipeNetErr('');
     setXwSel(null);
     setLispSel(null);
+    setRosterSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1281,11 +1289,12 @@ export function PlanFullscreenEditor({
       else if (railPick) setRailPick(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
+      else if (rosterPick) setRosterPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1356,9 +1365,17 @@ export function PlanFullscreenEditor({
   /** Jarak titik sepanjang tepi A→B (m). */
   const edgeT = (e: FinishEdge, p: { x: number; y: number }) => ((p.x - e.A[0]) * (e.B[0] - e.A[0]) + (p.y - e.A[1]) * (e.B[1] - e.A[1])) / (e.L || 1);
 
+  const placeRoster = (motif: RabRosterMotif, p: { x: number; y: number }) => {
+    const r = dropRoster(site, floor, p, { motif });
+    if (!r) return;
+    onChange(r.site);
+    setRosterPick(null);
+    clearSelection();
+    setRosterSel(r.id);
+  };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && rosterPick != null) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1398,6 +1415,7 @@ export function PlanFullscreenEditor({
     setWbSel(null);
     setLispSel(null);
     setLispDot(null);
+    setRosterSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2624,6 +2642,13 @@ export function PlanFullscreenEditor({
       setSidebarOpen(true);
       return;
     }
+    if (key.startsWith('roster:')) {
+      if (lockOn) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setRosterSel(key.slice(7));
+      return;
+    }
     if (key.startsWith('lisp:')) {
       if (lockOn) return;
       if (f !== floor) onFloorChange(f);
@@ -3253,7 +3278,13 @@ export function PlanFullscreenEditor({
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
-                <BukaanPagarSection site={site} readOnly={readOnly} onSave={onChange} floor={floor} />
+                <BukaanPagarSection
+                  site={site}
+                  readOnly={readOnly}
+                  onSave={onChange}
+                  floor={floor}
+                  roster={<RosterPalette pick={rosterPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setRosterPick} onAim={setRosterAim} onDrop={placeRoster} />}
+                />
               )}
             </div>
             </div>
@@ -3303,6 +3334,7 @@ export function PlanFullscreenEditor({
                 setLispDot(dt);
               }}
               lispDot={lispDot}
+              rosterId={rosterItem?.id ?? null}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
                 return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
@@ -3800,6 +3832,7 @@ export function PlanFullscreenEditor({
                 onClose={() => setSelectedBeamId(null)}
               />
             )}
+            {rosterItem && <RosterPanel key={rosterItem.id} site={site} item={rosterItem} readOnly={readOnly} onSite={onChange} onSelect={setRosterSel} onClose={() => setRosterSel(null)} />}
             {(structTool === 'lisplang' || lispRun) && (
               <LisplangPanel
                 site={site}
@@ -4757,6 +4790,26 @@ export function PlanFullscreenEditor({
                   }}
                 />
               )}
+
+              {/* Roster berkeping: klik, geser sepanjang dinding atau ke dinding lain, tarik ujungnya */}
+              <RosterCanvas
+                site={site}
+                floor={floor}
+                picking={!readOnly && !!rosterPick}
+                aim={rosterAim}
+                selected={rosterSel}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                wallT={drawWallT(site)}
+                disabled={(canvasMode && !rosterPick) || lockOn || !!structTool}
+                readOnly={readOnly}
+                onSelect={(id) => {
+                  clearSelection();
+                  setRosterSel(id);
+                }}
+                onPlace={(p) => placeRoster(rosterPick!, p)}
+                onSite={onChange}
+              />
 
               {/* Lisplang beton: klik tepi dak, seret badan, dots & muka luar */}
               <LisplangCanvas

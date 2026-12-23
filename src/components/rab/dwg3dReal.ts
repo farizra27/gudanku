@@ -781,6 +781,8 @@ export class RealKit {
         // Revisi 20 Des: parapet = dinding bata berplester (sebelumnya ikut logam railing → tampak hitam).
         if (it.sub === 'PARAPET') return this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
         return this.std('metal', { color: 0x2f2f33, roughness: 0.32, metalness: 0.9 });
+      case 'ROSTER':
+        return this.std(`roster${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xf1f0ec), roughness: 1 });
       case 'FENCE':
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
         if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });

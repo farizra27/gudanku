@@ -108,7 +108,9 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     return g;
   }
-  if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
+  // Sumbu denah → three.js bercermin: urutan titik dibalik supaya muka luarnya tetap menghadap ke luar.
+  if (s.type === 'mesh') for (let i = 0; i + 2 < s.tris.length; i += 3) for (const p of [s.tris[i], s.tris[i + 2], s.tris[i + 1]]) v.push(p[0], p[2], p[1]);
+  else if (s.type === 'tris') for (const p of s.tris) v.push(p[0], p[2], p[1]);
   else for (let i = 1; i + 1 < s.pts.length; i++)
     for (const p of [s.pts[0], s.pts[i], s.pts[i + 1]]) v.push(p[0], p[2], p[1]);
   g.setAttribute('position', new THREE.Float32BufferAttribute(solidTris(v), 3));

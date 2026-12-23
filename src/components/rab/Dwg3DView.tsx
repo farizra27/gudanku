@@ -8,6 +8,7 @@
  */
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { Lisplang3D } from './Lisplang3D';
+import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
@@ -212,7 +213,10 @@ export function Dwg3DView({
   lispKey,
   lispDot = null,
   onLisp,
+  rosterId,
 }: {
+  /** Bidang roster terpilih (diedit di muka dindingnya). */
+  rosterId?: string | null;
   /** Lisplang beton terpilih (diedit lewat dots di 3D). */
   lispKey?: string | null;
   lispDot?: number | null;
@@ -248,6 +252,7 @@ export function Dwg3DView({
   const swRef = useRef<SwitchPopupHandle>(null);
   const wallRef = useRef<WallShapeHandle>(null);
   const lispRef = useRef<WallShapeHandle>(null);
+  const rosterRef = useRef<WallShapeHandle>(null);
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -644,7 +649,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP') && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER') && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -853,6 +858,7 @@ export function Dwg3DView({
         };
         wallRef.current?.place(view);
         lispRef.current?.place(view);
+        rosterRef.current?.place(view);
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1043,6 +1049,7 @@ export function Dwg3DView({
       BEAM: 0xe2e8f0,
       TOPIAN: 0xe9d5ff,
       LISP: 0xffedd5,
+      ROSTER: 0xf1f0ec,
       ROAD: 0xd6d3d1,
       FENCE: 0xf8fafc,
       CEIL: 0xf1f0ec,
@@ -1154,7 +1161,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1176,6 +1183,8 @@ export function Dwg3DView({
             ? edgeOf(it.color || '#0284c7')
             : it.kind === 'GLASS'
               ? edgeOf(0x7dd3fc)
+              : it.kind === 'ROSTER'
+                ? edgeOf(0x94a3b8)
               : struct
                 ? edgeOf(besi ? 0x94a3b8 : 0x2563eb)
                 : it.floor < top
@@ -1772,6 +1781,8 @@ export function Dwg3DView({
       {lispKey && onSite && onLisp && !locked && !shot && !wallEdit && (
         <Lisplang3D ref={lispRef} site={site} runKey={lispKey} floor={floor} base={model.base.get(floor) ?? 0} dot={lispDot} mobile={mobile} onSite={onSite} onDot={(i) => onLisp(lispKey, i)} requestDraw={redraw} />
       )}
+
+      {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}
       <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">

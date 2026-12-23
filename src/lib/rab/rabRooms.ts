@@ -31,6 +31,7 @@ import { columnFaceExtra, outerSlabExtra, structKindOf, structQtyForUnit, struct
 import { calcView } from './rabAreaRoom';
 import { plintRoom, plintSummary } from './rabPlint';
 import { isRooftopRoom } from './rabRooftopIds';
+import { rosterWallArea } from './rabRoster';
 import { gateOnOpenSide, layoutSite, roomPolyOf } from './rabPlan';
 import { areaPoly } from './rabAreaStruct';
 import type { Pt } from './rabGeom';
@@ -258,7 +259,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += ex.face;
   }
   const ops = roomOpenings(room, site);
-  const opening = site.deduct_openings ? wallOpenings(room, site).reduce((a, o) => a + o.count * holeArea(o.type), 0) : 0;
+  const opening = site.deduct_openings ? wallOpenings(room, site).reduce((a, o) => a + o.count * holeArea(o.type), 0) + rosterWallArea(room) : 0;
   // Bukaan tanpa pintu yang diberi tinggi: pasangan & muka dinding di atas balok gantungnya.
   const above = headQty(site, room.id);
   const bataNet = Math.max(0, bata - opening) + above.bata;
@@ -364,6 +365,8 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
       const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * holeArea(o.type), 0) * mult;
       if (a > 0) txt += ` − ${k === 'PINTU' ? 'Pintu' : 'Jendela'} ${fmt(r2(a))} m²`;
     }
+    const ra = rosterWallArea(r) * mult;
+    if (ra > 0) txt += ` − Roster ${fmt(r2(ra))} m²`;
   }
   const hq = headQty(site, r.id);
   const up = kind === 'BATA' ? hq.bata : hq.face;
