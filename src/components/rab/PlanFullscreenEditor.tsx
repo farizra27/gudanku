@@ -175,6 +175,12 @@ const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), 
   loading: () => <div className="absolute inset-0 z-[35] grid place-items-center bg-slate-50 text-sm text-slate-500">Memuat tampilan 3D…</div>,
 });
 
+// Tampak & potongan interaktif memakai model 3D juga, jadi ikut dimuat terpisah.
+const ElevationEditor = dynamic(() => import('./ElevationEditor').then((m) => m.ElevationEditor), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 z-[35] grid place-items-center bg-white text-sm text-slate-500">Memuat tampak…</div>,
+});
+
 /** Revisi 17 Des: tombol ikon bulat di samping ruangan terpilih. */
 const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
 const SNAP = 0.05;
@@ -685,7 +691,12 @@ export function PlanFullscreenEditor({
   const [sidebarTab, setSidebarTab] = useState<SideTab>('rooms');
   const [addRoomNonce, setAddRoomNonce] = useState(0);
   // Mode 3D Editor DWG: kanvas 2D ↔ 3D (Wireframe / Hidden Line, kamera bebas) + filter Seluruh Rumah.
-  const [view3d, setView3d] = useState(false);
+  /** Mode kanvas: denah 2D, 3D, atau tampak & potongan interaktif. view3d = bukan denah. */
+  const [canvasView, setCanvasView] = useState<'2D' | '3D' | 'TAMPAK'>('2D');
+  const view3d = canvasView !== '2D';
+  const elevView = canvasView === 'TAMPAK';
+  /** Di tampak/potongan panel pengaturan dibuka lewat tombol, supaya tidak menutupi gambarnya. */
+  const [elevDetail, setElevDetail] = useState(false);
   const [level3d, setLevel3d] = useState<'FLOOR' | 'ALL' | 'GROUND'>('FLOOR');
   // Pemipaan: tab Ground juga ada di 2D (septictank, resapan, bak kontrol) — denah lantai terbawah dipudarkan.
   const lowestFloor = floors.length ? Math.min(...floors) : 1;
@@ -2593,17 +2604,17 @@ export function PlanFullscreenEditor({
   // Mode 3D: tombol 2D / 3D dan tab lantai (+ Seluruh Rumah saat 3D).
   const view2d3d = (small: boolean) => (
     <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Mode kanvas">
-      {([false, true] as const).map((v) => (
+      {(['2D', '3D', 'TAMPAK'] as const).map((v) => (
         <button
-          key={String(v)}
+          key={v}
           type="button"
-          aria-pressed={view3d === v}
-          onClick={() => setView3d(v)}
-          className={`min-h-[28px] rounded-full ${small ? 'px-2' : 'px-2.5'} text-xs font-bold ${view3d === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-primary' : 'text-slate-500 hover:text-slate-800'}`}
-          title={v ? 'Tampilan 3D (Wireframe / Hidden Line, jelajah bebas dengan WASD)' : 'Denah 2D'}
-          data-testid={v ? 'dwg-view-3d' : 'dwg-view-2d'}
+          aria-pressed={canvasView === v}
+          onClick={() => setCanvasView(v)}
+          className={`min-h-[28px] rounded-full ${small ? 'px-2' : 'px-2.5'} text-xs font-bold ${canvasView === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-primary' : 'text-slate-500 hover:text-slate-800'}`}
+          title={v === '3D' ? 'Tampilan 3D (Wireframe / Hidden Line, jelajah bebas dengan WASD)' : v === '2D' ? 'Denah 2D' : 'Tampak & potongan yang bisa diedit langsung'}
+          data-testid={v === '3D' ? 'dwg-view-3d' : v === '2D' ? 'dwg-view-2d' : 'dwg-view-elev'}
         >
-          {v ? '3D' : '2D'}
+          {v === 'TAMPAK' ? 'Tampak' : v}
         </button>
       ))}
     </div>
@@ -2611,7 +2622,7 @@ export function PlanFullscreenEditor({
   const tab3d = (on: boolean, small: boolean) =>
     `min-h-[32px] shrink-0 rounded-full border ${small ? 'px-2.5' : 'px-3'} text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 text-slate-600'}`;
   const floorTabs = (small: boolean) =>
-    floors.length > 0 && (
+    floors.length > 0 && !elevView && (
       <div className={`flex gap-1 ${small ? 'min-w-0 overflow-x-auto' : ''}`} role="tablist" aria-label="Lantai DWG">
         <button
           type="button"
@@ -2681,8 +2692,15 @@ export function PlanFullscreenEditor({
     [extraShow, beamView, viewRoom, netOn]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
+  const pickLater = useRef<[string, number] | null>(null);
   const pickOp3d = (key: string, f: number) => {
     if (editLock) return;
+    // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
+    if (f !== floor && /^(roster|ks|arch|lisp|lamp|elec):/.test(key)) {
+      pickLater.current = [key, f];
+      onFloorChange(f);
+      return;
+    }
     // Revisi 22 Des #2: tahan furnitur di 3D → pengaturannya di tab Finishing.
     if (key.startsWith('furn:')) {
       if (f !== floor) onFloorChange(f);
@@ -2741,6 +2759,12 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(null);
     setSelectedOpKey(key);
   };
+  useEffect(() => {
+    const p = pickLater.current;
+    pickLater.current = null;
+    if (p && p[1] === floor) pickOp3d(...p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floor]);
   const pick3d = (id: string | null) => {
     if (editLock) return;
     if (!id) {
@@ -3389,7 +3413,35 @@ export function PlanFullscreenEditor({
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
-          {view3d && (
+          {elevView && (
+            <ElevationEditor
+              site={site}
+              floor={floor}
+              mobile={mobile}
+              readOnly={readOnly}
+              locked={editLock && !viewOnly}
+              selectedOpKey={selectedOpKey}
+              lispKey={lispRun?.on ? lispSel : null}
+              lispDot={lispDot}
+              rosterId={rosterItem?.id ?? null}
+              cornerId={cgSel}
+              archId={archItem?.id ?? null}
+              onSite={onChange}
+              onPick={(k, f) => {
+                if (!editLock) clearSelection();
+                pickOp3d(k, f);
+              }}
+              onLisp={(k, dt) => {
+                setLispSel(k);
+                setLispDot(dt);
+              }}
+              onCorner={setCgSel}
+              onClear={clearSelection}
+              detail={elevDetail}
+              onDetail={setElevDetail}
+            />
+          )}
+          {canvasView === '3D' && (
             <Dwg3DView
               site={site}
               showStruct={showStruct}
@@ -3644,7 +3696,7 @@ export function PlanFullscreenEditor({
           {/* Revisi 17 Des: di HP, Edit Kolom tampil sebagai panel bawah selebar layar. */}
           {/* Revisi 3D 17 Des: di mode 3D, inspektor bukaan tampil di atas kanvas 3D (z-40). */}
           {/* Revisi 22 Des #2: inspektor bukaan di HP = panel bawah selebar layar yang bisa digulir; di komputer dibatasi tinggi kanvas. */}
-          <div ref={leftPanelRef} className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
+          <div ref={leftPanelRef} hidden={elevView && !elevDetail} style={elevView && !elevDetail ? { display: 'none' } : undefined} className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
             {selectedOp && (
               <div
                 className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}

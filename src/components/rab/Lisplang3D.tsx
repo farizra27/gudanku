@@ -169,11 +169,11 @@ export const Lisplang3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel
           {inTop.every(Boolean) && <polygon points={[...inTop, ...[...scrTop].reverse()].map((q) => q!.join(',')).join(' ')} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={1.5} pointerEvents="none" />}
           {box(hTop, 'top', 'M0 4V-4M-3-1L0-4L3-1M-4 4H4', 'Tepi atas: seret untuk tinggi', 'lisp3d-top')}
           {box(hBot, 'bottom', 'M0-4V4M-3 1L0 4L3 1M-4-4H4', 'Tepi bawah: seret untuk tinggi', 'lisp3d-bottom')}
-          {box(hOut, 'out', 'M-5 0H5M-3-2.5L-5 0L-3 2.5M3-2.5L5 0L3 2.5', 'Badan: seret maju-mundur', 'lisp3d-out')}
-          {box(hFace, 'face', 'M-4-4V4M4-4V4M-2 0H2', 'Muka luar: seret untuk tebal', 'lisp3d-face')}
+          {!cam?.flat && box(hOut, 'out', 'M-5 0H5M-3-2.5L-5 0L-3 2.5M3-2.5L5 0L3 2.5', 'Badan: seret maju-mundur', 'lisp3d-out')}
+          {!cam?.flat && box(hFace, 'face', 'M-4-4V4M4-4V4M-2 0H2', 'Muka luar: seret untuk tebal', 'lisp3d-face')}
           {g0.pts.slice(1).map((_, i) => {
             const [a, b] = [scrTop[i], scrTop[i + 1]];
-            if (live || !a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) < 80) return null;
+            if (live || cam?.flat || !a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) < 80) return null;
             const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
             return (
               <g key={`+${i}`}>
@@ -182,7 +182,7 @@ export const Lisplang3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel
               </g>
             );
           })}
-          {scrTop.map((q, i) => (
+          {!cam?.flat && scrTop.map((q, i) => (
             <circle key={i} cx={q![0]} cy={q![1]} r={R} fill={(live ? live.mode : dot) === i ? '#facc15' : '#fff'} stroke="#b45309" strokeWidth={2.5} className={`${cls} cursor-move`} style={{ touchAction: 'none' }} data-testid="lisp3d-dot" aria-label={`Dots ${i + 1} lisplang`} onPointerDown={(e) => start(e, i)} />
           ))}
           {tip && tipAt && (

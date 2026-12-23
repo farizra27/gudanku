@@ -87,7 +87,7 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
   };
 }
 
-function sceneOf(m: Model3, furn: boolean, section: boolean): OrthoItem[] {
+export function sceneOf(m: Model3, furn: boolean, section: boolean): OrthoItem[] {
   const list = m.items.filter((it) => {
     if (it.low || it.ghost || it.kind === 'PIPE' || it.kind === 'CABLE' || it.kind === 'ELEC' || it.kind === 'LAMP' || it.kind === 'ROAD') return false;
     // Rangka atap hanya terlihat di potongan; pondasi & sloof hanya digambar di potongan.
@@ -150,12 +150,12 @@ function levelMark(x0: number, x1: number, y: number, v: number, label: string):
 }
 
 /** Elevasi sama dengan label EL di denah: ±0,00 = muka tanah. */
-interface Levels {
+export interface Levels {
   ground: number;
   floors: { z: number; name: string }[];
   top: number;
 }
-function levelsOf(site: RabSiteModel, m: Model3): Levels {
+export function levelsOf(site: RabSiteModel, m: Model3): Levels {
   const fl = [...m.base].sort((a, b) => a[1] - b[1]);
   const top = Math.max(...m.items.filter((i) => i.kind === 'ROOF' && i.solid.type === 'face').flatMap((i) => (i.solid as { pts: V3[] }).pts.map((p) => p[2])), 0);
   return { ground: 0, floors: fl.map(([f, z]) => ({ z, name: floorName(site, f) })), top };
