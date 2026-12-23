@@ -7,6 +7,7 @@ import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure }
 import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barLayout, barName, columnBarGroups, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
 import { isMat } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
+import { LISP_T } from '@/lib/rab/rabLisplang';
 import { ringDims } from '@/lib/rab/rabElevation';
 import { fmt } from '@/lib/rab/rabRooms';
 import { structureOf } from '@/lib/rab/rabStructure';
@@ -43,6 +44,7 @@ function sectionSize(site: RabSiteModel, k: RabRebarKind): { w: number; h: numbe
   if (k === 'DAK') return { w: 1, h: st.slab_t };
   if (k === 'TANGGA') return { w: 1, h: 0.12 };
   if (k === 'TOPIAN') return { w: 0.6, h: TOPIAN_T };
+  if (k === 'LISPLANG') return { w: 0.6, h: LISP_T };
   return { w: hangW(site), h: Number(st.hang_h) > 0 ? Number(st.hang_h) : 0.15 };
 }
 

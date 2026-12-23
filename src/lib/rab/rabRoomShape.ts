@@ -10,6 +10,7 @@
  * jadi denah lama identik. Saat 4 → 5 titik (atau 5 → 4) data relatif sisi 1 & 2 dibalik arahnya.
  */
 import { mapHeads } from './rabOpenHead';
+import { mapLisp } from './rabLisplang';
 import { mapShapes, splitShapes } from './rabWallShape';
 import { holeW } from './rabOpeningSize';
 import type { RabOpeningType, RabRoom, RabRoomOpening } from '@/types/rab';
@@ -82,7 +83,7 @@ function flip12(r: RabRoom, lp: Pt[], widthOf: WidthOf): RabRoom {
     return { ...o, placements: o.placements?.map((p) => (p.offset != null && Number.isFinite(p.offset) ? { ...p, offset: r3(Math.max(0, L - Number(p.offset) - w)) } : p)) };
   });
   const ws = r.wall_shape ? { wall_shape: mapShapes(r.wall_shape, (s) => ({ side: s, flip: s === 1 || s === 2 })) } : {};
-  return { ...r, open_segments: Object.keys(segs).length ? segs : undefined, ...(openings ? { openings } : {}), ...ws };
+  return { ...r, open_segments: Object.keys(segs).length ? segs : undefined, ...(openings ? { openings } : {}), ...ws, ...mapLisp(r.lisp, (s) => [{ side: s, flip: s === 1 || s === 2 }]) };
 }
 
 function withLocalPoly(r: RabRoom): Pt[] {
@@ -140,7 +141,7 @@ export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabR
     }
     return o;
   });
-  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => (s === i ? [i, i + 1] : [shift(s)])), ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
+  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => (s === i ? [i, i + 1] : [shift(s)])), ...mapLisp(cur.lisp, (s) => (s === i ? [{ side: i }, { side: i + 1 }] : [{ side: shift(s) }])), ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
 }
 
 /** Hapus titik sudut ke-j (minimal tersisa 3 titik). Dua sisi yang bertemu di titik itu menjadi satu sisi. */
@@ -188,7 +189,7 @@ export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[
   });
   // Bentuk dinding dua sisi yang digabung dilepas: dinding gabungannya utuh lagi.
   const ws = cur.wall_shape ? { wall_shape: mapShapes(cur.wall_shape, (s) => (s === prev || s === next ? null : { side: newIdx(s), flip: false })) } : {};
-  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...ws };
+  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...mapLisp(cur.lisp, (s) => [{ side: mapSide(s) }]), ...ws };
   if (M === 4) out = flip12(out, lp, widthOf);
   return out;
 }
@@ -222,7 +223,7 @@ export function resetToBox(r: RabRoom): Partial<RabRoom> {
   if (!isMultiSide(r)) return { poly: undefined };
   const sides = Array.from({ length: 4 }, (_, i) => r.sides[i] ?? 'LUAR') as RabRoom['sides'];
   const openings = r.openings?.map((o) => ({ ...o, side: o.side != null && o.side > 3 ? undefined : o.side, placements: o.placements?.map((p) => ({ ...p, offset: undefined })) }));
-  return { poly: undefined, sides, open_segments: undefined, open_head: undefined, slab_beam_off: undefined, wall_shape: undefined, ...(openings ? { openings } : {}) };
+  return { poly: undefined, sides, open_segments: undefined, open_head: undefined, slab_beam_off: undefined, wall_shape: undefined, lisp: undefined, ...(openings ? { openings } : {}) };
 }
 
 const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;

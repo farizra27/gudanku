@@ -8,7 +8,7 @@ import { stairGeometry } from './rabStairs';
 import { soffitBeam, soffitOf, soffitT } from './rabStairSoffit';
 
 export type P3 = [number, number, number];
-export const MAT_KINDS: RabRebarMatKind[] = ['CAKAR', 'TANGGA', 'DAK', 'TOPIAN'];
+export const MAT_KINDS: RabRebarMatKind[] = ['CAKAR', 'TANGGA', 'DAK', 'TOPIAN', 'LISPLANG'];
 export const isMat = (k: string): k is RabRebarMatKind => (MAT_KINDS as string[]).includes(k);
 
 /** Anyaman besi searah `u` di dalam poligon denah: jarak `s`, masuk `inset` dari tepi, terputus di lubang. */

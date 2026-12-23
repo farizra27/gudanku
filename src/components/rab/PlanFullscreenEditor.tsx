@@ -130,6 +130,8 @@ import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
+import { LisplangCanvas, LisplangPanel } from './LisplangTools';
+import { lispFloors, lispRuns, nearestLisp, setLispSide } from '@/lib/rab/rabLisplang';
 import { beamHosts, snapWallBeam, wallBeamPrims, wallBeamState } from '@/lib/rab/rabWallBeam';
 import { TopianCanvas, TopianShapeControls } from './TopianShape';
 import { gateElev } from '@/lib/rab/rabFence';
@@ -171,6 +173,7 @@ const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border bord
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
+  LISPLANG: '#9a3412',
   TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   JALAN: '#57534e', // Revisi 17 Des: jalan
   AS: '#ef4444',
@@ -899,6 +902,12 @@ export function PlanFullscreenEditor({
   const [wbSel, setWbSel] = useState<string | null>(null);
   const wbHosts = useMemo(() => beamHosts(site, floor), [site, floor]);
   const wbBeam = wbSel ? site.wall_beams?.find((b) => b.id === wbSel && b.floor === floor) || null : null;
+  /** Lisplang beton: sisi dak terpilih, dots terpilih & tepi yang dituju saat menyeret dari panel. */
+  const [lispSel, setLispSel] = useState<string | null>(null);
+  const [lispDot, setLispDot] = useState<number | null>(null);
+  const [lispAim, setLispAim] = useState<string | null>(null);
+  const lispList = useMemo(() => lispRuns(site, floor).filter((g) => !site.rooms.find((r) => r.id === g.roomId)?.view_hidden), [site, floor]);
+  const lispRun = lispSel ? lispList.find((g) => g.key === lispSel) || null : null;
   /** Update 22 Des malam: dots topian terpilih (milik bukaan terpilih). */
   const [topDot, setTopDot] = useState<number | null>(null);
   const [topErr, setTopErr] = useState('');
@@ -930,6 +939,7 @@ export function PlanFullscreenEditor({
     setPipeNetSel(null);
     setPipeNetErr('');
     setXwSel(null);
+    setLispSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1348,7 +1358,7 @@ export function PlanFullscreenEditor({
 
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1386,6 +1396,8 @@ export function PlanFullscreenEditor({
     setRailSel(null);
     setXwSel(null);
     setWbSel(null);
+    setLispSel(null);
+    setLispDot(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -1639,6 +1651,12 @@ export function PlanFullscreenEditor({
       setStructTool(null);
       setWbSel(beam.id);
       setStructHint(st.ok ? '' : `${st.why} Balok belum terbentuk.`);
+      return true;
+    }
+    if (structTool === 'lisplang') {
+      if (e.button === 2) setStructTool(null);
+      setLispSel(null);
+      setLispDot(null);
       return true;
     }
     if (structTool === 'delBeam') {
@@ -2606,6 +2624,13 @@ export function PlanFullscreenEditor({
       setSidebarOpen(true);
       return;
     }
+    if (key.startsWith('lisp:')) {
+      if (lockOn) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setLispSel(key.slice(5));
+      return;
+    }
     const el = /^(lamp|elec):(.+)$/.exec(key);
     if (el) {
       if (lockOn && !extraShow.includes('LISTRIK')) return;
@@ -2670,7 +2695,7 @@ export function PlanFullscreenEditor({
       }
       setStructTool(t);
       setSloofDraft(null);
-      setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus' } as Record<string, string>)[t] || '' : '');
+      setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus', lisplang: 'Klik tepi dak untuk memasang lisplang, atau seret bentuknya dari panel' } as Record<string, string>)[t] || '' : '');
       setPlacingNote(false);
       if (t && !showStruct) onShowStructChange(true);
       if ((t === 'addWallAnak' || t === 'addWallGantung') && !extraShow.includes('GANTUNG')) setExtraShow([...extraShow, 'GANTUNG']);
@@ -3272,6 +3297,12 @@ export function PlanFullscreenEditor({
               onEditRoom={edit3d}
               locked={editLock}
               onSite={readOnly ? undefined : onChange}
+              lispKey={lispRun?.on ? lispSel : null}
+              onLisp={(k, dt) => {
+                setLispSel(k);
+                setLispDot(dt);
+              }}
+              lispDot={lispDot}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
                 return r ? <RoomInfoCard site={site} room={r} onClose={close} /> : null;
@@ -3322,6 +3353,7 @@ export function PlanFullscreenEditor({
               addRing: ['Tambah Ring Balok', 'Pilih 2 titik lokasi yang ingin diberi Ring Balok'],
               addWallAnak: ['Tambah Balok Anak di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
               addWallGantung: ['Tambah Balok Gantung di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
+              lisplang: ['Lisplang Beton', 'Klik tepi dak bergaris putus untuk memasang, klik lisplang untuk mengubahnya'],
               delBeam: ['Hapus Balok', 'Klik balok yang ingin dihapus (balok asli bisa dipulihkan lagi)'],
               plint: ['Edit Plint', 'Klik garis plint yang ingin diedit, dihapus atau dipulihkan'],
               addPlint: ['Tambah Plint', 'Pilih 2 titik lokasi plint baru'],
@@ -3766,6 +3798,44 @@ export function PlanFullscreenEditor({
                     : undefined
                 }
                 onClose={() => setSelectedBeamId(null)}
+              />
+            )}
+            {(structTool === 'lisplang' || lispRun) && (
+              <LisplangPanel
+                site={site}
+                floor={floor}
+                floorLabel={floorName(site, floor)}
+                upper={lispFloors(site)[0] ?? null}
+                onFloor={(f) => {
+                  onFloorChange(f);
+                  setLispSel(null);
+                }}
+                runs={lispList}
+                sel={lispRun}
+                dot={lispDot}
+                picking={structTool === 'lisplang'}
+                readOnly={readOnly}
+                toPlan={view3d ? undefined : toPlan}
+                onAim={(p) => setLispAim((p && nearestLisp(lispList, p.x, p.y)?.key) || null)}
+                onDrop={(shape, p) => {
+                  const g = nearestLisp(lispList, p.x, p.y);
+                  if (!g) return;
+                  onChange(setLispSide(site, g.roomId, g.side, { on: true, shape }));
+                  clearSelection();
+                  setLispSel(g.key);
+                }}
+                onSelect={(k, dt) => {
+                  setLispSel(k);
+                  setLispDot(dt);
+                }}
+                onSite={onChange}
+                onClose={() => {
+                  setLispSel(null);
+                  if (structTool === 'lisplang') {
+                    setStructTool(null);
+                    setStructHint('');
+                  }
+                }}
               />
             )}
             {wbBeam && (
@@ -4687,6 +4757,29 @@ export function PlanFullscreenEditor({
                   }}
                 />
               )}
+
+              {/* Lisplang beton: klik tepi dak, seret badan, dots & muka luar */}
+              <LisplangCanvas
+                site={site}
+                runs={lispList}
+                picking={structTool === 'lisplang'}
+                aim={lispAim}
+                selected={lispSel}
+                dot={lispDot}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                disabled={(canvasMode && structTool !== 'lisplang') || (lockOn && structTool !== 'lisplang') || (!!structTool && structTool !== 'lisplang') || placingNote || !!stairPick || !!railPick}
+                readOnly={readOnly}
+                onSelect={(k, dt) => {
+                  clearSelection();
+                  // Tepi yang belum berlisplang: satu klik langsung memasangnya.
+                  const g = lispList.find((x) => x.key === k);
+                  if (g && !g.on && !readOnly) onChange(setLispSide(site, g.roomId, g.side, { on: true }));
+                  setLispSel(k);
+                  setLispDot(dt);
+                }}
+                onSite={onChange}
+              />
 
               {/* Update 22 Des malam: topian — klik, seret/tambah/hapus dots */}
               <TopianCanvas

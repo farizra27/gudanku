@@ -9,6 +9,7 @@ import { meshLines } from './rabRebarMat';
 import { tiltAt } from './rab3dGeom';
 import { floorBases } from './rabElevation';
 import type { Pt } from './rabGeom';
+import { lispOn } from './rabLisplang';
 
 export type Rebar3Type = 'UTAMA' | 'BEGEL' | 'STEK' | 'SIKU';
 export const REBAR3_COLOR: Record<Rebar3Type, string> = { UTAMA: '#b91c1c', BEGEL: '#0f766e', STEK: '#d97706', SIKU: '#2563eb' };
@@ -235,6 +236,42 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     }
   }
   const bases = floorBases(site);
+  // Lisplang beton: tulangan tegak di tengah tebalnya dengan stek ke balok, lalu tulangan bagi memanjang.
+  for (const g of lispOn(site)) {
+    const z = bases.get(g.floor);
+    if (z == null) continue;
+    const s = rebarSpec(site, 'LISPLANG');
+    const step = Math.max(0.05, s.begel_s);
+    const [r, rb] = [s.d / 2000, s.begel_d / 2000];
+    const bars: Rebar3Cage['bars'] = [];
+    const [lo, hi] = [z + g.z0 + L.cover, z + g.z1 - L.cover];
+    const at = (i: number, d: number): Pt => [g.nodes[i].q[0] + g.nodes[i].m[0] * d, g.nodes[i].q[1] + g.nodes[i].m[1] * d];
+    for (let l = 0; l < Math.min(2, Math.max(1, s.n)); l++) {
+      const d = s.n > 1 ? (l ? L.cover : g.t - L.cover) : g.t / 2;
+      for (let i = 0; i + 1 < g.nodes.length; i++) {
+        const [a, b] = [at(i, d), at(i + 1, d)];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < 0.06) continue;
+        const u: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        const w: Pt = [-u[1], u[0]];
+        const k = w[0] * g.n[0] + w[1] * g.n[1] < 0 ? 1 : -1;
+        const n = Math.max(1, Math.floor((len - 2 * L.cover) / step + 1e-6) + 1);
+        const zs = Math.max(lo + 0.02, Math.min(hi, z + g.dak - L.cover));
+        for (let j = 0; j < n; j++) {
+          const t = len / 2 + (j - (n - 1) / 2) * step;
+          const p: Pt = [a[0] + u[0] * t, a[1] + u[1] * t];
+          bars.push({ type: 'UTAMA', a: [p[0], p[1], lo], b: [p[0], p[1], hi], r });
+          if (!l) bars.push({ type: 'UTAMA', a: [p[0], p[1], zs], b: [p[0] + w[0] * k * 0.2, p[1] + w[1] * k * 0.2, zs], r });
+        }
+        const m = Math.max(1, Math.floor((hi - lo) / step + 1e-6) + 1);
+        for (let j = 0; j < m; j++) {
+          const h = (lo + hi) / 2 + (j - (m - 1) / 2) * step;
+          bars.push({ type: 'BEGEL', a: [a[0], a[1], h], b: [b[0], b[1], h], r: rb });
+        }
+      }
+    }
+    if (bars.length) out.push({ kind: 'LISPLANG', floor: g.floor, bars });
+  }
   for (const t of site.stairs || []) {
     const f = t.floor ?? 1;
     const z = bases.get(f);

@@ -47,6 +47,7 @@ const PART: Record<Item3['kind'], string> = {
   SLOOF: 'Sloof',
   BEAM: 'Balok',
   TOPIAN: 'Topian',
+  LISP: 'Lisplang beton',
   ROAD: 'Jalan',
   FENCE: 'Pagar',
   CEIL: 'Plafon',

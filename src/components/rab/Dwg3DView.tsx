@@ -6,7 +6,8 @@
  * tahan roda scroll (atau klik kanan) + gerak mouse = putar/tilting · putar roda = maju/mundur searah pandangan.
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
-import { WallShape3D, type WallShapeHandle } from './WallShape3D';
+import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
+import { Lisplang3D } from './Lisplang3D';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
@@ -208,7 +209,14 @@ export function Dwg3DView({
   renderRoomInfo,
   locked = false,
   onSite,
+  lispKey,
+  lispDot = null,
+  onLisp,
 }: {
+  /** Lisplang beton terpilih (diedit lewat dots di 3D). */
+  lispKey?: string | null;
+  lispDot?: number | null;
+  onLisp?: (key: string | null, dot: number | null) => void;
   /** Update 22 Des malam: ubah dinding langsung di 3D (kosong = hanya lihat). */
   onSite?: (s: RabSiteModel) => void;
   site: RabSiteModel;
@@ -239,6 +247,7 @@ export function Dwg3DView({
   const holdRef = useRef<HTMLDivElement>(null);
   const swRef = useRef<SwitchPopupHandle>(null);
   const wallRef = useRef<WallShapeHandle>(null);
+  const lispRef = useRef<WallShapeHandle>(null);
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -635,7 +644,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP') && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP') && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -828,7 +837,7 @@ export function Dwg3DView({
         else renderer.render(scene, camera);
         placeLabels();
         placeSwitch();
-        wallRef.current?.place({
+        const view: WallCam = {
           eye: [camera.position.x, camera.position.z, camera.position.y],
           project: (x, y, z) => {
             const v = new THREE.Vector3(x, z, y).project(camera);
@@ -841,7 +850,9 @@ export function Dwg3DView({
             const { origin: o, direction: d } = ray.ray;
             return { o: [o.x, o.z, o.y], d: [d.x, d.z, d.y] };
           },
-        });
+        };
+        wallRef.current?.place(view);
+        lispRef.current?.place(view);
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1031,6 +1042,7 @@ export function Dwg3DView({
       SLOOF: 0xe2e8f0,
       BEAM: 0xe2e8f0,
       TOPIAN: 0xe9d5ff,
+      LISP: 0xffedd5,
       ROAD: 0xd6d3d1,
       FENCE: 0xf8fafc,
       CEIL: 0xf1f0ec,
@@ -1142,7 +1154,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1755,6 +1767,10 @@ export function Dwg3DView({
 
       {wallEdit && onSite && !locked && !shot && (
         <WallShape3D ref={wallRef} key={wallEdit} site={site} roomId={wallEdit} base={model.base.get(site.rooms.find((r) => r.id === wallEdit)?.floor ?? 1) ?? 0} mobile={mobile} onSite={onSite} onClose={() => setWallEdit(null)} requestDraw={redraw} />
+      )}
+
+      {lispKey && onSite && onLisp && !locked && !shot && !wallEdit && (
+        <Lisplang3D ref={lispRef} site={site} runKey={lispKey} floor={floor} base={model.base.get(floor) ?? 0} dot={lispDot} mobile={mobile} onSite={onSite} onDot={(i) => onLisp(lispKey, i)} requestDraw={redraw} />
       )}
 
       {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}

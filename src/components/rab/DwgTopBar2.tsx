@@ -19,6 +19,7 @@ import {
   Monitor,
   Eye,
   PanelBottom,
+  PanelTop,
   RectangleHorizontal,
   SquareDashed,
   Ruler,
@@ -296,6 +297,17 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
         { act: 'add', label: 'Tambah balok anak', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallAnak', testId: 'tool-add-wall-anak', onClick: () => toggleTool('addWallAnak') },
         { act: 'add', glyph: 'wallGantung', label: 'Tambah balok gantung', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallGantung', testId: 'tool-add-wall-gantung', onClick: () => toggleTool('addWallGantung') },
         { act: 'edit', label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di menu Tampilan dulu, lalu klik balok di denah') },
+      ],
+    },
+    {
+      label: 'Lisplang Beton',
+      icon: <PanelTop />,
+      glyph: 'lisplang',
+      active: tool === 'lisplang',
+      testId: 'menu-lisplang',
+      items: [
+        { act: 'add', label: 'Pasang lisplang beton', hint: 'Klik tepi dak atau seret dari panel', on: tool === 'lisplang', testId: 'tool-lisplang', onClick: () => toggleTool('lisplang') },
+        { act: 'edit', label: 'Edit / hapus lisplang', hint: 'Klik lisplang di denah atau 3D', on: false, testId: 'tool-edit-lisplang', onClick: hint('Klik lisplang di tepi dak untuk mengubah, menyeret, atau menghapusnya') },
       ],
     },
     // Revisi 14 Des: CRUD plint (tambah 2 titik, edit/hapus/pulihkan segmen).
