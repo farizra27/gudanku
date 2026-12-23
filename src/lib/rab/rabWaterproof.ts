@@ -134,11 +134,8 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
         out += net;
         painted += site.deduct_openings ? net : face;
       });
-      for (const g of extraWallParts(r))
-        if (g.kind === 'LUAR') {
-          out += 2 * g.len * (g.h || h);
-          if (g.w.mat !== 'BETON') painted += 2 * g.len * (g.h || h);
-        }
+      // Revisi Batch 19: Dinding Tambahan tetap ada penuh di baris cat dinding (seperti parapet), jadi tidak masuk `painted`.
+      if (!site.wp_parapet_off) for (const g of extraWallParts(r)) if (g.kind === 'LUAR') out += 2 * g.len * (g.h || h);
       if (painted > 0) wallOut.set(r.id, painted * c);
       add('WALL_OUT', out * c, r.name);
     }
@@ -183,7 +180,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
   }
   // Parapet (Sisi Terbuka / tepi void / tepi dak jenis parapet): dua muka + bagian atas → cat eksterior.
   const floors = [...new Set(site.rooms.map(floorKey))];
-  for (const fl of floors)
+  for (const fl of site.wp_parapet_off ? [] : floors)
     for (const e of finishEdges(site, fl, pos, true)) {
       const f = e.fin;
       if (!f || f.kind !== 'PARAPET') continue;

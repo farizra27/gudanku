@@ -11,7 +11,7 @@
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
 import { wallBeamTotals } from './rabWallBeam';
-import { exposedBase } from './rabBaseFace';
+import { baseArea, baseOn, exposedBase } from './rabBaseFace';
 import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
 import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
@@ -366,9 +366,17 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   auto(D, 'Acian', 'm2');
   // Update 22 Des malam: sloof & pondasi tampak luar yang dicat (Edit Ruangan › Warna Cat).
   const BF = site.paint_base ? exposedBase(site) : null;
-  const bfWhy = BF ? `muka luar di atas tanah: ${f(BF.len)} m' × rata-rata ${f(BF.h)} m` : '';
-  if (BF) rule(D, 'Plesteran sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
-  if (BF) rule(D, 'Acian sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
+  const bfA = BF ? baseArea(site, BF) : 0;
+  const bfWhy = BF ? `muka luar di atas tanah ${f(BF.len)} m': ${[...(baseOn(site, 'SLOOF') ? [`sloof ${f(BF.sloof)} m²`] : []), ...(baseOn(site, 'PONDASI') ? [`pondasi ${f(BF.pondasi)} m²`] : [])].join(' + ')}` : '';
+  if (baseOn(site, 'PLESTER')) rule(D, 'Plesteran sloof & pondasi tampak luar', 'm2', bfA, bfWhy);
+  if (baseOn(site, 'ACI')) rule(D, 'Acian sloof & pondasi tampak luar', 'm2', bfA, bfWhy);
+  // Revisi Batch 19: parapet (dinding, beton, manhole) & dinding tambahan beton — 2 muka + atas; bata tambahan sudah di baris dinding.
+  const finP = finishTotals(site, site.calc_area_rooms || []);
+  const xbP = [...site.rooms, ...(site.calc_area_rooms || [])].map(extraWallBeton);
+  const mhP = rooftopQty(site)?.manholeParapetFace ?? 0;
+  const parA = finP.parapetWall.face + finP.parapet.face + xbP.reduce((a, x) => a + x.face, 0) + mhP;
+  const parWhy = `luas yang sama dengan plester & acian parapet, panjang × (2 × tinggi + lebar atas): ${[...finP.parapetWall.parts, ...finP.parapet.parts, ...xbP.flatMap((x) => x.parts), ...(mhP > 0 ? [`parapet manhole ${f(mhP)} m²`] : [])].join(' + ')}`;
+  if (parA > 0) for (const row of D.rows) if (row.name === 'Plesteran 1:4' || row.name === 'Acian') row.explain = `${row.explain} · parapet (${f(parA)} m²) ada di baris Plester & acian parapet`;
   if (wet.length) {
     const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
     const tq = site.mat_pick?.dinding_km ? tileQty(kmWall, site.mat_pick.dinding_km, specs) : null;
@@ -493,12 +501,16 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const TP = topianTotals(site);
     rule(I, withCoats('Pengecatan topian', coatsOf(site, 'DINDING')), 'm2', TP.paint, TP.paintWhy);
   }
-  if (BF) {
-    // Sloof & pondasi tampak yang diplester & diaci memakai urutan cat yang sama.
-    rule(I, 'Pengamplasan sloof & pondasi tampak luar', 'm2', BF.area, bfWhy);
-    rule(I, withCoats('Cat alkali sloof & pondasi tampak luar', coatsOf(site, 'ALKALI')), 'm2', BF.area, bfWhy);
-    rule(I, withCoats('Cat sloof & pondasi tampak luar', coatsOf(site, 'DINDING')), 'm2', BF.area, bfWhy);
+  // Urutan cat parapet sama dengan dinding: amplas → alkali → cat.
+  rule(I, 'Pengamplasan parapet (2 muka + atas)', 'm2', parA, parWhy);
+  rule(I, withCoats('Cat alkali parapet', coatsOf(site, 'ALKALI')), 'm2', parA, parWhy);
+  rule(I, withCoats('Cat parapet', coatsOf(site, 'DINDING')), 'm2', parA, parWhy);
+  // Sloof & pondasi tampak yang dikerjakan memakai urutan cat yang sama.
+  if (baseOn(site, 'ALKALI')) {
+    rule(I, 'Pengamplasan sloof & pondasi tampak luar', 'm2', bfA, bfWhy);
+    rule(I, withCoats('Cat alkali sloof & pondasi tampak luar', coatsOf(site, 'ALKALI')), 'm2', bfA, bfWhy);
   }
+  if (baseOn(site, 'CAT')) rule(I, withCoats('Cat sloof & pondasi tampak luar', coatsOf(site, 'DINDING')), 'm2', bfA, bfWhy);
 
   // J. Sanitasi
   const J = sec('SANITASI', 'Pekerjaan Sanitasi & Plumbing');

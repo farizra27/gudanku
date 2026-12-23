@@ -113,6 +113,9 @@ export function extraWallMiter(segs: ExtraWallSeg[], s: ExtraWallSeg, t: number)
   return [at(same.find((g) => g.i === s.i - 1)), at(same.find((g) => g.i === s.i + 1))];
 }
 
+/** Muka atas ruas parapet bata (m²): ikut diplester, diaci & dicat seperti parapet lain. */
+export const extraTop = (g: { w: RabExtraWall; len: number; par: boolean }) => (g.par ? g.len * (n(g.w.w) || 0.15) : 0);
+
 /** Kuantitas Dinding Tambahan satu ruangan (m²). */
 export function extraWallQty(r: RabRoom): { bata: number; face: number } {
   let bata = 0;
@@ -121,7 +124,7 @@ export function extraWallQty(r: RabRoom): { bata: number; face: number } {
     if (g.w.mat === 'BETON') continue; // Revisi 16 Des: dinding beton dihitung terpisah (extraWallBeton)
     const a = g.len * g.h;
     bata += a;
-    face += a * (g.kind === 'DEMPET_TETANGGA' ? 1 : 2);
+    face += a * (g.kind === 'DEMPET_TETANGGA' ? 1 : 2) + extraTop(g);
   }
   return { bata, face };
 }

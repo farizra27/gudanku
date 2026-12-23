@@ -998,6 +998,8 @@ export function importBaseSite(main: RabSiteModel): RabSiteModel {
     wp_facade: main.wp_facade,
     wp_upstand_cm: main.wp_upstand_cm,
     paint_coats: main.paint_coats,
+    paint_base: main.paint_base,
+    wp_parapet_off: main.wp_parapet_off,
     wall_mat: main.wall_mat,
   };
 }

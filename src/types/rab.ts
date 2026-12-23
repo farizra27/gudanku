@@ -549,6 +549,9 @@ export interface RabElecDevice {
 }
 
 /** Dinding bebas di luar ruangan: gevel, parapet, pagar. */
+/** Finishing sloof & pondasi tampak: bagian (SLOOF, PONDASI) & tahap (ALKALI = pengamplasan + cat alkali). */
+export type RabBaseFinish = 'SLOOF' | 'PONDASI' | 'PLESTER' | 'ACI' | 'ALKALI' | 'CAT';
+
 /** Revisi 14 Des: dinding lanjutan satu sisi ruangan (jenis dinding = penempatan sisi tersebut). */
 export interface RabExtraWall {
   id: string;
@@ -1120,7 +1123,7 @@ export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
   /** Update 22 Des malam: sloof & pondasi yang tampak di atas tanah (sisi luar) diplester, diaci & dicat. Kosong = tidak. */
-  paint_base?: { color?: string };
+  paint_base?: { color?: string; /** Bagian & tahap yang dimatikan. Kosong = semua dikerjakan. */ off?: RabBaseFinish[] };
   /**
    * Revisi 17 Des: elevasi ±0,00 (lantai utama Lt. 1) dari muka tanah (m). Elevasi ruangan = elev0 + peil ruangan.
    * Kosong/0 = lantai sejajar tanah (perilaku lama).
@@ -1237,6 +1240,8 @@ export interface RabSiteModel {
   wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
   /** Batch 19: true = muka luar bercat waterproofing tetap dihitung juga di Pengecatan dinding (cat dobel). Kosong = sekali. */
   wp_paint_both?: boolean;
+  /** Revisi Batch 19: true = parapet & dinding tambahan tidak memakai cat waterproofing eksterior (cukup cat dinding). */
+  wp_parapet_off?: boolean;
   /** Revisi 14 Des: tinggi waterproofing 2 komponen naik ke dinding (cm, 50–100). Kosong = 50. */
   wp_upstand_cm?: number;
   /** Update 22 Des: jumlah lapis cat (alkali, dinding, plafon). Kosong = 1 / 3 / 3. Lihat rabPaintCoats.ts. */

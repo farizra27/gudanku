@@ -2,7 +2,7 @@
  * Update 22 Des malam: sloof & pondasi yang keluar dari tanah dan tampak dari luar bangunan. Bila diaktifkan
  * (site.paint_base) mukanya diplester, diaci & dicat: digambar di 3D mode Dicat dan dihitung di RAB.
  */
-import type { RabSiteModel } from '@/types/rab';
+import type { RabBaseFinish, RabSiteModel } from '@/types/rab';
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { buildingCenter, elev0, groundAt } from './rabElevation';
 import { peilAt } from './rabPeil';
@@ -14,7 +14,18 @@ export interface BaseFace {
   area: number;
   len: number;
   h: number;
+  /** Bagian luas itu: muka sloof & muka pondasi di bawahnya (m²). */
+  sloof: number;
+  pondasi: number;
 }
+
+export const BASE_PARTS: [RabBaseFinish, string][] = [['SLOOF', 'Sloof'], ['PONDASI', 'Pondasi']];
+export const BASE_STEPS: [RabBaseFinish, string][] = [['PLESTER', 'Plester'], ['ACI', 'Aci'], ['ALKALI', 'Amplas & alkali'], ['CAT', 'Cat']];
+
+/** Bagian / tahap ini dikerjakan? */
+export const baseOn = (site: Pick<RabSiteModel, 'paint_base'>, k: RabBaseFinish) => !!site.paint_base && !site.paint_base.off?.includes(k);
+/** Luas yang dikerjakan (m²) menurut bagian yang aktif. */
+export const baseArea = (site: Pick<RabSiteModel, 'paint_base'>, f: BaseFace) => Math.round(((baseOn(site, 'SLOOF') ? f.sloof : 0) + (baseOn(site, 'PONDASI') ? f.pondasi : 0)) * 100) / 100;
 
 /** Muka luar sloof & pondasi di atas tanah. Sisi Dempet Tetangga tidak dihitung (tidak tampak). */
 export function exposedBase(site: RabSiteModel): BaseFace {
@@ -41,6 +52,7 @@ export function exposedBase(site: RabSiteModel): BaseFace {
     return t > -0.001 && t < 1.001 && Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L < 0.05;
   };
   let area = 0;
+  let sloof = 0;
   let len = 0;
   for (const s of sloofSegments(site, pos)) {
     const L = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
@@ -63,9 +75,11 @@ export function exposedBase(site: RabSiteModel): BaseFace {
         const h = top - drop - groundAt(site, p[0] + n[0] * sg * w, p[1] + n[1] * sg * w, c);
         if (h <= 0.005) return;
         area += h * d;
+        sloof += Math.min(h, Number(st.sloof_h) || 0.2) * d;
         len += d;
       });
     }
   }
-  return { area: Math.round(area * 100) / 100, len: Math.round(len * 100) / 100, h: len > 0 ? Math.round((area / len) * 1000) / 1000 : 0 };
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return { sloof: r2(sloof), pondasi: r2(r2(area) - r2(sloof)), area: r2(area), len: Math.round(len * 100) / 100, h: len > 0 ? Math.round((area / len) * 1000) / 1000 : 0 };
 }

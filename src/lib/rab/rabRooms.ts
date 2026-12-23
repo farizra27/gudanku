@@ -367,6 +367,10 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
   const hq = headQty(site, r.id);
   const up = kind === 'BATA' ? hq.bata : hq.face;
   if (up > 0) txt += ` + atas bukaan tanpa pintu ${fmt(r2(up))} m²`;
+  // Dinding Tambahan sudah termasuk; ditulis supaya terbaca di uraian.
+  const xw = r.extra_walls?.length ? extraWallQty(r) : null;
+  const xv = xw ? (kind === 'BATA' ? xw.bata : xw.face) : 0;
+  if (xv > 0) txt += ` + dinding tambahan ${fmt(r2(xv))} m²`;
   return `${txt} = ${fmt(value)} m²`;
 }
 
