@@ -1749,6 +1749,8 @@ export interface RabRebar {
   begel_hook?: number;
   cover?: number;
   spec?: Partial<Record<RabRebarKind, Partial<RabRebarSpec>>>;
+  /** Jarak begel (m) kolom atau ruas balok yang dilepas dari pengaturan universal; kunci = letaknya di denah (lihat rabRebar). */
+  own?: Record<string, number>;
 }
 
 /** DWG Notulen 01 T5: jenis komponen di Master Ukuran Struktur. */

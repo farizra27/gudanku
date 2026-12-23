@@ -4,7 +4,8 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, columnBarGroups, coverOf, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { begelByFloor } from '@/lib/rab/rabRebarInfo';
 import { isMat, uLap } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
 import { LISP_T } from '@/lib/rab/rabLisplang';
@@ -13,7 +14,7 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { hangW } from '@/lib/rab/rabWallMat';
 import { BarPlacer } from './BarPlacer';
-import { DraftNumber } from './RabUi';
+import { btnGhostSm, DraftNumber } from './RabUi';
 
 const field =
   'h-11 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-xs tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -118,6 +119,9 @@ const DiaSelect = ({ value, ulir, disabled, label, onPick, testId }: { value: nu
 export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void }) {
   const sum = useMemo(() => rebarSummary(site), [site]);
   const groups = useMemo(() => columnBarGroups(site), [site]);
+  const begel = useMemo(() => begelByFloor(site), [site]);
+  /** Kunci elemen yang jarak begelnya dilepas dari pengaturan ini. */
+  const ownOf = (k: RabRebarKind) => rebarPieces(site).filter((p) => p.kind === k).flatMap((p) => p.spans.filter((q) => q.own).map((q) => q.key));
   const L = rebarLengths(site);
   const save = (rebar: RabRebar | undefined) => {
     const st = { ...structureOf(site), rebar };
@@ -150,11 +154,39 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
         </p>
       </div>
 
+      {begel.length > 0 && (
+        <div className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm" data-testid="begel-floors">
+          <h5 className="px-3 py-2 text-sm font-semibold text-slate-900">Kebutuhan begel per lantai</h5>
+          <table className="w-full text-xs tabular-nums">
+            {begel.map((g) => (
+              <tbody key={g.id} className="border-b border-slate-200 last:border-0" data-testid="begel-floor">
+                <tr className="bg-slate-50 font-bold text-slate-900">
+                  <th scope="colgroup" className="px-3 py-1.5 text-left">
+                    {g.name}
+                  </th>
+                  <td className="px-3 py-1.5 text-right">{fmt(g.begel)} begel</td>
+                </tr>
+                {g.rows.map((r) => (
+                  <tr key={r.kind} className="text-slate-600">
+                    <td className="px-3 py-1">
+                      {REBAR_LABEL[r.kind]} · {r.n} {isColKind(r.kind) ? 'kolom' : 'ruas'}
+                      {r.own > 0 && <span className="ml-1 text-slate-500">({r.own} jarak sendiri)</span>}
+                    </td>
+                    <td className="px-3 py-1 text-right">{fmt(r.begel)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+
       {REBAR_KINDS.map((k) => {
         const s = rebarSpec(site, k);
         const size = sectionSize(site, k);
         const r = sum.rows.find((x) => x.kind === k);
         const mat = isMat(k);
+        const own = mat ? [] : ownOf(k);
         const sec = mat ? 'tulangan bagi' : 'begel';
         return (
           <details key={k} className="group rounded-card border border-slate-200 bg-white shadow-sm" data-testid={`rebar-${k}`}>
@@ -221,6 +253,16 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                   <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!s.ulir} onChange={(e) => set(k, { ulir: e.target.checked })} data-testid="rebar-ulir" />
                   Besi ulir (D). Kosong = polos (Ø)
                 </label>
+                {!mat && (
+                  <div className="col-span-2 flex items-center justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600" data-testid="rebar-own">
+                    {own.length ? `${own.length} titik memakai jarak begel sendiri.` : 'Jarak begel ini berlaku untuk semua. Untuk mengubah satu titik saja, nyalakan filter Besi Tulangan lalu klik strukturnya.'}
+                    {own.length > 0 && !readOnly && (
+                      <button type="button" className={btnGhostSm} onClick={() => save(setSpanGap(site, own, null))} data-testid="rebar-own-reset">
+                        Sambungkan lagi
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </details>

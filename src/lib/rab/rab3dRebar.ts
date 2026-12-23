@@ -4,7 +4,7 @@
  */
 import type { RabRebarKind, RabSiteModel } from '@/types/rab';
 import { GROUND, type Item3, type P3 } from './rab3d';
-import { barLayout, coverOf, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece } from './rabRebar';
+import { barLayout, coverOf, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece, type RebarSpan } from './rabRebar';
 import { meshLines } from './rabRebarMat';
 import { tiltAt } from './rab3dGeom';
 import { floorBases } from './rabElevation';
@@ -50,6 +50,22 @@ function zAtPoint(it: Item3, x: number, y: number): [number, number] | null {
   const off = Math.abs((x - seg.a[0]) * dy - (y - seg.a[1]) * dx) / L;
   if (t < -0.001 || t > 1.001 || off > 0.08) return null;
   return [seg.za[0] + (seg.zb[0] - seg.za[0]) * t, seg.za[1] + (seg.zb[1] - seg.za[1]) * t];
+}
+
+/** Z bawah & atas beton balok di tengah satu ruasnya; dipilih yang setebal baloknya. */
+export function beamSpanZ(items: Item3[], p: RebarPiece, s: RebarSpan): [number, number] | null {
+  if (!s.b) return null;
+  const [x, y] = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
+  const u = [(s.b[0] - s.a[0]) / s.len, (s.b[1] - s.a[1]) / s.len];
+  let best: { z: [number, number]; d: number } | null = null;
+  for (const it of items) {
+    if (p.kind === 'SLOOF' ? it.kind !== 'SLOOF' || it.gsub !== 'SLOOF' : it.kind !== 'BEAM' || it.floor !== p.floor || (p.kind === 'GANTUNG' && !it.hang)) continue;
+    const v = dirOf(it);
+    const z = Math.abs(v[0] * u[1] - v[1] * u[0]) < 0.03 ? zAtPoint(it, x, y) : null;
+    const d = z ? Math.abs(z[1] - z[0] - p.h) + (p.kind === 'RING' && it.sub !== 'RING' ? 0.05 : 0) : 9;
+    if (z && (!best || d < best.d - 1e-6)) best = { z, d };
+  }
+  return best && [best.z[1] - Math.max(p.h, best.z[1] - best.z[0]), best.z[1]];
 }
 
 /** Rangka begel: persegi + dua hak ke dalam di satu sudut, diulang sepanjang sumbu. */
@@ -205,7 +221,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
       run.push(at(len, x, z, N - 1), at(len, x, z + d, N - 1));
       line('UTAMA', ...run);
     }
-    stirrups(bars, p.begel, (i) => at(((i + 0.5) * len) / p.begel, 0, 0), v, UP, p.w, p.h, cover, bd, L.begel_hook);
+    for (const q of p.spans) stirrups(bars, q.begel, (i) => at(q.from + ((i + 0.5) * q.len) / q.begel, 0, 0), v, UP, p.w, p.h, cover, bd, L.begel_hook);
     out.push({ kind: p.kind, floor: p.kind === 'SLOOF' ? GROUND : p.floor, bars });
   }
   // Pelat: anyaman dua arah di dalam cakar ayam & dak; topian: lihat cantileverBars.

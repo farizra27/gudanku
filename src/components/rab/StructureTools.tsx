@@ -154,6 +154,8 @@ const cm = (m: number) => Math.round(m * 1000) / 10;
  */
 export function ColumnInspector({
   col,
+  info,
+  infoFirst = false,
   rebar,
   rebarSpec,
   lowest,
@@ -172,6 +174,10 @@ export function ColumnInspector({
   /** Revisi 17 Des: tampil sebagai panel bawah (HP). */
   sheet?: boolean;
   col: ColumnPoint;
+  /** Informasi besi (tab Besi). */
+  info?: React.ReactNode;
+  /** Filter struktur aktif: tab Besi langsung terbuka. */
+  infoFirst?: boolean;
   /** Tulangan kolom ini (panjang satu batang & jumlah begel) dan isi besinya. */
   rebar?: RebarPiece | null;
   rebarSpec?: string;
@@ -197,18 +203,19 @@ export function ColumnInspector({
   const rot = Number(col.rot) || 0;
   const inp = 'h-8 w-20 rounded-control border border-slate-200 bg-white px-2 text-right text-xs font-bold tabular-nums text-slate-900';
   const hasFoot = lowest && col.kind === 'K1' && footAnchor != null;
-  const [tab, setTab] = React.useState<'size' | 'pos' | 'foot'>('size');
-  const curTab = tab === 'foot' && !hasFoot ? 'size' : tab;
+  const [tab, setTab] = React.useState<'size' | 'pos' | 'foot' | 'rebar'>(infoFirst && info ? 'rebar' : 'size');
+  const curTab = (tab === 'foot' && !hasFoot) || (tab === 'rebar' && !info) ? 'size' : tab;
   const iconBtn = 'grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 [&_svg]:h-4 [&_svg]:w-4';
   const tabs: [typeof tab, string][] = [
     ['size', 'Ukuran & Rotasi'],
     ['pos', 'Posisi'],
     ...(hasFoot ? ([['foot', 'Cakar Ayam']] as [typeof tab, string][]) : []),
+    ...(info ? ([['rebar', 'Besi']] as [typeof tab, string][]) : []),
   ];
   return (
     <div
       className={`pointer-events-auto flex flex-col gap-2 border-fuchsia-200 bg-white/95 text-xs shadow-lg backdrop-blur ${
-        sheet ? 'max-h-[55vh] w-full overflow-y-auto rounded-t-card border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'w-full max-w-md rounded-card border p-3'
+        sheet ? 'max-h-[55vh] w-full overflow-y-auto rounded-t-card border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'max-h-[70dvh] w-full max-w-md overflow-y-auto rounded-card border p-3'
       }`}
       data-testid="column-inspector"
       data-sheet={sheet ? '1' : undefined}
@@ -263,6 +270,7 @@ export function ColumnInspector({
             : `Saran sistem: ${KIND_NAME[col.kind]}. Drag untuk menggeser di sepanjang dinding.`}
         {lowest && <span className="mt-0.5 block text-slate-500">{col.kind === 'K1' ? 'Di Lt. 1, K1 memakai cakar ayam.' : 'KP tidak memakai cakar ayam.'}</span>}
       </div>
+      {readOnly && info}
       {!readOnly && (
         <>
           <div role="radiogroup" aria-label="Jenis kolom" className="grid grid-cols-2 rounded-control border border-slate-200 bg-slate-50 p-0.5">
@@ -295,6 +303,7 @@ export function ColumnInspector({
               </button>
             ))}
           </div>
+          {curTab === 'rebar' && info}
           {curTab === 'size' && (
             <>
               <div className="flex flex-wrap items-end gap-2" data-testid="column-size">
@@ -620,6 +629,7 @@ export function ToolMenu({ label, icon, items, active, testId, btnClass, iconOnl
 /** Notulen 02: inspektor balok manual — ukuran P × L × T (P = panjang balok; mengubah P menggeser ujung kedua). */
 export function BeamInspector({
   beam,
+  info,
   defaults,
   readOnly,
   onPatch,
@@ -628,6 +638,8 @@ export function BeamInspector({
   onClose,
 }: {
   beam: EditBeam;
+  /** Informasi besi ruas ini. */
+  info?: React.ReactNode;
   defaults: { w: number; h: number };
   readOnly: boolean;
   onPatch: (p: EditBeamPatch) => void;
@@ -646,7 +658,7 @@ export function BeamInspector({
     onPatch({ x2: Math.round((beam.x1 + (beam.x2 - beam.x1) * k) * 1000) / 1000, y2: Math.round((beam.y1 + (beam.y2 - beam.y1) * k) * 1000) / 1000 });
   };
   return (
-    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
+    <div className="pointer-events-auto flex max-h-[62dvh] w-full max-w-md flex-col gap-2 overflow-y-auto rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
           {beam.kind === 'SLOOF' ? 'Sloof' : beam.layer === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
@@ -704,6 +716,7 @@ export function BeamInspector({
           </div>
         </>
       )}
+      {info}
     </div>
   );
 }
