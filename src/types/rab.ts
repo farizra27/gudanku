@@ -211,6 +211,8 @@ export interface RabRoom {
   unit_k?: number;
   /** Revisi 17 Des: pasangan lantai/keramik (tebal dari dak). Kosong = jenis bawaan proyek. */
   floor_finish?: RabRoomFloorFinish;
+  /** Batch 22: keramik ruangan ini. Kosong = ikut keramik rumah (RabSiteModel.floor_tile). */
+  floor_tile?: RabFloorTile;
   /** Revisi 17 Des: Ceiling Clearance (cm) = jarak bawah balok induk ke plafon. Kosong = 0 (plafon di bawah balok). */
   ceiling_cm?: number;
   /** Update 22 Des malam #2: true = tidak ikut Ceiling Clearance universal (RabSiteModel.universal). */
@@ -1140,6 +1142,25 @@ export interface RabRoomFloorFinish {
   slope_cm?: number;
 }
 
+/** Batch 22: keramik lantai — dipakai tekstur 3D & hitungan dus di RAB. */
+export interface RabFloorTile {
+  kind: 'KERAMIK' | 'GRANIT';
+  /** Ukuran satu keping (cm). */
+  p_cm: number;
+  l_cm: number;
+  /** Warna (#rrggbb). Kosong = krem muda. */
+  color?: string;
+  /** Pola pasang. Kosong = lurus. */
+  pattern?: 'LURUS' | 'DIAGONAL' | 'BATA';
+  /** Sisi panjang keping diputar 90° terhadap sisi pertama ruangan. */
+  turn?: boolean;
+  /** Isi per dus (keping). */
+  pack?: number;
+  /** Produk dari Master Spesifikasi Material. */
+  spec_id?: string;
+  name?: string;
+}
+
 /** Revisi 17 Des: kelandaian tanah — miring `slope_pct` % turun ke arah `dir` (sisi denah). */
 export interface RabGroundSlope {
   slope_pct: number;
@@ -1178,6 +1199,9 @@ export interface RabSiteModel {
   road?: RabRoad;
   /** Revisi 17 Des: jenis tebal pasangan lantai/keramik (kosong = bawaan Keramik + spesi 5 cm). */
   floor_finish_types?: RabFloorFinishType[];
+  /** Batch 22: keramik rumah (semua ruangan yang tidak diatur sendiri) & cadangan pecah (%). Kosong = belum diatur. */
+  floor_tile?: RabFloorTile;
+  floor_tile_spare?: number;
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
   universal?: { kelvin?: number; ceiling_cm?: number; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number };
   /** Pemipaan otomatis: sisi pipa & ball valve yang diatur user. */

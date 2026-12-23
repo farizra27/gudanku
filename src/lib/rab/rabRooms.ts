@@ -22,6 +22,7 @@ import { hasRadius, roomFillets } from './rabRadius';
 import { extraWallQty } from './rabExtraWall';
 import { waterproofExplain, waterproofSummary, WP_TYPE_LABEL, type WpType } from './rabWaterproof';
 import { floorOf } from './rabSheet';
+import { tileRoomFilter } from './rabFloorTile';
 import { areaSize, groundAreaTotal } from './rabExterior';
 import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
@@ -463,7 +464,13 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
   }
   const kind = qtyKindOf(item.work_name);
   if (!kind || !unitMatches(item.unit || '', kind)) return null;
-  const rooms = pickRooms(site.rooms, item.work_name, heading);
+  // Batch 22: baris keramik berukuran hanya menghitung ruangan yang memakai ukuran itu.
+  const picked = pickRooms(site.rooms, item.work_name, heading);
+  // Baris yang menyebut nama ruangan ("keramik 30x30 kamar mandi") tetap milik ruangan itu.
+  const byName = picked.some((r) => ` ${normalizeWorkName(item.work_name)} `.includes(` ${normalizeWorkName(r.name)} `));
+  const tileOk = kind === 'LANTAI' && !byName ? tileRoomFilter(site, item.work_name) : null;
+  const rooms = tileOk ? picked.filter(tileOk) : picked;
+  if (tileOk && picked.length && !rooms.length) return { kind, value: 0, explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', rooms: [] };
   const wallKinds: QtyKind[] = ['BATA', 'PLESTER', 'ACI', 'CAT'];
   const walls = wallKinds.includes(kind) ? pickRooms(site.walls, item.work_name, heading) : [];
   if (!rooms.length && !walls.length && !(kind === 'PINTU' || kind === 'JENDELA')) return null;

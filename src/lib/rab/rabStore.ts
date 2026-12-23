@@ -33,6 +33,7 @@ import { autoVolumeFor, volumeModeOf } from './rabRooms';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
 import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
+import { isTileRef, tileSync } from './rabFloorTile';
 import { canUseRabApp } from '@/lib/roles';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
@@ -1179,7 +1180,7 @@ export async function appendDraftSections(
 export async function updateRabFromDwg(
   user: UserRecord | null,
   rabId: string,
-  sections: { rows: { ref?: string; name?: string; explain?: string; volume: number }[] }[]
+  sections: { rows: { ref?: string; name?: string; unit?: string; price?: number; explain?: string; volume: number }[] }[]
 ): Promise<number> {
   assertOwner(user);
   const h = await assertEditable(rabId);
@@ -1187,9 +1188,11 @@ export async function updateRabFromDwg(
   for (const s of sections) for (const r of s.rows) if (r.ref) draft.set(r.ref, r);
   const rows = await sheetItems(rabId);
   let changed = 0;
+  // Batch 22: ukuran keramik yang tidak dipakai lagi jadi 0, ukuran baru disisipkan di bawah baris keramik yang ada.
+  const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
   for (const it of rows) {
     if (rowTypeOf(it) !== 'ITEM' || !it.dwg_source_ref) continue;
-    const d = draft.get(it.dwg_source_ref);
+    const d = draft.get(it.dwg_source_ref) ?? (tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
     if (!d) continue;
     const vol = Math.round(d.volume * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
@@ -1215,6 +1218,41 @@ export async function updateRabFromDwg(
       changed++;
     }
     await T.items().update(it.id, next);
+  }
+  if (tiles.add.length) {
+    const cur = await sheetItems(rabId);
+    const at = cur.reduce((k, r, i) => (isTileRef(r.dwg_source_ref) ? i : k), -1);
+    const near = cur[at];
+    const ts = nowIso();
+    const made = tiles.add.map((r): RabWorkItem => {
+      const a = autoVolumeFor({ work_name: r.name!, unit: r.unit || 'm2' }, headingContextFor(cur, near.id), h.site);
+      return {
+        id: rabUid(),
+        rab_id: rabId,
+        progress_master_id: near.progress_master_id,
+        sort_order: 0,
+        work_name: r.name!,
+        block_group: near.block_group,
+        volume: round2(r.volume),
+        unit: r.unit || 'm2',
+        unit_price_rab: r.price || 0,
+        rap_mode: 'CEPAT',
+        unit_price_rap: 0,
+        highlight_status: 'CEK_HARGA',
+        is_discountable: true,
+        created_at: ts,
+        updated_at: ts,
+        row_type: 'ITEM',
+        tab_id: near.tab_id ?? null,
+        volume_mode: a && Math.abs(a.value - r.volume) < 0.005 ? 'AUTO' : 'MANUAL',
+        dwg_source_ref: r.ref!,
+        volume_formula_text: r.explain ?? null,
+        previous_volume: null,
+        is_volume_updated: false,
+      };
+    });
+    await db.transaction('rw', [T.items()], async () => renumber([...cur.slice(0, at + 1), ...made, ...cur.slice(at + 1)]));
+    changed += made.length;
   }
   return changed;
 }

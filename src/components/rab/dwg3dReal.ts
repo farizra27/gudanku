@@ -268,6 +268,104 @@ function makeTileNormal(): THREE.CanvasTexture {
   return t;
 }
 
+/** Batch 22: tekstur keramik ruangan = 2 × 2 keping (ukuran, warna & pola sesuai data), satu ulangan UV. Dipakai ulang per tampilan keramik. */
+const tileTex = new Map<string, { map: THREE.CanvasTexture; normal: THREE.CanvasTexture }>();
+type Tile3 = NonNullable<Item3['tile']>;
+const tileKey = (t: Tile3) => `${t.s}|${t.l}|${t.color}|${t.granit}|${t.bond}`;
+export function floorTileTexture(t: Tile3) {
+  const key = tileKey(t);
+  const hit = tileTex.get(key);
+  if (hit) return hit;
+  // Skala sama di kedua arah supaya nat lebar & tinggi setebal di dunia (± 5 mm, supaya tetap terbaca dari jauh).
+  const px = Math.min(1024 / (2 * t.l), 1400);
+  const [w, h] = [Math.max(32, Math.round(2 * t.l * px)), Math.max(16, Math.round(2 * t.s * px))];
+  const nat = Math.max(2, Math.round(0.005 * px));
+  const make = (paint: (g: CanvasRenderingContext2D, x: number, y: number, tw: number, th: number, k: number) => void, bg: string) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    let k = 0;
+    for (let j = 0; j < 2; j++) {
+      const off = t.bond && j === 1 ? w / 4 : 0;
+      // Keping yang melewati tepi digambar juga di sisi seberang (tekstur bersambung).
+      for (let i = 0; i < 2; i++, k++) for (const wrap of [0, -w]) if (!wrap || off) paint(g, (i * w) / 2 + off + wrap + nat / 2, (j * h) / 2 + nat / 2, w / 2 - nat, h / 2 - nat, k);
+    }
+    const x = new THREE.CanvasTexture(c);
+    x.wrapS = x.wrapT = THREE.RepeatWrapping;
+    x.anisotropy = 8;
+    return x;
+  };
+  const base = new THREE.Color(t.color);
+  const hsl = { h: 0, s: 0, l: 0 };
+  base.getHSL(hsl, THREE.SRGBColorSpace);
+  const shade = (d: number) => `#${new THREE.Color().setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + d)), THREE.SRGBColorSpace).getHexString()}`;
+  // Nat sedikit lebih gelap; di keramik gelap lebih terang supaya tetap terbaca.
+  const grout = shade(hsl.l > 0.35 ? -0.34 : 0.26);
+  const map = make((g, x, y, tw, th, k) => {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, tw, th);
+    g.clip();
+    g.fillStyle = shade([0, -0.012, 0.012, -0.006][k]);
+    g.fillRect(x, y, tw, th);
+    const r = rng(101 + k * 7);
+    // Granit: urat halus; keramik: bercak samar.
+    for (let q = 0; q < (t.granit ? 5 : 10); q++) {
+      g.globalAlpha = t.granit ? 0.16 : 0.05;
+      if (t.granit) {
+        g.strokeStyle = shade(q % 2 ? -0.12 : 0.08);
+        g.lineWidth = 1 + r() * 2;
+        g.beginPath();
+        const y0 = y + r() * th;
+        g.moveTo(x, y0);
+        g.bezierCurveTo(x + tw * 0.3, y0 + (r() - 0.5) * th * 0.7, x + tw * 0.6, y0 + (r() - 0.5) * th * 0.7, x + tw, y + r() * th);
+        g.stroke();
+      } else {
+        g.fillStyle = shade(q % 2 ? -0.1 : 0.08);
+        g.beginPath();
+        g.ellipse(x + r() * tw, y + r() * th, tw * (0.1 + r() * 0.25), th * (0.1 + r() * 0.25), r() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.restore();
+  }, grout);
+  map.colorSpace = THREE.SRGBColorSpace;
+  // Nat cekung: tepi keping miring ke arah nat.
+  const normal = make((g, x, y, tw, th) => {
+    const e = Math.max(1, nat / 2);
+    g.fillStyle = 'rgb(128,128,255)';
+    g.fillRect(x, y, tw, th);
+    for (const [col, a, b, c, d] of [['rgb(84,128,238)', x, y, e, th], ['rgb(172,128,238)', x + tw - e, y, e, th], ['rgb(128,172,238)', x, y, tw, e], ['rgb(128,84,238)', x, y + th - e, tw, e]] as const) {
+      g.fillStyle = col;
+      g.fillRect(a, b, c, d);
+    }
+  }, 'rgb(128,128,255)');
+  const out = { map, normal };
+  tileTex.set(key, out);
+  return out;
+}
+
+/** UV keramik ruangan: kisi dari pojok dalam ruangan, sesuai arah pasangnya. Sisi & bawah pelat berwarna polos. */
+export function tileUV(g: THREE.BufferGeometry, t: Tile3) {
+  const pa = g.getAttribute('position');
+  if (!pa) return;
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const na = g.getAttribute('normal');
+  const [c, s] = [Math.cos(t.ang), Math.sin(t.ang)];
+  const uv = new Float32Array(pa.count * 2);
+  for (let i = 0; i < pa.count; i++) {
+    const [dx, dy] = [pa.getX(i) - t.ox, pa.getZ(i) - t.oy];
+    const top = na.getY(i) > 0.5;
+    uv[i * 2] = top ? (dx * c + dy * s) / (2 * t.l) : 0.25;
+    // Kanvas digambar dari atas (flipY), jadi baris pertama ada di v = 1.
+    uv[i * 2 + 1] = top ? 1 - (-dx * s + dy * c) / (2 * t.s) : 0.75;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 /** Set tekstur foto (public/rab3d/<nama>_diff|nor|rough.jpg) & ukuran satu ulangan di dunia (m). */
 export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile' | 'fabric';
 const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6, fabric: 0.6 };
@@ -638,6 +736,12 @@ export class RealKit {
       case 'TOPIAN':
         return this.std('topian', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xf2ece2, roughness: 1 });
       case 'FLOOR': {
+        // Batch 22: keramik yang diatur di ruangan mengalahkan tebakan dari nama ruangan.
+        if (it.tile) {
+          const t = it.tile;
+          const tx = floorTileTexture(t);
+          return this.std(`floor-own${tileKey(t)}`, { map: tx.map, normalMap: tx.normal, normalScale: new THREE.Vector2(0.6, 0.6), color: new THREE.Color(0.86, 0.86, 0.86), roughness: t.granit ? 0.12 : 0.22, metalness: 0, userData: { ownUV: true } });
+        }
         const st = it.roomId ? this.floorStyle.get(it.roomId) : undefined;
         if (st === 'stone') return this.std('floor-stone', { ...this.pbr('stonetile', 'concrete'), roughness: 1 });
         if (st === 'wood') return this.std('floor-wood', { ...this.pbr('laminate', 'wood', 0.6), color: 0xe8d2b6, roughness: 0.75 });

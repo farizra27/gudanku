@@ -10,7 +10,7 @@ import { buildModel3, GROUND, type Item3 } from '@/lib/rab/rab3d';
 import { floorName } from '@/lib/rab/rabFloors';
 import { geomOf } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
-import { planeUV, RealKit, worldUV } from './dwg3dReal';
+import { planeUV, RealKit, tileUV, worldUV } from './dwg3dReal';
 
 export type Format3D = 'GLB' | 'DAE';
 export interface Export3DOpts {
@@ -342,6 +342,7 @@ async function collect(site: RabSiteModel, o: Export3DOpts, kit: RealKit, book: 
       if (it.kind === 'ROOF' && s.type === 'face' && s.pts.length >= 3) planeUV(g, new THREE.Vector3(s.pts[0][0], s.pts[0][2], s.pts[0][1]), new THREE.Vector3(s.pts[1][0], s.pts[1][2], s.pts[1][1]));
       else worldUV(g);
     }
+    if (it.tile) tileUV(g, it.tile);
     orient(g, it);
     if (solid) inflate(g, puff);
     if (it.glow) src.userData.glowOut = new THREE.Color(it.color ?? '#ffffff');
