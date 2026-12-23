@@ -1583,6 +1583,8 @@ export interface RabSiteModel {
   mezz?: RabMezz[];
   /** Taman & kolam. */
   land?: RabLand[];
+  /** Cek Denah: id peringatan yang sengaja diabaikan (lihat rabCheck.ts). */
+  check_skip?: string[];
   stairs?: RabStair[];
   /**
    * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,

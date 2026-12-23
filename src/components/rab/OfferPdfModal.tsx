@@ -11,6 +11,7 @@ import { downloadBlob } from '@/lib/rab/xlsxWriter';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import type { ViewKey } from './dwg3dExport';
+import { CheckNotice } from './CheckPanel';
 import { btnPrimary, DraftNumber, RabModal } from './RabUi';
 
 const field = 'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25';
@@ -67,7 +68,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </section>
 );
 
-export function OfferPdfModal({ header, doc, onClose }: { header: RabHeader; doc: ClientOfferDoc; onClose: () => void }) {
+export function OfferPdfModal({ header, doc, onClose, onCheck }: { header: RabHeader; doc: ClientOfferDoc; onClose: () => void; onCheck: () => void }) {
   const { activeUser, notify } = useAppData();
   const { rab } = useRabData();
   // Kop perusahaan diingat: RAB ini dulu, lalu RAB lain yang terakhir memakainya.
@@ -204,6 +205,7 @@ export function OfferPdfModal({ header, doc, onClose }: { header: RabHeader; doc
             {err}
           </p>
         )}
+        <CheckNotice site={header.site} onOpen={onCheck} />
         <Section title="Kop surat">
           <div className="flex flex-wrap items-center gap-3">
             {o.company?.logo && (
