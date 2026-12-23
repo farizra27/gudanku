@@ -40,6 +40,7 @@ import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { ShellProvider } from '@/context/ShellContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
+import { ULTRAWIDE_QUERY } from '@/lib/uiScale';
 
 interface NavItem {
   href: string;
@@ -57,7 +58,6 @@ interface NavItem {
 // Kelompok Menu Master: Aset, Material, Riwayat Harga, Progres Kerja (urutan ditukar 3 Des 2026).
 // Notulen 8.1: Gudang pindah ke Settings › Master Data.
 // Bottom (mt-auto): Settings
-const ULTRAWIDE_QUERY = '(min-aspect-ratio: 21/10) and (min-width: 1800px)';
 const WIDE_NAV_KEY = 'gk-ultrawide-nav-open';
 
 const MAIN_MENU: NavItem[] = [

@@ -3,6 +3,8 @@
 // Halaman baru disimpan hanya setelah semua file build-nya tersimpan, jadi pasangannya selalu cocok.
 const CACHE = 'kasku-v2';
 const HALAMAN = ['/kasku', '/kasku/pendamping'];
+// Hanya OWNER & ADMIN: disimpan saat pertama dibuka, supaya HP Staff KasKu tidak ikut mengunduhnya.
+const SAAT_DIBUKA = ['/kasku/settings'];
 const LAIN = ['/kasku/manifest.json', '/kasku/icon-192.png', '/kasku/icon-512.png'];
 const BATAS_TUNGGU = 4000;
 
@@ -77,7 +79,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   const path = url.pathname.replace(/(.)\/$/, '$1');
   if (request.mode === 'navigate') {
-    if (HALAMAN.includes(path)) {
+    if (HALAMAN.includes(path) || SAAT_DIBUKA.includes(path)) {
       const kerja = bukaHalaman(event, path);
       event.waitUntil(kerja.then(() => undefined, () => undefined));
       event.respondWith(kerja);

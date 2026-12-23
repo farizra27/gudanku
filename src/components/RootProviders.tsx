@@ -8,15 +8,17 @@ import { FontScaleProvider } from '@/context/FontScaleContext';
 import { UiScaleProvider } from '@/context/UiScaleContext';
 import { ContrastProvider } from '@/context/ContrastContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { isKaskuPath } from '@/lib/roles';
 
 /**
  * GudanKu & RaB.Ku memakai provider data (login, sinkron Supabase) dan AppShell.
  * KasKu (/kasku) berdiri sendiri: provider itu tidak dipasang, sehingga membuka KasKu
  * tidak pernah memicu login, sinkron, atau tulisan apa pun ke database GudanKu.
+ * Kecuali /kasku/settings, yang memasangnya sendiri (SettingsKasKu).
  */
 export function RootProviders({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  if (pathname === '/kasku' || pathname.startsWith('/kasku/')) return <>{children}</>;
+  if (isKaskuPath(pathname)) return <>{children}</>;
   return (
     <AppDataProvider>
       <FontScaleProvider>

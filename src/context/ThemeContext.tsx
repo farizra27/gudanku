@@ -12,6 +12,7 @@ import {
   resolveTheme,
   storeThemeMode,
   GEO_KEY,
+  TITIPAN_EVENT,
   type ThemeMode,
 } from '@/lib/themeMode';
 
@@ -88,12 +89,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [snapshot, userId, reload, apply]
   );
 
-  // Tema yang diganti OWNER/ADMIN di KasKu disimpan ke akun di sini
+  // Tema yang diganti OWNER/ADMIN di KasKu disimpan ke akun di sini (di /kasku/settings: seketika)
   useEffect(() => {
-    const titipan = userId ? ambilTemaTitipan(userId) : null;
-    if (titipan) void saveThemeMode(titipan);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+    if (!userId) return;
+    const ambil = () => {
+      const titipan = ambilTemaTitipan(userId);
+      if (titipan) void saveThemeMode(titipan);
+    };
+    ambil();
+    window.addEventListener(TITIPAN_EVENT, ambil);
+    return () => window.removeEventListener(TITIPAN_EVENT, ambil);
+  }, [userId, saveThemeMode]);
 
   const toggleQuick = useCallback(
     () => saveThemeMode(resolveTheme(themeMode) === 'DARK' ? 'LIGHT' : 'DARK'),

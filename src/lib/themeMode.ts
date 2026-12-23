@@ -156,10 +156,12 @@ export function storeThemeMode(mode: ThemeMode, userId?: string | null) {
  * menyimpannya ke akun saat dibuka (ThemeContext). Tanpa ini tema akun yang lama langsung menimpanya.
  */
 const TITIPAN_KEY = 'gk_theme_titipan';
+export const TITIPAN_EVENT = 'gk-theme-titipan';
 
 export function titipkanTema(mode: ThemeMode, userId: string) {
   try {
     localStorage.setItem(TITIPAN_KEY, JSON.stringify({ userId, mode }));
+    window.dispatchEvent(new Event(TITIPAN_EVENT));
   } catch {
     /* mode privat: abaikan */
   }

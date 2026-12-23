@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Type } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { isKaskuPath } from '@/lib/roles';
 import { useAppData } from '@/context/AppDataContext';
 import { useFontScale } from '@/context/FontScaleContext';
 import { DEVICE_CLASS_OPTIONS, FONT_SCALE_OPTIONS, type DeviceClass, type FontScale } from '@/lib/fontScale';
@@ -12,6 +14,7 @@ import { UiScaleSettingsSection } from '@/components/UiScaleSettingsSection';
 /** Notulen 7/8/8.1: Tab Pengaturan Aplikasi — Tema + Ukuran Font Aplikasi per user + Pratinjau Teks langsung. */
 export function AppSettingsPanel() {
   const { activeUser, notify } = useAppData();
+  const diKasku = isKaskuPath(usePathname());
   const { deviceClass, scaleFor, saveFontScale } = useFontScale();
   // Update 3 Des 2026 22:44: ukuran font terpisah untuk HP / Tablet / PC (default tab = perangkat ini)
   const [device, setDevice] = useState<DeviceClass>(deviceClass);
@@ -80,6 +83,7 @@ export function AppSettingsPanel() {
             Berlaku untuk seluruh halaman dan hanya untuk akun <strong>{activeUser?.full_name || '-'}</strong>. Akun lain tetap
             memakai pilihannya sendiri. Tersimpan di profil Anda sehingga ikut terbawa ke HP lain. Ukuran bisa dibedakan untuk HP,
             Tablet dan PC (dipilih otomatis sesuai lebar layar).
+            {diKasku && ' Isi halaman Buku Kas tetap memakai huruf besar.'}
           </p>
         </div>
 

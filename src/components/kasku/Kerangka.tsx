@@ -4,7 +4,7 @@ import React, { useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { BookOpen, ChartColumn, HandCoins, LogOut, Menu, Minus, Moon, Plus, Settings, Sun, X } from 'lucide-react';
 import { modeOnline } from '@/lib/kasku/admin';
-import { KASKU_HOME, roleLabel } from '@/lib/roles';
+import { KASKU_HOME, KASKU_SETTINGS, roleLabel } from '@/lib/roles';
 import { applyTheme, storeThemeMode, titipkanTema } from '@/lib/themeMode';
 import { KonteksAkun, useAdmin } from './useKasKu';
 import { useSinkron } from './Sinkron';
@@ -14,7 +14,7 @@ import s from './kasku.module.css';
  * Sidebar KasKu: susunan dan gaya sama dengan AppShell (GudanKu & RaB.Ku). Di HP tulisannya sedikit lebih besar.
  * Semua tautan memakai <a> biasa, bukan <Link>: halaman dibuka penuh supaya service worker KasKu bisa
  * menyajikannya tanpa internet, dan sinkron GudanKu tidak ikut berjalan di /kasku.
- * Pindah ke GudanKu atau RaB.Ku lewat Settings, jadi tidak ada tautannya di sini.
+ * Pindah ke GudanKu atau RaB.Ku lewat Settings KasKu, jadi tidak ada tautannya di sini.
  */
 interface ItemMenu {
   href: string;
@@ -61,7 +61,15 @@ function SakelarTema() {
   const akun = useContext(KonteksAkun);
   const [gelap, setGelap] = useState(false);
   // Dibaca dari halaman, bukan dari pilihan akun: skrip di <head> memasang tema terakhir di perangkat ini
-  useEffect(() => setGelap(document.documentElement.classList.contains('dark')), []);
+  // dan tema juga bisa diganti dari Settings.
+  useEffect(() => {
+    const root = document.documentElement;
+    const baca = () => setGelap(root.classList.contains('dark'));
+    baca();
+    const pengamat = new MutationObserver(baca);
+    pengamat.observe(root, { attributeFilter: ['class'] });
+    return () => pengamat.disconnect();
+  }, []);
   const ganti = () => {
     const mode = gelap ? 'LIGHT' : 'DARK';
     storeThemeMode(mode, akun?.id);
@@ -115,7 +123,7 @@ function IsiSidebar({ tutup, keluar }: { tutup?: () => void; keluar: () => void 
       </nav>
       {(admin || modeOnline) && (
         <div className="mt-auto border-t border-white/10 pt-2.5">
-          {admin && <Item item={{ href: '/settings', label: 'Settings', ikon: Settings }} tutup={tutup} />}
+          {admin && <Item item={{ href: KASKU_SETTINGS, label: 'Settings', ikon: Settings }} tutup={tutup} />}
           {modeOnline && (
             <button type="button" className={gayaItem(false)} onClick={() => { tutup?.(); keluar(); }}>
               <LogOut className="h-5 w-5 shrink-0 md:h-4.5 md:w-4.5" />

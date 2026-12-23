@@ -46,7 +46,7 @@ export function ThemeSettingsSection() {
         </h2>
         <p className="mt-1 text-xs text-slate-500">
           Berlaku untuk akun <strong>{activeUser?.full_name || '-'}</strong> di semua HP. Sekarang tampil:{' '}
-          <strong>{resolved === 'DARK' ? 'Mode Malam' : 'Mode Siang'}</strong>. Toggle cepat juga ada di sebelah judul GudanKu
+          <strong>{resolved === 'DARK' ? 'Mode Malam' : 'Mode Siang'}</strong>. Toggle cepat juga ada di sebelah judul aplikasi
           pada menu samping.
         </p>
       </div>

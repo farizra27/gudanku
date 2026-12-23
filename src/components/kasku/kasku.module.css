@@ -35,6 +35,12 @@
   .isiHalaman header { top: 64px; }
 }
 
+/* ---- Settings: komponen GudanKu apa adanya, jadi teks dasarnya kembali seperti GudanKu ----
+   --gk-topbar-h = tinggi Kop (di AppShell diukur), untuk breadcrumb dan daftar menu yang menempel */
+.settings { --gk-topbar-h: 69px; font-size: 1rem; font-weight: 400; line-height: 1.5; font-variant-numeric: normal; }
+@media (min-width: 768px) { .settings { --gk-topbar-h: 61px; } }
+@media screen and (min-aspect-ratio: 21/10) and (min-width: 1800px) { .settings { --gk-topbar-h: 125px; } }
+
 /* ---- Buku (HP) ---- */
 .hp { max-width: 520px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 .denganKop { display: flex; flex-direction: column; min-height: 100dvh; }

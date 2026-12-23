@@ -634,6 +634,12 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (
 * Pengaman di database: `supabase/migration_role_staff_kasku.sql` (`gk_is_kasku_only()`, policy RESTRICTIVE `gk_block_kasku_only`).
 * Buku kas bersama: tabel `kas_buku`, `kas_catatan`, `kas_foto`, `kas_hitung`, `kas_proyek` di berkas migrasi yang sama. Tidak ada hak DELETE; pada `kas_catatan` hanya kolom `dicoret` yang bisa diubah; `kas_proyek` hanya untuk OWNER & ADMIN.
 
+### 6.0c Settings di KasKu (`/kasku/settings`, 23 Des 2026)
+* Isi Settings GudanKu & RaB.Ku tersedia juga di KasKu, dengan komponen dan data yang sama (`src/components/SettingsPage.tsx`, dibungkus `SettingsKasKu`). Settings di `/settings` tetap ada. Hanya OWNER & ADMIN; Staff KasKu dikembalikan ke `/kasku`.
+* Hak per menu tidak berubah: Master Data lengkap, Arsip SKU, Daftar Pengguna, dan Data Dummy QA khusus ADMIN. OWNER melihat Pengaturan Akun, Pengaturan Aplikasi, dan Master Data milik RaB.Ku (Ukuran Struktur, Finishing, Desain Pintu, Spesifikasi Material).
+* Ini satu-satunya halaman `/kasku` yang memasang provider data GudanKu; tautan keluar membuka halaman penuh supaya provider dan sinkronnya berhenti.
+* Skala UI bisa diatur di sini tetapi hanya berlaku di GudanKu & RaB.Ku; tampilan KasKu tetap 100%.
+
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
 * **App-Switcher** `GudanKu | RaB.Ku` ada di **Settings** (sejak 5 Des 2026, §3ag; sebelumnya di sidebar dan drawer), dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.

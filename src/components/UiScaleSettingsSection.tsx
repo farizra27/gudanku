@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Monitor } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { isKaskuPath } from '@/lib/roles';
 import { useAppData } from '@/context/AppDataContext';
 import { useUiScale } from '@/context/UiScaleContext';
 import { DEVICE_CLASS_OPTIONS, type DeviceClass } from '@/lib/fontScale';
@@ -13,6 +15,7 @@ const labelOf = (s: UiScale) => UI_SCALE_OPTIONS.find((o) => o.value === s)?.lab
 export function UiScaleSettingsSection() {
   const { activeUser, notify } = useAppData();
   const { deviceClass, scaleFor, saveUiScale, preview, zoom } = useUiScale();
+  const diKasku = isKaskuPath(usePathname());
   const thisDevice = UI_SCALE_DEVICES.includes(deviceClass);
   const [device, setDevice] = useState<DeviceClass>(thisDevice ? deviceClass : 'DESKTOP');
   const saved = scaleFor(device);
@@ -48,7 +51,10 @@ export function UiScaleSettingsSection() {
           diperkecil bersama seperti zoom browser, sehingga lebih banyak isi muat di layar. Hanya berlaku untuk akun{' '}
           <strong>{activeUser?.full_name || '-'}</strong> dan bisa dibedakan untuk Tablet dan PC. HP tidak memakai Skala UI.
         </p>
-        {screen && (
+        {diKasku && (
+          <p className="mt-1 text-xs font-semibold text-slate-700">Berlaku di GudanKu dan RaB.Ku. Tampilan KasKu tetap 100%, jadi pilihan di sini tidak terlihat berubah.</p>
+        )}
+        {screen && !diKasku && (
           <p className="mt-1 text-xs text-slate-500" data-testid="ui-scale-screen">
             Jendela ini: <strong>{screen.w}x{screen.h}px</strong> · skala dipakai sekarang <strong>{Math.round(zoom * 100)}%</strong>
             {thisDevice ? '' : ' (layar HP: Skala UI tidak dipakai)'}
