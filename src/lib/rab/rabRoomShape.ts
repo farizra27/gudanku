@@ -9,6 +9,7 @@
  * Ruangan 4 titik tetap memakai acuan jarak lama (lihat rabGeom: sisi 1 & 2 diukur dari ujung akhirnya),
  * jadi denah lama identik. Saat 4 → 5 titik (atau 5 → 4) data relatif sisi 1 & 2 dibalik arahnya.
  */
+import { mapBath } from './rabBath';
 import { mapArches } from './rabArch';
 import { mapCorners } from './rabCornerGlass';
 import { mapHeads } from './rabOpenHead';
@@ -86,7 +87,7 @@ function flip12(r: RabRoom, lp: Pt[], widthOf: WidthOf): RabRoom {
     return { ...o, placements: o.placements?.map((p) => (p.offset != null && Number.isFinite(p.offset) ? { ...p, offset: r3(Math.max(0, L - Number(p.offset) - w)) } : p)) };
   });
   const ws = r.wall_shape ? { wall_shape: mapShapes(r.wall_shape, (s) => ({ side: s, flip: s === 1 || s === 2 })) } : {};
-  return { ...r, open_segments: Object.keys(segs).length ? segs : undefined, ...(openings ? { openings } : {}), ...ws, ...mapLisp(r.lisp, (s) => [{ side: s, flip: s === 1 || s === 2 }]), ...mapRosters(r.rosters, (s) => ({ side: s, flip: s === 1 || s === 2 ? lens[s] : undefined })), ...mapArches(r.arches, (s) => ({ side: s, flip: s === 1 || s === 2 ? lens[s] : undefined })) };
+  return { ...r, open_segments: Object.keys(segs).length ? segs : undefined, ...(openings ? { openings } : {}), ...ws, ...mapLisp(r.lisp, (s) => [{ side: s, flip: s === 1 || s === 2 }]), ...mapRosters(r.rosters, (s) => ({ side: s, flip: s === 1 || s === 2 ? lens[s] : undefined })), ...mapArches(r.arches, (s) => ({ side: s, flip: s === 1 || s === 2 ? lens[s] : undefined })), ...mapBath(r, (s) => ({ side: s, flip: s === 1 || s === 2 ? lens[s] : undefined })) };
 }
 
 function withLocalPoly(r: RabRoom): Pt[] {
@@ -144,7 +145,7 @@ export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabR
     }
     return o;
   });
-  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => (s === i ? [i, i + 1] : [shift(s)])), ...mapLisp(cur.lisp, (s) => (s === i ? [{ side: i }, { side: i + 1 }] : [{ side: shift(s) }])), ...mapRosters(cur.rosters, (s, mid) => (s === i && mid > sAt ? { side: i + 1, shift: -sAt } : { side: shift(s) })), ...mapArches(cur.arches, (s, mid) => (s === i && mid > sAt ? { side: i + 1, shift: -sAt } : { side: shift(s) })), ...mapCorners(cur.corner_glass, (v) => (v > i ? v + 1 : v)), ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
+  return { ...cur, poly: lp, sides: nextSides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => (s === i ? [i, i + 1] : [shift(s)])), ...mapLisp(cur.lisp, (s) => (s === i ? [{ side: i }, { side: i + 1 }] : [{ side: shift(s) }])), ...mapRosters(cur.rosters, (s, mid) => (s === i && mid > sAt ? { side: i + 1, shift: -sAt } : { side: shift(s) })), ...mapArches(cur.arches, (s, mid) => (s === i && mid > sAt ? { side: i + 1, shift: -sAt } : { side: shift(s) })), ...mapBath(cur, (s, mid) => (s === i && mid > sAt ? { side: i + 1, shift: -sAt } : { side: shift(s) })), ...mapCorners(cur.corner_glass, (v) => (v > i ? v + 1 : v)), ...(cur.wall_shape ? { wall_shape: splitShapes(cur.wall_shape, i, tt) } : {}) };
 }
 
 /** Hapus titik sudut ke-j (minimal tersisa 3 titik). Dua sisi yang bertemu di titik itu menjadi satu sisi. */
@@ -192,7 +193,7 @@ export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[
   });
   // Bentuk dinding dua sisi yang digabung dilepas: dinding gabungannya utuh lagi.
   const ws = cur.wall_shape ? { wall_shape: mapShapes(cur.wall_shape, (s) => (s === prev || s === next ? null : { side: newIdx(s), flip: false })) } : {};
-  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...mapLisp(cur.lisp, (s) => [{ side: mapSide(s) }]), ...mapRosters(cur.rosters, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapArches(cur.arches, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapCorners(cur.corner_glass, (v) => (v === j ? null : v > j ? v - 1 : v)), ...ws };
+  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...mapLisp(cur.lisp, (s) => [{ side: mapSide(s) }]), ...mapRosters(cur.rosters, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapArches(cur.arches, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapBath(cur, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapCorners(cur.corner_glass, (v) => (v === j ? null : v > j ? v - 1 : v)), ...ws };
   if (M === 4) out = flip12(out, lp, widthOf);
   return out;
 }

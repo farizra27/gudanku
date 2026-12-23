@@ -4,6 +4,7 @@
  * - Pelat dak diperlebar sampai sisi luar dinding di sisi luar bangunan.
  * - Langit-langit di bawah tangga (dinding di bawah tangga dipotong mengikuti bidang bawah tangga).
  */
+import { drainDz, drainFloor } from './rabDrain';
 import type { RabRoom, RabSiteModel, RabStair } from '@/types/rab';
 import { lineParam, pointInPoly, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { peilAt } from './rabPeil';
@@ -65,6 +66,10 @@ export function floorDz(site: RabSiteModel, r: RabRoom, roomPoly: Pt[], x: numbe
   let dz = 0;
   if (r.peil_slope) dz += peilAt(r, roomPoly, x, y) - n(r.peil);
   const s = r.floor_finish;
+  if (withFinish && s?.drain_pct) {
+    const g = drainFloor(site, r, roomPoly, finishT(site, r));
+    if (g) return dz + drainDz(g, x, y);
+  }
   if (withFinish && s && s.slope_side != null && n(s.slope_cm) > 0) {
     const fin = finishT(site, r);
     dz -= Math.min(fin, n(s.slope_cm) / 100) * sideT(roomPoly, s.slope_side, x, y);

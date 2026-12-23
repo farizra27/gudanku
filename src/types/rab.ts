@@ -266,9 +266,53 @@ export interface RabRoom {
   leds?: RabLedStrip[];
   /** Batch 21: panel kisi kayu & rak dinding. */
   wall_decor?: RabWallDecor[];
+  /** Kamar mandi: shower screen kaca, niche (ceruk) dinding, dan tinggi waterproofing dinding (lihat rabBath.ts). */
+  screens?: RabShowerScreen[];
+  niches?: RabWallNiche[];
+  /** Tinggi waterproofing dinding dari lantai (cm): semua sisi & per sisi. Kosong = tinggi naik dinding proyek. */
+  wp?: { cm?: number; sides?: Record<number, number> };
 }
 
 /** Batch 21: SLAT = panel kisi kayu, SHELF = rak dinding. Kosong = ukuran bawaan. */
+/** Sisi kotak shower screen dilihat dari dinding tempatnya: L = awal sisi, F = depan, R = akhir sisi. */
+export type ScreenEdge = 'L' | 'F' | 'R';
+/** Shower screen kaca: kotak w (sepanjang dinding) × d (keluar dinding). Sisi yang menempel dinding otomatis tanpa kaca. */
+export interface RabShowerScreen {
+  id: string;
+  side: number;
+  /** Tepi kotak dari titik awal as sisi (m). */
+  off: number;
+  w: number;
+  d: number;
+  /** Tinggi kaca (m). Kosong = 2,0. */
+  h?: number;
+  /** Sisi yang sengaja dibiarkan tanpa kaca (walk-in). */
+  open?: ScreenEdge[];
+  /** Pintu di salah satu sisi: s = jarak dari ujung kiri sisi itu (m). slide = pintu geser. */
+  door?: { on: ScreenEdge; s: number; w: number; slide?: boolean };
+  /** Tebal kaca (mm). Kosong = 8. */
+  mm?: number;
+  glass?: 'BENING' | 'BURAM';
+  /** Warna profil & engsel. Kosong = hitam. */
+  frame?: string;
+  /** Tanggul lantai di bawah kaca (cm). Kosong = tanpa. */
+  curb?: number;
+}
+/** Niche (ceruk) di dinding: off & z = tepi kiri & bawah (m). */
+export interface RabWallNiche {
+  id: string;
+  side: number;
+  off: number;
+  z: number;
+  w: number;
+  h: number;
+  /** Kedalaman (m). Kosong = 0,09. */
+  deep?: number;
+  /** Jumlah ambalan di dalamnya. */
+  n?: number;
+  color?: string;
+}
+
 export interface RabWallDecor {
   id: string;
   kind: 'SLAT' | 'SHELF';
@@ -1303,6 +1347,8 @@ export interface RabRoomFloorFinish {
   /** Miring: sisi yang lebih rendah & selisih tebal di sisi itu (cm). */
   slope_side?: number;
   slope_cm?: number;
+  /** Miring dari semua sisi ke floor drain: kemiringan (%). Mengalahkan slope_side. */
+  drain_pct?: number;
 }
 
 /** Batch 22: keramik lantai — dipakai tekstur 3D & hitungan dus di RAB. */

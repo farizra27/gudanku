@@ -60,6 +60,9 @@ import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
+import { clipHalf } from './rabClip';
+import { drainFloor } from './rabDrain';
+import { bathItems, hostPt, nicheItems, nichesOf } from './rabBath';
 import { plintSegments } from './rabPlint';
 import { roofTruss } from './rabRoofTruss';
 import { downpipes, gablesOf, gutterEdges, rakeEdges, roofFrameOf } from './rabRoofFrame';
@@ -182,6 +185,8 @@ export interface Item3 {
   roster?: string;
   /** Id ornamen arch. */
   arch?: string;
+  /** Shower screen (`scr:id`) atau niche (`nic:id`) kamar mandi. */
+  bath?: string;
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -555,6 +560,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const tile = tile3(site, r, room);
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
       const tilt = r.area ? null : floorTilt(site, r, room, fin > 0);
+      const drain = r.area ? null : drainFloor(site, r, room, fin);
       // Revisi 20 Des: anchor point kelandaian — pelat dipecah: bagian miring (bibir → anchor) & bagian datar.
       const anc = !r.area && r.peil_slope ? slopeAnchor(r, room) : null;
       if (anc && anc.S < anc.D - 0.01) {
@@ -572,6 +578,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         if (flatP.length >= 3) {
           const hs = holes.filter((h) => d0(hc(h)) >= anc.S);
           add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
+        }
+      } else if (drain?.facets.length && !holes.length) {
+        // Kamar mandi miring ke floor drain: dak & adukan di bawahnya datar, keramiknya bidang-bidang miring di atasnya.
+        const low = Math.max(...drain.drains.map((q) => q.drop));
+        add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, z0: top - thick, z1: top - low - 0.013 } });
+        for (const q of drain.facets) {
+          const tl = fitPlane(q.tri.map(([x, y], i) => [x, y, q.dz[i] + (r.peil_slope ? floorDz(site, r, room, x, y, false) : 0)]));
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: q.tri, z0: top - 0.012, z1: top, ...(tl ? { tilt: tl } : {}) } });
         }
       } else add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
       // Update 22 Des malam: void (atau sisa dak) yang menempel dinding luar disisakan bibir dak setebal dinding, supaya
@@ -710,6 +724,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const corners = cornersOf(site, pos, f);
     const rosters = rostersOf(site, f).filter((x) => !rosterError(x));
     const arches = archItems(site, f).filter((x) => !archError(x));
+    const niches = nichesOf(siteF).filter((x) => x.floor === f && rooms.some((r) => r.id === x.host.room.id));
     /** Bidang roster: tinggi penuh, dan baris bawahnya saja untuk varian dinding rendah. */
     const putRoster = (x: RosterItem, wk: string) => {
       const rows = Math.min(x.p.nz, Math.floor((LOW_WALL_H - x.z0) / x.h + 0.01));
@@ -749,7 +764,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         }
         // Ornamen arch: list & bidangnya menempel di muka dinding. Bidang cekung memotong plester depannya 3 cm saja: dinding
         // dilubangi bertingkat (tepinya tertutup list) lalu diisi lagi dengan dinding yang lebih tipis di belakangnya.
-        const nicheHoles: { a: number; b: number; z: [number, number]; dir: number }[] = [];
+        const nicheHoles: { a: number; b: number; z: [number, number]; dir: number; deep?: number }[] = [];
         for (const x of arches) {
           const q = [x.s0, x.s1].map((s) => lineParam(L.o, L.c, ...worldOf(x.host, s), L.ang));
           const [qa, qb] = [Math.min(q[0].t, q[1].t), Math.max(q[0].t, q[1].t)];
@@ -765,6 +780,17 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
               const e = [u, v].map((d) => (q[1].t > q[0].t ? q[0].t + d : q[0].t - d));
               nicheHoles.push({ a: Math.min(...e), b: Math.max(...e), z: [x.z0, x.z0 + h], dir: Math.sign(face.off) });
             }
+        }
+        // Niche kamar mandi: dinding dilubangi, lalu sisa batanya diisi lagi di belakang ceruknya.
+        for (const x of niches) {
+          const q = [x.off, x.off + x.w].map((s) => lineParam(L.o, L.c, ...hostPt(x.host, s), L.ang));
+          const [qa, qb] = [Math.min(q[0].t, q[1].t), Math.max(q[0].t, q[1].t)];
+          if (q.some((v) => Math.abs(v.off) > t2 + EPS) || qb < a + EPS || qa > b - EPS) continue;
+          const zn = x.host.z0 + x.z - z0;
+          const face = lineParam(L.o, L.c, ...hostPt(x.host, x.off, 1), L.ang);
+          nicheHoles.push({ a: qa, b: qb, z: [zn, zn + x.h], dir: Math.sign(face.off), deep: x.deep });
+          const m = (qa + qb) / 2;
+          if (m >= a && m < b) for (const it of nicheItems(x)) add({ ...it, wallKey: wk, low: false });
         }
         const P = (s: number, off = 0): Pt => linePoint(L.o, L.c, s, L.ang, off);
         const nrm = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(0, 1));
@@ -782,7 +808,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const shaped = L.shapes.filter((x) => x.a < b - 0.01 && x.b > a + 0.01);
           if (shaped.length) {
             // Bagian di bawah lantai (hasil tarikan ke bawah) ikut digambar; tangga di atasnya tetap memotong puncak.
-            for (const pc of [...wallPieces(a - f2, b + f2, HH, holes), [a - f2, b + f2, -50, 0] as [number, number, number, number]])
+            for (const pc of [...wallPieces(a - f2, b + f2, HH, low ? holes : [...holes, ...nicheHoles]), [a - f2, b + f2, -50, 0] as [number, number, number, number]])
               for (const [s0, s1, b0, b1, t0, t1] of clipPiece(pc, shaped, [a, b])) {
                 const cap = (s: number, v: number) => (ceils.length ? Math.min(v, wallCeil(P(s), nrm) ?? v) : v);
                 const [u0, u1] = [Math.max(b0, cap(s0 + 0.001, t0)), Math.max(b1, cap(s1 - 0.001, t1))];
@@ -815,9 +841,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         }
         for (const h of nicheHoles) {
           // Sedikit lebih dalam dari bidang arch supaya sambungannya tidak tembus ke muka bidang.
-          const cut = ARCH_DEEP + 0.008;
+          const cut = h.deep ?? ARCH_DEEP + 0.008;
           const o = (-h.dir * cut) / 2;
-          add({ kind: 'WALL', floor: f, wallKey: wk, low: false, solid: { type: 'box', p0: P(h.a, o), p1: P(h.b, o), t: tw - cut, z0: z0 + h.z[0], z1: z0 + h.z[1] } });
+          add({ kind: 'WALL', floor: f, wallKey: wk, low: false, solid: { type: 'box', p0: P(h.deep ? Math.max(h.a, a) : h.a, o), p1: P(h.deep ? Math.min(h.b, b) : h.b, o), t: tw - cut, z0: z0 + h.z[0], z1: z0 + h.z[1] } });
         }
         // Kusen & daun pintu/jendela, pagar & roster di bolongan dinding.
         for (const o of here) {
@@ -1316,6 +1342,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 
     // Batch 21: panel kisi kayu & rak dinding.
     for (const p of decorsOf(siteF)) if (p.floor === f && rooms.some((r) => r.id === p.room.id)) decorItems(p).forEach(add);
+    // Kamar mandi: shower screen kaca.
+    for (const it of bathItems(siteF, f)) if (rooms.some((r) => r.id === it.roomId)) add(it);
 
     // 5) Furnitur & sanitasi (finishing).
     for (const fu of site.furniture || []) {
@@ -2266,19 +2294,3 @@ function projOpening(o: PlacedOpening, L: { o: LineO; c: number; ang: number }, 
   return { ...o, a: Math.min(pa.t, pb.t), b: Math.max(pa.t, pb.t) };
 }
 
-/** Revisi 20 Des: potong poligon dengan setengah bidang f(q) ≥ 0 (Sutherland–Hodgman). */
-export function clipHalf(poly: Pt[], f: (q: Pt) => number): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const P = poly[i];
-    const Q = poly[(i + 1) % poly.length];
-    const a = f(P);
-    const b = f(Q);
-    if (a >= 0) out.push(P);
-    if ((a >= 0) !== (b >= 0)) {
-      const t = a / (a - b);
-      out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
-    }
-  }
-  return out;
-}

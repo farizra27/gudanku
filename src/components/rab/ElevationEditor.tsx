@@ -21,6 +21,8 @@ import { orthoDraw, VIEW_AXES, type OrthoItem, type OrthoResult, type OrthoView 
 import { floorKey, floorsOf, layoutSite, roomPolyOf } from '@/lib/rab/rabPlan';
 import { worldOf } from '@/lib/rab/rabRoster';
 import { Arch3D } from './ArchTools';
+import { Bath3D, bathAlive } from './BathTools';
+import { hostPt, nichesOf, screensOf } from '@/lib/rab/rabBath';
 import { Cant3D } from './CantileverTools';
 import { Corner3D } from './CornerGlassTools';
 import { Lisplang3D } from './Lisplang3D';
@@ -64,7 +66,7 @@ interface Scene {
   section: OrthoItem[] | null;
 }
 
-export function ElevationEditor({ site, floor, mobile, readOnly, locked, selectedOpKey, lispKey, lispDot, rosterId, cornerId, archId, onSite, onPick, onLisp, onCorner, onClear, detail, onDetail }: {
+export function ElevationEditor({ site, floor, mobile, readOnly, locked, selectedOpKey, lispKey, lispDot, rosterId, cornerId, archId, bathId, onSite, onPick, onLisp, onCorner, onClear, detail, onDetail }: {
   site: RabSiteModel;
   floor: number;
   mobile?: boolean;
@@ -77,6 +79,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
   rosterId: string | null;
   cornerId: string | null;
   archId: string | null;
+  bathId: string | null;
   onSite: (s: RabSiteModel) => void;
   onPick: (key: string, floor: number) => void;
   onLisp: (key: string, dot: number | null) => void;
@@ -260,6 +263,15 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
       }
       for (const x of rostersOf(site, f)) if (face(x.host.n, true)) add(`roster:${x.id}`, f, 'Roster', worldOf(x.host, x.s0), worldOf(x.host, x.s1), z + x.z0, z + x.z1);
       for (const x of archItems(site, f)) if (face([x.host.n[0] * x.dir, x.host.n[1] * x.dir])) add(`arch:${x.id}`, f, 'Arch', worldOf(x.host, x.s0, x.dir * 0.09), worldOf(x.host, x.s1, x.dir * 0.09), z + x.z0, z + x.z0 + x.shape.top);
+    }
+    // Kamar mandi hanya terlihat di potongan.
+    if (art.cut != null) {
+      for (const p of screensOf(site)) {
+        const h = p.corners.map(Hh);
+        const [i, j] = [h.indexOf(Math.min(...h)), h.indexOf(Math.max(...h))];
+        add(`bath:scr:${p.s.id}`, p.floor, 'Shower screen', p.corners[i], p.corners[j], p.host.z0, p.host.z0 + p.h);
+      }
+      for (const p of nichesOf(site)) if (face(p.host.f.n)) add(`bath:nic:${p.n.id}`, p.floor, 'Niche', hostPt(p.host, p.off, p.host.t2), hostPt(p.host, p.off + p.w, p.host.t2), p.host.z0 + p.z, p.host.z0 + p.z + p.h);
     }
     for (const h of hits.ops) {
       if (!h.o.topian?.box) continue;
@@ -455,7 +467,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
 
   // ---------------------------------------------------------------- pegangan 3D yang dipakai ulang
 
-  const refs = { lisp: React.useRef<WallShapeHandle>(null), roster: React.useRef<WallShapeHandle>(null), arch: React.useRef<WallShapeHandle>(null), corner: React.useRef<WallShapeHandle>(null), cant: React.useRef<WallShapeHandle>(null) };
+  const refs = { lisp: React.useRef<WallShapeHandle>(null), roster: React.useRef<WallShapeHandle>(null), arch: React.useRef<WallShapeHandle>(null), bath: React.useRef<WallShapeHandle>(null), corner: React.useRef<WallShapeHandle>(null), cant: React.useRef<WallShapeHandle>(null) };
   const cam = React.useMemo<WallCam | null>(() => {
     if (!vp || !art) return null;
     const { u, d } = art.ax;
@@ -525,7 +537,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
   );
   /** Ukuran daun (P × L tipe) seperti di daftar tipe, bukan ukuran bolongannya. */
   const opText = (h: OpeningHit, b: ElevBox) => `${(({ width, height }) => `${cm(width)} × ${cm(height)}`)(leafSize(h.o.type, (b.h1 - b.h0) / Math.abs(h.k), b.z1 - b.z0))} cm${h.o.type.kind === 'PINTU' ? '' : ` · elevasi ${cm(b.z0 - h.base)}`}`;
-  const picked = !!(selectedOpKey || lispKey || rosterId || archId || cornerId);
+  const picked = !!(selectedOpKey || lispKey || rosterId || archId || bathId || cornerId);
   const cutV = drag?.k === 'cut' ? drag.v : at;
   const pill = (on: boolean) => `min-h-[30px] shrink-0 rounded-full px-2.5 text-xs font-semibold ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-primary' : 'text-slate-600 hover:text-slate-900'}`;
   const round = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
@@ -708,6 +720,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
         )}
         {showOver && lispSel?.on && facing(lispSel.n) && <Lisplang3D ref={refs.lisp} {...over} runKey={lispSel.key} dot={lispDot} onDot={(i) => onLisp(lispSel.key, i)} />}
         {showOver && rosSel && facing(rosSel.host.n, true) && <Roster3D ref={refs.roster} key={rosSel.id} {...over} id={rosSel.id} />}
+        {showOver && bathId && bathAlive(site, floor, bathId) && <Bath3D ref={refs.bath} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={place} />}
         {showOver && archSel && facing([archSel.host.n[0] * archSel.dir, archSel.host.n[1] * archSel.dir]) && <Arch3D ref={refs.arch} key={archSel.id} {...over} id={archSel.id} />}
         {showOver && cornerId && cornersOf(site, pos, floor).some((c) => c.id === cornerId) && <Corner3D ref={refs.corner} {...over} id={cornerId} onSelect={onCorner} />}
         {showOver && cantSel && facing(cantSel.n) && <Cant3D ref={refs.cant} key={selectedOpKey} site={site} opKey={selectedOpKey!} base={fb} mobile={mobile} onSite={onSite} requestDraw={place} />}

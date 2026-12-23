@@ -4,6 +4,7 @@
  * - Bahan lain: baris Saran RAB × koefisien Lihat Saran (rabCoefficients), dijumlah per bahan.
  * Hanya informasi: tidak mengubah volume maupun harga RAB.
  */
+import { BATH_NEED_ROWS, bathNeeds } from './rabBath';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import type { DraftSection } from './autoRab';
 import { calcView } from './rabAreaRoom';
@@ -94,6 +95,8 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
   // Batch 21: batang kisi, lembar multiplek & HPL dari ukuran panel dan rak.
   const decor = site && sections.some((s) => s.key === 'INTERIOR') ? decorNeeds(calcView(site)) : [];
   for (const n of decor) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Interior'] });
+  const bath = site && sections.some((s) => s.key === 'KAMAR_MANDI') ? bathNeeds(calcView(site)) : [];
+  for (const n of bath) map.set(`${n.name}|${n.unit}`, { ...n, from: ['Pekerjaan Kamar Mandi'] });
   // Batch 22: keramik lantai per produk (dus) dari susunan kepingnya; unit duplikat menambah sebanding volumenya.
   const cv = site && hasFloorTiles(site) ? calcView(site) : null;
   const tiles = cv ? tileProducts(cv, (r) => roomQty(r, cv).LANTAI, (r) => unitCount(cv.unit_types, r.unit_type_id)) : [];
@@ -104,6 +107,7 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
     for (const row of s.rows) {
       if (row.type !== 'ITEM' || !(row.volume > 0)) continue;
       if (decor.length && s.key === 'INTERIOR' && DECOR_NEED_ROWS.test(row.name)) continue;
+      if (bath.length && s.key === 'KAMAR_MANDI' && BATH_NEED_ROWS.test(row.name)) continue;
       if (roof.length && s.key === 'ATAP' && ROOF_NEED_ROWS.test(row.name)) continue;
       if (roof.length && s.key === 'ATAP' && row.name.startsWith('Penutup atap ') && row.unit !== 'm2') {
         map.set(row.name, { name: row.name.replace(/^Penutup atap /, ''), unit: row.unit, qty: row.volume, from: [row.name] });
