@@ -14,6 +14,7 @@ import { buildingDims } from '@/lib/rab/rabStructure';
 import { floorName } from '@/lib/rab/rabFloors';
 import { DIM_MODE_LABEL } from '@/lib/rab/rabPlanExtras';
 import { PdfDownloadModal } from './PdfDownloadModal';
+import { WorkDrawingModal } from './WorkDrawingModal';
 import { applySideFixes, contacts, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
@@ -62,6 +63,7 @@ export function PlanView({
   const [dimOpen, setDimOpen] = useState(false);
   const [dlOpen, setDlOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
 
   const [showStruct, setShowStruct] = useState(true);
   const [localShowDims, setLocalShowDims] = useState(true);
@@ -226,6 +228,9 @@ export function PlanView({
                   <button type="button" role="menuitem" data-testid="plan-dl-pdf" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); setPdfOpen(true); }}>
                     <FileText className="h-4 w-4" /> Download PDF
                   </button>
+                  <button type="button" role="menuitem" data-testid="plan-dl-work" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); setWorkOpen(true); }}>
+                    <FileText className="h-4 w-4" /> Gambar Kerja
+                  </button>
                   <button type="button" role="menuitem" data-testid="plan-dl-dxf" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { setDlOpen(false); download(); }}>
                     <FileDown className="h-4 w-4" /> Download DXF
                   </button>
@@ -339,6 +344,7 @@ export function PlanView({
           onClose={() => setPdfOpen(false)}
         />
       )}
+      {workOpen && <WorkDrawingModal site={site} title={title} projectName={projectName} onSite={readOnly ? undefined : onChange} onClose={() => setWorkOpen(false)} />}
       {fullscreen && (
         <PlanFullscreenEditor
           site={site}
