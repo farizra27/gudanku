@@ -36,6 +36,7 @@ export const POINT_LABEL: Record<RabPlumbPointKind, string> = {
   POMPA_DORONG: 'Pompa dorong',
   GROUND_TANK: 'Ground tank',
   METERAN_AIR: 'Meteran PDAM',
+  PIPA_ANGIN: 'Ujung pipa angin',
 };
 export const POINT_SHORT: Record<RabPlumbPointKind, string> = {
   KLOSET: 'KL',
@@ -56,10 +57,11 @@ export const POINT_SHORT: Record<RabPlumbPointKind, string> = {
   POMPA_DORONG: 'PD',
   GROUND_TANK: 'GT',
   METERAN_AIR: 'MA',
+  PIPA_ANGIN: 'PA',
 };
 export const POINT_KINDS = Object.keys(POINT_LABEL) as RabPlumbPointKind[];
 /** Revisi 15 Des: titik sanitasi yang digambar di tab Pemipaan (kloset/wastafel/shower/kran pindah ke Finishing). */
-export const SAN_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN', 'BUANG_GOT', 'SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG', 'GROUND_TANK', 'METERAN_AIR'];
+export const SAN_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'FLOOR_DRAIN', 'ROOF_DRAIN', 'BUANG_HUJAN', 'BUANG_GOT', 'SUMUR_BOR', 'POMPA_TARIK', 'POMPA_DORONG', 'GROUND_TANK', 'METERAN_AIR', 'PIPA_ANGIN'];
 /** Titik yang tertanam di tanah: tampil di tab Ground (2D & 3D), bukan di Lantai 1. */
 export const BURIED_KINDS: RabPlumbPointKind[] = ['SEPTIC', 'RESAPAN', 'KONTROL', 'GROUND_TANK'];
 /** Tebal tutup beton septictank, resapan & bak kontrol (m); sudah termasuk dalam kedalaman yang diisi. */
@@ -79,7 +81,7 @@ export const SAN_SIZE: Partial<Record<RabPlumbPointKind, [number, number, number
   METERAN_AIR: [0.4, 0.25, 0.25],
 };
 /** Ukuran pipa bawaan titik air hujan (inci). */
-const POINT_INCH: Partial<Record<RabPlumbPointKind, string>> = { ROOF_DRAIN: '2', BUANG_HUJAN: '3', BUANG_GOT: '3' };
+const POINT_INCH: Partial<Record<RabPlumbPointKind, string>> = { ROOF_DRAIN: '2', BUANG_HUJAN: '3', BUANG_GOT: '3', PIPA_ANGIN: '2' };
 export const hasPointInch = (k: RabPlumbPointKind) => !!POINT_INCH[k];
 export const pointInch = (q: Pick<RabPlumbPoint, 'kind' | 'inch'>) => q.inch || POINT_INCH[q.kind] || '3';
 /** Diameter luar pipa PVC (m) per ukuran inci. */
@@ -91,15 +93,19 @@ export const OUTLET_KINDS: RabPlumbPointKind[] = ['BUANG_HUJAN', 'BUANG_GOT'];
 export const outletLook = (q: Pick<RabPlumbPoint, 'floor' | 'look'>): 1 | 2 => (q.floor > 1 ? 2 : q.look ?? 1);
 /** Tinggi as ujung pipa pembuangan air hujan dari lantainya (m). */
 export const SPOUT_Z = 0.15;
-/** Alat air bersih yang elevasinya bisa diatur. */
-export const ELEV_KINDS: RabPlumbPointKind[] = ['SUMUR_BOR', 'METERAN_AIR', 'POMPA_TARIK', 'POMPA_DORONG'];
+/** Tinggi bawaan ujung pipa angin septictank dari lantai / tanah (m). */
+export const VENT_Z = 2;
+/** Titik yang elevasinya bisa diatur. */
+export const ELEV_KINDS: RabPlumbPointKind[] = ['SUMUR_BOR', 'METERAN_AIR', 'POMPA_TARIK', 'POMPA_DORONG', 'PIPA_ANGIN'];
 /** Elevasi sumber air dari muka tanah / lantai (m). Sumur bor bawaannya tertanam di bawah tutup bak. */
-export const pointElev = (q: Pick<RabPlumbPoint, 'kind' | 'elev'>): number => (!ELEV_KINDS.includes(q.kind) ? 0 : Number.isFinite(q.elev) ? Number(q.elev) : q.kind === 'SUMUR_BOR' ? -0.7 : 0);
+export const pointElev = (q: Pick<RabPlumbPoint, 'kind' | 'elev'>): number => (!ELEV_KINDS.includes(q.kind) ? 0 : Number.isFinite(q.elev) ? Number(q.elev) : q.kind === 'SUMUR_BOR' ? -0.7 : q.kind === 'PIPA_ANGIN' ? VENT_Z : 0);
+/** Batas elevasi titik (m): ujung pipa angin selalu di atas lantai. */
+export const elevRange = (q: Pick<RabPlumbPoint, 'kind'>): [number, number] => (q.kind === 'PIPA_ANGIN' ? [0.3, 12] : [-3, 2]);
 /** Tertanam di dalam bak bertutup rata tanah. */
 export const inPit = (q: Pick<RabPlumbPoint, 'kind' | 'elev'>) => pointElev(q) < -0.05;
 /** Ukuran titik sanitasi (m). Titik lama tanpa ukuran = kotak 0,2 m. */
 export function sanBox(q: Pick<RabPlumbPoint, 'kind' | 'w' | 'l' | 'd' | 'inch'>): { w: number; l: number; d: number } {
-  if (q.kind === 'ROOF_DRAIN') {
+  if (q.kind === 'ROOF_DRAIN' || q.kind === 'PIPA_ANGIN') {
     const s = r3(wallOd(pointInch(q)) * 2.1);
     return { w: s, l: s, d: 0 };
   }
@@ -433,7 +439,7 @@ export function pipeRow(site: RabSiteModel, p: PlumbSummary['pipes'][number], sp
 export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[], s: PlumbSummary = plumbingSummary(site)): PlumbRow[] {
   if (!hasPlumbing(site)) return [];
   const rows: PlumbRow[] = [];
-  const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit', KRAN_WC: 'set', SUMUR_BOR: 'titik', BUANG_HUJAN: 'titik', BUANG_GOT: 'titik', METERAN_AIR: 'titik' };
+  const unit: Partial<Record<RabPlumbPointKind, string>> = { KLOSET: 'unit', WASTAFEL: 'unit', SHOWER: 'set', KRAN: 'set', FLOOR_DRAIN: 'unit', SEPTIC: 'unit', RESAPAN: 'unit', KONTROL: 'unit', KRAN_WC: 'set', SUMUR_BOR: 'titik', BUANG_HUJAN: 'titik', BUANG_GOT: 'titik', PIPA_ANGIN: 'bh', METERAN_AIR: 'titik' };
   for (const k of POINT_KINDS) if (s.points[k] > 0 && !hasPointInch(k) && k !== 'SUMUR_BOR' && k !== 'GROUND_TANK') rows.push([POINT_LABEL[k], unit[k] || 'unit', s.points[k], `${s.points[k]} titik digambar di denah`]);
   // Roof drain & pembuangan air hujan per ukuran pipa; sumur bor per kedalaman.
   const by = new Map<string, { k: RabPlumbPointKind; n: number }>();
@@ -453,6 +459,34 @@ export function plumbingRows(site: RabSiteModel, specs?: MasterMaterialSpec[], s
   for (const p of s.pipes) rows.push(pipeRow(site, p, specs));
   for (const k of s.knees) rows.push([`Knee ${k.deg}° pipa ${PIPE_LABEL[k.kind].toLowerCase()} ${k.size}`, 'bh', k.n, `${k.n} belokan ${k.deg}° di jalur pipa`]);
   return rows;
+}
+
+/** Septictank asal sebuah pipa angin: pilihannya, atau yang terdekat di unit yang sama. */
+export function ventTank(points: RabPlumbPoint[], v: RabPlumbPoint): RabPlumbPoint | null {
+  const all = points.filter((q) => q.kind === 'SEPTIC' && (q.unit_k ?? 0) === (v.unit_k ?? 0));
+  const d = (q: RabPlumbPoint) => Math.hypot(q.x - v.x, q.y - v.y);
+  return all.find((q) => q.id === v.of) ?? all.sort((a, b) => d(a) - d(b))[0] ?? null;
+}
+/** Ujung pipa angin milik satu septictank. */
+export const ventsOf = (site: Pick<RabSiteModel, 'plumbing'>, id: string): RabPlumbPoint[] => {
+  const pts = site.plumbing?.points || [];
+  return pts.filter((v) => v.kind === 'PIPA_ANGIN' && ventTank(pts, v)?.id === id);
+};
+/** Tambah ujung pipa angin 40 cm di samping septictank; selanjutnya digeser user. */
+export function addVent(site: RabSiteModel, tank: RabPlumbPoint, id: string): RabSiteModel {
+  const { w } = sanBox(tank);
+  const a = ((Number(tank.rot) || 0) * Math.PI) / 180;
+  const u = w / 2 + 0.4 + 0.3 * ventsOf(site, tank.id).length;
+  const v: RabPlumbPoint = { id, kind: 'PIPA_ANGIN', floor: tank.floor, x: r2(tank.x + u * Math.cos(a)), y: r2(tank.y + u * Math.sin(a)), of: tank.id, ...(tank.unit_k ? { unit_k: tank.unit_k } : {}) };
+  return { ...site, plumbing: { ...site.plumbing!, points: [...site.plumbing!.points, v] } };
+}
+/** Hapus titik pemipaan; pipa angin ikut terhapus bersama septictanknya. */
+export function dropPoint(site: RabSiteModel, id: string): RabSiteModel {
+  const pl = site.plumbing;
+  if (!pl) return site;
+  const gone = new Set([id, ...ventsOf(site, id).map((q) => q.id)]);
+  const points = pl.points.filter((q) => !gone.has(q.id));
+  return { ...site, plumbing: points.length || pl.pipes.length ? { ...pl, points } : undefined };
 }
 
 /** Tutup di muka tanah [u, v, ukuran] (m) dari pusat titiknya: dop 4" septictank, lubang orang ground tank. */
@@ -538,6 +572,14 @@ export function sanPrims(q: RabPlumbPoint): Prim[] {
       seg(-0.05, c + hl + 0.13, 0, c + hl + 0.2, 1.4);
       seg(0.05, c + hl + 0.13, 0, c + hl + 0.2, 1.4);
       text = `${name} ${inch}`;
+      break;
+    }
+    case 'PIPA_ANGIN': {
+      // Tampak atas: pipa tegak dengan T di ujungnya.
+      const r = wallOd(pointInch(q)) / 2;
+      circ(0, 0, r);
+      box(-r * 2.6, -r * 0.8, r * 2.6, r * 0.8);
+      text = `Pipa angin ${INCH_LABEL[pointInch(q)] ?? pointInch(q)}`;
       break;
     }
     case 'SUMUR_BOR':

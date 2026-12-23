@@ -33,6 +33,7 @@ export function PipeNetLayer({
   toWorld,
   k,
   selected,
+  more = [],
   readOnly,
   disabled,
   onSelect,
@@ -54,9 +55,11 @@ export function PipeNetLayer({
   k: number;
   /** "R|…" / "M|…" sisi pipa, "V|kunci" ball valve. */
   selected: string | null;
+  /** Sisi pipa lain yang ikut dipilih (Shift + klik). */
+  more?: string[];
   readOnly?: boolean;
   disabled?: boolean;
-  onSelect: (key: string) => void;
+  onSelect: (key: string, multi?: boolean) => void;
   onSite: (next: RabSiteModel) => void;
   onError: (text: string) => void;
 }) {
@@ -71,14 +74,14 @@ export function PipeNetLayer({
     return [p.x, p.y];
   };
   const net = pipeNetOf(site);
-  const runs = React.useMemo(() => runViews(net, floor, ground, only, seen), [net, floor, ground, only, seen]);
+  const runs = React.useMemo(() => runViews(net, floor, ground, only, seen ? site : null), [net, floor, ground, only, seen, site]);
   const valves = net.fits.filter((f) => f.type === 'VALVE' && f.key && f.floor === floor && f.under === ground && (!only || f.kind === only));
   const start = (e: React.PointerEvent, v: Live, key: string, hold = false) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     onError('');
-    onSelect(key);
-    if (readOnly || hold) return;
+    onSelect(key, e.shiftKey);
+    if (readOnly || hold || e.shiftKey) return;
     try {
       (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     } catch {
@@ -191,7 +194,7 @@ export function PipeNetLayer({
       )}
       {part === 'RUNS' && runs.map((v) => {
         const key = runKey(v.run);
-        const sel = selected === key;
+        const sel = selected === key || more.includes(key);
         const common = {
           'data-testid': 'pipe-run-hit',
           'data-run': v.run.id,

@@ -13,14 +13,14 @@ import type { RabFurniture, RabPipeMove, RabPipePart, RabPipeValve, RabPlumbPoin
 import { floorKey, roomPolyOf, type Prim } from './rabPlan';
 import { groundAt } from './rabElevation';
 import { pointInPoly, type Pt } from './rabGeom';
-import { furnSize, TOWER_DIM, towerHoleLocal, towerVol } from './rabFurniture';
+import { furnBox, furnSize, TOWER_DIM, towerHoleLocal, towerVol } from './rabFurniture';
 import { fixtureZ } from './rabFixture';
 import { sideFrame } from './rabElec';
 import { structureOf } from './rabStructure';
 import { floorName } from './rabFloors';
 import { furnitureName } from './rabFurnitureName';
 import { tankBoxes, tankPorts, tankTop } from './rabTank';
-import { INCH_LABEL, inPit, POINT_LABEL, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, sanBox, SPOUT_Z, wallOd } from './rabPlumbing';
+import { INCH_LABEL, inPit, POINT_LABEL, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, SAN_LID, sanBox, SPOUT_Z, ventTank, wallOd } from './rabPlumbing';
 import { coverZ } from './rab3dGeom';
 import { houseOf, inFooting, pipeHit, structKey, PipeRouter, type House, type Level, type Taken } from './rabPipeRoute';
 import { cutRun, matchRun, runsOf, shiftRun, valveEdit, type MoveTree, type PipeCut, type PipeRun } from './rabPipeShift';
@@ -199,12 +199,13 @@ class Builder {
     private readonly faces: Map<string, P3>,
     /** Muka tanah di luar rumah; null = di dalam ruangan lantai terbawah. */
     private readonly soil: (x: number, y: number) => number | null,
+    private readonly stuff: [number, number, number, number, number][],
   ) {}
 
   /** Sambungkan semua `goals` ke salah satu `roots`. Mengembalikan alat yang tidak tercapai. */
   connect(roots: Port[], goals: Port[], o: NetOpt): Port[] {
     if (!roots.length || !goals.length) return goals;
-    const R = new PipeRouter(this.h, o.levels, { lanes: o.lanes, inWall: !!o.inWall, r: wallOd(o.max) / 2 }, [...roots, ...goals].flatMap((p) => p.opts.map((x) => x.p)), this.taken, this.boxes, this.laid);
+    const R = new PipeRouter(this.h, o.levels, { lanes: o.lanes, inWall: !!o.inWall, r: wallOd(o.max) / 2, ...(o.inWall ? {} : { stuff: this.stuff }) }, [...roots, ...goals].flatMap((p) => p.opts.map((x) => x.p)), this.taken, this.boxes, this.laid);
     const lv = (p: Port, x: Port['opts'][number]) => {
       const w = x.lvl ?? p.lvl;
       const i = o.levels.findIndex((l) => l.kind === w.kind && l.f === w.f);
@@ -488,6 +489,14 @@ let last: { key: string; net: PipeNet } | null = null;
 
 const WATER = new Set(['WC', 'KRAN', 'KRAN_WC', 'SHOWER', 'WASTAFEL', 'SINK_DAPUR', 'WATER_HEATER', 'TOWER_AIR']);
 
+/** Alat gantung di dinding boleh dilewati pipa tegak di dekatnya. */
+const SLIM = new Set(['KRAN', 'KRAN_WC', 'SHOWER', 'WATER_HEATER']);
+const stuffOf = (site: RabSiteModel) =>
+  (site.furniture || []).filter((f) => !SLIM.has(f.kind)).map((f): [number, number, number, number, number] => {
+    const b = furnBox(f);
+    return [f.floor ?? 1, r3(f.x - b.w / 2), r3(f.y - b.h / 2), r3(f.x + b.w / 2), r3(f.y + b.h / 2)];
+  });
+
 /** Jaringan pipa otomatis satu proyek (dihitung ulang hanya bila denah, alat, atau titik pemipaan berubah). */
 export function pipeNetOf(site: RabSiteModel): PipeNet {
   const hit = cache.get(site);
@@ -496,7 +505,7 @@ export function pipeNetOf(site: RabSiteModel): PipeNet {
   const pts = site.plumbing?.points || [];
   let net = EMPTY;
   if (pipeAutoOn(site) && site.rooms.length && (furn.some((f) => f.kind !== 'TOWER_AIR') || pts.length)) {
-    const key = JSON.stringify([structKey(site), furn, pts, site.pipe_edits, site.universal?.fix_z, site.universal?.valve_z, site.universal?.pipe_inch]);
+    const key = JSON.stringify([structKey(site), furn, stuffOf(site), pts, site.pipe_edits, site.universal?.fix_z, site.universal?.valve_z, site.universal?.pipe_inch]);
     if (last?.key === key) net = last.net;
     else {
       net = build(site, furn, pts);
@@ -526,7 +535,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
   for (const q of points) if (q.kind === 'GROUND_TANK') boxes.push(...tankBoxes(q));
   const faces = new Map<string, P3>();
   const spots = new Map<string, ValveSpot>();
-  const B = new Builder(h, boxes, site.pipe_edits?.moves || [], faces, (x, y) => (roomAt(low, x, y) ? null : groundAt(site, x, y)));
+  const B = new Builder(h, boxes, site.pipe_edits?.moves || [], faces, (x, y) => (roomAt(low, x, y) ? null : groundAt(site, x, y)), stuffOf(site));
   const local = (o: { x: number; y: number; rot?: number }) => {
     const a = ((Number(o.rot) || 0) * Math.PI) / 180;
     return (u: number, v: number): Pt => [r3(o.x + u * Math.cos(a) - v * Math.sin(a)), r3(o.y + u * Math.sin(a) + v * Math.cos(a))];
@@ -752,6 +761,42 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       if (!septic.length) issues.push('Septictank belum ada, jadi pipa WC belum tersambung.');
       else B.connect(septic.map((q) => boxPort(q, INCH.WC)), wcs.map((f) => drain(f.id, f.floor ?? 1, local(f)(0, -furnSize(f).l / 2 + 0.24), zAt(f.floor ?? 1, f.x, f.y), INCH.WC)), wcOpt);
     }
+    // Pipa angin septictank: dari rongga udara di atas muka air ke ujungnya. Bila ujungnya di luar rumah pipanya dangkal; bila tidak, lewat bawah sloof.
+    for (const v of sink('PIPA_ANGIN')) {
+      const tank = ventTank(points, v);
+      if (!tank) {
+        issues.push('Septictank belum ada, jadi pipa angin belum tersambung.');
+        continue;
+      }
+      const inch = pointInch(v);
+      const r = wallOd(inch) / 2;
+      const zTank = zAt(tank.floor, tank.x, tank.y);
+      const air = r3(zTank - SAN_LID - r - 0.05);
+      const clear = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].every((t) => [0, 1].every((e) => {
+        // Jalur L di kedua urutan bebas dari ruangan berdinding.
+        const at = (s: number): Pt => (e ? (s < 0.5 ? [tank.x + (v.x - tank.x) * 2 * s, tank.y] : [v.x, tank.y + (v.y - tank.y) * (2 * s - 1)]) : s < 0.5 ? [tank.x, tank.y + (v.y - tank.y) * 2 * s] : [tank.x + (v.x - tank.x) * (2 * s - 1), v.y]);
+        const p = at(t);
+        const room = roomAt(low, p[0], p[1]);
+        return !room || !!room.area;
+      }));
+      const deep = r3(Math.min(air, sloofLow - r - 0.02, soilLow - r - 0.05));
+      const levels = wasteLevels(0, 0.14, r).map((l) => (l.kind === 'UNDER' ? { ...l, z: clear ? Math.min(air, r3(soilLow - r - 0.05)) : deep } : l)).sort((a, b) => a.z - b.z);
+      const { w, l } = sanBox(tank);
+      const W = local(tank);
+      const from: Port = {
+        id: tank.id,
+        f: low,
+        lvl: under,
+        inch,
+        opts: ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([a, b]) => {
+          const out = W(a * (w / 2 + 0.12) + (a ? 0 : w * 0.3), b * (l / 2 + 0.12) + (b ? 0 : l * 0.3));
+          const inn = W(a * (w / 2 - 0.05) + (a ? 0 : w * 0.3), b * (l / 2 - 0.05) + (b ? 0 : l * 0.3));
+          return { p: out, leg: (z: number) => [...(Math.abs(z - air) > 0.01 ? [P(out, air)] : []), P(inn, air)] };
+        }),
+      };
+      const lost = B.connect([from], [drain(v.id, v.floor, [v.x, v.y], zAt(v.floor, v.x, v.y) + pointElev(v), inch)], { kind: 'KOTOR', net: 'ANGIN', lanes: wasteLanes(r, 0.05), max: inch, levels, sizeOf: () => inch });
+      if (lost.length) issues.push('Ujung pipa angin tidak terjangkau pipa. Geser letaknya.');
+    }
     const boxesC = sink('KONTROL');
     const outs = sink('BUANG_HUJAN');
     const gots = sink('BUANG_GOT');
@@ -862,8 +907,10 @@ function pathsOf(site: RabSiteModel, legs: Leg[], pos: House['pos']): NetPath[] 
         up.runs.forEach((r) => runs.add(r));
         root = up.root;
       }
-      const flow = l.kind === 'BERSIH' ? pts : pts.slice().reverse();
-      const [a, b] = l.kind === 'BERSIH' ? [root, l.load] : [l.load, root];
+      // Udara mengalir dari septictank ke ujung pipa anginnya.
+      const out = l.kind === 'BERSIH' || site.plumbing?.points.some((q) => q.id === l.load && q.kind === 'PIPA_ANGIN');
+      const flow = out ? pts : pts.slice().reverse();
+      const [a, b] = out ? [root, l.load] : [l.load, root];
       return { id: `${a}>${b}`, kind: l.kind, from: nm(a), to: nm(b), pts: flow, runs, len: r3(flow.reduce((s, p, i) => s + (i ? len3(sub(p, flow[i - 1])) : 0), 0)) };
     });
 }
@@ -970,13 +1017,13 @@ export function netTotals(net: PipeNet) {
 export const netColor = (k: NetKind, inch?: string) => (inch ? pipeShade(k, inch) : PIPE_COLOR[k]);
 export const FIT_LABEL: Record<NetFit['type'], string> = { KNEE: 'Knee 90°', TEE: 'T (tee)', VALVE: 'Ball valve' };
 
-/** Gambar jaringan otomatis di denah satu lantai; pipa tertanam bertanda `g` (tab Ground). `seen3` = hanya pipa yang terlihat (bukan di dalam dinding / lantai / plafon) & ball valve. */
-export function netPrims(site: RabSiteModel, floor: number, only?: NetKind | null, seen3 = false): Prim[] {
+/** Gambar jaringan otomatis di denah satu lantai; pipa tertanam bertanda `g` (tab Ground). `hid` = lewati pipa yang tidak terlihat (tertanam atau dibungkus), tanpa tulisan ukuran. */
+export function netPrims(site: RabSiteModel, floor: number, only?: NetKind | null, hid: ((s: NetSeg) => boolean) | null = null): Prim[] {
   const net = pipeNetOf(site);
   const out: Prim[] = [];
   const seen = new Set<string>();
   for (const s of net.segs) {
-    if (s.floor !== floor || (only && s.kind !== only) || (seen3 && s.hid)) continue;
+    if (s.floor !== floor || (only && s.kind !== only) || hid?.(s)) continue;
     const c = pipeShade(s.kind, s.inch);
     const g = s.under ? { g: 1 as const } : {};
     const flat = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
@@ -994,7 +1041,7 @@ export function netPrims(site: RabSiteModel, floor: number, only?: NetKind | nul
       continue;
     }
     out.push({ k: 'L', layer: 'PIPA', x1: s.a[0], y1: s.a[1], x2: s.b[0], y2: s.b[1], c, w: Number(s.inch) >= 3 ? 2 : Number(s.inch) >= 1 ? 1.5 : 1.1, ...g });
-    if (flat > 0.9 && !seen3) {
+    if (flat > 0.9 && !hid) {
       const v = Math.abs(s.b[1] - s.a[1]) > Math.abs(s.b[0] - s.a[0]);
       out.push({ k: 'T', layer: 'PIPA', x: r3((s.a[0] + s.b[0]) / 2 + (v ? 0.1 : 0)), y: r3((s.a[1] + s.b[1]) / 2 - (v ? 0 : 0.06)), h: 0.09, text: INCH_LABEL[s.inch] ?? s.inch, ...g });
     }

@@ -27,6 +27,8 @@ import {
   pointInch,
   SAN_LID,
   sanBox,
+  dropPoint as removePoint,
+  elevRange,
   setPtZ,
   setSegLen,
 } from '@/lib/rab/rabPlumbing';
@@ -52,7 +54,7 @@ const PALETTE_FURN: FurnitureKind[] = ['KRAN', 'SHOWER', 'KRAN_WC', 'WC', 'WASTA
 const TILES: [string, { kind: RabPlumbPointKind; look?: 1 | 2; name?: string }[]][] = [
   ['Sumber air & pompa', [{ kind: 'SUMUR_BOR' }, { kind: 'METERAN_AIR' }, { kind: 'POMPA_TARIK' }, { kind: 'POMPA_DORONG' }, { kind: 'GROUND_TANK' }]],
   ['Air hujan', [{ kind: 'ROOF_DRAIN' }, { kind: 'BUANG_HUJAN', look: 1, name: 'Buang air hujan 1 (bak bergril)' }, { kind: 'BUANG_HUJAN', look: 2, name: 'Buang air hujan 2 (pipa)' }]],
-  ['Air kotor', [{ kind: 'FLOOR_DRAIN' }, { kind: 'BUANG_GOT', look: 1, name: 'Buang got 1 (bak bergril)' }, { kind: 'BUANG_GOT', look: 2, name: 'Buang got 2 (knee condong)' }, { kind: 'KONTROL' }, { kind: 'SEPTIC' }, { kind: 'RESAPAN' }]],
+  ['Air kotor', [{ kind: 'FLOOR_DRAIN' }, { kind: 'BUANG_GOT', look: 1, name: 'Buang got 1 (bak bergril)' }, { kind: 'BUANG_GOT', look: 2, name: 'Buang got 2 (knee condong)' }, { kind: 'KONTROL' }, { kind: 'SEPTIC' }, { kind: 'PIPA_ANGIN' }, { kind: 'RESAPAN' }]],
 ];
 const tiles = new Map<string, RabPlumbPoint>();
 /** Titik contoh untuk gambar kecilnya (sumur bor digambar pendek supaya kepalanya terlihat). */
@@ -213,7 +215,7 @@ export function PlumbingSection({
         .filter((q) => q.floor === floor && (ground || floor !== Math.min(...floors) || !BURIED_KINDS.includes(q.kind)))
         .map((q) => (
           <SanPointCard
-                site={site} key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => set({ ...pl, points: pl.points.filter((x) => x.id !== q.id) })} />
+                site={site} key={q.id} q={q} active={selPoint === `P|${q.id}`} readOnly={readOnly} onPatch={(p) => set({ ...pl, points: pl.points.map((x) => (x.id === q.id ? { ...x, ...p } : x)) })} onDelete={() => onSave(removePoint(site, q.id))} />
         ))}
       {pl.pipes
         .filter((q) => q.floor === floor && (!pipeFilter || q.kind === pipeFilter))
@@ -243,7 +245,7 @@ function SanPointCard({ site, q, active, readOnly, onPatch, onDelete }: { site: 
   const buried = BURIED_KINDS.includes(q.kind);
   const inch = hasPointInch(q.kind);
   const outlet = OUTLET_KINDS.includes(q.kind);
-  const sized = q.kind !== 'ROOF_DRAIN' && !outlet;
+  const sized = q.kind !== 'ROOF_DRAIN' && q.kind !== 'PIPA_ANGIN' && !outlet;
   const b = sanBox(q);
   const box = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -284,9 +286,9 @@ function SanPointCard({ site, q, active, readOnly, onPatch, onDelete }: { site: 
         <div className="flex flex-col gap-1" data-testid="point-elev">
           <label className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
             Elevasi dari muka tanah / lantai (cm)
-            <DraftNumber value={Math.round(pointElev(q) * 100)} decimals={0} disabled={readOnly} onCommit={(v) => onPatch({ elev: Math.max(-300, Math.min(200, Math.round(v))) / 100 })} className={`${field} !w-20`} aria-label={`Elevasi ${POINT_LABEL[q.kind]} (cm)`} />
+            <DraftNumber value={Math.round(pointElev(q) * 100)} decimals={0} disabled={readOnly} onCommit={(v) => onPatch({ elev: Math.max(elevRange(q)[0], Math.min(elevRange(q)[1], Math.round(v) / 100)) })} className={`${field} !w-20`} aria-label={`Elevasi ${POINT_LABEL[q.kind]} (cm)`} />
           </label>
-          <p className="text-[11px] text-slate-500">Minus = tertanam di dalam bak bertutup rata tanah. 0 = di atas muka tanah.</p>
+          <p className="text-[11px] text-slate-500">{q.kind === 'PIPA_ANGIN' ? 'Tinggi mulut pipa angin. Pipanya tersambung sendiri dari septictank terdekat.' : 'Minus = tertanam di dalam bak bertutup rata tanah. 0 = di atas muka tanah.'}</p>
         </div>
       )}
       {outlet && (

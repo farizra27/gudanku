@@ -5,6 +5,7 @@ import { pipeShade, wallOd } from './rabPlumbing';
 import { drawWallT } from './rabPlan';
 import { pipeNetOf } from './rabPipeNet';
 import { runKey } from './rabPipeShift';
+import { boxedAt, pipeBoxes, segHid } from './rabPipeBox';
 
 /** `inside` = filter Pemipaan aktif (semua pipa digambar); `seen` = tanpa filter pun pipa yang tidak tertanam & ball valve tetap digambar. Pipa di tanah selalu ada di tab Ground. */
 export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): Item3[] {
@@ -15,13 +16,21 @@ export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): It
   const add = (s: { under: boolean; floor: number; hid?: boolean }, a: P3, b: P3, r: number, color: string, more: Partial<Item3> = {}) => {
     if (s.under || inside || (seen && !s.hid)) out.push({ kind: 'PIPE', floor: s.under ? GROUND : s.floor, color, net: true, ...(s.hid && !s.under && inside ? { xray: true as const } : {}), ...more, solid: { type: 'tube', a, b, r } });
   };
-  for (const s of net.segs) add(s, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), s.run ? { pk: keys.get(s.run) } : {});
+  const hid = segHid(site);
+  const boxed = boxedAt(site);
+  // Pembungkus pipa: badan padat bercat, tampil seperti dinding di semua mode.
+  for (const b of pipeBoxes(site)) {
+    const [x0, y0, z0, x1, y1, z1] = [...b.a, ...b.b];
+    out.push({ kind: 'ARCH', floor: b.floor, color: b.color, pk: `net:B|${b.id}`, solid: { type: 'prism', poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0, z1 } });
+  }
+  for (const s of net.segs) add({ ...s, hid: hid(s) }, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), s.run ? { pk: keys.get(s.run) } : {});
   const shift = (p: P3, d: P3, k: number): P3 => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
   for (const f of net.fits) {
     const r = wallOd(f.inch) / 2;
+    const cover = !!f.hid || boxed(f.at);
     if (f.type !== 'VALVE') {
       // Sambungan: selongsong sedikit lebih besar di tiap cabang.
-      for (const d of f.arms || []) add(f, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, pipeShade(f.kind, f.inch));
+      for (const d of f.arms || []) add({ ...f, hid: cover }, shift(f.at, d, -r), shift(f.at, d, r * 2.6), r * 1.28, pipeShade(f.kind, f.inch));
       continue;
     }
     const d = f.dir || [1, 0, 0];

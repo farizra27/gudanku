@@ -21,7 +21,7 @@ export { openingZ };
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
 import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
-import { BURIED_KINDS, INCH_MM, OUTLET_KINDS, PIPE_COLOR, zAt } from './rabPlumbing';
+import { BURIED_KINDS, INCH_MM, OUTLET_KINDS, PIPE_COLOR, ventsOf, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
 import { pipeNetOf } from './rabPipeNet';
@@ -1415,7 +1415,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cover = q.kind === 'GROUND_TANK' || (!inRoom && f === lowest) ? coverZ(site, (r) => (pos.get(r.id) ? roomPolyOf(r, pos.get(r.id)!) : null), base, f, q.x, q.y) : null;
       const zq = cover != null ? cover : buried && !inRoom ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : floorAt(f, q.x, q.y);
       const outZ = cover == null && !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
-      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : { pk: `fix:P|${q.id}` }) });
+      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null, q.kind === 'SEPTIC' && ventsOf(site, q.id).length > 0)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : { pk: `fix:P|${q.id}` }) });
     }
   }
 

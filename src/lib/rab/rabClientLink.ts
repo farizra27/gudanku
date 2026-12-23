@@ -23,6 +23,7 @@ const KLIEN: Record<keyof RabSiteModel, boolean> = {
   floor_tile_spare: false,
   universal: true,
   pipe_edits: true,
+  pipe_boxes: true,
   mat_pick: false,
   dxf_imports: false,
   calc_area_rooms: false,
