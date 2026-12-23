@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * Import DXF (15 Des 2026) di halaman Ruangan & Ukuran.
+ * Import DXF (15 Des 2026) di halaman Ruangan & Ukuran. 24 Des: foto / PDF denah (PlanTraceModal) masuk ke alur yang sama.
  * - Tiap file DXF jadi denah terpisah (RabDxfImport.site) yang diedit sendiri di Editor DWG + punya Saran RAB sendiri.
  * - "Masukkan ke Canvas Utama": Tambah (ruangan lama tetap) atau Timpa lantai; perubahan ukuran dilaporkan dulu.
  * - Setelah masuk = arsip. Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.
  * - Saran RAB import baru bisa dipakai ke lembar RAB setelah denahnya masuk canvas utama.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Archive, ClipboardList, FileUp, Layers, Maximize2, MoveRight, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ClipboardList, FileUp, ImageUp, Layers, Maximize2, MoveRight, Trash2, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { appendDraftSections, rabUid } from '@/lib/rab/rabStore';
@@ -33,6 +33,7 @@ import {
 } from '@/lib/rab/rabDxfImport';
 import { polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { RabDxfImport, RabHeader, RabSiteModel, RabWorkItem } from '@/types/rab';
+import { PlanTraceModal, type TracePhoto } from './PlanTraceModal';
 import { PlanView } from './PlanView';
 import { btnDanger, btnGhostSm, btnPrimary, btnSecondary, inputCls, selectCls } from './RabUi';
 
@@ -67,7 +68,10 @@ export function DxfImportSection({
   const imports = site.dxf_imports || [];
   const fileRef = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [review, setReview] = useState<{ file: string; data: DxfData } | null>(null);
+  const [review, setReview] = useState<{ file: string; data: DxfData; photo?: TracePhoto } | null>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  /** Foto / PDF denah yang sedang dibaca. */
+  const [trace, setTrace] = useState<File | null>(null);
   const [mergeId, setMergeId] = useState<string | null>(null);
   const [pruned, setPruned] = useState<string[]>([]);
 
@@ -103,6 +107,14 @@ export function DxfImportSection({
     }
   };
 
+  const onPhoto = (f: File | undefined) => {
+    setErr(null);
+    if (!f) return;
+    if (!f.type.startsWith('image/') && !/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name)) return setErr('Pilih foto (JPG, PNG) atau file PDF.');
+    if (f.size > 40 * 1024 * 1024) return setErr('Ukuran file maksimal 40 MB.');
+    setTrace(f);
+  };
+
   const mergeImp = imports.find((x) => x.id === mergeId) || null;
 
   return (
@@ -110,18 +122,24 @@ export function DxfImportSection({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <FileUp className="h-4 w-4 text-primary" /> Import DXF
+            <FileUp className="h-4 w-4 text-primary" /> Import DXF, PDF, atau foto denah
           </h3>
           <p className="text-xs text-slate-500">
-            Tiap file DXF jadi denah terpisah: rapikan di Editor DWG, cek Saran RAB-nya, lalu masukkan ke canvas utama bila sudah pas.
+            Tiap file jadi denah terpisah: rapikan di Editor DWG, cek Saran RAB-nya, lalu masukkan ke canvas utama bila sudah pas.
           </p>
         </div>
         {!readOnly && (
           <>
             <input ref={fileRef} type="file" accept=".dxf,.dwg" className="hidden" data-testid="dxf-import-file" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
-            <button type="button" className={btnPrimary} onClick={() => fileRef.current?.click()} data-testid="dxf-import-btn">
-              <FileUp /> Import DXF
-            </button>
+            <input ref={photoRef} type="file" accept="image/*,application/pdf,.pdf" className="hidden" data-testid="photo-import-file" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+              <button type="button" className={btnSecondary} onClick={() => photoRef.current?.click()} data-testid="photo-import-btn">
+                <ImageUp /> Foto / PDF denah
+              </button>
+              <button type="button" className={btnPrimary} onClick={() => fileRef.current?.click()} data-testid="dxf-import-btn">
+                <FileUp /> Import DXF
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -135,7 +153,7 @@ export function DxfImportSection({
           Arsip import dihapus otomatis (sudah ada 2 import lebih baru atau 14 hari tidak diedit): {pruned.join(', ')}.
         </p>
       )}
-      {!imports.length && <p className="text-sm text-slate-500">Belum ada file DXF yang diimpor.</p>}
+      {!imports.length && <p className="text-sm text-slate-500">Belum ada denah yang diimpor.</p>}
       <div className="flex flex-col gap-3">
         {imports
           .slice()
@@ -170,8 +188,19 @@ export function DxfImportSection({
           ))}
       </div>
 
+      {trace && (
+        <PlanTraceModal
+          file={trace}
+          onClose={() => setTrace(null)}
+          onDone={(data, photo) => {
+            setReview({ file: trace.name, data, photo });
+            setTrace(null);
+          }}
+        />
+      )}
       {review && (
         <ReviewModal
+          photo={review.photo}
           file={review.file}
           data={review.data}
           main={site}
@@ -330,7 +359,7 @@ function ImportCard({
           title={`Import ${imp.name}`}
           projectName={projectName}
           underlay={imp.underlay}
-          badge={`Import DXF: ${imp.name} (terpisah dari denah utama)`}
+          badge={`Import: ${imp.name} (terpisah dari denah utama)`}
           openSignal={openSig}
         />
         {open && <ImportRab imp={imp} header={header} rows={rows} readOnly={readOnly} />}
@@ -428,7 +457,7 @@ function ImportRab({ imp, header, rows, readOnly }: { imp: RabDxfImport; header:
 
 // ---------- Tinjau hasil baca DXF ----------
 
-function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data: DxfData; main: RabSiteModel; onClose: () => void; onSave: (imp: RabDxfImport) => void }) {
+function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: string; data: DxfData; /** Hasil baca foto / PDF: gambarnya jadi latar. */ photo?: TracePhoto; main: RabSiteModel; onClose: () => void; onSave: (imp: RabDxfImport) => void }) {
   const hdrUnit = unitFromHeader(data.insunits);
   const [unit, setUnit] = useState(() => guessUnit(data));
   const [wallLayers, setWallLayers] = useState<string[]>(() => defaultWallLayers(data));
@@ -436,7 +465,7 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
   const top = Math.max(...floors, 0);
   const [floor, setFloor] = useState<number>(floors.length === 1 && !main.rooms.length ? floors[0] : top + 1);
   const [height, setHeight] = useState(3);
-  const [name, setName] = useState(file.replace(/\.dxf$/i, ''));
+  const [name, setName] = useState(file.replace(/\.(dxf|pdf|jpe?g|png|webp|heic|heif)$/i, ''));
   const det = useMemo(() => detectPlan(data, { unit, wallLayers }), [data, unit, wallLayers]);
   const [off, setOff] = useState<Set<string>>(() => new Set());
   const [names, setNames] = useState<Record<string, string>>({});
@@ -486,10 +515,10 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
   const roomCount = det.rooms.filter((r) => !off.has(r.key)).length;
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Tinjau import DXF" data-testid="dxf-review">
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Tinjau import" data-testid="dxf-review">
       <div className="flex max-h-[96vh] w-full max-w-6xl flex-col gap-3 overflow-hidden rounded-sheet bg-white p-4 shadow-xl">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-bold text-slate-900">Tinjau hasil baca DXF · {file}</h3>
+          <h3 className="text-base font-bold text-slate-900">Tinjau hasil baca {photo ? 'denah' : 'DXF'} · {file}</h3>
           <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
             <X />
           </button>
@@ -497,7 +526,11 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
         <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="flex min-h-[320px] flex-col gap-2">
             <svg viewBox={`${bb.x} ${bb.y} ${bb.w} ${bb.h}`} className="h-[52vh] w-full rounded-card border border-slate-200 bg-slate-50" data-testid="dxf-review-preview">
-              <path d={ulPath} fill="none" stroke="#94a3b8" strokeWidth={Math.max(bb.w, bb.h) / 900} />
+              {photo ? (
+                <image href={photo.url} x={-det.origin[0]} y={det.origin[1]} width={photo.w} height={photo.h} opacity={0.55} preserveAspectRatio="none" />
+              ) : (
+                <path d={ulPath} fill="none" stroke="#94a3b8" strokeWidth={Math.max(bb.w, bb.h) / 900} />
+              )}
               {det.rooms.map((r, i) => {
                 const on = !off.has(r.key);
                 const c = r.poly.reduce((a, p) => [a[0] + p[0] / r.poly.length, a[1] + p[1] / r.poly.length], [0, 0]);
@@ -517,7 +550,7 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
               })}
             </svg>
             <p className="text-xs text-slate-500">
-              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).
+              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. {photo ? 'Gambarnya hanya latar di sini dan tidak ikut disimpan; garis yang terbaca jadi jiplakan di Editor DWG.' : 'Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).'}
               {det.wallT > 0 && ` Dinding garis ganda terbaca ±${Math.round(det.wallT * 100)} cm; ukuran ruangan diambil di as dinding.`}
             </p>
             {det.warnings.map((w) => (
@@ -547,7 +580,7 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
                 Tinggi dinding (m)
                 <input className={inputCls} type="number" step={0.1} min={1} value={height} onChange={(e) => setHeight(Number(e.target.value) || 3)} />
               </label>
-              <label className="col-span-2 flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              {!photo && <label className="col-span-2 flex flex-col gap-1 text-xs font-semibold text-slate-600">
                 Satuan gambar DXF {hdrUnit ? '(terbaca dari file)' : '(tidak tertulis di file, ditebak dari ukuran gambar)'}
                 <select className={selectCls} value={unit} onChange={(e) => setUnit(Number(e.target.value))} data-testid="dxf-review-unit">
                   {UNITS.map((u) => (
@@ -556,9 +589,9 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
                     </option>
                   ))}
                 </select>
-              </label>
+              </label>}
             </div>
-            <div>
+            {!photo && <div>
               <div className="mb-1 text-xs font-semibold text-slate-600">Layer dinding (dipakai untuk mencari ruangan)</div>
               <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                 {usedLayers.map(([l, n]) => {
@@ -576,7 +609,7 @@ function ReviewModal({ file, data, main, onClose, onSave }: { file: string; data
                   );
                 })}
               </div>
-            </div>
+            </div>}
             <div>
               <div className="mb-1 text-xs font-semibold text-slate-600">
                 Ruangan ({roomCount} dari {det.rooms.length}) · ukuran dalam meter
