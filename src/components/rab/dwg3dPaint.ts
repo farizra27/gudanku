@@ -7,7 +7,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { baseOn } from '@/lib/rab/rabBaseFace';
 import { GROUND, SLAB_IN, type Item3, type Model3 } from '@/lib/rab/rab3d';
 import { pointInPoly } from '@/lib/rab/rabGeom';
-import { makeOutside, makePainter, normHex, PAINT_CEIL, type PaintPart, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
+import { gablePaintFaces, makeOutside, makePainter, normHex, PAINT_CEIL, type PaintPart, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
 import { tiltAt } from '@/lib/rab/rab3dGeom';
 
 /** Jenis item yang tertutup cat di mode Dicat (dinding + semua struktur di dalam/atas dinding). */
@@ -32,8 +32,9 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     : model.items;
   const baseHex = baseOn(site, 'CAT') && site.paint_base ? (normHex(site.paint_base.color) ?? null) : undefined;
   const tmpC = new THREE.Color();
+  const gableOn = gablePaintFaces(site) > 0;
   /** Batch 23: balok punya cat sendiri per sisi; balok gantung di dalam dinding ikut dinding. */
-  const partOf = (it: Item3): PaintPart | undefined => (it.kind === 'BEAM' && !it.hang ? 'BEAM' : undefined);
+  const partOf = (it: Item3): PaintPart | undefined => (it.gable ? 'GABLE' : it.kind === 'BEAM' && !it.hang ? 'BEAM' : undefined);
   const paintGeom = (g0: THREE.BufferGeometry, shade: boolean, it: Item3): THREE.BufferGeometry => {
     // Update 22 Des: balok, kolom & parapet — muka mendatar (bawah balok, puncak) juga ikut cat ruangan.
     const flatToo = it.kind === 'BEAM' || it.kind === 'COLUMN' || it.sub === 'PARAPET';
@@ -176,7 +177,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     return out;
   };
   /** Item ini tertutup cat (selain itu memakai material aslinya). */
-  const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF' && baseOn(site, it.kind === 'SLOOF' ? 'SLOOF' : 'PONDASI'))) && it.floor !== GROUND;
+  const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF' && baseOn(site, it.kind === 'SLOOF' ? 'SLOOF' : 'PONDASI'))) && it.floor !== GROUND && !(it.gable && !gableOn);
   /** Warna cat muka tegak benda di titik (x, y, z) denah yang menghadap (nx, ny). */
   const sideColor = (it: Item3, x: number, y: number, z: number, nx: number, ny: number, shade: boolean): [number, number, number] => {
     const inner = it.kind === 'BEAM' && !it.hang && !outside(x + nx * 0.02, y + ny * 0.02, z);

@@ -6,12 +6,16 @@ import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorName } from '@/lib/rab/rabFloors';
 import { floorKey } from '@/lib/rab/rabPlan';
 import { faceColor, faceOwn, faceParent, inFaces, linkFaces, outFaces, setFacePaint, setPaintIn, type PaintFace } from '@/lib/rab/rabPaintFaces';
-import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, sidePaint } from '@/lib/rab/rabPaint';
+import { gablePaintFaces, normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, sidePaint } from '@/lib/rab/rabPaint';
+import { roofParts } from '@/lib/rab/rabRoofFrame';
+import { rooftopQty } from '@/lib/rab/rabRooftop';
 import { mostCommon } from '@/lib/rab/rabUniversal';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { BaseFinishControls } from './BaseFinishControls';
 import { ColorField } from './RoomPaintSection';
 import { LinkIcon, ListHead, Master } from './UniversalControls';
+
+const f2 = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 type Save = (s: RabSiteModel) => void;
 
@@ -100,6 +104,14 @@ export function PaintingSection({ site, readOnly, onSave }: { site: RabSiteModel
   const uni = normHex(site.universal?.paint_in);
   const outs = outFaces(site);
   const ins = inFaces(site);
+  const gb = React.useMemo(() => (site.rooftop && roofParts(site)?.gable) || 0, [site]);
+  const kd = React.useMemo(() => (site.rooftop && rooftopQty(site)?.kudaWall) || 0, [site]);
+  const hasRoofWall = gb + kd > 0;
+  const faces = gablePaintFaces(site);
+  const setGable = (g: NonNullable<RabSiteModel['paint_gable']>) => {
+    const next = { ...(g.faces != null ? { faces: g.faces } : {}), ...(g.color ? { color: g.color } : {}) };
+    onSave({ ...site, paint_gable: Object.keys(next).length ? next : undefined });
+  };
   // Warna awal saat dinyalakan = warna dinding dalam yang paling banyak dipakai.
   const first = () => {
     const list = ins.filter((f) => f.part === 'WALL').map((f) => sidePaint(site.rooms.find((r) => r.id === f.roomId)!, f.side) ?? PAINT_IN_DEFAULT);
@@ -130,6 +142,33 @@ export function PaintingSection({ site, readOnly, onSave }: { site: RabSiteModel
         <ColorField label="dalam bangunan" value={uni} placeholder={PAINT_IN_DEFAULT} disabled={readOnly} onChange={(h) => onSave(setPaintIn(site, h ?? PAINT_IN_DEFAULT))} testId="paint-in" />
       </Master>
       {uni && <FaceList site={site} faces={ins} readOnly={readOnly} onSite={onSave} testId="paint-in-list" />}
+      {hasRoofWall && (
+        <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-gable">
+          <div className="text-xs">
+            <b className="block text-sm text-slate-900">Cat dinding kuda-kuda & ampig</b>
+            <span className="text-slate-500">
+              {f2(gb + kd)} m² per muka. Di RAB dihitung pengamplasan, cat alkali, dan cat. Muka dalamnya tertutup atap.
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Muka yang dicat">
+            {([[1, 'Muka luar saja'], [2, 'Dua muka'], [0, 'Tidak dicat']] as const).map(([n, label]) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={faces === n}
+                disabled={readOnly}
+                className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold ${faces === n ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                onClick={() => setGable({ ...site.paint_gable, faces: n === 1 ? undefined : n })}
+                data-testid={`paint-gable-${n}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {faces > 0 && <ColorField label="dinding kuda-kuda & ampig" value={site.paint_gable?.color} placeholder={normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => setGable({ ...site.paint_gable, color: h })} testId="paint-gable-color" />}
+        </div>
+      )}
       <div className="rounded-card border border-slate-200 bg-white p-3">
         <BaseFinishControls site={site} readOnly={readOnly} onSite={onSave} />
       </div>

@@ -134,6 +134,8 @@ export interface Item3 {
   solid: Solid3;
   /** Pelat lantai: ruangan pemiliknya (untuk klik/pilih). */
   roomId?: string;
+  /** Batch 24: dinding kuda-kuda / ampig beserta ring & kolom praktisnya (cat sendiri, lihat RabSiteModel.paint_gable). */
+  gable?: true;
   /** Dinding: kunci garis as (kelompok untuk filter Potong). */
   wallKey?: string;
   /** Dinding: varian tinggi penuh atau rendah (filter Dinding Rendah / Potong). */
@@ -1552,7 +1554,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         // Revisi 3D 17 Des: dinding kuda-kuda di bawah ring balok, ring balok di atasnya + kolom praktis.
         const fr = kudaFrame(site, r, pos);
         const rh = fr ? fr.ringH : 0;
-        for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, solid: { type: 'box', ...ends(p0, p1), t: tw, z0: z, z1: z + kh - rh } });
+        for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, gable: true, solid: { type: 'box', ...ends(p0, p1), t: tw, z0: z, z1: z + kh - rh } });
         if (skin) for (const [p0, p1] of ring) face(KUDA_F, p0, p1, f2);
         const kudaRing = opts.struct !== false || !!sh3.ring;
         if (fr && kudaRing) {
@@ -1561,12 +1563,12 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             const ex = flush(fr.ringW) / 2;
             const ux = (B[0] - A[0]) / L;
             const uy = (B[1] - A[1]) / L;
-            add({ kind: 'BEAM', floor: f, sub: 'RING', solid: { type: 'box', p0: [A[0] - ux * ex, A[1] - uy * ex], p1: [B[0] + ux * ex, B[1] + uy * ex], t: flush(fr.ringW), z0: z + kh - rh, z1: z + kh } });
+            add({ kind: 'BEAM', floor: f, sub: 'RING', gable: true, solid: { type: 'box', p0: [A[0] - ux * ex, A[1] - uy * ex], p1: [B[0] + ux * ex, B[1] + uy * ex], t: flush(fr.ringW), z0: z + kh - rh, z1: z + kh } });
           }
-          if (opts.struct !== false || sh3.kolom) for (const q of fr.kp) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', ...colBox(KUDA_F, q[0], q[1], fr.kpW, fr.kpW, 0), z0: z, z1: z + kh - rh } });
+          if (opts.struct !== false || sh3.kolom) for (const q of fr.kp) add({ kind: 'COLUMN', floor: f, gable: true, solid: { type: 'obox', ...colBox(KUDA_F, q[0], q[1], fr.kpW, fr.kpW, 0), z0: z, z1: z + kh - rh } });
         } else if (fr) {
-          for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, solid: { type: 'box', ...ends(p0, p1), t: tw, z0: z + kh - rh, z1: z + kh } });
-          if (sh3.kolom) for (const q of fr.kp) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', ...colBox(KUDA_F, q[0], q[1], fr.kpW, fr.kpW, 0), z0: z, z1: z + kh - rh } });
+          for (const [p0, p1] of ring) add({ kind: 'KUDA', floor: f, gable: true, solid: { type: 'box', ...ends(p0, p1), t: tw, z0: z + kh - rh, z1: z + kh } });
+          if (sh3.kolom) for (const q of fr.kp) add({ kind: 'COLUMN', floor: f, gable: true, solid: { type: 'obox', ...colBox(KUDA_F, q[0], q[1], fr.kpW, fr.kpW, 0), z0: z, z1: z + kh - rh } });
         }
       }
       eave = z + kh;
@@ -1659,7 +1661,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const [p, q] = [tops[i], tops[i + 1]];
         const cap = (h: number) => Math.max(0.001, h - 0.02);
         const ring = (z3: (h: number) => number): P3[] => [[p, 0], [q, 0], [q, 1], [p, 1]].map(([v, k]) => { const w = v as P3; const s = ((k as number) - 0.5) * tw; return [w[0] + nx * s, w[1] + ny * s, eave + z3(w[2])]; });
-        add({ kind: 'KUDA', floor: f, solid: { type: 'hexa', bot: ring(() => 0), top: ring(cap) } });
+        add({ kind: 'KUDA', floor: f, gable: true, solid: { type: 'hexa', bot: ring(() => 0), top: ring(cap) } });
       }
     }
     if (roof.manual_only) {
