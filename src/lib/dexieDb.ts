@@ -55,6 +55,7 @@ import type {
   MasterStructureSize,
   MasterFinishingAsset,
   MasterMaterialSpec,
+  RabTemplate,
   RabHistoricalImport,
   RabRapBreakdown,
   RabWorkItem,
@@ -116,6 +117,7 @@ export class GudanKuDexieDB extends Dexie {
   master_structure_sizes!: Table<MasterStructureSize, string>;
   master_finishing_assets!: Table<MasterFinishingAsset, string>;
   master_material_specs!: Table<MasterMaterialSpec, string>;
+  rab_templates!: Table<RabTemplate, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -340,6 +342,11 @@ export class GudanKuDexieDB extends Dexie {
     // Revisi 16 Des: Master Spesifikasi Material (ukuran per biji + riwayat versi). Hanya MENAMBAH tabel.
     this.version(15).stores({
       master_material_specs: 'spec_id, group, material_id',
+    });
+
+    // Batch template: template ruangan & rumah. Awalan rab_ = memakai aturan akses RaB.Ku yang sudah ada. Hanya MENAMBAH tabel.
+    this.version(16).stores({
+      rab_templates: 'id, kind',
     });
   }
 }

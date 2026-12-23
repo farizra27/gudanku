@@ -1,0 +1,572 @@
+/**
+ * Template ruangan & rumah.
+ *
+ * Template = denah kecil yang berdiri sendiri (RabSiteModel): satu ruangan beserta semua isinya, atau seluruh denah.
+ * Tipe bukaan, railing, dan pasangan lantai yang dipakai ikut tersimpan, supaya bisa ditempel ke proyek mana pun.
+ * Menempel = denah kecil itu dicerminkan / diputar / digeser, diberi id baru, lalu digabung ke denah proyek.
+ */
+import type { RabEdgeFinish, RabOpeningType, RabRoof, RabRoom, RabSiteModel, RabStair, RabTemplate, RabTemplateKind } from '@/types/rab';
+import { uniqueName, roomClip } from './rabClipboard';
+import { cloneElec } from './rabElecEdit';
+import { nextTypeCode } from './rabElevEdit';
+import { railingTypes } from './rabFinishing';
+import { finishTypes } from './rabFloorFinish';
+import { floorList, floorName, remapFloors } from './rabFloors';
+import { pointInPoly, roomArea, type Pt } from './rabGeom';
+import { drawFloor, floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
+import { openingTypes, roomOpenings } from './rabRooms';
+import { beamKey, parseBeamKey } from './rabStructure';
+import { rabUid } from './rabStore';
+import { detachUnit } from './rabUnits';
+import { parentUnitSite } from './rabUnitRab';
+
+/** Letak tempel: titik tengah kotak denah (m), putaran searah jarum jam (derajat), dan cermin kiri-kanan. */
+export interface TplPose {
+  x: number;
+  y: number;
+  rot: 0 | 90 | 180 | 270;
+  mirror: boolean;
+}
+
+export interface TplInsert {
+  site: RabSiteModel;
+  roomIds: string[];
+  /** Hal yang perlu diketahui user (mis. unit duplikat tidak ikut). */
+  notes: string[];
+}
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const cmKey = (v: number) => Math.round(v * 100);
+
+// ---------------------------------------------------------------------------
+// Ukuran
+// ---------------------------------------------------------------------------
+
+/** Kotak pembatas semua ruangan (atau satu lantai). */
+export function siteBox(site: RabSiteModel, floor?: number): Rect | null {
+  const pos = layoutSite(site);
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of site.rooms) {
+    const rc = pos.get(r.id);
+    if (!rc || (floor != null && floorKey(r) !== floor)) continue;
+    for (const [x, y] of roomPolyOf(r, rc)) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  }
+  return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+export function templateSize(site: RabSiteModel): { w: number; l: number; area: number; rooms: number } {
+  const b = siteBox(site);
+  const rooms = site.rooms.filter((r) => !r.area && !r.merged_into_id);
+  return { w: r3(b?.w ?? 0), l: r3(b?.h ?? 0), area: Math.round(rooms.reduce((a, r) => a + roomArea(r), 0) * 100) / 100, rooms: rooms.length };
+}
+
+/** Lantai yang ditampilkan di gambar kecil & bayangan tempel: lantai 1, atau yang terbawah. */
+export const mainFloor = (site: RabSiteModel): number => {
+  const l = floorsOf(site);
+  return l.includes(1) ? 1 : (l[0] ?? 1);
+};
+
+// ---------------------------------------------------------------------------
+// Membuat template
+// ---------------------------------------------------------------------------
+
+/** Posisi otomatis dijadikan tetap supaya tidak bergeser saat ruangan lain ditambahkan. */
+function lockPos(site: RabSiteModel): RabSiteModel {
+  if (site.rooms.every((r) => r.x != null && r.y != null)) return site;
+  const pos = layoutSite(site);
+  return { ...site, rooms: site.rooms.map((r) => (r.x == null || r.y == null ? { ...r, x: r3(pos.get(r.id)?.x ?? 0), y: r3(pos.get(r.id)?.y ?? 0) } : r)) };
+}
+
+const bare = (site: RabSiteModel): RabSiteModel => {
+  const out = { ...site };
+  delete out.dxf_imports;
+  delete out.calc_area_rooms;
+  delete out.work_sheet;
+  return out;
+};
+
+/** Seluruh denah proyek sebagai template rumah. */
+export const houseTemplateSite = (site: RabSiteModel): RabSiteModel => lockPos(bare(site));
+
+/** Satu ruangan / area beserta struktur, furnitur, tangga, titik sanitasi & balkon yang menempel. Selalu di lantai 1. */
+export function roomTemplateSite(site: RabSiteModel, roomId: string): RabSiteModel | null {
+  const clip = roomClip(site, roomId);
+  const rc = layoutSite(site).get(roomId);
+  if (!clip || !rc) return null;
+  const r = clip.room;
+  const fl = floorKey(r);
+  const poly = roomPolyOf(r, rc);
+  const inside = (p: { x: number; y: number; floor?: number | null }) => (p.floor ?? 1) === fl && pointInPoly(poly, p.x, p.y);
+  const room: RabRoom = {
+    ...r,
+    x: r3(rc.x),
+    y: r3(rc.y),
+    floor: fl,
+    unit_k: undefined,
+    unit_type_id: null,
+    merged_into_id: null,
+    // Data lama tanpa daftar bukaan: jumlah pintu & jendela dijadikan daftar supaya tipenya ikut.
+    openings: r.openings ?? roomOpenings(r, site).map((o) => ({ type_id: o.type.id, count: o.count })),
+    // Rumah MCB & meteran tidak ikut; tombol saklar ke ruangan lain dilepas.
+    elec: cloneElec(r.elec, new Map([[r.id, r.id]]), new Map(), false),
+  };
+  const points = (site.plumbing?.points ?? []).filter(inside);
+  const stairs = (site.stairs ?? []).filter(inside);
+  const areas = (site.areas ?? []).filter((a) => a.attach?.room_id === r.id);
+  const mini: RabSiteModel = {
+    dak_lantai: site.dak_lantai,
+    gross_dims: site.gross_dims,
+    wall_t: site.wall_t,
+    structure: site.structure,
+    rooms: [room],
+    walls: [],
+    unit_types: [],
+    deduct_openings: site.deduct_openings,
+    door_w: site.door_w,
+    door_h: site.door_h,
+    window_w: site.window_w,
+    window_h: site.window_h,
+    opening_types: openingTypes(site),
+    ...(site.railing_types ? { railing_types: site.railing_types } : {}),
+    ...(site.floor_finish_types ? { floor_finish_types: site.floor_finish_types } : {}),
+    ...(clip.columns.length ? { manual_columns: clip.columns } : {}),
+    ...(clip.wallBeams?.length ? { wall_beams: clip.wallBeams } : {}),
+    ...(clip.beams.length ? { beams_added: clip.beams.map((b) => ({ ...b, auto_key: undefined })) } : {}),
+    ...(clip.sloof.length ? { sloof_added: clip.sloof.map((b) => ({ ...b, auto_key: undefined })) } : {}),
+    ...(clip.plint.length ? { plint_added: clip.plint } : {}),
+    ...(clip.furniture.length ? { furniture: clip.furniture } : {}),
+    ...(clip.objects.length ? { objects: clip.objects } : {}),
+    ...(stairs.length ? { stairs } : {}),
+    ...(areas.length ? { areas } : {}),
+    ...(points.length ? { plumbing: { points, pipes: [] } } : {}),
+  };
+  return onlyUsedTypes(fl === 1 ? mini : remapFloors(mini, new Map([[fl, 1]])));
+}
+
+// ---------------------------------------------------------------------------
+// Tipe bukaan, railing & pasangan lantai
+// ---------------------------------------------------------------------------
+
+/** Jalankan f untuk semua railing / parapet yang merujuk tipe di sebuah ruangan. */
+function mapRails(r: RabRoom, f: (e: RabEdgeFinish) => RabEdgeFinish): RabRoom {
+  const rec = (m?: Record<number, RabEdgeFinish>) => (m ? (Object.fromEntries(Object.entries(m).map(([k, e]) => [k, f(e)])) as Record<number, RabEdgeFinish>) : m);
+  return {
+    ...r,
+    ...(r.open_edges ? { open_edges: rec(r.open_edges) } : {}),
+    ...(r.dak_rail ? { dak_rail: rec(r.dak_rail) } : {}),
+    ...(r.voids ? { voids: r.voids.map((v) => (v.rail ? { ...v, rail: rec(v.rail) } : v)) } : {}),
+  };
+}
+
+function usedRails(rooms: RabRoom[]): Set<string> {
+  const s = new Set<string>();
+  rooms.forEach((r) => mapRails(r, (e) => (e.type_id && s.add(e.type_id), e)));
+  return s;
+}
+const usedOpenings = (rooms: RabRoom[]) => new Set(rooms.flatMap((r) => (r.openings ?? []).map((o) => o.type_id)));
+
+function onlyUsedTypes(s: RabSiteModel): RabSiteModel {
+  const ops = usedOpenings(s.rooms);
+  const rails = usedRails(s.rooms);
+  const fins = new Set(s.rooms.map((r) => r.floor_finish?.type_id));
+  return {
+    ...s,
+    opening_types: openingTypes(s).filter((t) => ops.has(t.id)),
+    ...(s.railing_types ? { railing_types: s.railing_types.filter((t) => rails.has(t.id)) } : {}),
+    ...(s.floor_finish_types ? { floor_finish_types: s.floor_finish_types.filter((t) => fins.has(t.id)) } : {}),
+  };
+}
+
+const canon = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([, y]) => y != null).sort(([a], [b]) => a.localeCompare(b))) : x));
+
+/** Cocokkan tipe template dengan tipe proyek: isi sama = dipakai bersama, selain itu ditambahkan. */
+function mergeTypes<T extends { id: string }>(have: T[], add: T[], spec: (t: T) => unknown, fresh: (t: T, all: T[]) => T): { list: T[]; map: Map<string, string> } {
+  const list = [...have];
+  const map = new Map<string, string>();
+  for (const t of add) {
+    const same = list.find((h) => canon(spec(h)) === canon(spec(t)));
+    if (same) {
+      map.set(t.id, same.id);
+      continue;
+    }
+    const n = fresh({ ...t, id: list.some((h) => h.id === t.id) ? rabUid() : t.id }, list);
+    list.push(n);
+    map.set(t.id, n.id);
+  }
+  return { list, map };
+}
+
+/** Kode berikutnya dengan awalan yang sama (BV1 → BV2); kode tanpa angka memakai kode bawaan jenisnya. */
+function freeCode(all: RabOpeningType[], t: RabOpeningType): string {
+  const p = /^([A-Za-z]+)\d+$/.exec(t.code)?.[1];
+  if (!p) return nextTypeCode(all, t.kind);
+  let k = 1;
+  while (all.some((h) => h.code === `${p}${k}`)) k++;
+  return `${p}${k}`;
+}
+
+// ---------------------------------------------------------------------------
+// Menggeser, memutar, mencerminkan
+// ---------------------------------------------------------------------------
+
+type Map2 = (f: number | null | undefined, x: number, y: number) => Pt;
+
+/** Pindahkan semua isi denah lewat `q`; ang = putaran (derajat) untuk benda yang punya arah. */
+function mapSite(site: RabSiteModel, q0: Map2, ang = 0): RabSiteModel {
+  const q: Map2 = (f, x, y) => {
+    const p = q0(f, x, y);
+    return [r3(p[0]), r3(p[1])];
+  };
+  const pos = layoutSite(site);
+  const low = floorsOf(site)[0] ?? 1;
+  const pt = <T extends { x: number; y: number }>(o: T, f: number | null | undefined): T => {
+    const [x, y] = q(f, o.x, o.y);
+    return { ...o, x, y };
+  };
+  const turn = <T extends { rot?: number }>(o: T): T => (ang ? { ...o, rot: ((Number(o.rot) || 0) + ang) % 360 } : o);
+  const seg = <T extends { x1: number; y1: number; x2: number; y2: number }>(o: T, f: number | null | undefined): T => {
+    const [x1, y1] = q(f, o.x1, o.y1);
+    const [x2, y2] = q(f, o.x2, o.y2);
+    return { ...o, x1, y1, x2, y2 };
+  };
+  const sloofKey = (k: string, f: number) => {
+    const m = /^(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(k);
+    if (!m) return k;
+    const [a, b, c, d] = m.slice(1).map((v) => Number(v) / 100);
+    const p = q(f, a, b);
+    const e = q(f, c, d);
+    return `${cmKey(p[0])},${cmKey(p[1])}-${cmKey(e[0])},${cmKey(e[1])}`;
+  };
+  const bKey = (k: string) => {
+    const g = parseBeamKey(k);
+    if (!g) return k;
+    const p = q(g.floor, g.x1, g.y1);
+    const e = q(g.floor, g.x2, g.y2);
+    return beamKey(g.floor, p[0], p[1], e[0], e[1], g.area);
+  };
+  const plKey = (k: string) => {
+    const m = /^(-?\d+):(.+)$/.exec(k);
+    return m ? `${m[1]}:${sloofKey(m[2], Number(m[1]))}` : sloofKey(k, low);
+  };
+  const roof = (o: RabRoof, f: number | null | undefined): RabRoof => (o.lines ? { ...o, lines: o.lines.map((l) => seg(l, f)) } : o);
+  return {
+    ...site,
+    rooms: site.rooms.map((r) => {
+      const rc = pos.get(r.id);
+      if (!rc) return r;
+      const c = q0(floorKey(r), rc.x + rc.w / 2, rc.y + rc.h / 2);
+      return turn({ ...r, x: r3(c[0] - rc.w / 2), y: r3(c[1] - rc.h / 2), ...(r.roof ? { roof: roof(r.roof, r.floor) } : {}) });
+    }),
+    walls: site.walls.map((w) => (w.x != null && w.y != null ? pt(w as typeof w & { x: number; y: number }, w.floor) : w)),
+    ...(site.stairs ? { stairs: site.stairs.map((s) => turn({ ...pt(s, s.floor), ...(s.railings ? { railings: s.railings.map((g) => ({ ...g, posts: g.posts.map(([x, y]) => q(s.floor, x, y)) })) } : {}) })) } : {}),
+    ...(site.areas ? { areas: site.areas.map((a) => pt(a, a.floor)) } : {}),
+    ...(site.objects ? { objects: site.objects.map((o) => pt(o, o.floor)) } : {}),
+    ...(site.notes ? { notes: site.notes.map((o) => pt(o, o.floor)) } : {}),
+    ...(site.furniture ? { furniture: site.furniture.map((o) => turn(pt(o, o.floor))) } : {}),
+    ...(site.manual_columns ? { manual_columns: site.manual_columns.map((o) => turn(pt(o, o.floor))) } : {}),
+    ...(site.column_overrides ? { column_overrides: site.column_overrides.map((o) => ({ ...pt(o, o.floor), ...(o.to ? { to: pt(o.to, o.floor) } : {}) })) } : {}),
+    ...(site.sloof_added ? { sloof_added: site.sloof_added.map((g) => ({ ...seg(g, low), ...(g.auto_key ? { auto_key: sloofKey(g.auto_key, low) } : {}) })) } : {}),
+    ...(site.sloof_removed ? { sloof_removed: site.sloof_removed.map((k) => sloofKey(k, low)) } : {}),
+    ...(site.beams_added ? { beams_added: site.beams_added.map((g) => ({ ...seg(g, g.floor), ...(g.auto_key ? { auto_key: bKey(g.auto_key) } : {}) })) } : {}),
+    ...(site.beams_removed ? { beams_removed: site.beams_removed.map(bKey) } : {}),
+    ...(site.wall_beams ? { wall_beams: site.wall_beams.map((g) => seg(g, g.floor)) } : {}),
+    ...(site.plint_added ? { plint_added: site.plint_added.map((g) => seg(g, g.floor)) } : {}),
+    ...(site.plint_removed ? { plint_removed: site.plint_removed.map(plKey) } : {}),
+    ...(site.plumbing
+      ? {
+          plumbing: {
+            points: site.plumbing.points.map((o) => turn(pt(o, o.floor))),
+            pipes: site.plumbing.pipes.map((o) => ({ ...o, pts: o.pts.map(([x, y]) => q(o.floor, x, y)) })),
+          },
+        }
+      : {}),
+    ...(site.rooftop ? { rooftop: { ...site.rooftop, roof: roof(site.rooftop.roof, site.rooftop.floor) } } : {}),
+  };
+}
+
+const SWAP_TB = { T: 'B', B: 'T' } as Record<string, string>;
+const mirrorRoof = (o: RabRoof, mx: (x: number) => number): RabRoof => ({
+  ...o,
+  ...(o.high ? { high: (SWAP_TB[o.high] ?? o.high) as RabRoof['high'] } : {}),
+  ...(o.lines ? { lines: o.lines.map((l) => ({ ...l, x1: r3(mx(l.x1)), x2: r3(mx(l.x2)) })) } : {}),
+  ...(o.plane_mat ? { plane_mat: Object.fromEntries(Object.entries(o.plane_mat).map(([k, v]) => [SWAP_TB[k] ?? k, v])) } : {}),
+});
+
+/** Cermin kiri-kanan terhadap garis tegak x = cx. Memakai pencerminan unit yang sudah ada, lalu menyatukan letak semua lantai. */
+function mirrorSite(src: RabSiteModel, cx: number): RabSiteModel {
+  const TAG = '\u0001';
+  const base: RabSiteModel = { ...src, unit_layout: { count: 2, mode: 'MIRROR', names: ['', TAG] } };
+  const all = detachUnit(base, 1, rabUid);
+  const mine = <T extends { unit_k?: number }>(l: T[] | undefined) => l?.filter((x) => x.unit_k === 1).map((x) => ({ ...x, unit_k: undefined }));
+  const plain = <T extends { name: string }>(l: T[] | undefined) => l?.map((x) => ({ ...x, name: x.name.replace(` (${TAG})`, '') }));
+  // detachUnit mencerminkan tiap lantai terhadap tengah lantainya sendiri: x' = m(f) − x.
+  const low = floorsOf(src)[0] ?? 1;
+  const m = new Map(
+    floorsOf(src).map((f) => {
+      const d = drawFloor(base, f);
+      const b = d.buildingBounds ?? d.bounds;
+      return [f, b.x0 + b.x1 + (b.x1 - b.x0)] as const;
+    })
+  );
+  const dx = (f: number | null | undefined) => 2 * cx - (m.get(f ?? low) ?? m.get(low) ?? 0);
+  const rooms = plain(mine(all.rooms))!;
+  // Urutan salinan = per lantai; kembalikan ke urutan semula.
+  const order = floorsOf(src).flatMap((f) => src.rooms.filter((r) => floorKey(r) === f).map((r) => r.id));
+  const newId = new Map(order.map((id, i) => [id, rooms[i]?.id]));
+  const stairSrc = floorsOf(src).flatMap((f) => (src.stairs ?? []).filter((s) => (s.floor ?? 1) === f));
+  const known = new Set(src.sloof_removed);
+  const knownB = new Set(src.beams_removed);
+  const moved = mapSite(
+    {
+      ...src,
+      unit_layout: undefined,
+      rooms: src.rooms.map((r) => rooms.find((x) => x.id === newId.get(r.id))!).filter(Boolean),
+      walls: plain(mine(all.walls)) ?? [],
+      stairs: plain(mine(all.stairs))?.map((s, i): RabStair => ({ ...s, railings: stairSrc[i]?.railings })),
+      areas: plain(mine(all.areas)),
+      objects: mine(all.objects),
+      notes: mine(all.notes),
+      column_overrides: mine(all.column_overrides),
+      manual_columns: mine(all.manual_columns),
+      sloof_added: mine(all.sloof_added),
+      beams_added: mine(all.beams_added),
+      wall_beams: mine(all.wall_beams),
+      sloof_removed: all.sloof_removed?.filter((k) => !known.has(k)),
+      beams_removed: all.beams_removed?.filter((k) => !knownB.has(k)),
+      ...(all.plumbing ? { plumbing: { points: mine(all.plumbing.points)!, pipes: mine(all.plumbing.pipes)! } } : {}),
+      furniture: undefined,
+      plint_added: undefined,
+      plint_removed: undefined,
+      pipe_edits: undefined,
+      rooftop: undefined,
+    },
+    (f, x, y) => [x + dx(f), y]
+  );
+  const mx = (x: number) => 2 * cx - x;
+  const plint = (k: string) => {
+    const g = /^((?:-?\d+:)?)(-?\d+),(-?\d+)-(-?\d+),(-?\d+)$/.exec(k);
+    if (!g) return [k];
+    const [a, c] = [cmKey(mx(Number(g[2]) / 100)), cmKey(mx(Number(g[4]) / 100))];
+    return [`${g[1]}${a},${g[3]}-${c},${g[5]}`, `${g[1]}${c},${g[5]}-${a},${g[3]}`];
+  };
+  return {
+    ...moved,
+    rooms: moved.rooms.map((r) => {
+      const o = src.rooms.find((x) => newId.get(x.id) === r.id);
+      return o?.roof ? { ...r, roof: mirrorRoof(o.roof, mx) } : r;
+    }),
+    ...(moved.stairs
+      ? { stairs: moved.stairs.map((s, i) => (s.railings ? { ...s, railings: stairSrc[i].railings!.map((g) => ({ ...g, side: g.side === 'KIRI' ? ('KANAN' as const) : ('KIRI' as const), posts: g.posts.map(([x, y]) => [r3(mx(x)), y] as Pt) })) } : s)) }
+      : {}),
+    ...(src.furniture ? { furniture: src.furniture.map((f) => ({ ...f, x: r3(mx(f.x)), ...(f.rot ? { rot: (360 - (Number(f.rot) % 360)) % 360 } : {}) })) } : {}),
+    ...(src.plint_added ? { plint_added: src.plint_added.map((g) => ({ ...g, x1: r3(mx(g.x1)), x2: r3(mx(g.x2)) })) } : {}),
+    ...(src.plint_removed ? { plint_removed: src.plint_removed.flatMap(plint) } : {}),
+    ...(src.rooftop ? { rooftop: { ...src.rooftop, room_id: newId.get(src.rooftop.room_id) ?? src.rooftop.room_id, roof: mirrorRoof(src.rooftop.roof, mx) } } : {}),
+  };
+}
+
+/** Denah template di letak tempelnya (id masih id template). */
+export function poseSite(tpl: RabSiteModel, pose: TplPose): RabSiteModel {
+  let s = lockPos(tpl);
+  const b = siteBox(s);
+  if (!b) return s;
+  const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
+  if (pose.mirror) s = mirrorSite(s, cx);
+  const [c, n] = ({ 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] } as const)[pose.rot];
+  const out = mapSite(s, (_f, x, y) => [pose.x + (x - cx) * c - (y - cy) * n, pose.y + (x - cx) * n + (y - cy) * c], pose.rot);
+  if (!s.pipe_edits?.moves?.length || pose.rot) return { ...out, ...(s.pipe_edits ? { pipe_edits: { ...s.pipe_edits, moves: undefined } } : {}) };
+  const d = [pose.x - cx, pose.y - cy, 0];
+  return { ...out, pipe_edits: { ...s.pipe_edits, moves: s.pipe_edits.moves.map((m) => ({ ...m, at: [r3(m.at[0] + d[0]), r3(m.at[1] + d[1]), m.at[2]] as [number, number, number], from: r3(m.from + d[m.ax]), to: r3(m.to + d[m.ax]) })) } };
+}
+
+/** Kotak denah template pada letak tempelnya. */
+export function poseBox(tpl: Pick<RabTemplate, 'w' | 'l'>, pose: TplPose): Rect {
+  const [w, h] = pose.rot % 180 ? [tpl.l, tpl.w] : [tpl.w, tpl.l];
+  return { x: pose.x - w / 2, y: pose.y - h / 2, w, h };
+}
+
+/** Tepi kotak template menempel ke tepi ruangan yang sudah ada bila jaraknya < 25 cm; selain itu ke kelipatan 5 cm. */
+export function snapPose(site: RabSiteModel, floor: number, tpl: Pick<RabTemplate, 'w' | 'l'>, pose: TplPose, skip?: Set<string>): TplPose {
+  const b = poseBox(tpl, pose);
+  const pos = layoutSite(site);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const r of site.rooms) {
+    const rc = pos.get(r.id);
+    if (!rc || floorKey(r) !== floor || skip?.has(r.id)) continue;
+    for (const [x, y] of roomPolyOf(r, rc)) {
+      xs.push(x);
+      ys.push(y);
+    }
+  }
+  const near = (a: number, len: number, to: number[]) => {
+    let best = 0.25;
+    let d = Math.round(a * 20) / 20 - a;
+    for (const t of to) for (const e of [t - a, t - a - len]) if (Math.abs(e) < best) [best, d] = [Math.abs(e), e];
+    return d;
+  };
+  return { ...pose, x: r3(pose.x + near(b.x, b.w, xs)), y: r3(pose.y + near(b.y, b.h, ys)) };
+}
+
+/** Putar 90° searah jarum jam; tepi yang menempel ke ruangan lain tetap menempel supaya tidak menabraknya. */
+export function turnPose(site: RabSiteModel, floor: number, tpl: Pick<RabTemplate, 'w' | 'l'>, pose: TplPose): TplPose {
+  const next: TplPose = { ...pose, rot: ((pose.rot + 90) % 360) as TplPose['rot'] };
+  const a = poseBox(tpl, pose);
+  const b = poseBox(tpl, next);
+  const pos = layoutSite(site);
+  const pts = site.rooms.filter((r) => floorKey(r) === floor && pos.has(r.id)).flatMap((r) => roomPolyOf(r, pos.get(r.id)!));
+  const hold = (a0: number, a1: number, b0: number, b1: number, to: number[]) => (to.some((t) => Math.abs(t - a0) < 0.01) ? a0 - b0 : to.some((t) => Math.abs(t - a1) < 0.01) ? a1 - b1 : 0);
+  return snapPose(site, floor, tpl, {
+    ...next,
+    x: r3(next.x + hold(a.x, a.x + a.w, b.x, b.x + b.w, pts.map((p) => p[0]))),
+    y: r3(next.y + hold(a.y, a.y + a.h, b.y, b.y + b.h, pts.map((p) => p[1]))),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Id baru
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Daftar tipe & koleksi yang id-nya boleh tetap (dicocokkan sendiri). */
+const KEEP = new Set(['opening_types', 'railing_types', 'floor_finish_types', 'unit_types', 'dxf_imports']);
+
+/** Semua id diganti baru; rujukan antar-elemen (lampu ↔ saklar, balkon ↔ ruangan, dll.) ikut. */
+export function freshIds(site: RabSiteModel): RabSiteModel {
+  const ids = new Map<string, string>();
+  site.rooms.forEach((r) => ids.set(r.id, rabUid()));
+  const collect = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(collect);
+    else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'id' && typeof x === 'string' && UUID.test(x) && !ids.has(x)) ids.set(x, rabUid());
+        else collect(x);
+      }
+  };
+  for (const [k, v] of Object.entries(site)) if (!KEEP.has(k)) collect(v);
+  const str = (s: string) => ids.get(s) ?? (/[|:;,#@]/.test(s) ? s.split(/([|:;,#@])/).map((t) => ids.get(t) ?? t).join('') : s);
+  const swap = (v: unknown): unknown => {
+    if (typeof v === 'string') return str(v);
+    if (Array.isArray(v)) return v.map(swap);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [str(k), swap(x)]));
+    return v;
+  };
+  const out = Object.fromEntries(Object.entries(site).map(([k, v]) => [k, KEEP.has(k) ? v : swap(v)])) as unknown as RabSiteModel;
+  // Koleksi tingkat atas dengan id bukan UUID (data lama) juga diganti supaya tidak bentrok dengan isi proyek.
+  for (const [k, v] of Object.entries(out)) {
+    if (KEEP.has(k) || k === 'rooms' || !Array.isArray(v)) continue;
+    (out as unknown as Record<string, unknown>)[k] = v.map((x) => (x && typeof x === 'object' && typeof x.id === 'string' && !UUID.test(x.id) ? { ...x, id: rabUid() } : x));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Menempel
+// ---------------------------------------------------------------------------
+
+const moveNames = (names: Record<string, string> | undefined, from: number, to: number) => {
+  if (!names || !(String(from) in names)) return names;
+  const { [String(from)]: n, ...rest } = names;
+  return { ...rest, [String(to)]: n };
+};
+
+/** Tempel template ke denah proyek. ROOM masuk ke lantai `floor`; HOUSE memakai nomor lantainya sendiri. */
+export function insertTemplate(dst0: RabSiteModel, tpl: Pick<RabTemplate, 'kind' | 'site'>, pose: TplPose, floor: number): TplInsert {
+  const notes: string[] = [];
+  let dst = lockPos(dst0);
+  let s = tpl.site;
+  if (tpl.kind === 'HOUSE') {
+    const L = s.unit_layout;
+    if (L && (Number(L.count) || 1) > 1 + (L.detached?.length ?? 0)) notes.push('Unit duplikat tidak ikut, hanya unit aslinya.');
+    s = { ...(L ? { ...parentUnitSite(s), unit_layout: undefined } : s) };
+  }
+  if (!!s.gross_dims !== !!dst.gross_dims && s.rooms.length) notes.push('Cara ukur ruangan (dengan / tanpa tebal dinding) template berbeda dengan proyek ini, periksa ukurannya.');
+  if (!!s.dak_lantai !== !!dst.dak_lantai && s.rooms.some((r) => r.slab)) notes.push('Aturan dak template berbeda dengan proyek ini, periksa dak ruangannya.');
+  s = freshIds(poseSite(s, pose));
+
+  if (tpl.kind === 'ROOM') s = remapFloors(s, new Map([[1, floor]]));
+  else {
+    const rt = s.rooftop?.floor;
+    const top = Math.max(...floorList(s).filter((f) => f !== rt));
+    // Rooftop proyek selalu paling atas: naikkan bila rumah yang ditempel lebih tinggi.
+    if (dst.rooftop && top >= dst.rooftop.floor) {
+      const [a, b] = [dst.rooftop.floor, top + 1];
+      dst = { ...remapFloors(dst, new Map([[a, b]])), floor_names: moveNames(dst.floor_names, a, b) };
+    }
+    if (rt != null) {
+      const to = dst.rooftop?.floor ?? Math.max(top, ...floorList(dst)) + 1;
+      if (to !== rt) {
+        s = { ...remapFloors(s, new Map([[rt, to]])), floor_names: moveNames(s.floor_names, rt, to) };
+        notes.push(`Atap template masuk ke ${floorName(dst, to)}, periksa ketinggiannya.`);
+      }
+      // Proyek sudah punya rooftop utama: atap template menjadi rooftop tambahan.
+      if (dst.rooftop) {
+        const { room_id, roof } = s.rooftop!;
+        s = { ...s, rooftop: undefined, rooms: s.rooms.map((r) => (r.id === room_id ? { ...r, roof } : r)) };
+      }
+    }
+  }
+
+  // Tipe yang dirujuk.
+  const src = onlyUsedTypes({ ...s, rooms: s.rooms.map((r) => ({ ...r, openings: r.openings ?? roomOpenings(r, s).map((o) => ({ type_id: o.type.id, count: o.count })) })) });
+  const op = mergeTypes<RabOpeningType>(
+    openingTypes(dst),
+    src.opening_types ?? [],
+    (t) => ({ ...t, id: 0, code: 0, name: 0 }),
+    (t, all) => (all.some((h) => h.code === t.code) ? { ...t, code: freeCode(all, t) } : t)
+  );
+  const rail = mergeTypes(railingTypes(dst), railingTypes(s).filter((t) => usedRails(s.rooms).has(t.id)), (t) => ({ ...t, id: 0, name: 0, code: 0 }), (t) => t);
+  const fins = new Set(s.rooms.map((r) => r.floor_finish?.type_id));
+  const fin = mergeTypes(finishTypes(dst), finishTypes(s).filter((t) => fins.has(t.id)), (t) => ({ ...t, id: 0 }), (t) => t);
+
+  const names: Pick<RabSiteModel, 'rooms'> = { rooms: [...dst.rooms] };
+  const hasMeter = dst.rooms.some((r) => r.elec?.some((e) => e.kind === 'METER'));
+  const rooms = src.rooms.map((r0) => {
+    const r = mapRails(r0, (e) => (e.type_id && rail.map.has(e.type_id) ? { ...e, type_id: rail.map.get(e.type_id) } : e));
+    const out: RabRoom = {
+      ...r,
+      name: names.rooms.some((x) => x.name === r.name) ? uniqueName(names, r.name) : r.name,
+      unit_k: undefined,
+      unit_type_id: null,
+      openings: r.openings?.map((o) => ({ ...o, type_id: op.map.get(o.type_id) ?? o.type_id })),
+      ...(r.floor_finish?.type_id ? { floor_finish: { ...r.floor_finish, type_id: fin.map.get(r.floor_finish.type_id) ?? r.floor_finish.type_id } } : {}),
+      ...(r.elec && hasMeter ? { elec: r.elec.filter((e) => e.kind !== 'METER') } : {}),
+    };
+    names.rooms.push(out);
+    return out;
+  });
+
+  const out: RabSiteModel = { ...dst, rooms: [...dst.rooms, ...rooms] };
+  const LISTS = ['walls', 'stairs', 'areas', 'objects', 'notes', 'furniture', 'manual_columns', 'column_overrides', 'sloof_added', 'sloof_removed', 'beams_added', 'beams_removed', 'wall_beams', 'plint_added', 'plint_removed'] as const;
+  for (const k of LISTS) {
+    const add = (src[k] ?? []) as (string | { unit_k?: number })[];
+    if (!add.length) continue;
+    (out as unknown as Record<string, unknown>)[k] = [...((dst[k] ?? []) as unknown[]), ...add.map((x) => (typeof x === 'string' ? x : { ...x, unit_k: undefined }))];
+  }
+  if (src.walls.length) out.walls = out.walls.map((w) => (w.unit_type_id && src.walls.some((x) => x.id === w.id) ? { ...w, unit_type_id: null } : w));
+  if (op.list.length > openingTypes(dst).length) out.opening_types = op.list;
+  if (rail.list.length > railingTypes(dst).length) out.railing_types = rail.list;
+  if (fin.list.length > finishTypes(dst).length) out.floor_finish_types = fin.list;
+  if (src.plumbing && (src.plumbing.points.length || src.plumbing.pipes.length)) out.plumbing = { points: [...(dst.plumbing?.points ?? []), ...src.plumbing.points], pipes: [...(dst.plumbing?.pipes ?? []), ...src.plumbing.pipes] };
+  if (src.pipe_edits) out.pipe_edits = { moves: [...(dst.pipe_edits?.moves ?? []), ...(src.pipe_edits.moves ?? [])], valves: [...(dst.pipe_edits?.valves ?? []), ...(src.pipe_edits.valves ?? [])] };
+  if (src.rooftop) out.rooftop = src.rooftop;
+  if (tpl.kind === 'HOUSE') {
+    if (src.lisplang) out.lisplang = { ...src.lisplang, ...(dst.lisplang ?? {}) };
+    const fresh = Object.fromEntries(Object.entries(src.floor_names ?? {}).filter(([k]) => !floorList(dst).includes(Number(k))));
+    if (Object.keys(fresh).length) out.floor_names = { ...fresh, ...(dst.floor_names ?? {}) };
+  }
+  return { site: out, roomIds: rooms.map((r) => r.id), notes };
+}
+
+/** Pakai template rumah sebagai denah proyek: semua isi & pengaturan denah diganti (daftar import DXF & kop gambar kerja tetap). */
+export function replaceWithTemplate(dst: RabSiteModel, tpl: Pick<RabTemplate, 'site'>): RabSiteModel {
+  return { ...freshIds(tpl.site), ...(dst.dxf_imports ? { dxf_imports: dst.dxf_imports } : {}), ...(dst.work_sheet ? { work_sheet: dst.work_sheet } : {}) };
+}
+
+export const TPL_KIND_LABEL: Record<RabTemplateKind, string> = { ROOM: 'Ruangan', HOUSE: 'Rumah' };

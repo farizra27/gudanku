@@ -360,7 +360,7 @@ export const Arch3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; id
         const q = px(x * w, leg + z * riseOf(it.p));
         return q && <circle key={i} cx={q[0]} cy={q[1]} r={R} fill={live?.mode === `d${i}` || dot === i ? '#facc15' : '#fff'} stroke={INK} strokeWidth={2.5} className={cls} style={none} data-testid={`arch3d-d${i}`} aria-label={`Titik lengkung ${i + 1}`} onPointerDown={(e) => start(e, `d${i}`)} />;
       })}
-      {grips.map(([m, q, label]) => q && <rect key={m} x={q[0] - R * 0.8} y={q[1] - R * 0.8} width={R * 1.6} height={R * 1.6} rx={m === 'OUT' ? R : 3} fill={live?.mode === m ? '#facc15' : m === 'OUT' ? '#ffedd5' : '#fff'} stroke={INK} strokeWidth={2.5} className={cls} style={none} data-testid={`arch3d-${m}`} aria-label={label} onPointerDown={(e) => start(e, m)} />)}
+      {grips.map(([m, q, label]) => q && !(m === 'OUT' && cam?.flat) && <rect key={m} x={q[0] - R * 0.8} y={q[1] - R * 0.8} width={R * 1.6} height={R * 1.6} rx={m === 'OUT' ? R : 3} fill={live?.mode === m ? '#facc15' : m === 'OUT' ? '#ffedd5' : '#fff'} stroke={INK} strokeWidth={2.5} className={cls} style={none} data-testid={`arch3d-${m}`} aria-label={label} onPointerDown={(e) => start(e, m)} />)}
       {dot != null && !live && (pts?.length ?? 0) > 1 && pts?.[dot] && (() => {
         const q = px(pts[dot][0] * w, leg + pts[dot][1] * riseOf(it.p));
         return q && (

@@ -7,6 +7,8 @@
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
+import { TemplateFrame3D, type TplPlace } from './TemplateTools';
+import type { TplPose } from '@/lib/rab/rabTemplate';
 import { Lisplang3D } from './Lisplang3D';
 import { Cant3D } from './CantileverTools';
 import { Corner3D } from './CornerGlassTools';
@@ -220,7 +222,15 @@ export function Dwg3DView({
   cornerId,
   onCornerSelect,
   archId,
+  camRef,
+  tplPlace,
+  onTplPose,
 }: {
+  /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
+  camRef?: React.MutableRefObject<WallCam | null>;
+  /** Template yang sedang ditempatkan. */
+  tplPlace?: TplPlace | null;
+  onTplPose?: (p: TplPose) => void;
   /** Ornamen arch terpilih. */
   archId?: string | null;
   /** Bidang roster terpilih (diedit di muka dindingnya). */
@@ -267,6 +277,9 @@ export function Dwg3DView({
   const cantRef = useRef<WallShapeHandle>(null);
   const cornerRef = useRef<WallShapeHandle>(null);
   const archRef = useRef<WallShapeHandle>(null);
+  const tplRef = useRef<WallShapeHandle>(null);
+  const camOut = useRef(camRef);
+  camOut.current = camRef;
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -876,6 +889,8 @@ export function Dwg3DView({
         cantRef.current?.place(view);
         cornerRef.current?.place(view);
         archRef.current?.place(view);
+        tplRef.current?.place(view);
+        if (camOut.current) camOut.current.current = view;
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1802,6 +1817,7 @@ export function Dwg3DView({
 
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
+      {tplPlace && onTplPose && onSite && !locked && !shot && !wallEdit && <TemplateFrame3D ref={tplRef} place={tplPlace} floor={floor} base={model.base.get(tplPlace.t.kind === 'HOUSE' ? 1 : tplPlace.floor) ?? 0} onPose={onTplPose} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}
       {selectedOpKey && onSite && !locked && !shot && !wallEdit && <Cant3D ref={cantRef} key={selectedOpKey} site={site} opKey={selectedOpKey} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}

@@ -41,6 +41,8 @@ export interface OrthoResult {
   fills: { cut: CutClass; loops: [number, number][][] }[];
   /** Warna muka per piksel (RGB, baris atas dulu). */
   img: { w: number; h: number; data: Uint8Array };
+  /** Peta kedalaman per piksel 1 cm (baris bawah dulu, besar = dekat penonton) untuk menguji benda mana yang terlihat. */
+  depth: Float32Array;
 }
 
 /** Arah mendatar gambar & arah ke penonton di denah (y denah ke bawah = selatan). */
@@ -368,5 +370,5 @@ export function orthoDraw(items: OrthoItem[], view: OrthoView | OrthoAxes, opts:
           }
         });
   }
-  return { h0, h1, z0, z1, lines: mergeLines(raw), fills: cut != null ? fills : [], img: { w: W, h: H, data: img } };
+  return { h0, h1, z0, z1, lines: mergeLines(raw), fills: cut != null ? fills : [], img: { w: W, h: H, data: img }, depth: zb };
 }
