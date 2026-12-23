@@ -44,7 +44,7 @@ function clean<T extends object>(o: T): T {
 
 const oneFloor = new WeakMap<RabSiteModel, Map<number, RabSiteModel>>();
 /** Pintu & jendela di satu sisi, hanya dari lantai yang sama (dinding lantai lain bisa segaris di denah). */
-function sideHoles(site: RabSiteModel, r: RabRoom, side: number, pos: Map<string, Rect> = layoutSite(site)) {
+export function sideHoles(site: RabSiteModel, r: RabRoom, side: number, pos: Map<string, Rect> = layoutSite(site)) {
   const f = floorKey(r);
   const m = oneFloor.get(site) ?? new Map<number, RabSiteModel>();
   oneFloor.set(site, m);

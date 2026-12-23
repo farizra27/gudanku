@@ -117,6 +117,7 @@ export function roomTemplateSite(site: RabSiteModel, roomId: string): RabSiteMod
   };
   const points = (site.plumbing?.points ?? []).filter(inside);
   const stairs = (site.stairs ?? []).filter(inside);
+  const mezz = (site.mezz ?? []).filter(inside);
   const areas = (site.areas ?? []).filter((a) => a.attach?.room_id === r.id);
   const mini: RabSiteModel = {
     dak_lantai: site.dak_lantai,
@@ -142,6 +143,7 @@ export function roomTemplateSite(site: RabSiteModel, roomId: string): RabSiteMod
     ...(clip.furniture.length ? { furniture: clip.furniture } : {}),
     ...(clip.objects.length ? { objects: clip.objects } : {}),
     ...(stairs.length ? { stairs } : {}),
+    ...(mezz.length ? { mezz } : {}),
     ...(areas.length ? { areas } : {}),
     ...(points.length ? { plumbing: { points, pipes: [] } } : {}),
   };
@@ -265,6 +267,7 @@ function mapSite(site: RabSiteModel, q0: Map2, ang = 0): RabSiteModel {
     }),
     walls: site.walls.map((w) => (w.x != null && w.y != null ? pt(w as typeof w & { x: number; y: number }, w.floor) : w)),
     ...(site.stairs ? { stairs: site.stairs.map((s) => turn({ ...pt(s, s.floor), ...(s.railings ? { railings: s.railings.map((g) => ({ ...g, posts: g.posts.map(([x, y]) => q(s.floor, x, y)) })) } : {}) })) } : {}),
+    ...(site.mezz ? { mezz: site.mezz.map((m) => turn(pt(m, m.floor))) } : {}),
     ...(site.areas ? { areas: site.areas.map((a) => pt(a, a.floor)) } : {}),
     ...(site.objects ? { objects: site.objects.map((o) => pt(o, o.floor)) } : {}),
     ...(site.notes ? { notes: site.notes.map((o) => pt(o, o.floor)) } : {}),
@@ -330,6 +333,7 @@ function mirrorSite(src: RabSiteModel, cx: number): RabSiteModel {
       walls: plain(mine(all.walls)) ?? [],
       stairs: plain(mine(all.stairs))?.map((s, i): RabStair => ({ ...s, railings: stairSrc[i]?.railings })),
       areas: plain(mine(all.areas)),
+      ...(all.mezz ? { mezz: mine(all.mezz) } : {}),
       objects: mine(all.objects),
       notes: mine(all.notes),
       column_overrides: mine(all.column_overrides),
@@ -543,7 +547,7 @@ export function insertTemplate(dst0: RabSiteModel, tpl: Pick<RabTemplate, 'kind'
   });
 
   const out: RabSiteModel = { ...dst, rooms: [...dst.rooms, ...rooms] };
-  const LISTS = ['walls', 'stairs', 'areas', 'objects', 'notes', 'furniture', 'manual_columns', 'column_overrides', 'sloof_added', 'sloof_removed', 'beams_added', 'beams_removed', 'wall_beams', 'plint_added', 'plint_removed'] as const;
+  const LISTS = ['walls', 'stairs', 'mezz', 'areas', 'objects', 'notes', 'furniture', 'manual_columns', 'column_overrides', 'sloof_added', 'sloof_removed', 'beams_added', 'beams_removed', 'wall_beams', 'plint_added', 'plint_removed'] as const;
   for (const k of LISTS) {
     const add = (src[k] ?? []) as (string | { unit_k?: number })[];
     if (!add.length) continue;

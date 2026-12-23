@@ -49,6 +49,7 @@ import { elecTotals } from './rabElec';
 import { LED_PSU_W, ledTotals } from './rabLed';
 import { bathTotals } from './rabBath';
 import { tankRows } from './rabTank';
+import { mezzRows } from './rabMezz';
 import { decorTotals } from './rabWallDecor';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
@@ -685,6 +686,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   // Ground tank: struktur, pelapis & perlengkapannya (pipanya di Pekerjaan Sanitasi & Plumbing).
   const GT = sec('GROUND_TANK', 'Pekerjaan Ground Tank');
   for (const r of tankRows(site)) rule(GT, r.name, r.unit, r.volume, r.explain);
+
+  const MZ = sec('MEZZANINE', 'Pekerjaan Mezzanine & Split Level');
+  for (const r of mezzRows(site)) rule(MZ, r.name, r.unit, r.volume, r.explain);
 
   const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
   for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);

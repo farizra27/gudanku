@@ -1030,6 +1030,47 @@ export interface RabStair {
   railings?: RabStairRailing[];
 }
 
+/** Mezzanine / split level: setengah lantai di dalam ruangan, dengan tangga pendek dan railing sendiri. */
+export interface RabMezz {
+  id: string;
+  floor: number;
+  /** MEZZ = pelat melayang dengan ruang di bawahnya; SPLIT = lantai yang dinaikkan. */
+  kind: 'MEZZ' | 'SPLIT';
+  /** Titik tengah (m), ukuran searah u & v, dan putaran (°). */
+  x: number;
+  y: number;
+  w: number;
+  l: number;
+  rot?: number;
+  /** Tinggi muka lantainya dari lantai ruangan (m). */
+  h: number;
+  /** SPLIT: URUG = dinding bata + urugan (bawaan di lantai terbawah), DAK = pelat beton. MEZZ selalu DAK. */
+  base?: 'DAK' | 'URUG';
+  /** Tebal pelat, lebar & tinggi balok (di bawah pelat), sisi kolom (m). */
+  t?: number;
+  beam_w?: number;
+  beam_h?: number;
+  col?: number;
+  /** false = tanpa kolom. */
+  cols?: boolean;
+  /** Railing di tepi terbuka & tangga. Kosong = ada bila tingginya lebih dari 60 cm. */
+  rail?: boolean;
+  /** MEZZ: furnitur di area ini berdiri di atasnya (bawaan di bawahnya). */
+  furn_up?: boolean;
+  /** null = tanpa tangga. Sisi 0 = +v, 1 = +u, 2 = −v, 3 = −u; `off` dari ujung awal sisi (m). */
+  stair?: RabMezzStair | null;
+  unit_k?: number;
+}
+export interface RabMezzStair {
+  side: 0 | 1 | 2 | 3;
+  off: number;
+  w: number;
+  /** LURUS = tegak lurus tepi; SEJAJAR = menyusuri tepi dengan bordes di ujung atasnya. */
+  dir?: 'LURUS' | 'SEJAJAR';
+  /** SEJAJAR: turun ke arah ujung awal sisi. */
+  flip?: boolean;
+}
+
 /** Revisi 3D 17 Des: railing tangga — tiang di titik yang ditaruh user, pegangan menyambung otomatis antar tiang. */
 export interface RabStairRailing {
   id: string;
@@ -1487,6 +1528,8 @@ export interface RabSiteModel {
   /** Langkah geser pintu/jendela di kanvas (cm). Default 10 cm. */
   opening_step_cm?: number;
   /** Tangga (Tahap 4). */
+  /** Mezzanine & split level. */
+  mezz?: RabMezz[];
   stairs?: RabStair[];
   /**
    * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,

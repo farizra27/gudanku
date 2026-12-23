@@ -136,6 +136,8 @@ import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
 import { CantCanvas, CantControls, CantPalette, dropCant } from './CantileverTools';
 import { CornerCanvas, CornerPalette, CornerPanel, dropCorner, type CornerPreset } from './CornerGlassTools';
 import { TankCanvas } from './TankTools';
+import { MezzCanvas, MezzSection, placeMezz, type MezzPick } from './MezzTools';
+import { mezzById } from '@/lib/rab/rabMezz';
 import { tankById } from '@/lib/rab/rabTank';
 import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick } from './BathTools';
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
@@ -954,6 +956,11 @@ export function PlanFullscreenEditor({
   const [bathSel, setBathSel] = useState<string | null>(null);
   const [bathPick, setBathPick] = useState<BathPick | null>(null);
   const [bathAim, setBathAim] = useState<{ x: number; y: number } | null>(null);
+  /** Mezzanine / split level terpilih, jenis yang sedang dipasang, dan titik bidiknya. */
+  const [mezzSel, setMezzSel] = useState<string | null>(null);
+  const [mezzPick, setMezzPick] = useState<MezzPick | null>(null);
+  const [mezzAim, setMezzAim] = useState<{ kind: MezzPick; p: { x: number; y: number } } | null>(null);
+  const mezzOn = mezzById(site, mezzSel)?.floor === floor ? mezzSel : null;
   const bathOn = bathSel && bathAlive(site, floor, bathSel) ? bathSel : null;
   /** Ornamen arch: terpilih, bentuk yang menunggu klik dinding & titik yang dituju. */
   const [archSel, setArchSel] = useState<string | null>(null);
@@ -1002,6 +1009,7 @@ export function PlanFullscreenEditor({
     setCgSel(null);
     setArchSel(null);
     setBathSel(null);
+    setMezzSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1349,11 +1357,12 @@ export function PlanFullscreenEditor({
       else if (cgPick) setCgPick(null);
       else if (archPick) setArchPick(null);
       else if (bathPick) setBathPick(null);
+      else if (mezzPick) setMezzPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, tplPlace, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1519,6 +1528,14 @@ export function PlanFullscreenEditor({
     clearSelection();
     setBathSel(r.id);
   };
+  const dropMezzAt = (kind: MezzPick, p: { x: number; y: number }) => {
+    const r = placeMezz(site, floor, p, kind);
+    if (!r) return;
+    onChange(r.site);
+    setMezzPick(null);
+    clearSelection();
+    setMezzSel(r.id);
+  };
   const placeCant = (preset: CantPreset, p: { x: number; y: number }) => {
     const r = dropCant(site, floor, p, preset);
     if (!r) return;
@@ -1529,7 +1546,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1573,6 +1590,7 @@ export function PlanFullscreenEditor({
     setCgSel(null);
     setArchSel(null);
     setBathSel(null);
+    setMezzSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2792,7 +2810,7 @@ export function PlanFullscreenEditor({
   const pickOp3d = (key: string, f: number) => {
     if (editLock) return;
     // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
-    if (f !== floor && /^(roster|ks|arch|bath|lisp|lamp|elec):/.test(key)) {
+    if (f !== floor && /^(roster|ks|arch|bath|mezz|lisp|lamp|elec):/.test(key)) {
       pickLater.current = [key, f];
       onFloorChange(f);
       return;
@@ -2831,6 +2849,13 @@ export function PlanFullscreenEditor({
       clearSelection();
       setPipeFixSel(`P|${q.id}`);
       setSidebarTab('pipe');
+      return;
+    }
+    if (key.startsWith('mezz:')) {
+      if (lockOn) return;
+      clearSelection();
+      setMezzSel(key.slice(5));
+      setSidebarTab('stairs');
       return;
     }
     if (key.startsWith('bath:')) {
@@ -3407,6 +3432,7 @@ export function PlanFullscreenEditor({
               ) : sidebarTab === 'tpl' ? (
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
               ) : sidebarTab === 'stairs' ? (
+                <>
                 <StairsSection
                   site={site}
                   floor={floor}
@@ -3426,6 +3452,24 @@ export function PlanFullscreenEditor({
                     setRailCursor(null);
                   }}
                 />
+                <MezzSection
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  locked={editLock || view3d}
+                  toPlan={view3d ? undefined : toPlan}
+                  pick={mezzPick}
+                  selected={mezzOn}
+                  onPick={setMezzPick}
+                  onAim={setMezzAim}
+                  onDrop={dropMezzAt}
+                  onSelect={(id) => {
+                    clearSelection();
+                    setMezzSel(id);
+                  }}
+                  onSite={onChange}
+                />
+                </>
               ) : sidebarTab === 'pipe' ? (
                 <PlumbingSection
                   site={site}
@@ -3550,6 +3594,7 @@ export function PlanFullscreenEditor({
               archId={archItem?.id ?? null}
               bathId={bathOn}
               tankId={tankOn}
+              mezzId={mezzOn}
               onSite={onChange}
               onPick={(k, f) => {
                 if (!editLock) clearSelection();
@@ -3595,6 +3640,7 @@ export function PlanFullscreenEditor({
               archId={archItem?.id ?? null}
               bathId={bathOn}
               tankId={tankOn}
+              mezzId={mezzOn}
               onCornerSelect={setCgSel}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
@@ -5173,6 +5219,26 @@ export function PlanFullscreenEditor({
                 onDot={setTopDot}
                 onPut={(o, t) => onChange(patchOpeningPlacement(site, o.room_id, o.opening_idx, o.unit_idx, { topian: t }))}
                 onError={setTopErr}
+              />
+
+              {/* Mezzanine & split level: klik tepinya, geser, tarik sisinya, putar, seret tangganya */}
+              <MezzCanvas
+                site={site}
+                floor={floor}
+                selected={mezzOn}
+                pick={readOnly ? null : (mezzPick ?? mezzAim?.kind ?? null)}
+                aim={mezzAim?.p ?? null}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                disabled={(canvasMode && !mezzPick) || lockOn || !!structTool}
+                readOnly={readOnly}
+                onSelect={(id) => {
+                  clearSelection();
+                  setMezzSel(id);
+                  setSidebarTab('stairs');
+                }}
+                onPlace={(p) => mezzPick && dropMezzAt(mezzPick, p)}
+                onSite={onChange}
               />
 
               {/* Kamar mandi: shower screen & niche — geser, tarik tepinya, pindahkan pintunya */}

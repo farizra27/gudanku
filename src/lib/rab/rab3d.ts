@@ -60,6 +60,7 @@ import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
+import { mezzLift, mezzOf, mezzParts } from './rabMezz';
 import { clipHalf } from './rabClip';
 import { drainFloor } from './rabDrain';
 import { bathItems, hostPt, nicheItems, nichesOf } from './rabBath';
@@ -189,6 +190,8 @@ export interface Item3 {
   bath?: string;
   /** Ground tank: id titik pemipaannya. */
   tank?: string;
+  /** Mezzanine / split level (id). */
+  mezz?: string;
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -1354,8 +1357,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const zf = floorAt(f, fu.x, fu.y);
         const { w, l } = furnSize(fu);
         fixtureParts(fu, zf, fixtureZ(fu, site)).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
-      } else furnParts(fu, z0, f, add);
+      } else furnParts(fu, z0 + mezzLift(site, f, fu.x, fu.y), f, add);
     }
+    // Mezzanine & split level.
+    for (const m of mezzOf(site, f)) for (const p of mezzParts(site, m, floorAt(f, m.x, m.y))) add({ kind: p.rail ? 'RAIL' : 'STAIR', floor: f, mezz: m.id, ...(p.color ? { color: p.color } : {}), solid: p.solid });
     // 6) Pemipaan: pipa di atas lantai → lantai ini; di bawah ±0,00 lantai terbawah → Ground.
     const pl = site.plumbing;
     for (const pp of pl?.pipes || []) {
@@ -1883,7 +1888,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
-    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || i.kind === 'STAIR' || isSlab3(site, i, lowest) || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
+    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || (i.kind === 'STAIR' && !i.mezz) || isSlab3(site, i, lowest) || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
     return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: [], rebar: rebar3(siteF, items, base) };
   }
   return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };

@@ -23,6 +23,8 @@ import { worldOf } from '@/lib/rab/rabRoster';
 import { Arch3D } from './ArchTools';
 import { Bath3D, bathAlive } from './BathTools';
 import { Tank3D } from './TankTools';
+import { Mezz3D } from './MezzTools';
+import { MEZZ_LABEL, mezzBase, mezzCorners, mezzOf } from '@/lib/rab/rabMezz';
 import { tankCorners, tanksOf, tankTop } from '@/lib/rab/rabTank';
 import { sanBox } from '@/lib/rab/rabPlumbing';
 import { hostPt, nichesOf, screensOf } from '@/lib/rab/rabBath';
@@ -69,7 +71,7 @@ interface Scene {
   section: OrthoItem[] | null;
 }
 
-export function ElevationEditor({ site, floor, mobile, readOnly, locked, selectedOpKey, lispKey, lispDot, rosterId, cornerId, archId, bathId, tankId, onSite, onPick, onLisp, onCorner, onClear, detail, onDetail }: {
+export function ElevationEditor({ site, floor, mobile, readOnly, locked, selectedOpKey, lispKey, lispDot, rosterId, cornerId, archId, bathId, tankId, mezzId, onSite, onPick, onLisp, onCorner, onClear, detail, onDetail }: {
   site: RabSiteModel;
   floor: number;
   mobile?: boolean;
@@ -84,6 +86,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
   archId: string | null;
   bathId: string | null;
   tankId: string | null;
+  mezzId: string | null;
   onSite: (s: RabSiteModel) => void;
   onPick: (key: string, floor: number) => void;
   onLisp: (key: string, dot: number | null) => void;
@@ -277,6 +280,12 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
         // Terpotong atau di belakang garis potong.
         const back = Math.min(...C.map(D));
         if (back < art.cut) out.push({ h0: Math.min(...h), h1: Math.max(...h), z0: top - sanBox(q).d, z1: top, key: `tank:${q.id}`, floor: q.floor, label: 'Ground tank', dep: Math.min(art.cut, Math.max(...C.map(D))) });
+      }
+      for (const m of mezzOf(site)) {
+        const C = mezzCorners(m);
+        const h = C.map(Hh);
+        const z = mezzBase(site, m);
+        if (Math.min(...C.map(D)) < art.cut) out.push({ h0: Math.min(...h), h1: Math.max(...h), z0: m.kind === 'MEZZ' ? z + m.h - 0.4 : z, z1: z + m.h, key: `mezz:${m.id}`, floor: m.floor, label: MEZZ_LABEL[m.kind], dep: Math.min(art.cut, Math.max(...C.map(D))) });
       }
       for (const p of screensOf(site)) {
         const h = p.corners.map(Hh);
@@ -479,7 +488,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
 
   // ---------------------------------------------------------------- pegangan 3D yang dipakai ulang
 
-  const refs = { lisp: React.useRef<WallShapeHandle>(null), roster: React.useRef<WallShapeHandle>(null), arch: React.useRef<WallShapeHandle>(null), bath: React.useRef<WallShapeHandle>(null), tank: React.useRef<WallShapeHandle>(null), corner: React.useRef<WallShapeHandle>(null), cant: React.useRef<WallShapeHandle>(null) };
+  const refs = { lisp: React.useRef<WallShapeHandle>(null), roster: React.useRef<WallShapeHandle>(null), arch: React.useRef<WallShapeHandle>(null), bath: React.useRef<WallShapeHandle>(null), tank: React.useRef<WallShapeHandle>(null), mezz: React.useRef<WallShapeHandle>(null), corner: React.useRef<WallShapeHandle>(null), cant: React.useRef<WallShapeHandle>(null) };
   const cam = React.useMemo<WallCam | null>(() => {
     if (!vp || !art) return null;
     const { u, d } = art.ax;
@@ -549,7 +558,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
   );
   /** Ukuran daun (P × L tipe) seperti di daftar tipe, bukan ukuran bolongannya. */
   const opText = (h: OpeningHit, b: ElevBox) => `${(({ width, height }) => `${cm(width)} × ${cm(height)}`)(leafSize(h.o.type, (b.h1 - b.h0) / Math.abs(h.k), b.z1 - b.z0))} cm${h.o.type.kind === 'PINTU' ? '' : ` · elevasi ${cm(b.z0 - h.base)}`}`;
-  const picked = !!(selectedOpKey || lispKey || rosterId || archId || bathId || tankId || cornerId);
+  const picked = !!(selectedOpKey || lispKey || rosterId || archId || bathId || tankId || mezzId || cornerId);
   const cutV = drag?.k === 'cut' ? drag.v : at;
   const pill = (on: boolean) => `min-h-[30px] shrink-0 rounded-full px-2.5 text-xs font-semibold ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-primary' : 'text-slate-600 hover:text-slate-900'}`;
   const round = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
@@ -732,6 +741,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
         )}
         {showOver && lispSel?.on && facing(lispSel.n) && <Lisplang3D ref={refs.lisp} {...over} runKey={lispSel.key} dot={lispDot} onDot={(i) => onLisp(lispSel.key, i)} />}
         {showOver && rosSel && facing(rosSel.host.n, true) && <Roster3D ref={refs.roster} key={rosSel.id} {...over} id={rosSel.id} />}
+        {showOver && mezzId && <Mezz3D ref={refs.mezz} key={mezzId} site={site} id={mezzId} mobile={mobile} onSite={onSite} requestDraw={place} />}
         {showOver && tankId && <Tank3D ref={refs.tank} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={place} />}
         {showOver && bathId && bathAlive(site, floor, bathId) && <Bath3D ref={refs.bath} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={place} />}
         {showOver && archSel && facing([archSel.host.n[0] * archSel.dir, archSel.host.n[1] * archSel.dir]) && <Arch3D ref={refs.arch} key={archSel.id} {...over} id={archSel.id} />}

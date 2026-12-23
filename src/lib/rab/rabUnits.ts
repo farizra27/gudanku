@@ -4,6 +4,7 @@
  * Semua objek lain (dinding tambahan, area, objek, catatan, kolom/sloof/balok manual, pemipaan) ikut disalin & ditandai unit_k.
  */
 import { mapBath } from './rabBath';
+import { mirrorMezz } from './rabMezz';
 import { mapArches } from './rabArch';
 import { mapCorners } from './rabCornerGlass';
 import { mapHeads } from './rabOpenHead';
@@ -251,6 +252,7 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     ...(mirror && o.rot ? { rot: -o.rot } : {}),
     ...tag,
   }));
+  const mezz = (base.mezz || []).map((m) => ({ ...(mirror ? mirrorMezz(m) : m), id: uid(), x: X(m.floor, m.x), ...tag }));
   const manCols = (base.manual_columns || []).map((m) => ({ ...m, id: uid(), x: X(m.floor, m.x), ...(mirror && m.rot ? { rot: -m.rot } : {}), ...tag }));
   const sloofAdd = (base.sloof_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(lowest, g.x1), x2: X(lowest, g.x2), ...tag }));
   const beams = (base.beams_added || []).map((g) => ({ ...g, id: uid(), auto_key: undefined, x1: X(g.floor, g.x1), x2: X(g.floor, g.x2), ...tag }));
@@ -283,6 +285,7 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
     ...site,
     rooms: [...rooms, ...newRooms],
     stairs: newStairs.length ? [...(site.stairs || []), ...newStairs] : site.stairs,
+    ...(mezz.length ? { mezz: [...(site.mezz || []), ...mezz] } : {}),
     walls: [...site.walls, ...walls],
     ...(areas.length ? { areas: [...(site.areas || []), ...areas] } : {}),
     ...(objects.length ? { objects: [...(site.objects || []), ...objects] } : {}),
@@ -320,6 +323,7 @@ export function reattachUnit(site: RabSiteModel, k: number): RabSiteModel {
     ...site,
     rooms: site.rooms.filter((r) => r.unit_k !== k),
     stairs: drop(site.stairs),
+    ...(site.mezz ? { mezz: drop(site.mezz) } : {}),
     walls: site.walls.filter((w) => w.unit_k !== k),
     areas: drop(site.areas),
     objects: drop(site.objects),
