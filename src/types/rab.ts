@@ -1204,7 +1204,22 @@ export interface RabBeamAdded {
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
-export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG';
+export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG' | 'GROUND_TANK' | 'METERAN_AIR';
+/** Ground tank (tandon bawah). Ukuran luar & kedalaman di w/l/d titiknya; tebal dalam meter. Kosong = bawaan. */
+export interface RabGroundTank {
+  /** Dinding beton bertulang (bawaan) atau bata merah + kolom praktis. */
+  mat?: 'BETON' | 'BATA';
+  wall?: number;
+  base?: number;
+  lid?: number;
+  /** Sisi lubang orang (m). */
+  hole?: number;
+  /** Pelapis dalam: plester aci (bawaan) atau keramik. */
+  finish?: 'ACI' | 'KERAMIK';
+  /** Tulangan pelat: diameter (mm) & jarak (m). */
+  bar_d?: number;
+  bar_s?: number;
+}
 export type RabPipeKind = 'BERSIH' | 'KOTOR' | 'HUJAN';
 export interface RabPlumbPoint {
   id: string;
@@ -1217,6 +1232,8 @@ export interface RabPlumbPoint {
   l?: number;
   d?: number;
   rot?: number;
+  /** Rincian GROUND_TANK. */
+  tank?: RabGroundTank;
   /** Ukuran pipa (inci) untuk ROOF_DRAIN & BUANG_HUJAN. Kosong = bawaan. */
   inch?: string;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */

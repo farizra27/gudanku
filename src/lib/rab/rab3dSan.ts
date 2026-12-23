@@ -2,7 +2,7 @@
 import type { FurnitureKind, RabFurniture, RabPlumbPoint } from '@/types/rab';
 import type { Item3, P3, Solid3 } from './rab3d';
 import { furnSize } from './rabFurniture';
-import { PIPE_COLOR, pointInch, sanBox, SAN_LID, wallOd } from './rabPlumbing';
+import { PIPE_COLOR, pointInch, sanBox, SAN_LID, tankShape, wallOd } from './rabPlumbing';
 
 export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean };
 
@@ -165,6 +165,10 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
   return out;
 }
 
+/** Warna air di dalam ground tank. */
+export const TANK_WATER = '#7cc4ec';
+/** Warna dinding bata ground tank. */
+export const TANK_BRICK = '#b9785a';
 /** Titik pemipaan. `z0` = muka lantai/tanah di titik itu. */
 export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
   const out: SanPart[] = [];
@@ -195,6 +199,39 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
       } else if (q.kind === 'RESAPAN') {
         hatch(0, 0, Math.min(0.5, w * 0.5));
       } else hatch(0, 0, w * 0.62);
+      return out;
+    }
+    case 'GROUND_TANK': {
+      // Berongga: dasar, 4 dinding, tutup berlubang, air, pijakan & pipa hawa. Hanya tutup lubang orangnya yang tampak dari atas.
+      const k = tankShape(q);
+      const [hu, hv, m] = k.hole;
+      const zb = -k.d + k.base;
+      const wallC = k.mat === 'BATA' ? TANK_BRICK : '#c4c0b8';
+      g.box(0, 0, k.w, k.l, -k.d, zb, '#b8b4ac', undefined, 0, true);
+      for (const s of [-1, 1]) {
+        g.box((s * (k.w - k.wall)) / 2, 0, k.wall, k.l, zb, -k.lid, wallC, undefined, 0, true);
+        g.box(0, (s * (k.l - k.wall)) / 2, k.iw, k.wall, zb, -k.lid, wallC, undefined, 0, true);
+      }
+      const [u0, v0, u1, v1] = [hu - m / 2, hv - m / 2, hu + m / 2, hv + m / 2];
+      const slab = (a0: number, b0: number, a1: number, b1: number) => a1 - a0 > 0.005 && b1 - b0 > 0.005 && g.box((a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b1 - b0, -k.lid, 0, '#dedbd4', undefined, 0, true);
+      slab(-k.w / 2, -k.l / 2, u0, k.l / 2);
+      slab(u1, -k.l / 2, k.w / 2, k.l / 2);
+      slab(u0, -k.l / 2, u1, v0);
+      slab(u0, v1, u1, k.l / 2);
+      if (k.water > 0) g.box(0, 0, k.iw, k.il, zb, zb + k.water, TANK_WATER, undefined, 0, true);
+      for (let z = -k.lid - 0.3; z > zb + 0.1; z -= 0.3) g.rod([[-k.iw / 2, hv - 0.15, z], [-k.iw / 2 + 0.12, hv - 0.15, z], [-k.iw / 2 + 0.12, hv + 0.15, z], [-k.iw / 2, hv + 0.15, z]], 0.008, CHROME, 'LOGAM', true);
+      const c = [k.iw / 2 - 0.12, k.il / 2 - 0.12];
+      g.rod([[c[0], c[1], -k.lid - 0.04], [c[0], c[1], 0.45], [c[0] - 0.14, c[1], 0.45], [c[0] - 0.14, c[1], 0.36]], 0.025, PVC, 'KERAMIK', true);
+      g.box(hu, hv, m + 0.06, m + 0.06, 0, 0.02, '#8f8b83', 'LOGAM');
+      g.rod([[hu - 0.08, hv, 0.02], [hu - 0.08, hv, 0.045], [hu + 0.08, hv, 0.045], [hu + 0.08, hv, 0.02]], 0.007, '#4b5563', 'LOGAM');
+      return out;
+    }
+    case 'METERAN_AIR': {
+      g.box(0, 0, w, l, 0, 0.05, CONCRETE);
+      g.rod([[-w / 2 - 0.02, 0, 0.13], [w / 2 + 0.05, 0, 0.13]], 0.017, PIPE_COLOR.BERSIH);
+      g.cyl(0, 0, 0.055, 0.09, 0.19, '#1d4ed8');
+      g.cyl(0, 0, 0.048, 0.19, 0.2, '#e0f2fe', 'KERAMIK');
+      g.box(-w * 0.32, 0, 0.05, 0.015, 0.16, 0.175, '#dc2626');
       return out;
     }
     case 'FLOOR_DRAIN': {

@@ -14,6 +14,7 @@ import { Cant3D } from './CantileverTools';
 import { Corner3D } from './CornerGlassTools';
 import { Arch3D } from './ArchTools';
 import { Bath3D } from './BathTools';
+import { Tank3D } from './TankTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -224,6 +225,7 @@ export function Dwg3DView({
   onCornerSelect,
   archId,
   bathId,
+  tankId,
   camRef,
   tplPlace,
   onTplPose,
@@ -237,6 +239,8 @@ export function Dwg3DView({
   archId?: string | null;
   /** Shower screen (`scr:id`), niche (`nic:id`) atau waterproofing dinding (`wp:ruangan`) terpilih. */
   bathId?: string | null;
+  /** Ground tank terpilih (id titik pemipaannya). */
+  tankId?: string | null;
   /** Bidang roster terpilih (diedit di muka dindingnya). */
   rosterId?: string | null;
   /** Kaca sudut terpilih. */
@@ -282,6 +286,7 @@ export function Dwg3DView({
   const cornerRef = useRef<WallShapeHandle>(null);
   const archRef = useRef<WallShapeHandle>(null);
   const bathRef = useRef<WallShapeHandle>(null);
+  const tankRef = useRef<WallShapeHandle>(null);
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
@@ -681,7 +686,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -895,6 +900,7 @@ export function Dwg3DView({
         cornerRef.current?.place(view);
         archRef.current?.place(view);
         bathRef.current?.place(view);
+        tankRef.current?.place(view);
         tplRef.current?.place(view);
         if (camOut.current) camOut.current.current = view;
       }
@@ -1200,7 +1206,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.bath ? `bath:${it.bath}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.bath ? `bath:${it.bath}` : it.tank ? `tank:${it.tank}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1824,6 +1830,7 @@ export function Dwg3DView({
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {tplPlace && onTplPose && onSite && !locked && !shot && !wallEdit && <TemplateFrame3D ref={tplRef} place={tplPlace} floor={floor} base={model.base.get(tplPlace.t.kind === 'HOUSE' ? 1 : tplPlace.floor) ?? 0} onPose={onTplPose} requestDraw={redraw} />}
+      {tankId && onSite && !locked && !shot && !wallEdit && <Tank3D ref={tankRef} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}

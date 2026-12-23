@@ -16,6 +16,7 @@ import { fixtureZ } from './rabFixture';
 import { sideFrame } from './rabElec';
 import { structureOf } from './rabStructure';
 import { floorName } from './rabFloors';
+import { tankBoxes, tankPorts, tankTop } from './rabTank';
 import { INCH_LABEL, PIPE_COLOR, pointInch, sanBox, wallOd } from './rabPlumbing';
 import { houseOf, pipeHit, structKey, PipeRouter, type House, type Level, type Taken } from './rabPipeRoute';
 import { matchRun, runsOf, shiftRun, valveEdit, type MoveTree, type PipeRun } from './rabPipeShift';
@@ -440,6 +441,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const b = sanBox(q);
     return [q.x, q.y, Math.min(b.w, b.l) / 2 - 0.03] as [number, number, number];
   });
+  for (const q of points) if (q.kind === 'GROUND_TANK') boxes.push(...tankBoxes(q));
   const faces = new Map<string, P3>();
   const spots = new Map<string, ValveSpot>();
   const B = new Builder(h, boxes, site.pipe_edits?.moves || [], faces, (x, y) => (roomAt(low, x, y) ? null : groundAt(site, x, y)));
@@ -465,7 +467,8 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const Q = points.filter((q) => (q.unit_k ?? 0) === un);
     const towers = F.filter((f) => f.kind === 'TOWER_AIR');
     const taps = F.filter((f) => f.kind !== 'TOWER_AIR');
-    const wells = Q.filter((q) => q.kind === 'SUMUR_BOR');
+    const wells = Q.filter((q) => q.kind === 'SUMUR_BOR' || q.kind === 'METERAN_AIR');
+    const tanks = Q.filter((q) => q.kind === 'GROUND_TANK');
     const pulls = Q.filter((q) => q.kind === 'POMPA_TARIK');
     const after = (q: RabPlumbPoint) => q.kind === 'POMPA_DORONG' && q.floor !== low && towers.some((t) => (t.floor ?? 1) === q.floor);
     const push = Q.filter((q) => q.kind === 'POMPA_DORONG' && !after(q));
@@ -474,7 +477,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     // ---- Air bersih ----
     const cleanMax = maxInch([INCH.SUPPLY, INCH.MAIN, INCH.BRANCH]);
     const rC = wallOd(cleanMax) / 2;
-    const zU = Math.min(baseOf(low), ...[...wells, ...pulls, ...push].map((q) => zAt(q.floor, q.x, q.y)));
+    const zU = Math.min(baseOf(low), ...[...wells, ...tanks, ...pulls, ...push].map((q) => zAt(q.floor, q.x, q.y)));
     // Mendatar di bawah lantai (di atas pelat) dekat dinding; di tanah: di bawah sloof.
     const cleanLevels: Level[] = [
       { kind: 'UNDER' as const, f: low, z: r3(Math.min(zU - 0.2, sloofLow - rC - 0.02)) },
@@ -486,9 +489,12 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       const W = local(q);
       const { w, l } = sanBox(q);
       const z0 = zAt(q.floor, q.x, q.y);
+      if (q.kind === 'GROUND_TANK') return { id: `${q.id}:${side}`, f: low, lvl: { kind: 'UNDER', f: low }, inch: INCH.SUPPLY, opts: tankPorts(q, tankTop(site, q), INCH.SUPPLY, side).map((o) => ({ p: o.p, leg: (z: number) => [P(o.inner, z), P(o.inner, o.z)] })) };
       const lvl = q.floor === low ? { kind: 'UNDER' as const, f: low } : { kind: 'FLOOR' as const, f: q.floor };
       const [p, via]: [Pt, P3[]] =
-        q.kind === 'SUMUR_BOR'
+        q.kind === 'METERAN_AIR'
+          ? [W(w / 2 + 0.05, 0), [P(W(w / 2 + 0.05, 0), z0 + 0.13)]]
+          : q.kind === 'SUMUR_BOR'
           ? [W(0, 0.18), [P(W(0, 0.18), z0 + 0.5)]]
           : q.kind === 'POMPA_TARIK'
             ? side === 'in'
@@ -508,7 +514,11 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       return { id: `${t.id}:${side}`, f, lvl: { kind: 'FLOOR', f }, inch: INCH.SUPPLY, key: `${side === 'in' ? 'masuk' : 'keluar'}:${t.id}`, tower: { side, t: valveEdit(site, `${side === 'in' ? 'masuk' : 'keluar'}:${t.id}`)?.t }, opts: [opt] };
     };
     const supply: NetOpt = { kind: 'BERSIH', net: 'BERSIH', lanes: cleanLanes, inWall: true, levels: cleanLevels, max: cleanMax, sizeOf: () => INCH.SUPPLY };
-    const stages = [wells, pulls, push].filter((s) => s.length);
+    // Ground tank: Pompa Tarik mengisi tandon bila ada Pompa Dorong sesudahnya; bila tidak, Pompa Tarik mengangkat air dari tandon.
+    const lifts = push.length ? push : pulls;
+    const stages = (tanks.length ? [wells, push.length ? pulls : [], tanks, lifts] : [wells, pulls, push]).filter((s) => s.length);
+    if (tanks.length && !wells.length) issues.push('Sumur Bor atau Meteran PDAM belum ada, jadi ground tank belum punya pipa pengisi.');
+    if (tanks.length && !lifts.length) issues.push('Pompa sesudah ground tank belum ada, jadi airnya belum bisa naik ke tower air atau kran.');
     for (let i = 1; i < stages.length; i++) B.connect(stages[i - 1].map((q) => portOf(q, 'out')), stages[i].map((q) => portOf(q, 'in')), supply);
     const src = stages.length ? stages[stages.length - 1].map((q) => portOf(q, 'out')) : [];
     if (towers.length && src.length) B.connect(src, towers.map((t) => towerPort(t, 'in')), supply);
