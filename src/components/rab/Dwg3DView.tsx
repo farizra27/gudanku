@@ -246,6 +246,7 @@ export function Dwg3DView({
   pipeSel,
   pipePath,
   structSel = null,
+  cablePath = null,
   pipeMore,
   onPipeSel,
   onPipeError,
@@ -258,6 +259,8 @@ export function Dwg3DView({
   pipePath?: NetPath | null;
   /** Kolom / ruas balok yang disorot (lihat rabRebarInfo). */
   structSel?: string | null;
+  /** Jalur kabel yang disorot, dari ujung awal ke tujuan. */
+  cablePath?: [[number, number, number], [number, number, number]][] | null;
   /** Sisi pipa lain yang ikut dipilih (Shift + klik). */
   pipeMore?: string[];
   onPipeSel?: (key: string) => void;
@@ -915,7 +918,7 @@ export function Dwg3DView({
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
         const se = h?.op?.startsWith('struct:') ? rebarEl(live.current.site, h.op.slice(7)) : null;
-        const lb = se ? { name: elTitle(live.current.site, se) } : id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
+        const lb = se ? { name: elTitle(live.current.site, se) } : id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^cab:/.test(h.op) ? { name: 'Kabel listrik' } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
@@ -1518,6 +1521,43 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
   }, [wallMode, doorMode]);
+
+  // Sorotan jalur kabel terpilih (merah muda): kuning = ujung awal, hijau = tujuan.
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c || !cablePath?.length) return;
+    const g = new THREE.Group();
+    const mat = (color: number) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
+    const [run, hot, end] = [mat(0xdb2777), mat(0xf59e0b), mat(0x16a34a)];
+    const v = (p: [number, number, number]) => new THREE.Vector3(p[0], p[2], p[1]);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const [p, q] of cablePath) {
+      const [a, b] = [v(p), v(q)];
+      const len = a.distanceTo(b);
+      if (len < 1e-4) continue;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len + 0.03, 8), run);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(up, b.sub(a).normalize());
+      m.renderOrder = 30;
+      g.add(m);
+    }
+    for (const [p, m] of [[cablePath[0][0], hot], [cablePath[cablePath.length - 1][1], end]] as const) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), m);
+      s.position.copy(v(p));
+      s.renderOrder = 31;
+      g.add(s);
+    }
+    c.scene.add(g);
+    c.dirty = true;
+    return () => {
+      c.scene.remove(g);
+      g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      run.dispose();
+      hot.dispose();
+      end.dispose();
+      c.dirty = true;
+    };
+  }, [cablePath, model]);
 
   // Sorotan kolom / ruas balok terpilih, terlihat menembus benda lain.
   useEffect(() => {
