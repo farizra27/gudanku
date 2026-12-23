@@ -87,6 +87,9 @@
 .sisa { padding: 14px 16px; }
 .sisa span { color: var(--redup); font-size: 18px; }
 .saldo { display: block; font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ketSinkron { margin-top: 4px; font-size: 16px; font-weight: 500; color: var(--redup); }
+.ketSinkron a { font-weight: 700; color: var(--teks); text-decoration: underline; text-underline-offset: 3px; }
+.lebar .ketSinkron { font-size: 0.8125rem; }
 .minus { color: var(--merah); }
 .plus { color: var(--hijau); }
 
@@ -105,6 +108,7 @@
 
 .pesan { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1.5px solid rgb(var(--gk-primary)); border-radius: 9px; background: rgb(var(--gk-primary-soft)); }
 .pesan p { font-weight: 600; }
+.pesan > span { font-size: 0.9em; }
 .dua { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dua .tombol { padding: 8px; font-size: 18px; }
 

@@ -4,19 +4,13 @@
  *  2. bila tidak bisa dan perangkat ini milik OWNER/ADMIN, atau di mode lokal: data GudanKu di perangkat ini.
  * Hasilnya disimpan di IndexedDB KasKu, jadi daftar tetap ada tanpa internet.
  */
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { aksesPerangkat, bacaTabelGudanKu, modeOnline } from './admin';
 import { terapkanAcuan } from './db';
 import type { Acuan } from './hitung';
-
-let klien: SupabaseClient | undefined;
+import { klien } from './klien';
 
 async function dariServer(): Promise<Acuan> {
-  // storageKey sama dengan GudanKu: memakai sesi login yang sudah ada
-  klien ??= createClient((process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, ''), (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim(), {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'gudanku-auth' },
-  });
-  const { data, error } = await klien.rpc('kasku_referensi');
+  const { data, error } = await klien().rpc('kasku_referensi');
   if (error || !Array.isArray(data)) throw new Error(error?.message || 'Jawaban server tidak dikenal.');
   const baris = data as { jenis: string; id: string; nama: string; status: string | null }[];
   return {

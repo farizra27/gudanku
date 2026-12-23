@@ -9,6 +9,7 @@ import {
 } from '@/lib/kasku/hitung';
 import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
 import { Kop } from './Kerangka';
+import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
 
 type Layar =
@@ -44,21 +45,32 @@ export function BukuApp() {
 
 function MulaiBuku() {
   const staff = useContext(KonteksAkses) === 'staff';
+  const bersama = useSinkron().keadaan === 'siap';
+  const menunggu = useMenungguBuku();
   const [nominal, setNominal] = useState(0);
   const [gagal, setGagal] = useState(false);
+  if (menunggu) {
+    return (
+      <main className={s.hp}>
+        <Kop />
+        <div className={s.isi}>{menunggu}</div>
+      </main>
+    );
+  }
   return (
     <main className={s.hp}>
       <Kop />
       <div className={s.isi}>
         <h1 className={s.judul}>Berapa uang di laci sekarang?</h1>
         <PapanAngka nilai={nominal} ubah={setNominal} />
+        {bersama && <p className={s.redup}>Buku ini dipakai bersama oleh Owner, Admin, dan Staff KasKu.</p>}
         {gagal && <p role="alert">Belum tersimpan. Coba sekali lagi.</p>}
       </div>
       <div className={s.kaki}>
-        <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiBuku(nominal, tanggalLokal()).catch(() => setGagal(true))}>
+        <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiBuku(nominal, tanggalLokal(), bersama).catch(() => setGagal(true))}>
           Mulai buku kas
         </button>
-        {staff ? (
+        {bersama ? null : staff ? (
           <p>Ganti HP? Telepon Fariz dulu, jangan mulai buku baru.</p>
         ) : (
           <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Pasang dari salinan lama</a>
@@ -96,6 +108,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const { catatan, proyek, hitung } = isi;
   const admin = useAdmin();
   const staff = useContext(KonteksAkses) === 'staff';
+  const perPerangkat = !useSinkron().bersama;
   const hariIni = tanggalLokal();
   const saldo = saldoLaci(buku, catatan);
   const { layar, buka, kembali, keAwal } = useLayar<Layar>({ n: 'buku' });
@@ -314,11 +327,14 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
                 <dd>{c.dari === 'laci' ? 'Dari laci' : 'Dari bank'}</dd>
               </>
             )}
+            {c.oleh && (
+              <>
+                <dt>Dicatat oleh</dt>
+                <dd>{c.oleh}</dd>
+              </>
+            )}
           </dl>
-          {c.foto && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className={s.foto} src={c.foto} alt={`Nota ${c.keterangan}`} />
-          )}
+          <FotoCatatan key={c.id} c={c} />
           {c.dicoret ? (
             <p>Baris ini sudah dicoret, jadi tidak dihitung.</p>
           ) : (
@@ -455,7 +471,9 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
         <div className={s.sisa}>
           <span>{bulan === bulanIni ? 'Sisa uang' : `Sisa uang akhir ${namaBulan(bulan)}`}</span>
           <strong className={cls(s.saldo, tampilSaldo < 0 && s.minus)}>{rupiah(tampilSaldo)}</strong>
+          <BarisSinkron />
         </div>
+        <PilihanBuku isi={isi} />
         {kotakPesan}
         {bulan === bulanIni && (
           <button
@@ -487,21 +505,23 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className={cls(s.tombol, s.polos)}
-          onClick={async () => {
-            try {
-              const h = await kirimSalinan(isi);
-              if (h !== 'batal') setPesan({ teks: h === 'dibagikan' ? 'Salinan buku sudah dibagikan.' : 'Salinan buku tersimpan di folder Unduhan HP ini. Kirim berkasnya ke Fariz.' });
-            } catch {
-              setPesan({ teks: 'Salinan belum bisa dibuat. Coba sekali lagi.' });
-            }
-            window.scrollTo(0, 0);
-          }}
-        >
-          Kirim salinan ke Fariz
-        </button>
+        {perPerangkat && (
+          <button
+            type="button"
+            className={cls(s.tombol, s.polos)}
+            onClick={async () => {
+              try {
+                const h = await kirimSalinan(isi);
+                if (h !== 'batal') setPesan({ teks: h === 'dibagikan' ? 'Salinan buku sudah dibagikan.' : 'Salinan buku tersimpan di folder Unduhan HP ini. Kirim berkasnya ke Fariz.' });
+              } catch {
+                setPesan({ teks: 'Salinan belum bisa dibuat. Coba sekali lagi.' });
+              }
+              window.scrollTo(0, 0);
+            }}
+          >
+            Kirim salinan ke Fariz
+          </button>
+        )}
         {staff && <button type="button" className={cls(s.tombol, s.polos)} onClick={() => buka({ n: 'keluar' })}>Keluar akun</button>}
         {admin && <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>}
       </div>

@@ -11,6 +11,7 @@ import {
 } from '@/lib/kasku/hitung';
 import { useIsiBuku, useServiceWorker } from './useKasKu';
 import { Kop } from './Kerangka';
+import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
 
 const cls = (...x: (string | false | undefined)[]) => x.filter(Boolean).join(' ');
@@ -28,6 +29,8 @@ function kolom(c: Catatan) {
 export function PendampingApp() {
   useServiceWorker();
   const { isi, gagal } = useIsiBuku();
+  const { keadaan } = useSinkron();
+  const menunggu = useMenungguBuku();
   const [kabar, setKabar] = useState('');
   const [bulan, setBulan] = useState(() => tanggalLokal().slice(0, 7));
   const [sunting, setSunting] = useState<Proyek | null>(null);
@@ -50,7 +53,10 @@ export function PendampingApp() {
     <Kop />
     <main className={s.lebar}>
       <header className={cls(s.deret, s.antara, s.tanpaCetak)}>
-        <h1>Pendamping</h1>
+        <div>
+          <h1>Pendamping</h1>
+          <BarisSinkron />
+        </div>
         <div className={s.deret}>
           <label className={cls(s.tombol, s.utama)}>
             Masukkan salinan
@@ -79,6 +85,7 @@ export function PendampingApp() {
         </div>
       </header>
       {kabar && <p className={cls(s.kabar, s.tanpaCetak)} role="status">{kabar}</p>}
+      <PilihanBuku isi={isi} />
 
       <section className={s.tanpaCetak}>
         <div className={cls(s.deret, s.antara)}>
@@ -110,12 +117,16 @@ export function PendampingApp() {
         </>
       ) : (
         <section>
-          <h2>Buku kas di perangkat ini belum dimulai</h2>
-          <p>Owner dan Admin bisa mencatat langsung, dengan fitur yang sama seperti Staff KasKu.</p>
-          <div className={s.deret}>
-            <a className={cls(s.tombol, s.utama)} href="/kasku">Mulai mencatat</a>
-          </div>
-          <p>Ingin melihat catatan Staff KasKu? Jangan mulai buku baru. Minta salinannya, lalu tekan “Masukkan salinan”.</p>
+          {menunggu ?? (
+            <>
+              <h2>{keadaan === 'siap' ? 'Buku kas bersama belum dimulai' : 'Buku kas di perangkat ini belum dimulai'}</h2>
+              <p>Owner dan Admin bisa mencatat langsung, dengan fitur yang sama seperti Staff KasKu.</p>
+              <div className={s.deret}>
+                <a className={cls(s.tombol, s.utama)} href="/kasku">Mulai mencatat</a>
+              </div>
+              {keadaan !== 'siap' && <p>Ingin melihat catatan Staff KasKu? Jangan mulai buku baru. Minta salinannya, lalu tekan “Masukkan salinan”.</p>}
+            </>
+          )}
         </section>
       )}
     </main>
@@ -323,13 +334,7 @@ function HalamanBuku({ isi, buku, bulan, setBulan }: { isi: IsiBuku; buku: Buku;
                   <td>{tanggalPendek(c.tanggal)}</td>
                   <td>
                     {c.keterangan}
-                    {c.foto && (
-                      <details className={s.tanpaCetak}>
-                        <summary>Lihat nota</summary>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img className={s.foto} src={c.foto} alt={`Nota ${c.keterangan}`} />
-                      </details>
-                    )}
+                    {(c.foto || c.ada_foto) && <NotaTabel c={c} />}
                   </td>
                   <td>{nama(c)}</td>
                   <td className={s.kanan}>{uang(k.masuk)}</td>
@@ -419,5 +424,16 @@ function PengaturanBuku({ buku, catatan, selesai }: { buku: Buku; catatan: Catat
         <button type="submit" className={s.tombol} disabled={!boleh || (saldo === buku.saldo_awal && mulai === buku.tanggal_mulai)}>Ubah awal buku</button>
       </form>
     </section>
+  );
+}
+
+/** Foto baru diambil saat dibuka, supaya halaman sebulan tidak mengunduh semua nota. */
+function NotaTabel({ c }: { c: Catatan }) {
+  const [buka, setBuka] = useState(false);
+  return (
+    <details className={s.tanpaCetak} onToggle={(e) => setBuka(e.currentTarget.open)}>
+      <summary>Lihat nota</summary>
+      {buka && <FotoCatatan c={c} />}
+    </details>
   );
 }
