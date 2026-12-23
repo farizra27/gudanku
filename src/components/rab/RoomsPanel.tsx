@@ -6,6 +6,7 @@
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
 import { plintSummary } from '@/lib/rab/rabPlint';
+import { BaseFinishControls } from './BaseFinishControls';
 import { FACADE_LABEL, waterproofSummary, WP_LABEL, WP_TYPE_LABEL, WP_TYPE_OF, type WpKey, type WpType } from '@/lib/rab/rabWaterproof';
 import { COAT_LABEL, COAT_MAX, coatsOf, type CoatKey } from '@/lib/rab/rabPaintCoats';
 import React, { useMemo } from 'react';
@@ -168,6 +169,16 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
                 ))}
               </select>
             </label>
+            <label className="flex items-center gap-2 pb-2 font-semibold text-slate-600" title="Mati = muka luar yang sudah punya baris Cat waterproofing eksterior tidak dihitung lagi di Pengecatan dinding">
+              <input
+                type="checkbox"
+                disabled={readOnly}
+                checked={!!site.wp_paint_both}
+                onChange={(e) => save({ ...site, wp_paint_both: e.target.checked || undefined })}
+                data-testid="wp-paint-both"
+              />
+              Muka luar juga memakai cat dinding biasa
+            </label>
           </div>
           {(['SIKA', 'CAT'] as WpType[]).map((t) => (
             <div key={t} className="mt-3">
@@ -220,6 +231,18 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
           <p className="mt-2 text-[0.6875rem] text-slate-500">
             Urutan dinding: plester → acian → pengamplasan → cat alkali → cat dinding. Warna cerah seperti putih biasanya 3–5 lapis supaya tidak belang. Jumlah lapis menambah kebutuhan cat dan upah di Lihat Saran (modal); volume m² dan harga penawaran tidak ikut dikali.
           </p>
+        </details>
+        {/* Revisi Batch 19: finishing parapet, sloof & pondasi yang tampak. */}
+        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="extra-finish">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Finishing parapet, sloof & pondasi</summary>
+          <div className="mt-2 flex flex-col gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!site.wp_parapet_off} onChange={(e) => save({ ...site, wp_parapet_off: e.target.checked ? undefined : true })} data-testid="wp-parapet" />
+              Parapet & dinding tambahan juga dilapis cat waterproofing eksterior
+            </label>
+            <span className="text-[0.6875rem] text-slate-500">Keduanya selalu diplester, diaci, diamplas, lalu dicat alkali dan cat dinding di dua muka. Parapet juga di bagian atasnya.</span>
+            <BaseFinishControls site={site} readOnly={readOnly} onSite={save} />
+          </div>
         </details>
         <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
         <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />

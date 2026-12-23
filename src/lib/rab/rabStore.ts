@@ -1226,7 +1226,7 @@ export function missingPaintPrep(rows: RabWorkItem[]): { first: RabWorkItem; vol
   const flush = () => {
     const items = group;
     group = [];
-    const wall = items.filter((i) => paintStepOf(i.work_name) === 'CAT' && !/plafon|gypsum|dinding area|sloof|pondasi/i.test(i.work_name) && /^m(2|²)$/i.test((i.unit || '').trim()));
+    const wall = items.filter((i) => paintStepOf(i.work_name) === 'CAT' && !/plafon|gypsum|dinding area|sloof|pondasi|parapet/i.test(i.work_name) && /^m(2|²)$/i.test((i.unit || '').trim()));
     // Harga "cat + alkali" jadi satu: alkali tidak ditambah lagi.
     const need = wall.filter((i) => !/alkali|cat dasar|sealer|primer/i.test(i.work_name));
     if (!need.length) return;

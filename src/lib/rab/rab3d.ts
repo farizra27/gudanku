@@ -44,6 +44,7 @@ import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
+import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -1281,7 +1282,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     // batu kali) yang berada di atas muka tanah ikut tampil, dipotong tepat di muka tanah.
     const addG = (it: Item3, gz: number) => {
       add(it);
-      if (skin && site.paint_base && it.kind === 'SLOOF' && it.solid.type === 'box') it = { ...it, solid: { ...it.solid, t: flush(it.solid.t) } };
+      if (skin && baseOn(site, 'SLOOF') && (baseOn(site, 'PLESTER') || baseOn(site, 'CAT')) && it.kind === 'SLOOF' && it.solid.type === 'box') it = { ...it, solid: { ...it.solid, t: flush(it.solid.t) } };
       const so = it.solid as { type: string; z0?: number; z1?: number; bot?: SP3[]; top?: SP3[] };
       if ((so.type === 'box' || so.type === 'obox') && so.z1! > gz + 0.01) add({ ...it, floor: lowest, solid: { ...(it.solid as object), z0: Math.max(so.z0!, gz) } as Item3['solid'] });
       if (so.type === 'hexa' && so.bot && so.top) {

@@ -5,9 +5,9 @@
  * Tiap isian warna: kotak warna (color picker), input hex, tombol Paste (tempel hex dari clipboard) dan hapus.
  */
 import React from 'react';
+import { BaseFinishControls } from './BaseFinishControls';
 import { ClipboardPaste, Copy, X } from 'lucide-react';
 import type { RabRoom, RabRoomPaint, RabSiteModel } from '@/types/rab';
-import { exposedBase } from '@/lib/rab/rabBaseFace';
 import { manholePaintKey, normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 
@@ -120,7 +120,6 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
   ];
   // Update 22 Des malam: sisi luar ruangan ini yang boleh diputus dari cat luar bangunan.
   const outer = r.sides.flatMap((s, i) => (s === 'LUAR' || s === 'DEMPET_TETANGGA' ? [i] : []));
-  const base = React.useMemo(() => exposedBase(site), [site]);
   const cleanRec = (v?: Record<string, string>) => {
     const e = Object.entries(v || {}).flatMap(([k, c]) => (normHex(c) ? [[k, normHex(c)!] as const] : []));
     return e.length ? Object.fromEntries(e) : undefined;
@@ -236,15 +235,8 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
             ))}
           </div>
         )}
-        <div className="flex flex-col gap-2 border-t border-slate-100 pt-2">
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!site.paint_base} onChange={(e) => onSite({ ...site, paint_base: e.target.checked ? {} : undefined })} data-testid="paint-base-on" />
-            Cat sloof & pondasi yang tampak dari luar
-          </label>
-          <span className="text-[0.6875rem] text-slate-500" data-testid="paint-base-info">
-            {base.area > 0 ? `Muka di atas tanah ± ${base.area.toLocaleString('id-ID')} m². Bila aktif, RAB menghitung plesteran, acian, dan catnya.` : 'Saat ini tidak ada sloof atau pondasi yang keluar dari tanah di sisi luar.'}
-          </span>
-          {site.paint_base && <ColorField label="sloof & pondasi" value={site.paint_base.color} placeholder={normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => onSite({ ...site, paint_base: h ? { color: h } : {} })} testId="paint-base" />}
+        <div className="border-t border-slate-100 pt-2">
+          <BaseFinishControls site={site} readOnly={readOnly} onSite={onSite} />
         </div>
       </div>
     </div>

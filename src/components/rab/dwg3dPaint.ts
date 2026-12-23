@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { RabSiteModel } from '@/types/rab';
+import { baseOn } from '@/lib/rab/rabBaseFace';
 import { GROUND, SLAB_IN, type Item3, type Model3 } from '@/lib/rab/rab3d';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { makeOutside, makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
@@ -29,7 +30,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
         return ts.length < 3 ? [it] : ts.slice(1).map((t, k): Item3 => ({ ...it, solid: { ...so, p0: at(ts[k]), p1: at(t) } }));
       })
     : model.items;
-  const baseHex = site.paint_base ? (normHex(site.paint_base.color) ?? null) : undefined;
+  const baseHex = baseOn(site, 'CAT') && site.paint_base ? (normHex(site.paint_base.color) ?? null) : undefined;
   const tmpC = new THREE.Color();
   const paintGeom = (g0: THREE.BufferGeometry, shade: boolean, it: Item3): THREE.BufferGeometry => {
     // Update 22 Des: balok, kolom & parapet — muka mendatar (bawah balok, puncak) juga ikut cat ruangan.
@@ -159,7 +160,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     return out;
   };
   /** Item ini tertutup cat (selain itu memakai material aslinya). */
-  const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF')) && it.floor !== GROUND;
+  const painted = (it: Item3) => (PAINTED.has(it.kind) || !!it.faces || it.sub === 'PARAPET' || (baseHex !== undefined && it.gsub === 'SLOOF' && baseOn(site, it.kind === 'SLOOF' ? 'SLOOF' : 'PONDASI'))) && it.floor !== GROUND;
   /** Warna cat muka tegak benda di titik (x, y, z) denah yang menghadap (nx, ny). */
   const sideColor = (it: Item3, x: number, y: number, z: number, nx: number, ny: number, shade: boolean): [number, number, number] => {
     const inner = it.kind === 'BEAM' && !it.hang && !outside(x + nx * 0.02, y + ny * 0.02, z);
