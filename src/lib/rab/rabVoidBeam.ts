@@ -60,7 +60,8 @@ export function voidEdgeBeams(site: RabSiteModel, pos: Map<string, Rect> = layou
   };
   const out: VoidBeam[] = [];
   for (const r of site.rooms) {
-    if (r.view_hidden) continue;
+    // Batch 18: atap tanpa dak tidak punya tepi dak yang perlu ditutup balok.
+    if (r.view_hidden || (r.slab === false && r.voids?.some((v) => v.kind === 'KUDA'))) continue;
     const rc = pos.get(r.id);
     if (!rc) continue;
     const f = floorKey(r);

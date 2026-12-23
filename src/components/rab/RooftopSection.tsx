@@ -32,6 +32,7 @@ import {
 } from '@/lib/rab/rabRooftop';
 import { rabUid } from '@/lib/rab/rabStore';
 import { DraftNumber } from './RabUi';
+import { RoofFrameSection } from './RoofFrameSection';
 import { RoofElevationView, RoofMaterialSection } from './RoofMaterialSection';
 
 const field =
@@ -127,6 +128,7 @@ export function RooftopRoofTab(props: P) {
         </p>
       )}
       <RoofMaterialSection {...props} />
+      <RoofFrameSection {...props} />
       <RoofElevationView site={site} />
       <p className="text-xs text-slate-500">Garis Eaves, Ridge &amp; Hip dibuat otomatis dari void + overstek. Tambah garis manual (mis. Valley untuk atap bentuk L); koordinat meter denah.</p>
       {!readOnly && (

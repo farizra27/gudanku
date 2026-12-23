@@ -63,7 +63,8 @@ export function resizeVoid(v: RabVoid, w: number, l: number): RabVoid {
 }
 
 /** Tambah lantai Rooftop di atas lantai teratas: ruangan "Rooftop" seluas lantai teratas, void kuda-kuda & manhole. */
-export function addRooftop(site: RabSiteModel): RabSiteModel {
+/** Batch 18: `direct` = atap langsung di atas lantai teratas, tanpa dak, dinding kuda-kuda, dan manhole. */
+export function addRooftop(site: RabSiteModel, direct = false): RabSiteModel {
   if (site.rooftop) return site;
   const floors = [...new Set(site.rooms.map(floorKey))].sort((a, b) => a - b);
   const names = Object.keys(site.floor_names || {}).map(Number).filter(Number.isFinite);
@@ -100,7 +101,7 @@ export function addRooftop(site: RabSiteModel): RabSiteModel {
   const id = rabUid();
   const room: RabRoom = {
     id,
-    name: 'Rooftop',
+    name: direct ? 'Atap' : 'Rooftop',
     floor: F,
     unit_type_id: null,
     length: L,
@@ -111,8 +112,8 @@ export function addRooftop(site: RabSiteModel): RabSiteModel {
     windows: 0,
     x: r3(x0),
     y: r3(y0),
-    slab: true,
-    voids: [
+    slab: !direct,
+    voids: direct ? [{ id: rabUid(), kind: 'KUDA', wall: { on: true, h: 0 }, pts: rectVoidPts(0, 0, W, L) }] : [
       { id: rabUid(), kind: 'KUDA', wall: { on: true, h: 1.2 }, pts: rectVoidPts((W - vw) / 2, (L - vl) / 2, vw, vl) },
       { id: rabUid(), kind: 'MANHOLE', pts: rectVoidPts(0.2, 0.2, 0.6, 0.6) },
     ],
@@ -120,7 +121,7 @@ export function addRooftop(site: RabSiteModel): RabSiteModel {
   return {
     ...site,
     rooms: [...site.rooms, room],
-    floor_names: { ...(site.floor_names || {}), [String(F)]: 'Rooftop' },
+    floor_names: { ...(site.floor_names || {}), [String(F)]: direct ? 'Atap' : 'Rooftop' },
     rooftop: { floor: F, room_id: id, roof: { kind: 'PERISAI', overhang: 0.6, pitch: 30 } },
   };
 }

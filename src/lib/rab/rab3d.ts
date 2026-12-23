@@ -51,6 +51,7 @@ import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
 import { plintSegments } from './rabPlint';
 import { roofTruss } from './rabRoofTruss';
+import { downpipes, gablesOf, gutterEdges, rakeEdges, roofFrameOf } from './rabRoofFrame';
 
 export type P3 = [number, number, number];
 
@@ -107,6 +108,19 @@ export type Kind3 =
   | 'CABLE'
   /** QA 18 Des: rangka atap (kuda-kuda, gording, kaso) — opsi tampilan. */
   | 'TRUSS';
+
+/** Batang baja ringan berpenampang kotak b × h dari a ke b (tinggi penampang di bidang tegak). */
+function steelBar(a: P3, b: P3, w: number, h: number): Solid3 {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l = Math.hypot(d[0], d[1], d[2]) || 1;
+  const pl = Math.hypot(d[0], d[1]);
+  const u = pl > 1e-6 ? [-d[1] / pl, d[0] / pl, 0] : [1, 0, 0];
+  // v = tegak lurus batang & u.
+  const v = [(d[1] * u[2] - d[2] * u[1]) / l, (d[2] * u[0] - d[0] * u[2]) / l, (d[0] * u[1] - d[1] * u[0]) / l];
+  const p = (q: P3, i: number, j: number): P3 => [q[0] + (u[0] * i * w + v[0] * j * h) / 2, q[1] + (u[1] * i * w + v[1] * j * h) / 2, q[2] + (u[2] * i * w + v[2] * j * h) / 2];
+  const s = (j: number): P3[] => [p(a, -1, j), p(b, -1, j), p(b, 1, j), p(a, 1, j)];
+  return { type: 'hexa', bot: s(-1), top: s(1) };
+}
 
 /** Kunci lantai khusus untuk tampilan Ground (di bawah ±0,00: pondasi, sloof, pipa & sanitasi tanam). */
 export const GROUND = -99;
@@ -1495,7 +1509,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const rc = pos.get(r.id);
     if (!roof || !rc) continue;
     const f = floorKey(r);
-    const z = base.get(f) ?? 0;
+    // Batch 18: atap tanpa dak menumpu di puncak ring balok, bukan di atas tebal dak.
+    const z = (base.get(f) ?? 0) - (r.slab === false ? st.slab_t : 0);
     const kv = kudaVoid(r);
     let eave = z + num(r.height, 1);
     if (kv) {
@@ -1594,9 +1609,53 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const b: P3 = [ln.B[0], ln.B[1], roofZ(ln.B) + 0.05];
       add({ kind: 'ROOF', floor: f, color: capCol, solid: { type: 'tube', a, b, r: 0.06 } });
     }
-    // QA 18 Des: rangka atap (kuda-kuda, gording, kaso) — tampil lewat opsi "Atap: Rangka / Keduanya" di 3D.
-    for (const m of roofTruss(roofFaces))
-      add({ kind: 'TRUSS', floor: f, color: m.role === 'KUDA' ? '#92400e' : m.role === 'GORDING' ? '#b45309' : '#d97706', solid: { type: 'tube', a: m.a, b: m.b, r: m.role === 'KUDA' ? 0.04 : m.role === 'GORDING' ? 0.03 : 0.015 } });
+    // Batch 18: lisplang tepi miring pelana, talang + pipa tegak, dinding ampig, dan rangka baja ringan (sama dengan hitungan RAB).
+    const up = (q: P3, dz = 0): P3 => [q[0], q[1], q[2] + eave + dz];
+    for (const [a, b] of rakeEdges(roof, planes)) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const u: Pt = [((b[1] - a[1]) / l) * 0.015, (-(b[0] - a[0]) / l) * 0.015];
+      const e = (dz: number): P3[] => [[a, 1], [b, 1], [b, -1], [a, -1]].map(([q, k]) => { const [x, y, zz] = q as P3; return [x + u[0] * (k as number), y + u[1] * (k as number), zz + eave + dz]; });
+      add({ kind: 'ROOF', floor: f, color: '#f8fafc', solid: { type: 'hexa', bot: e(-0.2), top: e(0.03) } });
+    }
+    for (const p of gutterEdges(roof, planes)) {
+      const g = 0.07;
+      const u: Pt = [(p.B[0] - p.A[0]) / p.eave, (p.B[1] - p.A[1]) / p.eave];
+      const q = (P: Pt, k: number): P3 => [P[0] - p.n[0] * g + u[0] * g * k, P[1] - p.n[1] * g + u[1] * g * k, eave - 0.07];
+      const ex = roof.kind === 'PERISAI' ? 1 : 0;
+      add({ kind: 'ROOF', floor: f, color: '#94a3b8', solid: { type: 'tube', a: q(p.A, -ex), b: q(p.B, ex), r: 0.055 } });
+    }
+    for (const d of downpipes(site, r, roof, planes, pos)) for (let i = 0; i + 1 < d.path.length; i++) add({ kind: 'ROOF', floor: f, color: '#94a3b8', solid: { type: 'tube', a: d.path[i], b: d.path[i + 1], r: 0.04 } });
+    for (const g of gablesOf(site, r, roof, planes, pos)) {
+      const cx = rc.x + rc.w / 2;
+      const cy = rc.y + rc.h / 2;
+      const [A, B] = g.pts;
+      const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      let nx = -(B[1] - A[1]) / l;
+      let ny = (B[0] - A[0]) / l;
+      if ((cx - A[0]) * nx + (cy - A[1]) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      // Dinding ampig = tiap trapesium antar titik patah profil, setebal dinding.
+      const tops = g.pts.slice(2).reverse();
+      for (let i = 0; i + 1 < tops.length; i++) {
+        const [p, q] = [tops[i], tops[i + 1]];
+        const cap = (h: number) => Math.max(0.001, h - 0.02);
+        const ring = (z3: (h: number) => number): P3[] => [[p, 0], [q, 0], [q, 1], [p, 1]].map(([v, k]) => { const w = v as P3; const s = ((k as number) - 0.5) * tw; return [w[0] + nx * s, w[1] + ny * s, eave + z3(w[2])]; });
+        add({ kind: 'KUDA', floor: f, solid: { type: 'hexa', bot: ring(() => 0), top: ring(cap) } });
+      }
+    }
+    if (roof.manual_only) {
+      for (const m of roofTruss(roofFaces))
+        add({ kind: 'TRUSS', floor: f, color: '#a3b1c2', solid: { type: 'tube', a: m.a, b: m.b, r: m.role === 'KUDA' ? 0.04 : m.role === 'GORDING' ? 0.03 : 0.015 } });
+    } else {
+      for (const m of roofFrameOf(site, r, pos)?.members || []) {
+        const reng = m.role === 'RENG';
+        const low = m.role === 'TARIK' || (m.role === 'PENGAKU' && m.a[2] < 0.01);
+        // Reng tepat di bawah penutup atap, kanal C di bawah reng; balok tarik di atas dinding.
+        add({ kind: 'TRUSS', floor: f, color: reng ? '#cbd5e1' : '#94a3b8', solid: steelBar(up(m.a, low ? 0.04 : reng ? -0.03 : -0.1), up(m.b, low ? 0.04 : reng ? -0.03 : -0.1), reng ? 0.045 : 0.035, reng ? 0.03 : 0.075) });
+      }
+    }
   }
 
   // Batas model.
