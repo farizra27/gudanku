@@ -25,12 +25,17 @@
 /* ---- Monitor ultrawide: sidebar menjadi bar atas. Batasnya sama dengan ULTRAWIDE_QUERY di AppShell ---- */
 @media screen and (min-aspect-ratio: 21/10) and (min-width: 1800px) {
   aside.samping { position: sticky; inset: 0 0 auto; padding: 8px 24px; border-right: 0; width: auto; }
-  aside.samping > div { flex-direction: row; align-items: center; gap: 8px; width: 100%; max-width: 72rem; height: 48px; margin: 0 auto; overflow: visible; }
+  aside.samping > div { flex-direction: row; align-items: center; gap: 8px; width: 100%; max-width: 1632px; height: 48px; margin: 0 auto; overflow: visible; }
   aside.samping > div > * { flex: none; margin: 0; padding-top: 0; padding-bottom: 0; border: 0; }
   aside.samping > div > a { order: 1; min-height: 44px; margin-left: auto; }
   aside.samping > div > nav, aside.samping > div > nav + div { flex-direction: row; display: flex; }
   aside.samping > div > nav + div { order: 2; }
   aside.samping nav a, aside.samping nav + div > * { width: auto; }
+  /* Menu OWNER & ADMIN sampai sebelas dalam satu bar: teks saja tanpa ikon supaya semuanya terbaca, garis pemisah tegak */
+  aside.samping > div:has(.pemisah) nav svg, aside.samping > div:has(.pemisah) nav + div svg { display: none; }
+  aside.samping nav a, aside.samping nav + div > * { gap: 8px; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+  aside.samping nav .pemisah { width: 1px; height: 28px; margin: 0 4px; align-self: center; border-top: 0; border-left: 1px solid rgb(255 255 255 / 0.15); }
+  .kopIsi { max-width: 1680px; }
   .isiHalaman.isiHalaman { padding-left: 0; }
   .isiHalaman header { top: 64px; }
 }
@@ -162,6 +167,15 @@
   @page { size: A4 portrait; margin: 14mm; }
   /* Kertas selalu putih dengan tinta gelap, juga saat aplikasi dalam Mode Malam */
   .akar { --teks: #0f172a; --redup: #475569; --garis: #94a3b8; --kartu: #fff; --panel: #fff; --merah: #b91c1c; background: #fff; min-height: 0; }
+  :global(.dark) .akar {
+    --gk-slate-50: 248 250 252; --gk-slate-100: 241 245 249; --gk-slate-200: 226 232 240; --gk-slate-300: 203 213 225;
+    --gk-slate-500: 71 85 105; --gk-slate-600: 71 85 105; --gk-slate-700: 51 65 85; --gk-slate-800: 30 41 59; --gk-slate-900: 15 23 42;
+    --gk-surface: 255 255 255;
+  }
+  .settings { font-size: 10pt; }
+  .settings .gulir td, .settings .gulir th { min-width: 0; padding: 4px; font-size: 8pt; }
+  .settings .gulir tr { break-inside: avoid; }
+  .settings .gulir tfoot { display: table-row-group; } /* jumlah cukup sekali di akhir, bukan di tiap halaman */
   .tanpaCetak { display: none !important; }
   .isiHalaman { padding-left: 0 !important; }
   .lebar { padding: 0; max-width: none; font-size: 10pt; gap: 0; }

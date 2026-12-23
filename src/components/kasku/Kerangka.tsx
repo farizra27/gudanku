@@ -2,7 +2,7 @@
 
 import React, { useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { BookOpen, ChartColumn, HandCoins, LogOut, Menu, Minus, Moon, Plus, Settings, Sun, X } from 'lucide-react';
+import { BookOpen, Building2, ChartColumn, FileText, HandCoins, LayoutDashboard, ListFilter, LogOut, Menu, Minus, Moon, Plus, Settings, ShieldAlert, Sun, X } from 'lucide-react';
 import { modeOnline } from '@/lib/kasku/admin';
 import { KASKU_HOME, KASKU_SETTINGS, roleLabel } from '@/lib/roles';
 import { applyTheme, storeThemeMode, titipkanTema } from '@/lib/themeMode';
@@ -26,7 +26,14 @@ const MENU_KAS: ItemMenu[] = [
   { href: '/kasku?aksi=masuk', label: 'Catat Uang Masuk', ikon: Plus },
   { href: '/kasku?aksi=hitung', label: 'Hitung Uang di Laci', ikon: HandCoins },
 ];
-const MENU_ADMIN: ItemMenu[] = [{ href: '/kasku/pendamping', label: 'Pendamping', ikon: ChartColumn }];
+const MENU_ADMIN: ItemMenu[] = [
+  { href: '/kasku/ringkasan', label: 'Ringkasan', ikon: LayoutDashboard },
+  { href: '/kasku/catatan', label: 'Semua Catatan', ikon: ListFilter },
+  { href: '/kasku/proyek', label: 'Rincian Proyek', ikon: Building2 },
+  { href: '/kasku/laporan', label: 'Laporan', ikon: FileText },
+  { href: '/kasku/periksa', label: 'Perlu Diperiksa', ikon: ShieldAlert },
+  { href: '/kasku/pendamping', label: 'Pendamping', ikon: ChartColumn },
+];
 
 /** Dikirim menu saat buku sudah terbuka, supaya halaman tidak dimuat ulang dan ketikan tidak hilang. */
 export const PERISTIWA_AKSI = 'kasku-aksi';
@@ -119,7 +126,13 @@ function IsiSidebar({ tutup, keluar }: { tutup?: () => void; keluar: () => void 
         <span>Catat Uang Keluar</span>
       </a>
       <nav aria-label="Menu KasKu" className="flex flex-col gap-1">
-        {[...MENU_KAS, ...(admin ? MENU_ADMIN : [])].map((m) => <Item key={m.href} item={m} tutup={tutup} />)}
+        {MENU_KAS.map((m) => <Item key={m.href} item={m} tutup={tutup} />)}
+        {admin && (
+          <>
+            <hr className={`my-1.5 border-white/10 ${s.pemisah}`} />
+            {MENU_ADMIN.map((m) => <Item key={m.href} item={m} tutup={tutup} />)}
+          </>
+        )}
       </nav>
       {(admin || modeOnline) && (
         <div className="mt-auto border-t border-white/10 pt-2.5">
@@ -139,12 +152,12 @@ function IsiSidebar({ tutup, keluar }: { tutup?: () => void; keluar: () => void 
 const KonteksMenu = React.createContext<() => void>(() => undefined);
 
 /** Top bar: tombol menu (HP) serta nama dan role akun, seperti GudanKu. */
-export function Kop() {
+export function Kop({ luas = false }: { luas?: boolean }) {
   const akun = useContext(KonteksAkun);
   const bukaMenu = useContext(KonteksMenu);
   return (
     <header className={`sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur ${s.tanpaCetak}`}>
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 md:min-h-[60px] md:px-6">
+      <div className={`mx-auto flex items-center ${luas ? 'max-w-[1680px]' : `max-w-6xl ${s.kopIsi}`} gap-3 px-4 py-2.5 md:min-h-[60px] md:px-6`}>
         <button
           type="button"
           aria-label="Buka menu navigasi"

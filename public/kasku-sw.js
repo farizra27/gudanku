@@ -4,7 +4,7 @@
 const CACHE = 'kasku-v2';
 const HALAMAN = ['/kasku', '/kasku/pendamping'];
 // Hanya OWNER & ADMIN: disimpan saat pertama dibuka, supaya HP Staff KasKu tidak ikut mengunduhnya.
-const SAAT_DIBUKA = ['/kasku/settings'];
+const SAAT_DIBUKA = ['/kasku/settings', '/kasku/ringkasan', '/kasku/catatan', '/kasku/proyek', '/kasku/laporan', '/kasku/periksa'];
 const LAIN = ['/kasku/manifest.json', '/kasku/icon-192.png', '/kasku/icon-512.png'];
 const BATAS_TUNGGU = 4000;
 
