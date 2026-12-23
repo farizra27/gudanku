@@ -151,5 +151,34 @@ export function storeThemeMode(mode: ThemeMode, userId?: string | null) {
   }
 }
 
+/** Tema yang dipilih OWNER/ADMIN di KasKu. KasKu tidak menulis data GudanKu; GudanKu menyimpannya ke akun saat dibuka. */
+const TITIPAN_KEY = 'gk_theme_titipan';
+
+export function titipkanTema(mode: ThemeMode) {
+  try {
+    localStorage.setItem(TITIPAN_KEY, mode);
+  } catch {
+    /* mode privat: abaikan */
+  }
+}
+
+export function hapusTemaTitipan() {
+  try {
+    localStorage.removeItem(TITIPAN_KEY);
+  } catch {
+    /* abaikan */
+  }
+}
+
+export function ambilTemaTitipan(): ThemeMode | null {
+  try {
+    const v = localStorage.getItem(TITIPAN_KEY);
+    localStorage.removeItem(TITIPAN_KEY);
+    return v ? normalizeThemeMode(v) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Skrip inline <head>: pasang class `dark` sebelum halaman tampil (tanpa kedip putih). */
 export const THEME_INLINE_SCRIPT = `(function(){try{var v=localStorage.getItem('${THEME_STORAGE_KEY}')||'LIGHT';var d=v==='DARK';if(v==='AUTO_SUNRISE_SUNSET'){var r=${DEFAULT_SUNRISE_MIN},s=${DEFAULT_SUNSET_MIN};try{var t=JSON.parse(localStorage.getItem('${SUN_TIMES_KEY}')||'null');if(t&&typeof t.rise==='number'){r=t.rise;s=t.set;}}catch(e){}var n=new Date(),m=n.getHours()*60+n.getMinutes();d=!(m>=r&&m<s);}var h=document.documentElement;if(d){h.classList.add('dark');h.style.colorScheme='dark';}h.dataset.themeMode=v;}catch(e){}})();`;

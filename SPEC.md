@@ -631,6 +631,7 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (
 
 ### 6.0b Role Staff KasKu (`STAFF_KASKU`, 23 Des 2026)
 * Role khusus KasKu: hanya `/kasku`. Setelah login atau saat membuka rute lain (termasuk `/rab`, `/settings`, dan alamat yang tidak ada seperti `/gudanku`) dikembalikan ke `/kasku`. Pengalihan terjadi di `AppDataContext.refreshAuth()` sebelum perangkat disiapkan, jadi data GudanKu & RaB.Ku tidak diunduh.
+* Menu KasKu (sidebar, bar atas ultrawide, panel geser HP) tidak memuat tautan GudanKu/RaB.Ku; pindah aplikasi lewat Settings. Tombol `Keluar` membuka `/?keluar=1` untuk semua role; perubahan GudanKu OWNER/ADMIN yang belum terkirim dikirim dulu.
 * Pengaman di database: `supabase/migration_role_staff_kasku.sql` (`gk_is_kasku_only()`, policy RESTRICTIVE `gk_block_kasku_only`).
 * Buku kas bersama: tabel `kas_buku`, `kas_catatan`, `kas_foto`, `kas_hitung`, `kas_proyek` di berkas migrasi yang sama. Tidak ada hak DELETE; pada `kas_catatan` hanya kolom `dicoret` yang bisa diubah; `kas_proyek` hanya untuk OWNER & ADMIN.
 

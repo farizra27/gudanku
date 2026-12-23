@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useAppData } from '@/context/AppDataContext';
 import { saveOwnThemeMode } from '@/lib/inventoryEngine';
 import {
+  ambilTemaTitipan,
   applyTheme,
   normalizeThemeMode,
   readStoredThemeMode,
@@ -29,7 +30,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /** Notulen 8.1: Theme Provider per user (mengikuti user aktif, seperti FontScaleProvider). */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { snapshot, activeUser, reload } = useAppData();
+  const { snapshot, activeUser, reload, onlineMode, authStatus, account } = useAppData();
   // Nilai awal sama dengan render server (hindari hydration mismatch); tema sebenarnya sudah
   // dipasang skrip inline di <head>, lalu state disamakan saat mount.
   const [themeMode, setThemeMode] = useState<ThemeMode>('LIGHT');
@@ -86,6 +87,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     },
     [snapshot, userId, reload, apply]
   );
+
+  // Tema yang diganti OWNER/ADMIN di KasKu disimpan ke akun di sini (KasKu tidak menulis data GudanKu)
+  const akunSiap = Boolean(userId) && (!onlineMode || (authStatus === 'ready' && account?.app_user_id === userId));
+  useEffect(() => {
+    if (!akunSiap) return;
+    const titipan = ambilTemaTitipan();
+    if (titipan) void saveThemeMode(titipan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [akunSiap]);
 
   const toggleQuick = useCallback(
     () => saveThemeMode(resolveTheme(themeMode) === 'DARK' ? 'LIGHT' : 'DARK'),

@@ -155,6 +155,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         }
         return;
       }
+      // OWNER & ADMIN menekan Keluar di KasKu: sama dengan logout() di bawah, perubahan yang belum terkirim dikirim dulu
+      if (isLogoutRequest()) {
+        if ((await getOutboxCount()) > 0 && navigator.onLine && (await isDeviceInitialized(acc.auth_user_id))) {
+          setSyncSession(acc.auth_user_id);
+          await runSyncCycle();
+        }
+        await signOut();
+        setSyncSession(null);
+        window.history.replaceState(null, '', '/');
+        setAccount(null);
+        setAuthStatus('signed_out');
+        return;
+      }
       setAccount(acc);
       setAuthError(null);
       if (!(await isDeviceInitialized(acc.auth_user_id))) {

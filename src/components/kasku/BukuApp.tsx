@@ -7,8 +7,8 @@ import {
   bertanda, cariMaterial, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
-import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
-import { Kop } from './Kerangka';
+import { KonteksAkses, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
+import { Kop, PERISTIWA_CATAT } from './Kerangka';
 import { BarisSinkron, FotoCatatan, PilihanBuku, useMenungguBuku, useSinkron } from './Sinkron';
 import s from './kasku.module.css';
 
@@ -16,7 +16,7 @@ type Layar =
   | { n: 'buku' }
   | { n: 'berapa' } | { n: 'untukMana' } | { n: 'untukApa' } | { n: 'tulis' } | { n: 'tanggal' }
   | { n: 'baris'; id: string } | { n: 'coret'; id: string } | { n: 'pindah'; id: string }
-  | { n: 'hitung' } | { n: 'hasil' } | { n: 'keluar' };
+  | { n: 'hitung' } | { n: 'hasil' };
 
 interface Pesan {
   teks: string;
@@ -106,8 +106,6 @@ function Kepala({ kembali, judul }: { kembali: () => void; judul?: string }) {
 
 function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
   const { catatan, proyek, hitung } = isi;
-  const admin = useAdmin();
-  const staff = useContext(KonteksAkses) === 'staff';
   const perPerangkat = !useSinkron().bersama;
   const hariIni = tanggalLokal();
   const saldo = saldoLaci(buku, catatan);
@@ -143,6 +141,26 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     setDraf({ id: idBaru(), tanggal: hariIni, jenis, nominal: 0, proyek_id: null, dari: 'laci', keterangan: '', foto: null });
     buka({ n: 'berapa' });
   };
+
+  // Tombol "Catat Uang Keluar" di menu. Catatan yang sedang diisi tidak pernah dibuang.
+  const catatDariMenu = useRef(() => undefined as void);
+  catatDariMenu.current = () => {
+    const mengisi = draf && ['berapa', 'untukMana', 'untukApa', 'tulis', 'tanggal'].includes(layar.n);
+    if (!mengisi) mulaiCatat('keluar');
+    else if (layar.n === 'berapa' && draf.nominal === 0) isiDraf({ jenis: 'keluar' });
+  };
+  useEffect(() => {
+    const catat = (e: Event) => {
+      e.preventDefault();
+      catatDariMenu.current();
+    };
+    window.addEventListener(PERISTIWA_CATAT, catat);
+    if (new URLSearchParams(window.location.search).get('catat') === 'keluar') {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      catatDariMenu.current();
+    }
+    return () => window.removeEventListener(PERISTIWA_CATAT, catat);
+  }, []);
 
   const kotakPesan = pesan && (
     <div className={s.pesan} role="status">
@@ -436,20 +454,6 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     );
   }
 
-  if (layar.n === 'keluar') {
-    return (
-      <main className={s.hp}>
-        <Kepala kembali={kembali} />
-        <div className={s.isi}>
-          <h1 className={s.judul}>Keluar dari akun?</h1>
-          <p>Catatan tetap ada di HP ini. Untuk membukanya lagi perlu email dan password.</p>
-          <button type="button" className={cls(s.tombol, s.utama)} onClick={kembali}>Tidak jadi</button>
-          <a className={s.tombol} href="/?keluar=1">Ya, keluar</a>
-        </div>
-      </main>
-    );
-  }
-
   // ---------- Buku ----------
   const bulanIni = hariIni.slice(0, 7);
   const bulan = bulanDipilih ?? bulanIni;
@@ -522,8 +526,6 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
             Kirim salinan ke Fariz
           </button>
         )}
-        {staff && <button type="button" className={cls(s.tombol, s.polos)} onClick={() => buka({ n: 'keluar' })}>Keluar akun</button>}
-        {admin && <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>}
       </div>
       <div className={s.kaki}>
         <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>
