@@ -1,12 +1,28 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { perbaruiAcuan } from '@/lib/kasku/acuan';
 import { KonteksAkses, usePeriksaAkses } from './useKasKu';
 import s from './kasku.module.css';
 
 /** Dipasang di layout, jadi berlaku untuk semua halaman di bawah /kasku. */
 export function PenjagaAkses({ children }: { children: React.ReactNode }) {
   const akses = usePeriksaAkses();
+  const boleh = akses === 'penuh' || akses === 'staff' || akses === 'lokal';
+  useEffect(() => {
+    if (!boleh) return;
+    // Nama proyek & material diperbarui saat dibuka, saat kembali ke aplikasi, dan saat internet tersambung lagi
+    const segarkan = () => {
+      if (document.visibilityState === 'visible') void perbaruiAcuan();
+    };
+    segarkan();
+    window.addEventListener('online', segarkan);
+    document.addEventListener('visibilitychange', segarkan);
+    return () => {
+      window.removeEventListener('online', segarkan);
+      document.removeEventListener('visibilitychange', segarkan);
+    };
+  }, [boleh]);
   if (akses === null) return <main className={s.hp} aria-busy="true" />;
   if (akses === 'ditolak') {
     return (

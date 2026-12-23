@@ -9,6 +9,9 @@
 --  2. gk_is_kasku_only(): TRUE bila pemanggil ber-role STAFF_KASKU (aktif).
 --  3. Policy RESTRICTIVE: STAFF_KASKU tidak bisa membaca/menulis data GudanKu & RaB.Ku sama sekali,
 --     dan di app_accounts hanya melihat barisnya sendiri (untuk mengetahui role-nya saat login).
+--  4. kasku_referensi(): satu-satunya data bersama untuk KasKu, HANYA BACA dan hanya nama:
+--     proyek (id, nama, status) dan material (id, nama). Harga, stok, alamat, dan pemilik tidak ikut.
+--     Boleh dipanggil OWNER, ADMIN, STAFF_KASKU; role lain mendapat error.
 -- ============================================================================
 BEGIN;
 
@@ -48,6 +51,26 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+CREATE OR REPLACE FUNCTION public.kasku_referensi()
+RETURNS TABLE (jenis TEXT, id TEXT, nama TEXT, status TEXT)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF COALESCE(public.gk_my_role(), '') NOT IN ('OWNER', 'ADMIN', 'STAFF_KASKU') THEN
+    RAISE EXCEPTION 'Akses ditolak' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT 'proyek'::TEXT, s.row_id::TEXT, s.data->>'project_name', s.data->>'status'
+    FROM public.sync_records s
+    WHERE s.table_name = 'projects' AND NOT s.deleted AND COALESCE(s.data->>'project_name', '') <> ''
+    UNION ALL
+    SELECT 'material'::TEXT, s.row_id::TEXT, s.data->>'material_name', NULL::TEXT
+    FROM public.sync_records s
+    WHERE s.table_name = 'materials' AND NOT s.deleted AND COALESCE(s.data->>'material_name', '') <> ''
+      AND COALESCE(s.data->>'is_archived', 'false') <> 'true';
+END $$;
+REVOKE ALL ON FUNCTION public.kasku_referensi() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.kasku_referensi() TO authenticated;
 
 COMMIT;
 

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { masukkanSalinan, simpanBuku, simpanProyek } from '@/lib/kasku/db';
+import { perbaruiAcuan } from '@/lib/kasku/acuan';
+import { masukkanSalinan, simpanBuku, simpanNilaiProyek } from '@/lib/kasku/db';
 import { kirimSalinan, unduh } from '@/lib/kasku/berkas';
 import { buildXlsx, type XCell } from '@/lib/rab/xlsxWriter';
 import {
@@ -29,7 +30,7 @@ export function PendampingApp() {
   const admin = useAdmin();
   const [kabar, setKabar] = useState('');
   const [bulan, setBulan] = useState(() => tanggalLokal().slice(0, 7));
-  const [sunting, setSunting] = useState<Proyek | 'baru' | null>(null);
+  const [sunting, setSunting] = useState<Proyek | null>(null);
 
   if (gagal) return <main className={s.lebar}><p>Data di browser ini tidak bisa dibaca. Tutup tab lain, lalu muat ulang.</p></main>;
   if (!isi) return <main className={s.lebar} aria-busy="true" />;
@@ -37,6 +38,7 @@ export function PendampingApp() {
   const masukkan = async (f: File) => {
     try {
       const n = await masukkanSalinan(bacaSalinan(await f.text()));
+      void perbaruiAcuan(); // salinan bisa membawa nama proyek yang lama
       setKabar(`Salinan digabungkan. ${n} catatan baru.`);
     } catch (e) {
       setKabar(e instanceof Error ? e.message : 'Salinan tidak bisa dibaca.');
@@ -81,13 +83,19 @@ export function PendampingApp() {
       <section className={s.tanpaCetak}>
         <div className={cls(s.deret, s.antara)}>
           <h2>Keuntungan per proyek</h2>
-          <button type="button" className={s.tombol} onClick={() => setSunting('baru')}>Tambah proyek</button>
+          <button
+            type="button"
+            className={s.tombol}
+            onClick={async () => setKabar((await perbaruiAcuan()) ? 'Nama proyek dan material sudah yang terbaru.' : 'Nama proyek belum bisa diambil. Periksa internet dan login GudanKu, lalu coba lagi.')}
+          >
+            Perbarui nama
+          </button>
         </div>
+        <p>Nama proyek diambil dari GudanKu dan RaB.Ku. Proyek baru dibuat di sana.</p>
         {sunting && (
           <FormProyek
-            key={sunting === 'baru' ? 'baru' : sunting.id}
-            awal={sunting === 'baru' ? null : sunting}
-            namaTerpakai={isi.proyek.filter((p) => sunting === 'baru' || p.id !== sunting.id).map((p) => p.nama.toLowerCase())}
+            key={sunting.id}
+            awal={sunting}
             tutup={() => setSunting(null)}
           />
         )}
@@ -102,7 +110,7 @@ export function PendampingApp() {
         </>
       ) : (
         <p className={s.kabar}>
-          Belum ada buku di perangkat ini. Masukkan salinan dari HP pencatat. Nama proyek sudah bisa ditambahkan sekarang, lalu dikirim ke HP itu lewat “Kirim salinan”.
+          Belum ada buku di perangkat ini. Masukkan salinan dari HP pencatat.
         </p>
       )}
     </main>
@@ -112,12 +120,13 @@ export function PendampingApp() {
 function TabelProyek({ isi, sunting }: { isi: IsiBuku; sunting: (p: Proyek) => void }) {
   const baris = [...isi.proyek]
     .sort((a, b) => a.status.localeCompare(b.status) || a.nama.localeCompare(b.nama, 'id'))
-    .map((p) => ({ p, r: rekapProyek(p, isi.catatan) }));
+    .map((p) => ({ p, r: rekapProyek(p, isi.catatan) }))
+    .filter(({ p, r }) => !p.hilang || r.biaya > 0 || p.nilai_kontrak > 0);
   const berkontrak = baris.filter((b) => b.p.nilai_kontrak > 0);
   const untung = berkontrak.reduce((t, b) => t + b.r.keuntungan, 0);
   const harian = totalHarian(isi.catatan);
   const tanpaKontrak = baris.length - berkontrak.length;
-  if (baris.length === 0) return <p>Belum ada proyek. Tambahkan nama proyek supaya pengeluaran bisa ditandai.</p>;
+  if (baris.length === 0) return <p>Belum ada proyek di GudanKu atau RaB.Ku.</p>;
   return (
     <div className={s.gulir}>
       <table className={s.tabel}>
@@ -138,6 +147,7 @@ function TabelProyek({ isi, sunting }: { isi: IsiBuku; sunting: (p: Proyek) => v
             <tr key={p.id}>
               <td>
                 {p.nama} <span className={s.label}>{p.status === 'berjalan' ? 'sementara' : 'final'}</span>
+                {p.hilang && <> <span className={s.label}>tidak ada lagi di GudanKu</span></>}
               </td>
               <td className={s.kanan}>{r.margin === null ? 'Belum diisi' : rupiah(p.nilai_kontrak)}</td>
               <td className={s.kanan}>{rupiah(r.biaya)}</td>
@@ -182,32 +192,25 @@ function IsianUang({ label, nilai, ubah }: { label: string; nilai: number; ubah:
   );
 }
 
-function FormProyek({ awal, namaTerpakai, tutup }: { awal: Proyek | null; namaTerpakai: string[]; tutup: () => void }) {
-  const [nama, setNama] = useState(awal?.nama ?? '');
-  const [nilai, setNilai] = useState(awal?.nilai_kontrak ?? 0);
-  const [terima, setTerima] = useState(awal?.diterima_klien ?? 0);
-  const [status, setStatus] = useState<Proyek['status']>(awal?.status ?? 'berjalan');
+function FormProyek({ awal, tutup }: { awal: Proyek; tutup: () => void }) {
+  const [nilai, setNilai] = useState(awal.nilai_kontrak);
+  const [terima, setTerima] = useState(awal.diterima_klien);
+  const [status, setStatus] = useState<Proyek['status']>(awal.status);
   const [salah, setSalah] = useState('');
   return (
     <form
       className={s.formulir}
       onSubmit={async (e) => {
         e.preventDefault();
-        const n = nama.trim().replace(/\s+/g, ' ');
-        if (!n) return setSalah('Isi nama proyek.');
-        if (n.toLowerCase() === 'harian' || namaTerpakai.includes(n.toLowerCase())) return setSalah('Nama ini sudah dipakai. Beri nama lain supaya tidak tertukar.');
         try {
-          await simpanProyek({ id: awal?.id, nama: n, nilai_kontrak: nilai, diterima_klien: terima, status });
+          await simpanNilaiProyek(awal.id, { nilai_kontrak: nilai, diterima_klien: terima, status });
           tutup();
         } catch {
           setSalah('Belum tersimpan. Coba lagi.');
         }
       }}
     >
-      <label className={s.isian}>
-        Nama proyek
-        <input value={nama} maxLength={40} autoFocus onChange={(e) => setNama(e.target.value)} />
-      </label>
+      <strong>{awal.nama}</strong>
       <IsianUang label="Nilai kontrak (termasuk tambahan)" nilai={nilai} ubah={setNilai} />
       <IsianUang label="Sudah diterima dari klien" nilai={terima} ubah={setTerima} />
       <label className={s.isian}>

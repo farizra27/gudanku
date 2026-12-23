@@ -22,6 +22,14 @@ export interface Proyek {
   diterima_klien: number;
   status: 'berjalan' | 'ditutup';
   diubah: string;
+  /** true = sudah tidak ada di GudanKu/RaB.Ku: tidak bisa dipilih lagi, catatan lamanya tetap dihitung */
+  hilang?: boolean;
+}
+
+/** Nama bersama dari GudanKu/RaB.Ku. KasKu hanya membaca, tidak pernah membuat atau mengubahnya. */
+export interface Acuan {
+  proyek: { id: string; nama: string; status: string | null }[];
+  material: { id: string; nama: string }[];
 }
 
 export interface Catatan {
@@ -189,6 +197,38 @@ export function rekapProyek(p: Proyek, catatan: Catatan[]): RekapProyek {
     margin: p.nilai_kontrak > 0 ? (keuntungan / p.nilai_kontrak) * 100 : null,
     belumDiterima: p.nilai_kontrak - p.diterima_klien,
   };
+}
+
+/** Proyek yang belum pernah diisi nilainya di KasKu; isian dari perangkat mana pun selalu lebih baru. */
+export const BELUM_DIUBAH = '1970-01-01T00:00:00.000Z';
+
+/**
+ * Cocokkan daftar proyek KasKu dengan daftar bersama. Hanya nama dan keberadaan yang mengikuti acuan; nilai kontrak,
+ * uang diterima, status, dan `diubah` milik KasKu dibiarkan. Mengembalikan baris yang perlu ditulis saja.
+ */
+export function cocokkanProyek(lama: Proyek[], acuan: Acuan['proyek']): Proyek[] {
+  const ada = new Map(lama.map((p) => [p.id, p]));
+  const hasil: Proyek[] = [];
+  for (const a of acuan) {
+    const p = ada.get(a.id);
+    ada.delete(a.id);
+    if (!p) {
+      hasil.push({ id: a.id, nama: a.nama, nilai_kontrak: 0, diterima_klien: 0, status: a.status === 'SELESAI' ? 'ditutup' : 'berjalan', diubah: BELUM_DIUBAH });
+    } else if (p.nama !== a.nama || p.hilang) {
+      hasil.push({ ...p, nama: a.nama, hilang: false });
+    }
+  }
+  for (const p of ada.values()) if (!p.hilang) hasil.push({ ...p, hilang: true });
+  return hasil;
+}
+
+/** Cari nama material: semua kata harus ada, yang diawali ketikan tampil dulu, tanpa nama ganda. */
+export function cariMaterial(nama: string[], ketikan: string, maks = 8): string[] {
+  const kata = ketikan.toLowerCase().split(/\s+/).filter(Boolean);
+  const unik = [...new Map(nama.map((n) => [n.toLowerCase(), n])).values()].sort((a, b) => a.localeCompare(b, 'id'));
+  const cocok = unik.filter((n) => kata.every((k) => n.toLowerCase().includes(k)));
+  const depan = (n: string) => (kata[0] && n.toLowerCase().startsWith(kata[0]) ? 0 : 1);
+  return cocok.sort((a, b) => depan(a) - depan(b)).slice(0, maks);
 }
 
 export function totalHarian(catatan: Catatan[], bulan?: string): number {

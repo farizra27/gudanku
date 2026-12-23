@@ -87,3 +87,23 @@ test('salinan: bolak-balik utuh, berkas rusak ditolak', () => {
     assert.throws(() => k.bacaSalinan(k.tulisSalinan(isi({ catatan: [c(buruk)] }))), /rusak/);
   }
 });
+
+test('nama proyek mengikuti GudanKu/RaB.Ku tanpa menyentuh isian KasKu', () => {
+  const lama = [{ ...p, nama: 'Lama' }, { ...p, id: 'q', nama: 'Dihapus' }];
+  const acuan = [{ id: 'p', nama: 'Baru', status: 'SELESAI' }, { id: 'r', nama: 'Proyek R', status: 'BERJALAN' }];
+  const u = Object.fromEntries(k.cocokkanProyek(lama, acuan).map((x) => [x.id, x]));
+  assert.deepEqual([u.p.nama, u.p.nilai_kontrak, u.p.status, u.p.diubah], ['Baru', 100_000_000, 'berjalan', '1']);
+  assert.equal(u.q.hilang, true);
+  assert.deepEqual([u.r.nama, u.r.nilai_kontrak, u.r.diubah], ['Proyek R', 0, k.BELUM_DIUBAH]);
+  const kini = lama.map((x) => u[x.id] ?? x).concat(u.r);
+  assert.deepEqual(k.cocokkanProyek(kini, acuan), []);
+  assert.equal(k.cocokkanProyek(kini, [...acuan, { id: 'q', nama: 'Dihapus', status: null }])[0].hilang, false);
+});
+
+test('cari material', () => {
+  const n = ['Semen Gresik', 'Lem semen', 'semen gresik', 'Besi 10'];
+  assert.equal(k.cariMaterial(n, 'semen').length, 2);
+  assert.match(k.cariMaterial(n, 'semen')[0], /^semen gresik$/i);
+  assert.deepEqual(k.cariMaterial(n, 'gres sem').length, 1);
+  assert.deepEqual(k.cariMaterial(n, 'cat'), []);
+});
