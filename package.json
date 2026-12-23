@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

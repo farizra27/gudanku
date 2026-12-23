@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { KASKU_HOME, isKaskuOnlyRole, isLogoutRequest } from '@/lib/roles';
 import {
   getActiveUser,
   loadFullSnapshot,
@@ -138,6 +139,20 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           acc ? 'Akun Anda dinonaktifkan oleh OWNER.' : 'Akun ini belum terdaftar di GudanKu. Minta OWNER membuatkan akun.'
         );
         setAuthStatus('signed_out');
+        return;
+      }
+      // Staff KasKu: dialihkan SEBELUM perangkat disiapkan / disinkronkan, jadi data GudanKu & RaB.Ku tidak pernah diunduh
+      if (isKaskuOnlyRole(acc.role)) {
+        setSyncSession(null);
+        if (isLogoutRequest()) {
+          await signOut();
+          window.history.replaceState(null, '', '/');
+          setAccount(null);
+          setAuthStatus('signed_out');
+        } else {
+          setAuthStatus('checking');
+          window.location.replace(KASKU_HOME);
+        }
         return;
       }
       setAccount(acc);

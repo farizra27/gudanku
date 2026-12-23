@@ -1,6 +1,6 @@
 'use client';
 
-import { ALL_ROLES, canUseRabApp, isAdminRole, isRabOnlyRole, roleLabel } from '@/lib/roles';
+import { ALL_ROLES, canUseAllKasku, canUseRabApp, isAdminRole, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import Link from 'next/link';
 import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
@@ -192,9 +192,9 @@ export default function SettingsPage() {
         <section aria-label="Pilih Aplikasi" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Aplikasi</h2>
-            <p className="text-xs text-slate-500">Pindah antara GudanKu (gudang &amp; proyek) dan RaB.Ku (Rencana Anggaran Biaya).</p>
+            <p className="text-xs text-slate-500">Pindah antara GudanKu (gudang &amp; proyek) dan RaB.Ku (Rencana Anggaran Biaya){canUseAllKasku(activeUser) && ', atau buka KasKu (buku kas)'}.</p>
           </div>
-          <nav aria-label="App-Switcher" className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 bg-slate-100 p-1">
+          <nav aria-label="App-Switcher" className={`grid gap-1 rounded-control border border-slate-200 bg-slate-100 p-1 ${canUseAllKasku(activeUser) ? 'grid-cols-3' : 'grid-cols-2'}`}>
             {([
               { app: 'gudanku', href: '/', label: 'GudanKu' },
               { app: 'rab', href: '/rab', label: 'RaB.Ku' },
@@ -214,6 +214,12 @@ export default function SettingsPage() {
                 </Link>
               );
             })}
+            {/* <a> biasa (muat penuh), supaya tema dan sinkron GudanKu berhenti sebelum KasKu terbuka */}
+            {canUseAllKasku(activeUser) && (
+              <a href="/kasku/pendamping" className="flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold text-slate-700 transition-colors hover:bg-white">
+                KasKu
+              </a>
+            )}
           </nav>
         </section>
       )}

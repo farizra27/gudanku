@@ -3,7 +3,7 @@
 // Update 11 Des 2026: role STAFF_RAB ("Staff RaB.Ku") — hanya aplikasi RaB.Ku + Pengaturan Akun/Aplikasi.
 import type { UserRole } from '@/types/database';
 
-export const ALL_ROLES: UserRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR', 'STAFF_RAB'];
+export const ALL_ROLES: UserRole[] = ['ADMIN', 'OWNER', 'ADMIN_GUDANG', 'MANDOR', 'STAFF_RAB', 'STAFF_KASKU'];
 
 export const ROLE_LABEL: Record<UserRole, string> = {
   ADMIN: 'Admin',
@@ -11,6 +11,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   ADMIN_GUDANG: 'Staff Gudang',
   MANDOR: 'Mandor',
   STAFF_RAB: 'Staff RaB.Ku',
+  STAFF_KASKU: 'Staff KasKu',
 };
 
 export function roleLabel(role: string | null | undefined): string {
@@ -51,4 +52,24 @@ export function isPathAllowedForRabOnly(pathname: string | null | undefined): bo
 /** Khusus ADMIN: Daftar Pengguna, Master Data, Arsip SKU, Data Dummy QA (Settings). */
 export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'ADMIN';
+}
+
+/** KasKu (/kasku): OWNER dan ADMIN aktif mendapat akses penuh yang sama. */
+export function canUseAllKasku(user: { role?: string | null; is_active?: boolean | null } | null | undefined): boolean {
+  return !!user && user.is_active !== false && isOwnerLike(user.role);
+}
+
+/**
+ * Role yang HANYA boleh memakai KasKu (tidak bisa membuka GudanKu, RaB.Ku, maupun Settings).
+ * Sama dengan RLS gk_is_kasku_only() di supabase/migration_role_staff_kasku.sql.
+ */
+export function isKaskuOnlyRole(role: string | null | undefined): boolean {
+  return role === 'STAFF_KASKU';
+}
+
+export const KASKU_HOME = '/kasku';
+
+/** KasKu mengarahkan ke `/?keluar=1` untuk logout, karena KasKu sendiri tidak memuat kode Supabase. */
+export function isLogoutRequest(): boolean {
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('keluar');
 }

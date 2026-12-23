@@ -629,6 +629,10 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (
 * Setelah login (atau saat membuka rute GudanKu mana pun) langsung dialihkan ke `/rab` (`isPathAllowedForRabOnly()` + `router.replace` di `AppShell`). Tampilan selalu RaB.Ku (juga di Settings): tanpa App-Switcher, tanpa Notifikasi GudanKu, breadcrumb berakar `RaB.Ku`.
 * Pengaman sebenarnya di database (`supabase/migration_role_staff_rab.sql`): `gk_rab_is_owner()` menerima `STAFF_RAB`; policy RESTRICTIVE di `sync_records` membatasi baca ke `rab_%` + data referensi yang dibaca RaB.Ku (`gk_rab_only_readable()`), dan tulis hanya ke `rab_%` + baris `users` miliknya; tabel relasional GudanKu ber-RLS lain tertutup (`gk_block_rab_only`).
 
+### 6.0b Role Staff KasKu (`STAFF_KASKU`, 23 Des 2026)
+* Role khusus KasKu: hanya `/kasku`. Setelah login atau saat membuka rute lain (termasuk `/rab`, `/settings`, dan alamat yang tidak ada seperti `/gudanku`) dikembalikan ke `/kasku`. Pengalihan terjadi di `AppDataContext.refreshAuth()` sebelum perangkat disiapkan, jadi data GudanKu & RaB.Ku tidak diunduh.
+* Pengaman di database: `supabase/migration_role_staff_kasku.sql` (`gk_is_kasku_only()`, policy RESTRICTIVE `gk_block_kasku_only`).
+
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
 * **App-Switcher** `GudanKu | RaB.Ku` ada di **Settings** (sejak 5 Des 2026, §3ag; sebelumnya di sidebar dan drawer), dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.

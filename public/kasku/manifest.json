@@ -1,0 +1,17 @@
+{
+  "id": "/kasku",
+  "name": "Buku Kas",
+  "short_name": "Buku Kas",
+  "description": "Buku kas harian dan proyek",
+  "lang": "id",
+  "start_url": "/kasku",
+  "scope": "/kasku",
+  "display": "standalone",
+  "background_color": "#FBF6E9",
+  "theme_color": "#FBF6E9",
+  "icons": [
+    { "src": "/kasku/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/kasku/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/kasku/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

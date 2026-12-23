@@ -1,4 +1,4 @@
-export type UserRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR' | 'STAFF_RAB';
+export type UserRole = 'OWNER' | 'ADMIN' | 'ADMIN_GUDANG' | 'MANDOR' | 'STAFF_RAB' | 'STAFF_KASKU';
 
 export interface UserRecord {
   user_id: string;
