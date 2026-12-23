@@ -2,7 +2,7 @@
 import type { FurnitureKind, RabFurniture, RabPlumbPoint } from '@/types/rab';
 import type { Item3, P3, Solid3 } from './rab3d';
 import { furnSize } from './rabFurniture';
-import { PIPE_COLOR, pointInch, sanBox, SAN_LID, tankShape, wallOd } from './rabPlumbing';
+import { inPit, lidSpot, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, sanBox, SAN_LID, SPOUT_Z, tankShape, wallOd } from './rabPlumbing';
 
 export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean };
 
@@ -169,10 +169,29 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
 export const TANK_WATER = '#7cc4ec';
 /** Warna dinding bata ground tank. */
 export const TANK_BRICK = '#b9785a';
-/** Titik pemipaan. `z0` = muka lantai/tanah di titik itu. */
-export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
+/** Titik pemipaan. `surf` = muka lantai/tanah di titik itu, `pipeZ` = elevasi pipa yang datang ke pembuangan. */
+export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null): SanPart[] {
   const out: SanPart[] = [];
+  const el = pointElev(q);
+  const z0 = surf + el;
   const g = local(q.x, q.y, Number(q.rot) || 0, z0, out);
+  if (inPit(q)) {
+    // Sumber air tertanam: bak bata di dalam tanah dengan tutup rata muka tanah.
+    const b = sanBox(q);
+    const [W, L, T] = [b.w + 0.16, b.l + 0.16, 0.06];
+    const lid = -el;
+    g.box(0, 0, W, L, -0.05, 0, CONCRETE, undefined, 0, true);
+    for (const s of [-1, 1]) {
+      g.box((s * (W - T)) / 2, 0, T, L, 0, lid - 0.05, CONCRETE, undefined, 0, true);
+      g.box(0, (s * (L - T)) / 2, W - 2 * T, T, 0, lid - 0.05, CONCRETE, undefined, 0, true);
+    }
+    g.box(0, 0, W, L, lid - 0.05, lid + 0.004, '#8f8b83');
+    g.box(0, 0, W - 0.1, L - 0.1, lid + 0.004, lid + 0.007, '#a8a49b');
+    g.rod([[-0.07, 0, lid + 0.01], [0.07, 0, lid + 0.01]], 0.006, '#4b5563', 'LOGAM');
+    const deep: SanPart[] = [];
+    for (const p of pointParts({ ...q, elev: 0 }, z0)) deep.push({ ...p, deep: true });
+    return [...out, ...deep];
+  }
   const { w, l, d } = sanBox(q);
   const r = wallOd(pointInch(q)) / 2;
   switch (q.kind) {
@@ -190,8 +209,12 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
         g.rod([[u - s * 0.18, v, 0.03], [u - s * 0.18, v, 0.06], [u + s * 0.18, v, 0.06], [u + s * 0.18, v, 0.03]], 0.007, '#4b5563', 'LOGAM', true);
       };
       if (q.kind === 'SEPTIC') {
+        // Dop pipa 4" di muka tanah / lantai: satu-satunya bagian yang terlihat dari Lantai 1.
+        const [cu, cv, cs] = lidSpot(q)!;
+        g.cyl(cu, cv, cs / 2 - 0.008, -t, 0.012, PVC, 'KERAMIK');
+        g.cyl(cu, cv, cs / 2, 0.004, 0.022, '#f3f4f6', 'KERAMIK');
+        g.box(cu, cv, 0.05, 0.016, 0.022, 0.032, '#d1d5db');
         const s = Math.min(0.5, w * 0.45);
-        hatch(0, -l * 0.25, s);
         hatch(0, l * 0.29, s);
         // Pipa hawa.
         g.rod([[w * 0.36, l * 0.42, 0], [w * 0.36, l * 0.42, 0.45]], 0.03, PVC, 'KERAMIK', true);
@@ -228,7 +251,7 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
     }
     case 'METERAN_AIR': {
       g.box(0, 0, w, l, 0, 0.05, CONCRETE);
-      g.rod([[-w / 2 - 0.02, 0, 0.13], [w / 2 + 0.05, 0, 0.13]], 0.017, PIPE_COLOR.BERSIH);
+      g.rod([[-w / 2 - 0.02, 0, 0.13], [w / 2 + 0.05, 0, 0.13]], 0.017, pipeShade('BERSIH', '1'));
       g.cyl(0, 0, 0.055, 0.09, 0.19, '#1d4ed8');
       g.cyl(0, 0, 0.048, 0.19, 0.2, '#e0f2fe', 'KERAMIK');
       g.box(-w * 0.32, 0, 0.05, 0.015, 0.16, 0.175, '#dc2626');
@@ -253,24 +276,38 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
       g.cyl(0, 0, r * 0.65, r * 1.85, r * 1.85 + 0.01, '#9ca3af', 'LOGAM');
       return out;
     }
+    case 'BUANG_GOT':
     case 'BUANG_HUJAN': {
+      const col = q.kind === 'BUANG_GOT' ? PIPE_COLOR.KOTOR : PIPE_COLOR.HUJAN;
+      if (outletLook(q) === 2) {
+        // Ujung pipa: masuk dari belakang, kerah, lalu knee condong ke bawah.
+        const z = q.kind === 'BUANG_HUJAN' ? SPOUT_Z : pipeZ != null ? pipeZ - z0 : -0.35;
+        const deep = z < -0.05;
+        g.rod([[0, -0.14, z], [0, 0.02, z]], r, col, undefined, deep);
+        g.rod([[0, -0.03, z], [0, 0.03, z]], r * 1.22, col, undefined, deep);
+        g.rod([[0, 0.02, z], [0, 0.02 + r * 2.4, z - r * 2.4]], r, col, undefined, deep);
+        g.rod([[0, 0.02 + r * 1.6, z - r * 1.6], [0, 0.02 + r * 2.5, z - r * 2.5]], r * 1.2, col, undefined, deep);
+        g.rod([[0, 0.02 + r * 2.49, z - r * 2.49], [0, 0.02 + r * 2.53, z - r * 2.53]], r * 0.92, '#111827', undefined, deep);
+        return out;
+      }
       // Bak tangkap tertanam bergril: pipa air hujan masuk dari samping (di bawah tanah).
       const T = 0.04;
-      const BOT = -0.48;
+      const zp = pipeZ != null ? Math.min(-0.12, pipeZ - z0) : -0.3;
+      const BOT = Math.min(-0.48, zp - 0.16);
       g.box(0, 0.12, w, l, BOT, BOT + T, CONCRETE);
       for (const sg of [-1, 1]) {
         g.box((sg * (w - T)) / 2, 0.12, T, l, BOT + T, 0.02, CONCRETE);
         g.box(0, 0.12 + (sg * (l - T)) / 2, w - 2 * T, T, BOT + T, 0.02, CONCRETE);
       }
       for (let i = -3; i <= 3; i++) g.box((i * w) / 8, 0.12, 0.012, l * 0.9, 0.02, 0.032, '#374151', 'LOGAM');
-      g.rod([[0, 0.12 - l / 2 - 0.05, -0.3], [0, 0.12 - l / 2 + 0.08, -0.3]], r * 1.12, PIPE_COLOR.HUJAN);
+      g.rod([[0, 0.12 - l / 2 - 0.05, zp], [0, 0.12 - l / 2 + 0.08, zp]], r * 1.12, col);
       return out;
     }
     case 'SUMUR_BOR': {
       g.box(0, 0, w, l, -0.05, 0.06, CONCRETE);
       g.rod([[0, 0, 0.05], [0, 0, 0.38]], 0.057, '#64748b');
       g.rod([[0, 0, 0.36], [0, 0, 0.42]], 0.07, '#475569');
-      g.rod([[0, 0, 0.4], [0, 0, 0.5], [0, 0.18, 0.5]], 0.017, PIPE_COLOR.BERSIH);
+      g.rod([[0, 0, 0.4], [0, 0, 0.5], [0, 0.18, 0.5]], 0.017, pipeShade('BERSIH', '1'));
       // Pipa selubung menerus ke dalam tanah (digambar 4 m pertama).
       const D = Math.min(4, Math.max(1, d));
       g.rod([[0, 0, -D], [0, 0, 0.05]], 0.057, '#64748b', undefined, true);
@@ -286,15 +323,15 @@ export function pointParts(q: RabPlumbPoint, z0: number): SanPart[] {
       g.box(-w * 0.14, -0.03, w * 0.26, 0.09, 0.05, 0.1, '#1e3a8a');
       g.box(-w * 0.14, -0.03, 0.1, 0.07, 0.24, 0.29, '#111827');
       g.cyl(w * 0.34, 0.0, 0.075, 0.06, 0.31, '#dc2626');
-      g.rod([[w * 0.18, -0.03, 0.17], [w * 0.18, l / 2 + 0.05, 0.17]], 0.017, PIPE_COLOR.BERSIH);
-      g.rod([[w * 0.18, -0.03, 0.24], [w * 0.18, -0.03, 0.42]], 0.017, PIPE_COLOR.BERSIH);
+      g.rod([[w * 0.18, -0.03, 0.17], [w * 0.18, l / 2 + 0.05, 0.17]], 0.017, pipeShade('BERSIH', '1'));
+      g.rod([[w * 0.18, -0.03, 0.24], [w * 0.18, -0.03, 0.42]], 0.017, pipeShade('BERSIH', '1'));
       return out;
     }
     case 'POMPA_DORONG': {
       // Pompa dorong (booster) segaris pipa: badan kuningan, motor bulat & kotak otomatis.
       g.box(0, 0, w, l, 0, 0.05, CONCRETE);
       g.box(0, 0, 0.05, 0.05, 0.05, 0.14, '#64748b', 'LOGAM');
-      g.rod([[-w / 2 - 0.04, 0, 0.18], [w / 2 + 0.04, 0, 0.18]], 0.017, PIPE_COLOR.BERSIH);
+      g.rod([[-w / 2 - 0.04, 0, 0.18], [w / 2 + 0.04, 0, 0.18]], 0.017, pipeShade('BERSIH', '1'));
       g.rod([[-w * 0.3, 0, 0.18], [w * 0.3, 0, 0.18]], 0.03, '#b08d45', 'LOGAM');
       g.rod([[0, -0.03, 0.18], [0, 0.03, 0.18]], 0.06, '#b08d45', 'LOGAM');
       g.rod([[0, 0.03, 0.18], [0, 0.16, 0.18]], 0.062, '#15803d');

@@ -21,9 +21,10 @@ export { openingZ };
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
 import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
-import { BURIED_KINDS, INCH_MM, PIPE_COLOR, zAt } from './rabPlumbing';
+import { BURIED_KINDS, INCH_MM, OUTLET_KINDS, PIPE_COLOR, zAt } from './rabPlumbing';
 import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
+import { pipeNetOf } from './rabPipeNet';
 import { isSlab3, rebar3, type Rebar3Cage } from './rab3dRebar';
 import { fixtureZ } from './rabFixture';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
@@ -1391,11 +1392,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const buried = BURIED_KINDS.includes(q.kind);
       // Septictank, resapan, bak kontrol: tutupnya rata muka tanah (atau lantai bila di dalam ruangan).
       const inRoom = roomAt(f, q.x, q.y);
-      // Tutup ground tank rata dengan lantai di atasnya, termasuk lantai carport / teras.
-      const cover = q.kind === 'GROUND_TANK' ? coverZ(site, (r) => (pos.get(r.id) ? roomPolyOf(r, pos.get(r.id)!) : null), base, f, q.x, q.y) : null;
+      // Titik di carport / teras duduk di lantainya (tutupnya rata lantai), bukan di tanah di bawahnya. Ground tank: rata dengan lantai di atasnya, termasuk lantai carport / teras.
+      const cover = q.kind === 'GROUND_TANK' || (!inRoom && f === lowest) ? coverZ(site, (r) => (pos.get(r.id) ? roomPolyOf(r, pos.get(r.id)!) : null), base, f, q.x, q.y) : null;
       const zq = cover != null ? cover : buried && !inRoom ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : floorAt(f, q.x, q.y);
-      const outZ = !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
-      for (const p of pointParts(q, outZ)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : {}) });
+      const outZ = cover == null && !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
+      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : {}) });
     }
   }
 
