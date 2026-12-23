@@ -109,9 +109,14 @@ export function PendampingApp() {
           <PengaturanBuku key={isi.buku.diubah} buku={isi.buku} catatan={isi.catatan} selesai={setKabar} />
         </>
       ) : (
-        <p className={s.kabar}>
-          Belum ada buku di perangkat ini. Masukkan salinan dari HP pencatat.
-        </p>
+        <section>
+          <h2>Buku kas di perangkat ini belum dimulai</h2>
+          <p>Owner dan Admin bisa mencatat langsung, dengan fitur yang sama seperti Staff KasKu.</p>
+          <div className={s.deret}>
+            <a className={cls(s.tombol, s.utama)} href="/kasku">Mulai mencatat</a>
+          </div>
+          <p>Ingin melihat catatan Staff KasKu? Jangan mulai buku baru. Minta salinannya, lalu tekan “Masukkan salinan”.</p>
+        </section>
       )}
     </main>
     </>

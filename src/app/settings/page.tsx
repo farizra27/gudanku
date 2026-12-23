@@ -216,7 +216,7 @@ export default function SettingsPage() {
             })}
             {/* <a> biasa (muat penuh), supaya tema dan sinkron GudanKu berhenti sebelum KasKu terbuka */}
             {canUseAllKasku(activeUser) && (
-              <a href="/kasku/pendamping" className="flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold text-slate-700 transition-colors hover:bg-white">
+              <a href="/kasku" className="flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold text-slate-700 transition-colors hover:bg-white">
                 KasKu
               </a>
             )}
