@@ -1740,6 +1740,26 @@ export interface RabDataSnapshot {
   rab_addendum_items: RabAddendumItem[];
 }
 
+/**
+ * Batch template: satu ruangan (mis. kamar mandi lengkap) atau seluruh denah rumah yang disimpan untuk dipakai di proyek
+ * lain. `site` = denah kecil berisi ruangan, struktur, bukaan & isinya saja (lihat rabTemplate.ts).
+ */
+export type RabTemplateKind = 'ROOM' | 'HOUSE';
+export interface RabTemplate {
+  id: string;
+  kind: RabTemplateKind;
+  name: string;
+  site: RabSiteModel;
+  /** Ukuran kotak denah (m) & luas lantai (m²), untuk kartu daftar. */
+  w: number;
+  l: number;
+  area: number;
+  rooms: number;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export const RAB_TABLES = [
   'rab_headers',
   'rab_work_items',

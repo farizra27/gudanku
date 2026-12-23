@@ -70,6 +70,13 @@ const grow = (poly: Pt[], m: number): Pt[] => {
 
 /** Salin ruangan/area beserta struktur & tampilan di dalamnya. */
 export function copyRoom(site: RabSiteModel, roomId: string): RabClip | null {
+  const clip = roomClip(site, roomId);
+  if (clip) writeClip(clip);
+  return clip;
+}
+
+/** Isi salinan ruangan tanpa menyentuh clipboard. */
+export function roomClip(site: RabSiteModel, roomId: string): Extract<RabClip, { kind: 'ROOM' }> | null {
   const pos = layoutSite(site);
   const r = site.rooms.find((x) => x.id === roomId);
   const rc = r ? pos.get(r.id) : null;
@@ -78,7 +85,7 @@ export function copyRoom(site: RabSiteModel, roomId: string): RabClip | null {
   const poly = grow(roomPolyOf(r, rc), 0.05);
   const inside = (x: number, y: number) => pointInPoly(poly, x, y);
   const lineIn = (b: { x1: number; y1: number; x2: number; y2: number }) => inside(b.x1, b.y1) && inside(b.x2, b.y2);
-  const clip: RabClip = {
+  return {
     kind: 'ROOM',
     anchor: [rc.x + rc.w / 2, rc.y + rc.h / 2],
     room: { ...r, x: rc.x, y: rc.y },
@@ -90,8 +97,6 @@ export function copyRoom(site: RabSiteModel, roomId: string): RabClip | null {
     furniture: (site.furniture || []).filter((f) => (f.floor ?? 1) === fl && inside(f.x, f.y)),
     objects: (site.objects || []).filter((o) => (o.floor ?? 1) === fl && inside(o.x, o.y)),
   };
-  writeClip(clip);
-  return clip;
 }
 
 export function copyFurniture(site: RabSiteModel, id: string): RabClip | null {
@@ -112,7 +117,7 @@ export function copyObject(site: RabSiteModel, id: string): RabClip | null {
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-function uniqueName(site: RabSiteModel, name: string): string {
+export function uniqueName(site: Pick<RabSiteModel, 'rooms'>, name: string): string {
   const taken = new Set(site.rooms.map((r) => r.name));
   const base = name.replace(/ \(\d+\)$/, '');
   let k = 2;

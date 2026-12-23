@@ -79,6 +79,8 @@ export const SYNC_TABLES = [
   'master_finishing_assets',
   // Revisi 16 Des: Master Spesifikasi Material (dibaca juga oleh GudanKu)
   'master_material_specs',
+  // Batch template: template ruangan & rumah (RLS 'rab_%' yang sudah ada)
+  'rab_templates',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */
