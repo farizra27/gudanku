@@ -20,11 +20,13 @@ import { cablesOf, nymLabel } from '@/lib/rab/rabCable';
 import { allElec, elecSymbol, type PlacedElec } from '@/lib/rab/rabElec';
 import { allLamps, LAMP_META, lampSymbol } from '@/lib/rab/rabLamp';
 import { calcView } from '@/lib/rab/rabAreaRoom';
+import { cornerRows } from '@/lib/rab/rabCornerGlass';
+import { cmOf, HAND_NOTE, matLabel, mirrorNote, modelLabel, openingRows, placeSummary, sillSummary, swingSummary } from '@/lib/rab/rabOpeningTable';
 import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf } from './dwg3dGeom';
 
-export type SheetKind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN';
-export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 'Tampak', POTONGAN: 'Potongan', LISTRIK: 'Denah listrik', KUSEN: 'Detail kusen' };
+export type SheetKind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 'TABEL';
+export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 'Tampak', POTONGAN: 'Potongan', LISTRIK: 'Denah listrik', KUSEN: 'Detail kusen', TABEL: 'Tabel pintu & jendela' };
 export const SHEET_KINDS = Object.keys(SHEET_LABEL) as SheetKind[];
 export const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
 export const ORTHO_LABEL: Record<OrthoView, string> = { S: 'Tampak Depan (Selatan)', U: 'Tampak Belakang (Utara)', T: 'Tampak Kanan (Timur)', B: 'Tampak Kiri (Barat)' };
@@ -449,6 +451,72 @@ function kusenFigs(site: RabSiteModel, m: Model3, scale: number, o: WorkDrawingO
   return out;
 }
 
+/** Tabel Pintu & Jendela selebar lembar; bersambung ke lembar berikutnya bila barisnya banyak. */
+function openingTableFigs(site: RabSiteModel, paper: keyof typeof PAPER): Fig[] {
+  const U = usable(paper);
+  const rows = openingRows(site).filter((q) => q.n > 0);
+  const corner = cornerRows(site);
+  if (!rows.length && !corner.length) return [];
+  const th = paper === 'A4' ? 1.75 : 2.1;
+  const COLS: [string, number, 'L' | 'C'][] = [['KODE', 6, 'C'], ['NAMA & MODEL', 17, 'L'], ['JML', 5, 'C'], ['DAUN (cm)', 10, 'C'], ['KUSEN LUAR (cm)', 11, 'C'], ['AMBANG BAWAH', 8, 'C'], ['BAHAN', 11, 'L'], ['ARAH BUKAAN', 14, 'L'], ['LETAK', 18, 'L']];
+  const W = COLS.map((c) => (c[1] / 100) * U.w);
+  const X = W.map((_, i) => W.slice(0, i).reduce((a, b) => a + b, 0));
+  const lh = th * 1.7;
+  const body: string[][][] = [
+    ...rows.map((q) => [[q.type.code], [q.type.name, modelLabel(q.type)], [q.n.toLocaleString('id-ID')], [`${cmOf(q.type.width)} x ${cmOf(q.type.height)}`], [`${cmOf(q.fw)} x ${cmOf(q.fh)}`], [q.sill == null ? '-' : `+${sillSummary(q)}`], [matLabel(q.type)], [swingSummary(q)], [placeSummary(site, q)]]),
+    ...corner.map((c) => [[c.code], ['Kaca sudut'], [c.n.toLocaleString('id-ID')], ['-'], [c.name.match(/\((.*?) cm\)/)?.[1].replace(/×/g, 'x') ?? '-'], ['-'], [`Aluminium ${c.white ? 'putih' : 'hitam'}`], ['-'], [c.parts.join('; ')]]),
+  ].map((r) => r.map((c, i) => c.flatMap((s) => wrap(s, W[i] - 3, th))));
+  const hOf = (r: string[][]) => Math.max(...r.map((c) => c.length)) * lh + th * 1.3;
+  const headH = 2 * lh + th;
+  const out: Fig[] = [];
+  let part: string[][][] = [];
+  const flush = (last: boolean) => {
+    const rs = part;
+    part = [];
+    const foot = last ? lh * 2 : 0;
+    out.push({
+      title: '',
+      scale: null,
+      w: U.w,
+      // Setinggi lembar, supaya tabelnya mulai dari atas.
+      h: Math.max(U.h, headH + rs.reduce((a, r) => a + hOf(r), 0) + foot),
+      draw: (x, y) => {
+        const ops: SheetOp[] = [{ t: 'poly', pts: [[x, y], [x + U.w, y], [x + U.w, y + headH], [x, y + headH]], w: 0.3, c: INK, closed: true, fill: [241, 245, 249] }];
+        COLS.forEach(([s], i) => {
+          const l = wrap(s, W[i] - 3, th * 0.9);
+          l.forEach((v, j) => ops.push(text(x + X[i] + W[i] / 2, y + headH / 2 + (j - (l.length - 1) / 2) * lh + th * 0.45, th * 0.9, v, { bold: true, align: 'C' })));
+        });
+        let cy = y + headH;
+        rs.forEach((r) => {
+          const h = hOf(r);
+          r.forEach((c, i) => c.forEach((s, j) => {
+            const ty = cy + h / 2 + (j - (c.length - 1) / 2) * lh + th * 0.5;
+            const center = COLS[i][2] === 'C';
+            ops.push(text(x + X[i] + (center ? W[i] / 2 : 1.5), ty, th, s, { bold: i === 0 || i === 2, align: center ? 'C' : 'L', c: i === 1 && j === c.length - 1 && c.length > 1 ? GREY : INK }));
+          }));
+          cy += h;
+          ops.push(line(x, cy, x + U.w, cy, 0.13));
+        });
+        for (const v of [...X, U.w]) ops.push(line(x + v, y, x + v, cy, v === 0 || v === U.w ? 0.3 : 0.13));
+        ops.push(line(x, cy, x + U.w, cy, 0.3));
+        if (last) ops.push(text(x, cy + lh * 1.4, th * 0.9, `Kusen luar = bolongan dinding (daun + kusen 5 cm). ${HAND_NOTE} ${mirrorNote(site)} Periksa ulang bolongan di lapangan sebelum memotong.`.replace('  ', ' '), { c: GREY }));
+        return ops;
+      },
+    });
+  };
+  let h = headH;
+  body.forEach((r) => {
+    if (part.length && h + hOf(r) + lh * 2 > U.h) {
+      flush(false);
+      h = headH;
+    }
+    part.push(r);
+    h += hOf(r);
+  });
+  flush(true);
+  return out;
+}
+
 function wrap(s: string, w: number, h: number): string[] {
   const out: string[] = [];
   let cur = '';
@@ -680,6 +748,11 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     await step('Detail kusen');
     const r = fitScale((s) => kusenFigs(site, model, s, o), paper, 25);
     if (r.figs.length) sheets.push(...pack('Detail Kusen', r.figs, paper));
+  }
+  if (has('TABEL')) {
+    await step('Tabel pintu & jendela');
+    const figs = openingTableFigs(site, paper);
+    if (figs.length) sheets.push(...pack('Tabel Pintu & Jendela', figs, paper));
   }
   await step('Menyusun PDF');
   if (!sheets.length) throw new Error('Tidak ada gambar yang bisa dibuat dari pilihan ini.');

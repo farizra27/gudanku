@@ -7,13 +7,14 @@ import { downloadBlob } from '@/lib/rab/xlsxWriter';
 import type { RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { btnGhostSm, btnPrimary, DraftNumber } from './RabUi';
 
-type Kind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN';
+type Kind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 'TABEL';
 const KINDS: { k: Kind; label: string; note: string }[] = [
   { k: 'DENAH', label: 'Denah', note: 'tiap lantai, dengan ukuran' },
   { k: 'TAMPAK', label: 'Tampak', note: 'depan, belakang, kanan, kiri' },
   { k: 'POTONGAN', label: 'Potongan', note: 'A–A memanjang, B–B melintang' },
   { k: 'LISTRIK', label: 'Denah listrik', note: 'titik, kabel, dan keterangan' },
   { k: 'KUSEN', label: 'Detail kusen', note: 'pintu, jendela, pagar' },
+  { k: 'TABEL', label: 'Tabel pintu & jendela', note: 'ukuran, jumlah, bahan, letak' },
 ];
 const SCALE_OPT = [25, 50, 75, 100, 125, 150, 200];
 const KOP: { k: 'company' | 'owner' | 'location' | 'drawn' | 'checked'; label: string; hint: string }[] = [
