@@ -53,7 +53,7 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'ADMIN';
 }
 
-/** KasKu (/kasku): ADMIN aktif mendapat jalan ke semua layarnya (buku dan halaman pendamping). */
+/** KasKu (/kasku): OWNER dan ADMIN aktif mendapat akses penuh yang sama; role lain ditolak. */
 export function canUseAllKasku(user: { role?: string | null; is_active?: boolean | null } | null | undefined): boolean {
-  return !!user && user.is_active !== false && user.role === 'ADMIN';
+  return !!user && user.is_active !== false && isOwnerLike(user.role);
 }

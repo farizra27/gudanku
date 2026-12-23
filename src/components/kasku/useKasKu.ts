@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { perangkatAdmin } from '@/lib/kasku/admin';
+import { aksesPerangkat, type AksesKasKu } from '@/lib/kasku/admin';
 import { bacaSemua } from '@/lib/kasku/db';
 import type { IsiBuku } from '@/lib/kasku/hitung';
 
@@ -59,11 +59,16 @@ export function useServiceWorker(): void {
   }, []);
 }
 
-/** true bila perangkat ini login sebagai ADMIN GudanKu; di HP pencatat selalu false. */
-export function useAdmin(): boolean {
-  const [admin, setAdmin] = useState(false);
+/** null = masih diperiksa */
+export function useAkses(): AksesKasKu | null {
+  const [akses, setAkses] = useState<AksesKasKu | null>(null);
   useEffect(() => {
-    void perangkatAdmin().then(setAdmin);
+    void aksesPerangkat().then(setAkses);
   }, []);
-  return admin;
+  return akses;
+}
+
+/** true bila perangkat ini login sebagai OWNER atau ADMIN GudanKu; di HP pencatat selalu false. */
+export function useAdmin(): boolean {
+  return useAkses() === 'penuh';
 }

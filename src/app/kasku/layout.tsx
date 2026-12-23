@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
+import { PenjagaAkses } from '@/components/kasku/PenjagaAkses';
 import s from '@/components/kasku/kasku.module.css';
 
 // Atkinson Hyperlegible (OFL, lihat fonts/LICENSE.txt): dirancang supaya angka dan huruf tidak tertukar.
@@ -28,5 +29,5 @@ export const viewport: Viewport = {
 };
 
 export default function KasKuLayout({ children }: { children: React.ReactNode }) {
-  return <div className={`${atkinson.variable} ${s.akar}`}>{children}</div>;
+  return <div className={`${atkinson.variable} ${s.akar}`}><PenjagaAkses>{children}</PenjagaAkses></div>;
 }
