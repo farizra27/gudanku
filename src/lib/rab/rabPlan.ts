@@ -38,6 +38,7 @@ import { plumbingPrims } from './rabPlumbing';
 import { hasPeil, peilLabel, slopeAnchor } from './rabPeil';
 import { elev0, fmtElev, floorBases, roomElev } from './rabElevation';
 import { topianPrims } from './rabTopian';
+import { lispPrims } from './rabLisplang';
 import { roadPrims } from './rabRoad';
 import { finishPrims } from './rabFinishing';
 import { furniturePrims } from './rabFurniture';
@@ -687,7 +688,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'JALAN' | 'TOPIAN' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL' | 'PLAFON';
+export type Layer = 'JALAN' | 'TOPIAN' | 'LISPLANG' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL' | 'PLAFON';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -1418,7 +1419,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     if (rc && hasPeil(r) && !mergeParentOf(site, r)) prims.push(...peilPrims(r, roomPolyOf(r, rc)));
   }
   // Revisi 17 Des: topian di atas bukaan dinding Luar.
-  prims.push(...topianPrims(site, ops, pos));
+  prims.push(...topianPrims(site, ops, pos), ...lispPrims(site, floor));
   // Update 22 Des malam #2: tepi plafon bertingkat.
   prims.push(...ceilLevelPrims(site, rooms, pos));
   // Update 22 Des: titik lampu.
@@ -1523,7 +1524,7 @@ const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', 
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50, PLAFON: 9 };
+const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, LISPLANG: 24, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50, PLAFON: 9 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.

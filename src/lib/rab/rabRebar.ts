@@ -19,6 +19,7 @@ import { stairSloofRect } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { barLen, isMat, MAT_KINDS, meshLines, stairBars, type MatBar } from './rabRebarMat';
 import { autoBeamSegs, beamFiltersFor, columnDims, columnSlabT, columnsOf, countedBeams, manualBeamH, manualBeamW, parapetSkip, sloofSegments, slabRoomsOn, structureOf, structureSummary, type ColumnPoint } from './rabStructure';
+import { lispOn, lispQty } from './rabLisplang';
 import { lintelDims, topianGeom } from './rabTopian';
 import { formedWallBeams, wallBeamDims } from './rabWallBeam';
 import { hangW } from './rabWallMat';
@@ -36,6 +37,7 @@ export const REBAR_LABEL: Record<RabRebarKind, string> = {
   TANGGA: 'Tangga',
   DAK: 'Dak Lantai',
   TOPIAN: 'Topian',
+  LISPLANG: 'Lisplang Beton',
 };
 /** Panjang satu batang besi di toko (m) dan diameter yang umum dijual (mm). */
 export const BAR_STOCK = 12;
@@ -57,10 +59,11 @@ export const REBAR_SPEC_DEFAULT: Record<RabRebarKind, RabRebarSpec> = {
   TANGGA: { n: 1, d: 10, begel_d: 8, begel_s: 0.15, siku: 4 },
   DAK: { n: 2, d: 10, begel_d: 10, begel_s: 0.15 },
   TOPIAN: { n: 1, d: 8, begel_d: 8, begel_s: 0.15 },
+  LISPLANG: { n: 1, d: 8, begel_d: 8, begel_s: 0.15 },
 };
 
 /** Jumlah batang paling sedikit tiap jenis (pelat: lapis). Isian di bawahnya ditolak. */
-export const REBAR_MIN_N: Record<RabRebarKind, number> = { K1: 8, KP: 4, SLOOF: 4, INDUK: 6, RING: 4, ANAK: 4, GANTUNG: 4, CAKAR: 2, TANGGA: 1, DAK: 1, TOPIAN: 1 };
+export const REBAR_MIN_N: Record<RabRebarKind, number> = { K1: 8, KP: 4, SLOOF: 4, INDUK: 6, RING: 4, ANAK: 4, GANTUNG: 4, CAKAR: 2, TANGGA: 1, DAK: 1, TOPIAN: 1, LISPLANG: 1 };
 
 /** Jumlah tulangan siku tiap anak tangga: paling sedikit & paling banyak. */
 export const SIKU_N: [number, number] = [4, 8];
@@ -332,6 +335,9 @@ export function stairRebar(site: RabSiteModel, t: RabStair): MatBar[] {
   return stairBars(t, floorToFloor(site, t.floor ?? 1, Number(t.height) || 3), rebarSpec(site, 'TANGGA'), rebarSpec(site, 'ANAK'), L.cover, L.begel_hook);
 }
 
+/** Stek tulangan lisplang yang ditanam ke balok/dak (m). */
+const LISP_STEK = 0.2;
+
 const matCache = new WeakMap<RabSiteModel, MatPiece[]>();
 
 /** Cakar ayam, tangga beton, dak lantai & topian dari denah. */
@@ -395,6 +401,16 @@ export function matPieces(full: RabSiteModel): MatPiece[] {
     if (!g) continue;
     const lens = (u: [number, number]) => meshLines(g.pts, [], u, S('TOPIAN').begel_s, L.cover).map(([a, b]) => ({ len: Math.hypot(b[0] - a[0], b[1] - a[1]), n: 1 }));
     out.push({ kind: 'TOPIAN', floor: floorKey(site.rooms.find((r) => r.id === o.room_id) ?? { floor: 1 }), count: 1, m2: r3(g.r || g.custom ? g.area : g.len * g.depth), bars: pair('TOPIAN', lens(g.n), lens(g.u)) });
+  }
+  // Lisplang beton: tulangan utama tegak dengan stek 20 cm ke balok/dak + tulangan bagi memanjang.
+  for (const g of lispOn(full)) {
+    const q = lispQty(g);
+    const s = Math.max(0.03, S('LISPLANG').begel_s);
+    const count = (v: number) => Math.floor(Math.max(0, v - 2 * L.cover) / s + 1e-6) + 1;
+    out.push({
+      kind: 'LISPLANG', floor: g.floor, count: 1, m2: r3(q.mid * g.h),
+      bars: pair('LISPLANG', [{ len: Math.max(0.05, g.h - 2 * L.cover) + LISP_STEK + q.plate / (q.mid || 1), n: count(q.mid) }], [{ len: Math.max(0.05, q.mid - 2 * L.cover), n: count(g.h) }]),
+    });
   }
   matCache.set(full, out);
   return out;

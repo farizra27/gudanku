@@ -734,6 +734,7 @@ export class RealKit {
           ? this.std('wall-stone', { ...this.pbr('stone', 'stone', 1.2), roughness: 1 })
           : this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
       case 'TOPIAN':
+      case 'LISP':
         return this.std('topian', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xf2ece2, roughness: 1 });
       case 'FLOOR': {
         // Batch 22: keramik yang diatur di ruangan mengalahkan tebakan dari nama ruangan.

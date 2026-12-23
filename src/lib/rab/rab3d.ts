@@ -35,6 +35,8 @@ import { ROOF_COLOR } from './rabRoofElevation';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
+import { lispHexas, lispOn } from './rabLisplang';
+import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
 import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
 import { clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
@@ -100,6 +102,8 @@ export type Kind3 =
   | 'SLOOF'
   | 'BEAM'
   | 'TOPIAN'
+  /** Lisplang beton di tepi dak & balok luar. */
+  | 'LISP'
   | 'ROAD'
   | 'FENCE'
   /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
@@ -159,6 +163,8 @@ export interface Item3 {
   glow?: boolean;
   /** Update 22 Des: id alat listrik, MCB & kabel. */
   elec?: string;
+  /** Kunci lisplang beton (lihat rabLisplang). */
+  lisp?: string;
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -916,6 +922,13 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (!g || !zz) continue;
       add({ kind: 'TOPIAN', floor: f, ...(topianPainted(o.topian) ? { faces: o.topian!.paint } : {}), solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
+    }
+
+    // Lisplang beton di tepi dak & balok yang tampak luar.
+    for (const g of lispOn(site, f)) {
+      if (!pos.get(g.roomId) || site.rooms.find((r) => r.id === g.roomId)?.view_hidden) continue;
+      const c = normHex(g.color) ?? normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
+      for (const h of lispHexas(g, skin)) add({ kind: 'LISP', floor: f, lisp: g.key, faces: { top: c, bottom: c, side: c }, solid: { type: 'hexa', bot: h.bot.map(([x, y, z]) => [x, y, z0 + z] as SP3), top: h.top.map(([x, y, z]) => [x, y, z0 + z] as SP3) } });
     }
 
     // 2a') Update 22 Des: lampu ruangan (di bawah plafon) & lampu tempel topian.

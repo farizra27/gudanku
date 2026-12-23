@@ -103,7 +103,7 @@ export function houseOf(site: RabSiteModel): House {
 }
 /** Semua masukan denah & struktur (tanpa perabot, titik pemipaan, listrik, dan tampilan). */
 export const structKey = (site: RabSiteModel): string =>
-  JSON.stringify({ ...site, furniture: 0, plumbing: 0, pipe_edits: 0, dxf_imports: 0, notes: 0, calc_area_rooms: 0, universal: { ceiling_cm: site.universal?.ceiling_cm }, rooms: site.rooms.map((r) => ({ ...r, elec: 0, leds: 0, wall_decor: 0, lamps: 0 })) });
+  JSON.stringify({ ...site, furniture: 0, plumbing: 0, pipe_edits: 0, dxf_imports: 0, notes: 0, calc_area_rooms: 0, lisplang: 0, universal: { ceiling_cm: site.universal?.ceiling_cm }, rooms: site.rooms.map((r) => ({ ...r, lisp: 0, elec: 0, leds: 0, wall_decor: 0, lamps: 0 })) });
 
 function makeHouse(site: RabSiteModel): House {
   const pos = layoutSite(site);

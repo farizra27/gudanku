@@ -28,6 +28,7 @@ import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
 import { ceilTotals } from './rabCeilLevels';
+import { lispTotals } from './rabLisplang';
 import { lintelTotals, topianTotals } from './rabTopian';
 import { SOFFIT_LABEL, soffitOf, stairConcrete, trapQty } from './rabStairSoffit';
 import { railingGeom } from './rabStairs';
@@ -221,6 +222,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const dryRooms = lived.filter((r) => !isWet(r.name));
   const sloofLen = SS.qty.SLOOF.m || 0;
 
+  const LP = lispTotals(site);
   const sections: DraftSection[] = [];
   const sec = (key: string, title: string) => {
     const s: DraftSection = { key, title, rows: [] };
@@ -315,6 +317,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const T = topianTotals(site);
     rule(C, 'Beton topian (kanopi beton) bertulang', 'm3', T.m3, `${T.n} topian: ${T.why}`);
     rule(C, 'Bekisting topian', 'm2', T.m2 * 1.3, `luas bawah ${f(T.m2)} m² + sisi (×1,3)`);
+    // Lisplang beton di tepi dak & balok luar; bekisting sisi dalamnya = muka balok/dinding.
+    rule(C, 'Beton lisplang', 'm3', LP.m3, `${LP.why} (panjang × tebal × tinggi)`);
+    rule(C, 'Bekisting lisplang (muka luar + bawah)', 'm2', LP.form, LP.why);
     // QA 18 Des: balok gantung (lintel) tiap pintu & jendela; beton topian menempel ke balok gantung ini.
     const LT = lintelTotals(site);
     rule(C, 'Beton balok gantung (lintel) pintu & jendela', 'm3', LT.m3, LT.why);
@@ -380,6 +385,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const parA = finP.parapetWall.face + finP.parapet.face + xbP.reduce((a, x) => a + x.face, 0) + mhP;
   const parWhy = `luas yang sama dengan plester & acian parapet, panjang × (2 × tinggi + lebar atas): ${[...finP.parapetWall.parts, ...finP.parapet.parts, ...xbP.flatMap((x) => x.parts), ...(mhP > 0 ? [`parapet manhole ${f(mhP)} m²`] : [])].join(' + ')}`;
   if (parA > 0) for (const row of D.rows) if (row.name === 'Plesteran 1:4' || row.name === 'Acian') row.explain = `${row.explain} · parapet (${f(parA)} m²) ada di baris Plester & acian parapet`;
+  const lpWhy = `muka luar + bawah + atas · ${LP.why}`;
+  rule(D, 'Plester & acian lisplang beton', 'm2', LP.face, lpWhy);
+  rule(D, 'Pasang list profil lisplang klasik', "m'", LP.list, `panjang muka luar lisplang berprofil ${f(LP.list)} m'`);
   if (wet.length) {
     const kmWall = wet.reduce((a, r) => a + roomQty(r, site).KELILING * 1.8, 0);
     const tq = site.mat_pick?.dinding_km ? tileQty(kmWall, site.mat_pick.dinding_km, specs) : null;
@@ -513,6 +521,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const TP = topianTotals(site);
     rule(I, withCoats('Pengecatan topian', coatsOf(site, 'DINDING')), 'm2', TP.paint, TP.paintWhy);
   }
+  rule(I, 'Pengamplasan lisplang beton', 'm2', LP.face, lpWhy);
+  rule(I, withCoats('Cat alkali lisplang beton', coatsOf(site, 'ALKALI')), 'm2', LP.face, lpWhy);
+  rule(I, withCoats('Cat lisplang beton', coatsOf(site, 'DINDING')), 'm2', LP.face, lpWhy);
   // Urutan cat parapet sama dengan dinding: amplas → alkali → cat.
   rule(I, 'Pengamplasan parapet (2 muka + atas)', 'm2', parA, parWhy);
   rule(I, withCoats('Cat alkali parapet', coatsOf(site, 'ALKALI')), 'm2', parA, parWhy);

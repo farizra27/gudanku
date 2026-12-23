@@ -43,6 +43,8 @@ export const STRUCT_GLYPH: Record<string, React.ReactNode> = {
   wallAnak: <G><path d="M3 4h18v16H3zM9 4v5M15 4v5M12 14.5V20M7 14.5V17M17 14.5V17" /><rect x="3" y="9" width="18" height="5.5" {...solid} /></G>,
   // Balok gantung: balok di atas bukaan pintu.
   wallGantung: <G><path d="M3 4h18v16h-4v-9H7v9H3z" /><rect x="5" y="7" width="14" height="4" {...solid} /></G>,
+  // Lisplang: bibir beton di tepi dak, menutup balok.
+  lisplang: <G><path d="M3 6h13M3 10h13M8 10v10M12 10v10" /><rect x="16" y="4.5" width="4.5" height="11" rx="0.6" {...solid} /></G>,
   // Plint: papan di kaki dinding.
   plint: <G><path d="M4 4v12M20 4v12M4 4h16" /><rect x="4" y="15.5" width="16" height="4.5" rx="0.6" {...solid} /></G>,
   // Ring balok atap: balok keliling di bawah atap.
@@ -68,7 +70,7 @@ function ToolIcon({ item, fallback }: { item: StructMenuItem; fallback: string }
 }
 
 /** Urutan tombol di bar. */
-const ORDER = ['sloof', 'kolom', 'induk', 'wallAnak', 'plint', 'ring', 'cakar'];
+const ORDER = ['sloof', 'kolom', 'induk', 'wallAnak', 'lisplang', 'plint', 'ring', 'cakar'];
 
 export function StructBottomBar({ menus, panelRef }: { menus: StructMenu[]; /** Panel inspektor kiri bawah: bar bergeser ke kanan bila akan tertutup. */ panelRef: React.RefObject<HTMLDivElement | null> }) {
   const [open, setOpen] = React.useState<string | null>(null);

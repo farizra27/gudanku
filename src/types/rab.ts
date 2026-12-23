@@ -189,6 +189,8 @@ export interface RabRoom {
   side_h?: Record<number, number>;
   /** Update 22 Des malam: bentuk dinding per sisi (diedit di 3D): titik [sepanjang sisi 0..1, tinggi 0..1; minus = di bawah lantai]. */
   wall_shape?: Partial<Record<number, [number, number][]>>;
+  /** Lisplang beton di sisi dak ruangan ini (lihat rabLisplang.ts). Kosong = ikut pengaturan lantai. */
+  lisp?: Partial<Record<number, RabLispSide>>;
   /** Revisi 15 Des: ruangan di lantai Rooftop (ruang jemur, santai, dll.) beratap ringan. */
   top_roof?: { material: TopRoofMaterial; space?: 'INDOOR' | 'SEMI' | 'OUTDOOR' };
   /** DWG Notulen 01 T3: id ruangan induk bila ini Ruang Ekstra yang digabung (Merge). Kosong = berdiri sendiri. */
@@ -1001,6 +1003,28 @@ export interface RabSloofSegment {
   unit_k?: number;
 }
 
+export type RabLispShape = 'POLOS' | 'BERTINGKAT' | 'KLASIK';
+
+/** Ukuran lisplang beton (m). Kosong = bawaan: tebal 8 cm, tinggi = balok + dak, rata atas dak, bentuk polos, warna cat luar. */
+export interface RabLispStyle {
+  t?: number;
+  h?: number;
+  /** Tepi atas lisplang dari muka atas dak (m): + naik di atas dak, − turun. */
+  up?: number;
+  shape?: RabLispShape;
+  color?: string;
+}
+export interface RabLispFloor extends RabLispStyle {
+  /** Semua tepi dak yang tampak luar di lantai ini diberi lisplang. */
+  on?: boolean;
+}
+export interface RabLispSide extends RabLispStyle {
+  /** Kosong = ikut lantai. */
+  on?: boolean;
+  /** Garis denah tiap ruas: [posisi sepanjang sisi 0..1, jarak keluar dari muka dak (m)]. */
+  pts?: [number, number][][];
+}
+
 /** DWG Notulen 01 T6d: balok induk / anak tambahan manual (m), per lantai. */
 /** Update 22 Des malam: balok anak / gantung manual yang menempel di dalam atau di atas dinding (lihat rabWallBeam.ts). */
 export interface RabWallBeam {
@@ -1343,6 +1367,8 @@ export interface RabSiteModel {
   beams_added?: RabBeamAdded[];
   /** Update 22 Des malam: balok anak/gantung manual di dinding. */
   wall_beams?: RabWallBeam[];
+  /** Lisplang beton: pengaturan tiap lantai dak (kunci = nomor lantai). */
+  lisplang?: Record<string, RabLispFloor>;
   /** Revisi 14 Des: balok struktur lantai baru menumpu kolom lantai ini (SAME, bawaan) atau kolom lantai bawah (BELOW). */
   beam_attach?: 'SAME' | 'BELOW' | 'FREE';
   /** Revisi 14 Des: segmen plint otomatis yang dihapus user (kunci "x1,y1-x2,y2" cm, per lantai "f:kunci"). */
@@ -1418,7 +1444,7 @@ export interface RabStructure {
 }
 
 /** Pelat bertulang anyaman: jumlah batang `n` = lapis, `begel_d` = diameter tulangan bagi, `begel_s` = jarak keduanya. */
-export type RabRebarMatKind = 'CAKAR' | 'TANGGA' | 'DAK' | 'TOPIAN';
+export type RabRebarMatKind = 'CAKAR' | 'TANGGA' | 'DAK' | 'TOPIAN' | 'LISPLANG';
 export type RabRebarKind = 'K1' | 'KP' | 'SLOOF' | 'INDUK' | 'RING' | 'ANAK' | 'GANTUNG' | RabRebarMatKind;
 
 /** Isi besi satu jenis kolom/balok. Diameter dalam mm, jarak begel dalam m. */
