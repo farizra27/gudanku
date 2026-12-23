@@ -52,8 +52,8 @@ export function innerPaint(site: RabSiteModel, r: RabRoom, side: number): string
   return uni ?? sidePaint(r, side);
 }
 
-/** Batch 23: bagian yang dicat: balok, atau dak (tepi / bawah) milik ruangan di atasnya. Kosong = dinding & struktur lain. */
-export type PaintPart = 'BEAM' | { slab: string; under?: boolean };
+/** Batch 23: bagian yang dicat: balok, atau dak (tepi / bawah) milik ruangan di atasnya, atau dinding kuda-kuda & ampig (Batch 24). Kosong = dinding & struktur lain. */
+export type PaintPart = 'BEAM' | 'GABLE' | { slab: string; under?: boolean };
 
 /** Ruangan yang punya warna cat (untuk menu "Copy Warna dari Ruangan"). */
 export function paintedRooms(site: RabSiteModel, exceptId?: string): RabRoom[] {
@@ -293,7 +293,14 @@ export function makePainter(site: RabSiteModel): Painter {
   // Batch 23: balok & dak punya warna sendiri per sisi, terlepas dari dinding di sisinya.
   const locate = site.paint_parts ? paintLocator(site) : null;
   const byId = new Map(rooms.map((o) => [o.r.id, o]));
-  const partAt = (x: number, y: number, z: number, part: PaintPart): string => {
+  // Batch 24: dinding kuda-kuda & ampig = muka luar; ampig meneruskan warna sisi dinding di bawahnya.
+  const gable = normHex(site.paint_gable?.color);
+  const gableAt: Painter = (x, y, z) => {
+    if (gable) return gable;
+    const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
+    return (hit && sidePaint(hit.r, nearestSide(hit.pl, x, y))) ?? extAt(x, y, z);
+  };
+  const partAt = (x: number, y: number, z: number, part: Exclude<PaintPart, 'GABLE'>): string => {
     if (part !== 'BEAM') {
       const o = byId.get(part.slab);
       return (part.under ? normHex(o?.r.paint?.slab_under) : o ? normHex(o.r.paint?.slab?.[String(nearestSide(o.pl, x, y))]) : null) ?? ext0;
@@ -373,9 +380,10 @@ export function makePainter(site: RabSiteModel): Painter {
       ];
       for (const [P, Q, nrm] of ring) paras.push({ P, Q, nrm, half: w / 2 + 0.05, z0: z0 - 0.02, z1: z0 + (Number(v.parapet.h) || 0) + 0.05, inC, outC });
     }
-  if (!paras.length && !locate) return wall;
   return (x, y, z, part) => {
+    if (part === 'GABLE') return gableAt(x, y, z);
     if (part && locate) return partAt(x, y, z, part);
+    if (!paras.length) return wall(x, y, z);
     let hit: (typeof paras)[number] | null = null;
     let bd = Infinity;
     for (const p of paras) {
@@ -393,3 +401,6 @@ export function makePainter(site: RabSiteModel): Painter {
     return hit.inC ?? wall(x + hit.nrm[0] * 0.12, y + hit.nrm[1] * 0.12, z);
   };
 }
+
+/** Batch 24: jumlah muka dinding kuda-kuda & ampig yang dicat (1 = muka luar saja). */
+export const gablePaintFaces = (site: Pick<RabSiteModel, 'paint_gable'>): 0 | 1 | 2 => site.paint_gable?.faces ?? 1;

@@ -74,7 +74,7 @@ export function paintFaces(site: RabSiteModel): PaintFace[] {
   const plates = model.items.filter((i) => i.kind === 'FLOOR');
   for (const it of model.items) {
     const so = it.solid;
-    if (it.floor === GROUND || it.low || it.hang || it.gsub) continue;
+    if (it.floor === GROUND || it.low || it.hang || it.gsub || it.gable) continue;
     if ((it.kind === 'WALL' || it.kind === 'BEAM') && so.type === 'box') both(it, so.p0, so.p1, so.t, (so.z0 + so.z1) / 2);
     else if (it.kind === 'FLOOR' && so.type === 'prism' && it.roomId && it.floor > lowest) {
       const room = rooms.get(it.roomId);

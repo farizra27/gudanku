@@ -34,6 +34,7 @@ import { railingGeom } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { avgDepth, hasPeil, peilGalian, peilSideName, RETAIN_LABEL, retainRows, slopeFactor } from './rabPeil';
 import { parapetSkip, roofless, structureOf, structureSummary } from './rabStructure';
+import { gablePaintFaces } from './rabPaint';
 import { parapetFrameQty } from './rabParapetFrame';
 import { BAR_STOCK, barName, REBAR_LABEL, kindText, rebarSummary } from './rabRebar';
 import { voidBeamQty } from './rabVoidBeam';
@@ -516,6 +517,16 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(I, 'Pengamplasan parapet (2 muka + atas)', 'm2', parA, parWhy);
   rule(I, withCoats('Cat alkali parapet', coatsOf(site, 'ALKALI')), 'm2', parA, parWhy);
   rule(I, withCoats('Cat parapet', coatsOf(site, 'DINDING')), 'm2', parA, parWhy);
+  // Batch 24: dinding kuda-kuda & ampig memakai urutan yang sama; muka dalamnya tertutup atap, jadi bawaannya 1 muka.
+  {
+    const n = gablePaintFaces(site);
+    const gb = (site.rooftop && roofParts(site)?.gable) || 0;
+    const kd = (site.rooftop && rooftopQty(site)?.kudaWall) || 0;
+    const why = `${n} muka${n === 1 ? ' (luar)' : ''} × (${[...(kd > 0 ? [`dinding kuda-kuda ${f(kd)} m²`] : []), ...(gb > 0 ? [`ampig ${f(gb)} m²`] : [])].join(' + ')})`;
+    rule(I, 'Pengamplasan dinding kuda-kuda & ampig', 'm2', (kd + gb) * n, why);
+    rule(I, withCoats('Cat alkali dinding kuda-kuda & ampig', coatsOf(site, 'ALKALI')), 'm2', (kd + gb) * n, why);
+    rule(I, withCoats('Cat dinding kuda-kuda & ampig', coatsOf(site, 'DINDING')), 'm2', (kd + gb) * n, why);
+  }
   // Sloof & pondasi tampak yang dikerjakan memakai urutan cat yang sama.
   if (baseOn(site, 'ALKALI')) {
     rule(I, 'Pengamplasan sloof & pondasi tampak luar', 'm2', bfA, bfWhy);

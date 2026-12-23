@@ -1197,6 +1197,8 @@ export interface RabRoad {
 export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
+  /** Batch 24: cat dinding kuda-kuda & ampig. faces = jumlah muka yang dicat (kosong = 1, muka luar; 0 = tidak dicat); color kosong = ikut cat luar. */
+  paint_gable?: { faces?: 0 | 2; color?: string };
   /** Batch 23: warna balok & dak sudah terpisah dari warna dinding di sisinya (lihat rabPaintFaces.ts). */
   paint_parts?: boolean;
   /** Update 22 Des malam: sloof & pondasi yang tampak di atas tanah (sisi luar) diplester, diaci & dicat. Kosong = tidak. */
