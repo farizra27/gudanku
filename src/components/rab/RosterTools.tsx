@@ -192,7 +192,7 @@ export function RosterCanvas({ site, floor, picking, aim, selected, toWorld, k, 
 }
 
 /** Tarikan didengar di window supaya tidak putus saat bentuknya digambar ulang (mouse maupun jari). */
-function useWindowDrag(on: boolean, move: (e: PointerEvent) => void, end: () => void, cancel: () => void) {
+export function useWindowDrag(on: boolean, move: (e: PointerEvent) => void, end: () => void, cancel: () => void) {
   const fn = React.useRef({ move, end, cancel });
   fn.current = { move, end, cancel };
   React.useEffect(() => {

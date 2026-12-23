@@ -13,13 +13,14 @@ import { areaStructTotals } from './rabAreaStruct';
 import { beamDimsAt, isRingFloor } from './rabElevation';
 import { headRuns, OPEN_BEAM } from './rabOpenHead';
 import { parapetFrames } from './rabParapetFrame';
-import { floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf } from './rabPlan';
+import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf } from './rabPlan';
 import { kudaFrame, rooftopRooms } from './rabRooftop';
 import { stairSloofRect } from './rabStairs';
 import { floorToFloor } from './rabStairAuto';
 import { barLen, isMat, MAT_KINDS, meshLines, stairBars, type MatBar } from './rabRebarMat';
 import { autoBeamSegs, beamFiltersFor, columnDims, columnSlabT, columnsOf, countedBeams, manualBeamH, manualBeamW, parapetSkip, sloofSegments, slabRoomsOn, structureOf, structureSummary, type ColumnPoint } from './rabStructure';
 import { lispOn, lispQty } from './rabLisplang';
+import { cantsOf, cantSupports, cantWorld, plateArea, plateFlat } from './rabCantilever';
 import { lintelDims, topianGeom } from './rabTopian';
 import { formedWallBeams, wallBeamDims } from './rabWallBeam';
 import { hangW } from './rabWallMat';
@@ -297,6 +298,13 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
     const d = lintelDims(site, o, pos);
     if (d) free.push({ kind: 'GANTUNG', floor: floorOfRoom.get(o.room_id) ?? 1, w: hangW(site), h: d.h, a: along(o, o.a - d.seat), b: along(o, o.b + d.seat) });
   }
+  // Kantilever: balok ambang bawah & kolom praktis yang menahan bingkainya.
+  for (const g of cantsOf(site, undefined, pos)) {
+    const sp = cantSupports(site, g);
+    const at = (s: number) => cantWorld(g, s, -drawWallT(site) / 2);
+    if (sp.sill) free.push({ kind: 'GANTUNG', floor: g.floor, w: sp.w, h: sp.sill.h, a: at(sp.sill.s0), b: at(sp.sill.s1) });
+    for (const q of sp.posts) smallCol(g.floor, at(q.s), q.h, sp.w);
+  }
   for (const h of headRuns(site)) free.push({ kind: 'GANTUNG', floor: h.floor, w: hangW(site), h: OPEN_BEAM, a: along(h, h.a - seat), b: along(h, h.b + seat) });
   for (const b of formedWallBeams(site)) {
     const d = wallBeamDims(site, b);
@@ -397,10 +405,18 @@ export function matPieces(full: RabSiteModel): MatPiece[] {
     out.push({ kind: 'DAK', floor: floors[0] ?? 1, count: 1, m2: at, bars: pair('DAK', [{ len: e, n: Math.ceil(e / s) }], [{ len: e, n: Math.ceil(e / s) }]) });
   }
   for (const o of placeOpenings(site, pos)) {
-    const g = topianGeom(site, o, pos);
+    const g = o.topian?.box ? null : topianGeom(site, o, pos);
     if (!g) continue;
     const lens = (u: [number, number]) => meshLines(g.pts, [], u, S('TOPIAN').begel_s, L.cover).map(([a, b]) => ({ len: Math.hypot(b[0] - a[0], b[1] - a[1]), n: 1 }));
     out.push({ kind: 'TOPIAN', floor: floorKey(site.rooms.find((r) => r.id === o.room_id) ?? { floor: 1 }), count: 1, m2: r3(g.r || g.custom ? g.area : g.len * g.depth), bars: pair('TOPIAN', lens(g.n), lens(g.u)) });
+  }
+  // Pelat kantilever memakai isi besi topian: tulangan utama keluar dari dinding, tulangan bagi melintang.
+  for (const g of cantsOf(site, undefined, pos)) {
+    for (const p of g.plates) {
+      const poly = plateFlat(p);
+      const lens = (u: [number, number]) => meshLines(poly, [], u, S('TOPIAN').begel_s, L.cover).map(([a, b]) => ({ len: Math.hypot(b[0] - a[0], b[1] - a[1]), n: 1 }));
+      out.push({ kind: 'TOPIAN', floor: g.floor, count: 1, m2: r3(plateArea(p)), bars: pair('TOPIAN', lens([0, 1]), lens([1, 0])) });
+    }
   }
   // Lisplang beton: tulangan utama tegak dengan stek 20 cm ke balok/dak + tulangan bagi memanjang.
   for (const g of lispOn(full)) {

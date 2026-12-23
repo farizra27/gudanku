@@ -8,6 +8,7 @@
  */
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { Lisplang3D } from './Lisplang3D';
+import { Cant3D } from './CantileverTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -253,6 +254,7 @@ export function Dwg3DView({
   const wallRef = useRef<WallShapeHandle>(null);
   const lispRef = useRef<WallShapeHandle>(null);
   const rosterRef = useRef<WallShapeHandle>(null);
+  const cantRef = useRef<WallShapeHandle>(null);
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
   const [wallEdit, setWallEdit] = useState<string | null>(null);
   const redraw = useCallback(() => {
@@ -649,7 +651,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER') && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -859,6 +861,7 @@ export function Dwg3DView({
         wallRef.current?.place(view);
         lispRef.current?.place(view);
         rosterRef.current?.place(view);
+        cantRef.current?.place(view);
       }
     };
     raf = requestAnimationFrame(tick);
@@ -1161,7 +1164,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.cant ? `cant:${it.cant}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1191,10 +1194,10 @@ export function Dwg3DView({
                   ? edgeOf(0x94a3b8)
                   : edgeOf(0x1e293b);
       const lg = lineGeomOf(it);
-      const ug = union && (painted || it.kind === 'FLOOR') && it.floor !== GROUND && !sel ? union(it) : null;
+      const ug = union && (painted || it.kind === 'FLOOR') && it.kind !== 'TOPIAN' && it.floor !== GROUND && !sel ? union(it) : null;
       const edges = new THREE.LineSegments(
         lg ?? ug ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' || it.solid.type === 'loft' || ((it.kind === 'SAN' || it.kind === 'FURN' || it.net) && it.solid.type === 'tube') ? 30 : 20),
-        (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL' && !ug) ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
+        (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL' && it.kind !== 'TOPIAN' && !ug) ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.userData.shown = v === 1;
       mesh.visible = v === 1 && (hidden || real);
@@ -1783,6 +1786,8 @@ export function Dwg3DView({
       )}
 
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
+
+      {selectedOpKey && onSite && !locked && !shot && !wallEdit && <Cant3D ref={cantRef} key={selectedOpKey} site={site} opKey={selectedOpKey} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {/* Reset kamera + Render Foto (HP: tombol ikon) + bantuan kontrol */}
       <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">

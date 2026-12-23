@@ -3,6 +3,7 @@
  * Pelat beton menempel di muka luar dinding, tepat di atas ambang atas bukaan, menonjol keluar `depth` m,
  * lebih panjang `side` m di kiri & kanan bolongan, tebal `t` m.
  */
+import { cantPrims, cantsOf, cantTopPoly, outsideFrame } from './rabCantilever';
 import { hangW } from './rabWallMat';
 import type { RabSiteModel, RabTopian } from '@/types/rab';
 import { centroidOf, linePoint, polyArea, type Pt } from './rabGeom';
@@ -128,6 +129,15 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
   const r = site.rooms.find((x) => x.id === o.room_id);
   const rc = r && pos.get(r.id);
   if (!r || !rc) return null;
+  if (tp.box) {
+    // Kantilever: yang bertindak sebagai topian adalah pelat atasnya (lampu, kabel, balok gantung).
+    const fr = outsideFrame(site, o, pos);
+    const top = fr && cantTopPoly(fr, o, tp);
+    if (!fr || !top) return null;
+    const pts = top.loc.map((q) => topianWorld(fr, q));
+    const [s0, s1] = [top.loc[0][0], top.loc[1][0]];
+    return { ...fr, o: topianWorld(fr, [s0, 0]), pts, dots: pts, dr: [0, 0, 0, 0], custom: true, r: 0, rs: [0, 0, 0, 0], area: Math.abs(polyArea(top.loc)), len: r3(s1 - s0), depth: Math.max(top.loc[2][1], top.loc[3][1]), t: top.t, gap: top.gap };
+  }
   const ang = o.ang ?? (o.o === 'V' ? 90 : 0);
   const side = Number(tp.side) >= 0 && tp.side != null ? Number(tp.side) : TOPIAN_SIDE;
   const a = o.a - side;
@@ -199,8 +209,9 @@ export function topianGeom(site: RabSiteModel, o: PlacedOpening, pos: Map<string
 
 /** Garis denah topian (layer TOPIAN): kotak + garis silang tipis penanda pelat. */
 export function topianPrims(site: RabSiteModel, ops: PlacedOpening[], pos: Map<string, Rect>): Prim[] {
-  const out: Prim[] = [];
+  const out: Prim[] = cantPrims(cantsOf(site, undefined, pos, ops));
   for (const o of ops) {
+    if (o.topian?.box) continue;
     const g = topianGeom(site, o, pos);
     if (!g) continue;
     const p = g.pts;
@@ -225,6 +236,7 @@ export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: n
   let paint = 0;
   const paintParts: string[] = [];
   for (const o of placeOpenings(site, pos)) {
+    if (o.topian?.box) continue; // kantilever punya baris sendiri (cantTotals)
     const g = topianGeom(site, o, pos);
     if (!g) continue;
     n++;

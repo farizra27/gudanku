@@ -111,7 +111,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
       }
       // Update 22 Des malam: sloof & pondasi tampak — muka luar dicat, muka lain dibiarkan.
       if (it.gsub) hex = Math.abs(n.y) < 0.7 && outside(cx + n.x * 0.08, cz + n.z * 0.08, (model.base.get(it.floor) ?? 0) + 0.3) ? (baseHex ?? painter(cx + n.x * 0.02, cz + n.z * 0.02, cy)) : '#b9b6ae';
-      if (it.faces) hex = (Math.abs(n.y) < 0.7 ? it.faces.side : cy > mid.y ? it.faces.top : it.faces.bottom) ?? '#f2ece2';
+      if (it.faces) hex = (Math.abs(n.y) < 0.7 ? (it.faces.inner && n.x * it.faces.inner.n[0] + n.z * it.faces.inner.n[1] > 0.9 ? it.faces.inner.c : it.faces.side) : cy > mid.y ? it.faces.top : it.faces.bottom) ?? '#f2ece2';
       tmpC.set(hex);
       if (shade) {
         const f = Math.abs(n.y) >= 0.7 ? 1 : 0.8 + 0.2 * Math.abs(n.x * 0.55 + n.z * 0.83);

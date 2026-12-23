@@ -159,7 +159,7 @@ export function TopianLampControls({ site, op, pos, readOnly, onSite }: { site: 
     <div className="flex w-full flex-col gap-2" data-testid="topian-lamp">
       <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
         <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly} checked={!!L} onChange={(e) => onSite(setTopianLamp(site, op, e.target.checked ? { id: rabUid(), n: 1 } : undefined))} data-testid="topian-lamp-toggle" />
-        Lampu tempel di topian
+        {op.topian?.box ? 'Lampu tempel di pelat atas' : 'Lampu tempel di topian'}
       </label>
       {L && s && (
         <>

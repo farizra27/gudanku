@@ -130,6 +130,8 @@ import { cablePrims } from '@/lib/rab/rabCable';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
+import { CantCanvas, CantControls, CantPalette, dropCant } from './CantileverTools';
+import { presetBox, withBox, type CantPreset } from '@/lib/rab/rabCantilever';
 import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
 import { rostersOf } from '@/lib/rab/rab3d';
 import { LisplangCanvas, LisplangPanel } from './LisplangTools';
@@ -914,6 +916,9 @@ export function PlanFullscreenEditor({
   const [rosterSel, setRosterSel] = useState<string | null>(null);
   const [rosterPick, setRosterPick] = useState<RabRosterMotif | null>(null);
   const [rosterAim, setRosterAim] = useState<{ x: number; y: number } | null>(null);
+  /** Kantilever: bentuk yang menunggu klik jendela & titik yang dituju saat menyeret dari palet (terpilih = bukaannya). */
+  const [cantPick, setCantPick] = useState<CantPreset | null>(null);
+  const [cantAim, setCantAim] = useState<{ x: number; y: number } | null>(null);
   const rosterItem = useMemo(() => (rosterSel ? rostersOf(site, floor).find((x) => x.id === rosterSel) || null : null), [site, floor, rosterSel]);
   /** Update 22 Des malam: dots topian terpilih (milik bukaan terpilih). */
   const [topDot, setTopDot] = useState<number | null>(null);
@@ -1290,11 +1295,12 @@ export function PlanFullscreenEditor({
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
+      else if (cantPick) setCantPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1373,9 +1379,17 @@ export function PlanFullscreenEditor({
     clearSelection();
     setRosterSel(r.id);
   };
+  const placeCant = (preset: CantPreset, p: { x: number; y: number }) => {
+    const r = dropCant(site, floor, p, preset);
+    if (!r) return;
+    onChange(r.site);
+    setCantPick(null);
+    clearSelection();
+    setSelectedOpKey(opKey(r.op));
+  };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && rosterPick != null) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -2649,6 +2663,13 @@ export function PlanFullscreenEditor({
       setRosterSel(key.slice(7));
       return;
     }
+    if (key.startsWith('cant:')) {
+      if (lockOn) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setSelectedOpKey(key.slice(5));
+      return;
+    }
     if (key.startsWith('lisp:')) {
       if (lockOn) return;
       if (f !== floor) onFloorChange(f);
@@ -3284,6 +3305,7 @@ export function PlanFullscreenEditor({
                   onSave={onChange}
                   floor={floor}
                   roster={<RosterPalette pick={rosterPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setRosterPick} onAim={setRosterAim} onDrop={placeRoster} />}
+                  cantilever={<CantPalette pick={cantPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setCantPick} onAim={setCantAim} onDrop={placeCant} />}
                 />
               )}
             </div>
@@ -3763,10 +3785,20 @@ export function PlanFullscreenEditor({
                   return (
                     <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2" data-testid="opening-topian">
                       <label className={`inline-flex items-center gap-1.5 font-semibold ${luar ? 'text-slate-700' : 'text-slate-400'}`} title={luar ? 'Pelat beton di atas ambang atas bukaan, menonjol keluar' : 'Topian hanya untuk bukaan di dinding Luar'}>
-                        <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly || !luar} checked={!!cur && luar} onChange={(e) => put(e.target.checked ? { depth: 0.6 } : undefined)} data-testid="topian-toggle" />
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly || !luar} checked={!!cur && !cur.box && luar} onChange={(e) => put(e.target.checked ? { depth: 0.6, ...(cur?.lamp ? { lamp: cur.lamp } : {}) } : undefined)} data-testid="topian-toggle" />
                         Topian
                       </label>
-                      {cur && luar && (
+                      <label className={`inline-flex items-center gap-1.5 font-semibold ${luar ? 'text-slate-700' : 'text-slate-400'}`} title={luar ? 'Bingkai beton O, C, atau tidak simetris di sekeliling bukaan' : 'Kantilever hanya untuk bukaan di dinding Luar'}>
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-primary" disabled={readOnly || !luar} checked={!!cur?.box && luar} onChange={(e) => put(e.target.checked ? withBox(cur, presetBox('O', selectedOp.type.kind === 'PINTU')) : undefined)} data-testid="cant-toggle" />
+                        Kantilever
+                      </label>
+                      {cur?.box && luar && (
+                        <>
+                          <CantControls site={site} op={selectedOp} pos={d.pos} readOnly={readOnly} onSite={onChange} />
+                          {!cur.box.off?.includes('T') && <TopianLampControls site={site} op={selectedOp} pos={d.pos} readOnly={readOnly} onSite={onChange} />}
+                        </>
+                      )}
+                      {cur && !cur.box && luar && (
                         <>
                           <label className="inline-flex items-center gap-1 text-slate-600">
                             Lebar keluar
@@ -4834,10 +4866,33 @@ export function PlanFullscreenEditor({
                 onSite={onChange}
               />
 
+              {/* Kantilever: klik jendela untuk memasang, geser bersama bukaannya, tarik lebar keluar & tepinya */}
+              <CantCanvas
+                site={site}
+                ops={d.openings.filter((o) => o.topian?.box && o.opening_idx >= 0 && !hiddenRoomIds.has(o.room_id))}
+                all={d.openings.filter((o) => !hiddenRoomIds.has(o.room_id))}
+                pos={d.pos}
+                keyOf={opKey}
+                picking={!readOnly && !!cantPick}
+                aim={cantAim}
+                floor={floor}
+                selected={selectedOpKey}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                disabled={(canvasMode && !cantPick) || lockOn || !!structTool}
+                readOnly={readOnly}
+                onSelect={(o) => {
+                  clearSelection();
+                  setSelectedOpKey(opKey(o));
+                }}
+                onPlace={(p) => placeCant(cantPick!, p)}
+                onSite={onChange}
+              />
+
               {/* Update 22 Des malam: topian — klik, seret/tambah/hapus dots */}
               <TopianCanvas
                 site={site}
-                ops={d.openings.filter((o) => o.topian && o.opening_idx >= 0 && !hiddenRoomIds.has(o.room_id))}
+                ops={d.openings.filter((o) => o.topian && !o.topian.box && o.opening_idx >= 0 && !hiddenRoomIds.has(o.room_id))}
                 pos={d.pos}
                 keyOf={opKey}
                 selected={selectedOpKey}

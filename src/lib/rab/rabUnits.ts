@@ -6,6 +6,7 @@
 import { mapHeads } from './rabOpenHead';
 import { mapLisp } from './rabLisplang';
 import { mapRosters } from './rabRoster';
+import { mirrorBox } from './rabCantilever';
 import { mirrorLeds } from './rabLed';
 import { decorAsLeds, decorFromLeds } from './rabWallDecor';
 import { mapShapes } from './rabWallShape';
@@ -105,6 +106,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
       placements: op.placements?.map((pl) => ({
         ...pl,
         ...(pl.offset != null && flip[i] ? { offset: r3(Math.max(0, L - pl.offset - w)) } : {}),
+        ...(pl.topian?.box ? { topian: { ...pl.topian, box: mirrorBox(pl.topian.box) } } : {}),
         ...(pl.hand ? { hand: pl.hand === 'LEFT' ? ('RIGHT' as const) : ('LEFT' as const) } : {}),
       })),
     };
