@@ -33,6 +33,7 @@ export function parentUnitSite<T extends RabSiteModel>(site: T): T {
     rooms: site.rooms.filter((r) => r.unit_k == null),
     stairs: keep(site.stairs),
     ...(site.mezz ? { mezz: keep(site.mezz) } : {}),
+    ...(site.land ? { land: keep(site.land) } : {}),
     walls: site.walls.filter((w) => w.unit_k == null),
     areas: keep(site.areas),
     objects: keep(site.objects),

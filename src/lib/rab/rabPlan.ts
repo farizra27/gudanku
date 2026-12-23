@@ -54,6 +54,7 @@ import { lampPrims } from './rabLamp';
 import { ledPrims } from './rabLed';
 import { bathPrims } from './rabBath';
 import { mezzPrims } from './rabMezz';
+import { landPrims } from './rabLand';
 import { decorPrims } from './rabWallDecor';
 import { elecPrims } from './rabElec';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
@@ -1339,6 +1340,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   // Revisi 10 Des malam: railing/parapet/kaca di Sisi Terbuka & tepi void.
   prims.push(...finishPrims(site, floor, pos));
   prims.push(...furniturePrims(site, floor), ...decorPrims(site, floor), ...bathPrims(site, floor, pos), ...mezzPrims(site, floor));
+  const land = landPrims(site, floor);
+  prims.push(...land.prims);
 
   // Nama ruangan.
   // Revisi 10 Des malam: nama + ukuran digeser ke tempat kosong di dalam ruangan bila menabrak gambar lain (pintu, tangga, sanitasi, ...).
@@ -1491,6 +1494,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       y1 = Math.max(y1, py);
     }
   }
+  for (const [px, py] of land.pts) [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
   // Revisi 17 Des: jalan + kelandaian (lantai terbawah), ikut batas gambar.
   if (floor === floorsOf(site)[0] && site.road) {
     const rp = roadPrims(site, pos);

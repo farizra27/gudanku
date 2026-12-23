@@ -83,8 +83,9 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
     tri,
     edges,
     rgb,
-    cut: it.mezz && it.color ? (it.color === MEZZ_SOIL ? 4 : it.color === MEZZ_BRICK ? 2 : 1) : it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
-    solid: !OPEN_SOLID.has(s.type),
+    cut: it.kind === 'LAND' ? (it.tx === 'CONCRETE' ? 1 : it.tx === 'BRICK' || it.tx === 'PLASTER' || it.tx === 'ROCK' ? 2 : 4) : it.mezz && it.color ? (it.color === MEZZ_SOIL ? 4 : it.color === MEZZ_BRICK ? 2 : 1) : it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
+    solid: !OPEN_SOLID.has(s.type) && !(it.kind === 'LAND' && (it.tree || it.tx === 'LEAF' || (it.tx === 'WATER' && s.type === 'cone'))),
+    ...(it.kind === 'LAND' ? { eps: 5e-3 } : {}),
     glass: it.kind === 'GLASS' && see,
   };
 }

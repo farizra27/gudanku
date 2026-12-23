@@ -57,6 +57,7 @@ const PART: Record<Item3['kind'], string> = {
   ELEC: 'Saklar & stopkontak',
   CABLE: 'Kabel',
   TRUSS: 'Rangka atap',
+  LAND: 'Taman & kolam',
 };
 
 const wanted = (it: Item3, o: Export3DOpts) => {
