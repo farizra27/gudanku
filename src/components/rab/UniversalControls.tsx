@@ -9,7 +9,7 @@ import { roomHeights } from '@/lib/rab/rabFloorFinish';
 import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, LAMP_TYPES, lampCount, lampKelvin, lampWatt, WATT_MAX } from '@/lib/rab/rabLamp';
 import { patchLampGroup } from '@/lib/rab/rabLampEdit';
 import { ceilingCanFollow, ceilingCm, elecZKind, linkCeiling, mostCommon, parentCeiling, parentElecZ, parentKelvin, parentWatt, setUniversal, type ElecZKind } from '@/lib/rab/rabUniversal';
-import { LED_WATT, ledColor, ledKelvin, ledName, ledsOf, ledWatt, patchLed } from '@/lib/rab/rabLed';
+import { LED_WATT, ledColor, ledKelvin, ledName, ledsOf, ledWatt, patchLed, roomLedName, roomLeds } from '@/lib/rab/rabLed';
 import { KelvinControl } from './LampLightControls';
 import { AC_Z, deviceLabel, ELEC_META, withElecZ, zRange } from '@/lib/rab/rabElec';
 import { patchDevice } from '@/lib/rab/rabElecEdit';
@@ -108,7 +108,7 @@ interface LampRow {
 function lampRows(site: RabSiteModel): LampRow[] {
   return site.rooms.flatMap((room) => [
     ...(room.lamps || []).map((g): LampRow => ({ key: `${room.id}|${g.id}`, room, type: g.type, g, topian: false, put: (s, p) => patchLampGroup(s, room.id, g.id, p) })),
-    ...(room.leds || []).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free, watt: ledWatt(l, {}), watt_free: l.watt_free }, topian: false, led: { name: ledName(l), rgb: !!l.rgb, color: ledColor(l, site), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
+    ...roomLeds(room).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free, watt: ledWatt(l, {}), watt_free: l.watt_free }, topian: false, led: { name: roomLedName(room, l), rgb: !!l.rgb, color: ledColor(l, site), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
     ...(room.openings || []).flatMap((o, oi) =>
       (o.placements || []).slice(0, o.count).flatMap((pl, ui): LampRow[] => {
         const t = pl?.topian;

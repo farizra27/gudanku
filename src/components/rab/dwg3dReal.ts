@@ -418,6 +418,11 @@ const FIXTURE_LOOK: Record<string, { roughness: number; metalness: number }> = {
   LOGAM: { roughness: 0.28, metalness: 0.45 },
   '': { roughness: 0.55, metalness: 0 },
 };
+/** Warna dibagi warna rata-rata foto laminate, supaya hasil akhirnya sama dengan warna kayu yang dipilih. */
+const woodTint = (hex: string) => {
+  const c = new THREE.Color(hex);
+  return c.setRGB(c.r / 0.332, c.g / 0.216, c.b / 0.127, THREE.LinearSRGBColorSpace);
+};
 const paintColor = (hex: string) => new THREE.Color(hex).multiplyScalar(0.8);
 
 /** Kumpulan sumber daya mode Realistis (tekstur, material, cahaya, langit, tanah, efek). Dibuat sekali, dibuang saat komponen lepas. */
@@ -725,6 +730,8 @@ export class RealKit {
             key: `kain${it.color}`,
             make: () => new THREE.MeshPhysicalMaterial({ ...this.pbr('fabric', 'plaster', 2.2), side: THREE.DoubleSide, color: col(0xd6d3d1), roughness: 1, metalness: 0, sheen: 0.6, sheenRoughness: 0.7, sheenColor: col(0xd6d3d1) }),
           };
+        // Batch 21: panel kisi & rak — serat kayu diwarnai warna pilihannya.
+        if (it.mat === 'KAYU') return this.std(`wood${it.color}`, { ...this.pbr('laminate', 'wood', 0.6), roughnessMap: null, color: woodTint(it.color ?? '#a9713f'), roughness: 0.85 });
         if (it.color) return this.std(`fx${it.mat ?? ''}${it.color}`, { color: col(0xffffff), ...FIXTURE_LOOK[it.mat ?? ''] });
         return this.std('furn', { ...this.pbr('laminate', 'wood'), color: 0xf3e8da, roughness: 1 });
       case 'SAN':

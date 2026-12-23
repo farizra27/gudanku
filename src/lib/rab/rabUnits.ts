@@ -5,6 +5,7 @@
  */
 import { mapHeads } from './rabOpenHead';
 import { mirrorLeds } from './rabLed';
+import { decorAsLeds, decorFromLeds } from './rabWallDecor';
 import { mapShapes } from './rabWallShape';
 import { holeW } from './rabOpeningSize';
 import type { RabOpeningType, RabRoom, RabSiteModel, RabStair } from '@/types/rab';
@@ -121,6 +122,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...(r.lamps?.some((g) => g.pts) ? { lamps: mirrorLamps(r) } : {}),
     ...(r.elec?.length ? { elec: r.elec.map((d) => ({ ...d, side: to(d.side), off: flip[to(d.side)] ? r3(lenOld(d.side) - d.off) : d.off })) } : {}),
     ...(r.ceil_levels?.length ? { ceil_levels: r.ceil_levels.map((l) => ({ ...l, ...(l.side != null ? { side: to(l.side) } : {}), ...(l.pts ? { pts: l.pts.map(([x, y]) => [r3(roomBoxW(r) - x), y] as [number, number]) } : {}) })) } : {}),
+    ...(r.wall_decor?.length ? { wall_decor: decorFromLeds(r.wall_decor, mirrorLeds(decorAsLeds(r.wall_decor), to, flip, lenOld)) } : {}),
     ...(r.leds?.length ? { leds: mirrorLeds(r.leds, to, flip, lenOld) } : {}),
     ...(r.extra_walls?.length ? { extra_walls: mirrorExtraWalls(r) } : {}),
     ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: to(r.peil_slope.side) } } : {}),
