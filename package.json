@@ -9,7 +9,7 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs"
+    "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs tests/kasku-analisa.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

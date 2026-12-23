@@ -640,6 +640,15 @@ RaB.Ku adalah aplikasi kedua di repo yang sama, khusus **Owner** dan **Admin** (
 * Ini satu-satunya halaman `/kasku` yang memasang provider data GudanKu; tautan keluar membuka halaman penuh supaya provider dan sinkronnya berhenti.
 * Skala UI bisa diatur di sini tetapi hanya berlaku di GudanKu & RaB.Ku; tampilan KasKu tetap 100%.
 
+### 6.0d Halaman Admin KasKu (24 Des 2026)
+* Hanya OWNER & ADMIN (Staff KasKu dikembalikan ke `/kasku`), tanpa SQL baru. Kode: `src/components/kasku/admin/*`, hitungan murni di `src/lib/kasku/analisa.ts` (diuji `npm run test:kasku`).
+* `/kasku/ringkasan`: sisa laci, uang masuk, pengeluaran dan pembandingnya, grafik per bulan, per proyek, per jenis. Semua angka membuka daftar catatannya.
+* `/kasku/catatan` (Semua Catatan): cari dan saring (tanggal, jenis, proyek, sumber uang, pencatat, foto nota, status, jumlah), detail catatan, Coret, Pindahkan, Unduh Excel. Saringan bisa dibuka lewat alamat, mis. `?periode=BULAN_LALU&proyek=<id>`.
+* `/kasku/proyek` (Rincian Proyek): biaya terhadap nilai kontrak dengan batas Kontrol Budget RaB.Ku (80% / 100%), per bulan, per jenis, biaya terbesar, Edit Nilai Proyek.
+* `/kasku/laporan`: arus kas laci dan pengeluaran menurut Proyek / Jenis / Keterangan / Pencatat / Bulan, Rinci per Bulan, Cetak, Excel.
+* `/kasku/periksa` (Perlu Diperiksa): laci minus di akhir hari, mungkin tercatat dua kali, jauh lebih besar dari biasanya, belum ada foto nota (mulai Rp. 100.000), dicatat terlambat (3 hari), selisih laci, dicoret. Hanya petunjuk.
+* **Jenis Pengeluaran** tidak disimpan; ditebak dari kata di keterangan dan nama Master Material (`jenisPengeluaran()`).
+
 ### 6.1 Design System & Navigasi
 * Memakai **Dsg.Sys-30.11.26** (§3g/§3i) secara penuh: token `primary`/`brand`/`surface`, `rounded-control/card/sheet`, mode Siang/Malam/Otomatis, 4 tingkat `font_scale`, select `min-h-[44px] h-11`, modal bermargin simetris (`RabModal`, overlay `p-4`), pop-up sukses di setiap aksi CRUD (`run(fn, pesan)` di `RabDataContext`), dan format uang `Rp. 2.500.000`.
 * **App-Switcher** `GudanKu | RaB.Ku` ada di **Settings** (sejak 5 Des 2026, §3ag; sebelumnya di sidebar dan drawer), dan hanya tampil untuk OWNER dan ADMIN (`canUseRabApp()` di `src/lib/roles.ts`). Di `/rab` brand berganti `RaB.Ku`, menu sidebar dan bottom bar berganti `RAB_MENU`, tombol CTA menjadi `Buat RAB Baru`, dan lebar konten `max-w-[1680px]`.

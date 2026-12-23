@@ -330,3 +330,14 @@ export async function ambilFoto(catatanId: string): Promise<string | null> {
   periksa(error);
   return (data as { data: string } | null)?.data ?? null;
 }
+
+/** Nama pencoret, dicatat database. null = belum terkirim atau tidak diketahui. Hanya OWNER & ADMIN yang bisa membaca nama akun lain. */
+export async function ambilPencoret(catatanId: string): Promise<string | null> {
+  const { data, error } = await klien().from('kas_catatan').select('dicoret_oleh').eq('id', catatanId).maybeSingle();
+  periksa(error);
+  const id = (data as { dicoret_oleh: string | null } | null)?.dicoret_oleh;
+  if (!id) return null;
+  const akun = await klien().from('app_accounts').select('full_name').eq('auth_user_id', id).maybeSingle();
+  periksa(akun.error);
+  return (akun.data as { full_name: string } | null)?.full_name ?? null;
+}
