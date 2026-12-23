@@ -52,3 +52,23 @@ export function windowSill(site: Pick<RabSiteModel, 'opening_types'>, t: Pick<Ra
 /** Revisi 17 Des: ambang atas jendela = sisi atas bolongan (kusen atas) dari lantai jadi (m). */
 export const windowHead = (site: Pick<RabSiteModel, 'opening_types'>, t: Pick<RabOpeningType, 'kind' | 'height' | 'sill' | 'to_floor'>) =>
   Math.round((windowSill(site, t) + holeH(t)) * 1000) / 1000;
+
+/** Tinggi atas kusen jendela dari lantai (m) — standar umum 2,10 m. */
+export const WINDOW_HEAD = 2.1;
+
+/** Rentang tegak bolongan (dari lantai): pintu 0..T+kusen; jendela & roster sejajar ambang atas pintu (lihat rabOpeningSize). */
+export function openingZ(o: { type: RabOpeningType; sill?: number }, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
+  // Revisi 17 Des: elevasi per jendela (placement) mengalahkan elevasi tipe.
+  const t = o.sill != null ? { ...o.type, sill: o.sill, to_floor: undefined } : o.type;
+  const hh = holeH(t);
+  if (t.kind === 'PINTU') return [0, Math.min(hh, wallH - 0.02)];
+  if (t.kind === 'PAGAR') return [0, wallH];
+  if (t.to_floor) return [0, Math.min(hh, wallH - 0.02)];
+  // Revisi 17 Des: elevasi jendela sendiri (dari lantai jadi; `head` sudah memuat ambang atas pintu).
+  if (t.sill != null && Number(t.sill) >= 0) {
+    const zb = Math.min(Number(t.sill), Math.max(0, wallH - 0.02 - hh));
+    return [zb, Math.min(zb + hh, wallH - 0.02)];
+  }
+  const top = Math.min(Math.max(head, hh), wallH - 0.02);
+  return [Math.max(0, top - hh), top];
+}

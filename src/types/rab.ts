@@ -544,9 +544,29 @@ export interface RabTopian {
   prs?: number[];
   /** Update 22 Des malam: warna cat sisi atas, bawah & tepi pelat. */
   paint?: { top?: string; bottom?: string; side?: string };
+  /** Kantilever: bingkai beton mengelilingi bukaan. Bila ada, `side`, `gap`, `pts` & `paint` diabaikan dan pelat atasnya = topian. */
+  box?: RabCantilever;
   /** Update 22 Des: lampu di bawah topian (hanya jenis tempel). pts = posisi manual [sepanjang topian, dari muka dinding] (m). */
   /** Revisi 22 Des #2: margin = arah X (dari ujung topian), margin2 = arah Y (dari muka dinding, kosong = tengah lebar). */
   lamp?: Omit<RabLampGroup, 'type' | 'rows' | 'axis' | 'gap2' | 'turn'>;
+}
+
+/** Sisi bingkai kantilever dilihat dari luar rumah: atas, kanan, bawah, kiri. */
+export type RabCantileverSide = 'T' | 'R' | 'B' | 'L';
+
+/**
+ * Kantilever jendela/pintu: empat pelat beton (atas, kanan, bawah, kiri) yang menonjol dari muka dinding. Sisi yang
+ * dimatikan membentuk huruf C; lebar keluar tiap sudut boleh berbeda (tidak simetris).
+ */
+export interface RabCantilever {
+  off?: RabCantileverSide[];
+  /** Lebar keluar tiap sudut (m): kiri atas, kanan atas, kanan bawah, kiri bawah (dilihat dari luar). */
+  d: [number, number, number, number];
+  /** Jarak muka dalam pelat dari tepi bolongan (m): atas, kanan, bawah, kiri. Kosong = 0. */
+  m?: [number, number, number, number];
+  /** Warna muka dalam & muka luar. Kosong = warna cat luar bangunan. */
+  cin?: string;
+  cout?: string;
 }
 
 /** Update 22 Des: jenis lampu. */

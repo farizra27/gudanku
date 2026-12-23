@@ -15,7 +15,9 @@ import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
 import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import { anyBeamOff, areaHasDak, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { frameLines } from './rabPlan';
-import { headHeight, holeH, KUSEN } from './rabOpeningSize';
+import { headHeight, KUSEN, openingZ } from './rabOpeningSize';
+
+export { openingZ };
 import { hasInnerSlab } from './rabRoomExtras';
 import { distToPoly, finishEdges, finishSpan, parapetMatOf } from './rabFinishing';
 import { PARAPET_FRAME_MIN_H, PARAPET_RING_H, parapetRingH, parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
@@ -35,6 +37,7 @@ import { ROOF_COLOR } from './rabRoofElevation';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
+import { cantsOf, cantSupports, cantWorld } from './rabCantilever';
 import { lispHexas, lispOn } from './rabLisplang';
 import { ROSTER_COLOR, rosterError, rosterHosts, rosterItems, rosterMesh, worldOf, type RosterItem } from './rabRoster';
 import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
@@ -155,7 +158,10 @@ export interface Item3 {
   /** Update 22 Des malam: balok gantung di atas pintu/jendela — dicat di kedua muka seperti dinding. */
   hang?: boolean;
   /** Update 22 Des malam: warna cat muka atas, bawah & tepi (topian). */
-  faces?: { top?: string; bottom?: string; side?: string };
+  /** inner = muka tegak yang menghadap arah denah `n` (muka dalam pelat samping kantilever). */
+  faces?: { top?: string; bottom?: string; side?: string; inner?: { c: string; n: Pt } };
+  /** Bukaan pemilik topian/kantilever ini, supaya beton itu bisa diklik di 3D. */
+  cant?: string;
   /** Revisi 20 Des: item tab Ground yang boleh tampil di tab lantai bila filter Tampilan-nya aktif. */
   gsub?: 'CAKAR' | 'SLOOF' | 'TANAM';
   /** Revisi 3D 17 Des: kusen/daun/kaca milik bukaan ini (kunci room_id:opening_idx:unit_idx) → klik = Edit Pintu/Jendela. */
@@ -255,8 +261,6 @@ const EPS = 0.03;
 export const PLASTER_T = 0.02;
 /** Tepi dak berhenti sekian m di dalam muka plester; muka tepinya digambar terpisah rata dengan dinding. */
 export const SLAB_IN = 0.008;
-/** Tinggi atas kusen jendela dari lantai (m) — standar umum 2,10 m. */
-export const WINDOW_HEAD = 2.1;
 /** Tinggi dinding varian rendah (filter Dinding Rendah / Potong), m. */
 export const LOW_WALL_H = 0.45;
 
@@ -269,23 +273,6 @@ export function floorLevels(site: RabSiteModel): { base: Map<number, number>; he
   const base = floorBases(site);
   const height = new Map<number, number>([...base.keys()].map((f) => [f, floorWallH(site, f)]));
   return { base, height, slab };
-}
-
-/** Rentang tegak bolongan (dari lantai): pintu 0..T+kusen; jendela & roster sejajar ambang atas pintu (lihat rabOpeningSize). */
-export function openingZ(o: Pick<PlacedOpening, 'type' | 'sill'>, wallH: number, head = WINDOW_HEAD + KUSEN): [number, number] | null {
-  // Revisi 17 Des: elevasi per jendela (placement) mengalahkan elevasi tipe.
-  const t = o.sill != null ? { ...o.type, sill: o.sill, to_floor: undefined } : o.type;
-  const hh = holeH(t);
-  if (t.kind === 'PINTU') return [0, Math.min(hh, wallH - 0.02)];
-  if (t.kind === 'PAGAR') return [0, wallH];
-  if (t.to_floor) return [0, Math.min(hh, wallH - 0.02)];
-  // Revisi 17 Des: elevasi jendela sendiri (dari lantai jadi; `head` sudah memuat ambang atas pintu).
-  if (t.sill != null && Number(t.sill) >= 0) {
-    const zb = Math.min(Number(t.sill), Math.max(0, wallH - 0.02 - hh));
-    return [zb, Math.min(zb + hh, wallH - 0.02)];
-  }
-  const top = Math.min(Math.max(head, hh), wallH - 0.02);
-  return [Math.max(0, top - hh), top];
 }
 
 /** Dinding yang bisa diberi roster & bidang rosternya di satu lantai. */
@@ -951,10 +938,35 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 
     // 2a) Revisi 17 Des: topian (kanopi beton) di atas ambang atas bukaan dinding Luar.
     for (const o of fOps) {
+      if (o.topian?.box) continue;
       const g = topianGeom(site, o, pos);
       const zz = g && openingZ(o, height.get(f) ?? 3, head);
       if (!g || !zz) continue;
-      add({ kind: 'TOPIAN', floor: f, ...(topianPainted(o.topian) ? { faces: o.topian!.paint } : {}), solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
+      add({ kind: 'TOPIAN', floor: f, cant: `${o.room_id}:${o.opening_idx}:${o.unit_idx}`, ...(topianPainted(o.topian) ? { faces: o.topian!.paint } : {}), solid: { type: 'prism', poly: g.pts, z0: z0 + zz[1] + g.gap, z1: z0 + zz[1] + g.gap + g.t } });
+    }
+
+    // 2a'') Kantilever: bingkai beton O / C / tidak simetris mengelilingi bukaan.
+    for (const g of cantsOf(site, f, pos, fOps)) {
+      const base0 = normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT;
+      const [ci, co] = [normHex(g.box.cin) ?? base0, normHex(g.box.cout) ?? base0];
+      const cant = `${g.op.room_id}:${g.op.opening_idx}:${g.op.unit_idx}`;
+      const W = (q: number[]): SP3 => [...cantWorld(g, q[0], q[1]), z0 + q[2]] as SP3;
+      for (const p of g.plates) {
+        const flat = p.side === 'T' || p.side === 'B';
+        add({
+          kind: 'TOPIAN', floor: f, cant,
+          faces: p.side === 'T' ? { top: co, bottom: ci, side: co } : p.side === 'B' ? { top: ci, bottom: co, side: co } : { top: co, bottom: co, side: co, inner: { c: ci, n: p.side === 'L' ? g.u : [-g.u[0], -g.u[1]] } },
+          solid: flat ? { type: 'prism', poly: p.top.map((q) => cantWorld(g, q[0], q[1])), z0: z0 + p.bot[0][2], z1: z0 + p.top[0][2] } : { type: 'hexa', bot: p.bot.map(W), top: p.top.map(W) },
+        });
+      }
+      const sp = cantSupports(site, g);
+      const mid = -drawWallT(site) / 2;
+      const bw = skin ? tw : t + 0.01;
+      if (sp.sill && (showBalok || sh3.gantung)) add({ kind: 'BEAM', floor: f, sub: 'BALOK', hang: true, solid: { type: 'box', p0: cantWorld(g, sp.sill.s0, mid), p1: cantWorld(g, sp.sill.s1, mid), t: bw, z0: z0 + sp.sill.z0, z1: z0 + sp.sill.z1 } });
+      if (showCol) for (const q of sp.posts) {
+        const c = cantWorld(g, q.s, mid);
+        add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', x: c[0], y: c[1], w: sp.w, l: bw, rot: (Math.atan2(g.u[1], g.u[0]) * 180) / Math.PI, z0, z1: z0 + q.h } });
+      }
     }
 
     // Lisplang beton di tepi dak & balok yang tampak luar.
@@ -1804,7 +1816,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
   for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
-    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || i.kind === 'STAIR' || isSlab3(site, i, lowest) || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
+    const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || i.kind === 'STAIR' || isSlab3(site, i, lowest) || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
     return { items: frame, walls: [], base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: [], rebar: rebar3(siteF, items, base) };
   }
   return { items: sh3.listrik || sh3.pipa ? items.filter((i) => i.kind !== 'CEIL') : items, walls, base, height, bounds: { x0, y0, x1, y1, z1: zt }, labels, ground, openings: opInfo, ...(lampPts3.length ? { lamps: lampPts3 } : {}), ...(washes3.length ? { washes: washes3 } : {}) };

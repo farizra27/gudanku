@@ -416,7 +416,7 @@ export function lampTotals(site: Pick<RabSiteModel, 'universal'>, list: RabRoom[
     }
     r.openings?.forEach((o) =>
       o.placements?.slice(0, o.count).forEach((p) => {
-        if (p?.topian?.lamp && Number(p.topian.depth) > 0 && r.sides[o.side ?? 0] === 'LUAR') {
+        if (p?.topian?.lamp && Number(p.topian.depth) > 0 && !p.topian.box?.off?.includes('T') && r.sides[o.side ?? 0] === 'LUAR') {
           const c = lampCount(p.topian.lamp);
           add('DOWNLIGHT_TEMPEL', c, p.topian.lamp);
           topian += c;

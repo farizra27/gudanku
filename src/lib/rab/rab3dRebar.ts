@@ -235,6 +235,34 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
       mat('TOPIAN', it.floor, q.poly, q.holes || [], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], [q.z0, q.z1], true);
     }
   }
+  // Pelat samping kantilever: tulangan utama mendatar dari dinding ke ujung, tulangan bagi tegak.
+  for (const it of items) {
+    const q = it.solid;
+    if (it.kind !== 'TOPIAN' || q.type !== 'hexa') continue;
+    const s = rebarSpec(site, 'TOPIAN');
+    const step = Math.max(0.05, s.begel_s);
+    const bars: Rebar3Cage['bars'] = [];
+    const half = (a: readonly number[], b: readonly number[]): P3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const mix2 = (a: P3, b: P3, k: number): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    // Bidang tengah tebal pelat: [dinding bawah, ujung bawah, ujung atas, dinding atas].
+    const [wb, fb, ft, wt] = [half(q.bot[0], q.bot[1]), half(q.bot[3], q.bot[2]), half(q.top[3], q.top[2]), half(q.top[0], q.top[1])];
+    const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) || 1;
+    const H = dist(wb, wt);
+    const D = Math.max(dist(wb, fb), dist(wt, ft));
+    const n = Math.max(1, Math.floor((H - 2 * L.cover) / step));
+    for (let i = 0; i <= n; i++) {
+      const k = (L.cover + ((H - 2 * L.cover) * i) / n) / H;
+      const [a, b] = [mix2(wb, wt, k), mix2(fb, ft, k)];
+      bars.push({ type: 'UTAMA', a, b: mix2(a, b, 1 - L.cover / dist(a, b)), r: s.d / 2000 });
+    }
+    const m = Math.max(1, Math.floor((D - 2 * L.cover) / step));
+    for (let i = 0; i <= m; i++) {
+      const k = (L.cover + ((D - 2 * L.cover) * i) / m) / D;
+      const [a, b] = [mix2(wb, fb, k), mix2(wt, ft, k)];
+      bars.push({ type: 'BEGEL', a: mix2(a, b, L.cover / dist(a, b)), b: mix2(a, b, 1 - L.cover / dist(a, b)), r: s.begel_d / 2000 });
+    }
+    out.push({ kind: 'TOPIAN', floor: it.floor, bars });
+  }
   const bases = floorBases(site);
   // Lisplang beton: tulangan tegak di tengah tebalnya dengan stek ke balok, lalu tulangan bagi memanjang.
   for (const g of lispOn(site)) {
