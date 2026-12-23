@@ -1,10 +1,10 @@
 /** Pemipaan: bentuk 3D alat sanitasi (kran, shower dinding, kran WC, kloset, water heater) & titik pemipaan. */
 import type { FurnitureKind, RabFurniture, RabPlumbPoint } from '@/types/rab';
-import type { Item3, P3, Solid3 } from './rab3d';
+import type { DoorAnim, Item3, P3, Solid3 } from './rab3d';
 import { furnSize } from './rabFurniture';
 import { inPit, lidSpot, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, sanBox, SAN_LID, SPOUT_Z, tankShape, wallOd } from './rabPlumbing';
 
-export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean };
+export type SanPart = { solid: Solid3; color: string; mat?: Item3['mat']; /** Bagian yang tertanam di bawah lantai (tab Ground). */ deep?: boolean; /** Tuas kran: gerak dari tertutup ke terbuka. */ turn?: DoorAnim };
 
 const BLACK = '#1f2328';
 const CHROME = '#c9ced6';
@@ -20,6 +20,11 @@ function local(x: number, y: number, rot: number, z0: number, out: SanPart[]) {
   const push = (solid: Solid3, color: string, mat?: Item3['mat'], deep?: boolean) => out.push({ solid, color, ...(mat ? { mat } : {}), ...(deep ? { deep } : {}) });
   return {
     P,
+    /** Bagian yang baru digambar = tuas yang berputar di sumbu lewat (u, v, z): tegak, atau mendatar searah u. */
+    turn: (u: number, v: number, z: number, axis: 'Z' | 'U', ang: number) => {
+      const p = P(u, v, z);
+      out[out.length - 1].turn = axis === 'Z' ? { mode: 'ROT', px: p[0], py: p[1], ang } : { mode: 'AXIS', px: p[0], py: p[1], pz: p[2], ax: c, ay: s, ang };
+    },
     box: (u: number, v: number, w: number, l: number, za: number, zb: number, color: string, mat?: Item3['mat'], round = 0, deep = false) => {
       const p = P(u, v, 0);
       push({ type: 'obox', x: p[0], y: p[1], w, l, rot, z0: z0 + za, z1: z0 + zb, ...(round ? { round } : {}) }, color, mat, deep);
@@ -96,6 +101,7 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
     g.cyl(0, v, 0.017, z - 0.02, z + 0.032, CHROME, 'LOGAM');
     g.cyl(0, v, 0.007, z + 0.032, z + 0.052, CHROME, 'LOGAM');
     g.box(0, v, 0.075, 0.016, z + 0.05, z + 0.062, CHROME, 'LOGAM', 0.006);
+    g.turn(0, v, z, 'Z', Math.PI / 2);
     // Mulut kran melengkung ke bawah.
     g.rod([[0, v + 0.01, z], ...arc(4, (t): [number, number, number] => [0, v + 0.03 + 0.035 * Math.sin((t * Math.PI) / 2), z - 0.035 * (1 - Math.cos((t * Math.PI) / 2))]), [0, v + 0.065, z - 0.065]], 0.011, CHROME, 'LOGAM');
     g.cyl(0, v + 0.065, 0.014, z - 0.075, z - 0.055, CHROME, 'LOGAM');
@@ -108,6 +114,7 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
     g.rod([[-us, B, z], [-us, B + 0.055, z]], 0.012, CHROME, 'LOGAM');
     g.cyl(-us, B + 0.05, 0.015, z - 0.03, z + 0.022, CHROME, 'LOGAM');
     g.box(-us, B + 0.05, 0.05, 0.014, z + 0.022, z + 0.034, CHROME, 'LOGAM', 0.005);
+    g.turn(-us, B + 0.05, z, 'Z', Math.PI / 2);
     g.box(us, B + 0.008, 0.04, 0.055, z + 0.02, z + 0.07, CHROME, 'LOGAM', 0.008);
     g.rod([[us, B + 0.05, z - 0.03], [us, B + 0.05, z + 0.075]], 0.012, PVC, 'KERAMIK');
     g.rod([[us, B + 0.05, z + 0.075], [us, B + 0.085, z + 0.105]], 0.016, PVC, 'KERAMIK');
@@ -126,6 +133,7 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
     }
     g.rod([[-0.105, v, z], [0.105, v, z]], 0.024, BLACK, 'LOGAM');
     g.box(0.125, v + 0.028, 0.028, 0.085, z - 0.012, z + 0.012, BLACK, 'LOGAM', 0.006); // tuas
+    g.turn(0, v, z, 'U', Math.PI / 3);
     g.rod([[0, v, z - 0.01], [0, v + 0.02, z - 0.075], [0, v + 0.13, z - 0.1]], 0.014, BLACK, 'LOGAM'); // mulut kran
     // Tiang & lengan atas melengkung.
     const R = 0.07;

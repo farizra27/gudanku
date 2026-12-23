@@ -28,7 +28,9 @@ import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, t
 import type { Pt } from '@/lib/rab/rabGeom';
 import { layoutSite, roomPolyOf } from '@/lib/rab/rabPlan';
 import { dotName } from '@/lib/rab/rabRoomShape';
-import { PIPE_FURN } from './PipeFixLayer';
+import { PIPE_FURN } from '@/lib/rab/rabPipeSnap';
+import type { NetPath } from '@/lib/rab/rabPipeNet';
+import { Pipe3D } from './Pipe3D';
 import { designTexture, floorStyleOf, floorTileTexture, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
@@ -203,7 +205,7 @@ interface Built {
   /** Per item: mesh (muka) + garis tepi. */
   parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[];
   /** Revisi 3D 17 Des: pintu beranimasi — titik tengah (three) & daun yang bergerak. */
-  doors: { key: string; at: THREE.Vector3; parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[] }[];
+  doors: { key: string; /** Tuas kran / ball valve. */ tap?: boolean; at: THREE.Vector3; parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[] }[];
 }
 
 export function Dwg3DView({
@@ -238,9 +240,19 @@ export function Dwg3DView({
   tplPlace,
   onTplPose,
   first,
+  pipeSel,
+  pipePath,
+  onPipeSel,
+  onPipeError,
 }: {
   /** Tampilan awal bila perangkat ini belum pernah memilih (halaman klien). */
   first?: { render: Render3; wall: WallMode3; paint: PaintMode3 };
+  /** Pemipaan terpilih: sisi pipa (R| / M|), sudut tambahan (C|), ball valve (V|), alat (F|) atau titik (P|). */
+  pipeSel?: string | null;
+  /** Jalur ujung awal ke tujuan yang disorot. */
+  pipePath?: NetPath | null;
+  onPipeSel?: (key: string) => void;
+  onPipeError?: (text: string) => void;
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
   camRef?: React.MutableRefObject<WallCam | null>;
   /** Template yang sedang ditempatkan. */
@@ -307,6 +319,7 @@ export function Dwg3DView({
   const tankRef = useRef<WallShapeHandle>(null);
   const mezzRef = useRef<WallShapeHandle>(null);
   const landRef = useRef<WallShapeHandle>(null);
+  const pipeRef = useRef<WallShapeHandle>(null);
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
@@ -471,6 +484,8 @@ export function Dwg3DView({
   live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
+  /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
+  const tapFlip = useRef(new Set<string>());
 
   const lowestOf = (m: Model3) => (m.base.size ? Math.min(...m.base.keys()) : 1);
 
@@ -720,16 +735,32 @@ export function Dwg3DView({
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     /** Revisi 3D 17 Des: yang terkena klik — lantai ruangan, atau kusen/daun/kaca pintu/jendela (yang terdekat). */
-    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number } | null {
+    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string } | null {
       const r = el.getBoundingClientRect();
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.land || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.land || p.it.cant || p.it.pk) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
-      const hit = ray.intersectObjects(meshes, false)[0];
+      let hit = ray.intersectObjects(meshes, false)[0];
+      // Pipa & tuas kecil: dicoba juga beberapa piksel di sekitarnya.
+      if (!hit?.object.userData.op) {
+        const small = meshes.filter((m) => m.userData.pk);
+        const R = furn ? 14 : 6;
+        for (let i = 0; small.length && i < 8; i++) {
+          const t = (i * Math.PI) / 4;
+          ndc.set(((x + R * Math.cos(t) - r.left) / r.width) * 2 - 1, -((y + R * Math.sin(t) - r.top) / r.height) * 2 + 1);
+          ray.setFromCamera(ndc, camera);
+          const h = ray.intersectObjects(small, false)[0];
+          if (h && (!hit || h.distance < hit.distance + 0.3)) {
+            hit = h;
+            break;
+          }
+        }
+      }
       if (!hit) return null;
-      const u = hit.object.userData as { roomId?: string; op?: string; floor?: number; furn?: string };
+      const u = hit.object.userData as { roomId?: string; op?: string; floor?: number; furn?: string; pk?: string; tap?: string };
+      if (u.pk) return { op: u.pk, floor: u.floor, ...(u.tap ? { tap: u.tap } : {}) };
       if (u.furn) return { op: `furn:${u.furn}`, floor: u.floor };
       return u.op ? { op: u.op, floor: u.floor } : u.roomId ? { room: u.roomId } : null;
     }
@@ -769,6 +800,14 @@ export function Dwg3DView({
     }
     /** Ketuk saklar → tombol-tombolnya muncul melayang. Ketuk tempat lain → tombol saklar ditutup. */
     function tapSwitch(x: number, y: number, touch: boolean): boolean {
+      // Kran & ball valve: tuasnya berputar buka / tutup; klik mouse sekaligus memilihnya.
+      const tap = hitAt(x, y, touch)?.tap;
+      if (tap) {
+        if (!tapFlip.current.delete(tap)) tapFlip.current.add(tap);
+        c.dirty = true;
+        live.current.setSwPop(null);
+        return false;
+      }
       const s = switchAt(x, y, touch);
       live.current.setSwPop(s?.id ?? null);
       if (s && live.current.switches.get(s.id)?.p.d.kind === 'METER') live.current.toggleMain(s.id);
@@ -825,14 +864,14 @@ export function Dwg3DView({
         const h = live.current.locked ? null : hitAt(x, y);
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
-        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : null;
+        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
           return;
         }
         const r = box!.getBoundingClientRect();
-        tip.textContent = `${lb.name} · klik untuk ${ob ? 'edit' : 'pilih'}`;
+        tip.textContent = `${lb.name} · klik untuk ${h?.tap ? 'putar buka/tutup & atur' : ob ? 'edit' : 'pilih'}`;
         tip.style.display = 'block';
         tip.style.left = `${x - r.left + 14}px`;
         tip.style.top = `${y - r.top + 14}px`;
@@ -879,10 +918,10 @@ export function Dwg3DView({
         const dm = live.current.doorMode;
         for (const d of c.built.doors) {
           const vis = d.parts.some((p) => p.edges.visible);
-          const want = dm === 'OPEN' ? 1 : dm === 'CLOSED' || !vis ? 0 : camera.position.distanceTo(d.at) < DOOR_NEAR ? 1 : 0;
+          const want = d.tap ? (tapFlip.current.has(d.key.slice(4)) ? 1 : 0) : dm === 'OPEN' ? 1 : dm === 'CLOSED' || !vis ? 0 : camera.position.distanceTo(d.at) < DOOR_NEAR ? 1 : 0;
           const p0 = doorP.current.get(d.key) ?? 0;
           if (p0 === want) continue;
-          const p1 = want > p0 ? Math.min(1, p0 + dt * 1.4) : Math.max(0, p0 - dt * 1.4);
+          const p1 = want > p0 ? Math.min(1, p0 + dt * (d.tap ? 3 : 1.4)) : Math.max(0, p0 - dt * (d.tap ? 3 : 1.4));
           doorP.current.set(d.key, p1);
           setDoor(d, p1);
           c.dirty = true;
@@ -943,6 +982,7 @@ export function Dwg3DView({
         tankRef.current?.place(view);
         mezzRef.current?.place(view);
         landRef.current?.place(view);
+        pipeRef.current?.place(view);
         tplRef.current?.place(view);
         if (camOut.current) camOut.current.current = view;
       }
@@ -1277,6 +1317,12 @@ export function Dwg3DView({
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
       }
+      if (it.pk) {
+        mesh.userData.pk = it.pk;
+        mesh.userData.op = it.pk;
+        mesh.userData.tap = it.tap;
+        mesh.userData.floor = it.floor;
+      }
       if (it.furn) {
         mesh.userData.furn = it.furn.id;
         mesh.userData.floor = it.floor;
@@ -1340,6 +1386,13 @@ export function Dwg3DView({
     // Revisi 3D 17 Des: kelompokkan daun bergerak per pintu; progres buka sebelumnya dipertahankan.
     const doorMap = new Map<string, Built['doors'][number]>();
     for (const p of parts) {
+      if (p.it.anim && p.it.tap) {
+        const key = `tap:${p.it.tap}`;
+        const d = doorMap.get(key) ?? { key, tap: true, at: new THREE.Vector3(), parts: [] };
+        doorMap.set(key, d);
+        d.parts.push(p);
+        continue;
+      }
       if (!p.it.anim || !p.it.op) continue;
       let d = doorMap.get(p.it.op);
       if (!d) {
@@ -1923,6 +1976,7 @@ export function Dwg3DView({
       {landId && onSite && !locked && !shot && !wallEdit && <Land3D ref={landRef} key={landId} site={site} id={landId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {mezzId && onSite && !locked && !shot && !wallEdit && <Mezz3D ref={mezzRef} key={mezzId} site={site} id={mezzId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {tankId && onSite && !locked && !shot && !wallEdit && <Tank3D ref={tankRef} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
+      {pipeSel && onSite && onPipeSel && !locked && !shot && !wallEdit && <Pipe3D ref={pipeRef} key={pipeSel} site={site} sel={pipeSel} path={pipePath ?? null} mobile={mobile} onSite={onSite} onSelect={onPipeSel} onError={onPipeError ?? (() => {})} requestDraw={redraw} />}
       {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}

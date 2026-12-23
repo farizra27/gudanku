@@ -442,7 +442,19 @@ export class PipeRouter {
     }
     const c = this.flags(b.f, x, y);
     // Pipa tegak menempel di muka dinding, tidak pernah di tengah dinding.
-    return (c & IN_GAP ? (this.o.inWall ? 40 : 10) : c & IN_WALL ? 30 : c & IN_FACE ? (c & IN_ROOM ? 1 : 1.3) : 16) + own;
+    return (c & IN_GAP ? (this.o.inWall ? 40 : 10) : c & IN_WALL ? 30 : c & IN_FACE ? (c & IN_ROOM ? 1 : 1.3) : this.beside(b.f, x, y)) + own;
+  }
+
+  /** Pipa tegak yang tidak bisa merapat (terhalang pondasi / balok): sedekat mungkin dari dinding, lebih baik di sudut, bukan di tengah ruangan. */
+  private beside(f: number, x: number, y: number): number {
+    let n = 0;
+    for (const q of this.h.st.get(f)?.faces || []) {
+      if (!inBox(q.box, x, y, 0.5)) continue;
+      const [dx, dy] = [x - q.A[0], y - q.A[1]];
+      const t = dx * q.u[0] + dy * q.u[1];
+      if (t > 0 && t < q.len && Math.abs(dx * q.n[0] + dy * q.n[1]) < 0.5 && !q.gaps.some(([a, b]) => t > a && t < b)) n |= Math.abs(q.u[0]) > 0.7 ? 1 : 2;
+    }
+    return n === 3 ? 2.5 : n ? 4 : 16;
   }
 
   /** Struktur setinggi tingkat `l` (mendatar) atau di antara `l` dan `l + 1` (tegak). */
@@ -493,7 +505,9 @@ export class PipeRouter {
     } else {
       const U = this.levels[l + 1];
       const p: Pt = [this.xs[ix], this.ys[iy]];
-      w = Math.max(0.1, U.z - L.z) * (this.hit(l, 2, p, p) ? SOLID : this.rise(L, U, p[0], p[1]) + (L.kind === 'UNDER' ? this.foot([p[0], p[1], L.z], [p[0], p[1], U.z]) : 0));
+      const up = Math.max(0.1, U.z - L.z);
+      // Hanya kakinya yang berada di dalam pondasi, bukan seluruh tinggi pipa.
+      w = this.hit(l, 2, p, p) ? up * SOLID : up * this.rise(L, U, p[0], p[1]) + (L.kind === 'UNDER' ? Math.min(up, 0.6) * this.foot([p[0], p[1], L.z], [p[0], p[1], U.z]) : 0);
     }
     m[i] = w;
     return w;

@@ -26,7 +26,7 @@ import { furnSize, TOWER_DIM, towerVol } from './rabFurniture';
 import { pipeItems } from './rab3dPipe';
 import { pipeNetOf } from './rabPipeNet';
 import { isSlab3, rebar3, type Rebar3Cage } from './rab3dRebar';
-import { fixtureZ } from './rabFixture';
+import { fixtureZ, WALL_FIXTURES } from './rabFixture';
 import { fixtureParts, pointParts, SAN_FURN } from './rab3dSan';
 import { railingGeom, stairGeometry, stairsOn, stairSurfaceZ, stairSloofRect } from './rabStairs';
 import { stairParts, type P3 as SP3 } from './rabStairSoffit';
@@ -150,6 +150,9 @@ function steelBar(a: P3, b: P3, w: number, h: number): Solid3 {
 /** Kunci lantai khusus untuk tampilan Ground (di bawah ±0,00: pondasi, sloof, pipa & sanitasi tanam). */
 export const GROUND = -99;
 
+/** Alat bertuas yang bisa diputar di 3D. */
+export const TAPS: string[] = ['KRAN', 'KRAN_WC', 'SHOWER'];
+
 export interface Item3 {
   kind: Kind3;
   floor: number;
@@ -179,6 +182,10 @@ export interface Item3 {
   op?: string;
   /** Revisi 3D 17 Des: gerak daun pintu saat dibuka (putar di engsel / geser), sesuai jenis pintu. */
   anim?: DoorAnim;
+  /** Alat & pipa pemipaan yang bisa diklik: `net:<sisi / ball valve>` atau `fix:<F|id / P|id>`. */
+  pk?: string;
+  /** Kran / ball valve yang tuasnya diputar saat diklik (bersama `anim`); progres 0 = keadaan awal. */
+  tap?: string;
   /** Update 22 Des: kunci lampu pemilik bagian ini & bagian yang bercahaya. */
   lamp?: string;
   glow?: boolean;
@@ -250,6 +257,8 @@ export interface Show3 {
   hideFurn?: boolean;
   hideElec?: boolean;
   hidePipe?: boolean;
+  /** Pipa yang tidak tertanam & ball valve tetap digambar walaupun filter Pemipaan mati. */
+  pipaLuar?: boolean;
 }
 
 export interface Wall3 {
@@ -1368,8 +1377,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       if (SAN_FURN.includes(fu.kind)) {
         const zf = floorAt(f, fu.x, fu.y);
         const { w, l } = furnSize(fu);
-        fixtureParts(fu, zf, fixtureZ(fu, site)).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
-      } else furnParts(fu, z0 + mezzLift(site, f, fu.x, fu.y), f, add);
+        fixtureParts(fu, zf, fixtureZ(fu, site)).forEach((p, part) => add({ kind: 'FURN', floor: f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), ...(p.turn ? { anim: p.turn } : {}), pk: `fix:F|${fu.id}`, ...(TAPS.includes(fu.kind) ? { tap: `F|${fu.id}` } : {}), solid: p.solid, furn: { id: fu.id, kind: fu.kind, x: fu.x, y: fu.y, rot: Number(fu.rot) || 0, w, l, z0: zf, part } }));
+      } else furnParts(fu, z0 + mezzLift(site, f, fu.x, fu.y), f, WALL_FIXTURES.includes(fu.kind) || fu.kind === 'SINK_DAPUR' || fu.kind === 'TOWER_AIR' ? (it) => add({ ...it, pk: `fix:F|${fu.id}` }) : add);
     }
     // Mezzanine & split level.
     for (const m of mezzOf(site, f)) for (const p of mezzParts(site, m, floorAt(f, m.x, m.y))) add({ kind: p.rail ? 'RAIL' : 'STAIR', floor: f, mezz: m.id, ...(p.color ? { color: p.color } : {}), solid: p.solid });
@@ -1406,7 +1415,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const cover = q.kind === 'GROUND_TANK' || (!inRoom && f === lowest) ? coverZ(site, (r) => (pos.get(r.id) ? roomPolyOf(r, pos.get(r.id)!) : null), base, f, q.x, q.y) : null;
       const zq = cover != null ? cover : buried && !inRoom ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : floorAt(f, q.x, q.y);
       const outZ = cover == null && !buried && !inRoom && f === lowest ? Math.min(z0, groundAt(site, q.x, q.y, buildingCenter(site, pos))) : zq;
-      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : {}) });
+      for (const p of pointParts(q, outZ, OUTLET_KINDS.includes(q.kind) ? pipeNetOf(site).outs.get(q.id) : null)) add({ kind: 'SAN', floor: p.deep && f === lowest ? GROUND : f, color: p.color, ...(p.mat ? { mat: p.mat } : {}), solid: p.solid, ...(q.kind === 'GROUND_TANK' ? { tank: q.id } : { pk: `fix:P|${q.id}` }) });
     }
   }
 
@@ -1902,7 +1911,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const shown = new Set(site.rooms.map(floorKey));
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));
   }
-  for (const it of pipeItems(site, !!sh3.pipa)) items.push(it);
+  for (const it of pipeItems(site, !!sh3.pipa, !!sh3.pipaLuar)) items.push(it);
   if (sh3.besi) {
     // Hanya beton bertulang: kolom, balok, sloof, cakar ayam, dak, tangga & topian berikut besinya.
     const frame = items.filter((i) => i.kind === 'COLUMN' || i.kind === 'BEAM' || (i.kind === 'STAIR' && !i.mezz) || isSlab3(site, i, lowest) || (i.kind === 'TOPIAN' && i.solid.type === 'hexa') || (i.gsub && (i.kind === 'SLOOF' || i.gsub === 'CAKAR')));
