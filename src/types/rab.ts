@@ -1072,7 +1072,7 @@ export interface RabMezzStair {
 }
 
 /** Taman & kolam: rumput, paving, kolam ikan, pot tanaman, dan pohon. */
-export type LandKind = 'RUMPUT' | 'PAVING' | 'IKAN' | 'POT' | 'POHON';
+export type LandKind = 'RUMPUT' | 'PAVING' | 'IKAN' | 'RENANG' | 'POT' | 'POHON';
 export interface RabLand {
   id: string;
   floor: number;
@@ -1105,6 +1105,16 @@ export interface RabLand {
   /** Kolam ikan: false = tanpa pompa & filter; air mancur. */
   pump?: boolean;
   jet?: boolean;
+  /** Kolam renang: `d` = sisi dangkal, `d2` = sisi dalam (m); `rev` = sisi dalam di arah −u. */
+  d2?: number;
+  rev?: boolean;
+  /** Kolam renang: nomor sisi yang airnya melimpah (infinity). */
+  inf?: number[];
+  /** Kolam renang: false = tanpa tangga; bangku di dalam air; tangga stainless; jumlah lampu. */
+  steps?: boolean;
+  bench?: boolean;
+  ladder?: boolean;
+  lights?: number;
   unit_k?: number;
 }
 

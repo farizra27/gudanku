@@ -11,15 +11,16 @@ import { furnitureBaseName } from './rabFurnitureName';
 import { floorKey, layoutSite, placeOpenings, roomPolyOf } from './rabPlan';
 import { POINT_LABEL } from './rabPlumbing';
 import { OBJECT_LABEL } from './rabExterior';
+import { LAND_LABEL, landMatLabel, landText } from './rabLand';
 import { pointInPoly } from './rabGeom';
 
-export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe';
+export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe' | 'land';
 export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock';
 
 export interface SearchGo {
   floor?: number;
   /** Tab sidebar. */
-  tab?: 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground';
+  tab?: 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'land';
   /** Sub-tab Finishing. */
   fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'paint' | 'railing' | 'furn' | 'beton';
   area?: 'ruangan' | 'area' | 'vegetasi';
@@ -50,6 +51,8 @@ const FEATURES: SearchHit[] = [
   F('Ruangan dan Area', 'Sidebar', { tab: 'rooms', area: 'ruangan' }, 'daftar kamar edit ruangan dinding ukuran panjang lebar elevasi peil'),
   F('Area (balkon, teras, carport, taman)', 'Ruangan dan Area', { tab: 'rooms', area: 'area' }, 'dinding area parapet luar'),
   F('Vegetasi & Objek', 'Ruangan dan Area', { tab: 'rooms', area: 'vegetasi' }, 'pohon tanaman semak mobil motor kendaraan'),
+  F('Taman & Kolam: rumput, paving, pohon, pot, kolam ikan', 'Sidebar', { tab: 'land' }, 'lanskap landscape batu pijak kanstin pot bata hebel beton koi'),
+  F('Kolam renang & infinity pool', 'Taman & Kolam', { tab: 'land', find: 'Kolam renang' }, 'swimming pool berenang'),
   F('Template ruangan & rumah', 'Sidebar', { tab: 'tpl' }, 'simpan pakai contoh'),
   F('Tangga', 'Sidebar', { tab: 'stairs' }, 'anak tangga bordes railing tangga'),
   F('Mezzanine & Split Level', 'Tangga', { tab: 'stairs', find: 'Mezzanine' }, 'lantai antara'),
@@ -136,6 +139,7 @@ export function searchIndex(site: RabSiteModel): SearchHit[] {
   for (const p of allElec(site, undefined, pos)) out.push({ id: `e:${p.d.id}`, group: 'Kelistrikan', title: deviceLabel(p.d), sub: `${p.room.name}, ${fl(p.floor)}`, kw: 'listrik saklar stopkontak mcb', go: { floor: p.floor, pick: { k: 'elec', id: p.d.id }, at: [p.x, p.y] } });
   for (const q of site.plumbing?.points || []) out.push({ id: `p:${q.id}`, group: 'Pemipaan', title: POINT_LABEL[q.kind], sub: at(q.floor, q.x, q.y), kw: 'pipa air', go: { floor: q.floor, tab: 'pipe', pick: { k: 'pipe', id: `P|${q.id}` }, at: [q.x, q.y] } });
   for (const o of site.objects || []) out.push({ id: `v:${o.id}`, group: 'Vegetasi & objek', title: OBJECT_LABEL[o.kind], sub: fl(o.floor ?? 1), kw: 'vegetasi objek pohon kendaraan', go: { floor: o.floor ?? 1, tab: 'rooms', area: 'vegetasi', at: [o.x, o.y] } });
+  for (const e of site.land || []) out.push({ id: `d:${e.id}`, group: 'Taman & kolam', title: landText(e), sub: at(e.floor, e.x, e.y), kw: `taman lanskap ${LAND_LABEL[e.kind]} ${landMatLabel(e)}`, go: { floor: e.floor, tab: 'land', pick: { k: 'land', id: e.id }, at: [e.x, e.y] } });
   for (const n of site.notes || []) out.push({ id: `n:${n.id}`, group: 'Catatan', title: n.text.slice(0, 80), sub: fl(n.floor ?? 1), kw: 'catatan note', go: { floor: n.floor ?? 1, at: [n.x, n.y] } });
   return out;
 }
