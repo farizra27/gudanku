@@ -11,9 +11,10 @@ import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { innerArea, roomClosedLength, roomOpenIntervals, sideLen, roomOpenings, unitCount } from './rabRooms';
-import { contacts, floorKey, layoutSite, roomPolyOf } from './rabPlan';
+import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { finishEdges, finishSpan } from './rabFinishing';
 import { extraWallParts } from './rabExtraWall';
+import { sideFaces } from './rabWallShare';
 import { hasSlab, roofless } from './rabStructure';
 import { isWetRoom } from './rabPlint';
 import { roomVoidArea } from './rabRoomExtras';
@@ -47,6 +48,8 @@ export interface WaterproofSummary {
   upstand: number;
   by: Record<WpKey, number>;
   parts: Record<WpKey, string[]>;
+  /** Batch 19: luas muka luar bercat waterproofing per ruangan (sudah dikali unit), untuk mengurangi Pengecatan dinding. */
+  wallOut: Map<string, number>;
 }
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
@@ -88,12 +91,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
       const t = roomOpenings({ ...r, openings: [o] }, site)[0];
       return a + (t ? t.count * holeArea(t.type) : 0);
     }, 0);
-  // Sisi yang menempel ruangan lain bukan muka luar.
-  const touch = new Map<string, number>();
-  for (const ct of contacts(site, pos)) {
-    touch.set(`${ct.a}:${ct.sa}`, (touch.get(`${ct.a}:${ct.sa}`) || 0) + ct.len);
-    touch.set(`${ct.b}:${ct.sb}`, (touch.get(`${ct.b}:${ct.sb}`) || 0) + ct.len);
-  }
+  const wallOut = new Map<string, number>();
   /** Normal keluar sisi i searah fasad (± 45°)? */
   const isFacade = (poly: Pt[], i: number): boolean => {
     if (!fdir) return false;
@@ -122,14 +120,26 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
     // 1. Cat: dinding luar selain fasad (bukan Area).
     if (!r.area && poly) {
       let out = 0;
+      /** Bagian yang memang ada di Pengecatan dinding (tanpa potong bukaan → muka utuh; dinding beton tidak ada di sana). */
+      let painted = 0;
       r.sides.forEach((s, i) => {
         if (s !== 'LUAR' || isFacade(poly, i)) return;
         const shape = wallShapeOf(r, i);
         const full = roomClosedLength(r, i);
-        const k = shape && full > 0 && h > 0 ? wallShapeArea(shape, sideLen(r, i), h, roomOpenIntervals(r, i)) / (full * h) : 1;
-        out += Math.max(0, Math.max(0, full - (touch.get(`${r.id}:${i}`) || 0)) * h * k - ops(r, i));
+        const hs = r.side_h?.[i] != null && Number(r.side_h[i]) >= 0 ? Number(r.side_h[i]) : h;
+        const wallA = shape && full > 0 ? wallShapeArea(shape, sideLen(r, i), hs, roomOpenIntervals(r, i)) : full * hs;
+        // Batch 19: hanya ruas yang di denah menghadap udara luar (bukan ruangan, teras, atau balkon).
+        const face = wallA * (sideFaces(site, r, i)?.free ?? 1);
+        const net = Math.max(0, face - ops(r, i));
+        out += net;
+        painted += site.deduct_openings ? net : face;
       });
-      for (const g of extraWallParts(r)) if (g.kind === 'LUAR') out += 2 * g.len * (g.h || h);
+      for (const g of extraWallParts(r))
+        if (g.kind === 'LUAR') {
+          out += 2 * g.len * (g.h || h);
+          if (g.w.mat !== 'BETON') painted += 2 * g.len * (g.h || h);
+        }
+      if (painted > 0) wallOut.set(r.id, painted * c);
       add('WALL_OUT', out * c, r.name);
     }
     // 2. Sika: lantai + naik dinding.
@@ -184,7 +194,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
     }
   const cat = by.WALL_OUT + by.PARAPET;
   const sika = by.KM + by.BALKON + by.ROOFTOP + by.DAK_OUT;
-  return { total: cat + sika, cat, sika, corner, upstand: up, by, parts };
+  return { total: cat + sika, cat, sika, corner, upstand: up, by, parts, wallOut };
 }
 
 /** Rincian satu jenis untuk keterangan baris RAB. */

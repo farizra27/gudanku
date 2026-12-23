@@ -706,6 +706,8 @@ export interface RabFreeWall {
   calc_extra?: { bata: number; face: number };
   /** Hanya pandangan hitungan: bagian dinding sisi Area yang ditanggung Area (sisanya ditanggung ruangan yang menempel). */
   calc_share?: number;
+  /** Hanya pandangan hitungan: jumlah muka dinding sisi Area yang diplester & dicat (0..2). */
+  calc_face?: number;
 }
 
 /** DWG Notulen 01 T4b: jenis Area & elemen eksterior/struktural. */
@@ -1233,6 +1235,8 @@ export interface RabSiteModel {
   /** Revisi 14 Des: Rooftop. Kosong = tidak ada rooftop. */
   rooftop?: RabRooftop;
   wp_facade?: 'S' | 'T' | 'U' | 'B' | 'NONE';
+  /** Batch 19: true = muka luar bercat waterproofing tetap dihitung juga di Pengecatan dinding (cat dobel). Kosong = sekali. */
+  wp_paint_both?: boolean;
   /** Revisi 14 Des: tinggi waterproofing 2 komponen naik ke dinding (cm, 50–100). Kosong = 50. */
   wp_upstand_cm?: number;
   /** Update 22 Des: jumlah lapis cat (alkali, dinding, plafon). Kosong = 1 / 3 / 3. Lihat rabPaintCoats.ts. */

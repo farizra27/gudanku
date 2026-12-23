@@ -10,7 +10,7 @@
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
-import { wallShare } from './rabWallShare';
+import { faceFactor, wallShare } from './rabWallShare';
 import { headQty } from './rabOpenHead';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
@@ -219,7 +219,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
   let bata = 0;
   let faces = 0;
   let keliling = 0;
-  room.sides.forEach((s, i) => {
+  room.sides.forEach((_, i) => {
     const side = i as number;
     const effLen = roomClosedLength(room, side);
     // Revisi 15 Des: tinggi per sisi (rooftop); kosong = tinggi ruangan.
@@ -228,7 +228,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     const shape = wallShapeOf(room, side);
     const wallA = shape && effLen > 0 ? wallShapeArea(shape, sideLen(room, side), hs, roomOpenIntervals(room, side)) : effLen * hs;
     bata += wallA * bataFactor(room, side, site);
-    faces += wallA * FACE_FACTOR[s];
+    faces += wallA * faceFactor(site, room, side);
     keliling += effLen;
   });
   // Revisi 14 Des: radius sudut → keliling/dinding berubah (busur menggantikan potongan dua sisi).
@@ -237,10 +237,8 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     const fl = roomFillets(room, localPoly(room));
     const N = room.sides.length;
     for (const f of fl) {
-      const s1 = room.sides[(f.idx - 1 + N) % N];
-      const s2 = room.sides[f.idx % N];
       bata += f.dPerim * h * (bataFactor(room, (f.idx - 1 + N) % N, site) + bataFactor(room, f.idx % N, site)) / 2;
-      faces += f.dPerim * h * (FACE_FACTOR[s1] + FACE_FACTOR[s2]) / 2;
+      faces += f.dPerim * h * (faceFactor(site, room, (f.idx - 1 + N) % N) + faceFactor(site, room, f.idx % N)) / 2;
       keliling += f.dPerim;
       rArea += f.dArea;
     }
@@ -285,11 +283,12 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
 export function freeWallQty(w: RabFreeWall): Partial<Record<QtyKind, number>> {
   const a = n(w.length) * n(w.height);
   const aB = a * (w.calc_share ?? 1);
-  if (w.calc_deduct == null && w.calc_extra == null) return { BATA: aB, PLESTER: a * FACE_FACTOR[w.side], ACI: a * FACE_FACTOR[w.side], CAT: a * FACE_FACTOR[w.side] };
-  // Revisi 10 Des malam: dinding sisi Area — tambahan beda peil & potongan bukaan.
+  const k = w.calc_face ?? FACE_FACTOR[w.side];
+  if (w.calc_deduct == null && w.calc_extra == null) return { BATA: aB, PLESTER: a * k, ACI: a * k, CAT: a * k };
+  // Revisi 10 Des malam: dinding sisi Area — tambahan beda peil & potongan bukaan (lubang memotong semua muka dindingnya).
   const d = n(w.calc_deduct);
   const bata = Math.max(0, aB + (w.calc_extra?.bata || 0) - d);
-  const face = Math.max(0, (a + (w.calc_extra?.face || 0)) * FACE_FACTOR[w.side] - d * FACE_FACTOR[w.side]);
+  const face = Math.max(0, (a + (w.calc_extra?.face || 0)) * k - d * (w.side === 'DEMPET_TETANGGA' ? 1 : w.calc_face != null ? 2 : FACE_FACTOR[w.side]));
   return { BATA: bata, PLESTER: face, ACI: face, CAT: face };
 }
 
@@ -354,7 +353,7 @@ function pickRooms<T extends { name: string; floor: number | null }>(list: T[], 
 function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: number): string | null {
   if (kind !== 'BATA' && kind !== 'PLESTER' && kind !== 'ACI' && kind !== 'CAT') return null;
   let lenF = 0;
-  r.sides.forEach((sd, i) => (lenF += roomClosedLength(r, i) * (kind === 'BATA' ? bataFactor(r, i, site) : FACE_FACTOR[sd])));
+  r.sides.forEach((_, i) => (lenF += roomClosedLength(r, i) * (kind === 'BATA' ? bataFactor(r, i, site) : faceFactor(site, r, i))));
   const h = n(r.height);
   let txt = `${r.name}: (${fmt(r2(lenF))} m${kind === 'BATA' ? ' dinding efektif' : ' muka dinding'} × ${fmt(h)} m)`;
   if (site.deduct_openings) {
@@ -486,6 +485,15 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
     if (cf > 0) {
       total += cf;
       parts.push(`Sisi kolom timbul: ${fmt(cf)}`);
+    }
+  }
+  // Batch 19: muka luar yang sudah punya baris "Cat waterproofing eksterior" tidak dicat dua kali.
+  if (kind === 'CAT' && !site.wp_paint_both && paintStepOf(item.work_name) === 'CAT' && total > 0) {
+    const wo = waterproofSummary(site).wallOut;
+    const cut = Math.min(total, rooms.reduce((a, r) => a + (wo.get(r.id) || 0), 0));
+    if (cut > 0.005) {
+      total -= cut;
+      parts.push(`(−${fmt(cut)} muka luar, sudah di Cat waterproofing eksterior)`);
     }
   }
   // Revisi 10 Des malam: pintu/jendela di Area ikut dihitung.

@@ -168,6 +168,16 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
                 ))}
               </select>
             </label>
+            <label className="flex items-center gap-2 pb-2 font-semibold text-slate-600" title="Mati = muka luar yang sudah punya baris Cat waterproofing eksterior tidak dihitung lagi di Pengecatan dinding">
+              <input
+                type="checkbox"
+                disabled={readOnly}
+                checked={!!site.wp_paint_both}
+                onChange={(e) => save({ ...site, wp_paint_both: e.target.checked || undefined })}
+                data-testid="wp-paint-both"
+              />
+              Muka luar juga memakai cat dinding biasa
+            </label>
           </div>
           {(['SIKA', 'CAT'] as WpType[]).map((t) => (
             <div key={t} className="mt-3">
