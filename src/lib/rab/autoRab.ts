@@ -10,6 +10,7 @@
  * - 📐 RUMUS : dihitung sekali dari denah (galian, atap, titik lampu, dsb.) lalu bisa diketik ulang.
  * Harga satuan: dari Master Pekerjaan / RAB lama dengan uraian mirip & satuan sama; kosong bila belum ada.
  */
+import { archTotals } from './rabArch';
 import { wallBeamTotals } from './rabWallBeam';
 import { baseArea, baseOn, exposedBase } from './rabBaseFace';
 import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
@@ -546,6 +547,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   rule(I, withCoats('Cat alkali lisplang beton', coatsOf(site, 'ALKALI')), 'm2', LP.face, lpWhy);
   rule(I, withCoats('Cat lisplang beton', coatsOf(site, 'DINDING')), 'm2', LP.face, lpWhy);
   rule(I, withCoats('Cat roster', coatsOf(site, 'DINDING')), 'm2', RS.reduce((a, r) => a + r.paint, 0), 'luas bidang roster berwarna × 2 muka; sisi dalam lubangnya belum dihitung');
+  {
+    const AR = archTotals(site);
+    rule(I, 'List profil ornamen arch', "m'", AR.len, `garis luar arch: 2 kaki + lengkung, ${AR.n} buah · ${AR.why}`);
+    rule(I, withCoats('Cat bidang ornamen arch', coatsOf(site, 'DINDING')), 'm2', AR.area, `luas di dalam garis luar arch, sudah dikurangi dari cat dinding · ${AR.why}`);
+  }
   // Urutan cat parapet sama dengan dinding: amplas → alkali → cat.
   rule(I, 'Pengamplasan parapet (2 muka + atas)', 'm2', parA, parWhy);
   rule(I, withCoats('Cat alkali parapet', coatsOf(site, 'ALKALI')), 'm2', parA, parWhy);

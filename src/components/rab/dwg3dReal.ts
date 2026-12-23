@@ -783,6 +783,8 @@ export class RealKit {
         return this.std('metal', { color: 0x2f2f33, roughness: 0.32, metalness: 0.9 });
       case 'ROSTER':
         return this.std(`roster${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xf1f0ec), roughness: 1 });
+      case 'ARCH':
+        return this.std(`arch${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xfafaf7), roughness: 1 });
       case 'FENCE':
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
         if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });

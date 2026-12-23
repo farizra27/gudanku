@@ -7,6 +7,7 @@
  *           lantai kamar mandi, balkon, rooftop & dak outdoor + keliling dinding/parapetnya × tinggi naik dinding.
  * Semua sudah dikali jumlah unit seperti ringkasan lain. Hitungan RAB lain tidak berubah.
  */
+import { archFieldArea } from './rabArch';
 import { cornerGlassArea } from './rabCornerGlass';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
@@ -131,9 +132,11 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
         const wallA = shape && full > 0 ? wallShapeArea(shape, sideLen(r, i), hs, roomOpenIntervals(r, i)) : full * hs;
         // Batch 19: hanya ruas yang di denah menghadap udara luar (bukan ruangan, teras, atau balkon).
         const face = wallA * (sideFaces(site, r, i)?.free ?? 1);
-        const net = Math.max(0, face - ops(r, i));
+        // Bidang arch dicat sendiri (lihat rabArch), jadi bukan bagian cat dinding ini.
+        const arch = archFieldArea(r, i);
+        const net = Math.max(0, face - ops(r, i) - arch);
         out += net;
-        painted += site.deduct_openings ? net : face;
+        painted += site.deduct_openings ? net : Math.max(0, face - arch);
       });
       // Revisi Batch 19: Dinding Tambahan tetap ada penuh di baris cat dinding (seperti parapet), jadi tidak masuk `painted`.
       if (!site.wp_parapet_off) for (const g of extraWallParts(r)) if (g.kind === 'LUAR') out += 2 * g.len * (g.h || h);

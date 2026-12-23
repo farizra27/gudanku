@@ -132,6 +132,8 @@ import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
 import { CantCanvas, CantControls, CantPalette, dropCant } from './CantileverTools';
 import { CornerCanvas, CornerPalette, CornerPanel, dropCorner, type CornerPreset } from './CornerGlassTools';
+import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
+import { archItems, type ArchPreset } from '@/lib/rab/rabArch';
 import { presetBox, withBox, type CantPreset } from '@/lib/rab/rabCantilever';
 import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
 import { rostersOf } from '@/lib/rab/rab3d';
@@ -922,6 +924,11 @@ export function PlanFullscreenEditor({
   const [cgPick, setCgPick] = useState<CornerPreset | null>(null);
   const [cgAim, setCgAim] = useState<{ x: number; y: number } | null>(null);
   const [cgNote, setCgNote] = useState('');
+  /** Ornamen arch: terpilih, bentuk yang menunggu klik dinding & titik yang dituju. */
+  const [archSel, setArchSel] = useState<string | null>(null);
+  const [archPick, setArchPick] = useState<ArchPreset | null>(null);
+  const [archAim, setArchAim] = useState<{ x: number; y: number } | null>(null);
+  const archItem = useMemo(() => (archSel ? archItems(site, floor).find((x) => x.id === archSel) || null : null), [site, floor, archSel]);
   /** Kantilever: bentuk yang menunggu klik jendela & titik yang dituju saat menyeret dari palet (terpilih = bukaannya). */
   const [cantPick, setCantPick] = useState<CantPreset | null>(null);
   const [cantAim, setCantAim] = useState<{ x: number; y: number } | null>(null);
@@ -960,6 +967,7 @@ export function PlanFullscreenEditor({
     setLispSel(null);
     setRosterSel(null);
     setCgSel(null);
+    setArchSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1304,11 +1312,12 @@ export function PlanFullscreenEditor({
       else if (rosterPick) setRosterPick(null);
       else if (cantPick) setCantPick(null);
       else if (cgPick) setCgPick(null);
+      else if (archPick) setArchPick(null);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1396,6 +1405,14 @@ export function PlanFullscreenEditor({
     clearSelection();
     setCgSel(r.id);
   };
+  const placeArch = (preset: ArchPreset, p: { x: number; y: number }) => {
+    const r = dropArch(site, floor, p, preset);
+    if (!r) return;
+    onChange(r.site);
+    setArchPick(null);
+    clearSelection();
+    setArchSel(r.id);
+  };
   const placeCant = (preset: CantPreset, p: { x: number; y: number }) => {
     const r = dropCant(site, floor, p, preset);
     if (!r) return;
@@ -1406,7 +1423,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1448,6 +1465,7 @@ export function PlanFullscreenEditor({
     setLispDot(null);
     setRosterSel(null);
     setCgSel(null);
+    setArchSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2688,6 +2706,13 @@ export function PlanFullscreenEditor({
       setCgSel(key.slice(3));
       return;
     }
+    if (key.startsWith('arch:')) {
+      if (lockOn) return;
+      if (f !== floor) onFloorChange(f);
+      clearSelection();
+      setArchSel(key.slice(5));
+      return;
+    }
     if (key.startsWith('cant:')) {
       if (lockOn) return;
       if (f !== floor) onFloorChange(f);
@@ -3334,6 +3359,7 @@ export function PlanFullscreenEditor({
                     setCgNote('');
                     setCgPick(m);
                   }} onAim={setCgAim} onDrop={placeCorner} />}
+                  arch={<ArchPalette pick={archPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setArchPick} onAim={setArchAim} onDrop={placeArch} />}
                   cantilever={<CantPalette pick={cantPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setCantPick} onAim={setCantAim} onDrop={placeCant} />}
                 />
               )}
@@ -3387,6 +3413,7 @@ export function PlanFullscreenEditor({
               lispDot={lispDot}
               rosterId={rosterItem?.id ?? null}
               cornerId={cgSel}
+              archId={archItem?.id ?? null}
               onCornerSelect={setCgSel}
               renderRoomInfo={(id, close) => {
                 const r = site.rooms.find((x) => x.id === id);
@@ -3896,6 +3923,7 @@ export function PlanFullscreenEditor({
               />
             )}
             {cgSel && <CornerPanel site={site} id={cgSel} floor={floor} readOnly={readOnly} onSite={onChange} onClose={() => setCgSel(null)} />}
+            {archItem && <ArchPanel key={archItem.id} site={site} item={archItem} readOnly={readOnly} onSite={onChange} onSelect={setArchSel} onClose={() => setArchSel(null)} />}
             {rosterItem && <RosterPanel key={rosterItem.id} site={site} item={rosterItem} readOnly={readOnly} onSite={onChange} onSelect={setRosterSel} onClose={() => setRosterSel(null)} />}
             {(structTool === 'lisplang' || lispRun) && (
               <LisplangPanel
@@ -4962,6 +4990,26 @@ export function PlanFullscreenEditor({
                 onDot={setTopDot}
                 onPut={(o, t) => onChange(patchOpeningPlacement(site, o.room_id, o.opening_idx, o.unit_idx, { topian: t }))}
                 onError={setTopErr}
+              />
+
+              {/* Ornamen arch: klik, geser di muka dinding atau ke dinding lain, tarik lebar & tonjolannya */}
+              <ArchCanvas
+                site={site}
+                floor={floor}
+                picking={!readOnly && !!archPick}
+                aim={archAim}
+                selected={archItem?.id ?? null}
+                toWorld={toWorld}
+                k={fontDot / 100}
+                wallT={drawWallT(site)}
+                disabled={(canvasMode && !archPick) || lockOn || !!structTool}
+                readOnly={readOnly}
+                onSelect={(id) => {
+                  clearSelection();
+                  setArchSel(id);
+                }}
+                onPlace={(p) => placeArch(archPick!, p)}
+                onSite={onChange}
               />
 
               {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} />}

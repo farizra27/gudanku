@@ -41,6 +41,7 @@ import { topianPrims } from './rabTopian';
 import { lispPrims } from './rabLisplang';
 import { cornerHole, cornerOpenings, cornerPrims, cornersOf, hasCorner } from './rabCornerGlass';
 import { rosterPrims } from './rabRoster';
+import { archItems, archPrims } from './rabArch';
 import { rostersOf } from './rab3d';
 import { roadPrims } from './rabRoad';
 import { finishPrims } from './rabFinishing';
@@ -1426,7 +1427,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     if (rc && hasPeil(r) && !mergeParentOf(site, r)) prims.push(...peilPrims(r, roomPolyOf(r, rc)));
   }
   // Revisi 17 Des: topian di atas bukaan dinding Luar.
-  prims.push(...topianPrims(site, ops, pos), ...lispPrims(site, floor), ...rosterPrims(rostersOf(site, floor), 2 * t2));
+  prims.push(...topianPrims(site, ops, pos), ...lispPrims(site, floor), ...rosterPrims(rostersOf(site, floor), 2 * t2), ...archPrims(archItems(site, floor), 2 * t2));
   // Update 22 Des malam #2: tepi plafon bertingkat.
   prims.push(...ceilLevelPrims(site, rooms, pos));
   // Update 22 Des: titik lampu.
