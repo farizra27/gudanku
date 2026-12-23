@@ -9,7 +9,8 @@ import {
   angka, bacaSalinan, geserBulan, halamanBulan, namaBulan, persen, rekapProyek, rupiah, tanggalLokal, tanggalPendek, titik, totalHarian,
   type Buku, type Catatan, type IsiBuku, type Proyek,
 } from '@/lib/kasku/hitung';
-import { useAdmin, useIsiBuku, useServiceWorker } from './useKasKu';
+import { useIsiBuku, useServiceWorker } from './useKasKu';
+import { Kop } from './Kerangka';
 import s from './kasku.module.css';
 
 const cls = (...x: (string | false | undefined)[]) => x.filter(Boolean).join(' ');
@@ -27,7 +28,6 @@ function kolom(c: Catatan) {
 export function PendampingApp() {
   useServiceWorker();
   const { isi, gagal } = useIsiBuku();
-  const admin = useAdmin();
   const [kabar, setKabar] = useState('');
   const [bulan, setBulan] = useState(() => tanggalLokal().slice(0, 7));
   const [sunting, setSunting] = useState<Proyek | null>(null);
@@ -46,9 +46,11 @@ export function PendampingApp() {
   };
 
   return (
+    <>
+    <Kop />
     <main className={s.lebar}>
       <header className={cls(s.deret, s.antara, s.tanpaCetak)}>
-        <h1>Buku Kas, halaman pendamping</h1>
+        <h1>Pendamping</h1>
         <div className={s.deret}>
           <label className={cls(s.tombol, s.utama)}>
             Masukkan salinan
@@ -74,8 +76,6 @@ export function PendampingApp() {
           >
             Kirim salinan
           </button>
-          <a className={s.tombol} href="/kasku">Buka buku</a>
-          {admin && <a className={s.tombol} href="/">Ke GudanKu</a>}
         </div>
       </header>
       {kabar && <p className={cls(s.kabar, s.tanpaCetak)} role="status">{kabar}</p>}
@@ -114,6 +114,7 @@ export function PendampingApp() {
         </p>
       )}
     </main>
+    </>
   );
 }
 
@@ -146,7 +147,7 @@ function TabelProyek({ isi, sunting }: { isi: IsiBuku; sunting: (p: Proyek) => v
           {baris.map(({ p, r }) => (
             <tr key={p.id}>
               <td>
-                {p.nama} <span className={s.label}>{p.status === 'berjalan' ? 'sementara' : 'final'}</span>
+                {p.nama} <span className={cls(s.label, p.status === 'berjalan' ? s.sementara : s.final)}>{p.status === 'berjalan' ? 'sementara' : 'final'}</span>
                 {p.hilang && <> <span className={s.label}>tidak ada lagi di GudanKu</span></>}
               </td>
               <td className={s.kanan}>{r.margin === null ? 'Belum diisi' : rupiah(p.nilai_kontrak)}</td>
@@ -282,7 +283,7 @@ function HalamanBuku({ isi, buku, bulan, setBulan }: { isi: IsiBuku; buku: Buku;
       <div className={cls(s.deret, s.antara, s.tanpaCetak)}>
         <div className={s.deret}>
           <button type="button" className={s.tombol} disabled={bulan <= buku.tanggal_mulai.slice(0, 7)} onClick={() => setBulan(geserBulan(bulan, -1))}>‹ Sebelumnya</button>
-          <h2 style={{ margin: 0 }}>{namaBulan(bulan)}</h2>
+          <h2>{namaBulan(bulan)}</h2>
           <button type="button" className={s.tombol} disabled={bulan >= tanggalLokal().slice(0, 7)} onClick={() => setBulan(geserBulan(bulan, 1))}>Berikutnya ›</button>
         </div>
         <div className={s.deret}>

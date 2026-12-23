@@ -8,6 +8,7 @@ import {
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
 import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
+import { Kop } from './Kerangka';
 import s from './kasku.module.css';
 
 type Layar =
@@ -47,6 +48,7 @@ function MulaiBuku() {
   const [gagal, setGagal] = useState(false);
   return (
     <main className={s.hp}>
+      <Kop />
       <div className={s.isi}>
         <h1 className={s.judul}>Berapa uang di laci sekarang?</h1>
         <PapanAngka nilai={nominal} ubah={setNominal} />
@@ -443,6 +445,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
 
   return (
     <main className={s.hp}>
+      <Kop />
       <div className={s.isi}>
         <div className={s.bulan}>
           <button type="button" className={s.tombol} disabled={!adaSebelum} onClick={() => setBulan(geserBulan(bulan, -1))}>‹ {singkat(geserBulan(bulan, -1))}</button>
@@ -500,16 +503,11 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
           Kirim salinan ke Fariz
         </button>
         {staff && <button type="button" className={cls(s.tombol, s.polos)} onClick={() => buka({ n: 'keluar' })}>Keluar akun</button>}
-        {admin && (
-          <>
-            <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Halaman pendamping</a>
-            <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>
-          </>
-        )}
+        {admin && <a className={cls(s.tombol, s.polos)} href="/">Ke GudanKu</a>}
       </div>
       <div className={s.kaki}>
-        <button type="button" className={cls(s.tombol, s.keluar)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>
-        <button type="button" className={cls(s.tombol, s.masuk)} onClick={() => mulaiCatat('masuk')}>+ Uang masuk</button>
+        <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiCatat('keluar')}>− Uang keluar</button>
+        <button type="button" className={s.tombol} onClick={() => mulaiCatat('masuk')}>+ Uang masuk</button>
       </div>
     </main>
   );

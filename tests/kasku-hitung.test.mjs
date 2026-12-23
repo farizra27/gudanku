@@ -42,8 +42,8 @@ test('harian terpisah dari proyek', () => {
 });
 
 test('format dan tombol angka', () => {
-  assert.equal(k.rupiah(1245000), 'Rp 1.245.000');
-  assert.equal(k.rupiah(-5000), '−Rp 5.000');
+  assert.equal(k.rupiah(1245000), 'Rp. 1.245.000');
+  assert.equal(k.rupiah(-5000), '-Rp. 5.000');
   assert.equal(k.bertanda(-5000), '− 5.000');
   assert.equal(k.angka('1.250.000'), 1250000);
   assert.equal(k.tekanAngka(20, '000'), 20000);
