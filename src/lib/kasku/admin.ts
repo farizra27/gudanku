@@ -5,13 +5,13 @@
  *  - 'ditolak' : role lain, atau akun nonaktif
  *  - 'login'   : mode online dan belum ada akun yang login
  *  - 'lokal'   : mode lokal tanpa akun (build tanpa Supabase), buku tetap bisa dipakai
- * Hanya MEMBACA data lokal GudanKu yang sudah ada (IndexedDB), tanpa Supabase dan tanpa membuat database
+ * Hanya MEMBACA data lokal GudanKu yang sudah ada (IndexedDB), tanpa membuat database
  * bila GudanKu belum pernah dibuka. Pemeriksaan di perangkat; pengaman data sebenarnya nanti RLS saat ada sinkron.
  */
 import { canUseAllKasku, isKaskuOnlyRole } from '@/lib/roles';
 
 const DB_GUDANKU = 'GudanKuPWA_v2';
-const modeOnline = Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim());
+export const modeOnline = Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim());
 
 const tunggu = <T>(r: IDBRequest<T>) =>
   new Promise<T>((ya, tidak) => {
@@ -42,5 +42,17 @@ export async function aksesPerangkat(): Promise<AksesKasKu> {
     return 'ditolak';
   } finally {
     db?.close();
+  }
+}
+
+/** Isi tabel GudanKu di perangkat ini, atau null bila GudanKu belum pernah dibuka. */
+export async function bacaTabelGudanKu(tabel: 'projects' | 'materials'): Promise<Record<string, unknown>[] | null> {
+  const daftar = await Promise.resolve().then(() => indexedDB.databases()).catch(() => []);
+  if (!daftar.some((d) => d.name === DB_GUDANKU)) return null;
+  const db = await tunggu(indexedDB.open(DB_GUDANKU));
+  try {
+    return (await tunggu(db.transaction(tabel, 'readonly').objectStore(tabel).getAll())) as Record<string, unknown>[];
+  } finally {
+    db.close();
   }
 }

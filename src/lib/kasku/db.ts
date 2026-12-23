@@ -1,19 +1,22 @@
 /**
  * KasKu — penyimpanan lokal di perangkat (IndexedDB "KasKu"), terpisah dari Dexie GudanKu.
- * Belum ada sinkron: berkas ini dan seluruh /kasku tidak pernah menghubungi Supabase.
+ * Catatan kas belum disinkronkan. Yang diambil dari luar hanya nama proyek & material (lihat acuan.ts).
  */
 import Dexie, { type Table } from 'dexie';
-import { gabung, type Buku, type Catatan, type HitungLaci, type IsiBuku, type Proyek } from './hitung';
+import { cocokkanProyek, gabung, type Acuan, type Buku, type Catatan, type HitungLaci, type IsiBuku, type Proyek } from './hitung';
 
 class KasKuDb extends Dexie {
   buku!: Table<Buku, string>;
   proyek!: Table<Proyek, string>;
   catatan!: Table<Catatan, string>;
   hitung!: Table<HitungLaci, string>;
+  /** Salinan nama material dari GudanKu, supaya bisa dicari tanpa internet */
+  material!: Table<Acuan['material'][number], string>;
 
   constructor() {
     super('KasKu');
     this.version(1).stores({ buku: 'id', proyek: 'id', catatan: 'id, tanggal', hitung: 'id, tanggal' });
+    this.version(2).stores({ material: 'id' });
     // Tidak ada hapus, dan catatan hanya boleh dicoret: dijaga di sini, bukan hanya di tampilan.
     this.catatan.hook('deleting', () => {
       throw new Error('Catatan tidak boleh dihapus, hanya dicoret.');
@@ -99,8 +102,23 @@ export async function simpanHitung(id: string, tanggal: string, saldoBuku: numbe
   });
 }
 
-export async function simpanProyek(p: Omit<Proyek, 'id' | 'diubah'> & { id?: string }): Promise<void> {
-  await db.proyek.put({ ...p, id: p.id ?? idBaru(), diubah: kini() });
+/** Hanya nilai milik KasKu. Proyek baru dan nama proyek dibuat di GudanKu atau RaB.Ku. */
+export async function simpanNilaiProyek(id: string, nilai: Pick<Proyek, 'nilai_kontrak' | 'diterima_klien' | 'status'>): Promise<void> {
+  const n = await db.proyek.update(id, { ...nilai, diubah: kini() });
+  if (n === 0 && !(await db.proyek.get(id))) throw new Error('Proyek tidak ditemukan.');
+}
+
+export async function terapkanAcuan(a: Acuan): Promise<void> {
+  await db.transaction('rw', db.proyek, db.material, async () => {
+    const ubah = cocokkanProyek(await db.proyek.toArray(), a.proyek);
+    if (ubah.length > 0) await db.proyek.bulkPut(ubah);
+    await db.material.clear();
+    await db.material.bulkPut(a.material);
+  });
+}
+
+export async function namaMaterial(): Promise<string[]> {
+  return (await db.material.toArray()).map((m) => m.nama);
 }
 
 export async function masukkanSalinan(baru: IsiBuku): Promise<number> {

@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useContext, useRef, useState } from 'react';
-import { coretCatatan, idBaru, mulaiBuku, pindahkanCatatan, simpanCatatan, simpanHitung, type IsianCatatan } from '@/lib/kasku/db';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { coretCatatan, idBaru, mulaiBuku, namaMaterial, pindahkanCatatan, simpanCatatan, simpanHitung, type IsianCatatan } from '@/lib/kasku/db';
 import { kecilkanFoto, kirimSalinan } from '@/lib/kasku/berkas';
 import {
-  bertanda, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
+  bertanda, cariMaterial, dampakLaci, geserBulan, geserHari, halamanBulan, namaBulan, rupiah, saldoLaci, saranKeterangan,
   sebutTanggal, tanggalLokal, tanggalPendek, tekanAngka, type Buku, type Catatan, type IsiBuku,
 } from '@/lib/kasku/hitung';
 import { KonteksAkses, useAdmin, useIsiBuku, useLayar, useServiceWorker } from './useKasKu';
@@ -42,6 +42,7 @@ export function BukuApp() {
 }
 
 function MulaiBuku() {
+  const staff = useContext(KonteksAkses) === 'staff';
   const [nominal, setNominal] = useState(0);
   const [gagal, setGagal] = useState(false);
   return (
@@ -55,7 +56,11 @@ function MulaiBuku() {
         <button type="button" className={cls(s.tombol, s.utama)} onClick={() => mulaiBuku(nominal, tanggalLokal()).catch(() => setGagal(true))}>
           Mulai buku kas
         </button>
-        <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Pasang dari salinan lama</a>
+        {staff ? (
+          <p>Ganti HP? Telepon Fariz dulu, jangan mulai buku baru.</p>
+        ) : (
+          <a className={cls(s.tombol, s.polos)} href="/kasku/pendamping">Pasang dari salinan lama</a>
+        )}
       </div>
     </main>
   );
@@ -158,7 +163,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     );
   }
 
-  const berjalan = proyek.filter((p) => p.status === 'berjalan').sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  const berjalan = proyek.filter((p) => p.status === 'berjalan' && !p.hilang).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 
   if (draf && layar.n === 'untukMana') {
     const pilih = (id: string | null) => {
@@ -182,7 +187,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
               </div>
             </>
           ) : (
-            <p className={s.redup}>Belum ada nama proyek. Minta Fariz menambahkannya.</p>
+            <p className={s.redup}>Nama proyek belum ada. Sambungkan internet lalu buka lagi, atau telepon Fariz.</p>
           )}
         </div>
       </main>
@@ -219,7 +224,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
                 {t}
               </button>
             ))}
-            <button type="button" className={cls(s.tombol, s.kiri)} onClick={() => buka({ n: 'tulis' })}>Tulis sendiri…</button>
+            <button type="button" className={cls(s.tombol, s.kiri)} onClick={() => buka({ n: 'tulis' })}>{draf.proyek_id ? 'Cari material atau tulis sendiri…' : 'Tulis sendiri…'}</button>
           </div>
           <FotoNota foto={draf.foto} ubah={(foto) => isiDraf({ foto })} />
         </div>
@@ -252,6 +257,7 @@ function BukuTerbuka({ isi, buku }: { isi: IsiBuku; buku: Buku }) {
     return (
       <TulisSendiri
         awal={draf.keterangan}
+        material={Boolean(draf.proyek_id)}
         judul={draf.jenis === 'masuk' ? 'Uang dari mana?' : 'Uang untuk apa?'}
         kembali={kembali}
         selesai={(keterangan) => {
@@ -514,9 +520,14 @@ function warna(c: Catatan): string | undefined {
   return c.jenis === 'keluar' || c.nominal < 0 ? s.minus : s.plus;
 }
 
-function TulisSendiri({ awal, judul, kembali, selesai }: { awal: string; judul: string; kembali: () => void; selesai: (t: string) => void }) {
+function TulisSendiri({ awal, judul, material, kembali, selesai }: { awal: string; judul: string; material: boolean; kembali: () => void; selesai: (t: string) => void }) {
   const [teks, setTeks] = useState(awal);
+  const [daftar, setDaftar] = useState<string[]>([]);
+  useEffect(() => {
+    if (material) void namaMaterial().then(setDaftar, () => undefined);
+  }, [material]);
   const bersih = teks.trim().replace(/\s+/g, ' ');
+  const cocok = bersih ? cariMaterial(daftar, bersih).filter((n) => n !== bersih) : [];
   return (
     <main className={s.hp}>
       <Kepala kembali={kembali} />
@@ -532,6 +543,16 @@ function TulisSendiri({ awal, judul, kembali, selesai }: { awal: string; judul: 
           <input value={teks} onChange={(e) => setTeks(e.target.value)} maxLength={80} autoFocus autoComplete="off" enterKeyHint="done" />
         </label>
         <button type="submit" className={cls(s.tombol, s.utama)} disabled={!bersih}>Pakai tulisan ini</button>
+        {cocok.length > 0 && (
+          <>
+            <p>atau pilih material:</p>
+            <div className={s.pilihan}>
+              {cocok.map((n) => (
+                <button key={n} type="button" className={cls(s.tombol, s.kiri)} onClick={() => selesai(n.slice(0, 80))}>{n}</button>
+              ))}
+            </div>
+          </>
+        )}
       </form>
     </main>
   );
