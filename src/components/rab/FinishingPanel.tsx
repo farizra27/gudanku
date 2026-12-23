@@ -17,6 +17,7 @@ import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { PaintingSection } from './PaintUniversal';
 import { PipeSettingsSection } from './PipeSettings';
 import { CeilingSection, ElecSection, LightingSection } from './UniversalControls';
 
@@ -478,6 +479,7 @@ const TABS = [
   { id: 'elec', label: 'Kelistrikan' },
   { id: 'pipe', label: 'Pemipaan' },
   { id: 'ceiling', label: 'Ceiling' },
+  { id: 'paint', label: 'Pengecatan' },
   { id: 'railing', label: 'Tipe Railing' },
   { id: 'furn', label: 'Furniture' },
   { id: 'beton', label: 'Beton non-Struktur' },
@@ -486,7 +488,7 @@ type FinTab = (typeof TABS)[number]['id'];
 /** Tab terakhir diingat selama editor terbuka (panel dilepas saat pindah tab sidebar). */
 let lastTab: FinTab = 'light';
 
-/** Update 22 Des malam #2: tab Finishing dibagi Lighting, Kelistrikan, Ceiling, Tipe Railing, Furniture, Beton non-Struktur. */
+/** Update 22 Des malam #2: tab Finishing dibagi Lighting, Kelistrikan, Ceiling, Pengecatan, Tipe Railing, Furniture, Beton non-Struktur. */
 export function FinishingSection(props: FinishingProps) {
   const { site, floor, readOnly, onSave, selKey, toPlan, onAimEdge } = props;
   const [tab, setTabRaw] = React.useState<FinTab>(lastTab);
@@ -521,6 +523,7 @@ export function FinishingSection(props: FinishingProps) {
       {tab === 'elec' && <ElecSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'pipe' && <PipeSettingsSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'ceiling' && <CeilingSection site={site} readOnly={readOnly} onSave={onSave} />}
+      {tab === 'paint' && <PaintingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'railing' && <RailingTypesSection site={site} floor={floor} readOnly={readOnly} onSave={onSave} toPlan={toPlan} onAimEdge={onAimEdge} />}
       {(tab === 'furn' || tab === 'beton') && <FurnitureSection key={tab} {...props} group={tab === 'beton' ? 'BETON' : 'FURNITURE'} />}
     </div>

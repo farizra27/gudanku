@@ -1,15 +1,17 @@
 'use client';
 /**
- * Revisi 20 Des: tab "Warna Cat" di Edit Ruangan — warna cat dinding ruangan (semua sisi / per sisi), cat muka luar
- * bangunan, dan "Copy Warna dari Ruangan". Dipakai mode 3D "Dicat" (ikon rol cat di kiri atas 3D).
+ * Revisi 20 Des: tab "Warna Cat" di Edit Ruangan — warna cat dinding ruangan (semua sisi / per sisi), muka luar
+ * ruangan (diputus dari cat luar universal di Finishing › Pengecatan), dan "Copy Warna dari Ruangan". Dipakai mode 3D "Dicat" (ikon rol cat di kiri atas 3D).
  * Tiap isian warna: kotak warna (color picker), input hex, tombol Paste (tempel hex dari clipboard) dan hapus.
  */
 import React from 'react';
-import { BaseFinishControls } from './BaseFinishControls';
 import { ClipboardPaste, Copy, X } from 'lucide-react';
 import type { RabRoom, RabRoomPaint, RabSiteModel } from '@/types/rab';
-import { manholePaintKey, normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
+import { manholePaintKey, normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT, paintInFollows, paintedRooms, parapetPaintKey, roomPaintColors, roomParapets } from '@/lib/rab/rabPaint';
+import { inFaces, linkFaces, outFaces } from '@/lib/rab/rabPaintFaces';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
+import { PaintFaceRows } from './PaintUniversal';
+import { LinkIcon, LinkRow } from './UniversalControls';
 
 const field =
   'h-9 w-full min-w-0 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm uppercase tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -118,8 +120,12 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
     ...roomParapets(site, r).map((e) => ({ key: parapetPaintKey(e.ref), name: e.label.split(' · ').slice(1).join(' · ').replace('Sisi Terbuka', 'Sisi') })),
     ...(r.voids || []).filter((v) => v.kind === 'MANHOLE' && v.parapet?.on).map((v, i) => ({ key: manholePaintKey(v.id), name: `Manhole ${i + 1}` })),
   ];
-  // Update 22 Des malam: sisi luar ruangan ini yang boleh diputus dari cat luar bangunan.
-  const outer = r.sides.flatMap((s, i) => (s === 'LUAR' || s === 'DEMPET_TETANGGA' ? [i] : []));
+  // Batch 23: muka luar & dalam ruangan ini yang bisa diputus dari cat universal.
+  const outs = outFaces(site).filter((f) => f.roomId === r.id && !(r.area && f.inner && f.part === 'WALL'));
+  const ins = inFaces(site).filter((f) => f.roomId === r.id);
+  const uni = paintInFollows(site, r) ? normHex(site.universal?.paint_in) : null;
+  const linked = (i: number) => !!uni && !p.in_free?.includes(i);
+  const inBeams = ins.filter((f) => f.part === 'BEAM');
   const cleanRec = (v?: Record<string, string>) => {
     const e = Object.entries(v || {}).flatMap(([k, c]) => (normHex(c) ? [[k, normHex(c)!] as const] : []));
     return e.length ? Object.fromEntries(e) : undefined;
@@ -135,18 +141,48 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
             ? { parapet: { ...(cleanRec(next.parapet?.in) ? { in: cleanRec(next.parapet?.in) } : {}), ...(cleanRec(next.parapet?.out) ? { out: cleanRec(next.parapet?.out) } : {}) } }
             : {}),
           ...(cleanRec(next.ext) ? { ext: cleanRec(next.ext) } : {}),
+          ...(next.in_free?.length ? { in_free: next.in_free } : {}),
+          ...(cleanRec(next.beam_in) ? { beam_in: cleanRec(next.beam_in) } : {}),
+          ...(cleanRec(next.beam) ? { beam: cleanRec(next.beam) } : {}),
+          ...(cleanRec(next.slab) ? { slab: cleanRec(next.slab) } : {}),
+          ...(normHex(next.slab_under) ? { slab_under: normHex(next.slab_under)! } : {}),
         }
       : undefined;
     const val = clean && Object.keys(clean).length ? clean : undefined;
     onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, paint: val } : x)) });
   };
   const setParapet = (face: 'in' | 'out', key: string, h?: string) => setPaint({ ...p, parapet: { ...(p.parapet || {}), [face]: { ...(p.parapet?.[face] || {}), [key]: h ?? '' } } });
+  // Sisi yang belum berdinding (Terbuka) tidak ada di daftar muka, jadi statusnya diatur langsung.
+  const linkSide = (i: number, v: boolean): RabSiteModel => {
+    const free = (p.in_free || []).filter((s) => s !== i);
+    const paint: RabRoomPaint = v ? { ...p, in_free: free } : { ...p, in_free: [...free, i].sort((a, b) => a - b), sides: { ...(p.sides || {}), [String(i)]: uni! } };
+    if (!paint.in_free?.length) delete paint.in_free;
+    return { ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, paint } : x)) };
+  };
+  /** Seluruh ruangan: saat diputus, "Semua sisi" mulai dari warna universal. */
+  const linkRoom = (v: boolean): RabSiteModel => {
+    const base = v ? linkFaces(site, inBeams, true) : site;
+    return {
+      ...base,
+      rooms: base.rooms.map((x) => {
+        if (x.id !== r.id) return x;
+        const paint: RabRoomPaint = { ...x.paint };
+        delete paint.in_free;
+        if (!v) {
+          paint.in_free = r.sides.map((_, i) => i);
+          paint.all = uni!;
+          delete paint.sides;
+        }
+        return { ...x, paint };
+      }),
+    };
+  };
   const others = paintedRooms(site, r.id);
   const allPh = PAINT_IN_DEFAULT;
   return (
     <div className="flex flex-col gap-3" data-testid="room-paint">
       <div className="rounded-card border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
-        Warna cat tampil di mode 3D <b>Dicat</b> (ikon rol cat di kiri atas tampilan 3D). Cat menutupi dinding, parapet, kolom, balok & ring di sisi itu.
+        Warna cat tampil di mode 3D <b>Dicat</b> (ikon rol cat di kiri atas tampilan 3D). Cat dinding juga menutupi parapet dan kolom di sisi itu; balok dan dak punya warna sendiri.
       </div>
       <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,7 +195,7 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
               value=""
               onChange={(e) => {
                 const src = others.find((o) => o.id === e.target.value);
-                if (src?.paint) setPaint({ ...(JSON.parse(JSON.stringify(src.paint)) as RabRoomPaint), ext: p.ext });
+                if (src?.paint) setPaint({ ...(JSON.parse(JSON.stringify(src.paint)) as RabRoomPaint), ext: p.ext, beam: p.beam, slab: p.slab, slab_under: p.slab_under });
               }}
               aria-label="Copy Warna dari Ruangan"
               data-testid="paint-copy-from"
@@ -173,27 +209,49 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
             </select>
           </label>
         </div>
+        {uni && (
+          <LinkRow
+            linked={r.sides.every((_, i) => linked(i))}
+            readOnly={readOnly}
+            text={r.sides.every((_, i) => linked(i)) ? `Ikut cat dalam universal (${uni.toUpperCase()})` : 'Sebagian atau semua sisi diatur sendiri'}
+            onChange={(v) => onSite(linkRoom(v))}
+            testId="paint-in-room"
+          />
+        )}
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-slate-600">Semua sisi</span>
-          <ColorField label="semua sisi" value={p.all} placeholder={allPh} disabled={readOnly} onChange={(h) => setPaint({ ...p, all: h })} testId="paint-all" />
+          <ColorField label="semua sisi" value={p.all} placeholder={allPh} disabled={readOnly || (!!uni && r.sides.some((_, i) => linked(i)))} onChange={(h) => setPaint({ ...p, all: h })} testId="paint-all" />
         </div>
         <div className="mt-1 text-[0.6875rem] text-slate-500">Per sisi (kosong = ikut “Semua sisi”):</div>
         <div className="grid grid-cols-1 gap-2">
           {sides.map((nm, i) => (
             <div key={i} className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs font-semibold text-slate-600">Sisi {nm}</span>
-              <ColorField
-                label={`sisi ${nm}`}
-                value={p.sides?.[String(i)]}
-                placeholder={normHex(p.all) ?? allPh}
-                disabled={readOnly}
-                onChange={(h) => setPaint({ ...p, sides: { ...(p.sides || {}), [String(i)]: h ?? '' } })}
-                testId={`paint-side-${i}`}
-              />
+              <span className="text-xs font-semibold text-slate-600">
+                Sisi {nm} {uni && <span className="font-medium text-slate-500">{linked(i) ? '· ikut universal' : '· sendiri'}</span>}
+              </span>
+              <div className="flex min-w-0 items-start gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <ColorField
+                    label={`sisi ${nm}`}
+                    value={linked(i) ? null : p.sides?.[String(i)]}
+                    placeholder={(linked(i) ? uni : normHex(p.all)) ?? allPh}
+                    disabled={readOnly || linked(i)}
+                    onChange={(h) => setPaint({ ...p, sides: { ...(p.sides || {}), [String(i)]: h ?? '' } })}
+                    testId={`paint-side-${i}`}
+                  />
+                </div>
+                {uni && <LinkIcon linked={linked(i)} disabled={readOnly} name={`sisi ${nm}`} onChange={(v) => onSite(linkSide(i, v))} testId={`paint-side-link-${i}`} />}
+              </div>
             </div>
           ))}
         </div>
       </div>
+      {inBeams.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-beam-in">
+          <b className="text-xs text-slate-900">Balok tampak di {r.name}</b>
+          <PaintFaceRows site={site} faces={inBeams} readOnly={!!readOnly} onSite={onSite} />
+        </div>
+      )}
       {parapets.length > 0 && (
         <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-parapet">
           <b className="text-xs text-slate-900">Cat dinding parapet {r.name}</b>
@@ -218,27 +276,13 @@ export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: Ra
           ))}
         </div>
       )}
-      <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3">
-        <b className="text-xs text-slate-900">Cat muka luar bangunan (semua ruangan)</b>
-        <ColorField label="luar bangunan" value={site.paint_ext} placeholder={PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => onSite({ ...site, paint_ext: h })} testId="paint-ext" />
-        {outer.length > 0 && !r.area && (
-          <div className="flex flex-col gap-2 border-t border-slate-100 pt-2" data-testid="paint-ext-own">
-            <span className="text-xs font-semibold text-slate-600">Muka luar {r.name}: warna sendiri</span>
-            <span className="text-[0.6875rem] text-slate-500">Kosong = ikut cat luar bangunan. Diisi = sisi ini terputus dari cat luar dan memakai warnanya sendiri.</span>
-            {outer.map((i) => (
-              <div key={i} className="flex min-w-0 flex-col gap-1">
-                <span className="text-xs font-semibold text-slate-600">
-                  Sisi {sides[i]} <span className="font-medium text-slate-500">{normHex(p.ext?.[String(i)]) ? '· terputus' : '· ikut cat luar'}</span>
-                </span>
-                <ColorField label={`muka luar sisi ${sides[i]}`} value={p.ext?.[String(i)]} placeholder={normHex(site.paint_ext) ?? PAINT_OUT_DEFAULT} disabled={readOnly} onChange={(h) => setPaint({ ...p, ext: { ...(p.ext || {}), [String(i)]: h ?? '' } })} testId={`paint-ext-side-${i}`} />
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="border-t border-slate-100 pt-2">
-          <BaseFinishControls site={site} readOnly={readOnly} onSite={onSite} />
+      {outs.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="paint-ext-own">
+          <b className="text-xs text-slate-900">Muka luar {r.name}</b>
+          <span className="text-[0.6875rem] text-slate-500">Mengikuti “Cat muka luar bangunan” di Finishing › Pengecatan. Putuskan untuk memberi warna sendiri.</span>
+          <PaintFaceRows site={site} faces={outs} readOnly={!!readOnly} onSite={onSite} />
         </div>
-      </div>
+      )}
     </div>
   );
 }

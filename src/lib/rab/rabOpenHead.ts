@@ -3,7 +3,7 @@
  * (RabRoom.open_head, m dari lantai). Kosong = terbuka penuh, tanpa pasangan & tanpa balok.
  * Terisi = balok gantung (hebel: 10×10 cm) tepat di atas bukaan, lalu pasangan dinding dari atas balok sampai puncak dinding.
  */
-import type { RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabRoom, RabRoomPaint, RabSiteModel } from '@/types/rab';
 import { lineKey, relToWorld, type LineO } from './rabGeom';
 import { floorKey, layoutSite, roomEdges } from './rabPlan';
 import { roomOpenIntervals } from './rabRooms';
@@ -118,9 +118,23 @@ export function headBeamTotals(site: RabSiteModel): { n: number; len: number; m3
   };
 }
 
-/** Pindahkan data per sisi (tinggi bukaan, sisi tanpa Balok Lantai) saat nomor sisi berubah. */
-export function mapHeads(r: RabRoom, to: (side: number) => number[]): Pick<RabRoom, 'open_head' | 'slab_beam_off'> {
-  const beams = r.slab_beam_off?.length ? { slab_beam_off: [...new Set(r.slab_beam_off.flatMap(to))].sort((a, b) => a - b) } : {};
+/** Batch 23: cat per sisi ikut pindah saat nomor sisi berubah. */
+function mapPaint(p: RabRoomPaint, to: (side: number) => number[]): RabRoomPaint {
+  const out = { ...p };
+  for (const k of ['sides', 'ext', 'beam_in', 'beam', 'slab'] as const) {
+    const rec = p[k];
+    if (rec) out[k] = Object.fromEntries(Object.entries(rec).flatMap(([s, v]) => to(Number(s)).map((n) => [String(n), v] as const)));
+  }
+  if (p.in_free) out.in_free = [...new Set(p.in_free.flatMap(to))].sort((a, b) => a - b);
+  return out;
+}
+
+/** Pindahkan data per sisi (tinggi bukaan, sisi tanpa Balok Lantai, cat) saat nomor sisi berubah. */
+export function mapHeads(r: RabRoom, to: (side: number) => number[]): Pick<RabRoom, 'open_head' | 'slab_beam_off' | 'paint'> {
+  const beams = {
+    ...(r.slab_beam_off?.length ? { slab_beam_off: [...new Set(r.slab_beam_off.flatMap(to))].sort((a, b) => a - b) } : {}),
+    ...(r.paint ? { paint: mapPaint(r.paint, to) } : {}),
+  };
   if (!r.open_head) return beams;
   const out: Record<number, number> = {};
   for (const [k, v] of Object.entries(r.open_head)) for (const s of to(Number(k))) out[s] = v;

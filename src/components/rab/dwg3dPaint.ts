@@ -7,7 +7,7 @@ import type { RabSiteModel } from '@/types/rab';
 import { baseOn } from '@/lib/rab/rabBaseFace';
 import { GROUND, SLAB_IN, type Item3, type Model3 } from '@/lib/rab/rab3d';
 import { pointInPoly } from '@/lib/rab/rabGeom';
-import { makeOutside, makePainter, normHex, PAINT_CEIL, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
+import { makeOutside, makePainter, normHex, PAINT_CEIL, type PaintPart, PAINT_OUT_DEFAULT, paintBreaks, splitAt } from '@/lib/rab/rabPaint';
 import { tiltAt } from '@/lib/rab/rab3dGeom';
 
 /** Jenis item yang tertutup cat di mode Dicat (dinding + semua struktur di dalam/atas dinding). */
@@ -32,6 +32,8 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     : model.items;
   const baseHex = baseOn(site, 'CAT') && site.paint_base ? (normHex(site.paint_base.color) ?? null) : undefined;
   const tmpC = new THREE.Color();
+  /** Batch 23: balok punya cat sendiri per sisi; balok gantung di dalam dinding ikut dinding. */
+  const partOf = (it: Item3): PaintPart | undefined => (it.kind === 'BEAM' && !it.hang ? 'BEAM' : undefined);
   const paintGeom = (g0: THREE.BufferGeometry, shade: boolean, it: Item3): THREE.BufferGeometry => {
     // Update 22 Des: balok, kolom & parapet — muka mendatar (bawah balok, puncak) juga ikut cat ruangan.
     const flatToo = it.kind === 'BEAM' || it.kind === 'COLUMN' || it.sub === 'PARAPET';
@@ -52,6 +54,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     const so = it.solid;
     const beamAxis = it.kind === 'BEAM' && so.type === 'box' ? so : null;
     const bare = it.kind === 'BEAM' && !it.hang ? (real ? '#b9b6ae' : it.color || '#e2e8f0') : '';
+    const part = partOf(it);
     const beamFlat = (i: number, z: number) => {
       const q = Math.floor(i / 6) * 6;
       let x = 0;
@@ -67,8 +70,8 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
       const [mx, my] = [p0[0] + u[0] * s, p0[1] + u[1] * s];
       const [oa, ob] = [outside(mx - u[1] * 0.12, my + u[0] * 0.12, z), outside(mx + u[1] * 0.12, my - u[0] * 0.12, z)];
       if (bare && (!oa || !ob)) return bare;
-      const a = painter(mx - u[1] * 0.12, my + u[0] * 0.12, z);
-      return a !== extHex ? a : painter(mx + u[1] * 0.12, my - u[0] * 0.12, z);
+      const a = painter(mx - u[1] * 0.12, my + u[0] * 0.12, z, part);
+      return a !== extHex ? a : painter(mx + u[1] * 0.12, my - u[0] * 0.12, z, part);
     };
     for (let i = 0; i + 2 < pa.count; i += 3) {
       A.fromBufferAttribute(pa, i);
@@ -79,7 +82,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
       const cy = (A.y + B.y + C.y) / 3;
       let cz = (A.z + B.z + C.z) / 3;
       if (n.x * (cx - mid.x) + n.y * (cy - mid.y) + n.z * (cz - mid.z) < 0) n.negate();
-      let hex = flatToo ? (beamAxis ? beamFlat(i, cy) : painter(cx, cz, cy)) : PAINT_CEIL;
+      let hex = flatToo ? (beamAxis ? beamFlat(i, cy) : painter(cx, cz, cy, part)) : PAINT_CEIL;
       if (flatToo && !beamAxis && so.type === 'box' && Math.abs(n.y) >= 0.7) {
         // Puncak parapet: diuji per petak supaya batas warnanya tidak bergerigi.
         const q = Math.floor(i / 6) * 6;
@@ -88,11 +91,22 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
           cx += pa.getX(q + k) / 6;
           cz += pa.getZ(q + k) / 6;
         }
-        hex = painter(cx, cz, cy);
+        hex = painter(cx, cz, cy, part);
       }
       if (Math.abs(n.y) < 0.7) {
         // Muka tegak: titik uji 2 cm di depan muka → ruangan yang dihadap, atau luar bangunan.
-        hex = bare && !outside(cx + n.x * 0.02, cz + n.z * 0.02, cy) ? bare : painter(cx + n.x * 0.02, cz + n.z * 0.02, cy);
+        let zt = cy;
+        if (part && site.paint_parts && (so.type === 'box' || so.type === 'obox') && pa.count === 36) {
+          // Batch 23: satu muka balok satu warna (diuji di tengah petaknya), supaya batasnya tegak lurus.
+          const q = Math.floor(i / 6) * 6;
+          cx = cz = zt = 0;
+          for (let k = 0; k < 6; k++) {
+            cx += pa.getX(q + k) / 6;
+            zt += pa.getY(q + k) / 6;
+            cz += pa.getZ(q + k) / 6;
+          }
+        }
+        hex = bare && !outside(cx + n.x * 0.02, cz + n.z * 0.02, zt) ? bare : painter(cx + n.x * 0.02, cz + n.z * 0.02, zt, part);
       }
       // Update 22 Des malam: sloof & pondasi tampak — muka luar dicat, muka lain dibiarkan.
       if (it.gsub) hex = Math.abs(n.y) < 0.7 && outside(cx + n.x * 0.08, cz + n.z * 0.08, (model.base.get(it.floor) ?? 0) + 0.3) ? (baseHex ?? painter(cx + n.x * 0.02, cz + n.z * 0.02, cy)) : '#b9b6ae';
@@ -113,6 +127,8 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     return g;
   };
   /** Update 22 Des malam: muka tepi dak (sisi & bawah) yang menghadap luar bangunan, digambar di depan pelatnya, rata dengan muka plester. */
+  // Batch 23: warnanya bisa beda dari baloknya, jadi digambar 4 mm di depan supaya tidak saling menembus.
+  const edgeOut = SLAB_IN + (site.paint_parts ? 0.004 : 0);
   const slabEdgeGeom = (it: Item3): THREE.BufferGeometry | null => {
     if (it.solid.type !== 'prism') return null;
     const { poly, z0, z1, tilt } = it.solid;
@@ -121,11 +137,11 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
     const Q: number[] = [];
     const face = (q: [number, number, number][], n: [number, number, number]) => {
       const m = [0, 1, 2].map((k) => q.reduce((s, v) => s + v[k], 0) / q.length);
-      tmpC.set(painter(m[0] + n[0] * 0.02, m[1] + n[1] * 0.02, m[2]));
+      tmpC.set(painter(m[0] + n[0] * 0.02, m[1] + n[1] * 0.02, m[2], it.roomId ? { slab: it.roomId, under: n[2] !== 0 } : undefined));
       if (!real) tmpC.multiplyScalar(n[2] ? 1 : 0.8 + 0.2 * Math.abs(n[0] * 0.55 + n[1] * 0.83));
       for (let i = 1; i + 1 < q.length; i++)
         for (const v of [q[0], q[i], q[i + 1]]) {
-          P.push(v[0] + n[0] * SLAB_IN, v[2] + n[2] * 0.002, v[1] + n[1] * SLAB_IN);
+          P.push(v[0] + n[0] * edgeOut, v[2] + n[2] * 0.002, v[1] + n[1] * edgeOut);
           Q.push(tmpC.r, tmpC.g, tmpC.b, 1);
         }
     };
@@ -164,7 +180,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
   /** Warna cat muka tegak benda di titik (x, y, z) denah yang menghadap (nx, ny). */
   const sideColor = (it: Item3, x: number, y: number, z: number, nx: number, ny: number, shade: boolean): [number, number, number] => {
     const inner = it.kind === 'BEAM' && !it.hang && !outside(x + nx * 0.02, y + ny * 0.02, z);
-    tmpC.set(inner ? (real ? '#b9b6ae' : it.color || '#e2e8f0') : painter(x + nx * 0.02, y + ny * 0.02, z));
+    tmpC.set(inner ? (real ? '#b9b6ae' : it.color || '#e2e8f0') : painter(x + nx * 0.02, y + ny * 0.02, z, partOf(it)));
     if (shade) tmpC.multiplyScalar(0.8 + 0.2 * Math.abs(nx * 0.55 + ny * 0.83));
     return [tmpC.r, tmpC.g, tmpC.b];
   };
