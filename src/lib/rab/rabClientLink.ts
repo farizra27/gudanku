@@ -1,7 +1,8 @@
 /**
  * Tautan 3D hanya-lihat untuk klien.
  * Klien tidak pernah membaca data RAB: yang dikirim hanya SALINAN denah (daftar kolom di KLIEN), tanpa harga,
- * catatan, material, impor DXF & kop gambar kerja. SQL: supabase/migration_rab_tautan_klien.sql.
+ * catatan, material, impor DXF & kop gambar kerja. SQL: supabase/migration_rab_tautan_klien.sql lalu
+ * migration_rab_tautan_izin.sql (permission Public / Limited / Restricted, timer, kunci perangkat).
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getAuthClient, getEnvSupabaseConfig } from '@/lib/supabaseClient';
@@ -89,11 +90,20 @@ export interface ClientSnapshot {
   assets: MasterFinishingAsset[];
   opts: ClientOpts;
 }
-export interface ClientLink {
+/** RESTRICTED = tidak bisa dibuka lewat tautan. LIMITED = wajib berbatas waktu, hanya perangkat pertama yang membukanya. */
+export type LinkAccess = 'PUBLIC' | 'LIMITED' | 'RESTRICTED';
+export interface LinkPermission {
+  access: LinkAccess;
+  /** Lewat waktu ini tautan menjadi Restricted dengan sendirinya (diperiksa server). null = tanpa batas. */
+  expires_at: string | null;
+}
+export interface ClientLink extends LinkPermission {
   id: string;
   token: string;
   title: string;
-  expires_at: string | null;
+  /** LIMITED: perangkat pertama yang membuka. null = belum ada. */
+  device_label: string | null;
+  device_at: string | null;
   created_at: string;
   updated_at: string;
   view_count: number;
@@ -131,11 +141,14 @@ export function newToken(): string {
 }
 export const linkUrl = (token: string) => `${window.location.origin}/lihat/${token}`;
 export const expired = (l: Pick<ClientLink, 'expires_at'>) => !!l.expires_at && new Date(l.expires_at).getTime() <= Date.now();
+/** Permission saat ini, sesudah timer diperhitungkan. */
+export const accessNow = (l: Pick<ClientLink, 'access' | 'expires_at'>): LinkAccess => (expired(l) ? 'RESTRICTED' : l.access);
 
 /** Tabel/fungsinya belum ada di Supabase (SQL belum dijalankan). */
 export class LinkNotReady extends Error {}
 function fail(e: { code?: string; message: string }): never {
   if (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202') throw new LinkNotReady('Tautan klien belum aktif di server.');
+  if (e.code === '42703' || e.code === 'PGRST204') throw new LinkNotReady('Permission tautan klien belum aktif di server.');
   if (e.code === '42501') throw new Error('Akun Anda tidak punya akses untuk membuat tautan klien.');
   throw new Error(/fetch|network/i.test(e.message) ? 'Tidak ada koneksi internet. Coba lagi saat online.' : e.message);
 }
@@ -145,7 +158,7 @@ function owner(): SupabaseClient {
   return c;
 }
 
-const COLS = 'id, token, title, expires_at, created_at, updated_at, view_count, last_view_at';
+const COLS = 'id, token, title, access, device_label, device_at, expires_at, created_at, updated_at, view_count, last_view_at';
 
 export async function listLinks(rabId: string): Promise<ClientLink[]> {
   const { data, error } = await owner().from('rab_client_links').select(COLS).eq('rab_id', rabId).is('revoked_at', null).order('created_at', { ascending: false });
@@ -153,8 +166,8 @@ export async function listLinks(rabId: string): Promise<ClientLink[]> {
   return (data ?? []) as ClientLink[];
 }
 
-export async function createLink(rabId: string, title: string, days: number | null, snapshot: ClientSnapshot): Promise<ClientLink> {
-  const row = { rab_id: rabId, token: newToken(), title: title.trim().slice(0, 120) || 'Rumah', snapshot, expires_at: days ? new Date(Date.now() + days * 864e5).toISOString() : null };
+export async function createLink(rabId: string, title: string, perm: LinkPermission, snapshot: ClientSnapshot): Promise<ClientLink> {
+  const row = { rab_id: rabId, token: newToken(), title: title.trim().slice(0, 120) || 'Rumah', snapshot, ...perm };
   const { data, error } = await owner().from('rab_client_links').insert(row).select(COLS).single();
   if (error) fail(error);
   return data as ClientLink;
@@ -167,20 +180,74 @@ export async function refreshLink(id: string, snapshot: ClientSnapshot): Promise
   return data as ClientLink;
 }
 
+/** Ganti permission; langsung berlaku, halaman yang sedang terbuka ikut tertutup (lihat checkLink). */
+export async function setPermission(id: string, perm: LinkPermission): Promise<ClientLink> {
+  const { data, error } = await owner().from('rab_client_links').update(perm).eq('id', id).select(COLS).single();
+  if (error) fail(error);
+  return data as ClientLink;
+}
+
+/** Lepas perangkat (mis. klien ganti HP): perangkat berikutnya yang membuka menjadi pemegangnya. */
+export async function dropDevice(id: string): Promise<ClientLink> {
+  const { data, error } = await owner().from('rab_client_links').update({ device_hash: null, device_label: null, device_at: null }).eq('id', id).select(COLS).single();
+  if (error) fail(error);
+  return data as ClientLink;
+}
+
 /** Cabut: tautan langsung mati & salinan denahnya dikosongkan dari server. */
 export async function revokeLink(id: string): Promise<void> {
   const { error } = await owner().from('rab_client_links').update({ revoked_at: new Date().toISOString(), snapshot: {} }).eq('id', id).select('id').single();
   if (error) fail(error);
 }
 
+export type LinkDenied = 'NONE' | 'RESTRICTED' | 'EXPIRED' | 'DEVICE';
+export type LinkOpened = { state: 'OK'; title: string; updated_at: string; expires_at: string | null; left: number | null; snapshot: ClientSnapshot };
+
+let memKey = '';
+/** Kunci acak perangkat ini, dibuat saat pertama membuka tautan. Menyalin tautan tidak ikut menyalin kuncinya. */
+function deviceKey(): string {
+  const K = 'rabku-tamu-perangkat';
+  try {
+    const old = localStorage.getItem(K);
+    if (old && /^[A-Za-z0-9_-]{43}$/.test(old)) return old;
+    memKey ||= newToken();
+    localStorage.setItem(K, memKey);
+  } catch {
+    memKey ||= newToken(); // penyimpanan diblokir: hanya berlaku selama halaman terbuka
+  }
+  return memKey;
+}
+function deviceLabel(): string {
+  const u = navigator.userAgent;
+  const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Perangkat';
+  const app = /Edg/.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /OPR/.test(u) ? 'Opera' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'browser';
+  return `${os} · ${app}`;
+}
+
 let guest: SupabaseClient | null = null;
-/** Dipakai halaman klien: tanpa sesi login, hanya memanggil rab_tautan_buka. null = tautan tidak berlaku. */
-export async function openLink(token: string): Promise<{ title: string; updated_at: string; snapshot: ClientSnapshot } | null> {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+function visitor(): SupabaseClient {
   const cfg = getEnvSupabaseConfig();
   if (!cfg.url || !cfg.anonKey) throw new LinkNotReady('Tautan klien butuh mode online (Supabase).');
-  guest ??= createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'rabku-tamu' } });
-  const { data, error } = await guest.rpc('rab_tautan_buka', { p_token: token });
+  return (guest ??= createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'rabku-tamu' } }));
+}
+const ask = (token: string, cek: boolean) => visitor().rpc('rab_tautan_buka', { p_token: token, p_device: deviceKey(), p_label: deviceLabel(), p_cek: cek });
+
+/** Dipakai halaman klien: tanpa sesi login, hanya memanggil rab_tautan_buka. */
+export async function openLink(token: string): Promise<LinkOpened | { state: LinkDenied }> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { state: 'NONE' };
+  const { data, error } = await ask(token, false);
+  if (error?.code === 'PGRST202') {
+    // SQL permission belum dijalankan: tautan lama tetap bisa dibuka.
+    const old = await visitor().rpc('rab_tautan_buka', { p_token: token });
+    if (old.error) fail(old.error);
+    return old.data?.snapshot?.site ? { state: 'OK', expires_at: null, left: null, ...old.data } : { state: 'NONE' };
+  }
   if (error) fail(error);
-  return data?.snapshot?.site ? data : null;
+  return data?.state === 'OK' && !data.snapshot?.site ? { state: 'NONE' } : data;
+}
+
+/** Halaman yang sedang terbuka: masih boleh? null = tidak bisa ditanya (mis. sinyal putus). */
+export async function checkLink(token: string): Promise<'OK' | LinkDenied | null> {
+  const { data, error } = await ask(token, true);
+  return error ? null : (data?.state ?? null);
 }
