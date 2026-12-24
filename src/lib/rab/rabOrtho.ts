@@ -19,6 +19,8 @@ export interface OrthoItem {
   cut: CutClass;
   /** Benda tertutup rapat → boleh diisi saat terpotong. */
   solid: boolean;
+  /** Geser bidang potong sedikit (m): bentuk bulat yang terpotong tepat di titik sudutnya tetap tertutup. */
+  eps?: number;
   /** Garis tipis (motif atap). */
   thin?: boolean;
   /** Kaca: terlihat garisnya, tidak menutupi benda di belakangnya. */
@@ -254,10 +256,11 @@ export function orthoDraw(items: OrthoItem[], view: OrthoView | OrthoAxes, opts:
       if (cut != null) {
         if (it.solid) {
           const x: [number, number][] = [];
+          const at = cut + (it.eps ?? 0);
           for (let e = 0; e < 3; e++) {
             const [A, B] = [p[e], p[(e + 1) % 3]];
-            if (A[2] <= cut !== B[2] <= cut) {
-              const t = (cut - A[2]) / (B[2] - A[2]);
+            if (A[2] <= at !== B[2] <= at) {
+              const t = (at - A[2]) / (B[2] - A[2]);
               x.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]);
             }
           }

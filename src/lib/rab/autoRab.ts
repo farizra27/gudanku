@@ -50,6 +50,7 @@ import { LED_PSU_W, ledTotals } from './rabLed';
 import { bathTotals } from './rabBath';
 import { tankRows } from './rabTank';
 import { mezzRows } from './rabMezz';
+import { landRows } from './rabLand';
 import { decorTotals } from './rabWallDecor';
 import { finishTotals } from './rabFinishing';
 import { roofMaterialQty } from './rabRoofMaterial';
@@ -689,6 +690,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
 
   const MZ = sec('MEZZANINE', 'Pekerjaan Mezzanine & Split Level');
   for (const r of mezzRows(site)) rule(MZ, r.name, r.unit, r.volume, r.explain);
+
+  const TK = sec('TAMAN_KOLAM', 'Pekerjaan Taman & Kolam');
+  for (const r of landRows(site)) rule(TK, r.name, r.unit, r.volume, r.explain);
 
   const L = sec('EKSTERIOR', 'Pekerjaan Eksterior & Taman');
   for (const r of exteriorRows(site)) rule(L, r.name, r.unit, r.volume, r.explain);

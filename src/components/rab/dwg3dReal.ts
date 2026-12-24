@@ -114,7 +114,7 @@ function blotches(g: CanvasRenderingContext2D, n: number, count: number, rMax: n
   }
 }
 
-export type TexName = 'plaster' | 'tile' | 'concrete' | 'wood' | 'grass' | 'roof' | 'asphalt' | 'stone';
+export type TexName = 'plaster' | 'tile' | 'concrete' | 'wood' | 'grass' | 'roof' | 'asphalt' | 'stone' | 'pave' | 'brick' | 'leaf';
 
 /** Ukuran satu ulangan tekstur di dunia (m). */
 const TEX_M: Record<TexName, number> = {
@@ -126,6 +126,9 @@ const TEX_M: Record<TexName, number> = {
   roof: 1.2,
   asphalt: 3,
   stone: 1.2,
+  pave: 0.8,
+  brick: 0.88,
+  leaf: 0.7,
 };
 
 function makeTex(name: TexName): THREE.CanvasTexture {
@@ -208,6 +211,32 @@ function makeTex(name: TexName): THREE.CanvasTexture {
     g.fillRect(0, 0, n, n);
     blotches(g, n, 50, 60, () => `rgba(40,40,40,0.12)`, 71);
     speckle(g, n, 22, 72);
+  } else if (name === 'pave' || name === 'brick') {
+    // Paving 20 × 10 cm / bata 22 × 5,5 cm, selang-seling; 4 kolom per ulangan.
+    const rows = name === 'pave' ? 8 : 16;
+    const [w, h] = [n / 4, n / rows];
+    const r = rng(91);
+    g.fillStyle = name === 'pave' ? '#8f8f8f' : '#d8d4cc';
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < rows; i++)
+      for (let j = -1; j < 4; j++) {
+        // Keping yang terpotong tepi kanvas memakai warna yang sama di kedua ujungnya.
+        const v = Math.round(190 + (j < 0 ? 0.5 : r()) * 45);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(j * w + (i % 2 ? w / 2 : 0) + 2, i * h + 2, w - 4, h - 4);
+      }
+    speckle(g, n, 12, 92);
+  } else if (name === 'leaf') {
+    g.fillStyle = '#6f6f6f';
+    g.fillRect(0, 0, n, n);
+    const r = rng(95);
+    for (let i = 0; i < 2600; i++) {
+      const v = Math.round(90 + r() * 150);
+      g.fillStyle = `rgb(${v},${v},${Math.round(v * 0.9)})`;
+      g.beginPath();
+      g.ellipse(r() * n, r() * n, 11, 4.5, r() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
   } else {
     // stone (batu kali)
     g.fillStyle = '#8f8a80';
@@ -233,6 +262,34 @@ function makeTex(name: TexName): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   t.repeat.set(1 / TEX_M[name], 1 / TEX_M[name]);
+  return t;
+}
+
+/** Normal map riak air (gelombang sinus berulang mulus, satu ulangan 1,6 m). */
+function makeWaterNormal(): THREE.CanvasTexture {
+  const n = 256;
+  const [c, g] = canvas(n);
+  const img = g.createImageData(n, n);
+  const W = [[1, 2, 0.5], [2, -1, 1.7], [3, 2, 2.9], [-2, 4, 0.2], [5, 1, 4.1]];
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let [nx, ny] = [0, 0];
+      for (const [a, b, p] of W) {
+        const s = Math.cos(((a * x + b * y) / n) * 2 * Math.PI + p + 1.2 * Math.sin((y / n) * 2 * Math.PI)) * 0.13;
+        nx += s * a;
+        ny += s * b;
+      }
+      const l = Math.hypot(nx, ny, 1.6);
+      const i = (y * n + x) * 4;
+      img.data[i] = ((nx / l) * 0.5 + 0.5) * 255;
+      img.data[i + 1] = ((ny / l) * 0.5 + 0.5) * 255;
+      img.data[i + 2] = ((1.6 / l) * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / 1.6, 1 / 1.6);
   return t;
 }
 
@@ -611,6 +668,8 @@ export class RealKit {
   /** Mode Super Realistis: jenis lantai per ruangan (dari nama ruangan). Kosong = keramik 60 × 60. */
   floorStyle = new Map<string, FloorStyle>();
   private bathTex: THREE.Texture | null = null;
+  private waterNormal: THREE.Texture | null = null;
+  private pitKey = '';
   /** true setelah tekstur foto & langit selesai dimuat (material dibuat ulang dengan foto). */
   photoReady = false;
 
@@ -859,10 +918,52 @@ export class RealKit {
         return this.std(`cable${it.color}`, { color: col(0xe6b000), emissive: col(0xe6b000), emissiveIntensity: 0.6, roughness: 0.5 });
       case 'PIPE':
         return this.std(`pipe${it.color}`, { color: col(0x0284c7), roughness: 0.4 });
+      case 'LAND':
+        return this.landMat(it);
       case 'ROAD':
         return this.std('road', { ...this.pbr('asphalt', 'asphalt'), roughness: 1 });
       default:
         return this.std('def', { color: 0xe5e7eb, roughness: 0.8 });
+    }
+  }
+
+  /** Taman & kolam: rumput, paving, batu, air, daun. */
+  private landMat(it: Item3): { key: string; make: () => THREE.Material } {
+    const c = it.color ?? '#9ca3af';
+    /** Warna dibagi terang rata-rata foto supaya hasilnya mendekati warna pilihan. */
+    const tint = (lum: number) => new THREE.Color(c).multiplyScalar(1 / lum);
+    const k = `land${it.tx}${c}`;
+    switch (it.tx) {
+      case 'GRASS':
+        return this.std(k, { ...this.pbr('grass', 'grass', 1), color: new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(1.5), roughness: 1 });
+      case 'TURF':
+        return this.std(k, { map: this.texOf('grass'), color: tint(0.42), roughness: 0.95 });
+      case 'LEAF':
+        return this.std(k, { map: this.texOf('leaf'), color: tint(0.62), roughness: 0.85, flatShading: true });
+      case 'PAVE':
+        return this.std(k, { map: this.texOf('pave'), color: tint(0.8), roughness: 0.95 });
+      case 'BRICK':
+        return this.std(k, { map: this.texOf('brick'), color: tint(0.75), roughness: 0.95 });
+      case 'STONE':
+        return this.std(k, { ...this.pbr('stonetile', 'concrete'), color: tint(0.55), roughness: 1 });
+      case 'PEBBLE':
+        return this.std(k, { ...this.pbr('asphalt', 'asphalt', 1.4), color: tint(0.3), roughness: 1 });
+      case 'ROCK':
+        return this.std(k, { ...this.pbr('stone', 'stone', 1.2), color: tint(0.5), roughness: 1 });
+      case 'CONCRETE':
+        return this.std(k, { ...this.pbr('concrete', 'concrete'), color: tint(0.75), roughness: 1 });
+      case 'PLASTER':
+        return this.std(k, { ...this.pbr('plaster', 'plaster', 0.5), color: paintColor(c), roughness: 1 });
+      case 'WATER':
+        return {
+          key: k,
+          make: () => {
+            if (!this.waterNormal) this.waterNormal = makeWaterNormal();
+            return new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c), normalMap: this.waterNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.06, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
+          },
+        };
+      default:
+        return this.std(k, { color: new THREE.Color(c), roughness: it.tx === 'SOIL' ? 1 : 0.7 });
     }
   }
 
@@ -897,6 +998,28 @@ export class RealKit {
       this.ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 1 }));
       this.ground.receiveShadow = true;
       this.ground.name = 'real-ground';
+    }
+    // Lubang kolam di muka tanah.
+    const pits = model.ground?.pits ?? [];
+    const pk = JSON.stringify([pits, groundCenter.x, groundCenter.z]);
+    if (pk !== this.pitKey && (pits.length || this.pitKey)) {
+      const S = 300;
+      const q = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(S, -S), new THREE.Vector2(S, S), new THREE.Vector2(-S, S)]);
+      for (const h of pits) q.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x - groundCenter.x, y - groundCenter.z))));
+      const g = new THREE.ShapeGeometry(q);
+      // (x, y) denah → (x, 0, z); urutan segitiga dibalik supaya menghadap ke atas.
+      g.rotateX(Math.PI / 2);
+      const ix = g.index!;
+      for (let i = 0; i < ix.count; i += 3) {
+        const a = ix.getX(i + 1);
+        ix.setX(i + 1, ix.getX(i + 2));
+        ix.setX(i + 2, a);
+      }
+      g.computeVertexNormals();
+      worldUV(g);
+      this.ground.geometry.dispose();
+      this.ground.geometry = g;
+      this.pitKey = pits.length ? pk : '';
     }
     const gm = this.ground.material as THREE.MeshStandardMaterial;
     const gp = this.pbr('grass', 'grass', 1);
@@ -1208,6 +1331,7 @@ export class RealKit {
     this.haloTex?.dispose();
     this.washTex?.dispose();
     this.glowOwn.forEach((m) => m.dispose());
+    this.waterNormal?.dispose();
     if (this.ground) {
       this.ground.geometry.dispose();
       (this.ground.material as THREE.Material).dispose();

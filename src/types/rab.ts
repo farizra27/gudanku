@@ -1071,6 +1071,43 @@ export interface RabMezzStair {
   flip?: boolean;
 }
 
+/** Taman & kolam: rumput, paving, kolam ikan, pot tanaman, dan pohon. */
+export type LandKind = 'RUMPUT' | 'PAVING' | 'IKAN' | 'POT' | 'POHON';
+export interface RabLand {
+  id: string;
+  floor: number;
+  kind: LandKind;
+  /** Titik tengah (m), ukuran searah u & v, dan putaran (°). POHON: w = l = lebar tajuk. */
+  x: number;
+  y: number;
+  w: number;
+  l: number;
+  rot?: number;
+  /** Kosong = kotak. BEBAS memakai `pts` (lokal dari titik tengah). */
+  shape?: 'OVAL' | 'BEBAS';
+  pts?: [number, number][];
+  /** Bahan: jenis rumput, jenis paving, dinding kolam / pot, atau jenis pohon. */
+  mat?: string;
+  /** Tinggi pot atau pohon; kolam: tinggi bibir dari muka tanah (m, boleh minus). */
+  h?: number;
+  /** Kedalaman kolam (m). */
+  d?: number;
+  /** Tebal dinding pot / kolam, atau tebal tanah subur di bawah rumput (m). */
+  t?: number;
+  /** Lapisan luar pot: PLESTER (bawaan), EKSPOS, atau BATU_ALAM. */
+  finish?: 'PLESTER' | 'EKSPOS' | 'BATU_ALAM';
+  color?: string;
+  /** Isi pot & jarak tanamnya (m). */
+  plant?: string;
+  gap?: number;
+  /** PAVING: kanstin di tepi. */
+  edge?: boolean;
+  /** Kolam ikan: false = tanpa pompa & filter; air mancur. */
+  pump?: boolean;
+  jet?: boolean;
+  unit_k?: number;
+}
+
 /** Revisi 3D 17 Des: railing tangga — tiang di titik yang ditaruh user, pegangan menyambung otomatis antar tiang. */
 export interface RabStairRailing {
   id: string;
@@ -1534,6 +1571,8 @@ export interface RabSiteModel {
   /** Tangga (Tahap 4). */
   /** Mezzanine & split level. */
   mezz?: RabMezz[];
+  /** Taman & kolam. */
+  land?: RabLand[];
   stairs?: RabStair[];
   /**
    * DWG Notulen 01 T4a: penggandaan layout unit untuk proyek multi-unit. DUPLIKAT = layout sama berjajar,

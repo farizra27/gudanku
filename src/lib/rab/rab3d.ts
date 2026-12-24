@@ -62,6 +62,8 @@ import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
 import { mezzLift, mezzOf, mezzParts } from './rabMezz';
+import { landOf, landParts, pitsOf, type LandPart, type LandTex } from './rabLand';
+import { cutPits } from './rabLandGeom';
 import { clipHalf } from './rabClip';
 import { drainFloor } from './rabDrain';
 import { bathItems, hostPt, nicheItems, nichesOf } from './rabBath';
@@ -120,6 +122,7 @@ export type Kind3 =
   | 'ROSTER'
   | 'ARCH'
   | 'ROAD'
+  | 'LAND'
   | 'FENCE'
   /** Update 22 Des: plafon (Ceiling Clearance > 0) — menutup balok dari bawah. */
   | 'CEIL'
@@ -193,6 +196,10 @@ export interface Item3 {
   tank?: string;
   /** Mezzanine / split level (id). */
   mezz?: string;
+  /** Taman & kolam: id, tekstur, dan pohon pemilik bagian ini. */
+  land?: string;
+  tx?: LandTex;
+  tree?: LandPart['tree'];
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -270,7 +277,7 @@ export interface Model3 {
   /** Update 22 Des malam #2: sapuan cahaya LED strip di plafon & dinding — dua titik pertama di strip, dua berikutnya di tepi redup. */
   washes?: { key: string; floor: number; color: string; pts: [P3, P3, P3, P3]; /** Ujung strip bebas di dinding: sapuannya memudar. */ fade?: boolean }[];
   /** Revisi 17 Des: muka tanah — elevasi ±0,00, titik acuan & kelandaian (arah turun denah, %). */
-  ground?: { e0: number; center: Pt; dir: Pt; pct: number };
+  ground?: { e0: number; center: Pt; dir: Pt; pct: number; /** Lubang kolam di muka tanah. */ pits?: Pt[][] };
   /** Revisi 3D 17 Des: bukaan (pintu/jendela) — label & titik tengah, untuk tooltip & animasi pintu. */
   openings?: { key: string; floor: number; label: string; at: P3; door: boolean }[];
 }
@@ -1366,6 +1373,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     }
     // Mezzanine & split level.
     for (const m of mezzOf(site, f)) for (const p of mezzParts(site, m, floorAt(f, m.x, m.y))) add({ kind: p.rail ? 'RAIL' : 'STAIR', floor: f, mezz: m.id, ...(p.color ? { color: p.color } : {}), solid: p.solid });
+    // Taman & kolam.
+    for (const e of landOf(site, f)) for (const p of landParts(site, e)) add({ kind: 'LAND', floor: f, land: e.id, ...p });
     // 6) Pemipaan: pipa di atas lantai → lantai ini; di bawah ±0,00 lantai terbawah → Ground.
     const pl = site.plumbing;
     for (const pp of pl?.pipes || []) {
@@ -1885,7 +1894,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     items.push({ kind: 'ROAD', floor: lowest, solid: { type: 'hexa', top, bot: top.map((q) => [q[0], q[1], q[2] - 0.15] as SP3) } });
   }
   const gs = site.ground;
-  const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0) };
+  for (const f of floors) cutPits(items, f, pitsOf(site, f));
+  const pits = pitsOf(site, lowest);
+  const ground = { e0: elev0(site), center: ((c) => [c.x, c.y] as Pt)(buildingCenter(site, pos)), dir: (GROUND_DIR[gs?.dir || 'DEPAN'] || GROUND_DIR.DEPAN) as Pt, pct: num(gs?.slope_pct, 0), ...(pits.length ? { pits } : {}) };
   if (sh3.listrik) {
     const shown = new Set(site.rooms.map(floorKey));
     cableItems(cablesOf(siteF)).forEach((it) => shown.has(it.floor) && items.push(it));

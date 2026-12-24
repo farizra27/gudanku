@@ -148,7 +148,7 @@ export class SuperKit {
    * Bangun ulang isi: pohon & semak di sekeliling bangunan, rumput 3D, perabot model.
    * groundY = tinggi muka tanah three; blocked = kotak (denah x0,y0,x1,y1) yang tidak boleh ditanami (jalan dll.).
    */
-  populate(model: Model3, groundY: number, furn: Item3[], blocked: [number, number, number, number][], showEnv: boolean) {
+  populate(model: Model3, groundY: number, furn: Item3[], blocked: [number, number, number, number][], showEnv: boolean, trees: Item3[] = [], bare: [number, number, number, number][] = []) {
     this.clear();
     if (!this.ready) return;
     const b = model.bounds;
@@ -213,7 +213,11 @@ export class SuperKit {
           const y = cy + Math.sin(ang) * hy;
           if (inBlocked(x, y, 0.2)) continue;
           const s = (0.35 + r() * 0.35) / Math.max(0.01, gt.size.y);
-          q.setFromAxisAngle(up, r() * Math.PI * 2);
+          const spin = r() * Math.PI * 2;
+          // Satu cetakan = sebaris rumpun yang panjang: periksa sepanjang barisnya.
+          const half = (gt.size.x * s) / 2;
+          if (bare.length && [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].some((t) => bare.some(([x0, y0, x1, y1]) => { const [px, py] = [x + Math.cos(spin) * half * t, y - Math.sin(spin) * half * t]; return px > x0 - 0.2 && px < x1 + 0.2 && py > y0 - 0.2 && py < y1 + 0.2; }))) continue;
+          q.setFromAxisAngle(up, spin);
           m4.compose(new THREE.Vector3(x, groundY, y), q, new THREE.Vector3(s, s * (0.8 + r() * 0.5), s));
           mats.push(m4.clone());
         }
@@ -234,6 +238,19 @@ export class SuperKit {
 
     // Perabot model menggantikan massa sederhana.
     const seen = new Set<string>();
+    // Pohon taman yang dipasang sendiri: tinggi & tajuk mengikuti isian.
+    for (const it of trees) {
+      const t = it.tree;
+      if (!t || seen.has(it.land!)) continue;
+      seen.add(it.land!);
+      const n: ModelName = t.h > 3.5 ? 'tree1' : 'tree2';
+      const h = this.place(n, t.x, t.y, t.z, { h: t.h, spin: t.x * 3 + t.y });
+      const s = this.tpl.get(n)?.size;
+      if (!h || !s) continue;
+      const k = Math.max(0.5, Math.min(2, t.w / Math.max(0.1, (Math.max(s.x, s.z) * t.h) / Math.max(0.01, s.y))));
+      h.scale.set(k, 1, k);
+      h.userData.floor = it.floor;
+    }
     for (const it of furn) {
       const f = it.furn;
       if (!f || seen.has(f.id)) continue;

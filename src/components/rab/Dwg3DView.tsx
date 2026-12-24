@@ -16,6 +16,7 @@ import { Arch3D } from './ArchTools';
 import { Bath3D } from './BathTools';
 import { Tank3D } from './TankTools';
 import { Mezz3D } from './MezzTools';
+import { Land3D } from './LandTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
@@ -232,6 +233,7 @@ export function Dwg3DView({
   bathId,
   tankId,
   mezzId,
+  landId,
   camRef,
   tplPlace,
   onTplPose,
@@ -249,6 +251,8 @@ export function Dwg3DView({
   tankId?: string | null;
   /** Mezzanine / split level terpilih. */
   mezzId?: string | null;
+  /** Elemen taman / kolam terpilih. */
+  landId?: string | null;
   /** Bidang roster terpilih (diedit di muka dindingnya). */
   rosterId?: string | null;
   /** Kaca sudut terpilih. */
@@ -299,6 +303,7 @@ export function Dwg3DView({
   const bathRef = useRef<WallShapeHandle>(null);
   const tankRef = useRef<WallShapeHandle>(null);
   const mezzRef = useRef<WallShapeHandle>(null);
+  const landRef = useRef<WallShapeHandle>(null);
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
@@ -717,7 +722,7 @@ export function Dwg3DView({
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.land || p.it.cant) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (!hit) return null;
@@ -934,6 +939,7 @@ export function Dwg3DView({
         bathRef.current?.place(view);
         tankRef.current?.place(view);
         mezzRef.current?.place(view);
+        landRef.current?.place(view);
         tplRef.current?.place(view);
         if (camOut.current) camOut.current.current = view;
       }
@@ -1162,7 +1168,7 @@ export function Dwg3DView({
       // Revisi 20 Des: daun pintu berdesain (foto Master Desain Pintu) di mode non-Realistis juga memakai fotonya.
       const tile = !sel && !besi && it.tile ? floorTileTexture(it.tile).map : null;
       const dtx = tile ?? (!sel && it.kind === 'LEAF' && it.design ? designTexture(it.design) : null);
-      const key = sel ? 'sel' : tile ? `tile-${tile.uuid}` : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? `glass${it.color ?? ''}` : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
+      const key = sel ? 'sel' : tile ? `tile-${tile.uuid}` : it.solid.type === 'tris' ? `ceil${it.color ?? ''}` : dtx ? `design-${it.design}` : it.kind === 'GLASS' ? `glass${it.color ?? ''}` : it.tx === 'WATER' ? `water${it.color}` : it.kind === 'PIPE' || own ? `${it.kind}${it.color}` : it.kind;
       let m = faceCache.get(key);
       if (!m && dtx) {
         const dm = faceMat(0xffffff);
@@ -1181,6 +1187,7 @@ export function Dwg3DView({
         }
         // Update 22 Des: plafon hanya terlihat dari bawah (dari atas tetap tembus ke dalam ruangan).
         if (key.startsWith('ceil')) m.side = THREE.FrontSide;
+        if (it.tx === 'WATER' && !sel) Object.assign(m, { transparent: true, opacity: 0.55, depthWrite: false });
         faceCache.set(key, m);
       }
       return m;
@@ -1203,6 +1210,7 @@ export function Dwg3DView({
       return m;
     };
     const furnRep: Item3[] = [];
+    const treeRep: Item3[] = [];
     const lowest = lowestOf(model);
     const top = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
     // Revisi 20 Des: mode Dicat — dinding & struktur diberi warna cat per muka (ruangan/sisi yang dihadap), lihat dwg3dPaint.
@@ -1261,7 +1269,7 @@ export function Dwg3DView({
         }
       }
       // Update 22 Des: lampu & alat listrik ikut bisa diklik (kunci `lamp:` / `elec:`).
-      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.bath ? `bath:${it.bath}` : it.tank ? `tank:${it.tank}` : it.mezz ? `mezz:${it.mezz}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
+      const pickKey = it.op ?? (it.kind === 'LAMP' ? `lamp:${it.lamp}` : it.kind === 'ELEC' ? `elec:${it.elec}` : it.kind === 'LISP' ? `lisp:${it.lisp}` : it.kind === 'ROSTER' ? `roster:${it.roster}` : it.bath ? `bath:${it.bath}` : it.tank ? `tank:${it.tank}` : it.mezz ? `mezz:${it.mezz}` : it.land ? `land:${it.land}` : it.arch ? `arch:${it.arch}` : it.cant ? `cant:${it.cant}` : null);
       if (pickKey) {
         mesh.userData.op = pickKey;
         mesh.userData.floor = it.floor;
@@ -1311,6 +1319,12 @@ export function Dwg3DView({
         edges.visible = false;
         furnRep.push(it);
       }
+      // Super Realistis: pohon taman diganti model sungguhan (palem tetap bentuk aslinya).
+      if (sup?.ready && it.tree && !it.tree.palm) {
+        mesh.visible = false;
+        treeRep.push(it);
+      }
+      if (it.tx === 'WATER') mesh.renderOrder = 1;
       if (sel) edges.renderOrder = 2;
       if (it.kind === 'GLASS') mesh.renderOrder = 1;
       if (it.anim) {
@@ -1379,7 +1393,10 @@ export function Dwg3DView({
           const ys = it.solid.top.map((q) => q[1]);
           blocked.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
         }
-      sup.populate(model, gy, furnRep, blocked, level !== 'GROUND');
+      // Rumput liar tidak tumbuh di taman, paving, dan kolam yang dipasang.
+      const bare: typeof blocked = [];
+      for (const it of model.items) if (it.kind === 'LAND' && it.solid.type === 'prism' && it.floor === lowest) bare.push([Math.min(...it.solid.poly.map((q) => q[0])), Math.min(...it.solid.poly.map((q) => q[1])), Math.max(...it.solid.poly.map((q) => q[0])), Math.max(...it.solid.poly.map((q) => q[1]))]);
+      sup.populate(model, gy, furnRep, [...blocked, ...bare], level !== 'GROUND', treeRep, bare);
       sup.setFloorVisible((f) => visOf({ floor: f, kind: 'FURN' } as Item3, level, floor, lowest) === 1);
       c.scene.add(sup.group);
     }
@@ -1900,6 +1917,7 @@ export function Dwg3DView({
       {rosterId && onSite && !locked && !shot && !wallEdit && <Roster3D ref={rosterRef} key={rosterId} site={site} id={rosterId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
 
       {tplPlace && onTplPose && onSite && !locked && !shot && !wallEdit && <TemplateFrame3D ref={tplRef} place={tplPlace} floor={floor} base={model.base.get(tplPlace.t.kind === 'HOUSE' ? 1 : tplPlace.floor) ?? 0} onPose={onTplPose} requestDraw={redraw} />}
+      {landId && onSite && !locked && !shot && !wallEdit && <Land3D ref={landRef} key={landId} site={site} id={landId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {mezzId && onSite && !locked && !shot && !wallEdit && <Mezz3D ref={mezzRef} key={mezzId} site={site} id={mezzId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {tankId && onSite && !locked && !shot && !wallEdit && <Tank3D ref={tankRef} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
