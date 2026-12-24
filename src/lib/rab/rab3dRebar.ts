@@ -115,6 +115,9 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     }).sort((a, b) => a[0] - b[0]);
     return zs.reduce((top, [a, b]) => (a <= top + 0.03 ? Math.max(top, b) : top), z);
   };
+  /** Tebal dak tepat di bawah kaki kolom (stek melewatinya sebelum masuk balok). */
+  const slabUnder = (x: number, y: number, z: number): number =>
+    solids.some((it) => it.kind === 'FLOOR' && it.solid.type === 'prism' && Math.abs(it.solid.z1 - z) < 0.06 && pointInPoly(it.solid.poly, x, y)) ? slabOf(site) : 0;
   const inBeam = (q: P3) => beams.some((it) => { const z = zAtPoint(it, q[0], q[1]); return !!z && q[2] > z[0] && q[2] < z[1] + 0.16; });
   for (const p of rebarPieces(site)) {
     if (!p.a) continue;
@@ -141,14 +144,15 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
       const gali = partOf(p, 'Dalam galian');
       const deep = gali > 0;
       const anchor = partOf(p, 'Anchorage');
-      const under = deep ? gali + partOf(p, 'Sloof') + partOf(p, 'Tinggi sloof') : 0;
+      const under = p.sink ?? 0;
       // Tidak pernah melewati beton di atas kolom (mis. kolom yang terpotong bidang bawah tangga).
-      const topC = Math.min(z0 - under + p.len, concreteTop(hit.x, hit.y, hit.z0));
+      const topC = Math.min(z0 + (p.top ?? p.len), concreteTop(hit.x, hit.y, hit.z0));
       // Tinggi kolom tanam yang diisi manual bisa lebih dalam dari galian: gambar berhenti di dasar cakar ayamnya.
       const foot = deep ? Math.min(...feet.map(({ solid: f }) => (f.type === 'obox' && Math.max(Math.abs(hit!.x - f.x) - f.w / 2, Math.abs(hit!.y - f.y) - f.l / 2) < 0.02 ? f.z0 : Infinity))) : Infinity;
       const bottom = Math.max(z0 - under, Number.isFinite(foot) ? foot : -Infinity);
-      const span = topC - bottom;
-      const above = partOf(p, 'Stek');
+      const low = Math.max(bottom, z0 - (p.begel_from ?? 0));
+      const span = topC - low;
+      const above = partOf(p, 'Stek kolom');
       const bend = partOf(p, 'Tekukan atas');
       // Batang lantai atas berdampingan dengan stek dari bawah (digeser satu diameter ke dalam).
       const lap = p.kind === 'K1' && !deep && !anchor ? s.d / 1000 : 0;
@@ -163,12 +167,15 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
         const inw: V3 = [-outw[0], -outw[1], 0];
         const P = (z: number, off: V3 = inw, m = 0): P3 => mix([o[0], o[1], z], [off, m]);
         if (p.kind === 'KP') {
-          line('UTAMA', P(z0), P(topC - cover - r), P(topC - cover - r, inw, Math.min(L.hook, k * 1.6)));
+          const bent = Math.min(L.hook, k * 1.6);
+          if (under > 0) line('UTAMA', P(bottom + L.cover, inw, bent), P(bottom + L.cover), P(topC - cover - r));
+          else line('UTAMA', P(z0), P(topC - cover - r), P(topC - cover - r, inw, bent));
           if (p.stek) {
             // Stek: hak + bagian yang tertanam di sloof/balok, sisanya berdampingan dengan tulangan kolom.
-            const bury = Math.min(0.17, p.stek / 3);
+            const bury = p.bury ?? 0;
+            const [q0, dak] = [L.hook + bury, slabUnder(hit.x, hit.y, hit.z0)];
             const q = (z: number, m = 0): P3 => mix(P(z, inw, s.d / 1000), [outw, m]);
-            line('STEK', q(z0 - bury, L.hook), q(z0 - bury), q(z0 - bury + p.stek - L.hook));
+            line('STEK', q(z0 - dak - bury + L.cover, L.hook), q(z0 - dak - bury + L.cover), q(z0 - dak + p.stek - q0));
           }
           continue;
         }
@@ -177,15 +184,15 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
         const inFoot = (q: number[]) => feet.some(({ solid: f }) => f.type === 'obox' && Math.max(Math.abs(q[0] - f.x) - f.w / 2, Math.abs(q[1] - f.y) - f.l / 2) < 0);
         const neg = (d: V3): V3 => [-d[0], -d[1], 0];
         const lead = !deep ? outw : [outw, u, v, neg(u), neg(v), inw].filter((d) => inFoot(tip(d))).sort((d, e) => e[0] * outw[0] + e[1] * outw[1] - d[0] * outw[0] - d[1] * outw[1])[0] ?? outw;
-        const zb = anchor > 0 ? bottom + (deep ? 0.05 : -0.1) : bottom;
-        const zt = bend > 0 ? topC - L.cover - r : topC + above;
+        const zb = anchor > 0 ? bottom + (deep ? 0.05 : -0.1) : bottom + (under > 0 ? L.cover : 0);
+        const zt = above > 0 ? topC + above : topC - L.cover - r;
         const to = arms.length ? arms.reduce((m, d) => (d[0] * outw[0] + d[1] * outw[1] > m[0] * outw[0] + m[1] * outw[1] ? d : m)) : inw;
         const head = bend > 0 ? [P(zt), P(zt, to, arms.length ? bend : Math.min(bend, k * 1.6))] : [P(zt)];
         if (anchor > 0) line('UTAMA', P(zb + L.hook, lead, anchor), P(zb, lead, anchor), P(zb), ...head);
         else line('UTAMA', P(zb, inw, Math.min(L.hook, k * 1.6)), P(zb), ...head);
       }
       const n = Math.max(1, Math.round((p.begel * span) / p.len));
-      stirrups(bars, n, (i) => [hit!.x, hit!.y, bottom + ((i + 0.5) * span) / n], u, v, p.w, p.h, cover, bd, L.begel_hook);
+      stirrups(bars, n, (i) => [hit!.x, hit!.y, low + ((i + 0.5) * span) / n], u, v, p.w, p.h, cover, bd, L.begel_hook);
       out.push({ kind: p.kind, floor: p.floor, ...(deep ? { deep: true } : {}), bars });
       continue;
     }
