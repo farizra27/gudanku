@@ -1,30 +1,101 @@
 'use client';
 
 /**
- * Tautan 3D klien: buat, salin, kirim lewat WhatsApp, perbarui, dan cabut.
+ * Tautan 3D klien: buat, salin, kirim lewat WhatsApp, perbarui, atur permission-nya, dan cabut.
  * Isi yang dikirim diatur di rabClientLink.ts (salinan denah tanpa harga).
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Eye, Link2, MessageCircle, RefreshCw, Trash2 } from 'lucide-react';
-import { clientSnapshot, createLink, expired, linkUrl, LinkNotReady, listLinks, refreshLink, revokeLink, type ClientLink } from '@/lib/rab/rabClientLink';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, Eye, Globe, Link2, Lock, MessageCircle, RefreshCw, Smartphone, Timer, Trash2 } from 'lucide-react';
+import { accessNow, clientSnapshot, createLink, dropDevice, expired, linkUrl, LinkNotReady, listLinks, refreshLink, revokeLink, setPermission, type ClientLink, type LinkAccess, type LinkPermission } from '@/lib/rab/rabClientLink';
 import type { RabSiteModel } from '@/types/rab';
 import { btnGhostSm, btnPrimary, inputCls, RabModal, selectCls, Toggle } from './RabUi';
 
-const EXPIRY: { v: string; label: string; days: number | null }[] = [
-  { v: '7', label: '7 hari', days: 7 },
-  { v: '30', label: '30 hari', days: 30 },
-  { v: '90', label: '90 hari', days: 90 },
-  { v: '0', label: 'Tanpa batas', days: null },
-];
+const ACCESS: Record<LinkAccess, { label: string; icon: React.ReactNode; note: string; tone: string }> = {
+  PUBLIC: { label: 'Public', icon: <Globe />, note: 'Siapa pun yang memegang tautan bisa membukanya.', tone: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+  LIMITED: { label: 'Limited', icon: <Timer />, note: 'Hanya perangkat pertama yang membukanya yang bisa membuka lagi, sampai waktunya habis. Disalin ke perangkat lain tidak bisa dibuka.', tone: 'border-amber-200 bg-amber-50 text-amber-900' },
+  RESTRICTED: { label: 'Restricted', icon: <Lock />, note: 'Tautan tidak bisa dibuka siapa pun. Halaman klien yang sedang terbuka ikut tertutup dalam sekitar 20 detik.', tone: 'border-red-200 bg-red-50 text-red-800' },
+};
+const HOURS: [string, string][] = [['1', '1 jam'], ['6', '6 jam'], ['12', '12 jam'], ['24', '24 jam'], ['72', '3 hari'], ['168', '7 hari'], ['720', '30 hari'], ['2160', '90 hari']];
+interface Draft {
+  access: LinkAccess;
+  /** Jam; '' = tanpa batas, 'KEEP' = batas yang sekarang, 'X' = atur sendiri. */
+  timer: string;
+  n: string;
+  unit: 'JAM' | 'HARI';
+}
+const custom = (d: Draft) => Number(d.n.replace(',', '.')) * (d.unit === 'HARI' ? 24 : 1);
+const hoursOf = (d: Draft) => (d.timer === 'X' ? custom(d) : Number(d.timer));
+/** Pesan bila isian belum benar. */
+const wrong = (d: Draft) => (d.access === 'RESTRICTED' || d.timer !== 'X' || (custom(d) >= 0.1 && custom(d) <= 8760) ? '' : 'Isi waktu antara 0,1 jam dan 365 hari.');
+const permOf = (d: Draft, keep: string | null): LinkPermission => ({
+  access: d.access,
+  expires_at: d.access === 'RESTRICTED' || !d.timer ? null : d.timer === 'KEEP' ? keep : new Date(Date.now() + hoursOf(d) * 36e5).toISOString(),
+});
+/** "23 jam 10 menit lagi" */
+const leftOf = (iso: string) => {
+  const m = Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 6e4));
+  return m >= 2880 ? `${Math.floor(m / 1440)} hari lagi` : m >= 60 ? `${Math.floor(m / 60)} jam${m % 60 ? ` ${m % 60} menit` : ''} lagi` : `${m} menit lagi`;
+};
 const day = (s: string) => new Date(s).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Gagal. Coba lagi.');
+
+function PermissionFields({ d, onChange, keep }: { d: Draft; onChange: (d: Draft) => void; keep?: string | null }) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Permission">
+        {(Object.keys(ACCESS) as LinkAccess[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={d.access === k}
+            onClick={() => onChange({ ...d, access: k, timer: k === 'LIMITED' && !d.timer ? '24' : d.timer })}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-control border px-2 text-xs font-semibold shadow-sm [&_svg]:h-4 [&_svg]:w-4 ${d.access === k ? 'border-primary bg-primary/20 text-slate-900' : 'border-slate-200 bg-white text-slate-600'}`}
+            data-testid={`perm-${k}`}
+          >
+            {ACCESS[k].icon} {ACCESS[k].label}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-600">{ACCESS[d.access].note}</p>
+      {d.access !== 'RESTRICTED' && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-[11rem] flex-1 flex-col gap-1 text-xs font-semibold text-slate-600">
+            Menjadi Restricted otomatis setelah
+            <select className={selectCls} value={d.timer} onChange={(e) => onChange({ ...d, timer: e.target.value })} data-testid="perm-timer">
+              {keep && <option value="KEEP">Tetap sampai {day(keep)}</option>}
+              {HOURS.map(([v, s]) => (
+                <option key={v} value={v}>
+                  {s}
+                </option>
+              ))}
+              <option value="X">Atur sendiri</option>
+              {d.access === 'PUBLIC' && <option value="">Tanpa batas waktu</option>}
+            </select>
+          </label>
+          {d.timer === 'X' && (
+            <>
+              <input className={`${inputCls} !w-20 text-right`} inputMode="decimal" value={d.n} onChange={(e) => onChange({ ...d, n: e.target.value.replace(/[^\d,.]/g, '') })} aria-label="Lama waktu" data-testid="perm-n" />
+              <select className={`${selectCls} !w-24`} value={d.unit} onChange={(e) => onChange({ ...d, unit: e.target.value as Draft['unit'] })} aria-label="Satuan waktu" data-testid="perm-unit">
+                <option value="JAM">jam</option>
+                <option value="HARI">hari</option>
+              </select>
+            </>
+          )}
+        </div>
+      )}
+      {wrong(d) && <p className="text-xs font-semibold text-red-700">{wrong(d)}</p>}
+    </div>
+  );
+}
 
 export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string; site: RabSiteModel; title: string; onClose: () => void }) {
   const [rows, setRows] = useState<ClientLink[] | null>(null);
   const [off, setOff] = useState('');
   const [err, setErr] = useState('');
   const [name, setName] = useState(title);
-  const [exp, setExp] = useState('30');
+  const [perm, setPerm] = useState<Draft>({ access: 'PUBLIC', timer: '720', n: '2', unit: 'HARI' });
+  const [edit, setEdit] = useState<{ id: string; d: Draft } | null>(null);
   const [plan, setPlan] = useState(true);
   const [dims, setDims] = useState(true);
   const [busy, setBusy] = useState('');
@@ -39,10 +110,20 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
     });
   }, [rabId]);
   useEffect(load, [load]);
+  // Selama panel terbuka: sisa waktu, jumlah dibuka & perangkat ikut terbaru.
+  const busyRef = useRef(false);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (busyRef.current || document.visibilityState !== 'visible') return;
+      listLinks(rabId).then((r) => !busyRef.current && setRows(r), () => setRows((r) => r && [...r]));
+    }, 20_000);
+    return () => window.clearInterval(t);
+  }, [rabId]);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(key);
+    busyRef.current = true;
     setErr('');
     try {
       await fn();
@@ -50,6 +131,7 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
       bad(e);
     } finally {
       setBusy('');
+      busyRef.current = false;
     }
   };
   const flash = (key: string) => {
@@ -58,8 +140,7 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
   };
   const create = () =>
     run('new', async () => {
-      const days = EXPIRY.find((x) => x.v === exp)?.days ?? null;
-      const l = await createLink(rabId, name, days, await clientSnapshot(site, { plan, dims: plan && dims }));
+      const l = await createLink(rabId, name, permOf(perm, null), await clientSnapshot(site, { plan, dims: plan && dims }));
       setRows((r) => [l, ...(r ?? [])]);
     });
   const copy = async (l: ClientLink) => {
@@ -80,22 +161,11 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
           </div>
         ) : (
           <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-slate-50 p-3">
-            <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                Judul yang dilihat klien
-                <input className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-testid="client-link-name" />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                Berlaku
-                <select className={selectCls} value={exp} onChange={(e) => setExp(e.target.value)} data-testid="client-link-exp">
-                  {EXPIRY.map((x) => (
-                    <option key={x.v} value={x.v}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              Judul yang dilihat klien
+              <input className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-testid="client-link-name" />
+            </label>
+            <PermissionFields d={perm} onChange={setPerm} />
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <Toggle checked={plan} onChange={setPlan} label="Sertakan denah 2D" /> Sertakan denah 2D
@@ -106,7 +176,7 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
                 </label>
               )}
             </div>
-            <button type="button" className={`${btnPrimary} self-start max-sm:w-full`} disabled={!!busy || !name.trim() || !site.rooms.length} onClick={create} data-testid="client-link-create">
+            <button type="button" className={`${btnPrimary} self-start max-sm:w-full`} disabled={!!busy || !name.trim() || !site.rooms.length || !!wrong(perm)} onClick={create} data-testid="client-link-create">
               <Link2 /> {busy === 'new' ? 'Membuat…' : 'Buat tautan'}
             </button>
           </div>
@@ -121,14 +191,67 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
         {!!rows?.length && (
           <ul className="flex flex-col gap-2">
             {rows.map((l) => {
-              const dead = expired(l);
+              const now = accessNow(l);
+              const dead = now === 'RESTRICTED';
+              const put = (n: ClientLink) => setRows((r) => (r ?? []).map((x) => (x.id === n.id ? n : x)));
               const url = linkUrl(l.token);
               return (
                 <li key={l.id} className="rounded-card border border-slate-200 bg-white p-3" data-testid="client-link-row">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <b className="min-w-0 truncate text-sm text-slate-900">{l.title}</b>
-                    <span className={`text-xs font-semibold ${dead ? 'text-red-700' : 'text-slate-600'}`}>{dead ? 'Kedaluwarsa' : l.expires_at ? `Berlaku sampai ${day(l.expires_at)}` : 'Tanpa batas waktu'}</span>
                   </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600" data-testid="perm-now">
+                    Permission saat ini:
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold [&_svg]:h-3.5 [&_svg]:w-3.5 ${ACCESS[now].tone}`}>
+                      {ACCESS[now].icon} {ACCESS[now].label}
+                    </span>
+                    <span>{expired(l) ? `otomatis sejak ${day(l.expires_at!)}` : dead ? '' : l.expires_at ? `menjadi Restricted ${day(l.expires_at)} (${leftOf(l.expires_at)})` : 'tanpa batas waktu'}</span>
+                    <button
+                      type="button"
+                      className={`${btnGhostSm} ml-auto`}
+                      disabled={!!busy}
+                      aria-expanded={edit?.id === l.id}
+                      onClick={() => setEdit(edit?.id === l.id ? null : { id: l.id, d: { access: now, timer: dead ? '24' : l.expires_at ? 'KEEP' : '', n: '2', unit: 'HARI' } })}
+                      data-testid="perm-edit"
+                    >
+                      Ubah permission
+                    </button>
+                  </div>
+                  {edit?.id === l.id && (
+                    <div className="mt-2 flex flex-col gap-2.5 rounded-control border border-slate-200 bg-slate-50 p-2.5">
+                      <PermissionFields d={edit.d} keep={dead ? null : l.expires_at} onChange={(d) => setEdit({ id: l.id, d })} />
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className={btnGhostSm} onClick={() => setEdit(null)}>
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          className={`${btnPrimary} !min-h-[36px] !text-xs`}
+                          disabled={!!busy || !!wrong(edit.d)}
+                          onClick={() =>
+                            run(`perm:${l.id}`, async () => {
+                              put(await setPermission(l.id, permOf(edit.d, l.expires_at)));
+                              setEdit(null);
+                            })
+                          }
+                          data-testid="perm-save"
+                        >
+                          {busy === `perm:${l.id}` ? 'Menyimpan…' : 'Simpan permission'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {now === 'LIMITED' && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600" data-testid="perm-device">
+                      <Smartphone className="h-3.5 w-3.5" />
+                      {l.device_at ? `Terkunci di ${l.device_label || 'satu perangkat'} sejak ${day(l.device_at)}` : 'Belum dibuka. Perangkat pertama yang membuka menjadi pemegangnya, jadi jangan dibuka sendiri dulu.'}
+                      {l.device_at && (
+                        <button type="button" className={btnGhostSm} disabled={!!busy} title="Mis. klien ganti HP: perangkat berikutnya yang membuka menjadi pemegangnya" onClick={() => run(`dev:${l.id}`, async () => put(await dropDevice(l.id)))} data-testid="perm-drop">
+                          Lepas perangkat
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-1 select-all break-all rounded-control bg-slate-50 px-2 py-1.5 text-xs text-slate-700">{url}</div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
                     <span>Isi denah per {day(l.updated_at)}</span>
@@ -145,9 +268,11 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
                         <a className={btnGhostSm} href={`https://wa.me/?text=${encodeURIComponent(`${l.title}\nLihat rumah 3D: ${url}`)}`} target="_blank" rel="noreferrer" data-testid="client-link-wa">
                           <MessageCircle /> WhatsApp
                         </a>
-                        <a className={btnGhostSm} href={url} target="_blank" rel="noreferrer">
-                          <ExternalLink /> Buka
-                        </a>
+                        {now === 'PUBLIC' && (
+                          <a className={btnGhostSm} href={url} target="_blank" rel="noreferrer">
+                            <ExternalLink /> Buka
+                          </a>
+                        )}
                         <button
                           type="button"
                           className={btnGhostSm}
@@ -156,7 +281,7 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
                           onClick={() =>
                             run(`up:${l.id}`, async () => {
                               const n = await refreshLink(l.id, await clientSnapshot(site, { plan, dims: plan && dims }));
-                              setRows((r) => (r ?? []).map((x) => (x.id === n.id ? n : x)));
+                              put(n);
                               flash(`up:${l.id}`);
                             })
                           }
@@ -191,7 +316,7 @@ export function ClientLinkPanel({ rabId, site, title, onClose }: { rabId: string
         )}
         {!off && (
           <p className="text-xs text-slate-500">
-            Klien melihat salinan denah saat tautan dibuat. Perubahan Anda sesudahnya baru terlihat setelah <b>Perbarui isi</b>, yang juga memakai pilihan denah 2D dan ukuran di atas. Siapa pun yang memegang tautan bisa membukanya sampai dicabut atau habis masa berlakunya.
+            Klien melihat salinan denah saat tautan dibuat. Perubahan Anda sesudahnya baru terlihat setelah <b>Perbarui isi</b>, yang juga memakai pilihan denah 2D dan ukuran di atas. <b>Cabut</b> menghapus tautan dan salinannya untuk selamanya; untuk menutup sementara, pilih Restricted.
           </p>
         )}
       </div>

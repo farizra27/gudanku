@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Map as MapIcon, Maximize, Minus, Plus } from 'lucide-react';
 import { setFinishAssets } from '@/lib/rab/rabAssets';
-import { openLink, type ClientSnapshot } from '@/lib/rab/rabClientLink';
+import { checkLink, openLink, type LinkDenied, type LinkOpened } from '@/lib/rab/rabClientLink';
 import { floorName } from '@/lib/rab/rabFloors';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { PDF_STROKE, viewPrims } from '@/lib/rab/rabPdf';
@@ -25,16 +25,25 @@ const nothing = () => undefined;
 /** Struktur lengkap, sama dengan Unduh 3D & foto penawaran. */
 const SHOW = { gantung: true };
 
+/** Seberapa sering halaman yang terbuka menanyakan izinnya. */
+const CHECK_MS = 20_000;
+const DENIED: Record<LinkDenied, [string, string]> = {
+  NONE: ['Tautan tidak berlaku', 'Tautan ini sudah dicabut atau tidak lengkap. Minta tautan baru ke kontraktor Anda.'],
+  RESTRICTED: ['Akses ditutup', 'Pemilik desain sedang menutup akses lewat tautan ini. Hubungi kontraktor Anda bila masih perlu melihatnya.'],
+  EXPIRED: ['Masa berlaku habis', 'Waktu untuk membuka tautan ini sudah habis. Minta kontraktor Anda memperpanjangnya.'],
+  DEVICE: ['Terkunci di perangkat lain', 'Tautan ini hanya bisa dibuka di perangkat yang pertama kali membukanya. Buka di perangkat dan browser itu, atau minta kontraktor Anda melepas perangkat lama.'],
+};
+
 export function ClientViewer({ token }: { token: string }) {
-  const [state, setState] = useState<{ k: 'LOAD' } | { k: 'NONE' } | { k: 'ERR'; m: string } | { k: 'OK'; title: string; at: string; snap: ClientSnapshot }>({ k: 'LOAD' });
+  const [state, setState] = useState<{ k: 'LOAD' } | { k: 'NO'; why: LinkDenied } | { k: 'ERR'; m: string } | { k: 'OK'; r: LinkOpened }>({ k: 'LOAD' });
   const asked = useRef('');
   const load = () => {
     setState({ k: 'LOAD' });
     openLink(token).then(
       (r) => {
-        if (!r) return setState({ k: 'NONE' });
+        if (r.state !== 'OK') return setState({ k: 'NO', why: r.state });
         setFinishAssets(r.snapshot.assets ?? []);
-        setState({ k: 'OK', title: r.title, at: r.updated_at, snap: r.snapshot });
+        setState({ k: 'OK', r });
       },
       (e) => setState({ k: 'ERR', m: e instanceof Error ? e.message : 'Gagal memuat.' })
     );
@@ -45,24 +54,45 @@ export function ClientViewer({ token }: { token: string }) {
     load();
   }, [token]);
 
-  if (state.k === 'OK') return <Viewer title={state.title} at={state.at} snap={state.snap} />;
+  // Permission diubah atau waktunya habis selagi halaman terbuka: tampilan ditutup, tidak menunggu dimuat ulang.
+  const open = state.k === 'OK' ? state.r : null;
+  useEffect(() => {
+    if (!open) return;
+    let off = false;
+    const close = (why: LinkDenied) => !off && setState({ k: 'NO', why });
+    const check = () => void checkLink(token).then((s) => s && s !== 'OK' && close(s), nothing);
+    const seen = () => document.visibilityState === 'visible' && check();
+    const every = window.setInterval(check, CHECK_MS);
+    // Lewat batas waktu saat offline pun tetap ditutup; batas yang baru diperpanjang ditanyakan dulu ke server.
+    const late = () => {
+      const quiet = new Promise<null>((done) => window.setTimeout(() => done(null), 3000));
+      void Promise.race([checkLink(token), quiet]).then((s) => s !== 'OK' && close(s ?? 'EXPIRED'), () => close('EXPIRED'));
+    };
+    const end = open.left != null && open.left * 1000 < 2 ** 31 - 1 ? window.setTimeout(late, Math.max(0, open.left * 1000) + 500) : 0;
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      off = true;
+      window.clearInterval(every);
+      window.clearTimeout(end);
+      document.removeEventListener('visibilitychange', seen);
+    };
+  }, [open, token]);
+
+  if (state.k === 'OK') return <Viewer title={state.r.title} at={state.r.updated_at} until={state.r.expires_at} snap={state.r.snapshot} />;
   return (
     <main className="fixed inset-0 bg-slate-50" data-testid="client-viewer-msg">
       <Center>
         {state.k === 'LOAD' ? (
           'Membuka rumah…'
-        ) : state.k === 'NONE' ? (
-          <div className="max-w-sm">
-            <h1 className="text-lg font-bold text-slate-900">Tautan tidak berlaku</h1>
-            <p className="mt-1">Tautan ini sudah dicabut, habis masa berlakunya, atau tidak lengkap. Minta tautan baru ke kontraktor Anda.</p>
-          </div>
         ) : (
           <div className="max-w-sm">
-            <h1 className="text-lg font-bold text-slate-900">Belum bisa dibuka</h1>
-            <p className="mt-1">{state.m}</p>
-            <button type="button" className="mt-3 min-h-[44px] rounded-control bg-primary px-5 font-semibold text-primary-fg" onClick={load}>
-              Coba lagi
-            </button>
+            <h1 className="text-lg font-bold text-slate-900">{state.k === 'NO' ? DENIED[state.why][0] : 'Belum bisa dibuka'}</h1>
+            <p className="mt-1">{state.k === 'NO' ? DENIED[state.why][1] : state.m}</p>
+            {(state.k === 'ERR' || state.why !== 'NONE') && (
+              <button type="button" className="mt-3 min-h-[44px] rounded-control bg-primary px-5 font-semibold text-primary-fg" onClick={load}>
+                Coba lagi
+              </button>
+            )}
           </div>
         )}
       </Center>
@@ -70,7 +100,7 @@ export function ClientViewer({ token }: { token: string }) {
   );
 }
 
-function Viewer({ title, at, snap }: { title: string; at: string; snap: ClientSnapshot }) {
+function Viewer({ title, at, until, snap }: { title: string; at: string; until: string | null; snap: LinkOpened['snapshot'] }) {
   const { site, opts } = snap;
   const floors = useMemo(() => floorsOf(site), [site]);
   const [tab, setTab] = useState<'3D' | '2D'>('3D');
@@ -92,7 +122,7 @@ function Viewer({ title, at, snap }: { title: string; at: string; snap: ClientSn
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">{title}</h1>
-          <p className="text-xs text-slate-500">Desain per {new Date(at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}<span className="max-sm:hidden"> · hanya lihat</span></p>
+          <p className="text-xs text-slate-500">Desain per {new Date(at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}<span className="max-sm:hidden"> · hanya lihat</span>{until && <span data-testid="client-until"> · bisa dibuka sampai {new Date(until).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}</p>
         </div>
         {opts.plan && (
           <div className="flex rounded-control border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="Tampilan">
