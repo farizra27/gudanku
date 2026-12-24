@@ -7,7 +7,6 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getAuthClient, getEnvSupabaseConfig } from '@/lib/supabaseClient';
 import { db } from '@/lib/dexieDb';
 import type { MasterFinishingAsset, RabSiteModel } from '@/types/rab';
-import { viewSite } from './rabPlan';
 
 /** true = ikut ke klien. Kolom baru di RabSiteModel WAJIB diputuskan di sini (dicek saat build). */
 const KLIEN: Record<keyof RabSiteModel, boolean> = {
@@ -103,8 +102,9 @@ export interface ClientLink {
 
 export function clientSite(site: RabSiteModel): RabSiteModel {
   const out: Record<string, unknown> = {};
-  // Ruangan yang disembunyikan dari unduhan juga tidak ikut ke klien.
-  for (const [k, v] of Object.entries(viewSite(site, 'export'))) if (KLIEN[k as keyof RabSiteModel] && v !== undefined) out[k] = v;
+  // Klien selalu melihat rumah utuh: pilihan ruangan di Unduh PDF & ikon mata di editor hanya berlaku di fitur itu sendiri.
+  const full = { ...site, rooms: site.rooms.map((r) => ({ ...r, view_hidden: undefined, export_hidden: undefined })) };
+  for (const [k, v] of Object.entries(full)) if (KLIEN[k as keyof RabSiteModel] && v !== undefined) out[k] = v;
   return out as unknown as RabSiteModel;
 }
 
