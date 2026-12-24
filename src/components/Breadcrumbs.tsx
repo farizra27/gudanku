@@ -55,6 +55,7 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/upahku/absen': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen' }],
   '/upahku/absen/rekap': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen', href: '/upahku/absen' }, { label: 'Rekap' }],
   '/upahku/tukang': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Tukang' }],
+  '/upahku/import': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Import Excel' }],
 };
 
 export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null, settingsSection: string | null = null): Crumb[] {

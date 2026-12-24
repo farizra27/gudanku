@@ -99,27 +99,31 @@ function colIndex(ref: string): number {
   return n - 1;
 }
 
-export async function parseXlsx(buf: ArrayBuffer): Promise<Row[]> {
-  const files = await unzip(buf);
-  const dec = new TextDecoder();
-  const parser = new DOMParser();
-  const shared: string[] = [];
-  const ss = files.get('xl/sharedStrings.xml');
-  if (ss) {
-    const doc = parser.parseFromString(dec.decode(ss), 'application/xml');
-    Array.from(doc.getElementsByTagName('si')).forEach((si) => {
-      shared.push(Array.from(si.getElementsByTagName('t')).map((t) => t.textContent || '').join(''));
-    });
-  }
-  const sheetName =
-    Array.from(files.keys())
-      .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
-      .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]))[0] || '';
-  const sheet = files.get(sheetName);
-  if (!sheet) throw new Error('Sheet tidak ditemukan di file Excel.');
-  const doc = parser.parseFromString(dec.decode(sheet), 'application/xml');
-  const rows: Row[] = [];
+/** Satu sheet dengan nomor baris asli Excel, supaya kesalahan bisa menunjuk barisnya. Baris kosong dilewati. */
+export interface XlsxSheet {
+  name: string;
+  rows: { number: number; cells: Row }[];
+}
+
+export interface XlsxBook {
+  sheets: XlsxSheet[];
+  /** Penanggalan 1904 (Excel Mac lama): serial tanggal bergeser 1462 hari */
+  date1904: boolean;
+}
+
+function readSharedStrings(files: Map<string, Uint8Array>): string[] {
+  const xml = files.get('xl/sharedStrings.xml');
+  if (!xml) return [];
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(xml), 'application/xml');
+  return Array.from(doc.getElementsByTagName('si')).map((si) => Array.from(si.getElementsByTagName('t')).map((t) => t.textContent || '').join(''));
+}
+
+function readSheet(xml: Uint8Array, shared: string[]): XlsxSheet['rows'] {
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(xml), 'application/xml');
+  const rows: XlsxSheet['rows'] = [];
+  let number = 0;
   Array.from(doc.getElementsByTagName('row')).forEach((r) => {
+    number = Number(r.getAttribute('r')) || number + 1;
     const out: string[] = [];
     Array.from(r.getElementsByTagName('c')).forEach((c) => {
       const ref = c.getAttribute('r') || '';
@@ -133,9 +137,39 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<Row[]> {
       while (out.length < idx) out.push('');
       out[idx] = val;
     });
-    if (out.some((x) => x.trim() !== '')) rows.push(out);
+    if (out.some((x) => x.trim() !== '')) rows.push({ number, cells: out });
   });
   return rows;
+}
+
+export async function parseXlsx(buf: ArrayBuffer): Promise<Row[]> {
+  const files = await unzip(buf);
+  const sheetName =
+    Array.from(files.keys())
+      .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
+      .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]))[0] || '';
+  const sheet = files.get(sheetName);
+  if (!sheet) throw new Error('Sheet tidak ditemukan di file Excel.');
+  return readSheet(sheet, readSharedStrings(files)).map((r) => r.cells);
+}
+
+/** Semua sheet beserta namanya, menurut urutan di Excel. */
+export async function parseXlsxBook(buf: ArrayBuffer): Promise<XlsxBook> {
+  const files = await unzip(buf);
+  const read = (name: string) => {
+    const xml = files.get(name);
+    return xml ? new DOMParser().parseFromString(new TextDecoder().decode(xml), 'application/xml') : null;
+  };
+  const book = read('xl/workbook.xml');
+  const rels = read('xl/_rels/workbook.xml.rels');
+  if (!book || !rels) throw new Error('File bukan .xlsx yang valid.');
+  const target = new Map(Array.from(rels.getElementsByTagName('Relationship')).map((r) => [r.getAttribute('Id'), (r.getAttribute('Target') || '').replace(/^\/?(xl\/)?/, 'xl/')]));
+  const shared = readSharedStrings(files);
+  const sheets = Array.from(book.getElementsByTagName('sheet')).flatMap((s): XlsxSheet[] => {
+    const xml = files.get(target.get(s.getAttribute('r:id')) || '');
+    return xml ? [{ name: s.getAttribute('name') || '', rows: readSheet(xml, shared) }] : [];
+  });
+  return { sheets, date1904: /^(1|true)$/.test(book.getElementsByTagName('workbookPr')[0]?.getAttribute('date1904') || '') };
 }
 
 export async function parseSpreadsheetFile(file: File): Promise<Row[]> {

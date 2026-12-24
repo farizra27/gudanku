@@ -73,6 +73,14 @@ export const simpanTukang = (t: Pick<Tukang, 'nama' | 'keahlian' | 'telepon'>, i
   });
 };
 
+/** Import Excel. Tiap daftar masuk sekaligus atau tidak sama sekali; id tukang dibuat di layar supaya tarif dan absennya bisa menunjuk. */
+async function tambahBanyak(tabel: 'upahku_keahlian' | 'upahku_tukang' | 'upahku_tarif', baris: object[]): Promise<void> {
+  if (baris.length > 0) await hasil(klien().from(tabel).insert(baris));
+}
+export const tambahBanyakKeahlian = (nama: string[]) => tambahBanyak('upahku_keahlian', nama.map((n) => ({ nama: n })));
+export const tambahBanyakTukang = (t: Pick<Tukang, 'id' | 'nama' | 'keahlian' | 'telepon'>[]) => tambahBanyak('upahku_tukang', t);
+export const tambahBanyakTarif = (t: Pick<Tarif, 'tukang_id' | 'harian' | 'mulai'>[]) => tambahBanyak('upahku_tarif', t);
+
 export interface BarisTarif extends Tarif {
   id: string;
 }
