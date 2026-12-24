@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Archive, ArrowLeft, Plus, Search } from 'lucide-react';
+import { Archive, ArrowLeft, FileSpreadsheet, Plus, Search } from 'lucide-react';
 import { ConfirmDialog, type ConfirmRequest } from '@/components/ConfirmDialog';
 import { Badge, Button, Field, Input, Select, buttonVariants } from '@/components/ui';
 import { useAppData } from '@/context/AppDataContext';
@@ -55,9 +55,14 @@ export function TukangApp() {
     <div className="flex flex-col gap-4">
       <div className={`flex-wrap items-center justify-between gap-2 ${terbuka ? 'hidden lg:flex' : 'flex'}`}>
         <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Tukang</h1>
-        <Button variant="primary" onClick={() => setPilih('baru')}>
-          <Plus /> Tambah tukang
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/upahku/import" className={buttonVariants()}>
+            <FileSpreadsheet /> Import Excel
+          </Link>
+          <Button variant="primary" onClick={() => setPilih('baru')}>
+            <Plus /> Tambah tukang
+          </Button>
+        </div>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section aria-label="Daftar tukang" className={`flex-col gap-3 ${terbuka ? 'hidden lg:flex' : 'flex'}`}>

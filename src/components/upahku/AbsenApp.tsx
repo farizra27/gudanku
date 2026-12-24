@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, CloudOff, Table2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CloudOff, FileSpreadsheet, Table2, TriangleAlert, UserPlus, X } from 'lucide-react';
 import { Badge, Button, Input, Select, buttonVariants } from '@/components/ui';
 import { useAppData } from '@/context/AppDataContext';
 import { bacaAbsen, bacaHadirTerakhir, bacaTukang, type BarisAbsen } from '@/lib/upahku/data';
@@ -43,9 +43,14 @@ export function AbsenApp() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Absen</h1>
-        <Link href="/upahku/absen/rekap" className={buttonVariants()}>
-          <Table2 /> Rekap
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/upahku/import" className={buttonVariants()}>
+            <FileSpreadsheet /> Import Excel
+          </Link>
+          <Link href="/upahku/absen/rekap" className={buttonVariants()}>
+            <Table2 /> Rekap
+          </Link>
+        </div>
       </div>
       <div className="grid gap-3 rounded-card border border-slate-200 bg-white p-3 shadow-sm md:grid-cols-[minmax(0,1fr)_auto_auto] md:p-4">
         <Select aria-label="Proyek" value={proyekId} onChange={(e) => pilihProyek(e.target.value)}>

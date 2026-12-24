@@ -3,7 +3,7 @@
  * Cukup untuk dokumen penawaran klien: teks, angka, format "Rp. #.##0", tebal, lebar kolom, merge.
  */
 
-export type CellStyle = 'text' | 'bold' | 'title' | 'num' | 'money' | 'moneyBold' | 'header' | 'plainMoney' | 'plainMoneyBold' | 'headDark' | 'band' | 'center' | 'centerBold';
+export type CellStyle = 'text' | 'bold' | 'title' | 'num' | 'money' | 'moneyBold' | 'header' | 'plainMoney' | 'plainMoneyBold' | 'headDark' | 'band' | 'center' | 'centerBold' | 'date' | 'asText';
 export interface XCell {
   v: string | number | null;
   s?: CellStyle;
@@ -15,19 +15,25 @@ export interface XSheet {
   rows: XRow[];
   colWidths?: number[];
   merges?: string[]; // mis. "A1:F1"
+  /** Format bawaan seluruh kolom, supaya sel yang masih kosong sudah berformat saat diisi */
+  colStyles?: (CellStyle | undefined)[];
+  /** Pilihan dropdown per rentang sel. sumber: rumus Excel, mis. "Daftar!$A$2:$A$9" atau '"H,A"'. Isian lain tetap boleh. */
+  dropdowns?: { rentang: string; sumber: string }[];
+  /** Baris pertama tetap terlihat saat digulir */
+  freezeHeader?: boolean;
 }
 
 // QA 11 Des 2026: plainMoney = angka ribuan tanpa "Rp."; headDark = kepala tabel gelap; band = baris oranye di bawah kepala
-const STYLE_INDEX: Record<CellStyle, number> = { text: 0, bold: 1, title: 2, num: 3, money: 4, moneyBold: 5, header: 6, plainMoney: 7, plainMoneyBold: 8, headDark: 9, band: 10, center: 11, centerBold: 12 };
+const STYLE_INDEX: Record<CellStyle, number> = { text: 0, bold: 1, title: 2, num: 3, money: 4, moneyBold: 5, header: 6, plainMoney: 7, plainMoneyBold: 8, headDark: 9, band: 10, center: 11, centerBold: 12, date: 13, asText: 14 };
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.##"/><numFmt numFmtId="165" formatCode="&quot;Rp. &quot;#,##0"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
+<numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0.##"/><numFmt numFmtId="165" formatCode="&quot;Rp. &quot;#,##0"/><numFmt numFmtId="166" formatCode="#,##0"/><numFmt numFmtId="167" formatCode="dd/mm/yyyy"/></numFmts>
 <fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
 <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFAD000"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F1F1F"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="13">
+<cellXfs count="15">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
@@ -41,6 +47,8 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 </cellXfs>
 </styleSheet>`;
 
@@ -61,7 +69,7 @@ function colName(i: number): string {
 
 function sheetXml(sheet: XSheet): string {
   const cols = sheet.colWidths?.length
-    ? `<cols>${sheet.colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    ? `<cols>${sheet.colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${sheet.colStyles?.[i] ? ` style="${STYLE_INDEX[sheet.colStyles[i]!]}"` : ''}/>`).join('')}</cols>`
     : '';
   const rows = sheet.rows
     .map((row, ri) => {
@@ -78,7 +86,11 @@ function sheetXml(sheet: XSheet): string {
     })
     .join('');
   const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${rows}</sheetData>${merges}</worksheet>`;
+  const views = sheet.freezeHeader ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
+  const dropdowns = sheet.dropdowns?.length
+    ? `<dataValidations count="${sheet.dropdowns.length}">${sheet.dropdowns.map((d) => `<dataValidation type="list" allowBlank="1" sqref="${d.rentang}"><formula1>${esc(d.sumber)}</formula1></dataValidation>`).join('')}</dataValidations>`
+    : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${views}${cols}<sheetData>${rows}</sheetData>${merges}${dropdowns}</worksheet>`;
 }
 
 // --- ZIP (store) -----------------------------------------------------------
