@@ -8,6 +8,7 @@ import { copyObject } from '@/lib/rab/rabClipboard';
 import React from 'react';
 import { ArrowLeftRight, BrickWall, Car, ChevronDown, ChevronUp, Copy, PencilLine, Plus, Trees, Trash2 } from 'lucide-react';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
+import { mapKolomOff } from '@/lib/rab/rabAreaCol';
 import type { GarageRoof, RabArea, RabAreaKind, RabAreaOpts, RabFreeWall, RabObject, RabObjectKind, RabRoomArea, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabStore';
 import { drawFloor, floorsOf, layoutSite } from '@/lib/rab/rabPlan';
@@ -431,7 +432,7 @@ function BalkonAttach({ site, a, readOnly, onSet }: { site: RabSiteModel; a: Rab
   const at = a.attach;
   const poly = at ? balkonPoly(site, a) : null;
   const outer = at ? (a.outer && a.outer.length ? a.outer : defaultOuter(at.depth)) : [];
-  const setOuter = (o: { u: number; v: number }[]) => onSet({ outer: o });
+  const setOuter = (o: { u: number; v: number }[], to?: (i: number) => number | null) => onSet({ outer: o, ...(to && a.opts?.kolom_off ? { opts: mapKolomOff(a.opts, to) } : {}) });
   const sideName = (i: number) => SIDE_NAMES[i] ?? `Sisi ${i + 1}`;
   return (
     <div className="flex flex-col gap-2 rounded-control border border-dashed border-slate-300 bg-white p-2" data-testid="balkon-attach">
@@ -499,11 +500,11 @@ function BalkonAttach({ site, a, readOnly, onSet }: { site: RabSiteModel; a: Rab
               </label>
               {!readOnly && (
                 <>
-                  <button type="button" className={iconBtn} aria-label={`Tambah titik setelah titik ${i + 1}`} onClick={() => { const nx = outer[i + 1] ?? { u: outer[i].u - 0.2, v: outer[i].v }; setOuter([...outer.slice(0, i + 1), { u: Math.round(((o.u + nx.u) / 2) * 1000) / 1000, v: Math.round(((o.v + nx.v) / 2 + 0.3) * 100) / 100 }, ...outer.slice(i + 1)]); }}>
+                  <button type="button" className={iconBtn} aria-label={`Tambah titik setelah titik ${i + 1}`} onClick={() => { const nx = outer[i + 1] ?? { u: outer[i].u - 0.2, v: outer[i].v }; setOuter([...outer.slice(0, i + 1), { u: Math.round(((o.u + nx.u) / 2) * 1000) / 1000, v: Math.round(((o.v + nx.v) / 2 + 0.3) * 100) / 100 }, ...outer.slice(i + 1)], (k) => (k > i + 2 ? k + 1 : k)); }}>
                     <Plus className="h-4 w-4" />
                   </button>
                   {outer.length > 1 && (
-                    <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setOuter(outer.filter((_, j) => j !== i))}>
+                    <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setOuter(outer.filter((_, j) => j !== i), (k) => (k === i + 2 ? null : k > i + 2 ? k - 1 : k))}>
                       <Trash2 className="h-4 w-4" />
                     </button>
                   )}
@@ -553,7 +554,7 @@ export function AreaSettings({ value, readOnly, onChange, w = 0, h = 0, hasDak }
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {OPT_LABEL.map((it) => (
             <label key={it.k} className="inline-flex min-h-[28px] items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked })} />
+              <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked, ...(it.k === 'kolom' ? { kolom_off: undefined } : {}) })} />
               {it.label}
             </label>
           ))}
@@ -612,11 +613,11 @@ function AreaStruct({ a, readOnly, onSet }: { a: RabArea; readOnly?: boolean; on
   const free = !a.attach && !!a.pts && a.pts.length >= 3;
   const setOpt = (p: Partial<NonNullable<RabArea['opts']>>) => onSet({ opts: { ...o, ...p } });
   /** Simpan titik: geser ke pojok kiri-atas agar x/y/w/h tetap kotak pembatas. */
-  const setPts = (pts: { x: number; y: number }[]) => {
+  const setPts = (pts: { x: number; y: number }[], to?: (i: number) => number | null) => {
     const mx = Math.min(...pts.map((q) => q.x));
     const my = Math.min(...pts.map((q) => q.y));
     const norm = pts.map((q) => ({ x: Math.round((q.x - mx) * 1000) / 1000, y: Math.round((q.y - my) * 1000) / 1000 }));
-    onSet({ pts: norm, x: Math.round((a.x + mx) * 1000) / 1000, y: Math.round((a.y + my) * 1000) / 1000, w: Math.max(...norm.map((q) => q.x)), h: Math.max(...norm.map((q) => q.y)) });
+    onSet({ ...(to && a.opts?.kolom_off ? { opts: mapKolomOff(a.opts, to) } : {}), pts: norm, x: Math.round((a.x + mx) * 1000) / 1000, y: Math.round((a.y + my) * 1000) / 1000, w: Math.max(...norm.map((q) => q.x)), h: Math.max(...norm.map((q) => q.y)) });
   };
   return (
     <div className="flex flex-col gap-2 rounded-control border border-dashed border-slate-300 bg-white p-2" data-testid="area-struct">
@@ -624,7 +625,7 @@ function AreaStruct({ a, readOnly, onSet }: { a: RabArea; readOnly?: boolean; on
         <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Struktur area</span>
         {OPT_LABEL.map((it) => (
           <label key={it.k} className="inline-flex min-h-[28px] items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked })} />
+            <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!!o[it.k]} aria-label={`Area ${it.label}`} onChange={(e) => setOpt({ [it.k]: e.target.checked, ...(it.k === 'kolom' ? { kolom_off: undefined } : {}) })} />
             {it.label}
           </label>
         ))}
@@ -667,11 +668,11 @@ function AreaStruct({ a, readOnly, onSet }: { a: RabArea; readOnly?: boolean; on
                 <DraftNumber value={q.y} decimals={2} disabled={readOnly} aria-label={`Titik area ${i + 1} y`} onCommit={(v) => setPts(a.pts!.map((p0, j) => (j === i ? { ...p0, y: v } : p0)))} className={`${field} w-20 text-right`} />
                 {!readOnly && (
                   <>
-                    <button type="button" className={iconBtn} aria-label={`Tambah titik setelah ${i + 1}`} onClick={() => { const nx = a.pts![(i + 1) % a.pts!.length]; setPts([...a.pts!.slice(0, i + 1), { x: (q.x + nx.x) / 2, y: (q.y + nx.y) / 2 }, ...a.pts!.slice(i + 1)]); }}>
+                    <button type="button" className={iconBtn} aria-label={`Tambah titik setelah ${i + 1}`} onClick={() => { const nx = a.pts![(i + 1) % a.pts!.length]; setPts([...a.pts!.slice(0, i + 1), { x: (q.x + nx.x) / 2, y: (q.y + nx.y) / 2 }, ...a.pts!.slice(i + 1)], (k) => (k > i ? k + 1 : k)); }}>
                       <Plus className="h-4 w-4" />
                     </button>
                     {a.pts!.length > 3 && (
-                      <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setPts(a.pts!.filter((_, j) => j !== i))}>
+                      <button type="button" className={iconBtn} aria-label={`Hapus titik ${i + 1}`} onClick={() => setPts(a.pts!.filter((_, j) => j !== i), (k) => (k === i ? null : k > i ? k - 1 : k))}>
                         <Trash2 className="h-4 w-4" />
                       </button>
                     )}

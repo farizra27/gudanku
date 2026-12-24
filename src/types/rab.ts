@@ -921,6 +921,8 @@ export interface RabArea {
 
 export interface RabAreaOpts {
   kolom?: boolean;
+  /** Nomor titik sudut yang kolomnya dihapus user (urutan titik poligon ruangan / area). */
+  kolom_off?: number[];
   sloof?: boolean;
   induk?: boolean;
   anak?: boolean;

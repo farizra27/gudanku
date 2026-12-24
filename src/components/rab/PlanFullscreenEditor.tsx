@@ -38,6 +38,7 @@ import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap
 import { clipLabel, copyRoom, onClipChange, pasteClip, readClip } from '@/lib/rab/rabClipboard';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { plintSegments, plintPrims } from '@/lib/rab/rabPlint';
+import { areaColumnPoints, removeAreaColumn, type AreaColumn } from '@/lib/rab/rabAreaStruct';
 import { deleteRoomDot, settleAfterDelete, insertRoomDot, dotName, resetToBox, roomSideLabels, sideName } from '@/lib/rab/rabRoomShape';
 import { SIDE_NAMES, openingTypes, roomOpenings, wallThickness } from '@/lib/rab/rabRooms';
 import {
@@ -134,7 +135,7 @@ import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
-import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
@@ -930,6 +931,8 @@ export function PlanFullscreenEditor({
   /** Denah dibuat transparan saat menaruh titik pemipaan. */
   const plumbFade = 0.35;
   const [selectedCol, setSelectedCol] = useState<Pt | null>(null);
+  /** Kolom struktur Area terpilih (`<id area>:<nomor titik>`). */
+  const [acolSel, setAcolSel] = useState<string | null>(null);
   const [selectedBeamId, setSelectedBeamId] = useState<string | null>(null);
   const structTemplates = useStructureTemplates();
   /** Update 22 Des: balok/sloof asli yang sudah dihapus (garis putus-putus) dan dipilih untuk dipulihkan. */
@@ -960,7 +963,9 @@ export function PlanFullscreenEditor({
   }, [site, floor, showStruct, showDims, dimModes.join(","), beamView, extraShow, fontRoom, selectedStairId, finishAssets.version]);
 
   // Tahap 5: kolom (untuk klik/inspektor), segmen sloof, overlay.
-  const cols = useMemo(() => (showStruct ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, showStruct]);
+  /** Kolom bisa dipilih saat strukturnya tampil atau filter Tampilan › Kolom menyala. */
+  const colsOn = showStruct || extraShow.includes('KOLOM');
+  const cols = useMemo(() => (colsOn ? columnsOf(site, floor, d.pos) : []), [site, floor, d.pos, colsOn]);
   // Update 22 Des: balok, ring, dan sloof (buatan user maupun asli sistem) untuk filter Tampilan yang aktif.
   const beamEdit = useMemo(() => (showStruct && beamView.length ? editBeams(site, floor, beamView, d.pos) : { list: [], removed: [] }), [site, floor, d.pos, showStruct, beamView]);
   const selectedBeam = selectedBeamId ? beamEdit.list.find((b) => b.id === selectedBeamId) || null : null;
@@ -1071,6 +1076,9 @@ export function PlanFullscreenEditor({
   const xwWall = xwRoom?.extra_walls?.find((w) => w.id === xwSel?.id) || null;
   const ghostBeam = ghostBeamId ? beamEdit.removed.find((b) => b.id === ghostBeamId) || null : null;
   const selectedColumn = selectedCol ? cols.find((c) => Math.abs(c.x - selectedCol[0]) < 0.03 && Math.abs(c.y - selectedCol[1]) < 0.03) || null : null;
+  const areaCols = useMemo(() => areaColumnPoints(site).filter((c) => c.floor === floor), [site, floor]);
+  const acolKey = (c: AreaColumn) => `${c.area_id}:${c.idx}`;
+  const selAcol = acolSel ? areaCols.find((c) => acolKey(c) === acolSel) || null : null;
   const plintEditing = !readOnly && (structTool === 'plint' || structTool === 'addPlint' || (!structTool && extraShow.includes('PLINT')));
   const plintSegs = useMemo(() => (plintEditing ? plintSegments(site, floor, d.pos) : []), [site, floor, d.pos, plintEditing]);
   const selectedPlint = selectedPlintKey ? plintSegs.find((g) => g.key === selectedPlintKey) || null : null;
@@ -1091,6 +1099,7 @@ export function PlanFullscreenEditor({
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
+    setAcolSel(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
     setSelectedPlintKey(null);
@@ -1190,7 +1199,10 @@ export function PlanFullscreenEditor({
     const pipeOn = sidebarTab === 'pipe' && pipeFilter != null;
     if (!dimOthers && !pipeOn) return null;
     const a = new Set<string>(['beam-edit', 'beam-ghost']);
-    if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
+    if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) {
+      a.add('plan-column');
+      a.add('plan-area-column');
+    }
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer', 'cable-hit'].forEach((t) => a.add(t));
@@ -1218,6 +1230,7 @@ export function PlanFullscreenEditor({
   const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string } | null>(null);
   const rebarSel = structOn && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
   const columnAt = (q: [number, number]) => columnsOf(site, floor, d.pos).find((c) => Math.hypot(c.x - q[0], c.y - q[1]) < 0.02);
+  const rebarAcol = rebarSel && !rebarSel.s.b && rebarSel.floor === floor ? areaCols.find((c) => Math.hypot(c.p[0] - rebarSel.s.a[0], c.p[1] - rebarSel.s.a[1]) < 0.02) : undefined;
   /** Info besi balok yang sedang diedit di denah. */
   const beamRebar = useMemo(() => {
     const mid = selectedBeam && structOn ? [(selectedBeam.x1 + selectedBeam.x2) / 2, (selectedBeam.y1 + selectedBeam.y2) / 2] : null;
@@ -1739,6 +1752,7 @@ export function PlanFullscreenEditor({
     setSelectedRoomId(null);
     setSelectedStairId(null);
     setSelectedCol(null);
+    setAcolSel(null);
     setSelectedBeamId(null);
     setGhostBeamId(null);
     setSelectedPlintKey(null);
@@ -3021,7 +3035,7 @@ export function PlanFullscreenEditor({
   const pickOp3d = (key: string, f: number, multi = false, at?: V3) => {
     if (editLock) return;
     // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
-    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|land|lisp|lamp|elec|net|fix):/.test(key)) {
+    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|land|lisp|lamp|elec|net|fix|acol):/.test(key)) {
       pickLater.current = [key, f, at];
       onFloorChange(f);
       return;
@@ -3059,6 +3073,12 @@ export function PlanFullscreenEditor({
         setPipeFixSel(key.slice(4));
         if (key.startsWith('fix:F|')) setFinishSel(key.slice(4));
       }
+      return;
+    }
+    if (key.startsWith('acol:')) {
+      if (lockOn && !extraShow.includes('KOLOM')) return;
+      clearSelection();
+      setAcolSel(key.slice(5));
       return;
     }
     if (key.startsWith('roster:')) {
@@ -4626,7 +4646,13 @@ export function PlanFullscreenEditor({
                           onShowStructChange(true);
                           setSelectedCol([c.x, c.y]);
                         }
-                      : undefined
+                      : rebarAcol
+                        ? () => {
+                            clearSelection();
+                            onShowStructChange(true);
+                            setAcolSel(acolKey(rebarAcol));
+                          }
+                        : undefined
                   }
                   onClose={() => setRebarPick(null)}
                 />
@@ -4654,7 +4680,7 @@ export function PlanFullscreenEditor({
 
             {selectedColumn && (
               <ColumnInspector
-                key={`${selectedColumn.x},${selectedColumn.y}`}
+                key={colId(selectedColumn)}
                 sheet={mobile}
                 col={selectedColumn}
                 infoFirst={structOn}
@@ -4703,6 +4729,19 @@ export function PlanFullscreenEditor({
                       }
                     : undefined
                 }
+              />
+            )}
+
+            {selAcol && (
+              <AreaColumnInspector
+                col={selAcol}
+                size={columnDims(structureOf(site), { kind: 'K1' })}
+                readOnly={!!readOnly}
+                onDelete={(all) => {
+                  onChange(removeAreaColumn(site, selAcol, all));
+                  setAcolSel(null);
+                }}
+                onClose={() => setAcolSel(null)}
               />
             )}
 
@@ -5365,7 +5404,29 @@ export function PlanFullscreenEditor({
               )}
 
               {/* Tahap 5: kolom (klik → inspektor; KP manual bisa di-drag sepanjang dinding) */}
-              {showStruct &&
+              {colsOn &&
+                areaCols.map((c) => (
+                  <rect
+                    key={acolKey(c)}
+                    x={c.p[0] - 0.18}
+                    y={c.p[1] - 0.18}
+                    width={0.36}
+                    height={0.36}
+                    fill="transparent"
+                    stroke={selAcol === c ? '#c026d3' : 'none'}
+                    strokeWidth={0.04}
+                    className="cursor-pointer"
+                    data-testid="plan-area-column"
+                    aria-label={`Kolom area ${c.name}`}
+                    onPointerDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || canvasMode) return;
+                      e.stopPropagation();
+                      clearSelection();
+                      setAcolSel(acolKey(c));
+                    }}
+                  />
+                ))}
+              {colsOn &&
                 cols.map((c) => {
                   const dragging = drag?.kind === 'column' && colId(c) === drag.id;
                   const x = dragging ? drag.x : c.x;

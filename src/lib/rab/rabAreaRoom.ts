@@ -9,6 +9,7 @@ import { faceFactor, wallShare } from './rabWallShare';
 import { holeArea } from './rabOpeningSize';
 import type { RabArea, RabFreeWall, RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { isAttachedBalkon } from './rabBalkon';
+import { boxCorner, mapKolomOff } from './rabAreaCol';
 import { roomPolyOf } from './rabPlan';
 import { bboxOf, sideFromTo, type Pt } from './rabGeom';
 import { wallOpenings } from './rabRooms';
@@ -44,7 +45,7 @@ export function areaToRoom(a: RabArea): RabRoom {
       ...(a.roof ? { roof: a.roof } : {}),
       ...(a.glass_w != null ? { glass_w: a.glass_w } : {}),
       ...(a.glass_h != null ? { glass_h: a.glass_h } : {}),
-      ...(a.opts ? { opts: a.opts } : {}),
+      ...(a.opts ? { opts: pts ? a.opts : mapKolomOff(a.opts, boxCorner) } : {}),
     },
   };
 }
@@ -77,7 +78,7 @@ export function roomToArea(r: RabRoom): RabArea {
     ...(ar.roof ? { roof: ar.roof } : {}),
     ...(ar.glass_w != null ? { glass_w: ar.glass_w } : {}),
     ...(ar.glass_h != null ? { glass_h: ar.glass_h } : {}),
-    ...(ar.opts ? { opts: ar.opts } : {}),
+    ...(ar.opts ? { opts: free ? ar.opts : mapKolomOff(ar.opts, boxCorner) } : {}),
     ...(r.unit_k ? { unit_k: r.unit_k } : {}),
   };
 }

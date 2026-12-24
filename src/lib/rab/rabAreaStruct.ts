@@ -9,6 +9,7 @@ import { layoutSite } from './rabPlan';
 import type { Prim } from './rabPlan';
 import { polyArea, type Pt } from './rabGeom';
 import { calcView } from './rabAreaRoom';
+import { boxCorner } from './rabAreaCol';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -74,9 +75,9 @@ export function areaStructTotals(site: RabSiteModel): AreaTotals {
     if (o.anak) t.anakM += Math.max(0, n(o.anak_m));
     if (o.sloof) t.sloofM += len(sloofEdges);
     if (o.kolom) {
-      const vs = isAttachedBalkon(a) ? poly.slice(2) : poly;
-      t.kolomN += vs.length;
-      t.kolomM += vs.length * H;
+      const k = areaColumnIdx(a, poly).length;
+      t.kolomN += k;
+      t.kolomM += k * H;
     }
     if (o.dinding) {
       t.dindingM += len(edges);
@@ -124,31 +125,53 @@ export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' 
   return areaBeamEdges(site, floor, layer).flatMap(([s, e]) => band(layer, s, e, width));
 }
 
+/** Nomor titik sudut yang berkolom: balkon menempel tanpa dua titik di dinding, dan tanpa yang dihapus user. */
+function areaColumnIdx(a: RabArea, poly: Pt[]): number[] {
+  const o = areaOpts(a);
+  if (!o.kolom) return [];
+  return poly.map((_, i) => i).filter((i) => (!isAttachedBalkon(a) || i >= 2) && !o.kolom_off?.includes(i));
+}
+
+export interface AreaColumn {
+  floor: number;
+  p: Pt;
+  h: number;
+  /** Area (atau ruangan ber-area) pemilik kolom ini & nomor titik sudutnya. */
+  area_id: string;
+  name: string;
+  idx: number;
+}
+
 /** Titik & tinggi kolom area (opsi struktur Kolom). */
-export function areaColumnPoints(site: RabSiteModel): { floor: number; p: Pt; h: number }[] {
-  site = calcView(site);
+export function areaColumnPoints(site: RabSiteModel): AreaColumn[] {
+  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const pos = layoutSite(site);
   return (site.areas || []).flatMap((a) => {
     const o = areaOpts(a);
     const poly = o.kolom ? areaPoly(site, a, pos) : null;
-    return (poly ? (isAttachedBalkon(a) ? poly.slice(2) : poly) : []).map((p) => ({ floor: a.floor ?? 1, p, h: n(o.height) > 0 ? n(o.height) : 3 }));
+    if (!poly) return [];
+    return areaColumnIdx(a, poly).map((idx) => ({ floor: a.floor ?? 1, p: poly[idx], h: n(o.height) > 0 ? n(o.height) : 3, area_id: a.id, name: a.name, idx }));
   });
+}
+
+/** Hapus satu kolom area, atau semua kolom area itu (`all`). Kolom terakhir dihapus = opsi Kolom mati. */
+export function removeAreaColumn(site: RabSiteModel, c: AreaColumn, all = false): RabSiteModel {
+  const last = all || areaColumnPoints(site).filter((q) => q.area_id === c.area_id).length <= 1;
+  const cut = (o: RabAreaOpts, idx: number): RabAreaOpts => (last ? { ...o, kolom: false, kolom_off: undefined } : { ...o, kolom_off: [...(o.kolom_off || []), idx].sort((a, b) => a - b) });
+  return {
+    ...site,
+    rooms: site.rooms.map((r) => (r.area && r.id === c.area_id ? { ...r, area: { ...r.area, opts: cut(r.area.opts || {}, r.poly || r.rot ? c.idx : boxCorner(c.idx)) } } : r)),
+    ...(site.areas ? { areas: site.areas.map((a) => (a.id === c.area_id ? { ...a, opts: cut(areaOpts(a), c.idx) } : a)) } : {}),
+  };
 }
 
 /** Kolom area (kotak) di tiap titik sudut. */
 export function areaColumnPrims(site: RabSiteModel, floor: number, size: number): Prim[] {
-  site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
-  const pos = layoutSite(site);
   const out: Prim[] = [];
-  for (const a of site.areas || []) {
-    if ((a.floor ?? 1) !== floor || !areaOpts(a).kolom) continue;
-    const poly = areaPoly(site, a, pos);
-    if (!poly) continue;
-    for (const q of isAttachedBalkon(a) ? poly.slice(2) : poly) {
-      const h = size / 2;
-      const c: Pt[] = [[q[0] - h, q[1] - h], [q[0] + h, q[1] - h], [q[0] + h, q[1] + h], [q[0] - h, q[1] + h]];
-      for (let i = 0; i < 4; i++) out.push({ k: 'L', layer: 'KOLOM', x1: r3(c[i][0]), y1: r3(c[i][1]), x2: r3(c[(i + 1) % 4][0]), y2: r3(c[(i + 1) % 4][1]) });
-    }
+  for (const { p: q } of areaColumnPoints(site).filter((c) => c.floor === floor)) {
+    const h = size / 2;
+    const c: Pt[] = [[q[0] - h, q[1] - h], [q[0] + h, q[1] - h], [q[0] + h, q[1] + h], [q[0] - h, q[1] + h]];
+    for (let i = 0; i < 4; i++) out.push({ k: 'L', layer: 'KOLOM', x1: r3(c[i][0]), y1: r3(c[i][1]), x2: r3(c[(i + 1) % 4][0]), y2: r3(c[(i + 1) % 4][1]) });
   }
   return out;
 }
