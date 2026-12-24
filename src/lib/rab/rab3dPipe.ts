@@ -27,7 +27,7 @@ export function pipeItems(site: RabSiteModel, inside: boolean, seen = false): It
   for (const s of net.segs) add({ ...s, hid: hid(s) }, s.a, s.b, wallOd(s.inch) / 2, pipeShade(s.kind, s.inch), s.run ? { pk: keys.get(s.run) } : {});
   // Belokan & pertigaan yang bisa diseret: diklik seperti sisi pipa.
   const mm = (net: string, p: P3) => `${net}|${p.map((v) => Math.round(v * 100)).join()}`;
-  const knots = new Map(net.knots.filter((k) => knotAxes(net, k).length).map((k) => [mm(k.kind, k.at), `net:${knotKey(k)}`]));
+  const knots = new Map(net.knots.filter((k) => knotAxes(net, k).length).map((k) => [mm(k.kind, k.see ?? k.at), `net:${knotKey(k)}`]));
   const shift = (p: P3, d: P3, k: number): P3 => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
   for (const f of net.fits) {
     const r = wallOd(f.inch) / 2;

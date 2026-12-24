@@ -312,8 +312,10 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
     if (!run || !big) return null;
     const mv = live && (live.m === 'SIDE' || live.m === 'UP') ? live : null;
     const d: V3 = mv?.d ?? [0, 0, 0];
-    const [a, b] = [add(run.a, d), add(run.b, d)];
-    const m = px(add(mid, d));
+    // Pipa buangan digambar miring seperti letak aslinya.
+    const [ra, rb] = run.see ?? [run.a, run.b];
+    const [a, b] = [add(ra, d), add(rb, d)];
+    const m = px([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
     const color = mv?.bad ? BAD : INK;
     const floorZ = big.under ? 0 : (h.base.get(big.floor) ?? 0);
     const [pa, pb] = [px(a), px(b)];
@@ -321,14 +323,14 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
     const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     return (
       <>
-        {mv && line([run.a, a], color, 1.5, { strokeDasharray: '5 4' })}
-        {mv && line([run.b, b], color, 1.5, { strokeDasharray: '5 4' })}
+        {mv && line([ra, a], color, 1.5, { strokeDasharray: '5 4' })}
+        {mv && line([rb, b], color, 1.5, { strokeDasharray: '5 4' })}
         {line([a, b], color, 5, { strokeOpacity: 0.9 })}
         {!mv && !run.lock && (() => {
           // Bagian sampai pertigaan terdekat, yang dihapus "Hapus sisi".
           const [lo, hi] = partOf(net, run, picked?.[run.ax]);
           if (lo < run.a[run.ax] + 0.02 && hi > run.b[run.ax] - 0.02) return null;
-          const end = (t: number) => run.a.map((x, i) => (i === run.ax ? t : x)) as V3;
+          const end = (t: number) => ra.map((x, i) => (i === run.ax ? t : x + ((rb[i] - x) * (t - run.a[run.ax])) / (run.b[run.ax] - run.a[run.ax]))) as V3;
           return line([end(lo), end(hi)], '#38bdf8', 9, { strokeOpacity: 0.85, ...{ 'data-testid': 'pipe3d-part' } });
         })()}
         {!run.lock && line([a, b], '#000', mobile ? 30 : 18, { strokeOpacity: 0, style: none, className: 'pointer-events-auto cursor-move', ...{ 'data-testid': 'pipe3d-side' }, onPointerDown: (e) => {
@@ -361,7 +363,7 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
   const drawCuts = () =>
     cuts.map((c) => {
       const mv = live?.m === 'CUT' && live.c.id === c.id ? live : null;
-      const at = mv ? (c.at.map((x, i) => (i === c.ax ? mv.at : x)) as V3) : c.at;
+      const at = mv ? ((c.see ?? c.at).map((x, i) => (i === c.ax ? mv.at : x)) as V3) : (c.see ?? c.at);
       const p = px(at);
       return (
         p && (
@@ -380,7 +382,7 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
       .filter((n) => (live ? live.m === 'KNOT' && live.n === n : !cuts.some((c) => near(c.at, n.at))))
       .map((n) => {
         const to = live?.m === 'KNOT' ? live.to : null;
-        const p = px(add(n.at, to?.d ?? [0, 0, 0]));
+        const p = px(add(n.see ?? n.at, to?.d ?? [0, 0, 0]));
         const c = to?.bad ? BAD : INK;
         return (
           p && (

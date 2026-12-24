@@ -1,7 +1,7 @@
 'use client';
 /** Kartu pengaturan ball valve & sisi pipa terpilih (kanvas DWG). */
 import React from 'react';
-import { ArrowRight, GitBranchPlus, LogIn, LogOut, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowRight, GitBranchPlus, LogIn, LogOut, Plus, RotateCcw, Trash2, TrendingDown, X } from 'lucide-react';
 import type { RabPipeValve, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import type { Rect } from '@/lib/rab/rabPlan';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
@@ -187,6 +187,9 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
     const walled = slim && runInWall(site, net, run);
     const mv = site.pipe_edits?.moves?.find((m) => m.id === run.mv);
     const own = run.add ? site.pipe_edits?.moves?.find((m) => m.id === run.add) : undefined;
+    // Pipa miring: elevasi yang ditulis adalah ujung rendahnya.
+    const [zLow, zHigh] = run.see ? [Math.min(run.see[0][2], run.see[1][2]), Math.max(run.see[0][2], run.see[1][2])] : [run.a[2], run.a[2]];
+    const fall = run.ax !== 2 && zHigh - zLow > 0.002 ? zHigh - zLow : 0;
     const n = site.pipe_edits?.moves?.length || 0;
     const floorZ = big.under ? 0 : (houseOf(site).base.get(big.floor) ?? 0);
     const shift = (dx: number, dy: number, dz = 0) => {
@@ -206,6 +209,14 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
       <>
         <Head title={`Pipa ${NET_LABEL[big.kind]} ${INCH_LABEL[big.inch] ?? big.inch}`} sub={`${run.add ? 'pipa tambahan, ' : ''}${run.ax === 2 ? 'sisi tegak' : 'sisi mendatar'}`} onClose={onClose} />
         <PathInfo inch={big.inch} len={run.b[run.ax] - run.a[run.ax]} paths={paths} path={path} onPath={onPath} />
+        {fall > 0 && (
+          <div className="flex items-center gap-2 rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600" data-testid="pipe-info-slope">
+            <TrendingDown size={14} className="shrink-0 text-slate-500" />
+            <span>
+              Miring <b className="text-slate-900">{(Math.round((fall / (run.b[run.ax] - run.a[run.ax])) * 1000) / 10).toLocaleString('id-ID')}%</b> ke arah {path?.to ?? 'pembuangan'}, turun <b className="tabular-nums text-slate-900">{cm(fall).toLocaleString('id-ID')} cm</b>
+            </span>
+          </div>
+        )}
         {own?.add && (
           <label className={lbl}>
             Ukuran pipa tambahan
@@ -225,8 +236,8 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
         <div className="grid grid-cols-2 gap-2">
           {run.ax !== 2 && (
             <label className={lbl}>
-              Elevasi dari {big.under ? 'muka tanah' : 'lantai'} (cm)
-              <DraftNumber key={`z${tick}`} value={cm(run.a[2] - floorZ)} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => shift(0, 0, v / 100 - (run.a[2] - floorZ))} className={lampField} aria-label="Elevasi pipa (cm)" data-testid="pipe-run-z" />
+              Elevasi {fall ? 'ujung rendah ' : ''}dari {big.under ? 'muka tanah' : 'lantai'} (cm)
+              <DraftNumber key={`z${tick}`} value={cm(zLow - floorZ)} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => shift(0, 0, v / 100 - (zLow - floorZ))} className={lampField} aria-label="Elevasi pipa (cm)" data-testid="pipe-run-z" />
             </label>
           )}
           {run.ax !== 0 && (

@@ -6,7 +6,8 @@ import { FIXTURE_Z, fixtureZ, parentFixtureZ } from '@/lib/rab/rabFixture';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
 import { FURNITURE_LABEL } from '@/lib/rab/rabFurniture';
 import { floorName } from '@/lib/rab/rabFloors';
-import { NET_INCH, netInch, pipeAutoOn, pipeNetOf, VALVE_Z, type NetFit } from '@/lib/rab/rabPipeNet';
+import { PIPE_SLOPE } from '@/lib/rab/rabPipeSlope';
+import { NET_INCH, netInch, pipeSlope, pipeAutoOn, pipeNetOf, VALVE_Z, type NetFit } from '@/lib/rab/rabPipeNet';
 import { INCH_LABEL } from '@/lib/rab/rabPlumbing';
 import { patchValve, resetPipe, valveEdit } from '@/lib/rab/rabPipeShift';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
@@ -84,6 +85,11 @@ export function PipeSettingsSection({ site, readOnly, onSave }: { site: RabSiteM
               </div>
             </div>
           ))}
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Kemiringan pipa kotor, buangan &amp; air hujan (%)
+            <DraftNumber value={pipeSlope(site)} decimals={1} disabled={readOnly} onCommit={(v) => v >= 0 && onSave(setUniversal(site, { pipe_slope: Math.min(10, v) === PIPE_SLOPE ? undefined : Math.min(10, v) }))} className={`${small} w-full`} aria-label="Kemiringan pipa buangan (%)" data-testid="pipe-slope" />
+            <span className="font-normal text-slate-500">2% = turun 2 cm tiap meter, dari alat ke septictank atau pembuangan.</span>
+          </label>
           <p className="text-xs text-slate-500">Ukuran roof drain dan pembuangan air hujan diatur di titiknya masing-masing, panel Pemipaan.</p>
         </div>
       </PipeAutoCard>

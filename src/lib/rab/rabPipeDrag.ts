@@ -80,7 +80,8 @@ export function shiftCheck(site: RabSiteModel, net: PipeNet, run: PipeRun, d: V3
   const knee = new Set<string>();
   for (const s of net.segs) {
     if (s.run !== run.id) continue;
-    const [a, b] = [mv(s.a), mv(s.b)];
+    // Diperiksa di garis mendatarnya; kemiringannya dihitung ulang sesudah digeser.
+    const [a, b] = [s.a, s.b].map((p) => mv(run.ax === 2 ? p : [p[0], p[1], run.a[2]]));
     const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     // Di dalam dinding hanya pipa ½" & ¾".
     if (L > 0.3 && !s.under && !isSlim(s.inch) && within(s, a, b) && !within(s, s.a, s.b)) return { bad: 'dinding', knee: null };
@@ -89,10 +90,11 @@ export function shiftCheck(site: RabSiteModel, net: PipeNet, run: PipeRun, d: V3
   return { bad: null, knee: knee.size ? [...knee].join(' & ') : null };
 }
 
+const UPHILL = 'Air buangan tidak bisa mengalir naik. Pipa di hulu harus sama tinggi atau lebih tinggi dari hilirnya.';
 const refuse = (what: string) => (what === 'dinding' ? 'Hanya pipa ½" dan ¾" yang bisa masuk ke dinding.' : `Terhalang ${what} dan tidak ada tempat untuk knee di sekitarnya.`);
 
 /** Geser satu sisi pipa; bagian yang menabrak struktur dibuatkan knee, dan hanya ditolak bila tidak ada jalan mengitarinya. */
-export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string): { site: RabSiteModel; key: string } | { error: string } {
+export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string, step = false): { site: RabSiteModel; key: string } | { error: string } {
   if (run.lock) return { error: 'Sambungan ini mengikuti alatnya. Geser alatnya untuk memindahkan pipa ini.' };
   const net = pipeNetOf(site);
   const { bad, knee } = shiftCheck(site, net, run, d);
@@ -101,6 +103,7 @@ export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string):
   const next = movePipe(site, run, d, newId);
   const now = pipeNetOf(next);
   if (now.clash > net.clash || now.stuck.has(id) || (run.add && !now.runs.some((r) => r.add === run.add))) return { error: refuse(knee ?? 'struktur di sambungannya') };
+  if (!step && now.rise > net.rise) return { error: UPHILL };
   const key = `M|${id}`;
   return { site: followBoxes(site, run, next, key), key };
 }
@@ -168,12 +171,13 @@ export function tryMoveKnot(site: RabSiteModel, k: PipeKnot, d: V3, newId: () =>
     const seek = (p: V3) => pipeNetOf(cur).runs.filter((r) => r.net === k.net && r.ax === ax && !r.lock && o.every((i) => Math.abs(r.a[i] - p[i]) < 0.012)).map((r) => ({ r, s: Math.max(r.a[ax] - p[ax], p[ax] - r.b[ax], 0) })).sort((a, b) => a.s - b.s)[0];
     const run = seek(k.at) ?? seek(at);
     if (!run) continue;
-    const r = tryMove(cur, run.r, step, newId());
+    const r = tryMove(cur, run.r, step, newId(), true);
     if ('error' in r) return r;
     cur = r.site;
     at = at.map((x, i) => x + step[i]) as V3;
   }
   if (cur === site) return { error: 'Sudut ini tidak bisa digeser.' };
+  if (pipeNetOf(cur).rise > net.rise) return { error: UPHILL };
   const goal = k.at.map((x, i) => x + want[i]);
   const now = pipeNetOf(cur).knots.filter((x) => x.net === k.net).sort((a, b) => dist(a.at, goal) - dist(b.at, goal))[0];
   return { site: cur, key: now ? knotKey(now) : '' };
@@ -358,11 +362,11 @@ export function tryAddPipe(site: RabSiteModel, start: PipeStart, pts: V3[], inch
   if (all.length < 2 || all.reduce((s, p, i) => s + (i ? dist(p, all[i - 1]) : 0), 0) < 0.05) return { error: 'Pipa baru terlalu pendek. Klik titik ujungnya lebih jauh.' };
   for (let i = 1; i < all.length; i++) {
     const [a, b] = [all[i - 1], all[i]];
-    if (drains(start.net) && b[2] < a[2] - 0.004) return { error: 'Air tidak bisa mengalir naik. Ujung pipa buangan harus sama tinggi atau lebih tinggi dari pipa yang ditempeli.' };
+    if (drains(start.net) && b[2] < a[2] - 0.004) return { error: UPHILL };
     const k = [0, 1, 2].find((x) => Math.abs(a[x] - b[x]) > 0.004)!;
     const prev = i > 1 ? all[i - 2] : null;
     if (prev && [0, 1, 2].every((x) => x === k || Math.abs(prev[x] - a[x]) < 0.004) && (a[k] - prev[k]) * (b[k] - a[k]) < 0) return { error: 'Pipa baru berbalik di garisnya sendiri. Belokkan ke arah lain.' };
-    const over = net.segs.some((s) => Math.abs(s.a[k] - s.b[k]) > 0.004 && [0, 1, 2].every((x) => x === k || (Math.abs(s.a[x] - a[x]) < 0.02 && Math.abs(s.b[x] - a[x]) < 0.02)) && Math.min(Math.max(s.a[k], s.b[k]), Math.max(a[k], b[k])) - Math.max(Math.min(s.a[k], s.b[k]), Math.min(a[k], b[k])) > 0.03);
+    const over = net.runs.some((s) => s.ax === k && [0, 1, 2].every((x) => x === k || (Math.abs(s.a[x] - a[x]) < 0.02)) && Math.min(Math.max(s.a[k], s.b[k]), Math.max(a[k], b[k])) - Math.max(Math.min(s.a[k], s.b[k]), Math.min(a[k], b[k])) > 0.03);
     if (over) return { error: 'Sudah ada pipa di garis itu. Belokkan pipa barunya ke arah lain.' };
   }
   const next = addPipe(site, start.net, start.src, start.at, all.slice(1), inch, id);
@@ -405,10 +409,10 @@ export function pathsAt(net: PipeNet, sel: string | null): NetPath[] {
     if (f) list = net.paths.filter((p) => p.kind === f.kind).filter(on(f.at));
   } else if (sel.startsWith('C|')) {
     const c = net.cuts.find((x) => x.id === sel.slice(2));
-    if (c) list = net.paths.filter(on(c.at));
+    if (c) list = net.paths.filter(on(c.see ?? c.at));
   } else if (sel.startsWith('K|')) {
     const k = net.knots.find((x) => knotKey(x) === sel);
-    if (k) list = net.paths.filter((p) => p.kind === k.kind).filter(on(k.at));
+    if (k) list = net.paths.filter((p) => p.kind === k.kind).filter(on(k.see ?? k.at));
   } else {
     const r = net.runs.find((x) => runKey(x) === sel);
     if (r) list = net.paths.filter((p) => p.runs.has(r.id));
