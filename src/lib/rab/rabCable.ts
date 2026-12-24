@@ -43,6 +43,9 @@ export interface Cable {
   ends: string[];
   segs: CableSeg[];
   len: number;
+  /** Letak ujung kabel di alat asal & di tiap alat/lampu tujuan (`id` = salah satu `ends`). */
+  src: P3;
+  tips: { id: string; at: P3 }[];
 }
 
 /** Warna kabel = warna tuas MCB asalnya. */
@@ -169,7 +172,7 @@ function build(site: RabSiteModel): Cable[] {
   const jobs: (() => void)[] = [];
 
   /** Tarik kabel dari `from` ke semua titik menyusuri dinding & balok; jalur sejajar bersusun ke bawah supaya tidak menumpuk. */
-  const pull = (c: Omit<Cable, 'segs' | 'len'>, from: Node, to: Node[]) => {
+  const pull = (c: Omit<Cable, 'segs' | 'len' | 'src' | 'tips'>, from: Node, to: Node[]) => {
     if (!to.length) return;
     const lz = (lane++ % 6) * LANE_Z;
     const k = lz / LANE_Z;
@@ -235,12 +238,15 @@ function build(site: RabSiteModel): Cable[] {
         // Titik lampu tidak dipakai sebagai lintasan ke dinding seberang.
         tree.push(...(first.lampRoom ? r.path.slice(0, -1) : r.path));
       }
+      const tip = (n: Node): P3 => n.ext ?? [n.p[0], n.p[1], n.z];
+      const tips = to.map((n, i) => ({ id: c.ends[i], at: tip(n) }));
       const prev = out.find((x) => x.id === c.id);
       const len = segs.reduce((t, g) => t + Math.hypot(g.a[0] - g.b[0], g.a[1] - g.b[1], g.a[2] - g.b[2]), 0);
       if (prev) {
         prev.segs.push(...segs);
+        prev.tips.push(...tips);
         prev.len = r3(prev.len + len);
-      } else out.push({ ...c, segs, len: r3(len) });
+      } else out.push({ ...c, segs, len: r3(len), src: tip(from), tips });
     });
   };
 
@@ -336,6 +342,9 @@ export const NYM_SIZES: { size: NymSize; label: string; use: string }[] = [
 ];
 export const nymOf = (k: CableKind): NymSize => (k === 'SUMBER' || k === 'LANTAI' ? '4x6' : k === 'LAMPU' ? '2x2.5' : k === 'TOMBOL' ? '2x1.5' : k === 'TUKAR' ? '3x1.5' : '3x2.5');
 export const nymLabel = (k: CableKind) => NYM_SIZES.find((x) => x.size === nymOf(k))!.label;
+
+/** Diameter luar pipa conduit (mm) yang memuat satu kabel NYM jenis ini. */
+export const conduitMm = (k: CableKind) => (nymOf(k) === '4x6' ? 25 : 20);
 
 /** Total panjang jalur kabel per jenis (m), dikali jumlah unit ruangan asalnya. */
 export function cableTotals(site: RabSiteModel): { total: number; rows: { size: NymSize; label: string; use: string; len: number }[] } {

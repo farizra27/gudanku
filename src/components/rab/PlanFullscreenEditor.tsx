@@ -145,6 +145,8 @@ import { DeviceCard } from './ElecCards';
 import { PanelEditPage } from './PanelEditPage';
 import { allElec } from '@/lib/rab/rabElec';
 import { cablePrims } from '@/lib/rab/rabCable';
+import { cablePaths, cablesAt, cableSel, pathLines3 } from '@/lib/rab/rabCablePath';
+import { CableCard, CableHits, CableMark } from './CableTools';
 import { LampGroupCard, TopianLampControls } from './LampCards';
 import { TopianRadiusControls } from './TopianRadiusControls';
 import { WallBeamCanvas, WallBeamInspector } from './WallBeamTools';
@@ -1169,13 +1171,26 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('KOLOM') || extraShow.includes('CAKAR')) a.add('plan-column');
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
-    if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
+    if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer', 'cable-hit'].forEach((t) => a.add(t));
     if (extraShow.includes('PIPA')) ['pipe-fix-layer', 'pipe-net-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('BESI')) a.add('rebar-hit');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter]);
   const lockOn = lockAllow != null;
+  /** Kabel yang diklik: kunci ruasnya & kabel lain di titik yang sama. */
+  const [cabPick, setCabPick] = useState<{ keys: string[]; sel: string } | null>(null);
+  const [cabTo, setCabTo] = useState<string | null>(null);
+  const cabOn = extraShow.includes('LISTRIK') && !editLock ? cabPick : null;
+  const cabPaths = useMemo(() => {
+    const q = cableSel(site, cabOn?.sel ?? null);
+    return q ? cablePaths(site, q.c, q.seg) : [];
+  }, [site, cabOn]);
+  const cabPath = cabPaths.find((p) => p.id === cabTo) ?? cabPaths[0] ?? null;
+  const cabLines = useMemo(() => {
+    const q = cableSel(site, cabOn?.sel ?? null);
+    return q && cabPath ? pathLines3(q.c, cabPath) : null;
+  }, [site, cabOn, cabPath]);
   /** Filter struktur aktif: klik kolom/balok menampilkan info besinya. */
   const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI'].some((k) => extraShow.includes(k as ShowExtra));
   const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string } | null>(null);
@@ -1696,6 +1711,7 @@ export function PlanFullscreenEditor({
 
   const clearSelection = () => {
     setRebarPick(null);
+    setCabPick(null);
     setSelectedOpKey(null);
     setOpPick(null);
     setSelectedRoomId(null);
@@ -2037,6 +2053,14 @@ export function PlanFullscreenEditor({
     setDrag({ kind: 'column', id: colId(c), x: c.x, y: c.y, moved: false, col: c });
   };
 
+  const pickCable2d = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    e.stopPropagation();
+    const p = toWorld(e.clientX, e.clientY);
+    const keys = cablesAt(site, floor, p.x, p.y);
+    clearSelection();
+    if (keys.length) setCabPick({ keys, sel: keys[0] });
+  };
   /** Filter Besi Tulangan di denah: semua struktur di titik klik, yang tepat di bawah kursor lebih dulu. */
   const pickRebar2d = (e: React.PointerEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
@@ -2983,6 +3007,12 @@ export function PlanFullscreenEditor({
       setSidebarOpen(true);
       return;
     }
+    if (key.startsWith('cab:')) {
+      const k = key.slice(4);
+      clearSelection();
+      setCabPick({ keys: [k], sel: k });
+      return;
+    }
     if (key.startsWith('struct:')) {
       const k = key.slice(7);
       clearSelection();
@@ -3893,6 +3923,7 @@ export function PlanFullscreenEditor({
               pipeSel={pipeNetSel ?? (pipeAcc && pipeAcc.q?.kind !== 'GROUND_TANK' ? pipeFixSel : null)}
               pipePath={pipePath}
               structSel={rebarSel?.key ?? null}
+              cablePath={cabLines}
               pipeMore={pipeMore}
               onPipeSel={(k) => {
                 if (/^[FP]\|/.test(k)) setPipeFixSel(k);
@@ -4541,6 +4572,11 @@ export function PlanFullscreenEditor({
             {pipeNetSel && (
               <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
                 <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} onError={setPipeNetErr} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
+              </div>
+            )}
+            {cabOn && cableSel(site, cabOn.sel) && (
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="cable-card">
+                <CableCard site={site} sel={cabOn.sel} near={cabOn.keys} paths={cabPaths} path={cabPath} onPath={setCabTo} onSel={(k) => setCabPick({ ...cabOn, sel: k })} onClose={() => setCabPick(null)} />
               </div>
             )}
             {rebarSel && rebarPick && (
@@ -5689,6 +5725,13 @@ export function PlanFullscreenEditor({
                 />
               )}
 
+              {/* Kabel: klik = info & sorotan jalurnya; di bawah lampu & alat supaya keduanya tetap mudah dipilih. */}
+              {extraShow.includes('LISTRIK') && !ground2d && (
+                <>
+                  {!canvasMode && !structTool && <CableHits site={site} floor={floor} onPick={pickCable2d} />}
+                  {cabOn && <CableMark site={site} sel={cabOn.sel} path={cabPath} floor={floor} k={fontDot / 100} />}
+                </>
+              )}
               {/* Update 22 Des: lampu — klik, seret (Shift = satu kelompok) */}
               <LampLayer
                 site={site}

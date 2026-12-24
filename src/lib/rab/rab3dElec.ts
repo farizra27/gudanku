@@ -111,5 +111,5 @@ export function panelWires(p: PlacedElec, mcbs: RabMcb[], color: (m: RabMcb) => 
 
 export const cableItems = (cs: Cable[], floor?: number): Item3[] =>
   cs.flatMap((c) =>
-    c.segs.filter((s) => floor == null || s.floor === floor).map((s): Item3 => ({ kind: 'CABLE', floor: s.floor, elec: c.sw ?? c.panel, mcb: c.mcb, cable: c.id, solid: { type: 'tube', a: s.a, b: s.b, r: 0.011 }, color: c.color })),
+    c.segs.flatMap((s, i): Item3[] => (floor != null && s.floor !== floor ? [] : [{ kind: 'CABLE', floor: s.floor, pk: `cab:${c.id}#${i}`, elec: c.sw ?? c.panel, mcb: c.mcb, cable: c.id, solid: { type: 'tube', a: s.a, b: s.b, r: 0.011 }, color: c.color }])),
   );
