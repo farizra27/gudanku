@@ -177,8 +177,8 @@ export function fixtureParts(f: RabFurniture, z0: number, z: number): SanPart[] 
 export const TANK_WATER = '#7cc4ec';
 /** Warna dinding bata ground tank. */
 export const TANK_BRICK = '#b9785a';
-/** Titik pemipaan. `surf` = muka lantai/tanah di titik itu, `pipeZ` = elevasi pipa yang datang ke pembuangan. */
-export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null): SanPart[] {
+/** Titik pemipaan. `surf` = muka lantai/tanah di titik itu, `pipeZ` = elevasi pipa yang datang ke pembuangan, `vented` = septictank sudah punya pipa angin sendiri. */
+export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null, vented = false): SanPart[] {
   const out: SanPart[] = [];
   const el = pointElev(q);
   const z0 = surf + el;
@@ -224,9 +224,9 @@ export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null
         g.box(cu, cv, 0.05, 0.016, 0.022, 0.032, '#d1d5db');
         const s = Math.min(0.5, w * 0.45);
         hatch(0, l * 0.29, s);
-        // Pipa hawa.
-        g.rod([[w * 0.36, l * 0.42, 0], [w * 0.36, l * 0.42, 0.45]], 0.03, PVC, 'KERAMIK', true);
-        g.rod([[w * 0.36, l * 0.42 - 0.07, 0.45], [w * 0.36, l * 0.42 + 0.07, 0.45]], 0.032, PVC, 'KERAMIK', true);
+        // Pipa hawa pendek, selama ujung pipa angin belum ditaruh.
+        if (!vented) g.rod([[w * 0.36, l * 0.42, 0], [w * 0.36, l * 0.42, 0.45]], 0.03, PVC, 'KERAMIK', true);
+        if (!vented) g.rod([[w * 0.36, l * 0.42 - 0.07, 0.45], [w * 0.36, l * 0.42 + 0.07, 0.45]], 0.032, PVC, 'KERAMIK', true);
       } else if (q.kind === 'RESAPAN') {
         hatch(0, 0, Math.min(0.5, w * 0.5));
       } else hatch(0, 0, w * 0.62);
@@ -282,6 +282,17 @@ export function pointParts(q: RabPlumbPoint, surf: number, pipeZ?: number | null
         g.rod([[c * r * 1.35, s * r * 1.35, 0.01], [c * r * 1.3, s * r * 1.3, r * 1.1], [c * r * 0.55, s * r * 0.55, r * 1.9]], 0.0045, '#9ca3af', 'LOGAM');
       }
       g.cyl(0, 0, r * 0.65, r * 1.85, r * 1.85 + 0.01, '#9ca3af', 'LOGAM');
+      return out;
+    }
+    case 'PIPA_ANGIN': {
+      // Ujung pipa angin: T terbalik dengan dua mulut berkasa menghadap samping.
+      g.rod([[0, 0, -0.12], [0, 0, 0]], r, PVC, 'KERAMIK');
+      g.rod([[0, 0, -r * 2.6], [0, 0, -r * 1.2]], r * 1.22, PVC, 'KERAMIK');
+      g.rod([[-r * 2.6, 0, 0], [r * 2.6, 0, 0]], r * 1.05, PVC, 'KERAMIK');
+      for (const s of [-1, 1]) {
+        g.rod([[s * r * 2.1, 0, 0], [s * r * 3, 0, 0]], r * 1.22, PVC, 'KERAMIK');
+        g.rod([[s * r * 2.98, 0, 0], [s * r * 3.03, 0, 0]], r * 0.92, '#374151');
+      }
       return out;
     }
     case 'BUANG_GOT':

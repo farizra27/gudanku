@@ -5,12 +5,13 @@ import type { RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { floorWallH } from '@/lib/rab/rabElevation';
 import { WALL_FIXTURES } from '@/lib/rab/rabFixture';
-import { wallOd } from '@/lib/rab/rabPlumbing';
+import { elevRange, wallOd } from '@/lib/rab/rabPlumbing';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { houseOf } from '@/lib/rab/rabPipeRoute';
 import { pipeNetOf, wallPoint, type NetFit, type NetPath, type ValveSpot } from '@/lib/rab/rabPipeNet';
 import { patchValve, valveEdit, type PipeCut, type PipeRun, type V3 } from '@/lib/rab/rabPipeShift';
-import { runKey, shiftBlock, snapShift, tryAddCut, tryMove, trySlideCut, tryValve, VALVE_EDGE, valveBlock, type RunView } from '@/lib/rab/rabPipeDrag';
+import { crossOf, padBox, pipeBoxes, type BoxPart } from '@/lib/rab/rabPipeBox';
+import { runKey, shiftBlock, snapShift, tryAddCut, tryMove, tryMoveBox, trySlideCut, tryValve, VALVE_EDGE, valveBlock, type RunView } from '@/lib/rab/rabPipeDrag';
 import { accFloor, accLabel, accOf, accZ, hasZ, marginsOf, putAcc, snapAcc, snapAccZ, zLinked, type Acc, type AccSpot } from '@/lib/rab/rabPipeSnap';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useWindowDrag } from './RosterTools';
@@ -26,12 +27,14 @@ const near = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
 
 type Live =
   | { m: 'SIDE' | 'UP'; g: number[]; d: V3; hint: string; bad: string | null }
+  | { m: 'BOX'; p: BoxPart; g: number[]; d: V3 }
+  | { m: 'PAD'; p: BoxPart; side: number; g: number[]; v: number }
   | { m: 'CUT'; c: PipeCut; g: number[]; at: number }
   | { m: 'VALVE'; to: { room: string; side: number; off: number; out: boolean; z: number } | null; bad: string | null }
   | { m: 'TOWER'; t: number; at: V3 }
   | { m: 'ACC' | 'ACCZ'; g: number[]; spot: AccSpot; z: number; hint: string; lines: [Pt, Pt][]; moved: boolean };
 
-export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; sel: string; path: NetPath | null; mobile?: boolean; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onError: (t: string) => void; requestDraw: () => void }>(function Pipe3D({ site, sel, path, mobile, onSite, onSelect, onError, requestDraw }, ref) {
+export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; sel: string; path: NetPath | null; more?: string[]; mobile?: boolean; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onError: (t: string) => void; requestDraw: () => void }>(function Pipe3D({ site, sel, path, more = [], mobile, onSite, onSelect, onError, requestDraw }, ref) {
   const [cam, setCam] = React.useState<WallCam | null>(null);
   const [live, setLive] = React.useState<Live | null>(null);
   const liveRef = React.useRef<Live | null>(null);
@@ -99,11 +102,38 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
     return null;
   };
 
+  const boxMid = (p: BoxPart): V3 => [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2];
+  const unit = (k: number): V3 => [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];
+  /** Letak kursor untuk pembungkus: badan di bidang melintangnya, atau satu sisi di sumbunya. */
+  const readBox = (e: { clientX: number; clientY: number }, p: BoxPart, side?: number): number[] | null => {
+    if (!cam) return null;
+    const r = cam.ray(e.clientX, e.clientY);
+    const c = boxMid(p);
+    if (side != null) {
+      const v = onAxis(r, c, unit(crossOf(p.ax)[side >> 1]));
+      return v == null ? null : [v];
+    }
+    if (p.ax === 2 && Math.abs(r.d[2]) / (Math.hypot(...r.d) || 1) > 0.12) return onLevel(r, c[2]);
+    const x = p.ax === 1 || (p.ax === 2 && Math.abs(r.d[0]) < Math.abs(r.d[1]));
+    const v = onAxis(r, c, unit(x ? 0 : 1));
+    return v == null ? null : x ? [v, 0] : [0, v];
+  };
+
   useWindowDrag(
     !!live,
     (e) => {
       const l = liveRef.current;
       if (!l || !cam) return;
+      if (l.m === 'BOX') {
+        const v = readBox(e, l.p);
+        if (v) put({ ...l, d: [Math.round((v[0] - l.g[0]) * 100) / 100, Math.round((v[1] - l.g[1]) * 100) / 100, 0] });
+        return;
+      }
+      if (l.m === 'PAD') {
+        const v = readBox(e, l.p, l.side);
+        if (v) put({ ...l, v: Math.max(0.02, Math.min(1, Math.round((l.p.pad[l.side] + (v[0] - l.g[0]) * (l.side % 2 ? 1 : -1)) * 100) / 100)) });
+        return;
+      }
       if (l.m === 'SIDE' || l.m === 'UP') {
         const v = read(e, l.m);
         if (!v || !run || !view || !big) return;
@@ -169,7 +199,7 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
           const v = read(e, 'ACCZ');
           if (!v) return;
           const z0 = accZ(site, acc) + v[0] - l.g[0];
-          const z = acc.f ? snapAccZ(site, acc, f, Math.max(0.1, Math.min(H - 0.1, z0)), valves) : { z: Math.round(Math.max(-3, Math.min(1.5, z0)) * 100) / 100, hint: '' };
+          const z = acc.f ? snapAccZ(site, acc, f, Math.max(0.1, Math.min(H - 0.1, z0)), valves) : { z: Math.round(Math.max(elevRange(acc.q)[0], Math.min(elevRange(acc.q)[1], z0)) * 100) / 100, hint: '' };
           return put({ ...l, z: z.z, hint: z.hint, moved: true });
         }
         if (acc.f && WALL_FIXTURES.includes(acc.f.kind) && hasZ(acc)) {
@@ -195,7 +225,11 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
         onSite(r.site);
         if (r.key) onSelect(r.key);
       };
-      if ((l.m === 'SIDE' || l.m === 'UP') && run) {
+      if (l.m === 'BOX') {
+        if (l.d.some((x) => Math.abs(x) > 0.004)) done(tryMoveBox(site, l.p.id, l.d, rabUid));
+      } else if (l.m === 'PAD') {
+        if (Math.abs(l.v - l.p.pad[l.side]) > 0.004) done({ site: padBox(site, l.p.id, l.side, l.v) });
+      } else if ((l.m === 'SIDE' || l.m === 'UP') && run) {
         if (l.d.some((x) => Math.abs(x) > 0.004)) done(tryMove(site, run, l.d, rabUid()));
       } else if (l.m === 'CUT') {
         if (Math.abs(l.at - l.c.at[l.c.ax]) > 0.004) done(trySlideCut(site, l.c.id, l.at));
@@ -392,6 +426,50 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
       )
     );
   };
+  const drawBox = () => {
+    if (!sel.startsWith('B|')) return null;
+    const id = sel.slice(2);
+    const list = pipeBoxes(live?.m === 'PAD' ? padBox(site, id, live.side, live.v) : site).filter((p) => p.id === id);
+    const d: V3 = live?.m === 'BOX' ? live.d : [0, 0, 0];
+    return list.map((p) => {
+      const c = (i: number): V3 => add([i & 1 ? p.b[0] : p.a[0], i & 2 ? p.b[1] : p.a[1], i & 4 ? p.b[2] : p.a[2]], d);
+      const m = add(boxMid(p), d);
+      const [e0, e1] = [0, 1].map((t) => m.map((x, k) => (k === p.ax ? (t ? p.b[k] : p.a[k]) : x)) as V3);
+      const src = pipeBoxes(site).find((q) => q.id === id && q.floor === p.floor) ?? p;
+      return (
+        <g key={p.floor} data-testid="pipe3d-box">
+          {[[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].map(([i, j]) => (
+            <React.Fragment key={`${i}${j}`}>{line([c(i), c(j)], INK, 2)}</React.Fragment>
+          ))}
+          {line([e0, e1], '#000', mobile ? 40 : 30, {
+            strokeOpacity: 0,
+            style: none,
+            className: 'pointer-events-auto cursor-move',
+            ...{ 'data-testid': 'pipe3d-box-body' },
+            onPointerDown: (e) => {
+              const g = readBox(e, src);
+              start(e, g && { m: 'BOX', p: src, g, d: [0, 0, 0] });
+            },
+          })}
+          {live?.m !== 'BOX' &&
+            [0, 1, 2, 3].map((i) => {
+              const k = crossOf(p.ax)[i >> 1];
+              const q = px(m.map((x, a) => (a === k ? (i % 2 ? p.b[a] : p.a[a]) : x)) as V3);
+              return (
+                q && (
+                  <circle key={i} cx={q[0]} cy={q[1]} r={R * 0.85} fill={live?.m === 'PAD' && live.side === i ? '#facc15' : '#fff'} stroke={INK} strokeWidth={2.5} style={none} className="pointer-events-auto cursor-move" data-testid={`pipe3d-box-side-${i}`} aria-label="Tarik sisi pembungkus" onPointerDown={(e) => {
+                    const g = readBox(e, src, i);
+                    start(e, g && { m: 'PAD', p: src, side: i, g, v: src.pad[i] });
+                  }} />
+                )
+              );
+            })}
+          {live?.m === 'BOX' && text(px(m), `Geser ${cm(Math.hypot(d[0], d[1]))} cm`)}
+          {live?.m === 'PAD' && text(px(m), `${cm(live.v)} cm dari pipa`)}
+        </g>
+      );
+    });
+  };
   const ends = path && !live ? ([[path.pts[0], path.from], [path.pts[path.pts.length - 1], path.to]] as const) : [];
   return (
     <svg ref={svgRef} className="pointer-events-none absolute inset-0 z-10 h-full w-full" data-testid="pipe3d" data-sel={sel}>
@@ -408,7 +486,11 @@ export const Pipe3D = React.forwardRef<WallShapeHandle, { site: RabSiteModel; se
           )
         );
       })}
+      {net.runs.filter((r) => more.includes(runKey(r))).map((r) => (
+        <React.Fragment key={r.id}>{line([r.a, r.b], INK, 5, { strokeOpacity: 0.9, ...{ 'data-testid': 'pipe3d-more' } })}</React.Fragment>
+      ))}
       {drawRun()}
+      {drawBox()}
       {drawCuts()}
       {drawValve()}
       {drawAcc()}

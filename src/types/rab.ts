@@ -1292,7 +1292,7 @@ export interface RabBeamAdded {
 }
 
 /** DWG Notulen 01 T7: titik sanitasi & pipa yang digambar di DWG Builder. */
-export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'BUANG_GOT' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG' | 'GROUND_TANK' | 'METERAN_AIR';
+export type RabPlumbPointKind = 'KLOSET' | 'WASTAFEL' | 'SHOWER' | 'KRAN' | 'FLOOR_DRAIN' | 'SEPTIC' | 'RESAPAN' | 'KONTROL' | 'KRAN_WC' | 'WATER_HEATER' | 'ROOF_DRAIN' | 'BUANG_HUJAN' | 'BUANG_GOT' | 'SUMUR_BOR' | 'POMPA_TARIK' | 'POMPA_DORONG' | 'GROUND_TANK' | 'METERAN_AIR' | 'PIPA_ANGIN';
 /** Ground tank (tandon bawah). Ukuran luar & kedalaman di w/l/d titiknya; tebal dalam meter. Kosong = bawaan. */
 export interface RabGroundTank {
   /** Dinding beton bertulang (bawaan) atau bata merah + kolom praktis. */
@@ -1326,8 +1326,10 @@ export interface RabPlumbPoint {
   inch?: string;
   /** Tampilan BUANG_HUJAN / BUANG_GOT: 1 = bak bergril, 2 = ujung pipa. Kosong = bak (di lantai atas selalu pipa). */
   look?: 1 | 2;
-  /** Elevasi sumber air dari muka tanah / lantai (m; minus = tertanam). Kosong = bawaan. */
+  /** Elevasi sumber air dari muka tanah / lantai (m; minus = tertanam), atau tinggi ujung PIPA_ANGIN. Kosong = bawaan. */
   elev?: number;
+  /** PIPA_ANGIN: id septictank asalnya. Kosong = septictank terdekat. */
+  of?: string;
   /** Update 10 Des: milik unit berbeda ke-k. Kosong = unit asli. */
   unit_k?: number;
 }
@@ -1369,6 +1371,18 @@ export interface RabPipeMove {
   dz?: number;
   /** true = bukan geseran, melainkan sudut tambahan yang memecah sisi ini di `from` (= `to`). */
   cut?: boolean;
+}
+
+/** Pembungkus pipa yang terlihat: papan fiber semen berangka hollow, atau kawat ayam + cor beton + plester + aci + cat. */
+export interface RabPipeBox {
+  id: string;
+  mat: 'PAPAN' | 'BETON';
+  /** Sisi pipa di dalamnya; dikenali seperti RabPipeMove (jaringan, arah, garis & rentangnya). */
+  pipes: Pick<RabPipeMove, 'net' | 'ax' | 'at' | 'from' | 'to'>[];
+  /** Jarak muka luar pembungkus dari pipa terluar (m) di 4 sisi melintang: sumbu pertama min, maks, sumbu kedua min, maks. null = otomatis (rapat, menyambung ke dinding terdekat). */
+  pad?: (number | null)[];
+  /** Warna cat (#rrggbb). Kosong = putih dinding. */
+  color?: string;
 }
 
 /** Pemipaan otomatis: letak ball valve pilihan user. */
@@ -1532,6 +1546,7 @@ export interface RabSiteModel {
   universal?: { kelvin?: number; ceiling_cm?: number; /** Batch 23: cat dinding dalam semua ruangan. */ paint_in?: string; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number };
   /** Pemipaan otomatis: sisi pipa & ball valve yang diatur user. */
   pipe_edits?: { moves?: RabPipeMove[]; valves?: RabPipeValve[] };
+  pipe_boxes?: RabPipeBox[];
   /** Revisi 16 Des (B5): material bijian (keramik per dus, pipa per batang). */
   mat_pick?: RabMaterialPick;
   /** Import DXF (15 Des): denah hasil import yang diedit terpisah. Kosong = belum ada. */

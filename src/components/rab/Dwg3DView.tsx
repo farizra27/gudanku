@@ -244,6 +244,7 @@ export function Dwg3DView({
   first,
   pipeSel,
   pipePath,
+  pipeMore,
   onPipeSel,
   onPipeError,
 }: {
@@ -253,6 +254,8 @@ export function Dwg3DView({
   pipeSel?: string | null;
   /** Jalur ujung awal ke tujuan yang disorot. */
   pipePath?: NetPath | null;
+  /** Sisi pipa lain yang ikut dipilih (Shift + klik). */
+  pipeMore?: string[];
   onPipeSel?: (key: string) => void;
   onPipeError?: (text: string) => void;
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
@@ -300,7 +303,7 @@ export function Dwg3DView({
   show?: Show3;
   /** Revisi 3D 17 Des: bukaan terpilih (disorot) & klik kusen/daun = Edit Pintu/Jendela. */
   selectedOpKey?: string | null;
-  onPickOpening?: (key: string, floor: number) => void;
+  onPickOpening?: (key: string, floor: number, multi?: boolean) => void;
   /** Revisi 20 Des: klik ruangan di 3D hanya memilih + memunculkan tombol Edit Ruangan & Informasi. */
   onEditRoom?: (roomId: string) => void;
   renderRoomInfo?: (roomId: string, close: () => void) => ReactNode;
@@ -695,7 +698,7 @@ export function Dwg3DView({
         return;
       }
       if (look && e.pointerId === look.id) look = null;
-      else if (down && e.button === 0 && !tapSwitch(e.clientX, e.clientY, false)) pick(e.clientX, e.clientY);
+      else if (down && e.button === 0 && !tapSwitch(e.clientX, e.clientY, false)) pick(e.clientX, e.clientY, false, e.shiftKey);
       down = null;
     };
     const onWheel = (e: WheelEvent) => {
@@ -758,7 +761,10 @@ export function Dwg3DView({
       const meshes = (c.built?.parts || [])
         .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.land || p.it.cant || p.it.pk) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
-      let hit = ray.intersectObjects(meshes, false)[0];
+      const all = ray.intersectObjects(meshes, false);
+      let hit = all[0];
+      // Filter Pemipaan aktif: pipa di dalam pembungkus tetap bisa diklik menembus pembungkusnya.
+      if (String(hit?.object.userData.pk ?? '').startsWith('net:B|')) hit = all.find((q) => q.distance < hit.distance + 0.8 && /^net:[RMVC]\|/.test(String(q.object.userData.pk ?? ''))) ?? hit;
       // Pipa & tuas kecil: dicoba juga beberapa piksel di sekitarnya.
       if (!hit?.object.userData.op) {
         const small = meshes.filter((m) => m.userData.pk);
@@ -831,7 +837,7 @@ export function Dwg3DView({
       c.dirty = true;
       return !!s;
     }
-    function pick(x: number, y: number, touch = false) {
+    function pick(x: number, y: number, touch = false, multi = false) {
       if (tipRef.current) tipRef.current.style.display = 'none';
       if (live.current.locked) return;
       const sw = touch ? switchAt(x, y, true) : null;
@@ -839,7 +845,7 @@ export function Dwg3DView({
       live.current.setSwPop(null);
       if (h?.op && h.floor != null) {
         live.current.setRoomPop(null);
-        live.current.onPickOpening?.(h.op, h.floor);
+        live.current.onPickOpening?.(h.op, h.floor, multi);
         return;
       }
       const room = h && 'room' in h ? h.room : undefined;
@@ -880,7 +886,7 @@ export function Dwg3DView({
         const h = live.current.locked ? null : hitAt(x, y);
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
-        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
+        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
@@ -1992,7 +1998,7 @@ export function Dwg3DView({
       {landId && onSite && !locked && !shot && !wallEdit && <Land3D ref={landRef} key={landId} site={site} id={landId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {mezzId && onSite && !locked && !shot && !wallEdit && <Mezz3D ref={mezzRef} key={mezzId} site={site} id={mezzId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {tankId && onSite && !locked && !shot && !wallEdit && <Tank3D ref={tankRef} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
-      {pipeSel && onSite && onPipeSel && !locked && !shot && !wallEdit && <Pipe3D ref={pipeRef} key={pipeSel} site={site} sel={pipeSel} path={pipePath ?? null} mobile={mobile} onSite={onSite} onSelect={onPipeSel} onError={onPipeError ?? (() => {})} requestDraw={redraw} />}
+      {pipeSel && onSite && onPipeSel && !locked && !shot && !wallEdit && <Pipe3D ref={pipeRef} key={pipeSel} site={site} sel={pipeSel} path={pipePath ?? null} more={pipeMore} mobile={mobile} onSite={onSite} onSelect={onPipeSel} onError={onPipeError ?? (() => {})} requestDraw={redraw} />}
       {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}

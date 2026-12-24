@@ -7,6 +7,7 @@ import { sideFrame } from './rabElec';
 import { wallOd } from './rabPlumbing';
 import { houseOf, inFooting, pipeHit, type Obstacle } from './rabPipeRoute';
 import { inGap, inWallAt, pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath, type PipeNet, type ValveSpot } from './rabPipeNet';
+import { boxRuns, followBoxes, segHid } from './rabPipeBox';
 import { addCut, movePipe, patchValve, removeCut, resetPipe, runKey, slideCut, type PipeRun, type V3 } from './rabPipeShift';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -22,12 +23,14 @@ export interface RunView {
   b: Pt;
 }
 
-export function runViews(net: PipeNet, floor: number, ground: boolean, only?: NetKind | null, seen = false): RunView[] {
+export function runViews(net: PipeNet, floor: number, ground: boolean, only?: NetKind | null, seen: RabSiteModel | null = null): RunView[] {
+  // `seen` = hanya yang terlihat (tidak tertanam & tidak dibungkus).
+  const hid = seen ? segHid(seen) : null;
   const by = new Map<string, RunView>();
   const runs = new Map(net.runs.map((r) => [r.id, r]));
   for (const s of net.segs) {
     const run = s.run ? runs.get(s.run) : undefined;
-    if (!run || s.floor !== floor || s.under !== ground || (only && s.kind !== only) || (seen && s.hid)) continue;
+    if (!run || s.floor !== floor || s.under !== ground || (only && s.kind !== only) || hid?.(s)) continue;
     // Pipa tegak yang sangat pendek (sambungan ke alat) tidak digambar di denah.
     if (run.ax === 2 && Math.abs(s.b[2] - s.a[2]) < 0.15) continue;
     const v = by.get(run.id);
@@ -96,7 +99,25 @@ export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string):
   if (hit) return { error: refuse(hit) };
   const next = movePipe(site, run, d, newId);
   if (pipeNetOf(next).clash > net.clash) return { error: refuse('struktur di sambungannya') };
-  return { site: next, key: `M|${run.mv ?? newId}` };
+  const key = `M|${run.mv ?? newId}`;
+  return { site: followBoxes(site, run, next, key), key };
+}
+/** Geser pembungkus pipa beserta semua pipa di dalamnya. */
+export function tryMoveBox(site: RabSiteModel, id: string, d: V3, newId: () => string): { site: RabSiteModel; key: string } | { error: string } {
+  let cur = site;
+  const box = () => cur.pipe_boxes?.find((b) => b.id === id);
+  const n = box() ? boxRuns(site, box()!).length : 0;
+  if (!n) return { error: 'Pipa di dalam pembungkus ini sudah tidak ada.' };
+  const done = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const run = boxRuns(cur, box()!).find((r) => !done.has(runKey(r)));
+    if (!run) break;
+    const r = tryMove(cur, run, d, newId());
+    if ('error' in r) return r;
+    cur = r.site;
+    done.add(r.key);
+  }
+  return { site: cur, key: `B|${id}` };
 }
 
 export { resetPipe };

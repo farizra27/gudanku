@@ -149,7 +149,7 @@ export function houseOf(site: RabSiteModel): House {
 }
 /** Semua masukan denah & struktur (tanpa perabot, titik pemipaan, listrik, dan tampilan). */
 export const structKey = (site: RabSiteModel): string =>
-  JSON.stringify({ ...site, furniture: 0, plumbing: 0, pipe_edits: 0, dxf_imports: 0, notes: 0, calc_area_rooms: 0, lisplang: 0, universal: { ceiling_cm: site.universal?.ceiling_cm }, rooms: site.rooms.map((r) => ({ ...r, lisp: 0, rosters: 0, arches: 0, screens: 0, niches: 0, wp: 0, elec: 0, leds: 0, wall_decor: 0, lamps: 0 })) });
+  JSON.stringify({ ...site, furniture: 0, plumbing: 0, pipe_edits: 0, pipe_boxes: 0, dxf_imports: 0, notes: 0, calc_area_rooms: 0, lisplang: 0, universal: { ceiling_cm: site.universal?.ceiling_cm }, rooms: site.rooms.map((r) => ({ ...r, lisp: 0, rosters: 0, arches: 0, screens: 0, niches: 0, wp: 0, elec: 0, leds: 0, wall_decor: 0, lamps: 0 })) });
 
 function makeHouse(site: RabSiteModel): House {
   const pos = layoutSite(site);
@@ -195,7 +195,7 @@ function makeHouse(site: RabSiteModel): House {
   }));
   const slab = Number(site.structure?.slab_t) || 0.12;
   const under = new Map(floors.map((f, i) => [f, floors[i + 1] != null ? base.get(floors[i + 1])! - slab : Infinity]));
-  const model = buildModel3({ ...site, furniture: undefined, plumbing: undefined, universal: { ...site.universal, pipe_auto: false } }, { struct: true, show: {} });
+  const model = buildModel3({ ...site, furniture: undefined, plumbing: undefined, pipe_boxes: undefined, universal: { ...site.universal, pipe_auto: false } }, { struct: true, show: {} });
   const slabs = model.items.flatMap((i) => (i.kind === 'FLOOR' && i.solid.type === 'prism' ? [{ f: i.floor, s: i.solid, box: boxOf(i.solid.poly) }] : []));
   const finish = (f: number, x: number, y: number) =>
     slabs.reduce((z, { f: g, s, box }) => (g === f && inBox(box, x, y, 0.001) && pointInPoly(s.poly, x, y) && !s.holes?.some((o) => pointInPoly(o, x, y)) ? Math.max(z, s.z1 + tiltAt(s.tilt, x, y)) : z), -Infinity);
@@ -314,6 +314,8 @@ export interface RouterOpt {
   inWall: boolean;
   /** Jari-jari pipa (m). */
   r: number;
+  /** Perabot & alat sanitasi per lantai [lantai, x0, y0, x1, y1]: pipa tegak tidak berdiri di dalamnya. */
+  stuff?: [number, number, number, number, number][];
 }
 
 export class PipeRouter {
@@ -434,7 +436,7 @@ export class PipeRouter {
 
   /** Biaya per meter pipa tegak antara dua tingkat berurutan. */
   private rise(a: Level, b: Level, x: number, y: number): number {
-    const own = this.taken.some(([tx, ty, z0, z1]) => Math.abs(tx - x) < 0.1 && Math.abs(ty - y) < 0.1 && z0 < b.z - 0.05 && z1 > a.z + 0.05) ? 9 : 0;
+    const own = (this.taken.some(([tx, ty, z0, z1]) => Math.abs(tx - x) < 0.1 && Math.abs(ty - y) < 0.1 && z0 < b.z - 0.05 && z1 > a.z + 0.05) ? 9 : 0) + (b.kind === 'TOP' && this.o.stuff?.some(([f, x0, y0, x1, y1]) => f === b.f && x > x0 - this.o.r && x < x1 + this.o.r && y > y0 - this.o.r && y < y1 + this.o.r) ? 25 : 0);
     if (b.kind === 'FLOOR') {
       // Menembus pelat: di samping balok, di dalam rumah.
       const c = this.flags(b.f, x, y);

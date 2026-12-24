@@ -1,5 +1,6 @@
 /** Pemipaan otomatis di RAB: gabungan pipa gambar manual + pipa otomatis, knee, T, dan ball valve. */
 import type { MasterMaterialSpec, RabSiteModel } from '@/types/rab';
+import { boxRows } from './rabPipeBox';
 import { FIT_LABEL, netTotals, pipeNetOf } from './rabPipeNet';
 import { hasPlumbing, INCH_LABEL, INCH_MM, PIPE_LABEL, plumbingRows, plumbingSummary, pipeRow, type PlumbRow, type PlumbSummary } from './rabPlumbing';
 
@@ -49,7 +50,7 @@ function fitRows(site: RabSiteModel): PlumbRow[] {
 }
 
 /** Semua baris RAB pemipaan dari gambar (titik, galian, tutup beton, pipa, knee, T, ball valve). */
-export const allPlumbingRows = (site: RabSiteModel, specs?: MasterMaterialSpec[]): PlumbRow[] => (hasPlumbing(site) ? [...plumbingRows(site, specs, allPlumbing(site)), ...fitRows(site)] : []);
+export const allPlumbingRows = (site: RabSiteModel, specs?: MasterMaterialSpec[]): PlumbRow[] => (hasPlumbing(site) ? [...plumbingRows(site, specs, allPlumbing(site)), ...fitRows(site), ...boxRows(site)] : []);
 
 /**
  * Belum ada titik pemipaan tergambar, tetapi pipa air bersih otomatis sudah tersambung dari tower air:
@@ -59,5 +60,5 @@ export function cleanPipeRows(site: RabSiteModel, specs?: MasterMaterialSpec[]):
   if (hasPlumbing(site)) return [];
   const s = allPlumbing(site);
   if (!s.pipes.length) return [];
-  return [...s.pipes.map((p) => pipeRow(site, p, specs)), ...s.knees.map((k): PlumbRow => [`Knee ${k.deg}° pipa ${PIPE_LABEL[k.kind].toLowerCase()} ${k.size}`, 'bh', k.n, `${k.n} belokan ${k.deg}° di jalur pipa`]), ...fitRows(site)];
+  return [...s.pipes.map((p) => pipeRow(site, p, specs)), ...s.knees.map((k): PlumbRow => [`Knee ${k.deg}° pipa ${PIPE_LABEL[k.kind].toLowerCase()} ${k.size}`, 'bh', k.n, `${k.n} belokan ${k.deg}° di jalur pipa`]), ...fitRows(site), ...boxRows(site)];
 }

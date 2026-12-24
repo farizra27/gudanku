@@ -5,6 +5,7 @@
 import { wallBeamPrims } from './rabWallBeam';
 import { cablePrims } from './rabCable';
 import { netPrims } from './rabPipeNet';
+import { boxPrims } from './rabPipeBox';
 import { plintPrims } from './rabPlint';
 import { EXTERIOR_LAYERS } from './rabExterior';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } from './rabPlan';
@@ -125,6 +126,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
     return out.length === 1 && out[0].x1 === p.x1 && out[0].y1 === p.y1 && out[0].x2 === p.x2 && out[0].y2 === p.y2 ? [p] : out;
   };
   if (o.extra.includes('LISTRIK')) prims = [...prims, ...cablePrims(site, floor)];
+  if (site.pipe_boxes?.length) prims = [...prims, ...boxPrims(site, floor)];
   if (o.extra.includes('PIPA')) prims = [...prims, ...netPrims(site, floor)];
   if (o.extra.includes('PLINT')) prims = [...prims, ...plintPrims(site, floor)];
   const has = (k: PdfExtra) => o.extra.includes(k);

@@ -2,19 +2,21 @@
 /** Kartu pengaturan ball valve & sisi pipa terpilih (kanvas DWG). */
 import React from 'react';
 import { ArrowRight, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import type { RabPipeValve, RabSiteModel } from '@/types/rab';
+import type { RabPipeValve, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import type { Rect } from '@/lib/rab/rabPlan';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { floorWallH } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { sideHoles } from '@/lib/rab/rabElecEdit';
-import { INCH_LABEL } from '@/lib/rab/rabPlumbing';
 import { houseOf } from '@/lib/rab/rabPipeRoute';
 import { pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath } from '@/lib/rab/rabPipeNet';
+import { BOX_COLOR, BOX_LABEL, boxOfRun, boxPipes, padBox, patchBox, pipeBoxes, wrapPipes } from '@/lib/rab/rabPipeBox';
+import { addVent, dropPoint, elevRange, INCH_LABEL, pointInch, ventsOf } from '@/lib/rab/rabPlumbing';
 import { patchValve, resetPipe, valveEdit } from '@/lib/rab/rabPipeShift';
 import { pathLen, removeCut, runKey, tryAddCut, tryMove, tryRemoveRun, tryValve, VALVE_EDGE } from '@/lib/rab/rabPipeDrag';
 import { accFloor, accLabel, accZ, hasZ, marginsOf, putAcc, snapAcc, zLinked, type Acc } from '@/lib/rab/rabPipeSnap';
 import type { V3 } from '@/lib/rab/rabPipeShift';
+import { floorName } from '@/lib/rab/rabFloors';
 import { rabUid } from '@/lib/rab/rabStore';
 import { DraftNumber } from './RabUi';
 import { lampField } from './LampCards';
@@ -99,7 +101,7 @@ function PathInfo({ inch, len, paths, path, onPath }: { inch: string; len?: numb
   );
 }
 
-export function PipeNetCard({ site, sel, pos, paths, path, onPath, readOnly, error, onError, onSite, onSelect, onClose }: { site: RabSiteModel; sel: string; pos: Map<string, Rect>; paths: NetPath[]; path: NetPath | null; onPath: (id: string) => void; readOnly: boolean; error: string; onError: (t: string) => void; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onClose: () => void }) {
+export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], multi = false, onMulti, onMore, readOnly, error, onError, onSite, onSelect, onClose }: { site: RabSiteModel; sel: string; pos: Map<string, Rect>; paths: NetPath[]; path: NetPath | null; onPath: (id: string) => void; /** Sisi pipa lain yang ikut dipilih. */ more?: string[]; multi?: boolean; onMulti?: (v: boolean) => void; onMore?: (l: string[]) => void; readOnly: boolean; error: string; onError: (t: string) => void; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onClose: () => void }) {
   const net = pipeNetOf(site);
   /** Isian yang ditolak kembali ke angka semula. */
   const [tick, setTick] = React.useState(0);
@@ -135,6 +137,7 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, readOnly, err
         </>
       );
     }
+    if (sel.startsWith('B|')) return <BoxFields site={site} id={sel.slice(2)} readOnly={readOnly} onSite={onSite} onError={onError} onClose={onClose} />;
     const run = net.runs.find((r) => runKey(r) === sel);
     if (!run) return null;
     const segs = net.segs.filter((s) => s.run === run.id);
@@ -198,6 +201,26 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, readOnly, err
         )}
         </>
         )}
+        {!readOnly && (
+          <WrapFields
+            site={site}
+            sel={sel}
+            more={more}
+            multi={multi}
+            onMulti={onMulti}
+            onMore={onMore}
+            boxed={boxOfRun(site, run)?.id}
+            seen={segs.some((s) => !s.hid && !s.under)}
+            onWrap={(mat) => {
+              const r = wrapPipes(site, [sel, ...more], mat, rabUid());
+              if ('error' in r) return fail(r.error);
+              onError('');
+              onSite(r.site);
+              onSelect(r.key);
+            }}
+            onOpen={(id) => onSelect(`B|${id}`)}
+          />
+        )}
         {!readOnly && n > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {mv && (
@@ -224,6 +247,116 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, readOnly, err
         </p>
       )}
     </div>
+  );
+}
+
+const chip = (on: boolean) => `min-h-[36px] rounded-control border px-2.5 py-1.5 text-left text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`;
+const MATS = ['PAPAN', 'BETON'] as const;
+
+/** Tutup pipa yang terlihat: satu pipa, atau beberapa pipa berdekatan sekaligus. */
+function WrapFields({ site, sel, more, multi, onMulti, onMore, boxed, seen, onWrap, onOpen }: { site: RabSiteModel; sel: string; more: string[]; multi: boolean; onMulti?: (v: boolean) => void; onMore?: (l: string[]) => void; boxed?: string; seen: boolean; onWrap: (m: (typeof MATS)[number]) => void; onOpen: (id: string) => void }) {
+  if (boxed && !more.length)
+    return (
+      <button type="button" className={ghost} onClick={() => onOpen(boxed)} data-testid="pipe-box-open">
+        Atur pembungkus pipa ini
+      </button>
+    );
+  if (!seen) return null;
+  const n = 1 + more.length;
+  const names = new Map(pipeNetOf(site).runs.map((r) => [runKey(r), r]));
+  const lost = [sel, ...more].some((k) => !names.has(k));
+  return (
+    <div className="flex flex-col gap-1.5 rounded-control border border-slate-200 bg-slate-50 p-2.5" data-testid="pipe-wrap">
+      <p className="text-xs font-semibold text-slate-800">Tutup {n > 1 ? `${n} pipa` : 'pipa ini'} dengan</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {MATS.map((m) => (
+          <button key={m} type="button" disabled={lost} className={chip(false)} onClick={() => onWrap(m)} data-testid={`pipe-wrap-${m}`}>
+            {BOX_LABEL[m]}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-slate-600">{multi ? 'Klik pipa lain yang ikut dibungkus.' : 'Beberapa pipa sekaligus: Shift + klik pipa terdekat, di denah atau 3D.'}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" aria-pressed={multi} className={chip(multi)} onClick={() => onMulti?.(!multi)} data-testid="pipe-wrap-multi">
+          {multi ? 'Selesai memilih' : 'Pilih pipa lain'}
+        </button>
+        {more.length > 0 && (
+          <button type="button" className={chip(false)} onClick={() => onMore?.([])}>
+            Kosongkan pilihan
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Pembungkus pipa terpilih: bahan, ukuran, jarak tiap sisi, warna & hitungannya. */
+function BoxFields({ site, id, readOnly, onSite, onError, onClose }: { site: RabSiteModel; id: string; readOnly: boolean; onSite: (s: RabSiteModel) => void; onError: (t: string) => void; onClose: () => void }) {
+  const box = site.pipe_boxes?.find((b) => b.id === id);
+  if (!box) return null;
+  const parts = pipeBoxes(site).filter((p) => p.id === id);
+  const names = boxPipes(site, box);
+  const cell = 'rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5';
+  const p = parts[0];
+  const sum = (f: (x: (typeof parts)[number]) => number) => parts.reduce((a, x) => a + f(x), 0);
+  const side = p ? { 0: ['depan', 'belakang', 'bawah', 'atas'], 1: ['kiri', 'kanan', 'bawah', 'atas'], 2: ['kiri', 'kanan', 'atas', 'bawah'] }[p.ax] : [];
+  return (
+    <>
+      <Head title="Pembungkus pipa" sub={names.length > 1 ? `${names.length} pipa` : (names[0] ?? 'pipanya sudah tidak ada')} onClose={onClose} />
+      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Bahan pembungkus">
+        {MATS.map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={box.mat === m} disabled={readOnly} className={chip(box.mat === m)} onClick={() => onSite(patchBox(site, id, { mat: m }))} data-testid={`pipe-box-mat-${m}`}>
+            {BOX_LABEL[m]}
+          </button>
+        ))}
+      </div>
+      {p ? (
+        <>
+          <div className="grid grid-cols-3 gap-1.5" data-testid="pipe-box-info">
+            {[
+              ['Penampang', p.ax === 2 ? `${Math.round((p.b[0] - p.a[0]) * 100)} × ${Math.round((p.b[1] - p.a[1]) * 100)} cm` : `${Math.round((p.ax ? p.b[0] - p.a[0] : p.b[1] - p.a[1]) * 100)} × ${Math.round((p.b[2] - p.a[2]) * 100)} cm`],
+              [p.ax === 2 ? 'Tinggi' : 'Panjang', `${m2(sum((x) => x.b[x.ax] - x.a[x.ax]))} m`],
+              ['Luas bidang', `${m2(sum((x) => x.area))} m²`],
+            ].map(([l, v]) => (
+              <div key={l} className={cell}>
+                <div className="text-xs text-slate-600">{l}</div>
+                <b className="block text-sm font-bold tabular-nums text-slate-900">{v}</b>
+              </div>
+            ))}
+          </div>
+          {names.length > 1 && <p className={`${cell} text-xs text-slate-700`}>{names.join(' · ')}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            {side.map((s, i) => (
+              <label key={s} className={lbl}>
+                Jarak {s} dari pipa (cm)
+                <DraftNumber value={cm(p.pad[i])} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && onSite(padBox(site, id, i, v / 100))} className={lampField} aria-label={`Jarak sisi ${s} dari pipa (cm)`} data-testid={`pipe-box-pad-${i}`} />
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">
+            {box.mat === 'PAPAN' ? 'Rangka hollow + papan fiber semen + cat.' : 'Kawat ayam + cor beton + plesteran + acian + cat.'} Sisi yang dekat dinding otomatis menyambung ke dinding. Seret badannya untuk menggeser bersama pipanya.
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-slate-500">Pipanya sekarang tertanam atau sudah tidak ada, jadi pembungkus ini tidak digambar.</p>
+      )}
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="inline-flex min-h-[36px] items-center gap-2 text-xs font-semibold text-slate-600">
+            Warna cat
+            <input type="color" value={box.color || BOX_COLOR} onChange={(e) => onSite(patchBox(site, id, { color: e.target.value }))} className="h-8 w-10 rounded-control border border-slate-200 bg-white p-0.5" data-testid="pipe-box-color" />
+          </label>
+          {box.pad && (
+            <button type="button" className={ghost} onClick={() => onSite(patchBox(site, id, { pad: undefined }))}>
+              <RotateCcw size={14} /> Ukuran otomatis
+            </button>
+          )}
+          <button type="button" className={ghost} onClick={() => (onError(''), onSite(patchBox(site, id, null)), onClose())} data-testid="pipe-box-remove">
+            <Trash2 size={14} /> Buka pembungkus
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -403,12 +536,13 @@ function ValveWall({ site, f, len, pos, readOnly, lockZ, top, onPut }: { site: R
 }
 
 /** Alat pemipaan terpilih: jarak ke dinding, elevasi & jalur pipanya. */
-export function PipeAccCard({ site, acc, pos, readOnly, onSite, onClose }: { site: RabSiteModel; acc: Acc; pos: Map<string, Rect>; readOnly: boolean; onSite: (s: RabSiteModel) => void; onClose: () => void }) {
+export function PipeAccCard({ site, acc, pos, readOnly, onSite, onSelect, onClose }: { site: RabSiteModel; acc: Acc; pos: Map<string, Rect>; readOnly: boolean; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onClose: () => void }) {
   const o = acc.f ?? acc.q;
   const m = marginsOf(site, accFloor(acc), pos, [o.x, o.y], acc);
   const linked = zLinked(site, acc);
   const net = pipeNetOf(site);
   const mine = net.paths.filter((p) => p.id.split('>').some((k) => k.replace(/:(in|out)$/, '') === o.id));
+  const patchQ = (p: Partial<RabPlumbPoint>) => onSite({ ...site, plumbing: { ...site.plumbing!, points: site.plumbing!.points.map((q) => (q.id === o.id ? { ...q, ...p } : q)) } });
   const move = (dir: 'kiri' | 'kanan' | 'atas' | 'bawah', d0: number, v: number) => {
     const d = Math.max(0, v / 100) - d0;
     const [x, y] = [o.x + (dir === 'kiri' ? d : dir === 'kanan' ? -d : 0), o.y + (dir === 'atas' ? d : dir === 'bawah' ? -d : 0)];
@@ -429,10 +563,63 @@ export function PipeAccCard({ site, acc, pos, readOnly, onSite, onClose }: { sit
         {hasZ(acc) && (
           <label className={lbl}>
             Elevasi (cm)
-            <DraftNumber value={cm(accZ(site, acc))} decimals={1} allowNegative={!acc.f} disabled={readOnly || linked} onCommit={(v) => (acc.q || v > 0) && onSite(putAcc(site, acc, null, v / 100))} className={lampField} aria-label="Elevasi (cm)" data-testid="acc-z" />
+            <DraftNumber value={cm(accZ(site, acc))} decimals={1} allowNegative={!acc.f} disabled={readOnly || linked} onCommit={(v) => (acc.q || v > 0) && onSite(putAcc(site, acc, null, acc.q ? Math.max(elevRange(acc.q)[0], Math.min(elevRange(acc.q)[1], v / 100)) : v / 100))} className={lampField} aria-label="Elevasi (cm)" data-testid="acc-z" />
           </label>
         )}
       </div>
+      {acc.q?.kind === 'PIPA_ANGIN' && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className={lbl}>
+            Lantai
+            <select className={lampField} disabled={readOnly} value={acc.q.floor} onChange={(e) => patchQ({ floor: Number(e.target.value) })} data-testid="vent-floor">
+              {houseOf(site).floors.map((f) => (
+                <option key={f} value={f}>
+                  {floorName(site, f)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={lbl}>
+            Ukuran pipa
+            <select className={lampField} disabled={readOnly} value={pointInch(acc.q)} onChange={(e) => patchQ({ inch: e.target.value })} data-testid="vent-inch">
+              {['2', '3', '4'].map((k) => (
+                <option key={k} value={k}>
+                  {INCH_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {acc.q?.kind === 'PIPA_ANGIN' && <p className="text-xs text-slate-500">Seret ujungnya ke mana saja, di denah atau 3D. Pipanya tersambung sendiri dari septictank.</p>}
+      {acc.q?.kind === 'SEPTIC' && (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="septic-vents">
+          {ventsOf(site, acc.q.id).map((v, i) => (
+            <button key={v.id} type="button" className={ghost} onClick={() => onSelect(`P|${v.id}`)}>
+              Ujung pipa angin {i + 1}
+            </button>
+          ))}
+          {!readOnly && (
+            <button
+              type="button"
+              className={ghost}
+              onClick={() => {
+                const id = rabUid();
+                onSite(addVent(site, acc.q!, id));
+                onSelect(`P|${id}`);
+              }}
+              data-testid="septic-add-vent"
+            >
+              <Plus size={14} /> Ujung pipa angin
+            </button>
+          )}
+        </div>
+      )}
+      {acc.q?.kind === 'PIPA_ANGIN' && !readOnly && (
+        <button type="button" className={ghost} onClick={() => (onSite(dropPoint(site, acc.q!.id)), onClose())} data-testid="vent-remove">
+          <Trash2 size={14} /> Hapus pipa angin
+        </button>
+      )}
       {linked && <p className="text-xs text-slate-500">Elevasi ikut pengaturan universal di Pemipaan.</p>}
       {mine.map((p) => (
         <p key={p.id} className="rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
