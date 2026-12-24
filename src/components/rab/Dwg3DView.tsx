@@ -547,6 +547,8 @@ export function Dwg3DView({
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    // HP: jari di kanvas hanya menggerakkan kamera; browser tidak ikut menggeser/memperbesar halaman (memutus gerakan).
+    renderer.domElement.style.touchAction = 'none';
     renderer.domElement.setAttribute('data-testid', 'dwg3d-canvas');
     box.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
@@ -731,6 +733,9 @@ export function Dwg3DView({
     const onTouchEnd = (e: TouchEvent) => {
       if (e.cancelable) e.preventDefault();
     };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
     const onLeave = () => {
       if (tipRef.current) tipRef.current.style.display = 'none';
     };
@@ -742,6 +747,7 @@ export function Dwg3DView({
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('contextmenu', onCtx);
     el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('auxclick', onCtx);
 
     // Kecepatan gerak: makin tinggi kamera makin cepat (seperti kamera kota).

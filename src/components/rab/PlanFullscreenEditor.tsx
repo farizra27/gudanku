@@ -1596,8 +1596,17 @@ export function PlanFullscreenEditor({
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       setZoom((z) => Math.max(0.25, Math.min(8, Math.round(z * factor * 1000) / 1000)));
     };
+    // HP: jari di denah hanya menggeser denah. Tanpa ini browser bisa mengambil alih sentuhan (halaman ikut tergeser)
+    // dan geseran denah terputus, terutama saat Lock Edit karena sentuhan langsung jatuh ke <svg>, bukan ke objeknya.
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable && svgRef.current?.contains(e.target as Node)) e.preventDefault();
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchmove', onTouchMove);
+    };
   }, []);
 
   /** Konversi posisi kursor ke koordinat denah (meter), memperhitungkan zoom, pan, dan rotasi 360°. */
@@ -2527,6 +2536,9 @@ export function PlanFullscreenEditor({
     if (!same && k && !beamView.includes(k)) setBeamView([...beamView, k]);
   };
 
+  /** Jari kedua dst. selama denah digeser: diabaikan, supaya denah tidak melompat mengikuti jarak antarjari. */
+  const extraFinger = (e: React.PointerEvent) => e.pointerType === 'touch' && !e.isPrimary && drag?.kind === 'pan';
+
   const onMove = (e: React.PointerEvent) => {
     if (xHeldRef.current && !drag && e.pointerType === 'mouse') {
       const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
@@ -2566,6 +2578,7 @@ export function PlanFullscreenEditor({
       return;
     }
     if (drag.kind === 'pan') {
+      if (extraFinger(e)) return;
       const box = canvasBoxRef.current?.getBoundingClientRect();
       if (!box) return;
       // Skala pixel ke meter di viewBox sebelum zoom & rotasi.
@@ -2816,6 +2829,7 @@ export function PlanFullscreenEditor({
   };
 
   const onUp = (e?: React.PointerEvent) => {
+    if (e && extraFinger(e)) return;
     if (!replayRef.current) endPasteHold();
     const hold = holdRef.current;
     if (hold && e && e.pointerId === hold.id && !replayRef.current) {
@@ -4822,6 +4836,11 @@ export function PlanFullscreenEditor({
             data-lock={lockOn && !canvasMode ? '' : undefined}
             onPointerDownCapture={(e) => {
               startPasteHold(e);
+              if (extraFinger(e)) {
+                e.stopPropagation();
+                endHold();
+                return;
+              }
               // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
               if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
                 e.stopPropagation();
