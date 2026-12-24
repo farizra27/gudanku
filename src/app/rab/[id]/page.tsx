@@ -96,6 +96,8 @@ export default function RabWorksheetPage() {
   const { rab, saveState, run } = useRabData();
   const { railOpen, toggleRail, wideNav } = useShell();
   const [page, setPage] = useState<Page>('LEMBAR');
+  /** Buka Editor DWG langsung di Cek Denah. */
+  const [checkOpen, setCheckOpen] = useState(false);
   const [view, setView] = useState<SheetView>('RAB');
   const [showPhase, setShowPhase] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -585,7 +587,7 @@ export default function RabWorksheetPage() {
         </>
       )}
 
-      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} />}
+      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} />}
 
       {page === 'BELANJA' && <ShoppingPanel header={header} items={sheetRows} breakdowns={breakdowns} />}
 
@@ -658,7 +660,7 @@ export default function RabWorksheetPage() {
         </RabModal>
       )}
 
-      {offer && <OfferPdfModal header={header} doc={offer} onClose={() => setOffer(null)} />}
+      {offer && <OfferPdfModal header={header} doc={offer} onClose={() => setOffer(null)} onCheck={() => { setOffer(null); setPage('RUANGAN'); setCheckOpen(true); }} />}
 
       {compareOpen && <VersionCompareModal header={header} versions={versions} items={items} project={project} tabId={tabId} readOnly={readOnly} onClose={() => setCompareOpen(false)} />}
 

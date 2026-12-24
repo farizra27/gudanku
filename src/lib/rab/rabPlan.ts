@@ -951,7 +951,7 @@ function arrowHead(layer: Layer, tipX: number, tipY: number, dirX: number, dirY:
   ];
 }
 
-function openingPrims(op: PlacedOpening, t2: number): Prim[] {
+export function openingPrims(op: PlacedOpening, t2: number): Prim[] {
   if (op.dside == null) return openingPrimsHV(op as PlacedOpening & { o: 'H' | 'V' }, t2);
   // Tahap 3: ruangan diputar / bersisi miring → arah dalam dari geometri, ayun kiri/kanan dihitung dari titik awal sisi.
   const hand: SwingHand = op.rev ? (op.hand === 'LEFT' ? 'RIGHT' : 'LEFT') : op.hand;

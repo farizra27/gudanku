@@ -8,7 +8,7 @@
  */
 import { useFinishAssets } from '@/lib/rab/rabAssets';
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2 } from 'lucide-react';
+import { ChevronDown, Download, FileDown, FileText, Lock, Maximize2, Wand2, ListChecks } from 'lucide-react';
 import { SIDE_LABEL, SIDE_NAMES, floorInfo, fmt } from '@/lib/rab/rabRooms';
 import { buildingDims } from '@/lib/rab/rabStructure';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -24,6 +24,7 @@ import { unitCopiesFor } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
 import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
+import { useOpenIssues } from './CheckPanel';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
 import { Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -37,7 +38,12 @@ export function PlanView({
   badge,
   openSignal,
   rabId,
+  checkOpen,
+  onCheckOpened,
 }: {
+  /** Buka editor langsung di Cek Denah (dari jendela PDF Penawaran). */
+  checkOpen?: boolean;
+  onCheckOpened?: () => void;
   /** Id RAB (hanya denah utama): menyalakan menu Tautan 3D klien. */
   rabId?: string;
   site: RabSiteModel;
@@ -57,6 +63,18 @@ export function PlanView({
   const [floorSel, setFloorSel] = useState<number | null>(null);
   const floor = floorSel != null && floors.includes(floorSel) ? floorSel : floors[0] ?? 1;
   const [fullscreen, setFullscreen] = useState(false);
+  const [startTab, setStartTab] = useState<'check' | undefined>();
+  const issues = useOpenIssues(site);
+  const openCheck = () => {
+    setStartTab('check');
+    setFullscreen(true);
+  };
+  React.useEffect(() => {
+    if (!checkOpen) return;
+    openCheck();
+    onCheckOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkOpen]);
   const openRef = React.useRef(openSignal);
   React.useEffect(() => {
     if (openSignal != null && openSignal !== openRef.current) setFullscreen(true);
@@ -220,6 +238,12 @@ export function PlanView({
           <button type="button" className={`${btnPrimary} max-sm:w-full max-sm:justify-center`} onClick={() => setFullscreen(true)} data-testid="open-dwg-fullscreen">
             <Maximize2 /> Buka Editor DWG Fullscreen
           </button>
+          {site.rooms.length > 0 && (
+            <button type="button" className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={openCheck} data-testid="plan-check">
+              <ListChecks /> Cek Denah
+              {issues.length > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-slate-900">{issues.length}</span>}
+            </button>
+          )}
           <div className="relative max-sm:w-full">
             <button type="button" data-testid="plan-unduh" aria-haspopup="menu" aria-expanded={dlOpen} className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={() => setDlOpen((v) => !v)}>
               <Download /> Unduh <ChevronDown />
@@ -364,7 +388,11 @@ export function PlanView({
           dimMode={dimMode}
           onDimModeChange={setDimMode}
           onDownloadDxf={download}
-          onClose={() => setFullscreen(false)}
+          startTab={startTab}
+          onClose={() => {
+            setFullscreen(false);
+            setStartTab(undefined);
+          }}
           underlay={underlay}
           badge={badge}
           rabId={rabId}

@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, ClipboardPaste, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -88,8 +88,10 @@ import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { GroundRoadPanel, RoadGroundIcon } from './GroundRoadPanel';
 import { OpeningSizeNote } from './OpeningSizeNote';
+import { CheckPanel, useOpenIssues } from './CheckPanel';
 import { flashEl, flashText, SearchPanel } from './SearchPanel';
 import type { SearchGo, SearchHit } from '@/lib/rab/rabSearch';
+import type { CheckIssue } from '@/lib/rab/rabCheck';
 import { hiddenGroups, primHidden } from '@/lib/rab/rabHide';
 import { TOPIAN_SIDE, TOPIAN_T } from '@/lib/rab/rabTopian';
 import { MultiElevBar } from './MultiElevBar';
@@ -247,9 +249,9 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search';
+type SideTab = 'rooms' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
-const SIDE_SEP_BEFORE = new Set(['struct', 'pipe']);
+const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
 const SHEET_STOPS = [55, 90] as const;
 const SHEET_MIN = 30;
@@ -282,6 +284,7 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'pipe', label: 'Pemipaan', icon: <Droplets /> },
   { id: 'land', label: 'Taman & Kolam', icon: <Trees /> },
   { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
+  { id: 'check', label: 'Cek Denah', icon: <ListChecks /> },
 ];
 
 /** `textScale`: skala huruf nama & ukuran ruangan di kanvas, dari Settings top bar 2. Teks furnitur, pintu & jendela tidak ikut. */
@@ -579,7 +582,10 @@ export function PlanFullscreenEditor({
   underlay,
   badge,
   rabId,
+  startTab,
 }: {
+  /** Tab sidebar yang langsung terbuka (mis. Cek Denah dari halaman RAB). */
+  startTab?: 'check';
   /** Id RAB (hanya denah utama): menyalakan menu Tautan 3D klien. */
   rabId?: string;
   site: RabSiteModel;
@@ -719,8 +725,8 @@ export function PlanFullscreenEditor({
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);
 
   // Revisi 10 Des malam: sidebar tertutup bila tidak dipakai (dibuka lewat rail kiri atau tombol Edit Ruangan).
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<SideTab>('rooms');
+  const [sidebarOpen, setSidebarOpen] = useState(!!startTab);
+  const [sidebarTab, setSidebarTab] = useState<SideTab>(startTab ?? 'rooms');
   const [addRoomNonce, setAddRoomNonce] = useState(0);
   // Mode 3D Editor DWG: kanvas 2D ↔ 3D (Wireframe / Hidden Line, kamera bebas) + filter Seluruh Rumah.
   /** Mode kanvas: denah 2D, 3D, atau tampak & potongan interaktif. view3d = bukan denah. */
@@ -1660,10 +1666,23 @@ export function PlanFullscreenEditor({
 
   /** Cari: buka lantai, tab, lalu pilih & tengahkan benda yang diklik; menu diberi kilatan di panelnya. */
   const [pendGo, setPendGo] = useState<SearchGo | null>(null);
-  const goSearch = (h: SearchHit) => {
+  const goSearch = (h: Pick<SearchHit, 'go'>) => {
     if (h.go.floor != null && h.go.floor !== floor) onFloorChange(h.go.floor);
     setPendGo(h.go);
   };
+  /** Cek Denah: jumlah peringatan di ikon, dan lingkaran penanda di tempat masalahnya. */
+  const issues = useOpenIssues(site);
+  const [checkMark, setCheckMark] = useState<{ id: string; floor: number; at: [number, number] } | null>(null);
+  const goIssue = (q: CheckIssue) => {
+    setCanvasView('2D');
+    clearSelection();
+    setCheckMark(q.go.at ? { id: q.id, floor: q.go.floor ?? floor, at: q.go.at } : null);
+    // Yang punya letak: panel daftar tetap terbuka di layar lebar supaya bisa lanjut ke peringatan berikutnya.
+    goSearch({ go: q.go.at && !mobile ? { ...q.go, tab: undefined } : q.go });
+  };
+  useEffect(() => {
+    if (sidebarTab !== 'check') setCheckMark(null);
+  }, [sidebarTab]);
   useEffect(() => {
     const go = pendGo;
     if (!go || (go.floor != null && go.floor !== floor)) return;
@@ -3398,6 +3417,11 @@ export function PlanFullscreenEditor({
                 }`}
               >
                 {t.icon}
+                {t.id === 'check' && issues.length > 0 && (
+                  <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-400 px-1 text-[0.625rem] font-bold leading-none text-slate-900" data-testid="check-badge">
+                    {issues.length > 99 ? '99+' : issues.length}
+                  </span>
+                )}
                 {t.id === 'stairs' && stairsHere.length > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-slate-700 px-1 text-[0.625rem] font-bold text-white">{stairsHere.length}</span>
                 )}
@@ -3508,6 +3532,8 @@ export function PlanFullscreenEditor({
                 </>
               ) : sidebarTab === 'search' ? (
                 <SearchPanel site={site} onGo={goSearch} />
+              ) : sidebarTab === 'check' ? (
+                <CheckPanel site={site} readOnly={readOnly} active={checkMark?.id} onGo={goIssue} onChange={onChange} />
               ) : sidebarTab === 'ground' ? (
                 <GroundRoadPanel
                   elev0Cm={Math.round(elev0(site) * 100)}
@@ -5999,8 +6025,22 @@ export function PlanFullscreenEditor({
 
               </g>
               {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
+              {checkMark?.floor === floor && (
+                <g key={checkMark.id} className="pointer-events-none" data-testid="check-mark">
+                  <circle cx={checkMark.at[0]} cy={checkMark.at[1]} r={0.55} fill="rgb(251 191 36 / 0.18)" stroke="#d97706" strokeWidth={0.05} />
+                  <circle cx={checkMark.at[0]} cy={checkMark.at[1]} r={0.55} fill="none" stroke="#d97706" strokeWidth={0.05}>
+                    <animate attributeName="r" values="0.55;1.4" dur="1.2s" repeatCount="4" />
+                    <animate attributeName="opacity" values="0.9;0" dur="1.2s" repeatCount="4" fill="freeze" />
+                  </circle>
+                </g>
+              )}
             </g>
           </svg>
+            {mobile && checkMark && !sidebarOpen && (
+              <button type="button" className="absolute left-2 top-2 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 shadow-md [&_svg]:h-4 [&_svg]:w-4" onClick={() => setSidebarOpen(true)} data-testid="check-back">
+                <ListChecks /> Kembali ke daftar
+              </button>
+            )}
 
             {selectedRoom && selectedRc && !selectedOp && floatPos && !lockOn && (
                 <>
