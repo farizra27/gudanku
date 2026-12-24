@@ -1293,7 +1293,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       }
       if (showCol) {
         const have = columnsOf(site, f, pos);
-        for (const c of areaColumnPoints(site)) if (c.floor === f && !have.some((q) => Math.hypot(q.x - c.p[0], q.y - c.p[1]) < 0.15)) add({ kind: 'COLUMN', floor: f, solid: { type: 'obox', ...colBox(f, c.p[0], c.p[1], st.col_size, Number(st.col_l) || st.col_size, 0), z0, z1: z0 + c.h } });
+        for (const c of areaColumnPoints(site)) if (c.floor === f && !have.some((q) => Math.hypot(q.x - c.p[0], q.y - c.p[1]) < 0.15)) add({ kind: 'COLUMN', floor: f, op: `acol:${c.area_id}:${c.idx}`, solid: { type: 'obox', ...colBox(f, c.p[0], c.p[1], st.col_size, Number(st.col_l) || st.col_size, 0), z0, z1: z0 + c.h } });
       }
       // QA 18 Des: balok induk / anak manual = Balok Struktur Lantai → selalu di bawah dak lantainya sendiri (di puncak
       // dinding lantai bawahnya), apa pun tumpuannya (kolom lantai ini / kolom lantai bawah / bebas) — sama dengan denah

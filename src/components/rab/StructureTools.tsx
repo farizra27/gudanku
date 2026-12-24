@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
+import type { AreaColumn } from '@/lib/rab/rabAreaStruct';
 import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
 import type { RebarPiece } from '@/lib/rab/rabRebar';
 import type { MasterStructureSize } from '@/types/rab';
@@ -472,6 +473,36 @@ export function ColumnInspector({
 }
 
 /** Revisi 14 Des: inspektor plint (otomatis: hapus/pulihkan; manual: koordinat + hapus). */
+/** Kolom dari opsi Struktur area (mis. balkon): dihapus satu per satu atau semuanya. */
+export function AreaColumnInspector({ col, size, readOnly, onDelete, onClose }: { col: AreaColumn; size: { w: number; l: number }; readOnly: boolean; onDelete: (all: boolean) => void; onClose: () => void }) {
+  return (
+    <div className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="area-column-inspector">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <b className="block truncate text-sm text-slate-900">Kolom {col.name}</b>
+          <span className="text-slate-500">
+            {cm(size.w)}×{cm(size.l)} cm · tinggi {col.h.toLocaleString('id-ID')} m
+          </span>
+        </div>
+        <button type="button" aria-label="Tutup" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-600">Muncul karena &quot;Kolom&quot; dicentang di Struktur area {col.name}.</div>
+      {!readOnly && (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={`${btnGhostSm} text-red-700`} onClick={() => onDelete(false)} data-testid="area-column-delete">
+            <Trash2 /> Hapus kolom ini
+          </button>
+          <button type="button" className={`${btnGhostSm} text-red-700`} onClick={() => onDelete(true)} data-testid="area-column-delete-all">
+            <Trash2 /> Hapus semua kolom {col.name}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PlintInspector({
   seg,
   readOnly,

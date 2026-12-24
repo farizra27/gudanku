@@ -8,6 +8,7 @@ import { mirrorMezz } from './rabMezz';
 import { mirrorLand } from './rabLandGeom';
 import { mapArches } from './rabArch';
 import { mapCorners } from './rabCornerGlass';
+import { mapKolomOff, mapRoomKolomOff } from './rabAreaCol';
 import { mapHeads } from './rabOpenHead';
 import { mapLisp } from './rabLisplang';
 import { mapRosters } from './rabRoster';
@@ -128,6 +129,7 @@ function mirrorRoom(r: RabRoom, types: RabOpeningType[]): RabRoom {
     ...mapArches(r.arches, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
     ...mapBath(r, (o) => ({ side: to(o), flip: flip[to(o)] ? lenOld(o) : undefined })),
     ...mapCorners(r.corner_glass, (v) => (N === 4 ? [1, 0, 3, 2][v] : (N - v) % N), true),
+    ...mapRoomKolomOff(r, (v) => (N === 4 ? [1, 0, 3, 2][v] : (N - v) % N)),
     ...(r.wall_shape ? { wall_shape: mapShapes(r.wall_shape, (o) => ({ side: to(o), flip: flip[to(o)] })) } : {}),
     ...(openings ? { openings } : {}),
     ...(r.inner_slab_polygon ? { inner_slab_polygon: mPts(r.inner_slab_polygon) } : {}),
@@ -216,6 +218,8 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
   const areas = (base.areas || []).map((a) => {
     let attach = a.attach;
     let outer = a.outer;
+    let opts = a.opts;
+    if (mirror && !attach && !a.pts) opts = mapKolomOff(opts, (v) => [1, 0, 3, 2][v]);
     if (attach) {
       const room = base.rooms.find((r) => r.id === attach!.room_id);
       let side = attach.side;
@@ -229,6 +233,8 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
           from = attach.to != null ? r3(L - attach.to) : undefined;
           to2 = attach.from != null ? r3(L - attach.from) : undefined;
           outer = outer?.map((o) => ({ ...o, u: r3(1 - o.u) })).reverse();
+          const last = (a.outer?.length || 2) + 1;
+          opts = mapKolomOff(opts, (v) => (v < 2 ? 1 - v : last + 2 - v));
         }
       }
       attach = { ...attach, room_id: idMap.get(attach.room_id) ?? attach.room_id, side, ...(from != null ? { from } : {}), ...(to2 != null ? { to: to2 } : {}) };
@@ -241,6 +247,7 @@ export function detachUnit(site: RabSiteModel, k: number, uid: () => string): Ra
       ...(a.pts && mirror ? { pts: a.pts.map((q) => ({ ...q, x: r3(a.w - q.x) })) } : {}),
       ...(attach ? { attach } : {}),
       ...(outer ? { outer } : {}),
+      ...(opts ? { opts } : {}),
       ...tag,
     };
   });
