@@ -5,7 +5,8 @@
  *   (dinding + balok + dak) + stek ke kolom di atasnya. Lantai atas: hak + tinggi cor + stek. Kolom yang tidak diteruskan:
  *   ujung atasnya ditekuk mendatar ke dalam balok, tidak menonjol melewati beton.
  * - Kolom praktis: hak + dinding + balok, ditambah stek yang ditanam ke sloof/balok.
- * - Begel = panjang kolom/balok ÷ jarak begel, dibulatkan ke atas.
+ * - Begel = panjang kolom/ruas balok ÷ jarak begel, dibulatkan ke atas. Tulangan balok menerus, begelnya dihitung per ruas
+ *   antar kolom, dan jarak begel tiap ruas bisa dilepas dari pengaturan universal (`RabRebar.own`).
  * - Cakar ayam, tangga, dak & topian: tulangan utama + tulangan bagi; tiap anak tangga ditambah tulangan siku (lihat rabRebarMat).
  */
 import type { RabRebar, RabRebarKind, RabRebarMatKind, RabRebarSpec, RabSiteModel, RabStair } from '@/types/rab';
@@ -47,7 +48,7 @@ export const BAR_DIAS = [6, 8, 10, 12, 13, 16, 19, 22];
 /** Sambungan lewatan untuk tulangan yang lebih panjang dari satu batang: 40 × diameter. */
 const LAP_D = 40;
 
-export type RebarLengths = Required<Omit<RabRebar, 'spec'>>;
+export type RebarLengths = Required<Omit<RabRebar, 'spec' | 'own'>>;
 export const REBAR_LEN_DEFAULT: RebarLengths = { hook: 0.05, anchor: 0.3, stek: 0.3, stek_roof: 0.2, kp_stek: 1, begel_hook: 0.05, cover: 0.025 };
 export const REBAR_SPEC_DEFAULT: Record<RabRebarKind, RabRebarSpec> = {
   K1: { n: 8, d: 12, begel_d: 8, begel_s: 0.15 },
@@ -74,7 +75,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function rebarLengths(site: RabSiteModel): RebarLengths {
-  const { spec: _spec, ...own } = site.structure?.rebar || {};
+  const { spec: _spec, own: _own, ...own } = site.structure?.rebar || {};
   return { ...REBAR_LEN_DEFAULT, ...own };
 }
 export function rebarSpec(site: RabSiteModel, k: RabRebarKind): RabRebarSpec {
@@ -139,6 +140,19 @@ export interface RebarPart {
   label: string;
   m: number;
 }
+/** Kolom, atau ruas balok antar kolom, dengan begelnya sendiri. */
+export interface RebarSpan {
+  key: string;
+  a: [number, number];
+  b?: [number, number];
+  /** Jarak dari ujung awal balok & panjang ruas ini (m). */
+  from: number;
+  len: number;
+  /** Jarak begel (m); `own` = dilepas dari pengaturan universal. */
+  s: number;
+  own: boolean;
+  begel: number;
+}
 export interface RebarPiece {
   kind: RabRebarKind;
   floor: number;
@@ -153,6 +167,9 @@ export interface RebarPiece {
   bar: number;
   begel: number;
   begel_len: number;
+  spans: RebarSpan[];
+  /** Balok di bawah dak lantai atas (bukan balok di dalam/di puncak dinding rendah). */
+  slab?: boolean;
   /** Panjang satu batang stek (kolom praktis). */
   stek?: number;
   a?: [number, number];
@@ -194,6 +211,9 @@ export function columnBarParts(site: RabSiteModel, c: Col, above: boolean, groun
 }
 
 interface Seg {
+  slab?: boolean;
+  /** Batas ruas di dalam balok menerus (m dari ujung a). */
+  cuts?: number[];
   kind: RabRebarKind;
   floor: number;
   w: number;
@@ -225,18 +245,30 @@ function mergeSegs(list: Seg[]): Seg[] {
     for (const x of g) {
       const at = (t: number): [number, number] => [r3(t * x.ux - x.off * x.uy), r3(t * x.uy + x.off * x.ux)];
       const iv = x.iv.sort((p, q) => p[0] - q[0]);
+      // Potongan sisa yang sangat pendek ikut ruas sebelahnya.
+      const put = (a: number, b: number) => {
+        const cuts: number[] = [];
+        for (const t of iv.flat().sort((p, q) => p - q)) if (t - (cuts.length ? a + cuts[cuts.length - 1] : a) > SPAN_MIN && b - t > SPAN_MIN) cuts.push(r3(t - a));
+        out.push({ ...x.seg, a: at(a), b: at(b), cuts });
+      };
       let [a, b] = iv[0];
       for (const [c, d] of iv.slice(1)) {
         if (c <= b + 0.03) b = Math.max(b, d);
         else {
-          out.push({ ...x.seg, a: at(a), b: at(b) });
+          put(a, b);
           [a, b] = [c, d];
         }
       }
-      out.push({ ...x.seg, a: at(a), b: at(b) });
+      put(a, b);
     }
   return out;
 }
+
+/** Ruas begel terpendek (m). */
+const SPAN_MIN = 0.3;
+const cmKey = (p: [number, number]) => p.map((v) => Math.round(v * 100)).join(',');
+/** Kunci kolom / ruas balok untuk jarak begel sendiri. Kolom: tanpa jenis, supaya tetap berlaku bila K1 ↔ KP. */
+const spanKey = (kind: RabRebarKind, floor: number, a: [number, number], b?: [number, number]) => (b ? `${kind}|${floor}|${[cmKey(a), cmKey(b)].sort().join('_')}` : `KOLOM|${floor}|${cmKey(a)}`);
 
 const cache = new WeakMap<RabSiteModel, RebarPiece[]>();
 
@@ -251,10 +283,21 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   const pos = layoutSite(site);
   const floors = floorsOf(site);
   const out: RebarPiece[] = [];
-  const add = (p: Omit<RebarPiece, 'bar' | 'begel' | 'begel_len' | 'count'> & { count?: number }) => {
+  const own = site.structure?.rebar?.own || {};
+  const add = ({ cuts, ...p }: Omit<RebarPiece, 'bar' | 'begel' | 'begel_len' | 'count' | 'spans'> & { count?: number; cuts?: number[] }) => {
     if (!(p.len > 0)) return;
     const s = rebarSpec(site, p.kind);
-    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), begel: Math.ceil(p.len / Math.max(0.02, s.begel_s) - 1e-6), begel_len: begelLen(p.w, p.h, L, coverOf(site, p.kind)) });
+    const { a, b } = p;
+    const at = (t: number): [number, number] => (a && b ? [a[0] + ((b[0] - a[0]) * t) / p.len, a[1] + ((b[1] - a[1]) * t) / p.len] : a!);
+    const ts = b ? [0, ...(cuts || []), p.len] : [0, p.len];
+    const spans = !a ? [] : ts.slice(1).map((t, i): RebarSpan => {
+      const len = r3(t - ts[i]);
+      const [q, r] = [at(ts[i]), b && at(t)];
+      const key = spanKey(p.kind, p.floor, q, r);
+      const gap = own[key] ?? s.begel_s;
+      return { key, a: q, ...(r ? { b: r } : {}), from: ts[i], len, s: gap, own: own[key] != null, begel: Math.ceil(len / Math.max(0.02, gap) - 1e-6) };
+    });
+    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), spans, begel: spans.reduce((n, x) => n + x.begel, 0), begel_len: begelLen(p.w, p.h, L, coverOf(site, p.kind)) });
   };
 
   // Stek kolom praktis pendek (parapet) cukup setinggi kolomnya ditambah bagian yang tertanam.
@@ -289,12 +332,12 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
         const area = g.key.startsWith('A');
         const kind: RabRebarKind = !area && isRingFloor(site, src) ? 'RING' : 'INDUK';
         const d = area ? { w: st.beam_w, h: st.beam_h } : beamDimsAt(site, src);
-        segs.push({ kind, floor: src, w: g.w ?? d.w, h: g.h ?? d.h, a: [g.x1, g.y1], b: [g.x2, g.y2] });
+        segs.push({ kind, slab: true, floor: src, w: g.w ?? d.w, h: g.h ?? d.h, a: [g.x1, g.y1], b: [g.x2, g.y2] });
       }
     }
-  for (const f of floors) for (const b of areaWallBeams(full, f)) segs.push({ kind: b.kind, floor: f, w: b.w, h: b.h, a: b.a, b: b.b });
+  for (const f of floors) for (const b of areaWallBeams(full, f)) segs.push({ kind: b.kind, slab: b.kind !== 'RING', floor: f, w: b.w, h: b.h, a: b.a, b: b.b });
   // Balok lantai N berada di puncak lantai N − 1, sama dengan balok otomatis.
-  for (const b of countedBeams(site)) segs.push({ kind: b.kind, floor: b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1, w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
+  for (const b of countedBeams(site)) segs.push({ kind: b.kind, slab: true, floor: b.kind === 'RING' || floors.length < 2 ? b.floor : b.floor - 1, w: Number(b.w) > 0 ? Number(b.w) : manualBeamW(site, b.kind), h: Number(b.h) > 0 ? Number(b.h) : manualBeamH(site, b.kind), a: [b.x1, b.y1], b: [b.x2, b.y2] });
   // Ring dinding parapet & dinding kuda-kuda memakai isi besi Ring Balok; kolomnya kolom praktis.
   const smallCol = (floor: number, p: [number, number], h: number, w: number) => add({ kind: 'KP', floor, w, h: w, len: h, parts: [{ label: 'Hak', m: L.hook }, { label: 'Tinggi dinding', m: r3(h) }], stek: stekOf(h), a: p });
   for (const fr of parapetFrames(site, pos, parapetSkip(site, pos))) {
@@ -673,6 +716,15 @@ export function setRebarSpec(site: RabSiteModel, k: RabRebarKind, p: Partial<Rab
   if (!Object.keys(next).length) delete spec[k];
   return clean({ ...cur, spec });
 }
+/** Jarak begel satu kolom/ruas balok (m); null = kembali ke pengaturan universal. */
+export function setSpanGap(site: RabSiteModel, keys: string[], gap: number | null): RabRebar | undefined {
+  const own = { ...site.structure?.rebar?.own };
+  for (const k of keys) {
+    if (gap == null) delete own[k];
+    else own[k] = gap;
+  }
+  return clean({ ...site.structure?.rebar, own });
+}
 export function setRebarLen(site: RabSiteModel, k: keyof RebarLengths, v: number): RabRebar | undefined {
   const next: RabRebar = { ...site.structure?.rebar, [k]: v };
   if (v === REBAR_LEN_DEFAULT[k]) delete next[k];
@@ -680,5 +732,6 @@ export function setRebarLen(site: RabSiteModel, k: keyof RebarLengths, v: number
 }
 function clean(r: RabRebar): RabRebar | undefined {
   if (r.spec && !Object.keys(r.spec).length) delete r.spec;
+  if (r.own && !Object.keys(r.own).length) delete r.own;
   return Object.keys(r).length ? r : undefined;
 }

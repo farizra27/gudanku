@@ -43,6 +43,9 @@ export function remapFloors(site: RabSiteModel, map: Map<number, number>): RabSi
   }
   // Revisi 14 Des: nomor lantai rooftop ikut.
   if (site.rooftop && map.has(site.rooftop.floor)) out.rooftop = { ...site.rooftop, floor: map.get(site.rooftop.floor)! };
+  // Jarak begel per titik: nomor lantai ada di kuncinya.
+  const own = site.structure?.rebar?.own;
+  if (own) out.structure = { ...site.structure, rebar: { ...site.structure!.rebar, own: Object.fromEntries(Object.entries(own).map(([k, v]) => [k.replace(/^(\w+)\|(-?\d+)\|/, (_, a, f) => `${a}|${mapF(Number(f))}|`), v])) } };
   return out as unknown as RabSiteModel;
 }
 

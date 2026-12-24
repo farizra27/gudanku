@@ -78,7 +78,7 @@ import { rayFloor, TemplateBar, TemplateFrame2D, TemplatePanel, type TplPlace } 
 import type { WallCam } from './WallShape3D';
 import { insertTemplate, replaceWithTemplate, siteBox, snapPose, type TplPose } from '@/lib/rab/rabTemplate';
 import { PipeNetCard } from './PipeCards';
-import { RebarPlanLayer } from './RebarPlanLayer';
+import { RebarPlanLayer, RebarSelMark } from './RebarPlanLayer';
 import { PlumbingSection, type PlumbTool } from './PlumbingPanel';
 import { netPrims } from '@/lib/rab/rabPipeNet';
 import { boxPrims, segHid } from '@/lib/rab/rabPipeBox';
@@ -131,6 +131,8 @@ import { PdfDownloadModal } from './PdfDownloadModal';
 import { WorkDrawingModal } from './WorkDrawingModal';
 import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
+import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
+import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
@@ -1169,11 +1171,23 @@ export function PlanFullscreenEditor({
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PIPA')) ['pipe-fix-layer', 'pipe-net-layer'].forEach((t) => a.add(t));
-    if (extraShow.includes('BESI')) a.add('plan-column');
+    if (extraShow.includes('BESI')) a.add('rebar-hit');
     if (pipeOn) a.add('pipe-filter-layer');
     return Array.from(a);
   }, [editLock, dimOthers, extraShow, sidebarTab, pipeFilter]);
   const lockOn = lockAllow != null;
+  /** Filter struktur aktif: klik kolom/balok menampilkan info besinya. */
+  const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI'].some((k) => extraShow.includes(k as ShowExtra));
+  const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string } | null>(null);
+  const rebarSel = structOn && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
+  const columnAt = (q: [number, number]) => columnsOf(site, floor, d.pos).find((c) => Math.hypot(c.x - q[0], c.y - q[1]) < 0.02);
+  /** Info besi balok yang sedang diedit di denah. */
+  const beamRebar = useMemo(() => {
+    const mid = selectedBeam && structOn ? [(selectedBeam.x1 + selectedBeam.x2) / 2, (selectedBeam.y1 + selectedBeam.y2) / 2] : null;
+    const want = selectedBeam?.layer === 'SLOOF' ? ['SLOOF'] : selectedBeam?.layer === 'RING' ? ['RING'] : ['INDUK', 'ANAK', 'RING'];
+    const f = selectedBeam?.layer === 'BALOK' ? floor - 1 : floor;
+    return mid ? rebarAt(site, floor, floor === lowestFloor, mid[0], mid[1]).concat(rebarAt(site, f, false, mid[0], mid[1])).find((e) => want.includes(e.kind) && !!e.s.b) ?? null : null;
+  }, [site, selectedBeam, structOn, floor, lowestFloor]);
   const lockNames = [
     ...(extraShow.includes('CAKAR') ? ['Cakar Ayam'] : []),
     ...(beamView.includes('SLOOF') ? ['Sloof'] : []),
@@ -1184,7 +1198,7 @@ export function PlanFullscreenEditor({
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
     ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
     ...(extraShow.includes('PIPA') ? ['Pemipaan'] : []),
-    ...(extraShow.includes('BESI') ? ['Kolom'] : []),
+    ...(extraShow.includes('BESI') ? ['Kolom, Sloof & Balok (info besi)'] : []),
     ...(lockAllow?.includes('pipe-filter-layer') ? ['Pipa'] : []),
   ].join(', ');
   const lockKey = lockAllow ? [...lockAllow, ...beamView].join('|') : '';
@@ -1681,6 +1695,7 @@ export function PlanFullscreenEditor({
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
 
   const clearSelection = () => {
+    setRebarPick(null);
     setSelectedOpKey(null);
     setOpPick(null);
     setSelectedRoomId(null);
@@ -2020,6 +2035,16 @@ export function PlanFullscreenEditor({
     if (readOnly) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'column', id: colId(c), x: c.x, y: c.y, moved: false, col: c });
+  };
+
+  /** Filter Besi Tulangan di denah: semua struktur di titik klik, yang tepat di bawah kursor lebih dulu. */
+  const pickRebar2d = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    e.stopPropagation();
+    const p = toWorld(e.clientX, e.clientY);
+    const keys = rebarPicks(site, floor, floor === lowestFloor, p.x, p.y).map((q) => q.key);
+    clearSelection();
+    if (keys.length) setRebarPick({ keys, sel: keys[0] });
   };
 
   const beginCanvasDown = (e: React.PointerEvent) => {
@@ -2958,6 +2983,12 @@ export function PlanFullscreenEditor({
       setSidebarOpen(true);
       return;
     }
+    if (key.startsWith('struct:')) {
+      const k = key.slice(7);
+      clearSelection();
+      setRebarPick({ keys: [k], sel: k });
+      return;
+    }
     if (key.startsWith('net:') || key.startsWith('fix:')) {
       if (lockOn && !extraShow.includes('PIPA')) return;
       if (key.startsWith('net:')) {
@@ -3861,6 +3892,7 @@ export function PlanFullscreenEditor({
               landId={landOn}
               pipeSel={pipeNetSel ?? (pipeAcc && pipeAcc.q?.kind !== 'GROUND_TANK' ? pipeFixSel : null)}
               pipePath={pipePath}
+              structSel={rebarSel?.key ?? null}
               pipeMore={pipeMore}
               onPipeSel={(k) => {
                 if (/^[FP]\|/.test(k)) setPipeFixSel(k);
@@ -4132,6 +4164,7 @@ export function PlanFullscreenEditor({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
+                {extraShow.includes('GANTUNG') && <RebarMore site={site} e={lintelEl(site, floor, selectedOp)} readOnly={!!readOnly} onSite={onChange} />}
 
                 {(() => {
                   const wallLen = Math.max(0, selectedOp.wall_b - selectedOp.wall_a);
@@ -4370,6 +4403,7 @@ export function PlanFullscreenEditor({
             {selectedBeam && (
               <BeamInspector
                 beam={selectedBeam}
+                info={<RebarMore site={site} e={beamRebar} readOnly={!!readOnly} onSite={onChange} />}
                 defaults={editBeamDefaults(site, selectedBeam)}
                 readOnly={readOnly}
                 onPatch={(p) => {
@@ -4436,6 +4470,7 @@ export function PlanFullscreenEditor({
             )}
             {wbBeam && (
               <WallBeamInspector
+                info={structOn && <RebarMore site={site} e={rebarAt(site, floor, false, (wbBeam.x1 + wbBeam.x2) / 2, (wbBeam.y1 + wbBeam.y2) / 2).find((q) => q.kind === wbBeam.kind && !q.p.slab) ?? null} readOnly={!!readOnly} onSite={onChange} />}
                 site={site}
                 beam={wbBeam}
                 hosts={wbHosts}
@@ -4508,6 +4543,29 @@ export function PlanFullscreenEditor({
                 <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} onError={setPipeNetErr} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
               </div>
             )}
+            {rebarSel && rebarPick && (
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="rebar-info-card">
+                <RebarInfoCard
+                  site={site}
+                  keys={rebarPick.keys}
+                  sel={rebarPick.sel}
+                  readOnly={!!readOnly}
+                  onSel={(k) => setRebarPick({ ...rebarPick, sel: k })}
+                  onSite={onChange}
+                  onEdit={
+                    !rebarSel.s.b && rebarSel.floor === floor && columnAt(rebarSel.s.a)
+                      ? () => {
+                          const c = columnAt(rebarSel.s.a)!;
+                          clearSelection();
+                          onShowStructChange(true);
+                          setSelectedCol([c.x, c.y]);
+                        }
+                      : undefined
+                  }
+                  onClose={() => setRebarPick(null)}
+                />
+              </div>
+            )}
             {ghostBeam && !readOnly && (
               <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
@@ -4530,8 +4588,14 @@ export function PlanFullscreenEditor({
 
             {selectedColumn && (
               <ColumnInspector
+                key={`${selectedColumn.x},${selectedColumn.y}`}
                 sheet={mobile}
                 col={selectedColumn}
+                infoFirst={structOn}
+                info={(() => {
+                  const e = rebarAt(site, floor, false, selectedColumn.x, selectedColumn.y).find((q) => !q.s.b);
+                  return e && <RebarInfo site={site} e={e} readOnly={!!readOnly} onSite={onChange} />;
+                })()}
                 rebar={columnRebar(site, selectedColumn)}
                 rebarSpec={specText(rebarSpec(site, selectedColumn.kind))}
                 lowest={floor === lowestFloor}
@@ -4673,7 +4737,7 @@ export function PlanFullscreenEditor({
               if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && beamEdit.list.length > 0) {
                 const p = toWorld(e.clientX, e.clientY);
                 const tid0 = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-                const hit = tid0 === 'beam-dot' ? undefined : beamHitAt(p, e.pointerType === 'touch' ? 0.25 : 0.15);
+                const hit = tid0 === 'beam-dot' || (tid0 === 'plan-column' && extraShow.includes('KOLOM')) ? undefined : beamHitAt(p, e.pointerType === 'touch' ? 0.25 : 0.15);
                 if (hit) {
                   e.stopPropagation();
                   clearSelection();
@@ -5533,7 +5597,8 @@ export function PlanFullscreenEditor({
                 onSite={onChange}
               />
 
-              {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} />}
+              {rebarSel && planShows(rebarSel, floor, floor === lowestFloor) && <RebarSelMark site={site} sel={rebarSel.key} k={fontDot / 100} />}
+              {extraShow.includes('BESI') && <RebarPlanLayer site={site} floor={floor} lowest={floor === lowestFloor} k={fontDot / 100} noCol={extraShow.includes('KOLOM')} onPick={canvasMode || structTool ? undefined : pickRebar2d} />}
 
               {/* Pembungkus pipa: klik, seret (pipanya ikut), tarik sisinya */}
               {!ground2d && (

@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
+import { elTitle, rebarAt3, rebarBoxes, rebarEl } from '@/lib/rab/rabRebarInfo';
 import { rebarGroup } from './dwg3dRebar';
 import { buildModel3, GROUND, wallCut, type DoorAnim, type Item3, type Model3, type Show3 } from '@/lib/rab/rab3d';
 import type { Pt } from '@/lib/rab/rabGeom';
@@ -244,6 +245,7 @@ export function Dwg3DView({
   first,
   pipeSel,
   pipePath,
+  structSel = null,
   pipeMore,
   onPipeSel,
   onPipeError,
@@ -254,6 +256,8 @@ export function Dwg3DView({
   pipeSel?: string | null;
   /** Jalur ujung awal ke tujuan yang disorot. */
   pipePath?: NetPath | null;
+  /** Kolom / ruas balok yang disorot (lihat rabRebarInfo). */
+  structSel?: string | null;
   /** Sisi pipa lain yang ikut dipilih (Shift + klik). */
   pipeMore?: string[];
   onPipeSel?: (key: string) => void;
@@ -489,8 +493,8 @@ export function Dwg3DView({
     lampDark: THREE.MeshBasicMaterial;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
-  live.current = { model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
+  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
+  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
@@ -754,10 +758,33 @@ export function Dwg3DView({
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     /** Revisi 3D 17 Des: yang terkena klik — lantai ruangan, atau kusen/daun/kaca pintu/jendela (yang terdekat). */
+    /** Filter Struktur aktif: kolom, balok & sloof yang filternya menyala bisa diklik untuk melihat info besinya. */
+    const structOf = (it: Item3): boolean => {
+      const h = live.current.show;
+      if (!h || !live.current.onPickOpening) return false;
+      if (it.kind === 'COLUMN') return !!(h.besi || h.kolom);
+      if (it.kind === 'SLOOF') return it.gsub === 'SLOOF' && !!(h.besi || h.sloof);
+      return it.kind === 'BEAM' && !!(h.besi || (it.hang ? h.gantung : it.sub === 'BALOK' ? h.balok : h.ring));
+    };
     function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string } | null {
       const r = el.getBoundingClientRect();
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
+      const beton = (c.built?.parts || []).filter((p) => p.edges.visible && structOf(p.it));
+      const bm = beton.map((p) => p.mesh);
+      let bh = bm.length ? ray.intersectObjects(bm, false)[0] : undefined;
+      // Kolom & balok terlihat tipis dari jauh: dicoba juga beberapa piksel di sekitarnya.
+      for (let i = 0; bm.length && !bh && i < 8; i++) {
+        const [t, R] = [(i * Math.PI) / 4, furn ? 14 : 6];
+        ndc.set(((x + R * Math.cos(t) - r.left) / r.width) * 2 - 1, -((y + R * Math.sin(t) - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(ndc, camera);
+        bh = ray.intersectObjects(bm, false)[0];
+      }
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const bp = bh && beton.find((p) => p.mesh === bh.object);
+      const el3 = bp && rebarAt3(live.current.site, bp.it, [bh!.point.x, bh!.point.z, bh!.point.y]);
+      if (live.current.show?.besi) return el3 ? { op: `struct:${el3.key}`, floor: bp!.it.floor } : null;
       const meshes = (c.built?.parts || [])
         .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || p.it.mezz || p.it.land || p.it.cant || p.it.pk) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
@@ -780,6 +807,7 @@ export function Dwg3DView({
           }
         }
       }
+      if (el3 && (!hit || hit.object.userData.roomId || bh!.distance < hit.distance)) return { op: `struct:${el3.key}`, floor: bp.it.floor };
       if (!hit) return null;
       const u = hit.object.userData as { roomId?: string; op?: string; floor?: number; furn?: string; pk?: string; tap?: string };
       if (u.pk) return { op: u.pk, floor: u.floor, ...(u.tap ? { tap: u.tap } : {}) };
@@ -886,14 +914,15 @@ export function Dwg3DView({
         const h = live.current.locked ? null : hitAt(x, y);
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
-        const lb = id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
+        const se = h?.op?.startsWith('struct:') ? rebarEl(live.current.site, h.op.slice(7)) : null;
+        const lb = se ? { name: elTitle(live.current.site, se) } : id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
           return;
         }
         const r = box!.getBoundingClientRect();
-        tip.textContent = `${lb.name} · klik untuk ${h?.tap ? 'putar buka/tutup & atur' : ob ? 'edit' : 'pilih'}`;
+        tip.textContent = `${lb.name} · klik untuk ${h?.tap ? 'putar buka/tutup & atur' : ob ? 'edit' : se ? 'info besi' : 'pilih'}`;
         tip.style.display = 'block';
         tip.style.left = `${x - r.left + 14}px`;
         tip.style.top = `${y - r.top + 14}px`;
@@ -1489,6 +1518,35 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
   }, [wallMode, doorMode]);
+
+  // Sorotan kolom / ruas balok terpilih, terlihat menembus benda lain.
+  useEffect(() => {
+    const c = ctx.current;
+    const e = rebarEl(site, structSel);
+    if (!c || !e) return;
+    const g = new THREE.Group();
+    const fill = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false });
+    const line = new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false, transparent: true });
+    for (const b of rebarBoxes(model.items, e, Math.min(...model.base.keys()))) {
+      const geo = new THREE.BoxGeometry(b.w + 0.02, b.z1 - b.z0 + 0.02, b.l + 0.02);
+      const parts = [new THREE.Mesh(geo, fill), new THREE.LineSegments(new THREE.EdgesGeometry(geo), line)];
+      for (const q of parts) {
+        q.position.set(b.x, (b.z0 + b.z1) / 2, b.y);
+        q.rotation.y = (-b.rot * Math.PI) / 180;
+        q.renderOrder = 30;
+        g.add(q);
+      }
+    }
+    c.scene.add(g);
+    c.dirty = true;
+    return () => {
+      c.scene.remove(g);
+      g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      fill.dispose();
+      line.dispose();
+      c.dirty = true;
+    };
+  }, [structSel, model, site]);
 
   // Revisi 22 Des #2: lampu mati/nyala menurut tombol saklar (tanpa membangun ulang model).
   useEffect(() => {

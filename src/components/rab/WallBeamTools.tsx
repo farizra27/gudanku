@@ -95,7 +95,7 @@ export function WallBeamCanvas({ site, beams, hosts, showAll, selected, toWorld,
   );
 }
 
-export function WallBeamInspector({ site, beam, hosts, readOnly, onPatch, onDelete, onClose }: { site: RabSiteModel; beam: RabWallBeam; hosts: BeamHost[]; readOnly?: boolean; onPatch: (p: Partial<RabWallBeam>) => void; onDelete: () => void; onClose: () => void }) {
+export function WallBeamInspector({ info, site, beam, hosts, readOnly, onPatch, onDelete, onClose }: { /** Informasi besi balok ini. */ info?: React.ReactNode; site: RabSiteModel; beam: RabWallBeam; hosts: BeamHost[]; readOnly?: boolean; onPatch: (p: Partial<RabWallBeam>) => void; onDelete: () => void; onClose: () => void }) {
   const d = wallBeamDims(site, beam);
   const st = wallBeamState(site, beam, hosts);
   const len = Math.hypot(beam.x2 - beam.x1, beam.y2 - beam.y1);
@@ -124,6 +124,7 @@ export function WallBeamInspector({ site, beam, hosts, readOnly, onPatch, onDele
           <span>{st.why} Balok ini belum dibentuk di 3D dan RAB.</span>
         </div>
       )}
+      {info}
       {!readOnly && (
         <>
           <div role="radiogroup" aria-label="Jenis balok" className="inline-flex self-start rounded-control border border-slate-200 bg-slate-50 p-0.5">
