@@ -25,6 +25,8 @@ export interface PipeRun {
   src?: string;
   /** Pipa tambahan user (RabPipeMove.id). */
   add?: string;
+  /** Letak kedua ujungnya sesudah dimiringkan (pipa kotor, buangan & air hujan). */
+  see?: [V3, V3];
 }
 /** Sudut pipa yang ditambahkan user. */
 export interface PipeCut {
@@ -35,6 +37,8 @@ export interface PipeCut {
   /** Rentang geser di sepanjang sisinya. */
   lo: number;
   hi: number;
+  /** Letaknya sesudah dimiringkan. */
+  see?: V3;
 }
 
 /** Kunci pilihan yang tetap sama sesudah sisinya digeser. */

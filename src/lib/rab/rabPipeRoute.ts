@@ -126,8 +126,21 @@ export function footingAt(f: Footing, z: number, r: number): Pt[] | null {
   const k = Math.max(0, Math.min(1, (zt - z) / Math.max(0.01, zt - zb)));
   return f.top.map((q, i) => [q[0] + (f.bot[i][0] - q[0]) * k, q[1] + (f.bot[i][1] - q[1]) * k] as Pt);
 }
+/** Pipa miring dipecah menjadi potongan yang hampir mendatar; null = mendatar atau tegak. */
+function level(a: Q3, b: Q3): [Q3, Q3][] | null {
+  const dz = Math.abs(a[2] - b[2]);
+  if (dz < 0.01 || Math.hypot(b[0] - a[0], b[1] - a[1]) < 4 * dz) return null;
+  const n = Math.ceil(dz / 0.008);
+  const at = (i: number, z: number): Q3 => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, z];
+  return Array.from({ length: n }, (_, i) => {
+    const z = a[2] + ((b[2] - a[2]) * (i + 0.5)) / n;
+    return [at(i, z), at(i + 1, z)];
+  });
+}
 /** Pipa mendatar yang menyusuri di dalam pondasi, atau pipa tegak yang berdiri di dalamnya. */
 export function inFooting(h: House, a: Q3, b: Q3, r: number): boolean {
+  const bits = level(a, b);
+  if (bits) return bits.some(([p, q]) => inFooting(h, p, q, r));
   const flat = Math.abs(a[2] - b[2]) < 0.01;
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -311,6 +324,11 @@ function segPoly(a: Pt, b: Pt, poly: Pt[]): number {
 type Q3 = [number, number, number];
 /** Struktur yang tertabrak pipa a→b berjari-jari `r` (sejajar sumbu); undefined = bebas. */
 export function pipeHit(obs: Obstacle[], a: Q3, b: Q3, r: number): Obstacle | undefined {
+  for (const [p, q] of level(a, b) ?? []) {
+    const o = pipeHit(obs, p, q, r);
+    if (o) return o;
+  }
+  if (level(a, b)) return undefined;
   const [z0, z1] = [Math.min(a[2], b[2]), Math.max(a[2], b[2])];
   const flat = z1 - z0 < 0.01;
   const m = r - 0.004;
