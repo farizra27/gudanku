@@ -300,7 +300,7 @@ function pipeChecks(c: Ctx, put: Put) {
   const { site } = c;
   const pts = site.plumbing?.points || [];
   const net = pipeNetOf(site);
-  const NAME = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam' } as const;
+  const NAME = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam', BUKAAN: 'pintu/jendela' } as const;
   const h = houseOf(site);
   type Q3 = [number, number, number];
   const seen = new Set<string>();

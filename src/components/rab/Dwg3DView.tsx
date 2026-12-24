@@ -244,6 +244,7 @@ export function Dwg3DView({
   onTplPose,
   first,
   pipeSel,
+  pipeAt = null,
   pipePath,
   structSel = null,
   cablePath = null,
@@ -255,6 +256,8 @@ export function Dwg3DView({
   first?: { render: Render3; wall: WallMode3; paint: PaintMode3 };
   /** Pemipaan terpilih: sisi pipa (R| / M|), sudut tambahan (C|), ball valve (V|), alat (F|) atau titik (P|). */
   pipeSel?: string | null;
+  /** Letak klik di pipa terpilih. */
+  pipeAt?: [number, number, number] | null;
   /** Jalur ujung awal ke tujuan yang disorot. */
   pipePath?: NetPath | null;
   /** Kolom / ruas balok yang disorot (lihat rabRebarInfo). */
@@ -310,7 +313,7 @@ export function Dwg3DView({
   show?: Show3;
   /** Revisi 3D 17 Des: bukaan terpilih (disorot) & klik kusen/daun = Edit Pintu/Jendela. */
   selectedOpKey?: string | null;
-  onPickOpening?: (key: string, floor: number, multi?: boolean) => void;
+  onPickOpening?: (key: string, floor: number, multi?: boolean, at?: [number, number, number]) => void;
   /** Revisi 20 Des: klik ruangan di 3D hanya memilih + memunculkan tombol Edit Ruangan & Informasi. */
   onEditRoom?: (roomId: string) => void;
   renderRoomInfo?: (roomId: string, close: () => void) => ReactNode;
@@ -769,7 +772,7 @@ export function Dwg3DView({
       if (it.kind === 'SLOOF') return it.gsub === 'SLOOF' && !!(h.besi || h.sloof);
       return it.kind === 'BEAM' && !!(h.besi || (it.hang ? h.gantung : it.sub === 'BALOK' ? h.balok : h.ring));
     };
-    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string } | null {
+    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string; at?: [number, number, number] } | null {
       const r = el.getBoundingClientRect();
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -794,7 +797,7 @@ export function Dwg3DView({
       const all = ray.intersectObjects(meshes, false);
       let hit = all[0];
       // Filter Pemipaan aktif: pipa di dalam pembungkus tetap bisa diklik menembus pembungkusnya.
-      if (String(hit?.object.userData.pk ?? '').startsWith('net:B|')) hit = all.find((q) => q.distance < hit.distance + 0.8 && /^net:[RMVC]\|/.test(String(q.object.userData.pk ?? ''))) ?? hit;
+      if (String(hit?.object.userData.pk ?? '').startsWith('net:B|')) hit = all.find((q) => q.distance < hit.distance + 0.8 && /^net:[RMVCK]\|/.test(String(q.object.userData.pk ?? ''))) ?? hit;
       // Pipa & tuas kecil: dicoba juga beberapa piksel di sekitarnya.
       if (!hit?.object.userData.op) {
         const small = meshes.filter((m) => m.userData.pk);
@@ -813,7 +816,7 @@ export function Dwg3DView({
       if (el3 && (!hit || hit.object.userData.roomId || bh!.distance < hit.distance)) return { op: `struct:${el3.key}`, floor: bp.it.floor };
       if (!hit) return null;
       const u = hit.object.userData as { roomId?: string; op?: string; floor?: number; furn?: string; pk?: string; tap?: string };
-      if (u.pk) return { op: u.pk, floor: u.floor, ...(u.tap ? { tap: u.tap } : {}) };
+      if (u.pk) return { op: u.pk, floor: u.floor, at: [hit.point.x, hit.point.z, hit.point.y], ...(u.tap ? { tap: u.tap } : {}) };
       if (u.furn) return { op: `furn:${u.furn}`, floor: u.floor };
       return u.op ? { op: u.op, floor: u.floor } : u.roomId ? { room: u.roomId } : null;
     }
@@ -876,7 +879,7 @@ export function Dwg3DView({
       live.current.setSwPop(null);
       if (h?.op && h.floor != null) {
         live.current.setRoomPop(null);
-        live.current.onPickOpening?.(h.op, h.floor, multi);
+        live.current.onPickOpening?.(h.op, h.floor, multi, 'at' in h ? h.at : undefined);
         return;
       }
       const room = h && 'room' in h ? h.room : undefined;
@@ -918,7 +921,7 @@ export function Dwg3DView({
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
         const se = h?.op?.startsWith('struct:') ? rebarEl(live.current.site, h.op.slice(7)) : null;
-        const lb = se ? { name: elTitle(live.current.site, se) } : id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^cab:/.test(h.op) ? { name: 'Kabel listrik' } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
+        const lb = se ? { name: elTitle(live.current.site, se) } : id ? live.current.model.labels.find((l) => l.roomId === id) : ob ? { name: ob.label } : h?.op && /^cab:/.test(h.op) ? { name: 'Kabel listrik' } : h?.op && /^(net|fix):/.test(h.op) ? { name: h.op.startsWith('net:V|') ? 'Ball valve' : h.op.startsWith('net:K|') ? 'Sudut pipa' : h.op.startsWith('net:B|') ? 'Pembungkus pipa' : h.op.startsWith('net:') ? 'Pipa' : 'Alat pemipaan' } : null;
         if (!lb) {
           tip.style.display = 'none';
           el.style.cursor = 'default';
@@ -2096,7 +2099,7 @@ export function Dwg3DView({
       {landId && onSite && !locked && !shot && !wallEdit && <Land3D ref={landRef} key={landId} site={site} id={landId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {mezzId && onSite && !locked && !shot && !wallEdit && <Mezz3D ref={mezzRef} key={mezzId} site={site} id={mezzId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {tankId && onSite && !locked && !shot && !wallEdit && <Tank3D ref={tankRef} key={tankId} site={site} id={tankId} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
-      {pipeSel && onSite && onPipeSel && !locked && !shot && !wallEdit && <Pipe3D ref={pipeRef} key={pipeSel} site={site} sel={pipeSel} path={pipePath ?? null} more={pipeMore} mobile={mobile} onSite={onSite} onSelect={onPipeSel} onError={onPipeError ?? (() => {})} requestDraw={redraw} />}
+      {pipeSel && onSite && onPipeSel && !locked && !shot && !wallEdit && <Pipe3D ref={pipeRef} key={pipeSel} site={site} sel={pipeSel} path={pipePath ?? null} more={pipeMore} at={pipeAt} mobile={mobile} onSite={onSite} onSelect={onPipeSel} onError={onPipeError ?? (() => {})} requestDraw={redraw} />}
       {bathId && onSite && !locked && !shot && !wallEdit && <Bath3D ref={bathRef} key={bathId} site={site} id={bathId} floor={floor} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {archId && onSite && !locked && !shot && !wallEdit && <Arch3D ref={archRef} key={archId} site={site} id={archId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} requestDraw={redraw} />}
       {cornerId && onSite && onCornerSelect && !locked && !shot && !wallEdit && <Corner3D ref={cornerRef} site={site} id={cornerId} floor={floor} base={model.base.get(floor) ?? 0} mobile={mobile} onSite={onSite} onSelect={onCornerSelect} requestDraw={redraw} />}

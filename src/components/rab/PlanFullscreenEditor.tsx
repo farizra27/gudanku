@@ -71,7 +71,8 @@ import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PipeFixLayer } from './PipeFixLayer';
 import { PipeAccCard } from './PipeCards';
 import { accOf, PIPE_FURN } from '@/lib/rab/rabPipeSnap';
-import { pathsAt } from '@/lib/rab/rabPipeDrag';
+import { pathsAt, runKey, tryRemoveRun } from '@/lib/rab/rabPipeDrag';
+import type { V3 } from '@/lib/rab/rabPipeShift';
 import { pipeNetOf } from '@/lib/rab/rabPipeNet';
 import { PipeNetLayer } from './PipeNetLayer';
 import { rayFloor, TemplateBar, TemplateFrame2D, TemplatePanel, type TplPlace } from './TemplateTools';
@@ -1026,11 +1027,14 @@ export function PlanFullscreenEditor({
   /** Sisi pipa / ball valve otomatis yang terpilih di kanvas & alasan geseran terakhir ditolak. */
   const [pipeNetSel, setPipeNetSel] = useState<string | null>(null);
   const [pipeNetErr, setPipeNetErr] = useState('');
+  /** Letak klik di pipa terpilih & kabar dari sistem (bukan penolakan). */
+  const [pipeAt, setPipeAt] = useState<V3 | null>(null);
+  const [pipeNote, setPipeNote] = useState('');
   /** Pipa lain yang ikut dipilih untuk dibungkus (Shift + klik), & mode pilih banyak untuk layar sentuh. */
   const [pipeMore, setPipeMore] = useState<string[]>([]);
   const [pipeMulti, setPipeMulti] = useState(false);
   /** Klik sisi pipa / ball valve / pembungkus. */
-  const pickPipe = (key: string, multi = false) => {
+  const pickPipe = (key: string, multi = false, at: V3 | null = null) => {
     const run = (k: string | null) => !!k && /^[RM]\|/.test(k);
     if ((multi || pipeMulti) && run(pipeNetSel) && run(key)) {
       if (key !== pipeNetSel) setPipeMore((l) => (l.includes(key) ? l.filter((x) => x !== key) : [...l, key]));
@@ -1038,6 +1042,24 @@ export function PlanFullscreenEditor({
     }
     if (key !== pipeNetSel) clearSelection();
     setPipeNetSel(key);
+    setPipeAt(at);
+    setPipeNote('');
+  };
+  /** Hapus sisi pipa sampai pertigaan (T) terdekat dari `at`; ujung-ujungnya disambung lagi otomatis. */
+  const removePipe = (key: string, at: V3 | null) => {
+    const run = pipeNetOf(site).runs.find((r) => runKey(r) === key);
+    if (!run || readOnly) return;
+    const r = tryRemoveRun(site, run, rabUid(), at?.[run.ax]);
+    if ('site' in r && !r.note) {
+      onChange(r.site);
+      setPipeNetSel(null);
+      setPipeNetErr('');
+      setPipeNote('');
+      return;
+    }
+    if (key !== pipeNetSel) pickPipe(key, false, at);
+    setPipeNetErr('error' in r ? r.error : '');
+    setPipeNote('note' in r && r.note ? r.note : '');
   };
   /** Jalur yang disorot bila sisi pipa terpilih dipakai beberapa tujuan (id NetPath). */
   const [pipeRoute, setPipeRoute] = useState<string | null>(null);
@@ -1736,6 +1758,8 @@ export function PlanFullscreenEditor({
     setPipeFixSel(null);
     setPipeNetSel(null);
     setPipeNetErr('');
+    setPipeAt(null);
+    setPipeNote('');
     setPipeMore([]);
     setPipeMulti(false);
   };
@@ -2411,6 +2435,10 @@ export function PlanFullscreenEditor({
         text = 'Klik: pilih sloof (Edit Sloof)';
       } else if (tid === 'plan-note') {
         text = 'Klik: edit catatan · Drag: geser catatan';
+      } else if (tid === 'pipe-run-hit') {
+        text = x ? 'Klik: hapus sisi pipa ini sampai pertigaan (T) terdekat' : 'Klik: atur pipa · Drag: geser sisi pipa · Tahan X + klik: hapus sampai T terdekat';
+      } else if (tid === 'pipe-knot') {
+        text = 'Drag: geser sudut pipa (knee)';
       } else if (tid === 'pipe-fix-hit') {
         text = 'Klik: atur alat · Drag: geser alat (alat dinding menempel ke dinding)';
       } else if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
@@ -2447,7 +2475,7 @@ export function PlanFullscreenEditor({
   const onMove = (e: React.PointerEvent) => {
     if (xHeldRef.current && !drag && e.pointerType === 'mouse') {
       const tid = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-      const next = tid === 'plan-vertex' || tid === 'inner-dot' || tid === 'pipe-pt' || tid === 'xw-dot' ? 'del' : tid === 'xw-hit' || tid === 'pipe-filtered-hit' || edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
+      const next = tid === 'plan-vertex' || tid === 'inner-dot' || tid === 'pipe-pt' || tid === 'xw-dot' || tid === 'pipe-run-hit' ? 'del' : tid === 'xw-hit' || tid === 'pipe-filtered-hit' || edgeHitAt(e.clientX, e.clientY) ? 'add' : null;
       if (next !== xHover) setXHover(next);
     } else if (xHover) setXHover(null);
     updateDotTip(e);
@@ -2989,12 +3017,12 @@ export function PlanFullscreenEditor({
     [extraShow, beamView, viewRoom, netOn, hideGrp]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
-  const pickLater = useRef<[string, number] | null>(null);
-  const pickOp3d = (key: string, f: number, multi = false) => {
+  const pickLater = useRef<[string, number, V3?] | null>(null);
+  const pickOp3d = (key: string, f: number, multi = false, at?: V3) => {
     if (editLock) return;
     // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
     if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|land|lisp|lamp|elec|net|fix):/.test(key)) {
-      pickLater.current = [key, f];
+      pickLater.current = [key, f, at];
       onFloorChange(f);
       return;
     }
@@ -3022,7 +3050,8 @@ export function PlanFullscreenEditor({
     if (key.startsWith('net:') || key.startsWith('fix:')) {
       if (lockOn && !extraShow.includes('PIPA')) return;
       if (key.startsWith('net:')) {
-        pickPipe(key.slice(4), multi);
+        if (xHeldRef.current && /^net:[RM]\|/.test(key)) removePipe(key.slice(4), at ?? null);
+        else pickPipe(key.slice(4), multi, at ?? null);
         return;
       }
       clearSelection();
@@ -3118,7 +3147,7 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     const p = pickLater.current;
     pickLater.current = null;
-    if (p && p[1] === floor) pickOp3d(...p);
+    if (p && p[1] === floor) pickOp3d(p[0], p[1], false, p[2]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floor]);
   const pick3d = (id: string | null) => {
@@ -3920,6 +3949,7 @@ export function PlanFullscreenEditor({
               tankId={tankOn}
               mezzId={mezzOn}
               landId={landOn}
+              pipeAt={pipeAt}
               pipeSel={pipeNetSel ?? (pipeAcc && pipeAcc.q?.kind !== 'GROUND_TANK' ? pipeFixSel : null)}
               pipePath={pipePath}
               structSel={rebarSel?.key ?? null}
@@ -4571,7 +4601,7 @@ export function PlanFullscreenEditor({
             )}
             {pipeNetSel && (
               <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
-                <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} onError={setPipeNetErr} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
+                <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} note={pipeNote} onError={(t) => (setPipeNetErr(t), setPipeNote(''))} onRemove={() => removePipe(pipeNetSel, pipeAt)} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeNote(''), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
               </div>
             )}
             {cabOn && cableSel(site, cabOn.sel) && (
@@ -5669,6 +5699,9 @@ export function PlanFullscreenEditor({
                   readOnly={readOnly}
                   disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
                   more={pipeMore}
+                  at={pipeAt}
+                  xHeld={xHeld}
+                  onRemove={removePipe}
                   onSelect={pickPipe}
                   onSite={onChange}
                   onError={setPipeNetErr}
@@ -5719,6 +5752,9 @@ export function PlanFullscreenEditor({
                   readOnly={readOnly}
                   disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
                   more={pipeMore}
+                  at={pipeAt}
+                  xHeld={xHeld}
+                  onRemove={removePipe}
                   onSelect={pickPipe}
                   onSite={onChange}
                   onError={setPipeNetErr}

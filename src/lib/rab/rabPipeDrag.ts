@@ -5,13 +5,14 @@ import { distToSeg, pointInPoly, type Pt } from './rabGeom';
 import { floorKey } from './rabPlan';
 import { sideFrame } from './rabElec';
 import { wallOd } from './rabPlumbing';
-import { houseOf, inFooting, pipeHit, type Obstacle } from './rabPipeRoute';
-import { inGap, inWallAt, pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath, type PipeNet, type ValveSpot } from './rabPipeNet';
+import { houseOf, pipeHit, type Obstacle } from './rabPipeRoute';
+import { hitSpans } from './rabPipeGraph';
+import { inGap, inWallAt, isSlim, pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath, type PipeKnot, type PipeNet, type ValveSpot } from './rabPipeNet';
 import { boxRuns, followBoxes, segHid } from './rabPipeBox';
-import { addCut, movePipe, patchValve, removeCut, resetPipe, runKey, slideCut, type PipeRun, type V3 } from './rabPipeShift';
+import { addCut, addDel, lastMove, movePipe, patchValve, removeCut, resetPipe, runKey, slideCut, type PipeRun, type V3 } from './rabPipeShift';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const NAME: Record<Obstacle['kind'], string> = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam' };
+const NAME: Record<Obstacle['kind'], string> = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam', BUKAAN: 'pintu/jendela' };
 
 /** Bagian satu sisi pipa yang tampil di lantai ini. */
 export interface RunView {
@@ -59,6 +60,7 @@ export function snapShift(site: RabSiteModel, net: PipeNet, v: RunView, floor: n
     for (const f of h.st.get(floor)?.faces || []) {
       if (Math.abs(f.u[k]) > 0.02) continue;
       const c = f.A[k];
+      if (isSlim(v.inch)) cand.push({ v: c, hint: 'Masuk ke dinding' });
       cand.push({ v: c - h.k - r - 0.01, hint: 'Merapat ke dinding' }, { v: c + h.k + r + 0.01, hint: 'Merapat ke dinding' });
     }
     for (const o of net.runs) if (o.id !== v.run.id && o.ax === v.run.ax) cand.push({ v: o.a[k], hint: 'Segaris pipa lain' });
@@ -70,38 +72,114 @@ export function snapShift(site: RabSiteModel, net: PipeNet, v: RunView, floor: n
   return { d: out, hint: hints.join(' · ') };
 }
 
-/** Apa yang menghalangi sisi pipa ini bila digeser sejauh `d`; null = bebas. */
-export function shiftBlock(site: RabSiteModel, net: PipeNet, run: PipeRun, d: V3): string | null {
+/** Akibat menggeser sisi pipa sejauh `d`: `bad` = tidak boleh, `knee` = struktur yang akan dihindari dengan knee. */
+export function shiftCheck(site: RabSiteModel, net: PipeNet, run: PipeRun, d: V3): { bad: string | null; knee: string | null } {
   const h = houseOf(site);
   const mv = (p: V3): V3 => [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-  // Hanya pipa yang tadinya di luar pondasi / dinding yang ditolak masuk ke sana.
   const within = (s: { floor: number }, a: V3, b: V3) => [0.25, 0.5, 0.75].every((t) => inWallAt(h, s.floor, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.02));
+  const knee = new Set<string>();
   for (const s of net.segs) {
     if (s.run !== run.id) continue;
     const [a, b] = [mv(s.a), mv(s.b)];
-    const o = pipeHit(h.solids, a, b, wallOd(s.inch) / 2 - 0.004);
-    if (o) return NAME[o.kind];
     const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    if (L > 0.2 && s.under && inFooting(h, a, b, wallOd(s.inch) / 2) && !inFooting(h, s.a, s.b, wallOd(s.inch) / 2)) return 'pondasi';
-    if (L > 0.3 && !s.under && within(s, a, b) && !within(s, s.a, s.b)) return 'bagian dalam dinding';
-    if (run.ax === 2 && !s.under && Math.abs(b[2] - a[2]) > 0.3 && inGap(h, s.floor, [a[0], a[1]], 0)) return 'pintu/jendela';
+    // Di dalam dinding hanya pipa ½" & ¾".
+    if (L > 0.3 && !s.under && !isSlim(s.inch) && within(s, a, b) && !within(s, s.a, s.b)) return { bad: 'dinding', knee: null };
+    for (const x of hitSpans(h, a, b, wallOd(s.inch) / 2)) knee.add(x.kind === 'PONDASI' ? 'pondasi' : NAME[x.kind]);
   }
-  return null;
+  return { bad: null, knee: knee.size ? [...knee].join(' & ') : null };
 }
 
-const refuse = (what: string) => (what === 'pondasi' ? 'Pipa tidak bisa berada di dalam pondasi, hanya boleh melintasinya.' : what === 'bagian dalam dinding' ? 'Pipa tidak bisa di tengah dinding, kecuali yang tegak lurus dengan kran / shower.' : `Terhalang ${what}. Pipa hanya boleh menembus dak.`);
+const refuse = (what: string) => (what === 'dinding' ? 'Hanya pipa ½" dan ¾" yang bisa masuk ke dinding.' : `Terhalang ${what} dan tidak ada tempat untuk knee di sekitarnya.`);
 
-/** Geser satu sisi pipa; ditolak bila sisi itu atau sambungan barunya menembus struktur. */
+/** Geser satu sisi pipa; bagian yang menabrak struktur dibuatkan knee, dan hanya ditolak bila tidak ada jalan mengitarinya. */
 export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string): { site: RabSiteModel; key: string } | { error: string } {
   if (run.lock) return { error: 'Sambungan ini mengikuti alatnya. Geser alatnya untuk memindahkan pipa ini.' };
   const net = pipeNetOf(site);
-  const hit = shiftBlock(site, net, run, d);
-  if (hit) return { error: refuse(hit) };
+  const { bad, knee } = shiftCheck(site, net, run, d);
+  if (bad) return { error: refuse(bad) };
+  const id = lastMove(site, run)?.id ?? newId;
   const next = movePipe(site, run, d, newId);
-  if (pipeNetOf(next).clash > net.clash) return { error: refuse('struktur di sambungannya') };
-  const key = `M|${run.mv ?? newId}`;
+  const now = pipeNetOf(next);
+  if (now.clash > net.clash || now.stuck.has(id)) return { error: refuse(knee ?? 'struktur di sambungannya') };
+  const key = `M|${id}`;
   return { site: followBoxes(site, run, next, key), key };
 }
+
+const near3 = (p: readonly number[], q: readonly number[], e = 0.02) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < e;
+/** Belokan & pertigaan yang bisa diseret: minimal satu sisinya tidak terkunci ke alat. */
+export const knotViews = (net: PipeNet, floor: number, ground: boolean, only?: NetKind | null): PipeKnot[] => net.knots.filter((k) => k.floor === floor && k.under === ground && (!only || k.kind === only) && knotRuns(net, k).length > 0);
+/** Sisi yang bertemu di belokan ini, satu per arah. */
+export const knotRuns = (net: PipeNet, k: PipeKnot) => k.runs.flatMap((id) => net.runs.filter((r) => r.id === id && !r.lock)).filter((r, i, l) => l.findIndex((x) => x.ax === r.ax) === i);
+export const knotKey = (k: PipeKnot) => `K|${k.net}|${k.at.map((x) => Math.round(x * 1000)).join()}`;
+/** Arah belokan ini bisa diseret: tiap arah membutuhkan sisi yang tegak lurus dengannya. */
+export const knotAxes = (net: PipeNet, k: PipeKnot): (0 | 1 | 2)[] => {
+  const axes = knotRuns(net, k).map((r) => r.ax);
+  const all = new Set(k.runs.flatMap((id) => net.runs.filter((r) => r.id === id).map((r) => r.ax)));
+  return ([0, 1, 2] as const).filter((x) => [...all].some((a) => a !== x) && [...all].every((a) => a === x || axes.includes(a)));
+};
+export const runView = (net: PipeNet, run: PipeRun): RunView | null => {
+  const segs = net.segs.filter((s) => s.run === run.id);
+  const big = segs.reduce<(typeof segs)[number] | null>((m, s) => (!m || Number(s.inch) > Number(m.inch) ? s : m), null);
+  return big && { run, kind: big.kind, inch: big.inch, a: [run.a[0], run.a[1]], b: [run.b[0], run.b[1]] };
+};
+/** Bayangan geseran belokan: letak barunya, garis tiap sisi yang ikut, snap & struktur yang kena. */
+export function previewKnot(site: RabSiteModel, net: PipeNet, k: PipeKnot, d: V3, floor: number, tol: number): { d: V3; lines: [V3, V3][]; hint: string; bad: string | null; knee: string | null } {
+  const free = knotAxes(net, k);
+  const runs = knotRuns(net, k);
+  const hints = new Set<string>();
+  const out: V3 = [0, 0, 0];
+  for (const x of free) {
+    out[x] = Math.round(d[x] * 100) / 100;
+    if (x === 2 || !tol) continue;
+    const v = runs.filter((r) => r.ax !== x).map((r) => runView(net, r)).find((r) => r);
+    if (!v) continue;
+    const want: Pt = [0, 0];
+    want[x] = d[x];
+    const s = snapShift(site, net, v, floor, want, tol);
+    out[x] = s.d[x];
+    if (s.hint && d[x]) s.hint.split(' · ').forEach((t) => t !== 'Tempat semula' && hints.add(t));
+  }
+  const at = k.at.map((v, i) => v + out[i]) as V3;
+  let bad: string | null = null;
+  const knee = new Set<string>();
+  const lines = runs.flatMap((r): [V3, V3][] => {
+    const step = out.map((v, i) => (i === r.ax ? 0 : v)) as V3;
+    const c = shiftCheck(site, net, r, step);
+    bad ??= c.bad;
+    if (c.knee) knee.add(c.knee);
+    // Kedua ujung sisi; ujung yang diseret ikut memanjang atau memendek.
+    return [r.a, r.b].filter((q) => Math.abs(q[r.ax] - k.at[r.ax]) > 0.02).map((q) => [q.map((v, i) => v + step[i]) as V3, at]);
+  });
+  return { d: out, lines, hint: [...hints].join(' · '), bad, knee: knee.size ? [...knee].join(' & ') : null };
+}
+/** Seret belokan / pertigaan: semua sisi yang bertemu di situ ikut bergeser, jadi pipanya tetap siku. */
+export function tryMoveKnot(site: RabSiteModel, k: PipeKnot, d: V3, newId: () => string): Done {
+  const net = pipeNetOf(site);
+  const free = knotAxes(net, k);
+  const want = d.map((x, i) => (free.includes(i as 0 | 1 | 2) ? x : 0)) as V3;
+  if (Math.hypot(...want) < 0.004) return { error: 'Sudut ini mengikuti alatnya, jadi tidak bisa digeser ke arah itu.' };
+  let cur = site;
+  let at = k.at;
+  for (const { ax } of knotRuns(net, k)) {
+    const step = want.map((x, i) => (i === ax ? 0 : x)) as V3;
+    if (Math.hypot(...step) < 0.004) continue;
+    // Sisi berikutnya dicari lagi: ujungnya sudah ikut berubah.
+    const o = [0, 1, 2].filter((i) => i !== ax);
+    const seek = (p: V3) => pipeNetOf(cur).runs.filter((r) => r.net === k.net && r.ax === ax && !r.lock && o.every((i) => Math.abs(r.a[i] - p[i]) < 0.012)).map((r) => ({ r, s: Math.max(r.a[ax] - p[ax], p[ax] - r.b[ax], 0) })).sort((a, b) => a.s - b.s)[0];
+    const run = seek(k.at) ?? seek(at);
+    if (!run) continue;
+    const r = tryMove(cur, run.r, step, newId());
+    if ('error' in r) return r;
+    cur = r.site;
+    at = at.map((x, i) => x + step[i]) as V3;
+  }
+  if (cur === site) return { error: 'Sudut ini tidak bisa digeser.' };
+  const goal = k.at.map((x, i) => x + want[i]);
+  const now = pipeNetOf(cur).knots.filter((x) => x.net === k.net).sort((a, b) => dist(a.at, goal) - dist(b.at, goal))[0];
+  return { site: cur, key: now ? knotKey(now) : '' };
+}
+const dist = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+
 /** Geser pembungkus pipa beserta semua pipa di dalamnya. */
 export function tryMoveBox(site: RabSiteModel, id: string, d: V3, newId: () => string): { site: RabSiteModel; key: string } | { error: string } {
   let cur = site;
@@ -119,6 +197,55 @@ export function tryMoveBox(site: RabSiteModel, id: string, d: V3, newId: () => s
   }
   return { site: cur, key: `B|${id}` };
 }
+
+/** Titik ini berada di dalam dinding (pipa sudah tertanam)? */
+export const runInWall = (site: RabSiteModel, net: PipeNet, run: PipeRun): boolean => {
+  const h = houseOf(site);
+  const list = net.segs.filter((s) => s.run === run.id && !s.under);
+  const len = (s: { a: V3; b: V3 }) => dist(s.a, s.b);
+  return list.length > 0 && list.filter((s) => inWallAt(h, s.floor, (s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, 0.02)).reduce((a, s) => a + len(s), 0) > 0.5 * list.reduce((a, s) => a + len(s), 0);
+};
+/** Dinding terjauh yang masih ditawarkan untuk "Masukkan ke dinding" (m). */
+const WALL_REACH = 2.5;
+/** Masukkan pipa ½" / ¾" ke dinding terdekat yang searah, atau keluarkan lagi ke mukanya. */
+export function tryWall(site: RabSiteModel, run: PipeRun, newId: string, into: boolean): Done {
+  const net = pipeNetOf(site);
+  const segs = net.segs.filter((s) => s.run === run.id);
+  const s = segs.reduce((m, x) => (dist(x.a, x.b) > dist(m.a, m.b) ? x : m), segs[0]);
+  if (!s) return { error: 'Pipa ini sudah tidak ada.' };
+  if (segs.some((x) => !isSlim(x.inch))) return { error: refuse('dinding') };
+  if (into && run.b[run.ax] - run.a[run.ax] < 0.25) return { error: 'Sisi ini terlalu pendek. Pilih sisi yang lebih panjang di sebelahnya.' };
+  if (segs.every((x) => x.under)) return { error: 'Pipa ini tertanam di tanah, di bawah dinding.' };
+  const h = houseOf(site);
+  const mid = [0, 1, 2].map((k) => (s.a[k] + s.b[k]) / 2);
+  const list: { d: V3; far: number }[] = [];
+  for (const f of h.st.get(s.floor)?.faces || []) {
+    const k = Math.abs(f.u[0]) < 0.02 ? 0 : Math.abs(f.u[1]) < 0.02 ? 1 : null;
+    if (k == null || run.ax === k) continue;
+    const o = 1 - k;
+    const t = (v: number) => (v - f.A[o]) * f.u[o];
+    if (run.ax === 2) {
+      const w = t(mid[o]);
+      if (w < 0.1 || w > f.len - 0.1 || f.gaps.some(([a, b]) => w > a - 0.05 && w < b + 0.05)) continue;
+    } else {
+      const [a, b] = [t(run.a[o]), t(run.b[o])].sort((x, y) => x - y);
+      if (Math.min(b, f.len) - Math.max(a, 0) < 0.5 * Math.min(b - a, f.len)) continue;
+    }
+    const off = f.A[k] - run.a[k];
+    const wd = wallOd(s.inch) / 2 + h.k + 0.01;
+    for (const v of into ? [off] : [off - wd, off + wd]) list.push({ d: [k === 0 ? r3(v) : 0, k === 1 ? r3(v) : 0, 0], far: Math.abs(v) - (into || !pointInRoom(h, s.floor, mid[0] + (k === 0 ? v : 0), mid[1] + (k === 1 ? v : 0)) ? 0 : 0.5) });
+  }
+  const near = list.filter((x) => Math.hypot(...x.d) < (into ? WALL_REACH : 0.3) && (!into || Math.hypot(...x.d) > 0.004)).sort((a, b) => a.far - b.far);
+  if (!near.length) return { error: into ? 'Tidak ada dinding yang searah di dekat pipa ini.' : 'Pipa ini tidak berada di dalam dinding.' };
+  let err: Done = { error: refuse('struktur') };
+  for (const x of near) {
+    const r = tryMove(site, run, x.d, newId);
+    if ('site' in r) return r;
+    err = r;
+  }
+  return err;
+}
+const pointInRoom = (h: ReturnType<typeof houseOf>, f: number, x: number, y: number) => !!h.st.get(f)?.polys.some((q) => pointInPoly(q.p, x, y));
 
 export { resetPipe };
 
@@ -143,31 +270,34 @@ export function trySlideCut(site: RabSiteModel, id: string, at: number): Done {
   const next = slideCut(site, id, Math.max(c.lo, Math.min(c.hi, at)));
   const net = pipeNetOf(next);
   if (!net.cuts.some((x) => x.id === id)) return { error: 'Sudut tidak bisa dipindah ke sini.' };
-  if (net.clash > pipeNetOf(site).clash) return { error: refuse('struktur di sambungannya') };
+  if (net.clash > pipeNetOf(site).clash || net.stuck.size > pipeNetOf(site).stuck.size) return { error: refuse('struktur di sambungannya') };
   return { site: next, key: `C|${id}` };
 }
-/** Hapus satu sisi: sudut tambahan di ujungnya dihapus, atau sisi sebelahnya diluruskan sehingga sisi ini hilang. */
-export function tryRemoveRun(site: RabSiteModel, run: PipeRun, newId: string): Done {
-  const net = pipeNetOf(site);
-  const near = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.02;
-  const ok = (r: Done) => ('site' in r && pipeNetOf(r.site).clash <= net.clash ? r : null);
-  const cut = net.cuts.find((c) => near(c.at, run.a) || near(c.at, run.b));
-  if (cut) {
-    const r = ok({ site: removeCut(site, cut.id), key: '' });
-    if (r) return r;
+/** Bagian sisi pipa di letak `at`, dari ujung / pertigaan (T) ke ujung / pertigaan berikutnya, sama seperti dinding. */
+export function partOf(net: PipeNet, run: PipeRun, at?: number): [number, number] {
+  const [a, b] = [run.a[run.ax], run.b[run.ax]];
+  const tees = net.knots.filter((k) => k.arms > 2 && k.runs.includes(run.id)).map((k) => k.at[run.ax]);
+  const stops = [a, ...tees.filter((v) => v > a + 0.01 && v < b - 0.01).sort((p, q) => p - q), b];
+  if (at == null) {
+    // Tanpa letak klik: bagian terpanjang.
+    let best: [number, number] = [stops[0], stops[1]];
+    for (let i = 1; i < stops.length; i++) if (stops[i] - stops[i - 1] > best[1] - best[0]) best = [stops[i - 1], stops[i]];
+    return best;
   }
-  const d: V3 = [run.b[0] - run.a[0], run.b[1] - run.a[1], run.b[2] - run.a[2]];
-  const at = (p: V3) => net.runs.filter((r) => r.net === run.net && r.id !== run.id && r.ax !== run.ax && !r.lock && (near(r.a, p) || near(r.b, p)));
-  for (const x of at(run.a))
-    for (const y of at(run.b)) {
-      if (x.ax !== y.ax) continue;
-      const len = (r: PipeRun) => r.b[r.ax] - r.a[r.ax];
-      for (const [r, s] of len(x) <= len(y) ? ([[x, 1], [y, -1]] as const) : ([[y, -1], [x, 1]] as const)) {
-        const t = ok(tryMove(site, r, [d[0] * s, d[1] * s, d[2] * s], newId));
-        if (t) return t;
-      }
-    }
-  return { error: 'Sisi ini tidak bisa dihapus karena pipa membutuhkannya untuk sampai ke tujuannya.' };
+  const i = Math.max(1, Math.min(stops.length - 1, stops.findIndex((v, k) => k > 0 && at <= v)));
+  return [stops[i - 1], stops[i]];
+}
+/** Hapus bagian sisi pipa sampai pertigaan terdekat. Selalu dihapus; kedua ujungnya disambung lagi lewat jalan lain yang terpendek. */
+export function tryRemoveRun(site: RabSiteModel, run: PipeRun, newId: string, at?: number): (Done & { note?: string }) {
+  if (run.lock) return { error: 'Sambungan ini mengikuti alatnya. Hapus atau geser alatnya untuk mengubah pipa ini.' };
+  const net = pipeNetOf(site);
+  const [lo, hi] = partOf(net, run, at);
+  const next = addDel(site, run, lo, hi, newId);
+  const now = pipeNetOf(next);
+  const o = [0, 1, 2].filter((k) => k !== run.ax);
+  // Masih ada pipa di garis yang sama: memang hanya itu jalannya, jadi sistem membuatnya lagi.
+  const again = now.runs.some((r) => r.net === run.net && r.ax === run.ax && o.every((k) => Math.abs(r.a[k] - run.a[k]) < 0.02) && Math.min(r.b[r.ax], hi) - Math.max(r.a[r.ax], lo) > (hi - lo) * 0.6);
+  return again ? { site, key: runKey(run), note: 'Pipa ini satu-satunya jalan ke tujuannya, jadi sistem membuatnya lagi di tempat yang sama.' } : { site: next, key: '' };
 }
 export { removeCut, runKey };
 
@@ -188,6 +318,9 @@ export function pathsAt(net: PipeNet, sel: string | null): NetPath[] {
   } else if (sel.startsWith('C|')) {
     const c = net.cuts.find((x) => x.id === sel.slice(2));
     if (c) list = net.paths.filter(on(c.at));
+  } else if (sel.startsWith('K|')) {
+    const k = net.knots.find((x) => knotKey(x) === sel);
+    if (k) list = net.paths.filter((p) => p.kind === k.kind).filter(on(k.at));
   } else {
     const r = net.runs.find((x) => runKey(x) === sel);
     if (r) list = net.paths.filter((p) => p.runs.has(r.id));

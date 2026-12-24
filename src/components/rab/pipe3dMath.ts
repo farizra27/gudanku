@@ -24,6 +24,13 @@ export function onLevel(r: Ray, z: number): Pt | null {
   return t > 0 && t < 300 ? [r.o[0] + r.d[0] * t, r.o[1] + r.d[1] * t] : null;
 }
 
+/** Titik sinar di bidang lewat P yang tegak lurus sumbu `ax`. */
+export function onPlane(r: Ray, P: V3, ax: 0 | 1 | 2): V3 | null {
+  if (Math.abs(r.d[ax]) / (Math.hypot(...r.d) || 1) < 0.08) return null;
+  const t = (P[ax] - r.o[ax]) / r.d[ax];
+  return t > 0 && t < 300 ? (r.o.map((o, i) => o + r.d[i] * t) as V3) : null;
+}
+
 export interface WallHit {
   room: string;
   side: number;

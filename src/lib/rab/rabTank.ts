@@ -88,7 +88,7 @@ function overlap(a: Pt[], b: Pt[]): boolean {
     }
   return true;
 }
-const HIT = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam' };
+const HIT = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam', BUKAAN: 'pintu/jendela' };
 /** Peringatan letak & tebal (tandonnya tetap bisa ditaruh). */
 export function tankWarnings(site: RabSiteModel, q: RabPlumbPoint): string[] {
   const out: string[] = [];
