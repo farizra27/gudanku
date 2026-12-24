@@ -22,6 +22,8 @@ function Center({ children }: { children: React.ReactNode }) {
   return <div className="absolute inset-0 grid place-items-center bg-slate-50 px-6 text-center text-sm text-slate-600">{children}</div>;
 }
 const nothing = () => undefined;
+/** Struktur lengkap, sama dengan Unduh 3D & foto penawaran. */
+const SHOW = { gantung: true };
 
 export function ClientViewer({ token }: { token: string }) {
   const [state, setState] = useState<{ k: 'LOAD' } | { k: 'NONE' } | { k: 'ERR'; m: string } | { k: 'OK'; title: string; at: string; snap: ClientSnapshot }>({ k: 'LOAD' });
@@ -118,7 +120,7 @@ function Viewer({ title, at, snap }: { title: string; at: string; snap: ClientSn
       </header>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {tab === '3D' ? (
-          <Dwg3DView site={site} showStruct={false} floor={sel ?? floors[floors.length - 1] ?? 1} level={sel === null ? 'ALL' : 'FLOOR'} selectedRoomId={null} onPickRoom={nothing} mobile={mobile} locked lockRooms first={{ render: 'REAL', wall: 'UP', paint: 'ON' }} />
+          <Dwg3DView site={site} showStruct show={SHOW} floor={sel ?? floors[floors.length - 1] ?? 1} level={sel === null ? 'ALL' : 'FLOOR'} selectedRoomId={null} onPickRoom={nothing} mobile={mobile} locked lockRooms first={{ render: 'REAL', wall: 'UP', paint: 'ON' }} />
         ) : (
           <Plan2D key={floor2} site={site} floor={floor2} dims={opts.dims} />
         )}
