@@ -168,6 +168,10 @@ import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
 import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
+import { LiveCanvasLayer, type LiveCam } from '@/components/live/LiveCanvasLayer';
+import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
+import { onLiveSite } from '@/lib/live/session';
+import { apply as applyDelta } from '@/lib/live/delta';
 import { convertLegacyAreas, legacyAreas } from '@/lib/rab/rabAreaRoom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { BukaanPagarSection } from './BukaanPagarSection';
@@ -583,6 +587,7 @@ export function PlanFullscreenEditor({
   badge,
   rabId,
   startTab,
+  live,
 }: {
   /** Tab sidebar yang langsung terbuka (mis. Cek Denah dari halaman RAB). */
   startTab?: 'check';
@@ -607,6 +612,8 @@ export function PlanFullscreenEditor({
   underlay?: number[];
   /** Import DXF: label mode (editor sedang mengedit denah import, bukan denah utama). */
   badge?: string;
+  /** Live & Bagikan: RAB pemilik denah ini. Kosong = tanpa Live. */
+  live?: { projectId: string; projectName: string; rabId: string };
 }) {
   // Revisi 22 Des #2: Lock Edit — denah 2D & 3D hanya bisa digeser, diputar, dan dijelajahi (disimpan per perangkat).
   const [editLock, setEditLockRaw] = useState(() => {
@@ -655,6 +662,16 @@ export function PlanFullscreenEditor({
   /** Template yang baru ditempel dan masih bisa digeser, diputar & dicerminkan sebagai satu kesatuan. */
   const [tplPlace, setTplPlace] = useState<(TplPlace & { roomIds: string[] }) | null>(null);
   const tplBusy = useRef(false);
+  // Live: ubahan orang lain ikut dipasang di riwayat, jadi Undo hanya membatalkan ubahan sendiri.
+  useEffect(() => {
+    if (!live) return;
+    return onLiveSite((dl) => {
+      pastRef.current = pastRef.current.map((s) => applyDelta(s, dl));
+      futureRef.current = futureRef.current.map((s) => applyDelta(s, dl));
+      setTplPlace((t) => (t ? { ...t, base: applyDelta(t.base, dl) } : t));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!live]);
   const { notify, activeUser } = useAppData();
   const markSaved = () => {
     // QA 18 Des: pop-up feedback CRUD saat file DWG disimpan.
@@ -1490,6 +1507,7 @@ export function PlanFullscreenEditor({
   };
   /** Seperti toPlan, tetapi juga di 3D: titik di lantai aktif di bawah kursor. */
   const cam3dRef = useRef<WallCam | null>(null);
+  const liveCamRef = useRef<LiveCam | null>(null);
   const toPlanAny = (cx: number, cy: number) => {
     if (canvasView !== '3D') return toPlan(cx, cy);
     const box = canvasBoxRef.current?.getBoundingClientRect();
@@ -3119,6 +3137,7 @@ export function PlanFullscreenEditor({
             </div>
           );
         })()}
+      {live && <FollowFrame />}
       {/* Update 10 Des (mobile): kiri [kembali][Lt. 1][Lt. 2], kanan [undo][redo][simpan][menu kebab: Tampilkan Struktur, Unduh] */}
       {mobile && (
         <header className="flex items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-1.5 shadow-sm" style={uiZoom} data-testid="dwg-topbar-1">
@@ -3151,6 +3170,7 @@ export function PlanFullscreenEditor({
                 </button>
               </>
             )}
+            {live && <LiveAvatars max={2} />}
             <div className="relative">
               <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 [&_svg]:h-5 [&_svg]:w-5" aria-label="Menu lainnya" aria-expanded={kebabOpen} onClick={() => setKebabOpen((o) => !o)} data-testid="dwg-kebab">
                 <EllipsisVertical />
@@ -3231,6 +3251,8 @@ export function PlanFullscreenEditor({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 xl:flex-none">
+          {live && <LiveAvatars />}
+          {live && <ShareButton {...live} compact={iconOnlyBar1} className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 [&_svg]:h-3.5 [&_svg]:w-3.5" />}
           <button type="button" className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${normalMode ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} onClick={setNormalMode} aria-pressed={normalMode} title="Kembali ke tampilan Normal (tombol N)" aria-label="Normal" data-testid="shortcut-normal">
             <Eye />{!iconOnlyBar1 && ' Normal'}
           </button>
@@ -3696,6 +3718,39 @@ export function PlanFullscreenEditor({
           }`}
           data-cursor={drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover ? xHover : undefined}
         >
+          {live &&
+            (() => {
+              const br = canvasBoxRef.current;
+              const fit = br ? Math.min(br.clientWidth / vb.w, br.clientHeight / vb.h) || 1 : 1;
+              const wide = br ? br.clientWidth / fit : vb.w;
+              const sr = drag?.kind === 'room' ? rooms.find((r) => r.id === drag.id) : selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) : undefined;
+              const src = sr && (drag?.kind === 'room' ? drag.rc : d.pos.get(sr.id));
+              const bases = floorBases(site);
+              return (
+                <LiveCanvasLayer
+                  boxRef={canvasBoxRef}
+                  worldRef={worldRef}
+                  camRef={cam3dRef}
+                  liveCam={liveCamRef}
+                  canvas={canvasView}
+                  floor={floor}
+                  baseOf={(f) => bases.get(f) ?? 0}
+                  level3d={level3d}
+                  view={{ cx: vb.cx + pan.x, cy: vb.cy + pan.y, w: wide / zoom, angle }}
+                  toPlan={toPlanAny}
+                  sel={sr && src ? { f: floor, pts: roomPolyOf(sr, src).map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]), name: sr.name } : null}
+                  onFollow={(v) => {
+                    if (v.floor !== floor && floors.includes(v.floor)) onFloorChange(v.floor);
+                    if (v.canvas !== canvasView) setCanvasView(v.canvas);
+                    if (v.level3d !== level3d) setLevel3d(v.level3d as typeof level3d);
+                    if (v.canvas !== '2D') return;
+                    setPan({ x: v.cx - vb.cx, y: v.cy - vb.cy });
+                    setZoom(Math.max(0.05, wide / v.w));
+                    setAngle(v.angle);
+                  }}
+                />
+              );
+            })()}
           <div ref={dotTipRef} className="pointer-events-none absolute z-30 whitespace-nowrap rounded-control border border-slate-200 bg-white px-2 py-1 text-[0.6875rem] font-semibold text-slate-800 shadow-md" style={{ display: 'none' }} data-testid="dot-tip" />
           {elevView && (
             <ElevationEditor
@@ -3747,6 +3802,7 @@ export function PlanFullscreenEditor({
               locked={editLock}
               onSite={readOnly ? undefined : onChange}
               camRef={cam3dRef}
+              liveCam={liveCamRef}
               tplPlace={tplPlace}
               onTplPose={(p) => tplPlace && putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)}
               lispKey={lispRun?.on ? lispSel : null}

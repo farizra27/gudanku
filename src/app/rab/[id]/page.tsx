@@ -77,8 +77,13 @@ import { NotificationBell } from '@/components/TopBarPanels';
 import { OnlineStatusChip } from '@/components/OnlineStatusChip';
 import { RabModal, btnPrimary, btnSecondary, inputCls, rp, selectCls } from '@/components/rab/RabUi';
 import { toCssPx } from '@/lib/uiScale';
+import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
+import { LiveRows } from '@/components/live/LiveRows';
+import { useLive, useLiveSession, useProjectLevel } from '@/lib/live/hooks';
+import { publishMotion } from '@/lib/live/session';
 
 type Page = 'LEMBAR' | 'RUANGAN' | 'BELANJA' | 'REKAP' | 'BUDGET' | 'ADDENDUM';
+const shareCls = 'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border-[1.5px] border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 [&>svg]:h-4 [&>svg]:w-4 max-lg:[&>span]:hidden';
 const PAGE_LABEL: Record<Page, string> = {
   LEMBAR: 'Lembar RAB',
   RUANGAN: 'Ruangan & Ukuran',
@@ -140,6 +145,15 @@ export default function RabWorksheetPage() {
   });
 
   const header = useMemo(() => rab?.rab_headers.find((h) => h.id === rabId) || null, [rab, rabId]);
+  // Live & Bagikan
+  const level = useProjectLevel(header?.project_id);
+  useLiveSession(header?.id || null, level);
+  const { peers, follow, status: liveStatus } = useLive();
+  const followPage = peers.find((p) => p.cid === follow)?.view?.page;
+  useEffect(() => {
+    if (followPage && followPage in PAGE_LABEL) setPage(followPage as Page);
+  }, [followPage]);
+  useEffect(() => publishMotion({ view: { page } }), [page, liveStatus]);
   const project = useMemo(() => (snapshot && header ? getProject(snapshot, header.project_id) : undefined), [snapshot, header]);
   const phases = useMemo(() => (snapshot ? getPhases(snapshot) : []), [snapshot]);
   const allRows = useMemo(() => (rab ? rab.rab_work_items.filter((i) => i.rab_id === rabId) : []), [rab, rabId]);
@@ -171,7 +185,7 @@ export default function RabWorksheetPage() {
   }, [header, allRows]);
 
   // RAB format lama (per tab fase) → satu lembar dengan judul Bagian per fase (sekali, hanya DRAFT)
-  const needsConvert = Boolean(header && !header.sheet_layout && header.status === 'DRAFT' && snapshot);
+  const needsConvert = Boolean(level > 1 && header && !header.sheet_layout && header.status === 'DRAFT' && snapshot);
   useEffect(() => {
     if (!needsConvert || !header) return;
     void run(() => ensureSheetLayout(activeUser, header.id, phases));
@@ -181,10 +195,10 @@ export default function RabWorksheetPage() {
   if (!rab || !snapshot) {
     return <div className="mt-3 rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Memuat lembar kerja RAB…</div>;
   }
-  if (!header || !totals) {
+  if (!header || !totals || level < 1) {
     return (
       <div className="mx-auto mt-3 flex max-w-md flex-col items-center gap-3 rounded-card border border-slate-200 bg-white p-6 text-center">
-        <p className="text-sm text-slate-700">RAB tidak ditemukan. Mungkin sudah dihapus atau belum tersinkron.</p>
+        <p className="text-sm text-slate-700">{header && level < 1 ? 'Anda tidak punya akses ke RAB proyek ini. Minta Pemilik proyek membagikannya.' : 'RAB tidak ditemukan. Mungkin sudah dihapus, belum tersinkron, atau tidak dibagikan ke Anda.'}</p>
         <Link href="/rab" className={btnSecondary}>
           <ArrowLeft /> Kembali ke daftar RAB
         </Link>
@@ -195,10 +209,13 @@ export default function RabWorksheetPage() {
   const locked = header.status === 'LOCKED';
   const approved = isApproved(header);
   // Revisi 16 Des (B6): versi Disetujui hanya baca di semua tab; perubahan lewat versi baru.
-  const readOnly = locked || approved || needsConvert;
+  const viewer = level < 2;
+  const readOnly = locked || approved || needsConvert || viewer;
   const unlinked = items.filter((i) => !i.progress_master_id && i.work_name.trim()).length;
   const saveBadge: { label: string; cls: string } =
-    saveState === 'error'
+    viewer
+      ? { label: 'Hanya lihat', cls: 'border-slate-300 bg-slate-100 text-slate-700' }
+      : saveState === 'error'
       ? { label: 'Tidak tersimpan', cls: 'border-red-200 bg-red-50 text-red-700' }
       : saveState === 'saving'
       ? { label: 'Menyimpan…', cls: 'border-amber-200 bg-amber-50 text-amber-700' }
@@ -281,6 +298,8 @@ export default function RabWorksheetPage() {
 
   return (
     <div className="flex flex-col gap-3">
+      <LiveRows />
+      <FollowFrame />
       {/* ===== Top bar 1 (QA 11 Des 2026) ===== */}
       <header ref={barRef} data-testid="rab-topbar" className="gk-bleed gk-bleed-line sticky top-0 z-20 -mx-3 border-b border-slate-200 bg-white/95 backdrop-blur md:-mx-6" style={{ '--gk-bleed-bg': 'rgb(var(--gk-surface) / 0.95)' } as React.CSSProperties}>
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 md:px-6">
@@ -312,6 +331,8 @@ export default function RabWorksheetPage() {
             <span className="hidden md:contents">
               <OnlineStatusChip compact />
             </span>
+            <LiveAvatars />
+            <ShareButton projectId={header.project_id} projectName={project?.project_name || header.rab_code} rabId={header.id} compact={false} className={shareCls} />
             <NotificationBell />
             {/* Dropdown versi + tombol tambah versi */}
             <div className="relative flex min-w-0 items-center gap-1 max-sm:flex-1">
@@ -327,7 +348,7 @@ export default function RabWorksheetPage() {
                 <span className="truncate font-semibold text-slate-900">{rabDisplayName(header, project)}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
               </button>
-              <button
+              {!viewer && <button
                 type="button"
                 data-testid="version-add"
                 title="Tambah versi RAB (salin dari versi ini)"
@@ -336,7 +357,7 @@ export default function RabWorksheetPage() {
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-control border-[1.5px] border-primary bg-white text-amber-600 hover:bg-primary-soft"
               >
                 <Plus className="h-5 w-5" />
-              </button>
+              </button>}
               {verOpen && (
                 <>
                   <Backdrop onClose={() => setVerOpen(false)} />
@@ -466,7 +487,7 @@ export default function RabWorksheetPage() {
             )}
           </div>
           <span aria-hidden className="mx-0.5 h-8 w-px bg-slate-300" />
-          <button type="button" data-testid="btn-simpan" aria-label="Simpan" title="Simpan" className={btnPrimary} disabled={locked} onClick={() => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.')}>
+          <button type="button" data-testid="btn-simpan" aria-label="Simpan" title="Simpan" className={btnPrimary} disabled={locked || viewer} onClick={() => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.')}>
             <Save /> <span className="max-sm:hidden">Simpan</span>
           </button>
         </div>
@@ -692,7 +713,7 @@ export default function RabWorksheetPage() {
                         Buka
                       </button>
                     )}
-                    {v.status !== 'LOCKED' && (
+                    {!viewer && v.status !== 'LOCKED' && (
                       <button
                         type="button"
                         className={`inline-flex h-9 items-center gap-1 rounded-control border px-2.5 text-xs font-semibold ${v.approved_at ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
@@ -701,7 +722,7 @@ export default function RabWorksheetPage() {
                         <BadgeCheck className="h-3.5 w-3.5" /> {v.approved_at ? 'Batal setujui' : 'Setujui'}
                       </button>
                     )}
-                    <button type="button" aria-label={`Ganti nama ${versionLabel(v)}`} className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-700 hover:bg-slate-50" onClick={() => setNameAsk({ kind: 'RENAME_VERSION', id: v.id, value: versionLabel(v) })}>
+                    {!viewer && <><button type="button" aria-label={`Ganti nama ${versionLabel(v)}`} className="grid h-9 w-9 place-items-center rounded-control border border-slate-200 text-slate-700 hover:bg-slate-50" onClick={() => setNameAsk({ kind: 'RENAME_VERSION', id: v.id, value: versionLabel(v) })}>
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
@@ -717,15 +738,15 @@ export default function RabWorksheetPage() {
                       }}
                     >
                       <Trash2 className="h-4 w-4" />
-                    </button>
+                    </button></>}
                   </div>
                 </li>
               );
             })}
           </ul>
-          <button type="button" className={`${btnSecondary} mt-3`} onClick={() => { setVersionsOpen(false); setNameAsk({ kind: 'NEW_VERSION', value: '' }); }}>
+          {!viewer && <button type="button" className={`${btnSecondary} mt-3`} onClick={() => { setVersionsOpen(false); setNameAsk({ kind: 'NEW_VERSION', value: '' }); }}>
             <Plus /> Tambah versi (salin dari versi yang dibuka)
-          </button>
+          </button>}
         </RabModal>
       )}
     </div>

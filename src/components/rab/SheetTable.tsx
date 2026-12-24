@@ -612,7 +612,7 @@ export function SheetTable({
       const big = r.kind === 'BAGIAN';
       const note = r.kind === 'CATATAN';
       return (
-        <tr key={r.key} className={`border-b border-slate-100 ${big ? 'bg-slate-100/70' : ''} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
+        <tr key={r.key} data-live-row={item.id} className={`border-b border-slate-100 ${big ? 'bg-slate-100/70' : ''} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
           <td className="px-1 py-1">
             <div className="flex items-center gap-0.5">
               {Handle({ item })}
@@ -643,7 +643,7 @@ export function SheetTable({
     const extra = showSaran || (isRap && (isOpen || companionFor(item, bds, itemRows, rules).length > 0));
     return (
       <React.Fragment key={r.key}>
-        <tr className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
+        <tr data-live-row={item.id} className={`border-b border-slate-100 align-top ${HIGHLIGHT_CLASS[item.highlight_status].row} ${dropCls(item.id)} ${hl(item.id)}`} {...dragProps(item)}>
           <td className="px-1 py-1">
             <div className="flex items-center gap-0.5">
               {Handle({ item })}
@@ -746,7 +746,7 @@ export function SheetTable({
     if (r.kind !== 'ITEM') {
       const big = r.kind === 'BAGIAN';
       return (
-        <div key={r.key} className={`flex items-center gap-2 rounded-control ${big ? 'mt-2 bg-slate-100 px-2 py-1' : 'px-1'} ${hl(item.id)}`}>
+        <div key={r.key} data-live-row={item.id} className={`flex items-center gap-2 rounded-control ${big ? 'mt-2 bg-slate-100 px-2 py-1' : 'px-1'} ${hl(item.id)}`}>
           <span className={`w-8 shrink-0 text-center text-xs ${big ? 'font-bold' : 'font-semibold text-slate-600'}`}>{r.no}</span>
           <DraftText
             value={item.work_name}
@@ -765,7 +765,7 @@ export function SheetTable({
     const isOpen = isRap && item.rap_mode === 'RINCI' && open[item.id];
     const inputCls = 'h-11 w-full rounded-control border border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none';
     return (
-      <div key={r.key} className={`flex flex-col gap-2 rounded-card border border-slate-200 p-3 shadow-sm ${HIGHLIGHT_CLASS[item.highlight_status].row} ${hl(item.id)}`}>
+      <div key={r.key} data-live-row={item.id} className={`flex flex-col gap-2 rounded-card border border-slate-200 p-3 shadow-sm ${HIGHLIGHT_CLASS[item.highlight_status].row} ${hl(item.id)}`}>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-slate-500">{r.no}</span>
           {StabiloDot({ item })}
