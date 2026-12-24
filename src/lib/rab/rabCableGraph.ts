@@ -5,6 +5,9 @@
  * - Sisi balok induk/anak/ring yang di bawahnya tidak ada dinding, di tengah tinggi balok.
  * - Tembusan tegak lurus lewat dinding ke ruangan sebelah, dan naik/turun antar-lantai di dinding yang segaris.
  *
+ * 24 Des: kabel mendatar selalu di atas plafon, di dalam Ceiling Clearance (di bawah balok). Dinding ruangan di bawah tangga
+ * tidak punya plafon: kabelnya turun di dinding yang penuh, lalu menyusuri dinding itu tepat di bawah badan tangga.
+ *
  * Kabel dicari dengan jalur terpendek di jaringan ini, jadi tidak ada kabel mendatar yang melayang (kecuali ke lampu).
  */
 import type { RabSiteModel } from '@/types/rab';
@@ -12,6 +15,10 @@ import { drawWallT, floorKey, floorsOf, roomPolyOf, frameLines, type Rect } from
 import { beamDimsAt, floorWallH } from './rabElevation';
 import { roomOpenIntervals } from './rabRooms';
 import { slabBeamSpans } from './rabStructure';
+import { ceilingTopZ } from './rabCeiling';
+import { levelDrop } from './rabCeilLevels';
+import { ceilingClear } from './rabFloorFinish';
+import { underStair, type UnderStair } from './rabUnderStair';
 import { linePoint, pointInPoly, sideFromTo, type Pt } from './rabGeom';
 
 /** Satu titik di jalur kabel; n = arah masuk ruangan (dipakai menggeser jalur sejajar di denah). */
@@ -21,6 +28,10 @@ export interface Hop {
   z: number;
   f: number;
   n: Pt;
+  /** Jarak turun antar-jalur sejajar di sini (m). */
+  gap?: number;
+  /** Di dinding di bawah tangga: tidak boleh naik di titik ini. */
+  low?: boolean;
   /** Arah tegak lurus dinding/baloknya (belokan kabel selalu siku terhadap arah ini). */
   m?: Pt;
 }
@@ -33,6 +44,8 @@ interface Edge {
   len: number;
   beam: boolean;
   room?: string;
+  gap: number;
+  low?: boolean;
   ts: { t: number; id: number }[];
 }
 
@@ -40,8 +53,18 @@ interface Edge {
 const GAP = 0.012;
 /** Jarak terjauh dua jalur yang boleh disambung menembus dinding (m). */
 const LINK = 0.33;
+/** Jarak normal antar-jalur sejajar & jumlah jalurnya. */
+export const LANE_Z = 0.026;
+export const LANES = 6;
+/** Jarak sumbu jalur teratas dari bawah balok, & jalur terbawah dari muka plafon (m). */
+const TOP = GAP + 0.004;
+const OVER = 0.013;
+/** Beda tinggi puncak dinding di bawah tangga yang masih dilewati satu jalur mendatar (m). */
+const STEP = 0.5;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+export const laneZ = (h: Hop, k: number) => r3(h.z - k * (h.gap ?? LANE_Z));
 
 export class CableGraph {
   private nodes: Hop[] = [];
@@ -52,7 +75,9 @@ export class CableGraph {
   private polys: { id: string; f: number; pl: Pt[] }[] = [];
 
   constructor(site: RabSiteModel, pos: Map<string, Rect>, bases: Map<number, number>) {
-    const d = drawWallT(site) / 2 + GAP;
+    const t2 = drawWallT(site) / 2;
+    const d = t2 + GAP;
+    const under = new Map<number, UnderStair | null>(floorsOf(site).map((f) => [f, underStair(site, f, pos, bases)]));
     for (const r of site.rooms) {
       const rc = pos.get(r.id);
       if (!rc) continue;
@@ -60,7 +85,11 @@ export class CableGraph {
       const pl = roomPolyOf(r, rc);
       this.polys.push({ id: r.id, f, pl });
       const N = pl.length;
-      const top = (bases.get(f) ?? 0) + Math.min(floorWallH(site, f), (Number(r.peil) || 0) + (Number(r.height) || 99));
+      // Ruang di atas plafon (level plafon yang dinaikkan mempersempitnya); tanpa plafon: puncak dindingnya sendiri.
+      const clear = r.area ? 0 : ceilingClear(site, r) + Math.min(0, ...(r.ceil_levels || []).map((l) => levelDrop(site, r, l)));
+      const above = clear > TOP + OVER;
+      const top = above ? ceilingTopZ(site, r, bases) : (bases.get(f) ?? 0) + Math.min(floorWallH(site, f), (Number(r.peil) || 0) + (Number(r.height) || 99));
+      const gap = above ? Math.min(LANE_Z, (clear - TOP - OVER) / (LANES - 1)) : LANE_Z;
       const side = pl.map((_, i) => {
         const [ia, ib] = sideFromTo(N, i);
         const [A, B] = [pl[ia], pl[ib]];
@@ -90,7 +119,13 @@ export class CableGraph {
             const n = t < 0.001 ? corner(s.ia) : t > s.len - 0.001 ? corner(s.ib) : s.n;
             return { p: [s.A[0] + s.u[0] * t + n[0] * d, s.A[1] + s.u[1] * t + n[1] * d], n };
           };
-          this.edge(end(a), end(b), f, r3(top - GAP - 0.004), s.n, false, r.id);
+          const cap = (t: number) => under.get(f)?.wall([s.A[0] + s.u[0] * t, s.A[1] + s.u[1] * t], s.n, t2) ?? null;
+          let prev: number | null = null;
+          for (const q of this.levels(a, b, top, cap)) {
+            const ids = this.edge(end(q.a), end(q.b), f, r3(q.top - TOP), s.n, false, r.id, q.low ? LANE_Z : gap, q.low);
+            if (ids && prev != null) this.link(prev, ids[0], 0.1);
+            prev = ids ? ids[1] : null;
+          }
         }
       });
     }
@@ -98,9 +133,44 @@ export class CableGraph {
     this.links();
   }
 
+  /** Sisi dinding [a, b] dipecah menurut puncaknya: bagian penuh, dan bagian di bawah tangga yang bertingkat mengikuti tangga. */
+  private levels(a: number, b: number, top: number, cap: (t: number) => number | null): { a: number; b: number; top: number; low?: boolean }[] {
+    const N = Math.max(1, Math.ceil((b - a) / 0.05));
+    const ts = Array.from({ length: N + 1 }, (_, i) => a + ((b - a) * i) / N);
+    const zs = ts.map((t) => {
+      const z = cap(t);
+      return z != null && z < top - 0.005 ? z : null;
+    });
+    const out: { a: number; b: number; top: number; low?: boolean }[] = [];
+    for (let i = 0; i < N; ) {
+      let j = i + 1;
+      if (zs[i] == null && zs[j] == null) {
+        while (j < N && zs[j + 1] == null) j++;
+        out.push({ a: ts[i], b: ts[j], top });
+      } else {
+        // Batasnya di titik penuh sebelum/sesudah tangga, jadi kabel naik-turun di dinding penuh.
+        let [lo, hi] = [Infinity, -Infinity];
+        const fits = (k: number) => {
+          const z = zs[k];
+          if (z == null) return true;
+          const [l, h] = [Math.min(lo, z), Math.max(hi, z)];
+          if (h - l > STEP) return false;
+          [lo, hi] = [l, h];
+          return true;
+        };
+        fits(i);
+        if (!fits(j)) lo = Math.min(lo, zs[j]!);
+        else while (j < N && zs[j] != null && fits(j + 1)) j++;
+        out.push({ a: ts[i], b: ts[j], top: lo, low: true });
+      }
+      i = j;
+    }
+    return out;
+  }
+
   /** Balok tanpa dinding di bawahnya. */
   private beams(site: RabSiteModel, pos: Map<string, Rect>, bases: Map<number, number>) {
-    const walls = this.edges.slice();
+    const walls = this.edges.filter((e) => !e.low);
     const floors = floorsOf(site);
     const lowest = Math.min(...floors);
     const put = (f: number, A: Pt, B: Pt, w: number, h: number) => {
@@ -141,21 +211,23 @@ export class CableGraph {
     }
   }
 
-  private node(p: Pt, z: number, f: number, n: Pt, m: Pt): number {
+  private node(p: Pt, z: number, f: number, n: Pt, m: Pt, gap: number, low?: boolean): number {
     const k = `${f}|${r3(p[0])}|${r3(p[1])}|${z}`;
     let id = this.keys.get(k);
     if (id == null) {
       id = this.nodes.length;
-      this.nodes.push({ x: r3(p[0]), y: r3(p[1]), z, f, n, m });
+      this.nodes.push({ x: r3(p[0]), y: r3(p[1]), z, f, n, m, gap, ...(low ? { low } : {}) });
       this.adj.push([]);
       this.keys.set(k, id);
     }
     return id;
   }
-  private edge(A: { p: Pt; n: Pt }, B: { p: Pt; n: Pt }, f: number, z: number, n: Pt, beam: boolean, room?: string) {
+  private edge(A: { p: Pt; n: Pt }, B: { p: Pt; n: Pt }, f: number, z: number, n: Pt, beam: boolean, room?: string, gap = LANE_Z, low = false): [number, number] | null {
     const len = dist(A.p, B.p);
-    if (len < 0.05) return;
-    this.edges.push({ a: A.p, b: B.p, f, z, n, len, beam, room, ts: [{ t: 0, id: this.node(A.p, z, f, A.n, n) }, { t: len, id: this.node(B.p, z, f, B.n, n) }] });
+    if (len < 0.02) return null;
+    const ids: [number, number] = [this.node(A.p, z, f, A.n, n, gap, low), this.node(B.p, z, f, B.n, n, gap, low)];
+    this.edges.push({ a: A.p, b: B.p, f, z, n, len, beam, room, gap, low, ts: [{ t: 0, id: ids[0] }, { t: len, id: ids[1] }] });
+    return ids;
   }
   private link(a: number, b: number, w: number) {
     if (a === b) return;
@@ -167,7 +239,7 @@ export class CableGraph {
     const near = e.ts.find((x) => Math.abs(x.t - t) < 0.004);
     if (near) return near.id;
     const u: Pt = [(e.b[0] - e.a[0]) / e.len, (e.b[1] - e.a[1]) / e.len];
-    const id = this.node([e.a[0] + u[0] * t, e.a[1] + u[1] * t], e.z, e.f, e.n, e.n);
+    const id = this.node([e.a[0] + u[0] * t, e.a[1] + u[1] * t], e.z, e.f, e.n, e.n, e.gap, e.low);
     e.ts.push({ t, id });
     return id;
   }
@@ -201,7 +273,7 @@ export class CableGraph {
         if (t > 0.001 && t < 0.999 && k > 0.001 && k < 0.999) this.link(this.at(e, t * e.len), this.at(o, k * o.len), 0.1);
       }
     // Naik/turun antar-lantai di muka dinding yang segaris.
-    for (const e of this.edges.filter((x) => !x.beam)) for (const end of e.ts.slice(0, 2)) this.riser(end.id);
+    for (const e of this.edges.filter((x) => !x.beam && !x.low)) for (const end of e.ts.slice(0, 2)) this.riser(end.id);
   }
   private riser(id: number) {
     const q = this.nodes[id];
@@ -209,7 +281,7 @@ export class CableGraph {
     const i = fs.indexOf(q.f);
     for (const f of [fs[i - 1], fs[i + 1]])
       for (const o of f == null ? [] : this.edges) {
-        if (o.f !== f || o.beam) continue;
+        if (o.f !== f || o.beam || o.low) continue;
         const h = this.foot(o, [q.x, q.y]);
         if (h.d <= 0.05) this.link(id, this.at(o, h.t), Math.abs(o.z - q.z) + 0.1);
       }
@@ -226,13 +298,13 @@ export class CableGraph {
     if (!use.length) use = feet.sort((a, b) => a.h.d - b.h.d).slice(0, 2);
     const best = use.reduce((m, x) => (x.h.d < m.h.d ? x : m), use[0]);
     const id = this.nodes.length;
-    this.nodes.push({ x: p[0], y: p[1], z: best?.e.z ?? 0, f, n: [0, 0] });
+    this.nodes.push({ x: p[0], y: p[1], z: best?.e.z ?? 0, f, n: [0, 0], gap: best?.e.gap, ...(best?.e.low ? { low: true } : {}) });
     this.adj.push([]);
     this.terms.push({ id, room: lampRoom });
     for (const { e, h } of use) {
       const q = this.at(e, h.t);
       this.link(id, q, h.d * (pl ? 1.2 : 1) + (h.d > 0.05 ? 0.2 : 0));
-      if (!pl && !e.beam) this.riser(q);
+      if (!pl && !e.beam && !e.low) this.riser(q);
     }
     return id;
   }
@@ -241,12 +313,13 @@ export class CableGraph {
   finish() {
     for (const e of this.edges) {
       e.ts.sort((a, b) => a.t - b.t);
-      for (let i = 1; i < e.ts.length; i++) this.link(e.ts[i - 1].id, e.ts[i].id, (e.ts[i].t - e.ts[i - 1].t) * (e.beam ? 1.3 : 1));
+      for (let i = 1; i < e.ts.length; i++) this.link(e.ts[i - 1].id, e.ts[i].id, (e.ts[i].t - e.ts[i - 1].t) * (e.beam ? 1.3 : e.low ? 3 : 1));
     }
   }
 
-  zAt(id: number): number {
-    return this.nodes[id].z;
+  /** Elevasi jalur sejajar ke-k (0–5) di satu titik. */
+  zAt(id: number, k: number): number {
+    return laneZ(this.nodes[id], k);
   }
 
   /** Jalur terpendek dari pohon kabel `from` ke tujuan terdekat di `to`. Bila terputus: garis siku langsung. */
