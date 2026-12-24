@@ -1365,6 +1365,10 @@ export interface RabPipeMove {
   to: number;
   dx: number;
   dy: number;
+  /** Naik (+) / turun (−), hanya pipa mendatar (m). */
+  dz?: number;
+  /** true = bukan geseran, melainkan sudut tambahan yang memecah sisi ini di `from` (= `to`). */
+  cut?: boolean;
 }
 
 /** Pemipaan otomatis: letak ball valve pilihan user. */
