@@ -29,7 +29,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, ClipboardPaste, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, ClipboardPaste, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -121,6 +121,7 @@ import { useStructureTemplates } from '@/lib/rab/structureTemplates';
 import { floorSnapPoints, nearestPoint, shiftFloor } from '@/lib/rab/rabOverlay';
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { WorkDrawingModal } from './WorkDrawingModal';
+import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
@@ -577,7 +578,10 @@ export function PlanFullscreenEditor({
   onClose,
   underlay,
   badge,
+  rabId,
 }: {
+  /** Id RAB (hanya denah utama): menyalakan menu Tautan 3D klien. */
+  rabId?: string;
   site: RabSiteModel;
   readOnly: boolean;
   onChange: (next: RabSiteModel) => void;
@@ -706,6 +710,7 @@ export function PlanFullscreenEditor({
   const [pdfOpen, setPdfOpen] = useState(false);
   /** Batch 20: lembar gambar kerja berkop. */
   const [workOpen, setWorkOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [exp3dOpen, setExp3dOpen] = useState(false);
 
   const floors = floorsOf(site);
@@ -1391,6 +1396,7 @@ export function PlanFullscreenEditor({
       else if (exp3dOpen) setExp3dOpen(false);
       else if (pdfOpen) setPdfOpen(false);
       else if (workOpen) setWorkOpen(false);
+      else if (linkOpen) setLinkOpen(false);
       else if (editingNote) setEditingNote(null);
       else if (placingNote) setPlacingNote(false);
       else if (stairPick) setStairPick(null);
@@ -1408,7 +1414,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -3154,6 +3160,11 @@ export function PlanFullscreenEditor({
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-3d" onClick={() => { setKebabOpen(false); setExp3dOpen(true); }}>
                       <Box /> Unduh 3D (SketchUp, Blender)
                     </button>
+                    {rabId && !viewOnly && (
+                      <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="client-link" onClick={() => { setKebabOpen(false); setLinkOpen(true); }}>
+                        <Link2 /> Tautan 3D klien
+                      </button>
+                    )}
                   </div>
                 </>
               )}
@@ -3233,6 +3244,7 @@ export function PlanFullscreenEditor({
               { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', icon: <FileDown />, onClick: () => setPdfOpen(true) },
               { label: 'Gambar Kerja', hint: 'berkop & skala', on: false, testId: 'download-work', icon: <FileText />, onClick: () => setWorkOpen(true) },
               { label: 'Unduh 3D', hint: 'SketchUp · Blender', on: false, testId: 'download-3d', icon: <Box />, onClick: () => setExp3dOpen(true) },
+              ...(rabId && !viewOnly ? [{ label: 'Tautan 3D klien', hint: 'hanya lihat', on: false, testId: 'client-link', icon: <Link2 />, onClick: () => setLinkOpen(true) }] : []),
             ]}
           />
 
@@ -6218,6 +6230,7 @@ export function PlanFullscreenEditor({
           onClose={() => setPdfOpen(false)}
         />
       )}
+      {linkOpen && rabId && <ClientLinkPanel rabId={rabId} site={site} title={projectName || title} onClose={() => setLinkOpen(false)} />}
       {workOpen && <WorkDrawingModal site={site} title={title} projectName={projectName} onSite={readOnly || editLock ? undefined : onChange} onClose={() => setWorkOpen(false)} />}
       {exp3dOpen && <Export3DModal site={site} title={title} onClose={() => setExp3dOpen(false)} />}
       {editingNote && (

@@ -245,7 +245,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName }: { header: Ra
           </div>
         </details>
         <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
-        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} />
+        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} />
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (
