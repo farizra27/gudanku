@@ -67,6 +67,17 @@ export function isKaskuOnlyRole(role: string | null | undefined): boolean {
   return role === 'STAFF_KASKU';
 }
 
+/** UpahKu (/upahku): hanya OWNER dan ADMIN aktif. Sama dengan RLS upahku_boleh() di supabase/migration_upahku1.sql. */
+export function canUseUpahku(user: { role?: string | null; is_active?: boolean | null } | null | undefined): boolean {
+  return !!user && user.is_active !== false && isOwnerLike(user.role);
+}
+
+export const UPAHKU_HOME = '/upahku';
+
+export function isUpahkuPath(pathname: string | null | undefined): boolean {
+  return pathname === UPAHKU_HOME || !!pathname?.startsWith(`${UPAHKU_HOME}/`);
+}
+
 export const KASKU_HOME = '/kasku';
 export const KASKU_SETTINGS = '/kasku/settings';
 

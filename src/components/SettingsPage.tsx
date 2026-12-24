@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { ALL_ROLES, canUseAllKasku, canUseRabApp, isAdminRole, isKaskuPath, isRabOnlyRole, roleLabel } from '@/lib/roles';
+import { ALL_ROLES, UPAHKU_HOME, canUseAllKasku, canUseRabApp, canUseUpahku, isAdminRole, isKaskuPath, isRabOnlyRole, roleLabel } from '@/lib/roles';
 import Link from 'next/link';
 import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
@@ -36,6 +36,7 @@ import {
   updateOwnProfile,
 } from '@/lib/inventoryEngine';
 import { RoomMasterPanel } from '@/components/RoomTools';
+import { ArsipTukangPanel, MasterKeahlianPanel } from '@/components/upahku/PanelSettings';
 import type { UserRole } from '@/types/database';
 import { SETTINGS_HOME_EVENT, setSettingsSectionCrumb } from '@/components/Breadcrumbs';
 
@@ -51,7 +52,9 @@ const SETTINGS_SECTION_TITLE: Record<SettingsSection, string> = {
   dummy: 'Data Dummy QA',
 };
 
-/** Dipakai di /settings (GudanKu & RaB.Ku) dan /kasku/settings. */
+const judulBagian = (tab: SettingsSection, diUpahku: boolean) => (diUpahku && tab === 'archive' ? 'Arsip Tukang' : SETTINGS_SECTION_TITLE[tab]);
+
+/** Dipakai di /settings (GudanKu, RaB.Ku & UpahKu) dan /kasku/settings. */
 export function SettingsPage() {
   const { snapshot, activeUser, reload, notify, triggerSyncNow, onlineMode } = useAppData();
   // Notulen 9: null = tampilan daftar menu (HP)
@@ -60,8 +63,9 @@ export function SettingsPage() {
   const [lastApp, setLastAppState] = useState<AppKind>('gudanku');
   const diKasku = isKaskuPath(usePathname());
   const currentApp = diKasku ? 'kasku' : lastApp;
+  const diUpahku = currentApp === 'upahku' && canUseUpahku(activeUser);
   // Owner melihat Master Data milik RaB.Ku di RaB.Ku, dan di KasKu yang memuat Settings kedua aplikasi
-  const masterRabUntukOwner = currentApp !== 'gudanku';
+  const masterRabUntukOwner = currentApp === 'rab' || currentApp === 'kasku';
   useEffect(() => {
     setLastAppState(getLastApp());
     const on = () => setLastAppState(getLastApp());
@@ -124,8 +128,8 @@ export function SettingsPage() {
     };
   }, []);
   useEffect(() => {
-    setSettingsSectionCrumb(tab ? SETTINGS_SECTION_TITLE[tab] : null);
-  }, [tab]);
+    setSettingsSectionCrumb(tab ? judulBagian(tab, diUpahku) : null);
+  }, [tab, diUpahku]);
 
   if (!snapshot || !activeUser) return null;
 
@@ -147,7 +151,9 @@ export function SettingsPage() {
     {
       id: 'masterdata',
       label: 'Master Data',
-      description: ownerRabMaster
+      description: diUpahku
+        ? 'Kelola daftar keahlian tukang.'
+        : ownerRabMaster
         ? 'Kelola Master Ukuran Struktur, Master Finishing, Desain Pintu, dan Master Spesifikasi Material.'
         : 'Kelola Master Barang, Master Skala Satuan, Master Kategori, Master Posisi Akurat, dan Gudang.',
       icon: Tags,
@@ -155,14 +161,15 @@ export function SettingsPage() {
     },
     {
       id: 'archive',
-      label: 'Arsip SKU & Material (Recycle Bin)',
-      description: 'Kelola Super Delete untuk SKU Aset, Unit Hilang/Dibuang, dan Material stok 0.',
+      label: diUpahku ? 'Arsip Tukang' : 'Arsip SKU & Material (Recycle Bin)',
+      description: diUpahku ? 'Lihat dan pulihkan tukang yang diarsipkan.' : 'Kelola Super Delete untuk SKU Aset, Unit Hilang/Dibuang, dan Material stok 0.',
       icon: Archive,
       visible: isAdmin,
-      badge:
-        snapshot.assets.filter((a) => a.is_archived).length +
-        snapshot.asset_units.filter((u) => u.is_archived).length +
-        snapshot.materials.filter((m) => m.is_archived).length,
+      badge: diUpahku
+        ? undefined
+        : snapshot.assets.filter((a) => a.is_archived).length +
+          snapshot.asset_units.filter((u) => u.is_archived).length +
+          snapshot.materials.filter((m) => m.is_archived).length,
     },
     { id: 'users', label: 'Daftar Pengguna', description: 'Kelola akun tim, role, dan izin lihat harga Staff Gudang (Khusus Admin).', icon: Users, visible: isAdmin, badge: snapshot.users.length },
     { id: 'dummy', label: 'Data Dummy QA', description: 'Buat atau hapus data simulasi pengujian (Khusus Admin).', icon: FlaskConical, visible: isAdmin },
@@ -187,7 +194,7 @@ export function SettingsPage() {
           </button>
         )}
         {/* Update 3 Des 2026 12:03: judul halaman = judul menu Settings yang sedang dibuka */}
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{tab ? SETTINGS_SECTION_TITLE[tab] : 'Settings'}</h1>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{tab ? judulBagian(tab, diUpahku) : 'Settings'}</h1>
         <p className="text-xs text-slate-500 sm:text-sm">
           {tab
             ? menuItems.find((m) => m.id === tab)?.description
@@ -200,9 +207,9 @@ export function SettingsPage() {
         <section aria-label="Pilih Aplikasi" className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Aplikasi</h2>
-            <p className="text-xs text-slate-500">Pindah antara GudanKu (gudang &amp; proyek) dan RaB.Ku (Rencana Anggaran Biaya){canUseAllKasku(activeUser) && ', atau buka KasKu (buku kas)'}.</p>
+            <p className="text-xs text-slate-500">Pindah antara GudanKu (gudang &amp; proyek) dan RaB.Ku (Rencana Anggaran Biaya){canUseAllKasku(activeUser) && ', atau buka KasKu (buku kas) dan UpahKu (absen & upah tukang)'}.</p>
           </div>
-          <nav aria-label="App-Switcher" className={`grid gap-1 rounded-control border border-slate-200 bg-slate-100 p-1 ${canUseAllKasku(activeUser) ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <nav aria-label="App-Switcher" className={`grid gap-1 rounded-control border border-slate-200 bg-slate-100 p-1 ${canUseAllKasku(activeUser) ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
             {([
               { app: 'gudanku', href: '/', label: 'GudanKu' },
               { app: 'rab', href: '/rab', label: 'RaB.Ku' },
@@ -233,6 +240,18 @@ export function SettingsPage() {
               >
                 KasKu
               </a>
+            )}
+            {canUseUpahku(activeUser) && (
+              <Link
+                href={UPAHKU_HOME}
+                aria-current={diUpahku ? 'page' : undefined}
+                onClick={() => setLastApp('upahku')}
+                className={`flex min-h-[40px] items-center justify-center rounded-[5px] text-xs font-semibold transition-colors ${
+                  diUpahku ? 'bg-primary text-primary-fg shadow-sm' : 'text-slate-700 hover:bg-white'
+                }`}
+              >
+                UpahKu
+              </Link>
             )}
           </nav>
         </section>
@@ -615,7 +634,8 @@ export function SettingsPage() {
       {tab === 'masterdata' && ownerRabMaster && <MasterFinishingPanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterDoorDesignPanel />}
       {tab === 'masterdata' && ownerRabMaster && <MasterMaterialSpecPanel />}
-      {tab === 'masterdata' && canManageCategories && (
+      {tab === 'masterdata' && diUpahku && canManageCategories && <MasterKeahlianPanel />}
+      {tab === 'masterdata' && canManageCategories && !diUpahku && (
         <div className="flex flex-col gap-4">
           {/* Notulen 9: Master Data = Master Barang, Master Skala Satuan, Master Kategori, Posisi Akurat, Gudang */}
           <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto whitespace-nowrap px-3 md:mx-0 md:flex-wrap md:px-0">
@@ -667,7 +687,7 @@ export function SettingsPage() {
       )}
 
       {/* Notulen 7: TAB ARSIP SKU (OWNER) — Super Delete 2 tahap + Recycle Bin */}
-      {tab === 'archive' && isAdmin && <SkuArchivePanel />}
+      {tab === 'archive' && isAdmin && (diUpahku ? <ArsipTukangPanel /> : <SkuArchivePanel />)}
 
       {/* TAB 4: DATA DUMMY QA (OWNER) */}
       {tab === 'dummy' && isAdmin && <DummyQaPanel />}

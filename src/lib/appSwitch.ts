@@ -1,9 +1,9 @@
 /**
- * Update 5 Des 2026: switch aplikasi GudanKu ⇄ RaB.Ku pindah ke Settings.
- * Aplikasi terakhir yang dibuka disimpan per perangkat, supaya halaman Settings (di luar /rab)
+ * Update 5 Des 2026: switch aplikasi GudanKu, RaB.Ku, dan UpahKu ada di Settings (KasKu berdiri sendiri).
+ * Aplikasi terakhir yang dibuka disimpan per perangkat, supaya halaman Settings (di luar /rab dan /upahku)
  * tetap tampil dalam konteks aplikasi yang sedang dipakai.
  */
-export type AppKind = 'gudanku' | 'rab';
+export type AppKind = 'gudanku' | 'rab' | 'upahku';
 
 const KEY = 'gk_last_app_v1';
 export const APP_SWITCH_EVENT = 'gk-app-switch';
@@ -11,7 +11,8 @@ export const APP_SWITCH_EVENT = 'gk-app-switch';
 export function getLastApp(): AppKind {
   if (typeof window === 'undefined') return 'gudanku';
   try {
-    return window.localStorage.getItem(KEY) === 'rab' ? 'rab' : 'gudanku';
+    const app = window.localStorage.getItem(KEY);
+    return app === 'rab' || app === 'upahku' ? app : 'gudanku';
   } catch {
     return 'gudanku';
   }
@@ -28,7 +29,7 @@ export function setLastApp(app: AppKind): void {
   window.dispatchEvent(new Event(APP_SWITCH_EVENT));
 }
 
-/** Halaman bersama kedua aplikasi (ikut konteks aplikasi terakhir). */
+/** Halaman bersama semua aplikasi (ikut konteks aplikasi terakhir). */
 export function isSharedPath(pathname: string): boolean {
   return pathname === '/settings' || pathname.startsWith('/settings/');
 }

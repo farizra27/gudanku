@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeftRight, ChevronRight, Home } from 'lucide-react';
-import { KASKU_HOME, KASKU_SETTINGS } from '@/lib/roles';
+import { KASKU_HOME, KASKU_SETTINGS, UPAHKU_HOME } from '@/lib/roles';
 import type { AppDatabaseSnapshot } from '@/types/database';
 
 interface Crumb {
@@ -51,6 +51,9 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
   // RaB.Ku (App-Switcher): akar sendiri
   '/rab': [{ label: 'RaB.Ku' }],
+  '/upahku': [{ label: 'UpahKu' }],
+  '/upahku/absen': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen' }],
+  '/upahku/tukang': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Tukang' }],
 };
 
 export function buildBreadcrumbs(pathname: string, snapshot: AppDatabaseSnapshot | null, settingsSection: string | null = null): Crumb[] {
@@ -142,11 +145,17 @@ export function toRabOnlyCrumbs(crumbs: Crumb[]): Crumb[] {
   return withoutRab.length ? [{ label: 'RaB.Ku', href: '/rab' }, ...withoutRab] : [{ label: 'RaB.Ku' }];
 }
 
-export function Breadcrumbs({ snapshot, rabOnly = false }: { snapshot: AppDatabaseSnapshot | null; rabOnly?: boolean }) {
+/** UpahKu punya beranda sendiri: akar breadcrumb = UpahKu, juga saat Settings dibuka dari UpahKu. */
+export function toUpahkuCrumbs(crumbs: Crumb[]): Crumb[] {
+  const rest = crumbs.filter((c, i) => !(i === 0 && c.label === 'Dashboard') && c.label !== 'UpahKu');
+  return rest.length ? [{ label: 'UpahKu', href: UPAHKU_HOME }, ...rest] : [{ label: 'UpahKu' }];
+}
+
+export function Breadcrumbs({ snapshot, rabOnly = false, upahku = false }: { snapshot: AppDatabaseSnapshot | null; rabOnly?: boolean; upahku?: boolean }) {
   const pathname = usePathname() || '/';
   const settingsSection = useSyncExternalStore(subscribeSettingsCrumb, getSettingsCrumb, getSettingsCrumbServer);
   const baseCrumbs = buildBreadcrumbs(pathname, snapshot, settingsSection);
-  const crumbs = rabOnly ? toRabOnlyCrumbs(baseCrumbs) : baseCrumbs;
+  const crumbs = rabOnly ? toRabOnlyCrumbs(baseCrumbs) : upahku ? toUpahkuCrumbs(baseCrumbs) : baseCrumbs;
   const shortcut = SHORTCUTS[pathname.replace(/\/+$/, '') || '/'];
   const [hidden, setHidden] = useState(false);
   const timer = useRef<number | null>(null);
