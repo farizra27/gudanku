@@ -9,7 +9,7 @@ import { houseOf, pipeHit, type Obstacle } from './rabPipeRoute';
 import { hitSpans } from './rabPipeGraph';
 import { inGap, inWallAt, isSlim, pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath, type PipeKnot, type PipeNet, type ValveSpot } from './rabPipeNet';
 import { boxRuns, followBoxes, segHid } from './rabPipeBox';
-import { addCut, addDel, lastMove, movePipe, patchValve, removeCut, resetPipe, runKey, slideCut, type PipeRun, type V3 } from './rabPipeShift';
+import { addCut, addDel, addPipe, lastMove, movePipe, patchValve, removeCut, resetPipe, runKey, slideCut, type PipeRun, type V3 } from './rabPipeShift';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const NAME: Record<Obstacle['kind'], string> = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam', BUKAAN: 'pintu/jendela' };
@@ -100,7 +100,7 @@ export function tryMove(site: RabSiteModel, run: PipeRun, d: V3, newId: string):
   const id = lastMove(site, run)?.id ?? newId;
   const next = movePipe(site, run, d, newId);
   const now = pipeNetOf(next);
-  if (now.clash > net.clash || now.stuck.has(id)) return { error: refuse(knee ?? 'struktur di sambungannya') };
+  if (now.clash > net.clash || now.stuck.has(id) || (run.add && !now.runs.some((r) => r.add === run.add))) return { error: refuse(knee ?? 'struktur di sambungannya') };
   const key = `M|${id}`;
   return { site: followBoxes(site, run, next, key), key };
 }
@@ -294,12 +294,100 @@ export function tryRemoveRun(site: RabSiteModel, run: PipeRun, newId: string, at
   const [lo, hi] = partOf(net, run, at);
   const next = addDel(site, run, lo, hi, newId);
   const now = pipeNetOf(next);
+  // Seluruh pipa tambahan terhapus: ubahannya ikut dibuang.
+  if (run.add && !now.runs.some((r) => r.add === run.add)) return { site: removeAdded(site, run.add), key: '' };
   const o = [0, 1, 2].filter((k) => k !== run.ax);
   // Masih ada pipa di garis yang sama: memang hanya itu jalannya, jadi sistem membuatnya lagi.
   const again = now.runs.some((r) => r.net === run.net && r.ax === run.ax && o.every((k) => Math.abs(r.a[k] - run.a[k]) < 0.02) && Math.min(r.b[r.ax], hi) - Math.max(r.a[r.ax], lo) > (hi - lo) * 0.6);
   return again ? { site, key: runKey(run), note: 'Pipa ini satu-satunya jalan ke tujuannya, jadi sistem membuatnya lagi di tempat yang sama.' } : { site: next, key: '' };
 }
 export { removeCut, runKey };
+
+/** Awal pipa tambahan: letaknya di pipa otomatis, pipa pemiliknya & rentang elevasi yang bisa dipilih di situ. */
+export interface PipeStart {
+  net: string;
+  src?: string;
+  kind: NetKind;
+  inch: string;
+  at: V3;
+  /** Pipa tegak: elevasi awal bebas dipilih di rentang ini. */
+  z?: [number, number];
+}
+/** Air buangan hanya mengalir turun ke pipa yang ditempeli. */
+export const drains = (net: string) => net === 'KOTOR' || net === 'BUANGAN' || net === 'HUJAN';
+/** Pipa terdekat dari titik denah `p` untuk awal pipa tambahan; null = tidak ada pipa di dekatnya. */
+export function pipeStart(site: RabSiteModel, views: RunView[], floor: number, ground: boolean, p: Pt, tol: number): PipeStart | null {
+  const net = pipeNetOf(site);
+  let best: { d: number; v: RunView; q: Pt } | null = null;
+  for (const v of views) {
+    if (v.run.lock || v.run.net === 'ANGIN') continue;
+    const q: Pt = [Math.max(v.a[0], Math.min(v.b[0], p[0])), Math.max(v.a[1], Math.min(v.b[1], p[1]))];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < tol && (!best || d < best.d - 0.004)) best = { d, v, q };
+  }
+  if (!best) return null;
+  const { v, q } = best;
+  const base = { net: v.run.net, src: v.run.src, kind: v.kind, inch: v.inch };
+  if (v.run.ax !== 2) {
+    // Kelipatan 5 cm dari ujung sisinya, kecuali tepat di ujung.
+    const k = v.run.ax;
+    const s = v.a[k] + Math.round((q[k] - v.a[k]) / 0.05) * 0.05;
+    q[k] = r3(Math.min(v.b[k], s));
+    return { ...base, at: [q[0], q[1], v.run.a[2]] };
+  }
+  const own = net.segs.filter((s) => s.run === v.run.id && s.floor === floor && s.under === ground);
+  const [lo, hi] = [Math.min(...own.flatMap((s) => [s.a[2], s.b[2]])), Math.max(...own.flatMap((s) => [s.a[2], s.b[2]]))];
+  // Setinggi pipa mendatar sejenis di lantai ini; bila tidak ada, 30 cm dari lantai.
+  const z = views.filter((x) => x.run.net === v.run.net && x.run.ax !== 2 && x.run.a[2] >= lo - 0.01 && x.run.a[2] <= hi + 0.01).sort((a, b) => b.run.b[b.run.ax] - b.run.a[b.run.ax] - (a.run.b[a.run.ax] - a.run.a[a.run.ax]))[0]?.run.a[2];
+  const b = houseOf(site).base.get(floor) ?? 0;
+  return { ...base, at: [v.run.a[0], v.run.a[1], r3(z ?? Math.max(lo, Math.min(hi, ground ? hi : b + 0.3)))], z: [lo, hi] };
+}
+/** Titik berikutnya pipa tambahan: siku dari titik terakhir, menempel dinding atau segaris pipa lain. */
+export function pipeNext(site: RabSiteModel, from: V3, inch: string, floor: number, p: Pt, tol: number): { p: Pt; hint: string } {
+  const k = Math.abs(p[0] - from[0]) >= Math.abs(p[1] - from[1]) ? 0 : 1;
+  const want: Pt = [0, 0];
+  want[k] = p[k] - from[k];
+  const run = { id: '', net: '', ax: (1 - k) as 0 | 1, a: from, b: from };
+  const s = snapShift(site, pipeNetOf(site), { run, kind: 'BERSIH', inch, a: [from[0], from[1]], b: [from[0], from[1]] }, floor, want, tol);
+  return { p: [r3(from[0] + s.d[0]), r3(from[1] + s.d[1])], hint: s.hint === 'Tempat semula' ? '' : s.hint };
+}
+/** Buat pipa tambahan dari pipa otomatis; bagian yang menabrak struktur otomatis diberi knee. */
+export function tryAddPipe(site: RabSiteModel, start: PipeStart, pts: V3[], inch: string, id: string): Done {
+  const net = pipeNetOf(site);
+  const all = [start.at, ...pts].filter((p, i, l) => !i || dist(p, l[i - 1]) > 0.004);
+  if (all.length < 2 || all.reduce((s, p, i) => s + (i ? dist(p, all[i - 1]) : 0), 0) < 0.05) return { error: 'Pipa baru terlalu pendek. Klik titik ujungnya lebih jauh.' };
+  for (let i = 1; i < all.length; i++) {
+    const [a, b] = [all[i - 1], all[i]];
+    if (drains(start.net) && b[2] < a[2] - 0.004) return { error: 'Air tidak bisa mengalir naik. Ujung pipa buangan harus sama tinggi atau lebih tinggi dari pipa yang ditempeli.' };
+    const k = [0, 1, 2].find((x) => Math.abs(a[x] - b[x]) > 0.004)!;
+    const prev = i > 1 ? all[i - 2] : null;
+    if (prev && [0, 1, 2].every((x) => x === k || Math.abs(prev[x] - a[x]) < 0.004) && (a[k] - prev[k]) * (b[k] - a[k]) < 0) return { error: 'Pipa baru berbalik di garisnya sendiri. Belokkan ke arah lain.' };
+    const over = net.segs.some((s) => Math.abs(s.a[k] - s.b[k]) > 0.004 && [0, 1, 2].every((x) => x === k || (Math.abs(s.a[x] - a[x]) < 0.02 && Math.abs(s.b[x] - a[x]) < 0.02)) && Math.min(Math.max(s.a[k], s.b[k]), Math.max(a[k], b[k])) - Math.max(Math.min(s.a[k], s.b[k]), Math.min(a[k], b[k])) > 0.03);
+    if (over) return { error: 'Sudah ada pipa di garis itu. Belokkan pipa barunya ke arah lain.' };
+  }
+  const next = addPipe(site, start.net, start.src, start.at, all.slice(1), inch, id);
+  const now = pipeNetOf(next);
+  if (now.lost.has(id)) return { error: 'Awal pipa harus menempel di pipa otomatis.' };
+  if (now.stuck.has(id) || now.clash > net.clash) return { error: refuse('struktur') };
+  const mine = now.runs.filter((r) => r.add === id);
+  if (!isSlim(inch)) {
+    const h = houseOf(next);
+    const inside = now.segs.some((s) => mine.some((r) => r.id === s.run) && !s.under && dist(s.a, s.b) > 0.3 && [0.25, 0.5, 0.75].every((t) => inWallAt(h, s.floor, s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t, 0.02)));
+    if (inside) return { error: refuse('dinding') };
+  }
+  const big = mine.sort((a, b) => b.b[b.ax] - b.a[b.ax] - (a.b[a.ax] - a.a[a.ax]))[0];
+  return big ? { site: next, key: runKey(big) } : { error: 'Ujung pipa baru berada di dalam struktur, pintu, atau jendela. Pilih titik lain.' };
+}
+/** Hapus satu pipa tambahan beserta pipa tambahan lain yang menempel padanya. */
+export function removeAdded(site: RabSiteModel, id: string): RabSiteModel {
+  const was = pipeNetOf(site).lost;
+  let cur = resetPipe(site, id);
+  for (;;) {
+    const x = [...pipeNetOf(cur).lost].find((l) => !was.has(l));
+    if (!x) return cur;
+    cur = resetPipe(cur, x);
+  }
+}
 
 /** Jalur dari ujung awal ke tujuan yang melewati sisi / ball valve terpilih, terpanjang lebih dulu. */
 export function pathsAt(net: PipeNet, sel: string | null): NetPath[] {

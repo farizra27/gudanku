@@ -1375,6 +1375,8 @@ export interface RabPipeMove {
   cut?: boolean;
   /** true = bagian sisi `from`–`to` dihapus; ujung-ujungnya disambung lagi lewat jalan lain. */
   del?: boolean;
+  /** Pipa tambahan user: `at` = awalnya di pipa otomatis, `pts` = titik-titik berikutnya (siku), `src` = pohon pipa tempatnya menempel. */
+  add?: { inch: string; pts: [number, number, number][]; src?: string };
 }
 
 /** Pembungkus pipa yang terlihat: papan fiber semen berangka hollow, atau kawat ayam + cor beton + plester + aci + cat. */

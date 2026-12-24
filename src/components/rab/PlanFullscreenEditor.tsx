@@ -72,7 +72,8 @@ import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PipeFixLayer } from './PipeFixLayer';
 import { PipeAccCard } from './PipeCards';
 import { accOf, PIPE_FURN } from '@/lib/rab/rabPipeSnap';
-import { pathsAt, runKey, tryRemoveRun } from '@/lib/rab/rabPipeDrag';
+import { NEW_DRAFT, PipeAddCard, PipeAddLayer, draftFrom, draftPts, type PipeDraft } from './PipeAddTool';
+import { pathsAt, pipeStart, removeAdded, runKey, runViews, tryAddPipe, tryRemoveRun } from '@/lib/rab/rabPipeDrag';
 import type { V3 } from '@/lib/rab/rabPipeShift';
 import { pipeNetOf } from '@/lib/rab/rabPipeNet';
 import { PipeNetLayer } from './PipeNetLayer';
@@ -1066,6 +1067,45 @@ export function PlanFullscreenEditor({
     setPipeNetErr('error' in r ? r.error : '');
     setPipeNote('note' in r && r.note ? r.note : '');
   };
+  /** Tambah pipa sendiri dari pipa otomatis (gambar di denah). */
+  const [pipeAdd, setPipeAdd] = useState<PipeDraft | null>(null);
+  const [pipeAddErr, setPipeAddErr] = useState('');
+  useEffect(() => {
+    setPipeAdd(null);
+    setPipeAddErr('');
+  }, [floor, level3d, canvasView]);
+  const startPipeAdd = (key?: string, at?: V3 | null) => {
+    if (readOnly) return;
+    if (!extraShow.includes('PIPA')) setExtraShow([...extraShow, 'PIPA']);
+    const net = pipeNetOf(site);
+    const run = key ? net.runs.find((r) => runKey(r) === key) : undefined;
+    const seg = run && net.segs.find((s) => s.run === run.id && (at ? s.floor === floor && s.under === ground2d : true));
+    const v = run && seg ? runViews(net, seg.floor, seg.under).filter((x) => x.run.id === run.id) : [];
+    const s = v.length ? pipeStart(site, v, seg!.floor, seg!.under, at ? [at[0], at[1]] : [(run!.a[0] + run!.b[0]) / 2, (run!.a[1] + run!.b[1]) / 2], 1) : null;
+    clearSelection();
+    setPlumbTool(null);
+    setStructTool(null);
+    if (mobile) setSidebarOpen(false);
+    // Dari 3D: pindah dulu ke denahnya.
+    if (view3d) {
+      setCanvasView('2D');
+      setLevel3d(seg?.under ? 'GROUND' : 'FLOOR');
+    }
+    // Lantai/tampilan yang berganti membatalkan gambar, jadi alatnya dinyalakan sesudahnya.
+    setTimeout(() => {
+      setPipeAddErr('');
+      setPipeAdd(s ? draftFrom(site, s) : NEW_DRAFT);
+    }, 0);
+  };
+  const finishPipeAdd = (d: PipeDraft) => {
+    if (!d.start) return;
+    const r = tryAddPipe(site, d.start, draftPts(d), d.inch, rabUid());
+    if ('error' in r) return setPipeAddErr(r.error);
+    onChange(r.site);
+    setPipeAdd(null);
+    setPipeAddErr('');
+    pickPipe(r.key);
+  };
   /** Jalur yang disorot bila sisi pipa terpilih dipakai beberapa tujuan (id NetPath). */
   const [pipeRoute, setPipeRoute] = useState<string | null>(null);
   const pipePaths = useMemo(() => pathsAt(pipeNetSel ? pipeNetOf(site) : { ...pipeNetOf(site), paths: [] }, pipeNetSel), [site, pipeNetSel]);
@@ -1513,6 +1553,7 @@ export function PlanFullscreenEditor({
       else if (placingNote) setPlacingNote(false);
       else if (stairPick) setStairPick(null);
       else if (railPick) setRailPick(null);
+      else if (pipeAdd) setPipeAdd(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
@@ -1526,7 +1567,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1718,7 +1759,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && plumbTool != null) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -3788,6 +3829,8 @@ export function PlanFullscreenEditor({
                   onPlaced={setPipeFixSel}
                   readOnly={readOnly}
                   tool={plumbTool}
+                  adding={!!pipeAdd}
+                  onAdd={() => (pipeAdd ? setPipeAdd(null) : startPipeAdd())}
                   onTool={(t) => {
                     setPlumbTool(t);
                     // Septictank, resapan & bak kontrol digambar di tab Ground.
@@ -4621,7 +4664,7 @@ export function PlanFullscreenEditor({
             )}
             {pipeNetSel && (
               <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
-                <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} note={pipeNote} onError={(t) => (setPipeNetErr(t), setPipeNote(''))} onRemove={() => removePipe(pipeNetSel, pipeAt)} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeNote(''), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
+                <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} note={pipeNote} onError={(t) => (setPipeNetErr(t), setPipeNote(''))} onRemove={() => removePipe(pipeNetSel, pipeAt)} onBranch={() => startPipeAdd(pipeNetSel, view3d ? null : pipeAt)} onDrop={(id) => (onChange(removeAdded(site, id)), setPipeNetSel(null))} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeNote(''), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
               </div>
             )}
             {cabOn && cableSel(site, cabOn.sel) && (
@@ -5822,6 +5865,8 @@ export function PlanFullscreenEditor({
                 />
               )}
 
+              {pipeAdd && !readOnly && <PipeAddLayer site={site} floor={floor} ground={ground2d} draft={pipeAdd} toWorld={toWorld} k={fontDot / 100} onDraft={setPipeAdd} onDone={finishPipeAdd} onError={setPipeAddErr} />}
+
               {/* Kabel: klik = info & sorotan jalurnya; di bawah lampu & alat supaya keduanya tetap mudah dipilih. */}
               {extraShow.includes('LISTRIK') && !ground2d && (
                 <>
@@ -6561,6 +6606,7 @@ export function PlanFullscreenEditor({
             </div>
           )}
 
+          {pipeAdd && !readOnly && <PipeAddCard site={site} floor={floor} ground={ground2d} draft={pipeAdd} error={pipeAddErr} onDraft={(d) => (setPipeAdd(d), setPipeAddErr(''))} onDone={finishPipeAdd} onClose={() => setPipeAdd(null)} />}
           {railPick && !readOnly && railActive && (
             <div className="absolute left-1/2 top-3 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="rail-pick-banner">
               Klik titik tiang railing ({railActive.side === 'KIRI' ? 'kiri' : 'kanan'}) di anak tangga, urut dari bawah. Shift + klik = sudut 45° / 90° / 135° … dari tiang sebelumnya. {railActive.posts.length} tiang.

@@ -24,7 +24,7 @@ import { INCH_LABEL, inPit, POINT_LABEL, outletLook, PIPE_COLOR, pipeShade, poin
 import { coverZ } from './rab3dGeom';
 import { houseOf, inFooting, pipeHit, structKey, PipeRouter, type Ban, type House, type Level, type Taken } from './rabPipeRoute';
 import { avoid, removeSpan, type GraphIn, type GraphNet, type GraphOut } from './rabPipeGraph';
-import { cutRun, matchRun, runsOf, shiftRun, valveEdit, type MoveTree, type PipeCut, type PipeRun } from './rabPipeShift';
+import { cutRun, graft, matchRun, runsOf, shiftRun, valveEdit, type MoveTree, type PipeCut, type PipeRun } from './rabPipeShift';
 
 type P3 = [number, number, number];
 export type NetKind = 'BERSIH' | 'KOTOR' | 'HUJAN';
@@ -109,6 +109,8 @@ export interface PipeNet {
   knots: PipeKnot[];
   /** Ubahan user yang tidak menemukan jalan mengitari struktur (RabPipeMove.id). */
   stuck: Set<string>;
+  /** Pipa tambahan user yang tidak lagi menempel di pipa otomatis (RabPipeMove.id). */
+  lost: Set<string>;
   paths: NetPath[];
   /** Sudut tambahan user. */
   cuts: PipeCut[];
@@ -148,6 +150,8 @@ interface Port {
   key?: string;
   /** Pipa masuk / keluar tower: ball valve di pipanya, sejauh ini dari tower (m). */
   tower?: { side: 'in' | 'out'; t?: number };
+  /** Ujung pipa tambahan user (RabPipeMove.id): ukurannya pilihan user. */
+  user?: string;
 }
 const loadsN = (l: Port[]) => l.reduce((a, p) => a + (p.n ?? 1), 0);
 
@@ -212,6 +216,8 @@ class Builder {
   legs: Leg[] = [];
   knots: PipeKnot[] = [];
   stuck = new Set<string>();
+  /** Pipa tambahan user yang sudah tersambung. */
+  added = new Set<string>();
   cuts: PipeCut[] = [];
   /** Rentang geser tiap sudut tambahan (sampai ujung sisi atau sudut tambahan sebelahnya). */
   private readonly span = new Map<string, [number, number]>();
@@ -328,9 +334,11 @@ class Builder {
       loads = new Map([...loads].flatMap(([i, p]) => (m[i] >= 0 ? [[m[i], p] as const] : [])));
     };
     const net: GraphNet = { h: this.h, levels: o.levels, r: o.slim ?? wallOd(o.max) / 2, lanes: o.lanes, inWall: !!o.inWall, slim: o.slim != null, flow: o.flow, taken: this.taken, boxes: this.boxes, laid: this.laid, ...(o.inWall ? {} : { stuff: this.stuff }) };
-    const graph = (): GraphIn => ({ T: cur, loads: new Set(loads.keys()), soft: new Set(), valves: T.valves.map((v) => map[v.child]) });
+    const graph = (): GraphIn => ({ T: cur, loads: new Set(loads.keys()), soft: new Set([...loads].flatMap(([i, p]) => (p.user ? [i] : []))), valves: T.valves.map((v) => map[v.child]) });
     const put = (r: GraphOut) => {
+      const user = [...r.ends].flatMap(([i, e]) => (e >= 0 && loads.get(i)?.user ? [[e, loads.get(i)!] as const] : []));
       re(r.map);
+      for (const [e, p] of user) loads.set(e, p);
       cur = r.T;
     };
     const bans: Ban[] = [];
@@ -347,6 +355,22 @@ class Builder {
     };
     for (const m of this.moves) {
       if (m.net === o.net) step += JSON.stringify(m);
+      if (m.add) {
+        if (m.net !== o.net || this.added.has(m.id)) continue;
+        const mine = !m.add.src || [...T.src.values()].includes(m.add.src);
+        const g = graft(cur, m.at, m.add.pts, mine ? 0.6 : 0.03, new Set(T.valves.map((v) => map[v.child])));
+        if (!g) continue;
+        this.added.add(m.id);
+        re(g.map);
+        // Meneruskan pipa tambahan dari ujungnya: ujung lamanya bukan ujung lagi.
+        if (loads.get(g.at)?.user) loads.delete(g.at);
+        loads.set(g.end, { id: `add:${m.id}`, f: 0, lvl: o.levels[0], inch: m.add.inch, user: m.id, opts: [] });
+        cur = g.T;
+        const r = once(() => avoid(graph(), g.base, net, bans));
+        if (r?.ok) put(r);
+        else if (r) this.stuck.add(m.id);
+        continue;
+      }
       const run = matchRun(runsOf(cur), o.net, m);
       if (!run) continue;
       if (m.del) {
@@ -400,7 +424,12 @@ class Builder {
       if (l) loads[i].push(l);
       if (T.parent[i] >= 0) loads[T.parent[i]].push(...loads[i]);
     }
-    const inch = loads.map((l) => o.sizeOf(l));
+    // Pipa ke hulu/hilir tidak boleh lebih kecil dari pipa tambahan user yang menempel padanya.
+    const inch = loads.map((l) => {
+      const own = l.filter((p) => !p.user);
+      return maxInch([...(own.length || !l.length ? [o.sizeOf(own)] : []), ...l.flatMap((p) => (p.user ? [p.inch] : []))]);
+    });
+    const rootOf = T.parent.reduce<string[]>((out, p, i) => (out.push(T.src.get(i) ?? (p < 0 ? '' : out[p])), out), []);
     const kind = loads.map(() => o.kind);
     // Sisi pipa yang bisa digeser: ruas yang kedua ujungnya bukan alat, atau cukup panjang untuk dibelokkan.
     const runOf = new Map<number, string>();
@@ -418,7 +447,9 @@ class Builder {
       // Sambungan di ujung sisi yang digeser bukan sisi itu sendiri.
       const tag = tagOf(r);
       const mv = tag && r.b[r.ax] - r.a[r.ax] >= long.get(tag)! - 1e-6 && !this.runs.some((x) => x.mv === tag) ? tag : undefined;
-      this.runs.push({ id, net: o.net, ax: r.ax, a: r.a, b: r.b, ...(mv ? { mv } : {}), ...(free ? {} : { lock: true as const }) });
+      const users = r.edges.every((e) => loads[e].length && loads[e].every((p) => p.user)) ? new Set(r.edges.flatMap((e) => loads[e].map((p) => p.user))) : null;
+      const add = users && this.moves.find((m) => users.has(m.id))?.id;
+      this.runs.push({ id, net: o.net, ax: r.ax, a: r.a, b: r.b, src: rootOf[r.edges[0]], ...(add ? { add } : {}), ...(mv ? { mv } : {}), ...(free ? {} : { lock: true as const }) });
       for (const e of r.edges) runOf.set(e, id);
     }
     for (const [i, id] of T.cut) {
@@ -573,7 +604,7 @@ export const pipeAutoOn = (site: Pick<RabSiteModel, 'universal' | 'plumbing'>): 
 export const isSlim = (inch: string) => Number(inch) <= 0.75;
 const maxInch = (a: string[]) => a.reduce((m, x) => (Number(x) > Number(m) ? x : m), '0');
 
-const EMPTY: PipeNet = { knots: [], stuck: new Set(), paths: [], cuts: [], outs: new Map(), runs: [], segs: [], fits: [], issues: [], notes: [], clash: 0 };
+const EMPTY: PipeNet = { knots: [], stuck: new Set(), lost: new Set(), paths: [], cuts: [], outs: new Map(), runs: [], segs: [], fits: [], issues: [], notes: [], clash: 0 };
 const cache = new WeakMap<RabSiteModel, PipeNet>();
 let last: { key: string; net: PipeNet } | null = null;
 
@@ -948,6 +979,8 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       }
     }
   }
+  const lost = new Set((site.pipe_edits?.moves || []).filter((m) => m.add && !B.added.has(m.id)).map((m) => m.id));
+  if (lost.size) issues.push(`${lost.size} pipa tambahan tidak lagi menempel di pipa otomatis. Gambar ulang pipanya.`);
   const outsZ = new Map<string, number>();
   for (const q of points) {
     if (q.kind !== 'BUANG_HUJAN' && q.kind !== 'BUANG_GOT') continue;
@@ -972,12 +1005,13 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     notes.push(`${floorName(site, f)}: masih ada pipa yang menembus ${[...k].join(' & ')} karena tidak ada jalan lain. Geser sisi pipanya di denah${k.has('balok') && up.length ? `, atau beri Ceiling Clearance minimal ${Math.ceil(Math.max(...up) * 100)} cm supaya lewat di bawah balok` : ''}.`);
   }
   if (B.segs.some((x) => x.under && len3(sub(x.b, x.a)) > 0.2 && inFooting(h, x.a, x.b, wallOd(x.inch) / 2))) notes.push('Ada pipa yang berada di dalam pondasi karena tidak ada jalan lain. Geser alat atau sisi pipanya menjauhi dinding.');
-  return { knots: B.knots, stuck: B.stuck, paths: pathsOf(site, B.legs, h.pos), cuts: B.cuts, runs: B.runs, segs: B.segs, fits, issues, notes, clash, outs: outsZ };
+  return { knots: B.knots, stuck: B.stuck, lost, paths: pathsOf(site, B.legs, h.pos), cuts: B.cuts, runs: B.runs, segs: B.segs, fits, issues, notes, clash, outs: outsZ };
 }
 
 /** Rangkai jalur per alat: air bersih dari sumber terakhir (pompa / tower) sampai kran, melewati ball valve ruangannya; air buangan dari alat sampai pembuangannya. */
 function pathsOf(site: RabSiteModel, legs: Leg[], pos: House['pos']): NetPath[] {
   const nm = (id: string) => {
+    if (id.startsWith('add:')) return 'Ujung pipa tambahan';
     const k = id.replace(/:(in|out)$/, '');
     const f = site.furniture?.find((x) => x.id === k);
     if (f) return furnitureName(site, f, pos);

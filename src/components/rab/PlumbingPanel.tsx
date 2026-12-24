@@ -6,7 +6,7 @@
  * dan masuk ke Saran RAB (bagian Sanitasi & Plumbing).
  */
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import {
   INCH_CHIP,
   INCH_MM,
@@ -73,6 +73,8 @@ export function PlumbingSection({
   floor,
   readOnly,
   tool,
+  adding = false,
+  onAdd,
   onTool,
   onSave,
   floors,
@@ -91,6 +93,9 @@ export function PlumbingSection({
   readOnly?: boolean;
   tool: PlumbTool;
   onTool: (t: PlumbTool) => void;
+  /** Alat gambar pipa tambahan. */
+  adding?: boolean;
+  onAdd?: () => void;
   onSave: (s: RabSiteModel) => void;
   floors: number[];
   /** Tab Ground 2D sedang aktif: septictank, resapan & bak kontrol. */
@@ -208,6 +213,11 @@ export function PlumbingSection({
 
       <PipeAutoCard site={site} readOnly={!!readOnly} onSave={onSave}>
         <p className="text-xs text-slate-500">Ukuran pipa dan elevasi alat diatur di Finishing › Pemipaan.</p>
+        {!readOnly && onAdd && (
+          <button type="button" aria-pressed={adding} className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-control border px-3 text-xs font-semibold ${adding ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={onAdd} data-testid="pipe-add-start">
+            <Plus size={14} /> {adding ? 'Batal tambah pipa' : 'Tambah pipa sendiri'}
+          </button>
+        )}
       </PipeAutoCard>
       <PipeSummary site={site} />
 
