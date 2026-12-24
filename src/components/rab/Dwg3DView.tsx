@@ -21,7 +21,7 @@ import { Land3D } from './LandTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, X } from 'lucide-react';
+import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, SwatchBook, X } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
 import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
 import { elTitle, rebarAt3, rebarBoxes, rebarEl } from '@/lib/rab/rabRebarInfo';
@@ -34,6 +34,7 @@ import { PIPE_FURN } from '@/lib/rab/rabPipeSnap';
 import type { NetPath } from '@/lib/rab/rabPipeNet';
 import { Pipe3D } from './Pipe3D';
 import { designTexture, floorStyleOf, floorTileTexture, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { WALL_FINISHES, type WallFinish } from './dwg3dWall';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
@@ -117,6 +118,8 @@ const LS_WALL = 'rabku.dwg3d.wall';
 /** Revisi 20 Des: tampilan rumah dicat / tidak dicat. */
 export type PaintMode3 = 'OFF' | 'ON';
 const LS_PAINT = 'rabku.dwg3d.paint';
+/** Tekstur dinding mode Realistis. */
+const LS_FINISH = 'rabku.dwg3d.finish';
 
 /** Update 22 Des: semua benda bercat memakai material dinding berplester (bukan beton) supaya warnanya sama dengan dinding. */
 const PLASTER: Item3 = { kind: 'WALL', floor: 1, solid: { type: 'line', segs: [] } };
@@ -353,6 +356,7 @@ export function Dwg3DView({
   const [doorMode, setDoorMode] = useState<DoorMode3>(() => readLs(LS_DOOR, ['AUTO', 'OPEN', 'CLOSED'] as const, 'AUTO'));
   const [roofMode, setRoofMode] = useState<RoofMode3>(() => readLs(LS_ROOF, ['COVER', 'FRAME', 'BOTH'] as const, 'COVER'));
   const [paintSet, setPaintMode] = useState<PaintMode3>(() => readLs(LS_PAINT, ['OFF', 'ON'] as const, first?.paint ?? 'OFF'));
+  const [finish, setFinish] = useState<WallFinish>(() => readLs(LS_FINISH, WALL_FINISHES, 'HALUS'));
   // Filter Besi Tulangan: selalu Hidden Line tanpa cat supaya beton tembus pandang & besinya terlihat.
   const besi = !!show?.besi;
   const render: Render3 = besi ? 'HIDDEN' : renderSet;
@@ -392,10 +396,11 @@ export function Dwg3DView({
       localStorage.setItem(LS_DOOR, doorMode);
       localStorage.setItem(LS_ROOF, roofMode);
       localStorage.setItem(LS_PAINT, paintSet);
+      localStorage.setItem(LS_FINISH, finish);
     } catch {
       /* abaikan */
     }
-  }, [renderSet, wallSet, doorMode, roofMode, paintSet]);
+  }, [renderSet, wallSet, doorMode, roofMode, paintSet, finish]);
   const showKey = JSON.stringify(show || {});
   // Mode Dicat: dinding & struktur berlapis plester + acian + cat 2 cm, tepi strukturnya rata dengan dinding.
   const plaster = paintMode === 'ON' && render !== 'WIRE';
@@ -1006,6 +1011,7 @@ export function Dwg3DView({
       }
       // Revisi 22 Des #2: lampu yang disaklar redup/menyala bertahap.
       if (c.kit?.stepLamps(dt)) c.dirty = true;
+      if (c.kit && !c.photo && (live.current.render === 'REAL' || live.current.render === 'SUPER') && c.kit.stepIndoor(dt, camera.position)) c.dirty = true;
       if (c.dirty) {
         c.dirty = false;
         camera.updateMatrixWorld();
@@ -1204,6 +1210,7 @@ export function Dwg3DView({
       if (box) c.kit.setSize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
     }
     const kit = real ? c.kit : null;
+    kit?.setFinish(finish);
     if (kit && !kit.photoReady && photoOk === null) {
       setPhotoOk(false);
       void kit.load().then(() => setPhotoOk(true));
@@ -1516,7 +1523,7 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk, finish]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -1609,7 +1616,7 @@ export function Dwg3DView({
     for (const p of c.built.parts) if (p.it.lever) for (const o of [p.mesh, p.edges]) o.position.y = mainOff.has(p.it.elec!) ? -p.it.lever : 0;
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk]);
+  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk, finish]);
   useEffect(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, [swPop]);
@@ -1886,6 +1893,9 @@ export function Dwg3DView({
               ? [{ k: 'roof', name: 'Atap', icon: <House />, cur: roofMode, set: (v: string) => setRoofMode(v as RoofMode3), opts: [['COVER', 'Penutup', 'Penutup atap saja'], ['FRAME', 'Rangka', 'Rangka atap saja: kuda-kuda & reng baja ringan'], ['BOTH', 'Keduanya', 'Penutup atap + rangka di bawahnya']] as const }]
               : []),
             { k: 'paint', name: 'Cat', icon: <PaintRoller />, cur: paintSet, set: (v) => setPaintMode(v as PaintMode3), opts: [['OFF', 'Tidak dicat', 'Dinding & struktur apa adanya, tanpa plester'], ['ON', 'Dicat', 'Dinding diplester, diaci & dicat (2 cm per muka; warna per ruangan/sisi di Edit Ruangan › Warna Cat), menutupi kolom, balok & ring']] },
+            ...(isReal
+              ? [{ k: 'finish', name: 'Tekstur dinding', icon: <SwatchBook />, cur: finish, set: (v: string) => setFinish(v as WallFinish), opts: [['HALUS', 'Cat halus', 'Dinding diaci rata lalu dicat, bersih tanpa bercak'], ['ROLL', 'Cat bertekstur', 'Bintik halus bekas roll (kulit jeruk)'], ['KAMPROT', 'Kamprot', 'Semprotan kasar, biasanya untuk dinding luar'], ['SEMEN', 'Semen ekspos', 'Acian semen abu-abu; warna cat ikut mewarnai semennya']] as const }]
+              : []),
           ];
           return cats.map((c) => {
             const i = Math.max(0, c.opts.findIndex((o) => o[0] === c.cur));
@@ -2150,7 +2160,7 @@ export function Dwg3DView({
                 </>
               )}
               <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu</div>
-              <div><b>Ikon kiri atas</b> klik berulang untuk ganti Tampilan · Dinding · Bukaan · Atap · Cat</div>
+              <div><b>Ikon kiri atas</b> klik berulang untuk ganti Tampilan · Dinding · Bukaan · Atap · Cat{isReal ? ' · Tekstur dinding' : ''}</div>
             </div>
           ) : (
             <button type="button" className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md hover:bg-slate-50" onClick={() => setHelp(true)} title="Kontrol 3D" aria-label="Kontrol 3D" data-testid="dwg3d-help-open">
