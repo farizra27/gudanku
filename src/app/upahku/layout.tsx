@@ -7,12 +7,19 @@
 import React from 'react';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
+import { PengirimAbsen } from '@/components/upahku/PengirimAbsen';
 import { useAppData } from '@/context/AppDataContext';
 import { canUseUpahku, roleLabel } from '@/lib/roles';
 
 export default function UpahkuLayout({ children }: { children: React.ReactNode }) {
   const { activeUser } = useAppData();
-  if (canUseUpahku(activeUser)) return <>{children}</>;
+  if (canUseUpahku(activeUser))
+    return (
+      <>
+        <PengirimAbsen />
+        {children}
+      </>
+    );
   return (
     <div className="mx-auto mt-6 flex max-w-md flex-col items-center gap-3 rounded-card border border-red-200 bg-white p-6 text-center shadow-sm">
       <div className="grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-700">

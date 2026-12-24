@@ -35,5 +35,5 @@ export function useMuat<T>(ambil: () => Promise<T>) {
     };
   }, [muat]);
 
-  return { data, galat, muat };
+  return { data, galat, muat, setData };
 }

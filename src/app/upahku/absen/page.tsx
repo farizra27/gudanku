@@ -1,8 +1,13 @@
 import type { Metadata } from 'next';
-import { LayarMenyusul } from '@/components/upahku/LayarMenyusul';
+import { Suspense } from 'react';
+import { AbsenApp } from '@/components/upahku/AbsenApp';
 
 export const metadata: Metadata = { title: 'UpahKu — Absen' };
 
 export default function Page() {
-  return <LayarMenyusul judul="Absen" />;
+  return (
+    <Suspense>
+      <AbsenApp />
+    </Suspense>
+  );
 }

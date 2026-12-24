@@ -23,6 +23,7 @@ const CORE_ROUTES = [
   '/rab',
   '/upahku',
   '/upahku/absen',
+  '/upahku/absen/rekap',
   '/upahku/tukang',
   '/manifest.json',
   '/icons/icon-192.svg',

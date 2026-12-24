@@ -1,6 +1,7 @@
 'use client';
 
-import { ALL_ROLES, roleLabel } from '@/lib/roles';
+import { ALL_ROLES, canUseUpahku, roleLabel } from '@/lib/roles';
+import { adaAntrean, kirimAntrean, pakaiAkun, useHitungDraf } from '@/lib/upahku/antrean';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cloud, KeyRound, Plus, RefreshCw, Trash2, UserPlus } from 'lucide-react';
@@ -16,6 +17,13 @@ const inputCls = 'min-h-[42px] rounded-control border border-slate-300 px-3 text
 /** Status sinkronisasi Mode Online (pengganti form kredensial Supabase manual). */
 export function OnlineSyncPanel() {
   const { snapshot, outboxCount, lastSyncError, triggerSyncNow, online, account } = useAppData();
+  // UpahKu punya penyimpan sendiri, di luar sync_records; hanya Owner dan Admin yang memilikinya
+  const upahku = canUseUpahku(account);
+  const draf = useHitungDraf();
+  const absenTertahan = upahku ? draf.belumDisimpan + draf.belumTerkirim + draf.bermasalah : 0;
+  useEffect(() => {
+    if (upahku) pakaiAkun(account?.auth_user_id ?? null);
+  }, [upahku, account?.auth_user_id]);
   const lastAt = typeof snapshot?.meta?.sync_last_at === 'string' ? snapshot.meta.sync_last_at : null;
   return (
     <div className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-5 shadow-sm">
@@ -30,6 +38,11 @@ export function OnlineSyncPanel() {
         <div>
           Belum terkirim: <strong>{outboxCount}</strong> perubahan
         </div>
+        {absenTertahan > 0 && (
+          <div>
+            Absen UpahKu belum tersimpan: <strong>{absenTertahan}</strong> isian
+          </div>
+        )}
         <div>Sinkron terakhir: {lastAt ? new Date(lastAt).toLocaleString('id-ID') : 'belum pernah'}</div>
         {lastSyncError && <div className="font-semibold text-red-700">Error terakhir: {lastSyncError}</div>}
       </div>
@@ -39,7 +52,10 @@ export function OnlineSyncPanel() {
       </p>
       <button
         type="button"
-        onClick={() => void triggerSyncNow()}
+        onClick={() => {
+          void triggerSyncNow();
+          if (adaAntrean()) void kirimAntrean();
+        }}
         className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-control bg-brand px-3.5 text-xs font-bold text-white"
       >
         <RefreshCw className="h-3.5 w-3.5" /> Sinkronkan Sekarang

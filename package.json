@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
     "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs tests/kasku-analisa.test.mjs",
-    "test:upahku": "node --experimental-strip-types --test tests/upahku-hitung.test.mjs",
+    "test:upahku": "node --experimental-strip-types --test tests/upahku-hitung.test.mjs tests/upahku-draf.test.mjs",
     "test:upahku-db": "node --test tests/upahku-db.test.mjs"
   },
   "dependencies": {
