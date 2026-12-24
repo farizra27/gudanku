@@ -21,6 +21,10 @@ export interface PipeRun {
   mv?: string;
   /** Sambungan tetap ke alat / sumbernya: bisa diklik, tidak bisa digeser. */
   lock?: true;
+  /** Sumber / pembuangan di akar pohon pipanya. */
+  src?: string;
+  /** Pipa tambahan user (RabPipeMove.id). */
+  add?: string;
 }
 /** Sudut pipa yang ditambahkan user. */
 export interface PipeCut {
@@ -191,6 +195,62 @@ export function cutRun(T: MoveTree, run: Run, at: number, id: string, skip: Set<
   return { T: O, map };
 }
 
+/** Titik terdekat dari `p` di pohon pipa: ruas & letaknya. Sambungan alat (`skip`) & sumbernya tidak bisa dicabangi. */
+function spotOn(T: MoveTree, p: V3, tol: number, skip: Set<number>): { i: number; q: V3; d: number } | null {
+  let best: { i: number; q: V3; d: number } | null = null;
+  T.parent.forEach((par, i) => {
+    if (par < 0 || skip.has(i) || (T.fixed.has(i) && T.fixed.has(par))) return;
+    const ax = axisOf(T.v[par], T.v[i]);
+    if (ax == null) return;
+    const [lo, hi] = [Math.min(T.v[par][ax], T.v[i][ax]), Math.max(T.v[par][ax], T.v[i][ax])];
+    const q = T.v[i].map((x, k) => (k === ax ? r3(Math.max(lo, Math.min(hi, p[ax]))) : x)) as V3;
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    if (d < tol && (!best || d < best.d - 1e-6)) best = { i, q, d };
+  });
+  return best;
+}
+/** Sambungkan pipa tambahan user. `base` = pohon yang baru dipecah di titik sambungnya; null = tidak ada pipa di dekat awalnya. */
+export function graft(T: MoveTree, start: V3, pts: V3[], tol: number, skip: Set<number>): { base: MoveTree; T: MoveTree; map: number[]; at: number; end: number } | null {
+  const s = spotOn(T, start, tol, skip);
+  if (!s) return null;
+  const par = T.parent[s.i];
+  const at = (i: number) => Math.hypot(...T.v[i].map((x, k) => x - s.q[k])) < 0.02;
+  // Tepat di ujung ruas: titik itu yang dipakai.
+  const own = at(s.i) ? s.i : at(par) && T.parent[par] >= 0 ? par : -1;
+  const kids: number[][] = T.v.map(() => []);
+  T.parent.forEach((p, i) => p >= 0 && kids[p].push(i));
+  const O: MoveTree = { v: [], parent: [], fixed: new Set(), mv: new Map(), cut: new Map() };
+  const map: number[] = [];
+  let hub = -1;
+  const go = (i: number, up: number) => {
+    if (own < 0 && i === s.i) {
+      O.v.push(s.q);
+      O.parent.push(up);
+      up = hub = O.v.length - 1;
+      if (T.mv.has(i) && T.mv.get(i) === T.mv.get(par)) O.mv.set(hub, T.mv.get(i)!);
+    }
+    const n = O.v.push(T.v[i]) - 1;
+    O.parent.push(up);
+    map[i] = n;
+    if (T.mv.has(i)) O.mv.set(n, T.mv.get(i)!);
+    if (T.fixed.has(i)) O.fixed.add(n);
+    if (T.cut.has(i)) O.cut.set(n, T.cut.get(i)!);
+    for (const c of kids[i]) go(c, n);
+  };
+  T.parent.forEach((p, i) => p < 0 && go(i, -1));
+  if (own >= 0) hub = map[own];
+  const base: MoveTree = { v: [...O.v], parent: [...O.parent], fixed: new Set(O.fixed), mv: new Map(O.mv), cut: new Map(O.cut) };
+  let end = hub;
+  // Awal yang sedikit bergeser dari pipanya disambung siku.
+  for (const q of [start, ...pts])
+    for (const k of [2, 0, 1] as const) {
+      if (near(O.v[end][k], q[k])) continue;
+      O.parent.push(end);
+      end = O.v.push(O.v[end].map((x, j) => (j === k ? r3(q[k]) : x)) as V3) - 1;
+    }
+  return end === hub ? null : { base, T: O, map, at: hub, end };
+}
+
 /** Sisi yang dimaksud ubahan ini: jaringan, arah & garis yang sama, dan bagiannya bertumpukan paling panjang. */
 export function matchRun(runs: Run[], net: string, m: RabPipeMove): Run | null {
   if (m.net !== net) return null;
@@ -212,7 +272,7 @@ const clean = (site: RabSiteModel, e: NonNullable<RabSiteModel['pipe_edits']>): 
 /** Sisi yang ubahannya masih yang terakhir: geseran berikutnya digabung ke situ. Bila sudah ada ubahan lain sesudahnya, urutannya dijaga. */
 export const lastMove = (site: RabSiteModel, run: Pick<PipeRun, 'mv'>): RabPipeMove | undefined => {
   const m = run.mv ? site.pipe_edits?.moves?.at(-1) : undefined;
-  return m && m.id === run.mv && !m.cut && !m.del ? m : undefined;
+  return m && m.id === run.mv && !m.cut && !m.del && !m.add ? m : undefined;
 };
 /** Simpan geseran satu sisi pipa (m, tegak lurus sisinya). */
 export function movePipe(site: RabSiteModel, run: PipeRun, d: V3, newId: string): RabSiteModel {
@@ -236,7 +296,7 @@ export function addCut(site: RabSiteModel, run: PipeRun, at: number, newId: stri
 /** Geseran yang dibuat pada potongan sisi di kiri/kanan sudut ini. */
 const ofCut = (list: RabPipeMove[], c: RabPipeMove) => {
   const i = list.indexOf(c);
-  return new Set(list.filter((m, j) => j > i && !m.cut && !m.del && m.net === c.net && m.ax === c.ax && (near(m.from, c.from, 0.02) || near(m.to, c.from, 0.02)) && [0, 1, 2].every((k) => k === c.ax || near(m.at[k], c.at[k], 0.03))));
+  return new Set(list.filter((m, j) => j > i && !m.cut && !m.del && !m.add && m.net === c.net && m.ax === c.ax && (near(m.from, c.from, 0.02) || near(m.to, c.from, 0.02)) && [0, 1, 2].every((k) => k === c.ax || near(m.at[k], c.at[k], 0.03))));
 };
 /** Hapus sudut tambahan: sisinya lurus lagi. */
 export function removeCut(site: RabSiteModel, id: string): RabSiteModel {
@@ -262,6 +322,10 @@ export function slideCut(site: RabSiteModel, id: string, at: number): RabSiteMod
 /** Hapus bagian `from`–`to` sisi pipa ini. */
 export const addDel = (site: RabSiteModel, run: PipeRun, from: number, to: number, newId: string): RabSiteModel =>
   clean(site, { ...site.pipe_edits, moves: [...(site.pipe_edits?.moves || []), { id: newId, net: run.net, ax: run.ax, at: run.a.map(r3) as V3, from: r3(from), to: r3(to), dx: 0, dy: 0, del: true }] });
+/** Pipa tambahan user: mulai di `at` (di pipa otomatis), lalu lewat titik-titik `pts`. */
+export const addPipe = (site: RabSiteModel, net: string, src: string | undefined, at: V3, pts: V3[], inch: string, newId: string): RabSiteModel =>
+  clean(site, { ...site.pipe_edits, moves: [...(site.pipe_edits?.moves || []), { id: newId, net, ax: 0, at: at.map(r3) as V3, from: r3(at[0]), to: r3(at[0]), dx: 0, dy: 0, add: { inch, pts: pts.map((p) => p.map(r3) as V3), ...(src ? { src } : {}) } }] });
+export const setAddInch = (site: RabSiteModel, id: string, inch: string): RabSiteModel => clean(site, { ...site.pipe_edits, moves: (site.pipe_edits?.moves || []).map((m) => (m.id === id && m.add ? { ...m, add: { ...m.add, inch } } : m)) });
 export const resetPipe = (site: RabSiteModel, id: string | null): RabSiteModel => clean(site, { ...site.pipe_edits, moves: id ? (site.pipe_edits?.moves || []).filter((m) => m.id !== id) : undefined });
 
 export const valveEdit = (site: RabSiteModel, key: string): RabPipeValve | undefined => site.pipe_edits?.valves?.find((v) => v.key === key);
