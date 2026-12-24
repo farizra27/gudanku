@@ -99,6 +99,11 @@ export interface LinkPermission {
 }
 export interface ClientLink extends LinkPermission {
   id: string;
+  /** Tautan utama proyek (maksimal satu): access-nya = permission proyek. Lainnya = tautan per orang (Limited). */
+  is_main: boolean;
+  /** Untuk siapa tautan per orang ini; tidak terlihat oleh klien. */
+  recipient: string | null;
+  opts: ClientOpts | null;
   token: string;
   title: string;
   /** LIMITED: perangkat pertama yang membuka. null = belum ada. */
@@ -141,8 +146,15 @@ export function newToken(): string {
 }
 export const linkUrl = (token: string) => `${window.location.origin}/lihat/${token}`;
 export const expired = (l: Pick<ClientLink, 'expires_at'>) => !!l.expires_at && new Date(l.expires_at).getTime() <= Date.now();
-/** Permission saat ini, sesudah timer diperhitungkan. */
-export const accessNow = (l: Pick<ClientLink, 'access' | 'expires_at'>): LinkAccess => (expired(l) ? 'RESTRICTED' : l.access);
+/** Permission proyek saat ini, sesudah timer diperhitungkan. Restricted menutup semua tautan, termasuk yang per orang. */
+export function projectAccess(rows: ClientLink[]): LinkAccess {
+  const main = rows.find((l) => l.is_main);
+  const personal = rows.some((l) => !l.is_main && l.access !== 'RESTRICTED' && !expired(l));
+  if (!main) return personal ? 'LIMITED' : 'RESTRICTED';
+  // Timer Public habis: tautan utamanya tertutup, tautan per orang tetap memakai waktunya sendiri.
+  if (main.access === 'PUBLIC' && expired(main)) return personal ? 'LIMITED' : 'RESTRICTED';
+  return main.access;
+}
 
 /** Tabel/fungsinya belum ada di Supabase (SQL belum dijalankan). */
 export class LinkNotReady extends Error {}
@@ -158,7 +170,7 @@ function owner(): SupabaseClient {
   return c;
 }
 
-const COLS = 'id, token, title, access, device_label, device_at, expires_at, created_at, updated_at, view_count, last_view_at';
+const COLS = 'id, is_main, recipient, opts:snapshot->opts, token, title, access, device_label, device_at, expires_at, created_at, updated_at, view_count, last_view_at';
 
 export async function listLinks(rabId: string): Promise<ClientLink[]> {
   const { data, error } = await owner().from('rab_client_links').select(COLS).eq('rab_id', rabId).is('revoked_at', null).order('created_at', { ascending: false });
@@ -166,32 +178,47 @@ export async function listLinks(rabId: string): Promise<ClientLink[]> {
   return (data ?? []) as ClientLink[];
 }
 
-export async function createLink(rabId: string, title: string, perm: LinkPermission, snapshot: ClientSnapshot): Promise<ClientLink> {
-  const row = { rab_id: rabId, token: newToken(), title: title.trim().slice(0, 120) || 'Rumah', snapshot, ...perm };
-  const { data, error } = await owner().from('rab_client_links').insert(row).select(COLS).single();
+const newRow = (rabId: string, title: string, snapshot: ClientSnapshot) => ({ rab_id: rabId, token: newToken(), title: title.trim().slice(0, 120) || 'Rumah', snapshot });
+
+/** Tautan per orang: berlaku sampai expires_at, hanya untuk perangkat pertama yang membukanya. */
+export async function createPersonal(rabId: string, title: string, recipient: string, expires_at: string, snapshot: ClientSnapshot): Promise<void> {
+  const row = { ...newRow(rabId, title, snapshot), access: 'LIMITED', expires_at, recipient: recipient.trim().slice(0, 80) || null };
+  const { error } = await owner().from('rab_client_links').insert(row).select('id').single();
   if (error) fail(error);
-  return data as ClientLink;
 }
 
-/** Kirim denah terbaru ke tautan yang sama. */
-export async function refreshLink(id: string, snapshot: ClientSnapshot): Promise<ClientLink> {
-  const { data, error } = await owner().from('rab_client_links').update({ snapshot, updated_at: new Date().toISOString() }).eq('id', id).select(COLS).single();
+/**
+ * Ganti permission proyek; langsung berlaku untuk semua tautannya, halaman yang sedang terbuka ikut tertutup (lihat checkLink).
+ * Alamat tautan utama tetap sama saat permission diganti-ganti.
+ */
+export async function setProjectAccess(rabId: string, perm: LinkPermission, title: string, snapshot: () => Promise<ClientSnapshot>): Promise<void> {
+  const save = () => owner().from('rab_client_links').update(perm).eq('rab_id', rabId).eq('is_main', true).is('revoked_at', null).select('id');
+  let { data, error } = await save();
+  if (!error && !data?.length) {
+    ({ data, error } = await owner().from('rab_client_links').insert({ ...newRow(rabId, title, await snapshot()), ...perm, is_main: true }).select('id'));
+    // Admin lain baru saja membuatnya: pakai yang itu.
+    if (error?.code === '23505') ({ data, error } = await save());
+  }
   if (error) fail(error);
-  return data as ClientLink;
 }
 
-/** Ganti permission; langsung berlaku, halaman yang sedang terbuka ikut tertutup (lihat checkLink). */
-export async function setPermission(id: string, perm: LinkPermission): Promise<ClientLink> {
-  const { data, error } = await owner().from('rab_client_links').update(perm).eq('id', id).select(COLS).single();
+/** Kirim denah terbaru ke semua tautan proyek ini. */
+export async function refreshLinks(rabId: string, title: string, snapshot: ClientSnapshot): Promise<void> {
+  const row = { snapshot, title: title.trim().slice(0, 120) || 'Rumah', updated_at: new Date().toISOString() };
+  const { error } = await owner().from('rab_client_links').update(row).eq('rab_id', rabId).is('revoked_at', null).select('id');
   if (error) fail(error);
-  return data as ClientLink;
+}
+
+/** Batas waktu satu tautan per orang. */
+export async function setExpiry(id: string, expires_at: string): Promise<void> {
+  const { error } = await owner().from('rab_client_links').update({ expires_at }).eq('id', id).select('id').single();
+  if (error) fail(error);
 }
 
 /** Lepas perangkat (mis. klien ganti HP): perangkat berikutnya yang membuka menjadi pemegangnya. */
-export async function dropDevice(id: string): Promise<ClientLink> {
-  const { data, error } = await owner().from('rab_client_links').update({ device_hash: null, device_label: null, device_at: null }).eq('id', id).select(COLS).single();
+export async function dropDevice(id: string): Promise<void> {
+  const { error } = await owner().from('rab_client_links').update({ device_hash: null, device_label: null, device_at: null }).eq('id', id).select('id').single();
   if (error) fail(error);
-  return data as ClientLink;
 }
 
 /** Cabut: tautan langsung mati & salinan denahnya dikosongkan dari server. */
