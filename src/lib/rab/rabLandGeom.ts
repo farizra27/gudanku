@@ -171,7 +171,7 @@ export function moveLand(site: RabSiteModel, e: RabLand, x: number, y: number, f
   const [dx, dy] = [pull([Math.min(...xs), Math.max(...xs)], m.x), pull([Math.min(...ys), Math.max(...ys)], m.y)];
   return { ...n, x: dx ? r3(x + dx) : n.x, y: dy ? r3(y + dy) : n.y };
 }
-export const landLimits = (e: Pick<RabLand, 'kind'>): [number, number] => (e.kind === 'POHON' ? [0.5, 15] : e.kind === 'POT' ? [0.25, 20] : e.kind === 'IKAN' ? [0.8, 30] : LAND_SIZE);
+export const landLimits = (e: Pick<RabLand, 'kind'>): [number, number] => (e.kind === 'POHON' ? [0.5, 15] : e.kind === 'POT' ? [0.25, 20] : e.kind === 'IKAN' ? [0.8, 30] : e.kind === 'RENANG' ? [1.5, 50] : LAND_SIZE);
 /** Tarik satu sisi sejauh `d` ke luar; sisi seberangnya diam (pohon: tajuknya membesar dari tengah). */
 export function sizeLand(site: RabSiteModel, e: RabLand, s: LandSide, d: number, free = false): RabLand {
   const [lo, hi] = landLimits(e);
@@ -205,13 +205,18 @@ export function resize(e: RabLand, w: number, l: number, s?: LandSide): RabLand 
 }
 export function setShape(e: RabLand, k: 'KOTAK' | 'OVAL' | 'BEBAS'): RabLand {
   const { shape: _s, pts: _p, ...o } = e;
+  if (e.shape === 'BEBAS' && k === 'BEBAS') return e;
+  if (k !== 'BEBAS' || e.shape === 'OVAL') delete o.inf;
   if (k === 'KOTAK') return o;
   if (k === 'OVAL') return { ...o, shape: 'OVAL' };
-  if (e.shape === 'BEBAS') return e;
   // Oval menjadi 8 titik, kotak menjadi 4 titik.
   const src = landShape(e);
   return recenter({ ...o, shape: 'BEBAS', pts: (e.shape === 'OVAL' ? src.filter((_, i) => i % 4 === 0) : src).map((p) => [r3(p[0]), r3(p[1])]) });
 }
+/** Sisi infinity ikut menyesuaikan saat titik ditambah / dihapus atau dicerminkan. */
+export const infAdd = (inf: number[] | undefined, i: number) => inf?.flatMap((k) => (k < i ? [k] : k === i ? [i, i + 1] : [k + 1]));
+export const infDrop = (inf: number[] | undefined, i: number, n: number) => inf && [...new Set(inf.filter((k) => k !== i).map((k) => (k > i ? k - 1 : k)))].filter((k) => k < n - 1);
+export const infFlip = (inf: number[] | undefined, n: number, pts: boolean) => inf?.map((k) => (pts ? (n - 2 - k + n) % n : k === 1 ? 3 : k === 3 ? 1 : k));
 const crossing = (l: Pt[]) => {
   const n = l.length;
   const cr = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -242,15 +247,15 @@ export function dotLand(e: RabLand, i: number, x: number, y: number, free = fals
 export function addDot(e: RabLand, i: number): RabLand {
   if (!e.pts) return e;
   const [p, q] = [e.pts[i], e.pts[(i + 1) % e.pts.length]];
-  return { ...e, pts: [...e.pts.slice(0, i + 1), [r3((p[0] + q[0]) / 2), r3((p[1] + q[1]) / 2)], ...e.pts.slice(i + 1)] };
+  return { ...e, ...(e.inf ? { inf: infAdd(e.inf, i) } : {}), pts: [...e.pts.slice(0, i + 1), [r3((p[0] + q[0]) / 2), r3((p[1] + q[1]) / 2)], ...e.pts.slice(i + 1)] };
 }
 export function dropDot(e: RabLand, i: number): RabLand {
   if (!e.pts || e.pts.length <= 3) return e;
   const pts = e.pts.filter((_, k) => k !== i);
-  return crossing(pts) || polyArea(pts) < 0.05 ? e : recenter({ ...e, pts });
+  return crossing(pts) || polyArea(pts) < 0.05 ? e : recenter({ ...e, ...(e.inf ? { inf: infDrop(e.inf, i, e.pts.length) } : {}), pts });
 }
 /** Dicerminkan kiri-kanan (unit salinan). */
-export const mirrorLand = (e: RabLand): RabLand => ({ ...e, ...(e.rot ? { rot: -e.rot } : {}), ...(e.pts ? { pts: e.pts.map((p): [number, number] => [-p[0], p[1]]).reverse() } : {}) });
+export const mirrorLand = (e: RabLand): RabLand => ({ ...e, ...(e.rot ? { rot: -e.rot } : {}), ...(e.kind === 'RENANG' ? { rev: !e.rev || undefined, ...(e.inf ? { inf: infFlip(e.inf, e.pts?.length ?? 4, !!e.pts) } : {}) } : {}), ...(e.pts ? { pts: e.pts.map((p): [number, number] => [-p[0], p[1]]).reverse() } : {}) });
 
 /** Tepinya menembus dinding ruangan? */
 export function hitsWall(site: RabSiteModel, e: RabLand, poly = landPoly(e)): boolean {

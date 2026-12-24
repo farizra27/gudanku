@@ -62,7 +62,7 @@ import { allElec } from './rabElec';
 import { cablesOf } from './rabCable';
 import { cableItems, elecItems } from './rab3dElec';
 import { mezzLift, mezzOf, mezzParts } from './rabMezz';
-import { landOf, landParts, pitsOf, type LandPart, type LandTex } from './rabLand';
+import { landLamps, landOf, landParts, pitsOf, type LandPart, type LandTex } from './rabLand';
 import { cutPits } from './rabLandGeom';
 import { clipHalf } from './rabClip';
 import { drainFloor } from './rabDrain';
@@ -1375,6 +1375,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     for (const m of mezzOf(site, f)) for (const p of mezzParts(site, m, floorAt(f, m.x, m.y))) add({ kind: p.rail ? 'RAIL' : 'STAIR', floor: f, mezz: m.id, ...(p.color ? { color: p.color } : {}), solid: p.solid });
     // Taman & kolam.
     for (const e of landOf(site, f)) for (const p of landParts(site, e)) add({ kind: 'LAND', floor: f, land: e.id, ...p });
+    for (const l of landLamps(site, f)) lampPts3.push({ key: l.key, floor: f, at: l.at, color: '#bff1ff', watt: 14 });
     // 6) Pemipaan: pipa di atas lantai → lantai ini; di bawah ±0,00 lantai terbawah → Ground.
     const pl = site.plumbing;
     for (const pp of pl?.pipes || []) {

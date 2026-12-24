@@ -13,6 +13,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { POOL_WATER } from '@/lib/rab/rabPool';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { assetById } from '@/lib/rab/rabAssets';
 
@@ -114,7 +115,7 @@ function blotches(g: CanvasRenderingContext2D, n: number, count: number, rMax: n
   }
 }
 
-export type TexName = 'plaster' | 'tile' | 'concrete' | 'wood' | 'grass' | 'roof' | 'asphalt' | 'stone' | 'pave' | 'brick' | 'leaf';
+export type TexName = 'plaster' | 'tile' | 'concrete' | 'wood' | 'grass' | 'roof' | 'asphalt' | 'stone' | 'pave' | 'brick' | 'leaf' | 'mosaic';
 
 /** Ukuran satu ulangan tekstur di dunia (m). */
 const TEX_M: Record<TexName, number> = {
@@ -127,6 +128,7 @@ const TEX_M: Record<TexName, number> = {
   asphalt: 3,
   stone: 1.2,
   pave: 0.8,
+  mosaic: 0.48,
   brick: 0.88,
   leaf: 0.7,
 };
@@ -226,6 +228,18 @@ function makeTex(name: TexName): THREE.CanvasTexture {
         g.fillRect(j * w + (i % 2 ? w / 2 : 0) + 2, i * h + 2, w - 4, h - 4);
       }
     speckle(g, n, 12, 92);
+  } else if (name === 'mosaic') {
+    // Mosaik kolam 3 × 3 cm: tiap keping sedikit beda terang.
+    const c = n / 16;
+    const r = rng(97);
+    g.fillStyle = '#e9eeee';
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 16; i++)
+      for (let j = 0; j < 16; j++) {
+        const v = Math.round(165 + r() * 70);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(i * c + 1.2, j * c + 1.2, c - 2.4, c - 2.4);
+      }
   } else if (name === 'leaf') {
     g.fillStyle = '#6f6f6f';
     g.fillRect(0, 0, n, n);
@@ -954,12 +968,18 @@ export class RealKit {
         return this.std(k, { ...this.pbr('concrete', 'concrete'), color: tint(0.75), roughness: 1 });
       case 'PLASTER':
         return this.std(k, { ...this.pbr('plaster', 'plaster', 0.5), color: paintColor(c), roughness: 1 });
+      case 'MOSAIC':
+        return this.std(k, { map: this.texOf('mosaic'), color: tint(0.75), roughness: 0.35 });
+      case 'METAL':
+        return this.std(k, { color: new THREE.Color(c), roughness: 0.25, metalness: 0.9 });
+      case 'GLOW':
+        return this.std(k, { color: new THREE.Color(c), emissive: new THREE.Color(c), emissiveIntensity: 0.9, roughness: 0.4 });
       case 'WATER':
         return {
           key: k,
           make: () => {
             if (!this.waterNormal) this.waterNormal = makeWaterNormal();
-            return new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c), normalMap: this.waterNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.06, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
+            return new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c), normalMap: this.waterNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.06, metalness: 0, transparent: true, opacity: c === POOL_WATER ? 0.36 : 0.62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.3 });
           },
         };
       default:

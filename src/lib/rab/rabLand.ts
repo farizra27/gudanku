@@ -7,16 +7,18 @@ import { pointInPoly, type Pt } from './rabGeom';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from './rabPlan';
 import { clamp, hitsWall, landLocal, landPoly, landShape, landWorld, maxInset, minusPolys, offsetLoop, overlapArea, polyArea, polyLen, r2, r3, recenter, roomUnder, toWorld } from './rabLandGeom';
 import { PLANTS, plantTris, TREES, treeTris, type Tris } from './rabLandPlants';
+import { bakOf, bakTop, POOL_D, POOL_H, POOL_MATS, poolDims, poolLamps, poolLines, poolParts, poolPits, poolSteps, poolRows } from './rabPool';
 import { barKg, rebarSpec } from './rabRebar';
 
 const f = (v: number) => r2(v).toLocaleString('id-ID');
 
-export const LAND_KINDS: LandKind[] = ['RUMPUT', 'PAVING', 'IKAN', 'POT', 'POHON'];
-export const LAND_LABEL: Record<LandKind, string> = { RUMPUT: 'Rumput', PAVING: 'Paving', IKAN: 'Kolam ikan', POT: 'Pot tanaman', POHON: 'Pohon' };
+export const LAND_KINDS: LandKind[] = ['RUMPUT', 'PAVING', 'IKAN', 'RENANG', 'POT', 'POHON'];
+export const LAND_LABEL: Record<LandKind, string> = { RUMPUT: 'Rumput', PAVING: 'Paving', IKAN: 'Kolam ikan', RENANG: 'Kolam renang', POT: 'Pot tanaman', POHON: 'Pohon' };
 export const LAND_MATS: Record<LandKind, [string, string][]> = {
   RUMPUT: [['GAJAH_MINI', 'Gajah mini'], ['JEPANG', 'Jepang'], ['SINTETIS', 'Sintetis']],
   PAVING: [['BLOCK', 'Paving block'], ['ANDESIT', 'Batu andesit'], ['KORAL', 'Koral sikat'], ['GRASS', 'Grass block'], ['PIJAK', 'Batu pijak']],
   IKAN: [['BETON', 'Beton'], ['BATA', 'Bata']],
+  RENANG: POOL_MATS,
   POT: [['BATA', 'Bata merah'], ['HEBEL', 'Hebel'], ['BETON', 'Beton'], ['BATU_KALI', 'Batu kali'], ['JADI', 'Pot jadi']],
   POHON: Object.entries(TREES).map(([k, v]) => [k, v.label]),
 };
@@ -53,6 +55,10 @@ export const POND_H: [number, number] = [-0.2, 1.2];
 /** Ukuran yang berlaku (isian kosong = bawaan). */
 export function landDims(e: RabLand) {
   const mat = landMat(e);
+  if (e.kind === 'RENANG') {
+    const p = poolDims(e);
+    return { mat, t: p.t, h: p.h, d: p.max, plant: 'KOSONG', gap: 0.4, finish: 'PLESTER' as const };
+  }
   const t = e.kind === 'POT' ? (e.t ?? POT_T[mat]) : e.kind === 'IKAN' ? (e.t ?? (mat === 'BATA' ? 0.12 : 0.15)) : (e.t ?? 0.1);
   return {
     mat,
@@ -69,12 +75,14 @@ const NEW: Record<LandKind, Partial<RabLand> & { w: number; l: number }> = {
   RUMPUT: { w: 3, l: 2 },
   PAVING: { w: 3, l: 1.2, edge: true },
   IKAN: { w: 2, l: 1.4 },
+  RENANG: { w: 6, l: 3, d: 1.2, d2: 1.6 },
   POT: { w: 1.2, l: 0.4 },
   POHON: { w: 3, l: 3 },
 };
 export function newLand(kind: LandKind, floor: number, x: number, y: number, id: string, mat?: string): RabLand {
   const e: RabLand = { id, floor, kind, x: r2(x), y: r2(y), ...NEW[kind], ...(mat ? { mat } : {}) };
   if (kind === 'POHON') return setMat(e, landMat(e));
+  if (kind === 'RENANG' && mat === 'INFINITY') return { ...e, mat: 'MOSAIK', h: 0.6, inf: [2], lights: 4 };
   return kind === 'POT' && mat === 'JADI' ? { ...e, w: 0.4, l: 0.4, shape: 'OVAL' } : e;
 }
 /** Ganti bahan; ukuran bawaan pohon & pot jadi ikut jenis barunya. */
@@ -123,13 +131,13 @@ export function landUnder(site: RabSiteModel, e: RabLand): Under {
 }
 
 /** Kolam yang memotong tanah & lantai di atasnya (garis luar badannya). */
-export const pitsOf = (site: RabSiteModel, floor: number): Pt[][] => landOf(site, floor).filter((e) => e.kind === 'IKAN' && landDims(e).h - landDims(e).d < 0.02).map(landPoly);
+export const pitsOf = (site: RabSiteModel, floor: number): Pt[][] => landOf(site, floor).filter((e) => e.kind === 'IKAN' && landDims(e).h - landDims(e).d < 0.02).map(landPoly).concat(landOf(site, floor).filter((e) => e.kind === 'RENANG').flatMap(poolPits));
 /** Elemen yang duduk di atas rumput / paving, jadi luas di bawahnya tidak dihitung. */
 function onTop(site: RabSiteModel, e: RabLand): Pt[][] {
-  const over = landOf(site, e.floor).filter((o) => o.id !== e.id && (o.kind === 'IKAN' || (o.kind === 'POT' && landMat(o) !== 'JADI') || (o.kind === 'PAVING' && e.kind === 'RUMPUT' && landMat(o) !== 'PIJAK')));
+  const over = landOf(site, e.floor).filter((o) => o.id !== e.id && (o.kind === 'IKAN' || o.kind === 'RENANG' || (o.kind === 'POT' && landMat(o) !== 'JADI') || (o.kind === 'PAVING' && e.kind === 'RUMPUT' && landMat(o) !== 'PIJAK')));
   const pos = layoutSite(site);
   const inside = !!roomUnder(site, e.floor, e.x, e.y);
-  return [...over.map(landPoly), ...(inside ? [] : site.rooms.filter((r) => !r.area && floorKey(r) === e.floor && pos.get(r.id)).map((r) => roomPolyOf(r, pos.get(r.id)!)))];
+  return [...over.map(landPoly), ...over.filter((o) => o.kind === 'RENANG' && o.inf).flatMap((o) => bakOf(o).map((b) => toWorld(o, b.out))), ...(inside ? [] : site.rooms.filter((r) => !r.area && floorKey(r) === e.floor && pos.get(r.id)).map((r) => roomPolyOf(r, pos.get(r.id)!)))];
 }
 export const netArea = (site: RabSiteModel, e: RabLand) => minusPolys(landPoly(e), onTop(site, e)).area;
 
@@ -175,10 +183,10 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
   if (e.kind === 'POHON' && U.dak) out.push('Pohon di atas dak, pakai pot besar dan minta dicek perencana struktur');
   for (const o of landOf(site, e.floor)) {
     if (o.id === e.id) continue;
-    const hard = (k: RabLand) => k.kind === 'IKAN' || k.kind === 'POT';
+    const hard = (k: RabLand) => k.kind === 'IKAN' || k.kind === 'RENANG' || k.kind === 'POT';
     if (hard(e) && hard(o) && overlapArea(P, landPoly(o)) > 0.01) out.push(`Menimpa ${LAND_LABEL[o.kind].toLowerCase()} lain`);
     if (e.kind === o.kind && (e.kind === 'RUMPUT' || e.kind === 'PAVING') && overlapArea(P, landPoly(o)) > 0.05) out.push(`Bertumpuk dengan ${LAND_LABEL[o.kind].toLowerCase()} lain, luasnya terhitung dua kali`);
-    if (e.kind === 'POHON' && o.kind === 'IKAN' && pointInPoly(landPoly(o), e.x, e.y)) out.push('Batangnya di dalam kolam');
+    if (e.kind === 'POHON' && (o.kind === 'IKAN' || o.kind === 'RENANG') && pointInPoly(landPoly(o), e.x, e.y)) out.push('Batangnya di dalam kolam');
   }
   if (e.kind === 'RUMPUT' || e.kind === 'PAVING') {
     const kind = e.kind === 'RUMPUT' ? 'TAMAN' : 'PARKIR';
@@ -186,9 +194,18 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
     const dup = site.rooms.some((r) => r.area?.kind === kind && floorKey(r) === e.floor && pos.get(r.id) && overlapArea(P, roomPolyOf(r, pos.get(r.id)!)) > 0.05) || (site.areas || []).some((a) => a.kind === kind && (a.floor ?? 1) === e.floor && !a.attach && overlapArea(P, [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.h], [a.x, a.y + a.h]]) > 0.05);
     if (dup) out.push(kind === 'TAMAN' ? 'Area Taman di bawahnya sudah menghitung rumput di RAB, hapus salah satunya' : 'Area Parkir di bawahnya sudah menghitung paving di RAB, hapus salah satunya');
   }
-  if ((e.kind === 'POT' || e.kind === 'IKAN') && U.dak) {
+  if ((e.kind === 'POT' || e.kind === 'IKAN' || e.kind === 'RENANG') && U.dak) {
     const kg = Math.round(landLoad(e) / 10) * 10;
     if (kg > 250) out.push(`Beban di atas dak ± ${kg.toLocaleString('id-ID')} kg/m², minta dicek perencana struktur`);
+  }
+  if (e.kind === 'RENANG') {
+    const p = poolDims(e);
+    if (U.dak) out.push('Kolam renang di atas dak wajib dihitung perencana struktur');
+    if (U.dak && p.h < p.max + 0.19) out.push('Kolamnya menembus dak, tinggikan bibirnya atau dangkalkan');
+    if (!U.dak && p.max + 0.2 - p.h > 0.6 && hitsWall(site, e, offsetLoop(P, 1))) out.push('Galiannya kurang dari 1 m dari dinding rumah, minta dicek supaya pondasi tidak longsor');
+    if (p.inf.length && bakTop(e) < 0.02 && !U.tilt) out.push('Bak limpahannya di bawah tanah, tinggikan bibir kolam supaya air infinity terlihat jatuh');
+    if (Math.min(e.w, e.l) - 2 * p.t < 1.2) out.push('Ruang airnya sangat sempit untuk berenang');
+    if (Math.abs(p.d2 - p.d) / Math.max(0.1, e.w) > 1 / 7) out.push('Dasarnya terlalu miring (lebih dari 1:7), panjangkan kolam atau samakan dalamnya');
   }
   if (e.kind === 'IKAN') {
     if (U.dak && D.h < D.d + POND_BASE - 0.01) out.push('Kolamnya menembus dak, tinggikan bibirnya atau dangkalkan');
@@ -199,12 +216,13 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
 /** Berat penuh per m² tapak (kg/m²): tanah basah 1.700, air 1.000, beton 2.400 kg/m³. */
 export function landLoad(e: RabLand): number {
   const D = landDims(e);
+  if (e.kind === 'RENANG') return poolDims(e).avg * 1000 + 0.2 * 2400;
   return e.kind === 'IKAN' ? D.d * 1000 + POND_BASE * 2400 : (D.h - SOIL_GAP - POT_BASE) * 1700 + POT_BASE * 2400;
 }
 
 // ---------------------------------------------------------------- 3D
 
-export type LandTex = 'GRASS' | 'TURF' | 'PAVE' | 'STONE' | 'PEBBLE' | 'CONCRETE' | 'PLASTER' | 'BRICK' | 'ROCK' | 'WATER' | 'SOIL' | 'LEAF' | 'PLAIN';
+export type LandTex = 'GRASS' | 'TURF' | 'PAVE' | 'STONE' | 'PEBBLE' | 'CONCRETE' | 'PLASTER' | 'BRICK' | 'ROCK' | 'WATER' | 'SOIL' | 'LEAF' | 'MOSAIC' | 'METAL' | 'GLOW' | 'PLAIN';
 export interface LandPart {
   solid: Solid3;
   color: string;
@@ -236,6 +254,7 @@ export function landParts(site: RabSiteModel, e: RabLand): LandPart[] {
   const prism = (poly: Pt[], a: number, b: number, color: string, tx: LandTex, holes?: Pt[][]) => {
     if (b - a > 0.002) out.push({ solid: { type: 'prism', poly, ...(holes ? { holes } : {}), z0: r3(U.z + a), z1: r3(U.z + b) }, color, tx });
   };
+  if (e.kind === 'RENANG') return poolParts(e, U.z, U.tilt ? -Math.abs(U.tilt[1] * e.w) / 2 - Math.abs(U.tilt[2] * e.l) / 2 : 0);
   if (e.kind === 'RUMPUT') return sheet(P, pits, U, LIFT.RUMPUT, U.soil ? 0.15 : 0.03, e.color ?? (D.mat === 'SINTETIS' ? '#6fae4c' : D.mat === 'JEPANG' ? '#86a94e' : '#7ba04a'), D.mat === 'SINTETIS' ? 'TURF' : 'GRASS');
   if (e.kind === 'PAVING') {
     const [c, tx] = PAVE_LOOK[D.mat];
@@ -310,7 +329,7 @@ export function landParts(site: RabSiteModel, e: RabLand): LandPart[] {
 export function landTop(site: RabSiteModel, e: RabLand): { z: number; top: number; bot: number } {
   const D = landDims(e);
   const z = landUnder(site, e).z;
-  if (e.kind === 'IKAN') return { z, top: r3(z + D.h), bot: r3(z + D.h - D.d) };
+  if (e.kind === 'IKAN' || e.kind === 'RENANG') return { z, top: r3(z + D.h), bot: r3(z + D.h - D.d) };
   return { z, top: r3(z + (e.kind === 'RUMPUT' ? LIFT.RUMPUT : e.kind === 'PAVING' ? LIFT.PAVING : D.h)), bot: z };
 }
 
@@ -320,10 +339,14 @@ export function landText(e: RabLand): string {
   const D = landDims(e);
   if (e.kind === 'POHON') return `${landMatLabel(e)} t. ${f(D.h)} m`;
   if (e.kind === 'POT') return `Pot ${landMatLabel(e).toLowerCase().replace('pot jadi', 'jadi')} t. ${f(D.h * 100)} cm`;
+  if (e.kind === 'RENANG') {
+    const p = poolDims(e);
+    return `${p.inf.length ? 'Infinity pool' : 'Kolam renang'} dalam ${f(p.d)}${p.d === p.d2 ? '' : `–${f(p.d2)}`} m`;
+  }
   if (e.kind === 'IKAN') return `Kolam ikan dalam ${f(D.d * 100)} cm`;
   return `${e.kind === 'RUMPUT' ? `Rumput ${landMatLabel(e).toLowerCase()}` : landMatLabel(e)} ${f(polyArea(landShape(e)))} m²`;
 }
-export const LAND_INK: Record<LandKind, string> = { RUMPUT: '#4d7c0f', PAVING: '#78716c', IKAN: '#0284c7', POT: '#9a5b3a', POHON: '#15803d' };
+export const LAND_INK: Record<LandKind, string> = { RUMPUT: '#4d7c0f', PAVING: '#78716c', IKAN: '#0284c7', RENANG: '#0e7490', POT: '#9a5b3a', POHON: '#15803d' };
 export function landPrims(site: RabSiteModel, floor: number): { prims: Prim[]; pts: Pt[] } {
   const prims: Prim[] = [];
   const pts: Pt[] = [];
@@ -365,6 +388,24 @@ export function landPrims(site: RabSiteModel, floor: number): { prims: Prim[]; p
         dash(offsetLoop(S, -D.t - 0.04), 0.4, 0.2);
         if (e.jet) loop(Array.from({ length: 12 }, (_, i) => [0.12 * Math.cos((i * Math.PI) / 6), 0.12 * Math.sin((i * Math.PI) / 6)] as Pt));
       }
+      if (e.kind === 'RENANG') {
+        const I = offsetLoop(S, -D.t);
+        const s = e.rev ? -1 : 1;
+        loop(I);
+        dash(offsetLoop(S, -D.t - 0.08), 0.6, 0.3);
+        for (const b of bakOf(e)) {
+          loop(b.out);
+          loop(b.inn, 0.7);
+        }
+        for (const q of poolLines(e)) loop(q, 0.8);
+        const lo = Math.min(...I.map((p) => p[0] * s));
+        const hi = Math.max(...I.map((p) => p[0] * s));
+        const p = poolDims(e);
+        for (const [u, v] of [[lo + Math.min(0.6 + poolSteps(e) * 0.3, (hi - lo) * 0.35), p.d], [hi - 0.45, p.d2]] as [number, number][]) {
+          const [x, y] = landWorld(e, u * s, 0);
+          prims.push({ k: 'T', layer: 'VEGETASI', x, y, h: 0.12, text: `-${f(v)}` });
+        }
+      }
       if (e.kind === 'POT') {
         if (D.mat !== 'JADI') loop(offsetLoop(S, -D.t));
         const r = Math.min(0.12, D.gap * 0.3);
@@ -378,7 +419,7 @@ export function landPrims(site: RabSiteModel, floor: number): { prims: Prim[]; p
     pts.push(...P);
     const low = Math.max(...P.map((p) => p[1]));
     const small = e.kind === 'POT' || e.kind === 'POHON' || Math.min(e.w, e.l) < 0.8;
-    prims.push({ k: 'T', layer: 'VEGETASI', x: r3(e.x), y: r3(small ? low + 0.16 : e.kind === 'RUMPUT' || e.kind === 'PAVING' ? low - 0.16 : e.y), h: small ? 0.11 : 0.14, text: landText(e) });
+    prims.push({ k: 'T', layer: 'VEGETASI', x: r3(e.x), y: r3(small ? low + 0.16 : e.kind === 'RENANG' ? e.y + 0.32 : e.kind === 'RUMPUT' || e.kind === 'PAVING' ? low - 0.16 : e.y), h: small ? 0.11 : 0.14, text: landText(e) });
   }
   return { prims, pts };
 }
@@ -436,6 +477,7 @@ export function landRows1(site: RabSiteModel, e: RabLand): LandRow[] {
     const s = rebarSpec(site, 'DAK');
     return (1.1 * s.n * (barKg(s.d) + barKg(s.begel_d))) / s.begel_s;
   })();
+  if (e.kind === 'RENANG') return poolRows(e, steel, U.dak);
   if (e.kind === 'IKAN') {
     const deep = Math.max(0, D.d + POND_BASE - D.h);
     const pit = polyArea(offsetLoop(S, 0.2));
@@ -518,9 +560,13 @@ export function landRows(site: RabSiteModel): LandRow[] {
 /** Seret bibir / tinggi di 3D. */
 export function liftLand(e: RabLand, h: number, free = false): RabLand {
   const q = (v: number) => (free ? r2(v) : Math.round(v * 20) / 20);
-  if (e.kind === 'IKAN') return { ...e, h: r3(clamp(q(h), ...POND_H)) };
+  if (e.kind === 'IKAN' || e.kind === 'RENANG') return { ...e, h: r3(clamp(q(h), ...(e.kind === 'IKAN' ? POND_H : POOL_H))) };
   if (e.kind === 'POT' || e.kind === 'POHON') return { ...e, h: r3(clamp(q(h), ...HEIGHT_OF[e.kind])) };
   return e;
 }
+/** Seret kedalaman kolam renang di sisi dalam / dangkal. */
+export const deepPool = (e: RabLand, deep: boolean, d: number, free = false): RabLand => ({ ...e, [deep ? 'd2' : 'd']: r3(clamp(free ? r2(d) : Math.round(d * 20) / 20, ...POOL_D)) });
+/** Lampu di dalam air, ikut menyala di mode malam. */
+export const landLamps = (site: RabSiteModel, floor: number) => landOf(site, floor).filter((e) => e.kind === 'RENANG' && e.lights).flatMap((e) => { const z = landUnder(site, e).z; return poolLamps(e, z).map((at, i) => ({ key: `pool:${e.id}:${i}`, at })); });
 export const deepLand = (e: RabLand, d: number, free = false): RabLand => (e.kind === 'IKAN' ? { ...e, d: r3(clamp(free ? r2(d) : Math.round(d * 20) / 20, ...POND_D)) } : e);
 export { landLocal, recenter };

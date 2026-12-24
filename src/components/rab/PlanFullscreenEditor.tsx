@@ -1698,6 +1698,7 @@ export function PlanFullscreenEditor({
       else if (k === 'op') setSelectedOpKey(id);
       else if (k === 'lamp') setLampSel(id);
       else if (k === 'elec') setElecSel(id);
+      else if (k === 'land') setLandSel(id);
       else setPipeFixSel(id);
     }
     if (go.at) {
