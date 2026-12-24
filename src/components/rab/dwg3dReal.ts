@@ -6,6 +6,8 @@
  * Koordinat: denah (x, y, z) = three (x, z, y); satuan meter.
  */
 import * as THREE from 'three';
+import { pointInPoly } from '@/lib/rab/rabGeom';
+import { makeWallTex, type WallFinish, type WallTex } from './dwg3dWall';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -438,8 +440,8 @@ export function tileUV(g: THREE.BufferGeometry, t: Tile3) {
 }
 
 /** Set tekstur foto (public/rab3d/<nama>_diff|nor|rough.jpg) & ukuran satu ulangan di dunia (m). */
-export type PhotoName = 'plaster' | 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile' | 'fabric';
-const PHOTO_M: Record<PhotoName, number> = { plaster: 2.5, roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6, fabric: 0.6 };
+export type PhotoName = 'roof' | 'grass' | 'asphalt' | 'stone' | 'concrete' | 'laminate' | 'stonetile' | 'fabric';
+const PHOTO_M: Record<PhotoName, number> = { roof: 2.2, grass: 3.5, asphalt: 4, stone: 1.6, concrete: 2.5, laminate: 2, stonetile: 1.6, fabric: 0.6 };
 const ASSET = '/rab3d';
 interface PhotoSet {
   map: THREE.Texture;
@@ -641,6 +643,10 @@ function washTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Cahaya pantul di dalam ruangan: dari atas & dari lantai. */
+const INDOOR_SKY = new THREE.Color(0xfffaf2);
+const INDOOR_SOIL = new THREE.Color(0xe6dccd);
+
 export class RealKit {
   private tex = new Map<TexName, THREE.CanvasTexture>();
   private tileNormal: THREE.CanvasTexture | null = null;
@@ -758,6 +764,27 @@ export class RealKit {
     return { map: p.map, normalMap: p.normalMap, roughnessMap: p.roughnessMap, normalScale: new THREE.Vector2(normalScale, normalScale) };
   }
 
+  /** Tekstur dinding pilihan pengguna (cat halus, roll, kamprot, semen). */
+  private finish: WallFinish = 'HALUS';
+  private walls = new Map<WallFinish, WallTex>();
+
+  /** Ganti tekstur dinding; material lama dibuang supaya dibuat ulang. */
+  setFinish(f: WallFinish) {
+    if (f === this.finish) return;
+    this.finish = f;
+    for (const m of this.mats.values()) m.dispose();
+    this.mats.clear();
+  }
+
+  private wallTex(): THREE.MeshStandardMaterialParameters {
+    let t = this.walls.get(this.finish);
+    if (!t) {
+      t = makeWallTex(this.finish, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+      this.walls.set(this.finish, t);
+    }
+    return { ...t, normalScale: t.normalScale.clone() };
+  }
+
   /** Material PBR untuk satu item model. */
   matOf(it: Item3, sel: boolean): THREE.Material {
     if (it.glow && !sel) return this.glowOf(it);
@@ -805,10 +832,10 @@ export class RealKit {
         // Dinding dicat: warna cat + tekstur plester halus (foto) + normal map plester.
         return it.color
           ? this.std('wall-stone', { ...this.pbr('stone', 'stone', 1.2), roughness: 1 })
-          : this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
+          : this.std('wall', { ...this.wallTex(), color: 0xfff6ea });
       case 'TOPIAN':
       case 'LISP':
-        return this.std('topian', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xf2ece2, roughness: 1 });
+        return this.std('topian', { ...this.wallTex(), color: 0xf2ece2 });
       case 'FLOOR': {
         // Batch 22: keramik yang diatur di ruangan mengalahkan tebakan dari nama ruangan.
         if (it.tile) {
@@ -848,18 +875,18 @@ export class RealKit {
         // Genteng: foto abu-abu diwarnai warna material atap.
         if (it.solid.type === 'face') return this.std(`roof${it.color}`, { ...this.pbr('roof', 'roof', 1.4), color: col(0xb45309), roughness: 1, metalness: 0 });
         if (it.solid.type === 'tube') return this.std(`ridge${it.color}`, { color: col(0x7c2d12), roughness: 0.6 });
-        return this.std(`roofx${it.color}`, { ...this.pbr('plaster', 'plaster', 0.3), color: col(0xf8fafc), roughness: 1 });
+        return this.std(`roofx${it.color}`, { ...this.wallTex(), color: col(0xf8fafc) });
       case 'TRUSS':
         return this.std(`truss${it.color ?? ''}`, { color: 0xb8c0c8, roughness: 0.45, metalness: 0.6 });
       case 'RAIL':
         // Revisi 20 Des: parapet = dinding bata berplester (sebelumnya ikut logam railing → tampak hitam).
-        if (it.sub === 'PARAPET') return this.std('wall', { ...this.pbr('plaster', 'plaster', 0.5), color: 0xfff6ea, roughness: 1 });
+        if (it.sub === 'PARAPET') return this.std('wall', { ...this.wallTex(), color: 0xfff6ea });
         return this.std('metal', { color: 0x2f2f33, roughness: 0.32, metalness: 0.9 });
       case 'ROSTER':
-        return this.std(`roster${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xf1f0ec), roughness: 1 });
+        return this.std(`roster${it.color ?? ''}`, { ...this.wallTex(), color: col(0xf1f0ec) });
       case 'ARCH':
         if (it.mat === 'KERAMIK') return this.std(`niche${it.color ?? ''}`, { color: col(0xe7e5e4), roughness: 0.35, metalness: 0 });
-        return this.std(`arch${it.color ?? ''}`, { ...this.pbr('plaster', 'plaster', 0.5), color: col(0xfafaf7), roughness: 1 });
+        return this.std(`arch${it.color ?? ''}`, { ...this.wallTex(), color: col(0xfafaf7) });
       case 'FENCE':
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
         if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
@@ -967,7 +994,7 @@ export class RealKit {
       case 'CONCRETE':
         return this.std(k, { ...this.pbr('concrete', 'concrete'), color: tint(0.75), roughness: 1 });
       case 'PLASTER':
-        return this.std(k, { ...this.pbr('plaster', 'plaster', 0.5), color: paintColor(c), roughness: 1 });
+        return this.std(k, { ...this.wallTex(), color: paintColor(c) });
       case 'MOSAIC':
         return this.std(k, { map: this.texOf('mosaic'), color: tint(0.75), roughness: 0.35 });
       case 'METAL':
@@ -1007,6 +1034,7 @@ export class RealKit {
     }
     const b = model.bounds;
     this.frame = { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, half: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 6, z1: Math.max(b.z1, 3) };
+    this.setCovers(model);
     this.applySun(scene);
     if (!this.lights.parent) scene.add(this.lights);
     // Tanah rumput (luas), dimiringkan seperti grid bila tanah berkelandaian.
@@ -1077,10 +1105,10 @@ export class RealKit {
       this.sun.color.setHex(0x9fb6ff);
     }
     // Update 22 Des: pantulan lantai/dinding lebih terang supaya warna cat di dalam rumah & plafon tidak gelap.
-    this.hemi.intensity = 0.04 + 0.66 * day;
+    this.hemi.intensity = 0.04 + 0.96 * day;
     this.ceilGlow = 0.3 * day;
     for (const [k, m] of this.mats) if (k.startsWith('ceil')) (m as THREE.MeshStandardMaterial).emissiveIntensity = this.ceilGlow;
-    this.hemi.color.setHex(0x1b2440).lerp(new THREE.Color(0xcfe0f5), day);
+    this.hemi.color.setHex(0x1b2440).lerp(new THREE.Color(0xe6edf6), day);
     this.hemi.groundColor.setHex(0x0b0d12).lerp(new THREE.Color(0xb3a591), day);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -half * 1.25;
@@ -1275,6 +1303,63 @@ export class RealKit {
     }
   }
 
+  /** Bidang penutup (pelat, plafon, atap) & dinding untuk menguji apakah kamera ada di dalam rumah. */
+  private covers: { poly: [number, number][]; holes: [number, number][][]; z: number }[] = [];
+  private rings: { a: readonly [number, number]; b: readonly [number, number]; z0: number; z1: number }[] = [];
+  /** 0 = di luar … 1 = di dalam ruangan. */
+  private indoor = 0;
+  private indoorSeen = false;
+
+  private setCovers(model: Model3) {
+    this.covers = [];
+    this.rings = [];
+    this.indoorSeen = false;
+    for (const it of model.items) {
+      const so = it.solid;
+      if (it.kind === 'FLOOR' && so.type === 'prism') this.covers.push({ poly: so.poly as [number, number][], holes: (so.holes ?? []) as [number, number][][], z: so.z0 });
+      else if (it.kind === 'ROOF' && so.type === 'face') this.covers.push({ poly: so.pts.map((p) => [p[0], p[1]]), holes: [], z: Math.max(...so.pts.map((p) => p[2])) });
+      else if (it.kind === 'WALL' && so.type === 'box') this.rings.push({ a: so.p0 as [number, number], b: so.p1 as [number, number], z0: so.z0, z1: so.z1 });
+    }
+  }
+
+  /** Di bawah penutup dan dikelilingi dinding → 1; teras/carport terbuka tetap dianggap luar. */
+  private indoorAt(p: THREE.Vector3): number {
+    const [x, y, z] = [p.x, p.z, p.y];
+    if (!this.covers.some((c) => c.z > z && c.z < z + 9 && pointInPoly(c.poly, x, y) && !c.holes.some((h) => pointInPoly(h, x, y)))) return 0;
+    let hit = 0;
+    const N = 16;
+    for (let i = 0; i < N; i++) {
+      const t = ((i + 0.5) / N) * Math.PI * 2;
+      const [dx, dy] = [Math.cos(t), Math.sin(t)];
+      // Dinding di lantai yang sama dengan kamera (bagian bawah jendela & atas pintu ikut dihitung).
+      const on = this.rings.some(({ a, b, z0, z1 }) => {
+        if (z0 > z + 2 || z1 < z - 2) return false;
+        const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+        const d = dx * ey - dy * ex;
+        if (Math.abs(d) < 1e-9) return false;
+        const [ox, oy] = [a[0] - x, a[1] - y];
+        const r = (ox * ey - oy * ex) / d;
+        const u = (ox * dy - oy * dx) / d;
+        return r > 0 && u >= 0 && u <= 1;
+      });
+      if (on) hit++;
+    }
+    return smooth(0.6, 0.95, hit / N);
+  }
+
+  /** Mata menyesuaikan saat kamera masuk/keluar rumah. true = masih berubah, perlu digambar lagi. */
+  stepIndoor(dt: number, at: THREE.Vector3): boolean {
+    const to = this.indoorAt(at);
+    if (!this.indoorSeen || Math.abs(to - this.indoor) < 0.005) {
+      const moved = this.indoor !== to;
+      this.indoor = to;
+      this.indoorSeen = true;
+      return moved;
+    }
+    this.indoor += (to - this.indoor) * Math.min(1, dt * 4);
+    return true;
+  }
+
   detach(scene: THREE.Scene) {
     scene.environment = null;
     scene.background = null;
@@ -1285,7 +1370,25 @@ export class RealKit {
 
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    this.renderer.toneMappingExposure = this.exposure;
+    // Di dalam rumah pada siang hari: cahaya langit biru tidak menembus dinding; yang mengisi ruangan adalah pantulan
+    // hangat dari lantai & dinding, dan mata menyesuaikan sehingga ruangan tampak lebih terang.
+    const k = this.indoor * smooth(-5, 8, this.elev);
+    const { hemi } = this;
+    const [env, power] = [scene.environmentIntensity, hemi.intensity];
+    const [sky, soil] = [hemi.color.clone(), hemi.groundColor.clone()];
+    scene.environmentIntensity = env * (1 - 0.6 * k);
+    hemi.intensity = power + 0.2 * k;
+    hemi.color.lerp(INDOOR_SKY, k);
+    hemi.groundColor.lerp(INDOOR_SOIL, k);
+    this.renderer.toneMappingExposure = this.exposure * (1 + 0.95 * k);
+    this.draw(scene, camera);
+    scene.environmentIntensity = env;
+    hemi.intensity = power;
+    hemi.color.copy(sky);
+    hemi.groundColor.copy(soil);
+  }
+
+  private draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     if (this.mobile) {
       this.renderer.render(scene, camera);
       return;
@@ -1338,6 +1441,10 @@ export class RealKit {
     this.tex.clear();
     this.mats.clear();
     this.photos.clear();
+    for (const t of this.walls.values()) {
+      t.map?.dispose();
+      t.normalMap.dispose();
+    }
     this.tileNormal?.dispose();
     this.envRT?.dispose();
     this.skyEnvRT?.dispose();
