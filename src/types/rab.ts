@@ -1739,13 +1739,20 @@ export interface RabRebarSpec {
 }
 
 /** Semua panjang dalam meter. */
+export type RabColJoin = 'BALOK' | 'DAK';
 export interface RabRebar {
   hook?: number;
   anchor?: number;
   stek?: number;
   stek_roof?: number;
-  /** Stek kolom praktis yang ditanam ke sloof/balok, termasuk hak. */
+  /** Lama: stek kolom praktis termasuk hak. Diganti `kp_out` (24 Des), tidak dibaca lagi. */
   kp_stek?: number;
+  /** Stek kolom praktis yang menonjol di atas balok (m). */
+  kp_out?: number;
+  /** Besi kolom praktis yang masuk ke balok induk di atasnya, paling banyak setinggi baloknya (m). */
+  kp_beam?: number;
+  /** Besi kolom lantai atas: ditanam di balok induk lantai bawahnya, atau di atas dak & disambung ke stek (bawaan). */
+  col_join?: RabColJoin;
   begel_hook?: number;
   cover?: number;
   spec?: Partial<Record<RabRebarKind, Partial<RabRebarSpec>>>;

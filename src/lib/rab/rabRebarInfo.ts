@@ -139,7 +139,12 @@ export function partWhy(e: RebarEl, label: string): string {
   if (label === 'Dalam galian') return 'kolom tanam dari dasar cakar ayam sampai bawah sloof';
   if (label.startsWith('Sloof +')) return 'melewati sloof dan urugan sampai muka lantai';
   if (label === 'Tinggi sloof') return 'melewati sloof sampai muka lantai';
-  if (label === 'Dinding + balok') return 'setinggi dinding ditambah balok di atasnya';
+  if (label === 'Balok induk di bawah dak') return 'ditanam di balok lantai ini, jadi tidak perlu stek dari kolom di bawahnya';
+  if (label === 'Dak lantai') return 'melewati dak lantai ini';
+  if (label === 'Sloof') return 'ditanam di sloof';
+  if (label === 'Dinding') return 'setinggi dindingnya';
+  if (label === 'Balok induk' || label === 'Ring balok') return 'masuk ke balok di atas dinding';
+  if (label.endsWith('parapet')) return 'menerus ke atas setinggi dinding parapet';
   if (label.startsWith('Tinggi')) return 'mengikuti tinggi dinding atau kolomnya';
   if (label === 'Tebal dak') return 'menembus dak supaya menyatu dengan lantai di atas';
   if (label.startsWith('Stek kolom')) return 'lebihan untuk disambung ke kolom di atasnya';
@@ -160,9 +165,9 @@ export function hookList(site: RabSiteModel, e: RebarEl): { label: string; m: nu
   return [
     { label: 'Hak', m: L.hook },
     ...(has('Anchorage') ? [{ label: 'Anchorage', m: L.anchor }] : []),
-    ...(has('Stek') ? [{ label: 'Stek', m: L.stek }] : []),
+    ...(has('Stek kolom') ? [{ label: 'Stek', m: L.stek }] : []),
     ...(has('Tekukan') ? [{ label: 'Tekukan atas', m: L.stek_roof }] : []),
-    ...(e.p.stek ? [{ label: 'Stek ke sloof/balok', m: e.p.stek }] : []),
+    ...(e.p.stek ? [{ label: `Stek (hak + ${Math.round((e.p.bury ?? 0) * 100)} cm tertanam + menonjol)`, m: e.p.stek }] : []),
     { label: 'Hak begel', m: L.begel_hook },
   ];
 }

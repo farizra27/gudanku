@@ -3,8 +3,8 @@
 /** Besi Tulangan: isi besi & begel tiap jenis kolom, balok & pelat, panjang hak & stek, hasil hitung, dan kebutuhan batang 12 m. */
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import type { RabColJoin, RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, colJoinOf, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setColJoin, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
 import { begelByFloor } from '@/lib/rab/rabRebarInfo';
 import { isMat, uLap } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
@@ -21,14 +21,19 @@ const field =
 const lbl = 'flex min-w-0 flex-col gap-1 text-[0.6875rem] font-semibold text-slate-600';
 const cm = (m: number) => Math.round(m * 1000) / 10;
 
-const LENS: { k: keyof RebarLengths; label: string; max: number }[] = [
+const LENS: { k: keyof RebarLengths; label: string; min?: number; max: number; join?: RabColJoin }[] = [
   { k: 'hook', label: 'Hak (hook) ujung tulangan', max: 50 },
-  { k: 'anchor', label: 'Anchorage di cakar ayam', max: 100 },
-  { k: 'stek', label: 'Stek kolom lantai atas', max: 200 },
-  { k: 'stek_roof', label: 'Tekukan ujung atas kolom teratas', max: 200 },
-  { k: 'kp_stek', label: 'Stek kolom praktis (termasuk hak)', max: 200 },
+  { k: 'anchor', label: 'Anchorage di cakar ayam', min: 15, max: 30 },
+  { k: 'stek', label: 'Stek kolom lantai atas', min: 50, max: 100, join: 'DAK' },
+  { k: 'stek_roof', label: 'Tekukan ujung atas kolom teratas', max: 200, join: 'DAK' },
+  { k: 'kp_beam', label: 'Kolom praktis masuk ke balok induk', min: 15, max: 30 },
+  { k: 'kp_out', label: 'Stek kolom praktis di atas balok', min: 50, max: 60 },
   { k: 'begel_hook', label: 'Hak begel', max: 20 },
   { k: 'cover', label: 'Selimut beton', max: 10 },
+];
+const JOINS: { v: RabColJoin; label: string; hint: string }[] = [
+  { v: 'BALOK', label: 'Ditanam di balok induk', hint: 'Besi kolom bawah berhenti di balok induk. Besi kolom lantai atas mulai dari dalam balok itu, tanpa stek.' },
+  { v: 'DAK', label: 'Dipasang di atas dak', hint: 'Besi kolom bawah menembus dak sebagai stek. Besi kolom lantai atas berdiri di atas dak, disambung ke stek itu.' },
 ];
 
 /** Ukuran penampang proyek (m): lebar × tinggi. */
@@ -123,6 +128,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
   /** Kunci elemen yang jarak begelnya dilepas dari pengaturan ini. */
   const ownOf = (k: RabRebarKind) => rebarPieces(site).filter((p) => p.kind === k).flatMap((p) => p.spans.filter((q) => q.own).map((q) => q.key));
   const L = rebarLengths(site);
+  const join = colJoinOf(site);
   const save = (rebar: RabRebar | undefined) => {
     const st = { ...structureOf(site), rebar };
     if (!rebar) delete st.rebar;
@@ -269,13 +275,31 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
         );
       })}
 
+      <fieldset className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-join">
+        <legend className="sr-only">Besi kolom lantai atas</legend>
+        <h5 className="text-sm font-semibold text-slate-900">Besi kolom lantai atas</h5>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {JOINS.map((q) => (
+            <label
+              key={q.v}
+              className={`flex min-h-[44px] items-center gap-2 rounded-control border-[1.5px] px-2.5 py-1.5 text-xs font-semibold text-slate-900 ${join === q.v ? 'border-primary bg-primary/10' : 'border-slate-200 bg-white'} ${readOnly ? 'opacity-60' : 'cursor-pointer'}`}
+            >
+              <input type="radio" name="rebar-join" className="h-4 w-4 shrink-0 accent-primary" disabled={readOnly} checked={join === q.v} onChange={() => save(setColJoin(site, q.v))} data-testid={`rebar-join-${q.v}`} />
+              {q.label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{JOINS.find((q) => q.v === join)!.hint}</p>
+      </fieldset>
+
       <details className="rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="rebar-lens">
         <summary className="cursor-pointer text-sm font-semibold text-slate-900">Hak, anchorage & stek (cm)</summary>
         <div className="mt-2 grid grid-cols-2 items-end gap-2">
-          {LENS.map(({ k, label, max }) => (
+          {LENS.filter((q) => !q.join || q.join === join).map(({ k, label, min = 0, max }) => (
             <label key={k} className={lbl}>
               {label}
-              <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(L[k])} onCommit={(v) => v >= 0 && v <= max && save(setRebarLen(site, k, v / 100))} data-testid={`rebar-len-${k}`} />
+              {min > 0 ? ` (${min}–${max})` : ''}
+              <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(L[k])} onCommit={(v) => v >= min && v <= max && save(setRebarLen(site, k, v / 100))} data-testid={`rebar-len-${k}`} />
             </label>
           ))}
         </div>
@@ -296,6 +320,11 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                   </span>
                 </div>
                 <div className="text-slate-500">{g.parts.map((p) => `${p.label} ${fmt(cm(p.m))}`).join(' + ')} cm</div>
+                {g.stek ? (
+                  <div className="text-slate-500">
+                    Stek terpisah {fmt(cm(g.stek))} cm: hak {fmt(cm(L.hook))} + tertanam {fmt(cm(g.bury ?? 0))} + menonjol {fmt(cm(g.stek - L.hook - (g.bury ?? 0)))}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
