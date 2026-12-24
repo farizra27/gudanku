@@ -267,8 +267,8 @@ function RekapRentang({ mode, rentang, baris, sel, namaProyek }: { mode: Mode; r
               ))}
               {hari.map((h) => (
                 <div key={h} className="flex flex-col items-center rounded bg-slate-50 py-1">
-                  <span className="text-[0.6875rem] text-slate-600">
-                    {mode === 'periode' ? `${hariSingkat(h)} ` : ''}
+                  <span className="text-center text-[0.6875rem] leading-tight text-slate-600">
+                    <span className="block">{hariSingkat(h)}</span>
                     {angkaHari(h)}
                   </span>
                   {SEMUA_SESI.map((s) => (
