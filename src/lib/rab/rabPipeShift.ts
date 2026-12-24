@@ -209,10 +209,15 @@ const clean = (site: RabSiteModel, e: NonNullable<RabSiteModel['pipe_edits']>): 
   return { ...site, pipe_edits: Object.keys(next).length ? next : undefined };
 };
 
-/** Simpan geseran satu sisi pipa (m, tegak lurus sisinya). Sisi yang sudah pernah digeser: geserannya ditambah. */
+/** Sisi yang ubahannya masih yang terakhir: geseran berikutnya digabung ke situ. Bila sudah ada ubahan lain sesudahnya, urutannya dijaga. */
+export const lastMove = (site: RabSiteModel, run: Pick<PipeRun, 'mv'>): RabPipeMove | undefined => {
+  const m = run.mv ? site.pipe_edits?.moves?.at(-1) : undefined;
+  return m && m.id === run.mv && !m.cut && !m.del ? m : undefined;
+};
+/** Simpan geseran satu sisi pipa (m, tegak lurus sisinya). */
 export function movePipe(site: RabSiteModel, run: PipeRun, d: V3, newId: string): RabSiteModel {
   const list = site.pipe_edits?.moves || [];
-  const cur = run.mv ? list.find((m) => m.id === run.mv) : undefined;
+  const cur = lastMove(site, run);
   if (cur) {
     const dx = r3(cur.dx + d[0]);
     const dy = r3(cur.dy + d[1]);
@@ -231,7 +236,7 @@ export function addCut(site: RabSiteModel, run: PipeRun, at: number, newId: stri
 /** Geseran yang dibuat pada potongan sisi di kiri/kanan sudut ini. */
 const ofCut = (list: RabPipeMove[], c: RabPipeMove) => {
   const i = list.indexOf(c);
-  return new Set(list.filter((m, j) => j > i && !m.cut && m.net === c.net && m.ax === c.ax && (near(m.from, c.from, 0.02) || near(m.to, c.from, 0.02)) && [0, 1, 2].every((k) => k === c.ax || near(m.at[k], c.at[k], 0.03))));
+  return new Set(list.filter((m, j) => j > i && !m.cut && !m.del && m.net === c.net && m.ax === c.ax && (near(m.from, c.from, 0.02) || near(m.to, c.from, 0.02)) && [0, 1, 2].every((k) => k === c.ax || near(m.at[k], c.at[k], 0.03))));
 };
 /** Hapus sudut tambahan: sisinya lurus lagi. */
 export function removeCut(site: RabSiteModel, id: string): RabSiteModel {
@@ -254,6 +259,9 @@ export function slideCut(site: RabSiteModel, id: string, at: number): RabSiteMod
     moves: list.map((m) => (m === c ? { ...m, at: put(m.at), from: p, to: p } : mine.has(m) ? { ...m, at: put(m.at), from: near(m.from, c.from, 0.02) ? p : m.from, to: near(m.to, c.from, 0.02) ? p : m.to } : m)),
   });
 }
+/** Hapus bagian `from`–`to` sisi pipa ini. */
+export const addDel = (site: RabSiteModel, run: PipeRun, from: number, to: number, newId: string): RabSiteModel =>
+  clean(site, { ...site.pipe_edits, moves: [...(site.pipe_edits?.moves || []), { id: newId, net: run.net, ax: run.ax, at: run.a.map(r3) as V3, from: r3(from), to: r3(to), dx: 0, dy: 0, del: true }] });
 export const resetPipe = (site: RabSiteModel, id: string | null): RabSiteModel => clean(site, { ...site.pipe_edits, moves: id ? (site.pipe_edits?.moves || []).filter((m) => m.id !== id) : undefined });
 
 export const valveEdit = (site: RabSiteModel, key: string): RabPipeValve | undefined => site.pipe_edits?.valves?.find((v) => v.key === key);

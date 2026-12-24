@@ -1,7 +1,7 @@
 'use client';
 /** Kartu pengaturan ball valve & sisi pipa terpilih (kanvas DWG). */
 import React from 'react';
-import { ArrowRight, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowRight, LogIn, LogOut, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import type { RabPipeValve, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import type { Rect } from '@/lib/rab/rabPlan';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
@@ -9,11 +9,11 @@ import { floorWallH } from '@/lib/rab/rabElevation';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { sideHoles } from '@/lib/rab/rabElecEdit';
 import { houseOf } from '@/lib/rab/rabPipeRoute';
-import { pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath } from '@/lib/rab/rabPipeNet';
+import { isSlim, pipeNetOf, wallPoint, type NetFit, type NetKind, type NetPath } from '@/lib/rab/rabPipeNet';
 import { BOX_COLOR, BOX_LABEL, boxOfRun, boxPipes, padBox, patchBox, pipeBoxes, wrapPipes } from '@/lib/rab/rabPipeBox';
 import { addVent, dropPoint, elevRange, INCH_LABEL, pointInch, ventsOf } from '@/lib/rab/rabPlumbing';
 import { patchValve, resetPipe, valveEdit } from '@/lib/rab/rabPipeShift';
-import { pathLen, removeCut, runKey, tryAddCut, tryMove, tryRemoveRun, tryValve, VALVE_EDGE } from '@/lib/rab/rabPipeDrag';
+import { knotAxes, knotKey, pathLen, removeCut, runInWall, runKey, tryAddCut, tryMove, tryMoveKnot, tryValve, tryWall, VALVE_EDGE } from '@/lib/rab/rabPipeDrag';
 import { accFloor, accLabel, accZ, hasZ, marginsOf, putAcc, snapAcc, zLinked, type Acc } from '@/lib/rab/rabPipeSnap';
 import type { V3 } from '@/lib/rab/rabPipeShift';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -101,7 +101,7 @@ function PathInfo({ inch, len, paths, path, onPath }: { inch: string; len?: numb
   );
 }
 
-export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], multi = false, onMulti, onMore, readOnly, error, onError, onSite, onSelect, onClose }: { site: RabSiteModel; sel: string; pos: Map<string, Rect>; paths: NetPath[]; path: NetPath | null; onPath: (id: string) => void; /** Sisi pipa lain yang ikut dipilih. */ more?: string[]; multi?: boolean; onMulti?: (v: boolean) => void; onMore?: (l: string[]) => void; readOnly: boolean; error: string; onError: (t: string) => void; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; onClose: () => void }) {
+export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], multi = false, onMulti, onMore, readOnly, error, note, onError, onSite, onSelect, onRemove, onClose }: { site: RabSiteModel; sel: string; pos: Map<string, Rect>; paths: NetPath[]; path: NetPath | null; onPath: (id: string) => void; /** Sisi pipa lain yang ikut dipilih. */ more?: string[]; multi?: boolean; onMulti?: (v: boolean) => void; onMore?: (l: string[]) => void; readOnly: boolean; error: string; /** Kabar dari sistem (bukan penolakan). */ note?: string; onError: (t: string) => void; onSite: (s: RabSiteModel) => void; onSelect: (key: string) => void; /** Hapus sisi terpilih sampai pertigaan terdekat. */ onRemove: () => void; onClose: () => void }) {
   const net = pipeNetOf(site);
   /** Isian yang ditolak kembali ke angka semula. */
   const [tick, setTick] = React.useState(0);
@@ -137,12 +137,54 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
         </>
       );
     }
+    if (sel.startsWith('K|')) {
+      const k = net.knots.find((x) => knotKey(x) === sel);
+      if (!k) return null;
+      const free = knotAxes(net, k);
+      const base = k.under ? 0 : (houseOf(site).base.get(k.floor) ?? 0);
+      const go = (d: V3) => {
+        const r = tryMoveKnot(site, k, d, rabUid);
+        if ('error' in r) return fail(r.error);
+        onError('');
+        onSite(r.site);
+        onSelect(r.key);
+      };
+      return (
+        <>
+          <Head title={k.arms > 2 ? 'Pertigaan pipa (T)' : 'Sudut pipa (knee)'} sub={`${NET_LABEL[k.kind]} ${INCH_LABEL[k.inch] ?? k.inch}`} onClose={onClose} />
+          <PathInfo inch={k.inch} paths={paths} path={path} onPath={onPath} />
+          <div className="grid grid-cols-2 gap-2">
+            {free.includes(0) && (
+              <label className={lbl}>
+                Geser ke kanan (cm)
+                <DraftNumber key={`x${tick}`} value={0} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => v && go([v / 100, 0, 0])} className={lampField} aria-label="Geser sudut ke kanan (cm)" data-testid="pipe-knot-dx" />
+              </label>
+            )}
+            {free.includes(1) && (
+              <label className={lbl}>
+                Geser ke bawah (cm)
+                <DraftNumber key={`y${tick}`} value={0} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => v && go([0, v / 100, 0])} className={lampField} aria-label="Geser sudut ke bawah (cm)" data-testid="pipe-knot-dy" />
+              </label>
+            )}
+            {free.includes(2) && (
+              <label className={lbl}>
+                Elevasi dari {k.under ? 'muka tanah' : 'lantai'} (cm)
+                <DraftNumber key={`z${tick}`} value={cm(k.at[2] - base)} decimals={1} allowNegative disabled={readOnly} onCommit={(v) => go([0, 0, v / 100 - (k.at[2] - base)])} className={lampField} aria-label="Elevasi sudut (cm)" data-testid="pipe-knot-z" />
+              </label>
+            )}
+          </div>
+          <p className="text-xs text-slate-500">Seret titiknya di denah atau 3D. Sisi pipa yang bertemu di sini ikut bergeser dan tetap siku.</p>
+        </>
+      );
+    }
     if (sel.startsWith('B|')) return <BoxFields site={site} id={sel.slice(2)} readOnly={readOnly} onSite={onSite} onError={onError} onClose={onClose} />;
     const run = net.runs.find((r) => runKey(r) === sel);
     if (!run) return null;
     const segs = net.segs.filter((s) => s.run === run.id);
     if (!segs.length) return null;
     const big = segs.reduce((a, s) => (Number(s.inch) > Number(a.inch) ? s : a));
+    const slim = segs.every((s) => isSlim(s.inch)) && segs.some((s) => !s.under);
+    const walled = slim && runInWall(site, net, run);
     const mv = site.pipe_edits?.moves?.find((m) => m.id === run.mv);
     const n = site.pipe_edits?.moves?.length || 0;
     const floorZ = big.under ? 0 : (houseOf(site).base.get(big.floor) ?? 0);
@@ -153,12 +195,11 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
       onSite(r.site);
       onSelect(r.key);
     };
-    const done = (r: ReturnType<typeof tryAddCut>, close = false) => {
+    const done = (r: ReturnType<typeof tryAddCut>) => {
       if ('error' in r) return fail(r.error);
       onError('');
       onSite(r.site);
-      if (close) onClose();
-      else onSelect(r.key);
+      onSelect(r.key);
     };
     return (
       <>
@@ -188,13 +229,18 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
             </label>
           )}
         </div>
-        <p className="text-xs text-slate-500">Seret sisi pipa di denah atau 3D. Kolom, balok, dan tangga tidak bisa ditembus; dak bisa.</p>
+        <p className="text-xs text-slate-500">Seret sisi pipa di denah atau 3D. Bagian yang menabrak kolom, balok, pondasi, atau tangga otomatis diberi knee.</p>
         {!readOnly && (
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={ghost} onClick={() => done(tryAddCut(site, run, rabUid()))} data-testid="pipe-run-add">
               <Plus size={14} /> Tambah sudut
             </button>
-            <button type="button" className={ghost} onClick={() => done(tryRemoveRun(site, run, rabUid()), true)} data-testid="pipe-run-remove">
+            {slim && (
+              <button type="button" className={ghost} onClick={() => done(tryWall(site, run, rabUid(), !walled))} data-testid="pipe-run-wall">
+                {walled ? <LogOut size={14} /> : <LogIn size={14} />} {walled ? 'Keluarkan dari dinding' : 'Masukkan ke dinding'}
+              </button>
+            )}
+            <button type="button" className={ghost} onClick={onRemove} data-testid="pipe-run-remove">
               <Trash2 size={14} /> Hapus sisi
             </button>
           </div>
@@ -237,10 +283,15 @@ export function PipeNetCard({ site, sel, pos, paths, path, onPath, more = [], mu
     );
   };
   const inner = body();
-  if (!inner && !error) return null;
+  if (!inner && !error && !note) return null;
   return (
     <div className="flex flex-col gap-2 p-1.5" data-testid="pipe-net-card">
       {inner}
+      {note && !error && (
+        <p role="status" className="rounded-control bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800" data-testid="pipe-net-note">
+          {note}
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded-control bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700" data-testid="pipe-net-error">
           {error}

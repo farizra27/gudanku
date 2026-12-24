@@ -22,7 +22,8 @@ import { furnitureName } from './rabFurnitureName';
 import { tankBoxes, tankPorts, tankTop } from './rabTank';
 import { INCH_LABEL, inPit, POINT_LABEL, outletLook, PIPE_COLOR, pipeShade, pointElev, pointInch, SAN_LID, sanBox, SPOUT_Z, ventTank, wallOd } from './rabPlumbing';
 import { coverZ } from './rab3dGeom';
-import { houseOf, inFooting, pipeHit, structKey, PipeRouter, type House, type Level, type Taken } from './rabPipeRoute';
+import { houseOf, inFooting, pipeHit, structKey, PipeRouter, type Ban, type House, type Level, type Taken } from './rabPipeRoute';
+import { avoid, removeSpan, type GraphIn, type GraphNet, type GraphOut } from './rabPipeGraph';
 import { cutRun, matchRun, runsOf, shiftRun, valveEdit, type MoveTree, type PipeCut, type PipeRun } from './rabPipeShift';
 
 type P3 = [number, number, number];
@@ -92,7 +93,22 @@ interface Leg {
   pts: P3[];
   runs: string[];
 }
+/** Belokan (knee) atau pertigaan (T): bisa diseret, dan T menjadi batas bagian sisi yang dihapus. */
+export interface PipeKnot {
+  net: string;
+  kind: NetKind;
+  inch: string;
+  floor: number;
+  under: boolean;
+  at: P3;
+  arms: number;
+  /** Sisi pipa yang bertemu di sini. */
+  runs: string[];
+}
 export interface PipeNet {
+  knots: PipeKnot[];
+  /** Ubahan user yang tidak menemukan jalan mengitari struktur (RabPipeMove.id). */
+  stuck: Set<string>;
   paths: NetPath[];
   /** Sudut tambahan user. */
   cuts: PipeCut[];
@@ -179,7 +195,13 @@ interface NetOpt {
   /** Ukuran terbesar yang dipakai jaringan ini. */
   max: string;
   sizeOf: (loads: Port[]) => string;
+  /** Pipa ½" & ¾": boleh dimasukkan ke dinding, dengan jari-jari ini. */
+  slim?: number;
+  /** Arah air terhadap akar pohon. */
+  flow: 'IN' | 'OUT' | null;
 }
+
+const memos = new WeakMap<House, Map<string, unknown>>();
 
 class Builder {
   segs: NetSeg[] = [];
@@ -188,6 +210,8 @@ class Builder {
   laid: [P3, P3][] = [];
   runs: PipeRun[] = [];
   legs: Leg[] = [];
+  knots: PipeKnot[] = [];
+  stuck = new Set<string>();
   cuts: PipeCut[] = [];
   /** Rentang geser tiap sudut tambahan (sampai ujung sisi atau sudut tambahan sebelahnya). */
   private readonly span = new Map<string, [number, number]>();
@@ -281,17 +305,58 @@ class Builder {
       }
       fresh.forEach((x, i) => i >= after && main.add(x.n));
     }
-    this.emit(this.shifted(T, o), o);
+    if (!this.moves.length) this.emit(Object.assign(T, { mv: new Map<number, string>() }), o);
+    else {
+      // Jaringan berikutnya menghindari letak asli pipa ini, jadi ubahan user di satu pipa tidak mengubah jalur pipa lain.
+      const lists = [this.segs, this.fits, this.runs, this.legs, this.knots, this.cuts];
+      const n = lists.map((l) => l.length);
+      const tidy = this.shifted(T, o);
+      this.emit(Object.assign(T, { mv: new Map<number, string>() }), o);
+      lists.forEach((l, i) => (l.length = n[i]));
+      this.emit(tidy, o, false);
+    }
     return [...left];
   }
 
   /** Terapkan sisi pipa yang digeser user. */
   private shifted(T: Tree, o: NetOpt): Tree & { mv: Map<number, string> } {
     let cur: MoveTree = { v: T.v, parent: T.parent, fixed: T.fixed, mv: new Map(), cut: new Map() };
+    let loads = new Map(T.load);
     let map = T.v.map((_, i) => i);
+    const re = (m: number[]) => {
+      map = map.map((i) => (i < 0 ? -1 : m[i]));
+      loads = new Map([...loads].flatMap(([i, p]) => (m[i] >= 0 ? [[m[i], p] as const] : [])));
+    };
+    const net: GraphNet = { h: this.h, levels: o.levels, r: o.slim ?? wallOd(o.max) / 2, lanes: o.lanes, inWall: !!o.inWall, slim: o.slim != null, flow: o.flow, taken: this.taken, boxes: this.boxes, laid: this.laid, ...(o.inWall ? {} : { stuff: this.stuff }) };
+    const graph = (): GraphIn => ({ T: cur, loads: new Set(loads.keys()), soft: new Set(), valves: T.valves.map((v) => map[v.child]) });
+    const put = (r: GraphOut) => {
+      re(r.map);
+      cur = r.T;
+    };
+    const bans: Ban[] = [];
+    // Hasil tiap ubahan disimpan: mengubah satu pipa tidak menghitung ulang semua ubahan sebelumnya.
+    const memo = memos.get(this.h) ?? new Map<string, unknown>();
+    memos.set(this.h, memo);
+    let step = JSON.stringify([o.net, o.levels, net.r, T.v, T.parent, [...T.load.keys()], T.valves, this.taken, this.laid, this.boxes, o.inWall ? 0 : this.stuff]);
+    const once = <X,>(f: () => X): X => {
+      if (!memo.has(step)) {
+        if (memo.size > 400) memo.clear();
+        memo.set(step, f());
+      }
+      return memo.get(step) as X;
+    };
     for (const m of this.moves) {
+      if (m.net === o.net) step += JSON.stringify(m);
       const run = matchRun(runsOf(cur), o.net, m);
       if (!run) continue;
+      if (m.del) {
+        const ban: Ban = { ax: m.ax, at: m.at, from: m.from, to: m.to };
+        const r = once(() => removeSpan(graph(), run.edges, m.ax, m.from, m.to, net, [...bans, ban]));
+        if (!r) continue;
+        bans.push(ban);
+        put(r);
+        continue;
+      }
       const next = m.cut ? cutRun(cur, run, m.from, m.id, new Set(T.valves.map((v) => map[v.child])), new Set(this.moves.filter((x) => x.ax === m.ax).map((x) => x.id))) : shiftRun(cur, run, [m.dx, m.dy, m.dz ?? 0], m.id);
       if (!next) continue;
       if (m.cut) {
@@ -303,8 +368,14 @@ class Builder {
         }
         this.span.set(m.id, [lo, hi]);
       }
-      map = map.map((i) => next.map[i]);
+      const old = cur;
+      re(next.map);
       cur = next.T;
+      if (m.cut) continue;
+      // Ujung yang menabrak struktur dibuatkan knee mengitarinya.
+      const r = once(() => avoid(graph(), old, net, bans));
+      if (r?.ok) put(r);
+      else if (r) this.stuck.add(m.id);
     }
     const out = new Tree();
     out.v = cur.v;
@@ -312,14 +383,14 @@ class Builder {
     out.fixed = cur.fixed;
     out.cut = cur.cut;
     for (const [i, p] of T.src) out.src.set(map[i], p);
-    for (const [i, p] of T.load) out.load.set(map[i], p);
+    out.load = loads;
     out.valves = T.valves.map((v) => ({ ...v, child: map[v.child] }));
     out.towers = T.towers.map((v) => ({ ...v, at: map[v.at] }));
     return Object.assign(out, { mv: cur.mv });
   }
 
   /** Pohon → ruas lurus per ukuran, knee, T & ball valve. */
-  private emit(T: Tree & { mv: Map<number, string> }, o: NetOpt) {
+  private emit(T: Tree & { mv: Map<number, string> }, o: NetOpt, note = true) {
     const n = T.v.length;
     const kids: number[][] = Array.from({ length: n }, () => []);
     T.parent.forEach((p, i) => p >= 0 && kids[p].push(i));
@@ -333,11 +404,20 @@ class Builder {
     const kind = loads.map(() => o.kind);
     // Sisi pipa yang bisa digeser: ruas yang kedua ujungnya bukan alat, atau cukup panjang untuk dibelokkan.
     const runOf = new Map<number, string>();
-    for (const r of runsOf(T)) {
+    const sides = runsOf(T);
+    // Sisi yang terpecah karena mengitari struktur: bagian terpanjang yang memegang tanda ubahannya.
+    const long = new Map<string, number>();
+    const tagOf = (r: (typeof sides)[number]) => [...r.verts].map((i) => T.mv.get(i)).find((x) => x && this.moves.some((m) => m.id === x && m.ax === r.ax));
+    for (const r of sides) {
+      const x = tagOf(r);
+      if (x) long.set(x, Math.max(long.get(x) ?? 0, r.b[r.ax] - r.a[r.ax]));
+    }
+    for (const r of sides) {
       const free = [...r.verts].some((i) => !T.fixed.has(i));
       const id = `${o.net}|${r.ax}|${r.a.map((x) => Math.round(x * 1000)).join()}|${Math.round(r.b[r.ax] * 1000)}`;
       // Sambungan di ujung sisi yang digeser bukan sisi itu sendiri.
-      const mv = [...r.verts].map((i) => T.mv.get(i)).find((x) => x && this.moves.some((m) => m.id === x && m.ax === r.ax));
+      const tag = tagOf(r);
+      const mv = tag && r.b[r.ax] - r.a[r.ax] >= long.get(tag)! - 1e-6 && !this.runs.some((x) => x.mv === tag) ? tag : undefined;
       this.runs.push({ id, net: o.net, ax: r.ax, a: r.a, b: r.b, ...(mv ? { mv } : {}), ...(free ? {} : { lock: true as const }) });
       for (const e of r.edges) runOf.set(e, id);
     }
@@ -394,6 +474,7 @@ class Builder {
         const size = hide === 'WALL' && kind[c] === 'BERSIH' && Number(inch[c]) > 0.75 ? '0.75' : inch[c];
         this.segs.push({ kind: kind[c], inch: size, ...place([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]), a: p, b: q, ...(runOf.has(c) ? { run: runOf.get(c)! } : {}), ...(hide ? { hid: true as const } : {}) });
       }
+      if (!note) return;
       if (Math.abs(a[2] - b[2]) < 0.01) this.laid.push([a, b]);
       if (Math.abs(a[2] - b[2]) > 0.3) this.taken.push([a[0], a[1], Math.min(a[2], b[2]), Math.max(a[2], b[2])]);
     };
@@ -401,7 +482,8 @@ class Builder {
     const dir = (from: number, to: number) => unit3(sub(T.v[to], T.v[from]));
     // Titik yang menempel tepat di titik lain (simpul = pangkal sambungan) dilewati.
     const same = (i: number, j: number) => len3(sub(T.v[i], T.v[j])) < 0.004;
-    const around = (i: number): number[] => {
+    /** Titik tetangga; `edges` = ruas (indeks anak) ke tetangga itu. */
+    const around = (i: number, edges?: number[]): number[] => {
       const out: number[] = [];
       const seen = new Set([i]);
       const go = (c: number) => {
@@ -409,7 +491,10 @@ class Builder {
           if (x < 0 || seen.has(x)) continue;
           seen.add(x);
           if (same(x, i)) go(x);
-          else out.push(x);
+          else {
+            out.push(x);
+            edges?.push(T.parent[x] === c ? x : c);
+          }
         }
       };
       go(i);
@@ -435,7 +520,8 @@ class Builder {
     }
     for (let i = 0; i < n; i++) {
       if (T.parent[i] >= 0 && same(i, T.parent[i])) continue;
-      const a = around(i);
+      const legs: number[] = [];
+      const a = around(i, legs);
       const at = T.v[i];
       const big = [i, ...a].filter((x) => T.parent[x] >= 0).reduce((m, x) => (Number(inch[x]) > Number(m) ? inch[x] : m), '0');
       if (a.length < 2 || big === '0') continue;
@@ -444,6 +530,8 @@ class Builder {
         const [p, q] = [dir(i, a[0]), dir(i, a[1])];
         if (p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > -0.9) this.fits.push({ type: 'KNEE', ...e });
       } else for (let k = 2; k < a.length; k++) this.fits.push({ type: 'TEE', ...e });
+      const meet = new Set(legs.map((x) => runOf.get(x)).filter((x): x is string => !!x));
+      if (meet.size > 1 || a.length > 2) this.knots.push({ net: o.net, kind: kind[i], inch: big, floor: e.floor, under: e.under, at, arms: a.length, runs: [...meet] });
     }
     for (const v of T.valves) {
       const [a, b] = [T.v[T.parent[v.child]], T.v[v.child]];
@@ -481,9 +569,11 @@ export const NET_INCH: Record<RabPipePart, string> = { SUPPLY: '1', MAIN: '0.75'
 export const netInch = (site: Pick<RabSiteModel, 'universal'>): Record<RabPipePart, string> => ({ ...NET_INCH, ...site.universal?.pipe_inch });
 /** Pipa otomatis dipakai? Proyek yang sudah punya jalur pipa manual tidak otomatis supaya tidak terhitung dua kali. */
 export const pipeAutoOn = (site: Pick<RabSiteModel, 'universal' | 'plumbing'>): boolean => site.universal?.pipe_auto ?? !site.plumbing?.pipes.length;
+/** Boleh ditanam di dinding. */
+export const isSlim = (inch: string) => Number(inch) <= 0.75;
 const maxInch = (a: string[]) => a.reduce((m, x) => (Number(x) > Number(m) ? x : m), '0');
 
-const EMPTY: PipeNet = { paths: [], cuts: [], outs: new Map(), runs: [], segs: [], fits: [], issues: [], notes: [], clash: 0 };
+const EMPTY: PipeNet = { knots: [], stuck: new Set(), paths: [], cuts: [], outs: new Map(), runs: [], segs: [], fits: [], issues: [], notes: [], clash: 0 };
 const cache = new WeakMap<RabSiteModel, PipeNet>();
 let last: { key: string; net: PipeNet } | null = null;
 
@@ -604,7 +694,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       const opt = side === 'in' ? { p: W(0, -d / 2 - 0.09), leg: () => [P(W(0, -d / 2 - 0.09), z0 + dim.h + 0.12), P(W(hole.u, hole.v), z0 + dim.h + 0.12), P(W(hole.u, hole.v), z0 + dim.h)] } : { p: W(d / 2 + 0.12, hole.v), leg: (z: number) => [P(W(d / 2 - 0.05, hole.v), z)] };
       return { id: `${t.id}:${side}`, f, lvl: { kind: 'FLOOR', f }, inch: INCH.SUPPLY, key: `${side === 'in' ? 'masuk' : 'keluar'}:${t.id}`, tower: { side, t: valveEdit(site, `${side === 'in' ? 'masuk' : 'keluar'}:${t.id}`)?.t }, opts: [opt] };
     };
-    const supply: NetOpt = { kind: 'BERSIH', net: 'BERSIH', lanes: cleanLanes, inWall: true, levels: cleanLevels, max: cleanMax, sizeOf: () => INCH.SUPPLY };
+    const supply: NetOpt = { kind: 'BERSIH', net: 'BERSIH', lanes: cleanLanes, inWall: true, levels: cleanLevels, max: cleanMax, sizeOf: () => INCH.SUPPLY, flow: null, ...(isSlim(INCH.SUPPLY) ? { slim: wallOd(INCH.SUPPLY) / 2 } : {}) };
     // Ground tank: Pompa Tarik mengisi tandon bila ada Pompa Dorong sesudahnya; bila tidak, Pompa Tarik mengangkat air dari tandon.
     const lifts = push.length ? push : pulls;
     const stages = (tanks.length ? [wells, push.length ? pulls : [], tanks, lifts] : [wells, pulls, push]).filter((s) => s.length);
@@ -698,7 +788,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     if (taps.length) {
       if (!roots.length) issues.push('Tower air atau Sumur Bor belum ada, jadi pipa air bersih belum tersambung.');
       else {
-        const opt: NetOpt = { ...supply, sizeOf: (l) => (loadsN(l) > 1 ? INCH.MAIN : INCH.BRANCH) };
+        const opt: NetOpt = { ...supply, sizeOf: (l) => (loadsN(l) > 1 ? INCH.MAIN : INCH.BRANCH), slim: isSlim(INCH.MAIN) && isSlim(INCH.BRANCH) ? wallOd(maxInch([INCH.MAIN, INCH.BRANCH])) / 2 : undefined };
         const lost = B.connect(roots, common, opt);
         for (const v of valved) lost.push(...B.connect([v.out], v.ports, opt));
         if (lost.length) issues.push(`${lost.length} titik air bersih tidak terjangkau pipa.`);
@@ -755,8 +845,8 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       return [d, r3(d + 2 * r + 0.03)];
     };
     const rW = wallOd(INCH.WC) / 2;
-    const wcOpt: NetOpt = { kind: 'KOTOR', net: 'KOTOR', lanes: wasteLanes(rW, 0.08), max: INCH.WC, levels: wasteLevels(zOut(septic) - 0.42, 0.08, rW), sizeOf: () => INCH.WC };
-    if (septic.length && soak.length) B.connect(septic.map((q) => boxPort(q, INCH.WC)), soak.map((q) => boxPort(q, INCH.WC)), wcOpt);
+    const wcOpt: NetOpt = { flow: 'IN', kind: 'KOTOR', net: 'KOTOR', lanes: wasteLanes(rW, 0.08), max: INCH.WC, levels: wasteLevels(zOut(septic) - 0.42, 0.08, rW), sizeOf: () => INCH.WC };
+    if (septic.length && soak.length) B.connect(septic.map((q) => boxPort(q, INCH.WC)), soak.map((q) => boxPort(q, INCH.WC)), { ...wcOpt, flow: 'OUT' });
     if (wcs.length) {
       if (!septic.length) issues.push('Septictank belum ada, jadi pipa WC belum tersambung.');
       else B.connect(septic.map((q) => boxPort(q, INCH.WC)), wcs.map((f) => drain(f.id, f.floor ?? 1, local(f)(0, -furnSize(f).l / 2 + 0.24), zAt(f.floor ?? 1, f.x, f.y), INCH.WC)), wcOpt);
@@ -794,7 +884,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
           return { p: out, leg: (z: number) => [...(Math.abs(z - air) > 0.01 ? [P(out, air)] : []), P(inn, air)] };
         }),
       };
-      const lost = B.connect([from], [drain(v.id, v.floor, [v.x, v.y], zAt(v.floor, v.x, v.y) + pointElev(v), inch)], { kind: 'KOTOR', net: 'ANGIN', lanes: wasteLanes(r, 0.05), max: inch, levels, sizeOf: () => inch });
+      const lost = B.connect([from], [drain(v.id, v.floor, [v.x, v.y], zAt(v.floor, v.x, v.y) + pointElev(v), inch)], { flow: null, kind: 'KOTOR', net: 'ANGIN', lanes: wasteLanes(r, 0.05), max: inch, levels, sizeOf: () => inch });
       if (lost.length) issues.push('Ujung pipa angin tidak terjangkau pipa. Geser letaknya.');
     }
     const boxesC = sink('KONTROL');
@@ -818,6 +908,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
       const big = maxInch([...rain.map((x) => x.inch), ...outs.map(pointInch)]);
       const rR = wallOd(big) / 2;
       const rainOpt: NetOpt = {
+        flow: 'IN',
         kind: 'HUJAN',
         net: 'HUJAN',
         lanes: wasteLanes(rR, 0.07),
@@ -839,6 +930,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     const rG = wallOd(greyMax) / 2;
     const ends = gots.length ? gots : outs.filter((q) => outletLook(q) === 1);
     const greyOpt: NetOpt = {
+      flow: 'IN',
       kind: 'KOTOR',
       net: 'BUANGAN',
       lanes: wasteLanes(rG, 0.07),
@@ -867,7 +959,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
   const fits = B.fits.map((x) => (x.key ? { ...x, why: whyOf(x.key), ...(spots.has(x.key) ? { spot: spots.get(x.key)! } : {}) } : x));
   // Struktur tidak boleh ditembus: sebutkan bila sama sekali tidak ada jalan lain.
   const notes: string[] = [];
-  const NAME = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam' };
+  const NAME = { KOLOM: 'kolom', BALOK: 'balok', SLOOF: 'sloof', TANGGA: 'tangga', CAKAR: 'cakar ayam', BUKAAN: 'pintu/jendela' };
   const bad = new Map<number, Set<string>>();
   let clash = 0;
   for (const x of B.segs) {
@@ -880,7 +972,7 @@ function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]
     notes.push(`${floorName(site, f)}: masih ada pipa yang menembus ${[...k].join(' & ')} karena tidak ada jalan lain. Geser sisi pipanya di denah${k.has('balok') && up.length ? `, atau beri Ceiling Clearance minimal ${Math.ceil(Math.max(...up) * 100)} cm supaya lewat di bawah balok` : ''}.`);
   }
   if (B.segs.some((x) => x.under && len3(sub(x.b, x.a)) > 0.2 && inFooting(h, x.a, x.b, wallOd(x.inch) / 2))) notes.push('Ada pipa yang berada di dalam pondasi karena tidak ada jalan lain. Geser alat atau sisi pipanya menjauhi dinding.');
-  return { paths: pathsOf(site, B.legs, h.pos), cuts: B.cuts, runs: B.runs, segs: B.segs, fits, issues, notes, clash, outs: outsZ };
+  return { knots: B.knots, stuck: B.stuck, paths: pathsOf(site, B.legs, h.pos), cuts: B.cuts, runs: B.runs, segs: B.segs, fits, issues, notes, clash, outs: outsZ };
 }
 
 /** Rangkai jalur per alat: air bersih dari sumber terakhir (pompa / tower) sampai kran, melewati ball valve ruangannya; air buangan dari alat sampai pembuangannya. */

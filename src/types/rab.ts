@@ -1371,6 +1371,8 @@ export interface RabPipeMove {
   dz?: number;
   /** true = bukan geseran, melainkan sudut tambahan yang memecah sisi ini di `from` (= `to`). */
   cut?: boolean;
+  /** true = bagian sisi `from`–`to` dihapus; ujung-ujungnya disambung lagi lewat jalan lain. */
+  del?: boolean;
 }
 
 /** Pembungkus pipa yang terlihat: papan fiber semen berangka hollow, atau kawat ayam + cor beton + plester + aci + cat. */
