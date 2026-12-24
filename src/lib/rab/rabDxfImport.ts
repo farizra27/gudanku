@@ -398,6 +398,8 @@ export interface Detection {
   /** Perkiraan tebal dinding (m) dari garis ganda; 0 = garis tunggal. */
   wallT: number;
   wallSegs: number;
+  /** Titik gambar (m, y ke atas) yang menjadi 0,0 denah. */
+  origin: Pt;
   warnings: string[];
 }
 
@@ -922,7 +924,7 @@ export function detectPlan(d: DxfData, o: Opts): Detection {
   // Jiplakan: semua garis (dibatasi agar data tetap ringan).
   const MAX = 15000;
   const all = d.segs;
-  if (all.length > MAX) warnings.push(`Jiplakan DXF dipotong ke ${MAX} garis (dari ${all.length}).`);
+  if (all.length > MAX) warnings.push(`Jiplakan dipotong ke ${MAX} garis (dari ${all.length}).`);
   const underlay: number[] = [];
   for (const s of all.slice(0, MAX)) {
     const a = T([s.x1 * u, s.y1 * u]);
@@ -930,7 +932,7 @@ export function detectPlan(d: DxfData, o: Opts): Detection {
     underlay.push(Math.round(a[0] * 100) / 100, Math.round(a[1] * 100) / 100, Math.round(b[0] * 100) / 100, Math.round(b[1] * 100) / 100);
   }
   if (!rooms.length && wall.length) warnings.push('Belum ada ruangan tertutup yang terbaca. Coba pilih layer dinding lain atau periksa satuan gambar.');
-  return { rooms, openings: outOpen, underlay, wallT: r3(wallT), wallSegs: wall.length, warnings };
+  return { rooms, openings: outOpen, underlay, wallT: r3(wallT), wallSegs: wall.length, origin: [X0, Y1], warnings };
 }
 
 function signed(p: Pt[]): number {
@@ -1025,7 +1027,7 @@ export function buildImportSite(main: RabSiteModel, det: Detection, o: BuildOpts
       id: o.uid(),
       code: code && !types.some((x) => x.code.toUpperCase() === code.toUpperCase()) ? code : `${prefix}${n}`,
       kind,
-      name: `${kind === 'PINTU' ? 'Pintu' : 'Jendela'} ${cm} (DXF)`,
+      name: `${kind === 'PINTU' ? 'Pintu' : 'Jendela'} ${cm} (import)`,
       width: r3(w),
       height: kind === 'PINTU' ? 2.1 : 1.2,
     };

@@ -11,6 +11,7 @@ import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { PDF_STROKE, viewPrims } from '@/lib/rab/rabPdf';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, type Prim } from '@/lib/rab/rabPlan';
 import type { RabSiteModel } from '@/types/rab';
+import { usePanZoom } from './usePanZoom';
 
 const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), {
   ssr: false,
@@ -144,7 +145,6 @@ function prim(p: Prim, i: number) {
 
 /** Denah 2D: geser, cubit / roda untuk zoom. */
 function Plan2D({ site, floor, dims }: { site: RabSiteModel; floor: number; dims: boolean }) {
-  const svg = useRef<SVGSVGElement>(null);
   const d = useMemo(() => {
     // Denah bersih untuk klien: tanpa garis as, struktur, kelistrikan, pemipaan & peil.
     const v = viewPrims(site, floor, {
@@ -159,56 +159,7 @@ function Plan2D({ site, floor, dims }: { site: RabSiteModel; floor: number; dims
     return { pos: drawFloor(site, floor).pos, prims: dims ? v.prims : v.prims.filter((p) => !(p.k === 'T' && /\d\s*[×x]\s*\d/.test(p.text))), b: v.bounds };
   }, [site, floor, dims]);
   const home = useMemo(() => ({ x: d.b.x0 - 1.4, y: d.b.y0 - 1.4, w: d.b.x1 - d.b.x0 + 2.8, h: d.b.y1 - d.b.y0 + 2.8 }), [d]);
-  const [vb, setVb] = useState(home);
-  const cur = useRef(vb);
-  cur.current = vb;
-  const pts = useRef(new Map<number, { x: number; y: number }>());
-
-  /** Perbesar k× dengan titik layar (cx, cy) tetap di tempatnya. */
-  const zoom = (k: number, cx?: number, cy?: number) => {
-    const el = svg.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const v = cur.current;
-    const w = Math.min(home.w * 3, Math.max(home.w / 20, v.w / k));
-    const h = (w / v.w) * v.h;
-    const s = Math.min(r.width / v.w, r.height / v.h);
-    const px = v.x + v.w / 2 + ((cx ?? r.left + r.width / 2) - r.left - r.width / 2) / s;
-    const py = v.y + v.h / 2 + ((cy ?? r.top + r.height / 2) - r.top - r.height / 2) / s;
-    const next = { x: px - ((px - v.x) * w) / v.w, y: py - ((py - v.y) * h) / v.h, w, h };
-    cur.current = next;
-    setVb(next);
-  };
-  useEffect(() => {
-    const el = svg.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      zoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  });
-  const move = (e: React.PointerEvent) => {
-    const p = pts.current.get(e.pointerId);
-    const el = svg.current;
-    if (!p || !el) return;
-    const all = [...pts.current.entries()];
-    const other = all.find(([id]) => id !== e.pointerId)?.[1];
-    if (other) {
-      const a = Math.hypot(p.x - other.x, p.y - other.y);
-      const b = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-      if (a > 10) zoom(b / a, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
-    }
-    const r = el.getBoundingClientRect();
-    const v = cur.current;
-    const s = Math.min(r.width / v.w, r.height / v.h) * (other ? 2 : 1);
-    const next = { ...v, x: v.x - (e.clientX - p.x) / s, y: v.y - (e.clientY - p.y) / s };
-    cur.current = next;
-    setVb(next);
-    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  };
-  const drop = (e: React.PointerEvent) => void pts.current.delete(e.pointerId);
+  const { ref: svg, vb, setVb, zoom, down, move, up } = usePanZoom(home);
   const btn = 'grid h-11 w-11 place-items-center rounded-card border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50 [&_svg]:h-5 [&_svg]:w-5';
 
   return (
@@ -220,13 +171,10 @@ function Plan2D({ site, floor, dims }: { site: RabSiteModel; floor: number; dims
         role="img"
         aria-label={`Denah ${floorName(site, floor)}`}
         data-testid="client-plan"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        }}
-        onPointerMove={move}
-        onPointerUp={drop}
-        onPointerCancel={drop}
+        onPointerDown={down}
+        onPointerMove={(e) => void move(e)}
+        onPointerUp={up}
+        onPointerCancel={up}
       >
         {site.rooms
           .filter((r) => floorKey(r) === floor)
