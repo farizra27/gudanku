@@ -7,10 +7,10 @@ import type { RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, placeOpenings, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { floorBases, floorWallH } from './rabElevation';
 import { ceilingClear } from './rabFloorFinish';
-import { CableGraph, type Hop } from './rabCableGraph';
+import { CableGraph, laneZ, LANES, type Hop } from './rabCableGraph';
 import { AMP_COLOR } from './rab3dElec';
 import { pointInPoly, type Pt } from './rabGeom';
-import { allLamps, lampMountZ, topianLampKey, type PlacedLamp } from './rabLamp';
+import { allLamps, lampMountZ, lampZAt, topianLampKey, type PlacedLamp } from './rabLamp';
 import { ledLamps } from './rabLed';
 import { topianGeom } from './rabTopian';
 import { openingZ } from './rab3d';
@@ -52,8 +52,7 @@ export interface Cable {
 const toneOf = (k: Exclude<CableKind, 'TOMBOL' | 'TUKAR'>) => AMP_COLOR[MCB_META[k].amp];
 /** Kabel tombol saklar 1–4: warna MCB lampu yang makin muda. */
 const BTN_TONE = ['#e07a1f', '#f39c4a', '#fbbd80', '#fddcb8'];
-/** Geseran antar-jalur sejajar: turun di dinding (3D) & masuk ke ruangan (denah), m. */
-const LANE_Z = 0.026;
+/** Geseran antar-jalur sejajar masuk ke ruangan di denah, m (turunnya di 3D: laneZ). */
 const LANE_2D = 0.03;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -108,6 +107,8 @@ interface Node {
   /** ½ tinggi alat: kabel berhenti di tepi atas/bawah alat, tidak menutupi mukanya. */
   h?: number;
   ext?: P3;
+  /** Lampu di bawah tangga (tanpa ruang plafon). */
+  under?: boolean;
 }
 
 const cache = new WeakMap<RabSiteModel, Cable[]>();
@@ -165,7 +166,9 @@ function build(site: RabSiteModel): Cable[] {
         return { p: [r3(g.o[0] + g.u[0] * t - g.n[0] * 0.02), r3(g.o[1] + g.u[1] * t - g.n[1] * 0.02)], f: l.floor, z, ext: [l.x, l.y, z] };
       }
     }
-    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(l.z ?? lampMountZ(site, r, bases, { poly: roomPolyOf(r, pos.get(r.id)!), x: l.x, y: l.y })) };
+    const at = { poly: roomPolyOf(r, pos.get(r.id)!), x: l.x, y: l.y };
+    const z = l.z ?? lampZAt(site, r, bases, pos, at);
+    return { p: [l.x, l.y], f: l.floor, lampRoom: l.roomId, z: r3(z), ...(l.z == null && z < lampMountZ(site, r, bases, at) - 0.005 ? { under: true } : {}) };
   };
 
   const graph = new CableGraph(site, pos, bases);
@@ -174,8 +177,7 @@ function build(site: RabSiteModel): Cable[] {
   /** Tarik kabel dari `from` ke semua titik menyusuri dinding & balok; jalur sejajar bersusun ke bawah supaya tidak menumpuk. */
   const pull = (c: Omit<Cable, 'segs' | 'len' | 'src' | 'tips'>, from: Node, to: Node[]) => {
     if (!to.length) return;
-    const lz = (lane++ % 6) * LANE_Z;
-    const k = lz / LANE_Z;
+    const k = lane++ % LANES;
     // Lampu satu ruangan = satu rangkaian: dinding → lampu terdekat → lampu berikutnya.
     const groups = [...to.reduce((m, n, i) => m.set(n.lampRoom ?? `#${i}`, [...(m.get(n.lampRoom ?? `#${i}`) || []), n]), new Map<string, Node[]>()).values()];
     const src = graph.terminal(from.p, from.f);
@@ -193,8 +195,8 @@ function build(site: RabSiteModel): Cable[] {
         for (let i = 1; i < hops.length; i++) {
           const [A, B] = [hops[i - 1], hops[i]];
           // Titik di dalam jalur turun sesuai urutan kabel; ujung lampu memakai elevasi lintasan di atas plafon.
-          const za = r3(A.z - lz);
-          const zb = r3(B.z - lz);
+          const za = laneZ(A, k);
+          const zb = laneZ(B, k);
           const o: CableSeg['o'] = [A.n[0] * k * LANE_2D, A.n[1] * k * LANE_2D, B.n[0] * k * LANE_2D, B.n[1] * k * LANE_2D];
           const f = Math.min(A.f, B.f);
           if (runZ != null && i === hops.length - 1) {
@@ -205,16 +207,19 @@ function build(site: RabSiteModel): Cable[] {
           // Sambungan menyerong (menembus sudut dinding) dibuat siku.
           const m = A.m ?? B.m ?? [1, 0];
           const s = (B.x - A.x) * m[0] + (B.y - A.y) * m[1];
-          const C: P3 = [r3(A.x + m[0] * s), r3(A.y + m[1] * s), za];
+          // Di bawah tangga kabel turun dulu di dinding penuh, baru mendatar; tidak pernah melintasi tangga di elevasi atas.
+          const zh = A.low || B.low ? Math.min(za, zb) : za;
+          add(f, [A.x, A.y, za], [A.x, A.y, zh]);
+          const C: P3 = [r3(A.x + m[0] * s), r3(A.y + m[1] * s), zh];
           if (Math.abs(s) > 0.003 && Math.hypot(B.x - C[0], B.y - C[1]) > 0.003) {
             const c: [number, number] = [m[0] ? o[2] * m[0] * m[0] + o[0] * m[1] * m[1] : o[0], m[1] ? o[3] * m[1] * m[1] + o[1] * m[0] * m[0] : o[1]];
-            add(f, [A.x, A.y, za], C, [o[0], o[1], c[0], c[1]]);
-            add(f, C, [B.x, B.y, za], [c[0], c[1], o[2], o[3]]);
-          } else add(f, [A.x, A.y, za], [B.x, B.y, za], o);
-          add(f, [B.x, B.y, za], [B.x, B.y, zb]);
+            add(f, [A.x, A.y, zh], C, [o[0], o[1], c[0], c[1]]);
+            add(f, C, [B.x, B.y, zh], [c[0], c[1], o[2], o[3]]);
+          } else add(f, [A.x, A.y, zh], [B.x, B.y, zh], o);
+          add(f, [B.x, B.y, zh], [B.x, B.y, zb]);
         }
       };
-      drop(from, r3(graph.zAt(src) - lz));
+      drop(from, graph.zAt(src, k));
       const tree = [src];
       const left = groups.map((g, i) => ({ g, t: dst[i] }));
       while (left.length) {
@@ -225,11 +230,12 @@ function build(site: RabSiteModel): Cable[] {
         const first = g[t.indexOf(r.end)];
         if (!first.lampRoom) {
           walk(r.hops);
-          drop(first, r3(graph.zAt(r.end) - lz));
+          drop(first, graph.zAt(r.end, k));
         } else {
           // Di atas plafon bila ada Ceiling Clearance; tanpa plafon menempel di bawah dak.
           const room = site.rooms.find((x) => x.id === first.lampRoom)!;
-          const runZ = ceilingClear(site, room) > 0.001 ? r3(Math.max(first.z + 0.02, graph.zAt(r.end) - lz)) : r3(first.z - 0.015);
+          const flat = ceilingClear(site, room) > 0.001 && !g.some((n) => n.under);
+          const runZ = flat ? r3(Math.max(first.z + 0.013, graph.zAt(r.end, k))) : r3(Math.min(...g.map((n) => n.z)) - 0.015);
           walk(r.hops, runZ);
           const rest = g.filter((n) => n !== first);
           for (const [a, b] of orthoTree(first.p, rest.map((n) => n.p), inside(first.f))) add(first.f, [r3(a[0]), r3(a[1]), runZ], [r3(b[0]), r3(b[1]), runZ]);

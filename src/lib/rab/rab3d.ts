@@ -54,7 +54,7 @@ import { calcView } from './rabAreaRoom';
 import { areaColumnPoints } from './rabAreaStruct';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
-import { kelvinHex, lampMountZ, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
+import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
 import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
@@ -1075,7 +1075,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const rc = r.lamps?.length ? pos.get(r.id) : undefined;
       if (!rc) continue;
       const poly = polys.get(r.id)!;
-      for (const l of roomLamps(site, r, rc)) putLamp(l, lampMountZ(site, r, base, { poly, x: l.x, y: l.y }));
+      for (const l of roomLamps(site, r, rc)) putLamp(l, lampZAt(site, r, base, pos, { poly, x: l.x, y: l.y }));
     }
     for (const o of fOps) {
       const g = o.topian?.lamp ? topianGeom(site, o, pos) : null;

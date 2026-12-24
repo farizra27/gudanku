@@ -9,6 +9,7 @@ import { ceilingClear } from './rabFloorFinish';
 import { CAP_GAP, ceilingTopZ, roofCaps } from './rabCeiling';
 import { ceilDropAt } from './rabCeilLevels';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
+import { underStair } from './rabUnderStair';
 import { topianGeom } from './rabTopian';
 import { parentKelvin, parentWatt } from './rabUniversal';
 
@@ -345,6 +346,13 @@ export function lampMountZ(site: RabSiteModel, r: RabRoom, base: Map<number, num
   if (at && roofCaps(site, floorKey(r)).some((v) => pointInPoly(v, at.x, at.y))) return top - CAP_GAP;
   const upper = !r.area && floorsOf(site).some((f) => f > floorKey(r));
   return upper ? top + beamDimsAt(site, floorKey(r)).h : top;
+}
+
+/** Titik pasang satu lampu: seperti lampMountZ, tetapi di bawah tangga menempel di bidang bawah tangganya. */
+export function lampZAt(site: RabSiteModel, r: RabRoom, base: Map<number, number>, pos: Map<string, Rect>, at: { poly: Pt[]; x: number; y: number }): number {
+  const z = lampMountZ(site, r, base, at);
+  const under = underStair(site, floorKey(r), pos, base)?.at([at.x, at.y], r.id);
+  return under != null ? Math.min(z, under) : z;
 }
 
 /** Simbol denah satu lampu. */
