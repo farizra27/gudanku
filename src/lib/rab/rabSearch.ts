@@ -58,6 +58,7 @@ const FEATURES: SearchHit[] = [
   F('Mezzanine & Split Level', 'Tangga', { tab: 'stairs', find: 'Mezzanine' }, 'lantai antara'),
   F('Tipe Pintu', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'ukuran daun kusen bolongan lebar tinggi'),
   F('Tipe Jendela', 'Bukaan & Pagar', { tab: 'types', find: 'Jendela' }, 'ukuran daun kusen bolongan ambang'),
+  F('Tabel Pintu & Jendela (Daftar Kusen)', 'Bukaan & Pagar', { tab: 'types', find: 'Tabel Pintu' }, 'excel tukang kusen jumlah ukuran daun letak'),
   F('Pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'gerbang'),
   F('Roster', 'Bukaan & Pagar', { tab: 'types', find: 'Roster' }, 'lubang angin ventilasi breeze block'),
   F('Kaca Sudut', 'Bukaan & Pagar', { tab: 'types', find: 'Kaca Sudut' }, 'corner glass'),

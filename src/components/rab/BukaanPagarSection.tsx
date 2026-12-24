@@ -8,14 +8,19 @@
 import React from 'react';
 import type { OpeningKind, RabSiteModel } from '@/types/rab';
 import { openingTypes } from '@/lib/rab/rabRooms';
+import { Table2 } from 'lucide-react';
+import type { OpeningUnit } from '@/lib/rab/rabOpeningTable';
+import { OpeningTableModal } from './OpeningTableModal';
+import { btnSecondary } from './RabUi';
 import { OPENING_KIND_META, OpeningTypesSection } from './SiteFormSections';
 import { WallsExtraSection } from './ExteriorSections';
 
 type Sub = OpeningKind | 'KANTILEVER' | 'SUDUT' | 'ARCH' | 'KM';
 const SUBS: Sub[] = ['PINTU', 'JENDELA', 'PAGAR', 'ROSTER', 'SUDUT', 'KANTILEVER', 'ARCH', 'KM'];
 
-export function BukaanPagarSection({ site, readOnly, onSave, floor, roster, cantilever, corner, arch, bath }: { site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number; /** Palet roster berkeping (hanya di Editor DWG, karena dipasang di denah). */ roster?: React.ReactNode; /** Palet bentuk kantilever jendela (hanya di Editor DWG). */ cantilever?: React.ReactNode; /** Palet kaca mati sudut (hanya di Editor DWG). */ corner?: React.ReactNode; /** Palet ornamen arch (hanya di Editor DWG). */ arch?: React.ReactNode; /** Kamar mandi: shower screen, niche, kemiringan & waterproofing (hanya di Editor DWG). */ bath?: React.ReactNode }) {
+export function BukaanPagarSection({ site, readOnly, onSave, floor, roster, cantilever, corner, arch, bath, projectName, onGoUnit }: { projectName?: string; /** Tabel Pintu & Jendela: tunjukkan satu unit di denah (hanya di Editor DWG). */ onGoUnit?: (u: OpeningUnit) => void; site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number; /** Palet roster berkeping (hanya di Editor DWG, karena dipasang di denah). */ roster?: React.ReactNode; /** Palet bentuk kantilever jendela (hanya di Editor DWG). */ cantilever?: React.ReactNode; /** Palet kaca mati sudut (hanya di Editor DWG). */ corner?: React.ReactNode; /** Palet ornamen arch (hanya di Editor DWG). */ arch?: React.ReactNode; /** Kamar mandi: shower screen, niche, kemiringan & waterproofing (hanya di Editor DWG). */ bath?: React.ReactNode }) {
   const [sub, setSub] = React.useState<Sub>('PINTU');
+  const [table, setTable] = React.useState(false);
   const types = openingTypes(site);
   const cants = site.rooms.reduce((a, r) => a + (r.openings ?? []).reduce((n, o) => n + (o.placements ?? []).slice(0, o.count).filter((p) => p?.topian?.box).length, 0), 0);
   const count = (k: Sub) =>
@@ -24,6 +29,10 @@ export function BukaanPagarSection({ site, readOnly, onSave, floor, roster, cant
     (k === 'PAGAR' ? site.walls.filter((w) => w.kind !== 'PAGAR_ROSTER').length : k === 'ROSTER' ? site.walls.filter((w) => w.kind === 'PAGAR_ROSTER').length + [...site.rooms, ...site.walls].reduce((a, x) => a + (x.rosters?.length || 0), 0) : 0);
   return (
     <div className="flex flex-col gap-3" data-testid="bukaan-pagar">
+      <button type="button" className={`${btnSecondary} w-full justify-center sm:w-auto sm:self-start`} onClick={() => setTable(true)} data-testid="open-opening-table">
+        <Table2 /> Tabel Pintu &amp; Jendela
+      </button>
+      {table && <OpeningTableModal site={site} readOnly={readOnly} projectName={projectName} onSave={onSave} onGo={onGoUnit && ((u) => { setTable(false); onGoUnit(u); })} onClose={() => setTable(false)} />}
       <div className="flex flex-wrap gap-1" role="tablist" aria-label="Bukaan & Pagar">
         {SUBS.filter((k) => (k !== 'KANTILEVER' || cantilever) && (k !== 'SUDUT' || corner) && (k !== 'ARCH' || arch) && (k !== 'KM' || bath)).map((k) => (
           <button

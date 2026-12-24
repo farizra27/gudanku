@@ -66,7 +66,7 @@ import { columnRebar, rebarSpec, specText } from '@/lib/rab/rabRebar';
 import { RebarSection } from './RebarSection';
 import { StructureSpecSection } from './StructureSpecSection';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
-import { drawWallT, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
+import { drawWallT, placeOpenings, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PIPE_FURN, PipeFixLayer } from './PipeFixLayer';
 import { PipeNetLayer } from './PipeNetLayer';
@@ -3648,6 +3648,12 @@ export function PlanFullscreenEditor({
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
                 <BukaanPagarSection
+                  projectName={projectName}
+                  onGoUnit={(u) => {
+                    const o = placeOpenings(site).find((x) => `${x.room_id}:${x.opening_idx}:${x.unit_idx}` === u.key);
+                    setCanvasView('2D');
+                    goSearch({ go: { floor: u.floor, pick: { k: 'op', id: u.key }, at: o && linePoint(o.o, o.c, (o.a + o.b) / 2, o.ang) } });
+                  }}
                   site={site}
                   readOnly={readOnly}
                   onSave={onChange}
