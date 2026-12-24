@@ -1,6 +1,6 @@
 'use client';
 
-import { KASKU_HOME, RAB_HOME, isKaskuOnlyRole, isLogoutRequest, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, roleLabel } from '@/lib/roles';
+import { KASKU_HOME, RAB_HOME, UPAHKU_HOME, canUseUpahku, isKaskuOnlyRole, isLogoutRequest, isOwnerLike, isPathAllowedForRabOnly, isRabOnlyRole, isUpahkuPath, roleLabel } from '@/lib/roles';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -41,6 +41,7 @@ import { ShellProvider } from '@/context/ShellContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
 import { ULTRAWIDE_QUERY } from '@/lib/uiScale';
+import { UPAHKU_BAR_BAWAH, UPAHKU_MENU } from '@/lib/upahku/menu';
 
 interface NavItem {
   href: string;
@@ -86,6 +87,37 @@ const MASTER_MENU: NavItem[] = [
   { href: '/riwayat-harga', label: 'Riwayat Harga', shortLabel: 'Harga', icon: LineChart },
   { href: '/progres-kerja', label: 'Progres Kerja', shortLabel: 'Progres', icon: ListChecks },
 ];
+
+/** Identitas kerangka tiap aplikasi: logo, nama, beranda, dan tombol aksi utama. */
+const KERANGKA: Record<AppKind, { logo: string; nama: string; keterangan: string; beranda: string; berandaLabel: string; aksi: { href: string; label: string }; lebar: string }> = {
+  gudanku: {
+    logo: 'GK',
+    nama: 'GudanKu',
+    keterangan: 'Pergudangan & Konstruksi',
+    beranda: '/',
+    berandaLabel: 'GudanKu - Dashboard',
+    aksi: { href: '/mutasi-barang?tab=transfer&mode=outbound', label: 'Kirim Barang ke Proyek' },
+    lebar: 'max-w-6xl',
+  },
+  rab: {
+    logo: 'RB',
+    nama: 'RaB.Ku',
+    keterangan: 'Rencana Anggaran Biaya',
+    beranda: '/rab',
+    berandaLabel: 'RaB.Ku - Daftar RAB',
+    aksi: { href: '/rab?aksi=baru', label: 'Buat RAB Baru' },
+    lebar: 'max-w-[1680px]',
+  },
+  upahku: {
+    logo: 'UK',
+    nama: 'UpahKu',
+    keterangan: 'Absen & Upah Tukang',
+    beranda: UPAHKU_HOME,
+    berandaLabel: 'UpahKu - Beranda',
+    aksi: { href: '/upahku/absen', label: 'Isi Absen' },
+    lebar: 'max-w-[1680px]',
+  },
+};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -195,14 +227,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Update 5 Des 2026: switch GudanKu ⇄ RaB.Ku ada di Settings. Settings ikut konteks aplikasi terakhir.
   const onRabPath = pathname === '/rab' || pathname.startsWith('/rab/');
+  const onUpahkuPath = isUpahkuPath(pathname);
   const [lastApp, setLastAppState] = useState<AppKind>('gudanku');
   useEffect(() => {
-    if (!isSharedPath(pathname)) setLastApp(onRabPath ? 'rab' : 'gudanku');
+    if (!isSharedPath(pathname)) setLastApp(onRabPath ? 'rab' : onUpahkuPath ? 'upahku' : 'gudanku');
     setLastAppState(getLastApp());
     const onSwitch = () => setLastAppState(getLastApp());
     window.addEventListener(APP_SWITCH_EVENT, onSwitch);
     return () => window.removeEventListener(APP_SWITCH_EVENT, onSwitch);
-  }, [pathname, onRabPath]);
+  }, [pathname, onRabPath, onUpahkuPath]);
   // Role khusus RaB.Ku (STAFF_RAB): selalu tampilan RaB.Ku (juga di Settings) dan tidak bisa membuka
   // rute GudanKu. Rute lain dialihkan ke /rab (termasuk "/" setelah login).
   const rabOnly = isRabOnlyRole(activeUser?.role);
@@ -223,6 +256,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void logout();
   }, [onlineMode, authStatus, logout]);
   const isRab = rabOnly || onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
+  // UpahKu hanya untuk OWNER & ADMIN. Role lain yang membuka /upahku melihat "Akses Ditolak" (layout /upahku) di kerangka GudanKu.
+  const isUpahku = !isRab && canUseUpahku(activeUser) && (onUpahkuPath || (isSharedPath(pathname) && lastApp === 'upahku'));
+  const kerangka = KERANGKA[isRab ? 'rab' : isUpahku ? 'upahku' : 'gudanku'];
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
   const railShown = isRab && !wide && railOpen;
@@ -238,9 +274,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!window.matchMedia('(min-width: 1920px)').matches) setRailOpen(false);
   }, [pathname]);
+  // Laci HP ditutup saat pindah halaman dan lewat tombol Escape
+  useEffect(() => setDrawerOpen(false), [pathname]);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const tutup = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', tutup);
+    return () => window.removeEventListener('keydown', tutup);
+  }, [drawerOpen]);
   const isActivePath = (href: string) => {
     if (href.includes('?')) return false;
-    if (href === '/') return pathname === '/';
+    if (href === '/' || href === UPAHKU_HOME) return pathname === href; // beranda: tidak ikut menyala di halaman lain
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
@@ -266,6 +312,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         key={item.href}
         href={item.href}
         onClick={onNavigate}
+        aria-current={active ? 'page' : undefined}
         className={`flex min-h-[44px] items-center gap-3 rounded-control px-3.5 py-2 text-sm font-medium transition-colors ${
           active
             ? 'bg-white/10 font-semibold text-primary'
@@ -291,11 +338,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Brand */}
       <div className="mb-3 flex items-center gap-3 border-b border-white/10 pb-3.5">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-primary text-sm font-bold text-primary-fg">
-          {isRab ? 'RB' : 'GK'}
+          {kerangka.logo}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-bold text-white">{isRab ? 'RaB.Ku' : 'GudanKu'}</div>
-          <div className="truncate text-xs text-white/60">{isRab ? 'Rencana Anggaran Biaya' : 'Pergudangan & Konstruksi'}</div>
+          <div className="truncate text-base font-bold text-white">{kerangka.nama}</div>
+          <div className="truncate text-xs text-white/60">{kerangka.keterangan}</div>
         </div>
         {/* Notulen 8.1: toggle cepat Mode Malam / Siang tepat di sebelah judul aplikasi */}
         <button
@@ -321,18 +368,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Tombol Aksi Utama Paling Atas (shade lebih cerah dari latar sidebar) */}
       <Link
-        href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
+        href={kerangka.aksi.href}
         onClick={onNavigate}
         className="mb-3 flex min-h-touch-lg items-center justify-center gap-2 rounded-control bg-primary px-3 py-2.5 text-center text-sm font-bold text-primary-fg shadow-sm transition hover:bg-primary-hover"
       >
         <Plus className="h-4 w-4 shrink-0" />
-        <span>{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
+        <span>{kerangka.aksi.label}</span>
       </Link>
 
       {isRab ? (
         <nav aria-label="Menu RaB.Ku" className="flex flex-col gap-1">
           {RAB_MENU.map((item) => renderMenuItem(item, onNavigate))}
         </nav>
+      ) : isUpahku ? (
+        UPAHKU_MENU.map((kelompok, i) => (
+          <React.Fragment key={kelompok.nama}>
+            {i > 0 && <hr className="my-2 border-white/10" />}
+            <nav aria-label={kelompok.nama} className="flex flex-col gap-1">
+              {kelompok.menu.map((item) => renderMenuItem(item, onNavigate))}
+            </nav>
+          </React.Fragment>
+        ))
       ) : (
       <>
       {/* Kelompok Menu Utama */}
@@ -446,9 +502,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   /** Ultrawide: bar menu kedua (warna sidebar). Dipakai juga oleh Lembar Kerja RAB (top bar sendiri). */
   const renderWideNav = () => (
     <nav aria-label="Menu utama" className="bg-brand">
-      <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
+      <div className={`mx-auto flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none] md:px-6 ${kerangka.lebar}`}>
         {isRab ? (
           RAB_MENU.map(renderWideItem)
+        ) : isUpahku ? (
+          UPAHKU_MENU.map((kelompok, i) => (
+            <React.Fragment key={kelompok.nama}>
+              {i > 0 && wideDivider}
+              {kelompok.menu.map(renderWideItem)}
+            </React.Fragment>
+          ))
         ) : (
           <>
             {MAIN_MENU.map(renderWideItem)}
@@ -460,13 +523,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         <span className="flex-1" />
         <Link
-          href={isRab ? '/rab?aksi=baru' : '/mutasi-barang?tab=transfer&mode=outbound'}
-          title={isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}
+          href={kerangka.aksi.href}
+          title={kerangka.aksi.label}
           // Update 3 Des 2026 22:44: tombol lebih kecil + label (sama dengan tombol di sidebar)
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-xs font-bold text-primary-fg hover:bg-primary-hover"
         >
           <Plus className="h-4 w-4 shrink-0" />
-          <span className="whitespace-nowrap">{isRab ? 'Buat RAB Baru' : 'Kirim Barang ke Proyek'}</span>
+          <span className="whitespace-nowrap">{kerangka.aksi.label}</span>
         </Link>
         {wideDivider}
         <button
@@ -601,7 +664,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Top Header — isi dibatasi container yang sama dengan <main> (margin kiri-kanan sejajar konten) */}
         {!ownTopBar && (
         <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${isRab ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
+          <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${kerangka.lebar}`}>
             <div className="flex items-center gap-2">
               {isRab && !wide && (
                 <>
@@ -632,9 +695,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <Menu className="h-5 w-5" />
                   </button>
-                  <Link href={isRab ? '/rab' : '/'} className="mr-2 flex items-center gap-2" aria-label={isRab ? 'RaB.Ku - Daftar RAB' : 'GudanKu - Dashboard'}>
-                    <span className="grid h-9 w-9 place-items-center rounded-control bg-primary text-xs font-bold text-primary-fg">{isRab ? 'RB' : 'GK'}</span>
-                    <span className="text-base font-bold text-brand">{isRab ? 'RaB.Ku' : 'GudanKu'}</span>
+                  <Link href={kerangka.beranda} className="mr-2 flex items-center gap-2" aria-label={kerangka.berandaLabel}>
+                    <span className="grid h-9 w-9 place-items-center rounded-control bg-primary text-xs font-bold text-primary-fg">{kerangka.logo}</span>
+                    <span className="text-base font-bold text-brand">{kerangka.nama}</span>
                   </Link>
                 </>
               )}
@@ -647,7 +710,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Menu className="h-5 w-5" />
               </button>
               <div className="md:hidden">
-                <div className="text-sm font-bold text-brand">{isRab ? 'RaB.Ku' : 'GudanKu'}</div>
+                <div className="text-sm font-bold text-brand">{kerangka.nama}</div>
                 <div className="text-xs text-slate-500">
                   {activeUser ? `${activeUser.full_name} (${roleLabel(activeUser.role)})` : 'Memuat...'}
                 </div>
@@ -697,9 +760,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Page Container */}
-        <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none min-[1920px]:max-w-[1680px]' : 'max-w-[1680px]') : 'max-w-6xl'}`}>
+        <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none min-[1920px]:max-w-[1680px]' : 'max-w-[1680px]') : kerangka.lebar}`}>
           {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali Lembar Kerja RAB) */}
-          {!ownTopBar && <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} />}
+          {!ownTopBar && <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} upahku={isUpahku} />}
           {loading || !snapshot || rabOnlyBlocked ? (
             <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
               {rabOnlyBlocked ? 'Membuka RaB.Ku...' : 'Menyiapkan database offline Dexie & data proyek...'}
@@ -716,7 +779,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Quick Navigation (48px+ touch targets) */}
       <nav
         aria-label="Navigasi Cepat Bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-1 py-1 shadow-lg md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-slate-200 bg-white px-1 py-1 shadow-lg md:hidden"
       >
         {(isRab
           ? [
@@ -728,6 +791,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               { href: '/rab?aksi=impor', label: 'Impor', icon: FileSpreadsheet },
               { href: '/rab?aksi=aturan', label: 'Aturan', icon: Lightbulb },
             ]
+          : isUpahku
+          ? UPAHKU_BAR_BAWAH.map((m) => ({ href: m.href, label: m.shortLabel, icon: m.icon }))
           : [
               { href: '/', label: 'Home', icon: LayoutDashboard },
               { href: '/mutasi-barang', label: 'Mutasi', icon: ArrowLeftRight },
@@ -742,6 +807,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? 'page' : undefined}
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium ${
                 active ? 'bg-primary-soft font-semibold text-brand' : 'text-slate-600'
               }`}
