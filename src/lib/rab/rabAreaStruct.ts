@@ -124,6 +124,17 @@ export function areaBeamPrims(site: RabSiteModel, floor: number, layer: 'BALOK' 
   return areaBeamEdges(site, floor, layer).flatMap(([s, e]) => band(layer, s, e, width));
 }
 
+/** Titik & tinggi kolom area (opsi struktur Kolom). */
+export function areaColumnPoints(site: RabSiteModel): { floor: number; p: Pt; h: number }[] {
+  site = calcView(site);
+  const pos = layoutSite(site);
+  return (site.areas || []).flatMap((a) => {
+    const o = areaOpts(a);
+    const poly = o.kolom ? areaPoly(site, a, pos) : null;
+    return (poly ? (isAttachedBalkon(a) ? poly.slice(2) : poly) : []).map((p) => ({ floor: a.floor ?? 1, p, h: n(o.height) > 0 ? n(o.height) : 3 }));
+  });
+}
+
 /** Kolom area (kotak) di tiap titik sudut. */
 export function areaColumnPrims(site: RabSiteModel, floor: number, size: number): Prim[] {
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area

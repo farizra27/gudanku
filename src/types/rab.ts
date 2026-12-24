@@ -1732,6 +1732,10 @@ export interface RabRebarSpec {
   begel_s: number;
   /** Tangga: jumlah tulangan siku tiap anak tangga (4–8), berdiameter tulangan bagi. */
   siku?: number;
+  /** Selimut beton (m): jarak muka beton ke sisi luar begel. Kosong = bawaan jenisnya. */
+  cover?: number;
+  /** Letak batang selain 4 sudut, pecahan -1..1 dari kotak dalam begel [lebar, tinggi]; tinggi +1 = atas. Kosong = otomatis. */
+  at?: [number, number][];
 }
 
 /** Semua panjang dalam meter. */

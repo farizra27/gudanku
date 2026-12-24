@@ -234,3 +234,46 @@ export function stairBars(st: RabStair, rise: number, spec: RabRebarSpec, beam: 
   }
   return out;
 }
+
+export interface CantFrame {
+  pts: Pt[];
+  /** Muka dinding di tengah bukaan, arah sepanjang dinding & arah keluar. */
+  mid: Pt;
+  u: Pt;
+  n: Pt;
+  t: number;
+}
+/** Panjang kaki besi U di ujung bebas topian: 40% lebar topian, 10–40 cm. */
+export const uLap = (depth: number) => Math.max(0.1, Math.min(0.4, depth * 0.4));
+
+/**
+ * Besi topian / pelat kantilever; z relatif terhadap dasar pelat. Tulangan utama berada di sisi atas (momen negatif):
+ * ditekuk turun di dalam balok gantung lalu berhak di dasarnya, menerus ke ujung bebas, ditutup besi U. Tulangan bagi
+ * terletak di bawah tulangan utama. `anchor` = sisi dalam begel balok [dari muka dinding, dasar balok dari dasar pelat].
+ */
+export function cantileverBars(g: CantFrame, spec: RabRebarSpec, cover: number, hook: number, anchor: { back: number; bottom: number } | null): MatBar[] {
+  const s = Math.max(0.03, spec.begel_s);
+  const [r, rb] = [spec.d / 2000, spec.begel_d / 2000];
+  const top = g.t - cover - r;
+  const low = Math.min(cover + r, top);
+  const out = (p: Pt) => (p[0] - g.mid[0]) * g.n[0] + (p[1] - g.mid[1]) * g.n[1];
+  const res: MatBar[] = [];
+  const main = (pts: P3[]) => res.push({ role: 'UTAMA', d: spec.d, ulir: !!spec.ulir, pts, hook: false });
+  for (const [p, q] of meshLines(g.pts, [], g.n, s, cover)) {
+    const [a, b] = out(p) <= out(q) ? [p, q] : [q, p];
+    const [ya, yb] = [out(a), out(b)];
+    const P = (y: number, z: number, side = 0): P3 => [a[0] + g.n[0] * (y - ya) + g.u[0] * side, a[1] + g.n[1] * (y - ya) + g.u[1] * side, z];
+    if (anchor && ya < cover + 0.02) {
+      const zb = Math.min(anchor.bottom + r, top);
+      const leg = Math.min(Math.max(hook, 0.1), anchor.back * 2);
+      main([...(top - zb > 0.02 ? [P(-anchor.back + leg, zb), P(-anchor.back, zb)] : []), P(-anchor.back, top), P(yb, top)]);
+    } else main([P(ya, top), P(yb, top)]);
+    // Besi U di samping tulangan utama, menutup ujung bebas pelat.
+    const lap = Math.min(uLap(yb), Math.max(0, yb - ya));
+    if (lap > 0.03 && top - low > 0.01) main([P(yb - lap, top, 2 * r), P(yb, top, 2 * r), P(yb, low, 2 * r), P(yb - lap, low, 2 * r)]);
+    if (spec.n > 1) main([P(ya, low), P(yb, low)]);
+  }
+  for (const [a, b] of meshLines(g.pts, [], g.u, s, cover))
+    for (const z of spec.n > 1 ? [top - r - rb, low + r + rb] : [top - r - rb]) res.push({ role: 'BAGI', d: spec.begel_d, ulir: false, pts: [[a[0], a[1], z], [b[0], b[1], z]], hook: false });
+  return res;
+}

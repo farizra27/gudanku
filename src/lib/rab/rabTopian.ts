@@ -6,6 +6,7 @@
 import { lintelSpan } from './rabCornerGlass';
 import { cantPrims, cantsOf, cantTopPoly, outsideFrame } from './rabCantilever';
 import { hangW } from './rabWallMat';
+import { rawView } from './rabAreaRoom';
 import type { RabSiteModel, RabTopian } from '@/types/rab';
 import { centroidOf, linePoint, polyArea, type Pt } from './rabGeom';
 import { drawWallT, layoutSite, placeOpenings, roomPolyOf, type PlacedOpening, type Prim, type Rect } from './rabPlan';
@@ -229,6 +230,7 @@ export function topianPrims(site: RabSiteModel, ops: PlacedOpening[], pos: Map<s
 
 /** Total topian proyek: jumlah, luas (m²), volume beton (m³). */
 export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: number; why: string; paint: number; paintWhy: string } {
+  site = rawView(site);
   const pos = layoutSite(site);
   let n = 0;
   let m2 = 0;
@@ -269,17 +271,27 @@ export function topianTotals(site: RabSiteModel): { n: number; m2: number; m3: n
  * bahan dinding (hangW), tinggi = hang_h (bawaan 15 cm). Bukaan bertopian: topian menempel ke balok gantung, jadi balok gantung
  * setinggi minimal jarak topian + tebal topian.
  */
+/** Balok gantung di bawah topian sepanjang topiannya, tidak melewati ujung dinding sisi itu. */
+function withTopianReach(o: PlacedOpening, g: TopianGeom | null, span: [number, number], w: number): [number, number] {
+  if (!g || o.corner) return span;
+  const ang = ((o.ang ?? (o.o === 'V' ? 90 : 0)) * Math.PI) / 180;
+  const dir = Math.cos(ang) * g.u[0] + Math.sin(ang) * g.u[1] >= 0 ? 1 : -1;
+  const ts = g.pts.map((p) => (o.a + o.b) / 2 + dir * topianLocal(g, p)[0]);
+  return [Math.min(span[0], Math.max(o.wall_a - w / 2, Math.min(...ts))), Math.max(span[1], Math.min(o.wall_b + w / 2, Math.max(...ts)))].map(r3) as [number, number];
+}
+
 /** QA 18 Des: ukuran balok gantung satu bukaan (tumpuan tiap sisi, tinggi; ikut tinggi topian bila ada). */
-export function lintelDims(site: RabSiteModel, o: PlacedOpening, pos = layoutSite(site)): { seat: number; h: number } | null {
+export function lintelDims(site: RabSiteModel, o: PlacedOpening, pos = layoutSite(site), w = hangW(site)): { seat: number; h: number; span: [number, number] } | null {
   if (o.type.kind !== 'PINTU' && o.type.kind !== 'JENDELA') return null;
   const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
   const seat = Number(st.hang_seat) >= 0 && st.hang_seat != null ? Number(st.hang_seat) : 0.15;
   const h0 = Number(st.hang_h) > 0 ? Number(st.hang_h) : 0.15;
   const g = topianGeom(site, o, pos);
-  return { seat, h: g ? Math.max(h0, g.gap + g.t) : h0 };
+  return { seat, h: g ? Math.max(h0, g.gap + g.t) : h0, span: withTopianReach(o, g, lintelSpan(o, seat, w), w) };
 }
 
 export function lintelTotals(site: RabSiteModel): { n: number; len: number; m3: number; form: number; why: string } {
+  site = rawView(site); // bukaan di dinding Area ikut
   const pos = layoutSite(site);
   const st = site.structure || ({} as NonNullable<RabSiteModel['structure']>);
   const seat = Number(st.hang_seat) >= 0 && st.hang_seat != null ? Number(st.hang_seat) : 0.15;
@@ -294,7 +306,7 @@ export function lintelTotals(site: RabSiteModel): { n: number; len: number; m3: 
     if (o.type.kind !== 'PINTU' && o.type.kind !== 'JENDELA') continue;
     const g = topianGeom(site, o, pos);
     const h = g ? Math.max(h0, g.gap + g.t) : h0;
-    const [l0, l1] = lintelSpan(o, seat, w);
+    const [l0, l1] = withTopianReach(o, g, lintelSpan(o, seat, w), w);
     const L = l1 - l0;
     n++;
     if (g) nTop++;
@@ -303,5 +315,5 @@ export function lintelTotals(site: RabSiteModel): { n: number; len: number; m3: 
     form += L * h * 2 + (o.b - o.a) * w;
   }
   const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
-  return { n, len: r3(len), m3: r3(m3), form: r3(form), why: `${n} bukaan (${nTop} bertopian, topian menempel ke balok gantung) · panjang = bolongan + 2 × ${f2(seat)} m, lebar ${f2(w)} m, tinggi ${f2(h0)} m` };
+  return { n, len: r3(len), m3: r3(m3), form: r3(form), why: `${n} bukaan (${nTop} bertopian, topian menempel ke balok gantung) · panjang = bolongan + 2 × ${f2(seat)} m (minimal sepanjang topiannya), lebar ${f2(w)} m, tinggi ${f2(h0)} m` };
 }
