@@ -161,6 +161,10 @@ html.dark[data-contrast='MAX'] .up { --bg: #000000; --garis: #808080; --garis2: 
     --gk-primary-fg: 18 18 18;
   }
 }
+/* Menu yang sedang dibuka tetap kuning, sama dengan layar dan aplikasi lain (diminta Fariz, 25 Des 2026) */
+.upk :is(.bg-brand, .md\:bg-brand) [aria-current='page'] {
+  color: #fad000;
+}
 html[data-contrast='HIGH'] .upk {
   --gk-bg: 228 228 228;
   --gk-slate-50: 240 240 240;
