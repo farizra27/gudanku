@@ -28,6 +28,7 @@ import {
   DraftingCompass,
   Search,
   PanelLeft,
+  ScrollText,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -77,11 +78,14 @@ const LOCATION_MENU: NavItem[] = [
 ];
 
 // RaB.Ku (/rab) — menu aplikasi RAB (khusus OWNER), tampil saat App-Switcher berada di RaB.Ku
+const PATCH_NOTE = '/settings/patch-note';
+
 const RAB_MENU: NavItem[] = [
   { href: '/rab', label: 'Daftar Proyek & RAB', shortLabel: 'RAB', icon: Calculator },
   { href: '/rab/dwg', label: 'DWG Editor', shortLabel: 'DWG', icon: DraftingCompass },
   { href: '/rab?aksi=impor', label: 'Impor Excel RAB Lama', shortLabel: 'Impor', icon: FileSpreadsheet },
   { href: '/rab?aksi=aturan', label: 'Aturan Saran Item', shortLabel: 'Aturan', icon: Lightbulb },
+  { href: PATCH_NOTE, label: 'Patch Note', shortLabel: 'Patch', icon: ScrollText },
 ];
 
 const MASTER_MENU: NavItem[] = [
@@ -291,6 +295,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isActivePath = (href: string) => {
     if (/[?#]/.test(href)) return false;
     if (href === RAB_HOME && pathname === '/rab/dwg') return false;
+    if (href === '/settings' && isRab && pathname === PATCH_NOTE) return false;
     if (href === '/' || href === UPAHKU_HOME) return pathname === href; // beranda: tidak ikut menyala di halaman lain
     return pathname === href || pathname.startsWith(`${href}/`);
   };

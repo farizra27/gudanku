@@ -275,3 +275,26 @@ export const btnDanger =
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4';
 export const btnGhostSm =
   'inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-control px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 [&_svg]:h-3.5 [&_svg]:w-3.5';
+
+/** Kotak bagian di Edit Ruangan: judul kecil + isi. */
+export function FormBox({ title, action, testId, children }: { title: string; action?: React.ReactNode; testId?: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid={testId}>
+      <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
+        <h4 className="text-sm font-bold text-slate-900">{title}</h4>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Satuan di dalam kotak isian (kanan). */
+export function WithUnit({ unit, children }: { unit: string; children: React.ReactNode }) {
+  return (
+    <span className="relative block">
+      {children}
+      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs font-normal text-slate-500">{unit}</span>
+    </span>
+  );
+}

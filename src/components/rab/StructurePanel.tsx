@@ -8,6 +8,7 @@ import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStruct
 import { ringDims } from '@/lib/rab/rabElevation';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
 import { floorName } from '@/lib/rab/rabFloors';
+import { CementCard } from './CementCard';
 import { MiniPlan } from './MiniPlan';
 import { BeamIcon, ColIcon, FootIcon, PracIcon, SlabIcon, SloofIcon } from './QtyIcons';
 import { qtyCap, qtyCard } from './QuantitySection';
@@ -140,6 +141,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
           </p>
         </details>
       </div>
+      <CementCard site={site} sum={sum} readOnly={readOnly} onChange={onChange} />
       {(() => {
         const changed = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.suggested).length, 0);
         const manual = sum.floors.reduce((a, f) => a + f.columns.filter((c) => c.manual_id).length, 0);

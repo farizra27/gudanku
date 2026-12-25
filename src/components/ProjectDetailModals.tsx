@@ -17,6 +17,8 @@ import { DistrictSelect, StoreySelect } from '@/components/DistrictSelect';
 import { OwnerInput } from '@/components/OwnerInput';
 import { NumberInput } from '@/components/ui/number-input';
 import { isOwnerLike } from '@/lib/roles';
+import { AccessBadge } from '@/components/live/AccessPicker';
+import { ACCESS, ACCESS_HINT, ACCESS_LABEL, refreshAccessMap, saveAccess, type Access } from '@/lib/live/access';
 import { ORIGIN_LABEL, deleteBlocker, deleteSharedProject, projectOrigin, type AppOrigin } from '@/lib/projectShare';
 
 /**
@@ -39,7 +41,8 @@ export function EditProjectModal({
   onDeleted?: () => void;
   onCreated?: (p: ProjectRecord) => void;
 }) {
-  const { snapshot, reload, notify, activeUser } = useAppData();
+  const { snapshot, reload, notify, activeUser, onlineMode } = useAppData();
+  const [access, setAccess] = useState<Access>('PUBLIC');
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
@@ -65,6 +68,7 @@ export function EditProjectModal({
     setEstEnd(project?.estimated_end_date || '');
     setDistrict(project?.district || '');
     setStoreys(project?.storeys ? String(project.storeys) : '');
+    setAccess('PUBLIC');
   }, [open, project]);
 
   if (!open || !snapshot) return null;
@@ -87,7 +91,15 @@ export function EditProjectModal({
                 { project_name: name, owner_name: owner, address, google_maps_link: maps || null, land_area_m2: land ? Number(land) : null, banner_photo_url: banner || null, start_date: start, estimated_end_date: estEnd || null, district: district || null, storeys: Number(storeys) || null },
                 { origin_app: app }
               );
-              notify(`Proyek "${created.project_name}" dibuat.`, 'success');
+              try {
+                if (access !== 'PUBLIC') {
+                  await saveAccess(created.project_id, access);
+                  await refreshAccessMap();
+                }
+                notify(`Proyek "${created.project_name}" dibuat.`, 'success');
+              } catch (err) {
+                notify(`Proyek dibuat, tetapi aksesnya masih Public. ${err instanceof Error ? err.message : ''}`, 'error');
+              }
               await reload();
               onCreated?.(created);
               onClose();
@@ -143,6 +155,24 @@ export function EditProjectModal({
           Pemilik Rumah *
           <OwnerInput required value={owner} onChange={setOwner} />
         </div>
+        {!project && app === 'RABKU' && onlineMode && (
+          <label className="flex flex-col gap-1 font-bold text-slate-700">
+            Access Permission
+            {isOwnerLike(activeUser?.role) ? (
+              <select value={access} onChange={(e) => setAccess(e.target.value as Access)} className={input} data-testid="project-access-new">
+                {ACCESS.map((a) => (
+                  <option key={a} value={a}>
+                    {ACCESS_LABEL[a]}: {ACCESS_HINT[a]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="flex items-center gap-2 font-normal text-slate-500">
+                <AccessBadge access="PUBLIC" /> Bisa dibuka Admin dan semua Staff RaB.Ku.
+              </span>
+            )}
+          </label>
+        )}
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Alamat
           <input value={address} onChange={(e) => setAddress(e.target.value)} className={input} />

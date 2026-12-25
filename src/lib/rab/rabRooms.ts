@@ -74,13 +74,8 @@ export const SIDE_LABEL: Record<WallSide, string> = {
 
 export const SIDE_NAMES = ['Depan', 'Kanan', 'Belakang', 'Kiri'] as const;
 
-export type RoomPreset = 'TENGAH' | 'PINGGIR' | 'POJOK' | 'MENONJOL';
-export const PRESETS: Record<RoomPreset, { label: string; hint: string; sides: RabRoom['sides'] }> = {
-  TENGAH: { label: 'Tengah', hint: 'semua sisi dempet ruang', sides: ['DEMPET_RUANG', 'DEMPET_RUANG', 'DEMPET_RUANG', 'DEMPET_RUANG'] },
-  PINGGIR: { label: 'Pinggir', hint: '1 sisi luar', sides: ['LUAR', 'DEMPET_RUANG', 'DEMPET_RUANG', 'DEMPET_RUANG'] },
-  POJOK: { label: 'Pojok', hint: '2 sisi luar', sides: ['LUAR', 'LUAR', 'DEMPET_RUANG', 'DEMPET_RUANG'] },
-  MENONJOL: { label: 'Menonjol', hint: '3 sisi luar', sides: ['LUAR', 'LUAR', 'DEMPET_RUANG', 'LUAR'] },
-};
+/** Jenis sisi bawaan ruangan baru; diubah per sisi di Penempatan Dinding. */
+export const NEW_ROOM_SIDES: RabRoom['sides'] = ['LUAR', 'DEMPET_RUANG', 'DEMPET_RUANG', 'DEMPET_RUANG'];
 
 export function emptySite(): RabSiteModel {
   return {
