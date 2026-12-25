@@ -72,7 +72,7 @@ export function RebarPlanLayer({ site, floor, lowest, k, onPick, noCol = false }
     }
     return { paths, mats, dots, labels };
   }, [cages, floor, lowest, site]);
-  const gaps = React.useMemo(() => rebarEls(site).filter((e) => e.s.own && planShows(e, floor, lowest)), [site, floor, lowest]);
+  const gaps = React.useMemo(() => rebarEls(site).filter((e) => (e.s.own || e.s.own_d) && planShows(e, floor, lowest)), [site, floor, lowest]);
   const els = React.useMemo(() => (onPick ? rebarEls(site).filter((e) => planShows(e, floor, lowest) && (!noCol || !!e.s.b)).sort((a, b) => Number(!a.s.b) - Number(!b.s.b)) : []), [site, floor, lowest, onPick, noCol]);
   return (
     <>
@@ -91,7 +91,7 @@ export function RebarPlanLayer({ site, floor, lowest, k, onPick, noCol = false }
         const g = e.s.b ? (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI : 0;
         return (
           <text key={e.key} transform={`translate(${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}) rotate(${g > 90.1 || g <= -89.9 ? g + 180 : g})`} y={0.34 * k} fontSize={0.11 * k} fontWeight={700} textAnchor="middle" fill="#0f766e" stroke="#fff" strokeWidth={0.03 * k} paintOrder="stroke" data-testid="rebar-own-label">
-            begel sendiri {(Math.round(e.s.s * 1000) / 10).toLocaleString('id-ID')} cm
+            begel sendiri {[e.s.own_d ? `Ø${e.s.d}` : '', e.s.own ? `${(Math.round(e.s.s * 1000) / 10).toLocaleString('id-ID')} cm` : ''].filter(Boolean).join(' · ')}
           </text>
         );
       })}

@@ -3,7 +3,7 @@
 import React from 'react';
 import { Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { RabRebarKind, RabRebarSpec } from '@/types/rab';
-import { barLayout, barsAt, begelSize, REBAR_MIN_N } from '@/lib/rab/rabRebar';
+import { barLayout, barsAt, begelSize, REBAR_MIN_N, type Cover } from '@/lib/rab/rabRebar';
 import { btnGhostSm } from './RabUi';
 
 type At = [number, number];
@@ -37,7 +37,7 @@ function snapAt(u: number, v: number, others: At[], x: number, y: number): At {
   return onSide(s, r3(t));
 }
 
-export function BarPlacer({ kind, spec, w, h, cover, readOnly, label, onChange }: { kind: RabRebarKind; spec: RabRebarSpec; w: number; h: number; cover: number; readOnly: boolean; label: string; onChange: (at: At[] | undefined) => void }) {
+export function BarPlacer({ kind, spec, w, h, cover, readOnly, label, onChange }: { kind: RabRebarKind; spec: RabRebarSpec; w: number; h: number; cover: Cover; readOnly: boolean; label: string; onChange: (at: At[] | undefined) => void }) {
   const ref = React.useRef<SVGSVGElement>(null);
   const [drag, setDrag] = React.useState<{ i: number; at: At[] } | null>(null);
   const [sel, setSel] = React.useState<number | null>(null);

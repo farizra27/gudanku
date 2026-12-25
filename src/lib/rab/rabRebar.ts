@@ -51,7 +51,7 @@ export const BAR_DIAS = [6, 8, 10, 12, 13, 16, 19, 22];
 /** Sambungan lewatan untuk tulangan yang lebih panjang dari satu batang: 40 × diameter. */
 const LAP_D = 40;
 
-export type RebarLengths = Required<Omit<RabRebar, 'spec' | 'own' | 'col_join' | 'kp_stek'>>;
+export type RebarLengths = Required<Omit<RabRebar, 'spec' | 'own' | 'own_d' | 'begel_uni' | 'col_join' | 'kp_stek'>>;
 export const REBAR_LEN_DEFAULT: RebarLengths = { hook: 0.05, anchor: 0.3, stek: 0.5, stek_roof: 0.2, kp_beam: 0.3, kp_out: 0.5, begel_hook: 0.05, cover: 0.025 };
 export const REBAR_SPEC_DEFAULT: Record<RabRebarKind, RabRebarSpec> = {
   K1: { n: 8, d: 12, begel_d: 8, begel_s: 0.15 },
@@ -78,7 +78,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export function rebarLengths(site: RabSiteModel): RebarLengths {
-  const { spec: _spec, own: _own, col_join: _join, kp_stek: _old, ...own } = site.structure?.rebar || {};
+  const { spec: _spec, own: _own, own_d: _ownD, begel_uni: _uni, col_join: _join, kp_stek: _old, ...own } = site.structure?.rebar || {};
   return { ...REBAR_LEN_DEFAULT, ...own };
 }
 /** Cara pasang besi kolom lantai atas. */
@@ -88,22 +88,37 @@ export function setColJoin(site: RabSiteModel, v: RabColJoin): RabRebar | undefi
   if (v === 'DAK') delete next.col_join;
   return clean(next);
 }
+/** Ukuran Begel Universal (mm); undefined = tiap jenis memakai diameternya sendiri. */
+export const begelUni = (site: RabSiteModel): number | undefined => site.structure?.rebar?.begel_uni || undefined;
 export function rebarSpec(site: RabSiteModel, k: RabRebarKind): RabRebarSpec {
   const s = { ...REBAR_SPEC_DEFAULT[k], ...site.structure?.rebar?.spec?.[k] };
   if (s.siku != null) s.siku = Math.max(SIKU_N[0], Math.min(SIKU_N[1], Math.round(s.siku)));
+  const uni = begelUni(site);
+  if (uni && !isMat(k) && !s.begel_free) s.begel_d = uni;
   if (s.at) s.n = 4 + s.at.length;
   if (s.n < REBAR_MIN_N[k]) return { ...s, n: REBAR_MIN_N[k], at: undefined };
   return s;
 }
 /** Selimut beton sampai sisi luar begel (m). Kolom praktis & balok gantung 10 × 10 memakai 1 cm, jadi begelnya 8 × 8. */
 export const COVER_SMALL = 0.01;
-export function coverOf(site: RabSiteModel, k: RabRebarKind): number {
-  const own = site.structure?.rebar?.spec?.[k]?.cover;
+/** Selimut [sisi pendek, sisi panjang] kolom atau [samping, atas & bawah] balok. */
+export type Cover = [number, number];
+export function coverOf(site: RabSiteModel, k: RabRebarKind): Cover {
+  const own = site.structure?.rebar?.spec?.[k];
   const L = rebarLengths(site);
-  return own ?? (k === 'KP' || k === 'GANTUNG' ? Math.min(COVER_SMALL, L.cover) : L.cover);
+  const c = own?.cover ?? (k === 'KP' || k === 'GANTUNG' ? Math.min(COVER_SMALL, L.cover) : L.cover);
+  return [c, own?.cover_l ?? c];
 }
+/** Selimut searah [lebar, tinggi] penampang ini: kolom yang rebah ditukar supaya sisi panjangnya tetap sama. */
+export const coverAt = (site: RabSiteModel, k: RabRebarKind, w: number, h: number): Cover => {
+  const [a, b] = coverOf(site, k);
+  return isColKind(k) && w > h + 1e-6 ? [b, a] : [a, b];
+};
 /** Kolom: sisa batang di sisi panjangnya. Balok: di sisi atas & bawah. */
 export const isColKind = (k: RabRebarKind) => k === 'K1' || k === 'KP';
+
+/** Jenis yang memakai begel (bukan pelat anyaman). */
+export const isBegelKind = (k: RabRebarKind) => !isMat(k);
 
 /** Berat besi (kg per m) = d² ÷ 162. */
 export const barKg = (d: number) => (d * d) / 162;
@@ -130,18 +145,18 @@ export function autoBars(k: RabRebarKind, n: number): [number, number][] {
 export const barsAt = (k: RabRebarKind, s: RabRebarSpec): [number, number][] => s.at ?? autoBars(k, s.n);
 
 /** Letak pusat tulangan di penampang (m dari pusat; u = lebar, v = tinggi, atas = +), menempel di sisi dalam begel. Kolom pipih: v = sisi panjangnya. */
-export function barLayout(k: RabRebarKind, s: RabRebarSpec, w: number, h: number, cover: number): [number, number][] {
-  if (isColKind(k) && w > h + 1e-6) return barLayout(k, s, h, w, cover).map(([x, y]) => [y, x]);
-  const e = cover + s.begel_d / 1000 + s.d / 2000;
-  const x = Math.max(0.005, w / 2 - e);
-  const y = Math.max(0.005, h / 2 - e);
+export function barLayout(k: RabRebarKind, s: RabRebarSpec, w: number, h: number, cover: Cover): [number, number][] {
+  if (isColKind(k) && w > h + 1e-6) return barLayout(k, s, h, w, [cover[1], cover[0]]).map(([x, y]) => [y, x]);
+  const e = s.begel_d / 1000 + s.d / 2000;
+  const x = Math.max(0.005, w / 2 - cover[0] - e);
+  const y = Math.max(0.005, h / 2 - cover[1] - e);
   return [[-1, -1], [1, -1], [1, 1], [-1, 1], ...barsAt(k, s)].map(([u, v]) => [u * x, v * y]);
 }
 
 /** Ukuran luar begel (m): penampang beton dikurangi selimut di kedua sisi. */
-export const begelSize = (w: number, h: number, cover: number): [number, number] => [r3(Math.max(0.03, w - 2 * cover)), r3(Math.max(0.03, h - 2 * cover))];
+export const begelSize = (w: number, h: number, cover: Cover): [number, number] => [r3(Math.max(0.03, w - 2 * cover[0])), r3(Math.max(0.03, h - 2 * cover[1]))];
 /** Panjang satu begel (m) = keliling dalam selimut beton + 2 hak. */
-export const begelLen = (w: number, h: number, L: RebarLengths, cover = L.cover) => {
+export const begelLen = (w: number, h: number, L: RebarLengths, cover: Cover) => {
   const [a, b] = begelSize(w, h, cover);
   return r3(2 * (a + b) + 2 * L.begel_hook);
 };
@@ -161,6 +176,9 @@ export interface RebarSpan {
   /** Jarak begel (m); `own` = dilepas dari pengaturan universal. */
   s: number;
   own: boolean;
+  /** Diameter begel (mm); `own_d` = diputus dari jenisnya / Begel Universal. */
+  d: number;
+  own_d: boolean;
   begel: number;
 }
 export interface RebarPiece {
@@ -353,6 +371,7 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
   const floors = floorsOf(site);
   const out: RebarPiece[] = [];
   const own = site.structure?.rebar?.own || {};
+  const ownD = site.structure?.rebar?.own_d || {};
   const add = ({ cuts, ...p }: Omit<RebarPiece, 'bar' | 'begel' | 'begel_len' | 'count' | 'spans'> & { count?: number; cuts?: number[] }) => {
     if (!(p.len > 0)) return;
     const s = rebarSpec(site, p.kind);
@@ -364,9 +383,9 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
       const [q, r] = [at(ts[i]), b && at(t)];
       const key = spanKey(p.kind, p.floor, q, r);
       const gap = own[key] ?? s.begel_s;
-      return { key, a: q, ...(r ? { b: r } : {}), from: ts[i], len, s: gap, own: own[key] != null, begel: Math.ceil(len / Math.max(0.02, gap) - 1e-6) };
+      return { key, a: q, ...(r ? { b: r } : {}), from: ts[i], len, s: gap, own: own[key] != null, d: ownD[key] ?? s.begel_d, own_d: ownD[key] != null, begel: Math.ceil(len / Math.max(0.02, gap) - 1e-6) };
     });
-    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), spans, begel: spans.reduce((n, x) => n + x.begel, 0), begel_len: begelLen(p.w, p.h, L, coverOf(site, p.kind)) });
+    out.push({ count: 1, ...p, len: r3(p.len), bar: total(p.parts), spans, begel: spans.reduce((n, x) => n + x.begel, 0), begel_len: begelLen(p.w, p.h, L, coverAt(site, p.kind, p.w, p.h)) });
   };
 
   /** Beton di bawah lantai `f`: sloof di lantai terbawah, selain itu balok & dak lantai di bawahnya. */
@@ -508,8 +527,8 @@ export function topianRebar(site: RabSiteModel): TopianRebar[] {
   const L = rebarLengths(site);
   const s = rebarSpec(site, 'TOPIAN');
   const beam = rebarSpec(site, 'GANTUNG');
-  const cb = coverOf(site, 'GANTUNG') + beam.begel_d / 1000;
-  const back = drawWallT(site) / 2 + hangW(site) / 2 - cb - s.d / 2000;
+  const [cs, cb] = coverOf(site, 'GANTUNG').map((c) => c + beam.begel_d / 1000);
+  const back = drawWallT(site) / 2 + hangW(site) / 2 - cs - s.d / 2000;
   const out: TopianRebar[] = [];
   const keyOf = (o: { room_id: string; opening_idx: number; unit_idx: number }) => `${o.room_id}:${o.opening_idx}:${o.unit_idx}`;
   for (const o of placeOpenings(site, pos)) {
@@ -695,9 +714,12 @@ export function rebarSummary(site: RabSiteModel): RebarSummary {
       }
       row.begel_n += p.count * p.begel;
       row.begel_m += p.count * p.begel * p.begel_len;
-      cut(s.begel_d, false, p.begel_len, p.count * p.begel);
+      for (const q of p.spans) {
+        row.kg += p.count * q.begel * p.begel_len * barKg(q.d);
+        cut(q.d, false, p.begel_len, p.count * q.begel);
+      }
     }
-    row.kg = (row.main_m + row.stek_m) * barKg(s.d) + row.begel_m * barKg(s.begel_d);
+    row.kg += (row.main_m + row.stek_m) * barKg(s.d);
     for (const k of ['len', 'main_m', 'stek_m', 'begel_m', 'kg'] as const) row[k] = r2(row[k]);
     rows.push(row);
   }
@@ -787,6 +809,12 @@ export function columnBarGroups(site: RabSiteModel): ColumnBarGroup[] {
 export const columnRebar = (site: RabSiteModel, c: Pick<ColumnPoint, 'x' | 'y' | 'floor' | 'kind'>): RebarPiece | null =>
   rebarPieces(site).find((p) => p.kind === c.kind && p.floor === c.floor && !!p.a && !p.b && Math.hypot(p.a[0] - c.x, p.a[1] - c.y) < 0.02) || null;
 
+/** Diameter & jarak begel kolom ini, termasuk yang diatur sendiri. */
+export const columnBegel = (site: RabSiteModel, c: Parameters<typeof columnRebar>[1]): Partial<RabRebarSpec> => {
+  const q = columnRebar(site, c)?.spans[0];
+  return q ? { begel_d: q.d, begel_s: q.s } : {};
+};
+
 /** Ubah isi besi satu jenis; nilai yang sama dengan bawaan tidak disimpan. */
 export function setRebarSpec(site: RabSiteModel, k: RabRebarKind, p: Partial<RabRebarSpec>): RabRebar | undefined {
   const cur = site.structure?.rebar || {};
@@ -807,6 +835,35 @@ export function setSpanGap(site: RabSiteModel, keys: string[], gap: number | nul
   }
   return clean({ ...site.structure?.rebar, own });
 }
+/** Diameter begel satu kolom/ruas balok (mm); null = ikut jenisnya / Begel Universal lagi. */
+export function setSpanDia(site: RabSiteModel, keys: string[], d: number | null): RabRebar | undefined {
+  const own_d = { ...site.structure?.rebar?.own_d };
+  for (const k of keys) {
+    if (d == null) delete own_d[k];
+    else own_d[k] = d;
+  }
+  return clean({ ...site.structure?.rebar, own_d });
+}
+/** Nyalakan / ubah / matikan (undefined) Ukuran Begel Universal. */
+export const setBegelUni = (site: RabSiteModel, d: number | undefined): RabRebar | undefined => clean({ ...site.structure?.rebar, begel_uni: d });
+/** Sambungkan lagi semua jenis & titik ke Begel Universal. */
+export function linkAllBegel(site: RabSiteModel): RabRebar | undefined {
+  const cur = site.structure?.rebar || {};
+  const spec = Object.fromEntries(Object.entries(cur.spec || {}).flatMap(([k, v]) => {
+    const { begel_free: _free, ...rest } = v!;
+    return Object.keys(rest).length ? [[k, rest]] : [];
+  }));
+  return clean({ ...cur, spec, own_d: {} });
+}
+/** Batas ukuran luar begel (m) di penampang selebar `side`: selimut 0,5 cm sampai begel 3 cm. */
+export const begelRange = (side: number): [number, number] => [0.03, r3(side - 0.01)];
+/** Ukuran luar begel (m) di penampang proyek `w` × `h` (kolom: sisi pendek × panjang); disimpan sebagai selimut, jadi ikut penampang lain yang ukurannya berbeda. */
+export function setBegelSize(site: RabSiteModel, k: RabRebarKind, w: number, h: number, size: { w?: number; h?: number }): RabRebar | undefined {
+  const c = coverOf(site, k);
+  const at = (side: number, v: number) => Math.round(((side - v) / 2) * 1e5) / 1e5;
+  const next: Cover = [size.w != null ? at(w, size.w) : c[0], size.h != null ? at(h, size.h) : c[1]];
+  return setRebarSpec(site, k, { cover: next[0], cover_l: next[1] === next[0] ? undefined : next[1] });
+}
 export function setRebarLen(site: RabSiteModel, k: keyof RebarLengths, v: number): RabRebar | undefined {
   const next: RabRebar = { ...site.structure?.rebar, [k]: v };
   if (v === REBAR_LEN_DEFAULT[k]) delete next[k];
@@ -815,5 +872,7 @@ export function setRebarLen(site: RabSiteModel, k: keyof RebarLengths, v: number
 function clean(r: RabRebar): RabRebar | undefined {
   if (r.spec && !Object.keys(r.spec).length) delete r.spec;
   if (r.own && !Object.keys(r.own).length) delete r.own;
+  if (r.own_d && !Object.keys(r.own_d).length) delete r.own_d;
+  if (!r.begel_uni) delete r.begel_uni;
   return Object.keys(r).length ? r : undefined;
 }

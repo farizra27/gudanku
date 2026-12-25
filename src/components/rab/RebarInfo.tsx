@@ -2,8 +2,8 @@
 /** Informasi besi kolom / ruas balok yang diklik: ukuran, begel, hak & anchorage, letak batang, alasan panjangnya, dan jarak begel sendiri. */
 import React from 'react';
 import { ChevronDown, PencilLine, X } from 'lucide-react';
-import type { RabSiteModel } from '@/types/rab';
-import { barLayout, barName, begelSize, coverOf, REBAR_LABEL, rebarSpec, setSpanGap } from '@/lib/rab/rabRebar';
+import type { RabRebar, RabSiteModel } from '@/types/rab';
+import { barLayout, BAR_DIAS, barName, begelSize, begelUni, coverAt, REBAR_LABEL, rebarSpec, setSpanDia, setSpanGap } from '@/lib/rab/rabRebar';
 import { barsText, elTitle, hookList, partWhy, rebarEl, rebarElKg, sameEls, wallUnder, type RebarEl } from '@/lib/rab/rabRebarInfo';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { lampField } from './LampCards';
@@ -17,9 +17,9 @@ const box = 'rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5';
 
 /** Penampang kecil: beton, begel & tulangan pada ukuran sebenarnya. */
 function Section({ site, e }: { site: RabSiteModel; e: RebarEl }) {
-  const s = rebarSpec(site, e.kind);
-  const cover = coverOf(site, e.kind);
+  const s = { ...rebarSpec(site, e.kind), begel_d: e.s.d };
   const { w, h } = e.p;
+  const cover = coverAt(site, e.kind, w, h);
   const b = Math.max(s.begel_d / 1000, 0.005);
   const [bw, bh] = begelSize(w, h, cover);
   return (
@@ -37,15 +37,15 @@ function Section({ site, e }: { site: RabSiteModel; e: RebarEl }) {
 export function RebarInfo({ site, e, readOnly, onSite }: { site: RabSiteModel; e: RebarEl; readOnly: boolean; onSite: (s: RabSiteModel) => void }) {
   const s = rebarSpec(site, e.kind);
   const col = !e.s.b;
-  const [bw, bh] = begelSize(e.p.w, e.p.h, coverOf(site, e.kind));
+  const [bw, bh] = begelSize(e.p.w, e.p.h, coverAt(site, e.kind, e.p.w, e.p.h));
   const under = React.useMemo(() => wallUnder(site, e), [site, e]);
   const same = React.useMemo(() => sameEls(site, e), [site, e]);
-  const setGap = (keys: string[], gap: number | null) => {
-    const rebar = setSpanGap(site, keys, gap);
+  const save = (rebar: RabRebar | undefined) => {
     const st = { ...structureOf(site), rebar };
     if (!rebar) delete st.rebar;
     onSite({ ...site, structure: st });
   };
+  const setGap = (keys: string[], gap: number | null) => save(setSpanGap(site, keys, gap));
   const differ = same.filter((q) => q.key !== e.key && (e.s.own ? q.s.s !== e.s.s : q.s.own));
   const kindWord = REBAR_LABEL[e.kind].toLowerCase();
   return (
@@ -54,7 +54,7 @@ export function RebarInfo({ site, e, readOnly, onSite }: { site: RabSiteModel; e
         {[
           [col ? 'Tinggi × P × L' : 'P × L × T', `${m2(e.s.len)} m × ${cm(e.p.w)} × ${cm(e.p.h)} cm`, 'size'],
           ['Kebutuhan begel', `${e.s.begel} buah`, 'begel'],
-          ['Ukuran begel', `Ø${s.begel_d} · ${cm(bw)} × ${cm(bh)} cm`, 'bsize'],
+          ['Ukuran begel', `Ø${e.s.d} · ${cm(bw)} × ${cm(bh)} cm`, 'bsize'],
           ['Berat besi', `${f1(rebarElKg(site, e))} kg`, 'kg'],
         ].map(([l, v, id]) => (
           <div key={id} className={box}>
@@ -95,6 +95,23 @@ export function RebarInfo({ site, e, readOnly, onSite }: { site: RabSiteModel; e
           <button type="button" className="min-h-[36px] rounded-control border border-slate-300 bg-white px-3 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setGap(same.map((q) => q.key), e.s.own ? e.s.s : null)} data-testid="rebar-gap-same">
             {e.s.own ? 'Samakan ke' : 'Sambungkan juga'} {differ.length} {kindWord} lain{under == null ? '' : under ? ' yang ada dindingnya' : ' yang menggantung'}
           </button>
+        )}
+      </div>
+
+      <div className={`${box} flex flex-col gap-2`}>
+        <b className="font-semibold text-slate-900">Besi begel</b>
+        <LinkRow linked={!e.s.own_d} readOnly={readOnly} text={e.s.own_d ? 'Diatur sendiri' : begelUni(site) && !s.begel_free ? `Ikut Begel Universal (Ø${s.begel_d})` : `Ikut menu Struktur (Ø${s.begel_d})`} onChange={(v) => save(setSpanDia(site, [e.key], v ? null : s.begel_d))} testId="rebar-dia-link" />
+        {e.s.own_d && (
+          <label className="flex items-center justify-between gap-2 font-semibold text-slate-600">
+            Diameter di {col ? 'kolom' : 'ruas'} ini
+            <select value={e.s.d} disabled={readOnly} onChange={(ev) => save(setSpanDia(site, [e.key], Number(ev.target.value)))} className={`${lampField} !w-28`} aria-label="Diameter begel" data-testid="rebar-dia">
+              {[...new Set([...BAR_DIAS, e.s.d])].sort((a, b) => a - b).map((d) => (
+                <option key={d} value={d}>
+                  Ø{d} mm
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 

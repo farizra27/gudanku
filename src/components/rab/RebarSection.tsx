@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabColJoin, RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
-import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, colJoinOf, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setColJoin, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type RebarLengths } from '@/lib/rab/rabRebar';
+import { BAR_DIAS, BAR_STOCK, REBAR_KINDS, REBAR_LABEL, REBAR_MIN_N, SIKU_N, barName, begelRange, begelSize, begelUni, colJoinOf, columnBarGroups, coverOf, isColKind, rebarLengths, rebarSpec, rebarSummary, setBegelSize, setColJoin, setRebarLen, setRebarSpec, setSpanGap, rebarPieces, kindText, type Cover, type RebarLengths } from '@/lib/rab/rabRebar';
 import { begelByFloor } from '@/lib/rab/rabRebarInfo';
 import { isMat, uLap } from '@/lib/rab/rabRebarMat';
 import { TOPIAN_T } from '@/lib/rab/rabTopian';
@@ -14,6 +14,7 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { structureOf } from '@/lib/rab/rabStructure';
 import { hangW } from '@/lib/rab/rabWallMat';
 import { BarPlacer } from './BarPlacer';
+import { BegelUniversal } from './BegelUniversal';
 import { btnGhostSm, DraftNumber } from './RabUi';
 
 const field =
@@ -56,18 +57,18 @@ function sectionSize(site: RabSiteModel, k: RabRebarKind): { w: number; h: numbe
 }
 
 /** Potongan topian: tulangan utama di atas, ditambatkan ke balok gantung; besi U di ujung bebas; tulangan bagi di bawahnya. */
-function TopianSection({ spec, cover, beam, label }: { spec: RabRebarSpec; cover: number; beam: { w: number; h: number; cover: number }; label: string }) {
+function TopianSection({ spec, cover, beam, label }: { spec: RabRebarSpec; cover: number; beam: { w: number; h: number; cover: Cover }; label: string }) {
   const [t, depth] = [TOPIAN_T, 0.8];
   const [r, rb] = [Math.max(spec.d / 1000, 0.007), Math.max(spec.begel_d / 2000, 0.005)];
-  const { w, h, cover: c } = beam;
+  const { w, h, cover: [cs, c] } = beam;
   const y = cover + r / 2;
   const lap = uLap(depth);
   const n = Math.floor((depth - 2 * cover) / spec.begel_s + 1e-6) + 1;
   return (
     <svg viewBox={`${-w - 0.02} -0.02 ${w + depth + 0.04} ${h + 0.04}`} className="w-full" role="img" aria-label={label} data-testid="topian-section">
       <path d={`M ${-w} 0 H ${depth} V ${t} H 0 V ${h} H ${-w} Z`} fill="#e2e8f0" stroke="#64748b" strokeWidth={0.004} />
-      <rect x={-w + c} y={c} width={w - 2 * c} height={h - 2 * c} fill="none" stroke="#0f766e" strokeWidth={0.005} strokeDasharray="0.012 0.008" />
-      <path d={`M ${-c - r * 2} ${h - c - r} H ${-w + c + r} V ${y} H ${depth - cover}`} fill="none" stroke="#b91c1c" strokeWidth={r} strokeLinejoin="round" />
+      <rect x={-w + cs} y={c} width={w - 2 * cs} height={h - 2 * c} fill="none" stroke="#0f766e" strokeWidth={0.005} strokeDasharray="0.012 0.008" />
+      <path d={`M ${-cs - r * 2} ${h - c - r} H ${-w + cs + r} V ${y} H ${depth - cover}`} fill="none" stroke="#b91c1c" strokeWidth={r} strokeLinejoin="round" />
       <path d={`M ${depth - cover - lap} ${y + r * 0.9} H ${depth - cover} V ${t - cover} H ${depth - cover - lap}`} fill="none" stroke="#7f1d1d" strokeWidth={r * 0.8} strokeLinejoin="round" />
       {Array.from({ length: n }, (_, i) => (
         <circle key={i} cx={depth / 2 + (i - (n - 1) / 2) * spec.begel_s} cy={y + r / 2 + rb} r={rb} fill="#0f766e" />
@@ -128,6 +129,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
   /** Kunci elemen yang jarak begelnya dilepas dari pengaturan ini. */
   const ownOf = (k: RabRebarKind) => rebarPieces(site).filter((p) => p.kind === k).flatMap((p) => p.spans.filter((q) => q.own).map((q) => q.key));
   const L = rebarLengths(site);
+  const st = structureOf(site);
   const join = colJoinOf(site);
   const save = (rebar: RabRebar | undefined) => {
     const st = { ...structureOf(site), rebar };
@@ -147,6 +149,9 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
     setLow((q) => (ok ? null : { k: 'TANGGA', i: (q?.i ?? 0) + 1 }));
     if (ok) set('TANGGA', { siku: Math.round(v) });
   };
+  const uni = begelUni(site);
+  /** Jenis yang isian ukuran begelnya baru saja ditolak. */
+  const [badSize, setBadSize] = useState<{ k: RabRebarKind; i: number; t: string } | null>(null);
   const btg = sum.buy.reduce((a, b) => a + b.batang, 0);
   return (
     <section className="flex flex-col gap-3" data-testid="rebar-section">
@@ -159,6 +164,8 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
           · ± {btg} batang {BAR_STOCK} m · {fmt(sum.begel_n)} begel.
         </p>
       </div>
+
+      <BegelUniversal site={site} readOnly={readOnly} onSave={save} />
 
       {begel.length > 0 && (
         <div className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-sm" data-testid="begel-floors">
@@ -194,6 +201,18 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
         const mat = isMat(k);
         const own = mat ? [] : ownOf(k);
         const sec = mat ? 'tulangan bagi' : 'begel';
+        const cover = coverOf(site, k);
+        const linked = !mat && uni != null && !s.begel_free;
+        // Kolom digambar dengan sisi panjang tegak; P × L begel tetap mengikuti P × L kolomnya.
+        const [colP, colL] = k === 'K1' ? [st.col_size, Number(st.col_l) || st.col_size] : k === 'KP' ? [st.prac_size, Number(st.prac_l) || st.prac_size] : [0, 0];
+        const sides: { label: string; at: 'w' | 'h' }[] = colP > colL ? [{ label: 'P', at: 'h' }, { label: 'L', at: 'w' }] : [{ label: 'P', at: 'w' }, { label: 'L', at: 'h' }];
+        const bs = begelSize(size.w, size.h, cover);
+        const setSize = (at: 'w' | 'h', v: number) => {
+          const [lo, hi] = begelRange(size[at]);
+          const ok = v >= lo - 1e-6 && v <= hi + 1e-6;
+          setBadSize((q) => (ok ? null : { k, i: (q?.i ?? 0) + 1, t: `Isi ${fmt(cm(lo))} sampai ${fmt(cm(hi))} cm, karena betonnya ${fmt(cm(size[at]))} cm.` }));
+          if (ok) save(setBegelSize(site, k, size.w, size.h, { [at]: v }));
+        };
         return (
           <details key={k} className="group rounded-card border border-slate-200 bg-white shadow-sm" data-testid={`rebar-${k}`}>
             <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-2 px-3 py-2">
@@ -210,7 +229,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
               ) : mat ? (
                 <SlabCrossSection w={size.w} h={size.h} spec={s} cover={L.cover} cup={k === 'CAKAR'} label={`Potongan ${REBAR_LABEL[k]} ${kindText(k, s)}`} />
               ) : (
-                <BarPlacer kind={k} spec={s} w={size.w} h={size.h} cover={coverOf(site, k)} readOnly={readOnly} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} onChange={(at) => set(k, at ? { at, n: 4 + at.length } : { at: undefined, n: Math.max(REBAR_MIN_N[k], s.n) })} />
+                <BarPlacer kind={k} spec={s} w={size.w} h={size.h} cover={cover} readOnly={readOnly} label={`Penampang ${REBAR_LABEL[k]} ${kindText(k, s)}`} onChange={(at) => set(k, at ? { at, n: 4 + at.length } : { at: undefined, n: Math.max(REBAR_MIN_N[k], s.n) })} />
               )}
               <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                 {k !== 'TANGGA' && k !== 'CAKAR' && (
@@ -243,16 +262,30 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
                 <label className={lbl}>
                   Diameter {sec}
                   {k === 'TANGGA' ? ' & siku' : ''}
-                  <DiaSelect value={s.begel_d} disabled={readOnly} label={`Diameter ${sec} ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { begel_d: d })} testId="rebar-bd" />
+                  <DiaSelect value={s.begel_d} disabled={readOnly || linked} label={`Diameter ${sec} ${REBAR_LABEL[k]}`} onPick={(d) => set(k, { begel_d: d })} testId="rebar-bd" />
+                  {linked && <span className="font-medium text-sky-800">Ikut Begel Universal</span>}
                 </label>
                 <label className={lbl}>
                   {mat ? 'Jarak besi (cm)' : 'Jarak begel (cm)'}
                   <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(s.begel_s)} onCommit={(v) => v >= 5 && v <= 100 && set(k, { begel_s: v / 100 })} data-testid="rebar-bs" />
                 </label>
+                {!mat &&
+                  sides.map((q) => (
+                    <label key={q.label} className={lbl}>
+                      Begel {q.label} (cm)
+                      <DraftNumber key={badSize?.k === k ? badSize.i : 0} className={field} decimals={1} disabled={readOnly} value={cm(bs[q.at === 'w' ? 0 : 1])} onCommit={(v) => setSize(q.at, v / 100)} data-testid={`rebar-begel-${q.label}`} />
+                    </label>
+                  ))}
+                {badSize?.k === k && (
+                  <p role="alert" className="col-span-2 text-[0.6875rem] font-semibold text-red-700" data-testid="rebar-begel-err">
+                    {badSize.t}
+                  </p>
+                )}
                 {!mat && (
                   <label className={lbl}>
                     Selimut beton (cm)
-                    <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(coverOf(site, k))} onCommit={(v) => v >= 0.5 && v <= 10 && set(k, { cover: v / 100 })} data-testid="rebar-cover" />
+                    <DraftNumber className={field} decimals={1} disabled={readOnly} value={cm(cover[0])} onCommit={(v) => v >= 0.5 && v <= 10 && set(k, { cover: v / 100, cover_l: undefined })} data-testid="rebar-cover" />
+                    {cover[0] !== cover[1] && <span className="font-medium text-slate-500">Sisi lainnya {fmt(cm(cover[1]))} cm</span>}
                   </label>
                 )}
                 <label className="col-span-2 flex min-h-[32px] items-center gap-2 text-xs text-slate-700">
