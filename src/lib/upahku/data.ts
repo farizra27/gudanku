@@ -4,6 +4,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAuthClient } from '@/lib/supabaseClient';
+import type { IsianBorongan, Kejadian } from './borongan';
 import type { BarisKirim, HasilSimpan, KunciLembar } from './draf';
 import { ACUAN_PERIODE } from './hitung';
 import type { JenisSesi, JenisTambahan, Periode, Sesi, StatusAbsen, Tarif } from './hitung';
@@ -183,6 +184,50 @@ export const bacaBorongan = () =>
       .order('id')
       .range(dari, sampai)
   );
+
+/** Sesi yang ditandai borongan, untuk membandingkan nilainya dengan upah harian. */
+export const bacaSesiBorongan = async (boronganId: string[]) =>
+  boronganId.length === 0
+    ? []
+    : semua<BarisAbsen>((dari, sampai) =>
+        klien().from('upahku_absen').select(`${KOLOM_ABSEN}, jenis, borongan_id`).in('borongan_id', boronganId).order('tanggal').order('sesi').order('tukang_id').range(dari, sampai).returns<BarisAbsen[]>()
+      );
+/** Semua sesi hadir tim di proyek dan masa borongan itu, termasuk yang ditandai harian. */
+export const bacaSesiTim = (b: { proyek_id: string; tgl_mulai: string; tgl_selesai: string | null; anggota: string[] }) =>
+  semua<BarisAbsen>((dari, sampai) =>
+    klien()
+      .from('upahku_absen')
+      .select(`${KOLOM_ABSEN}, jenis, borongan_id`)
+      .eq('proyek_id', b.proyek_id)
+      .eq('status', 'hadir')
+      .in('tukang_id', b.anggota)
+      .gte('tanggal', b.tgl_mulai)
+      .lte('tanggal', b.tgl_selesai ?? '9999-12-31')
+      .order('tanggal')
+      .order('sesi')
+      .order('tukang_id')
+      .range(dari, sampai)
+      .returns<BarisAbsen[]>()
+  );
+/** Terbaru dulu. */
+export const bacaRiwayatBorongan = (id: string) =>
+  hasil<Kejadian[]>(klien().from('upahku_borongan_riwayat').select('id, kejadian, nilai_lama, nilai_baru, alasan, pada, oleh').eq('borongan_id', id).order('id', { ascending: false }).returns<Kejadian[]>());
+
+// Semua tulisan borongan lewat fungsi di supabase/migration_upahku3_borongan.sql
+/** Id dibuat di layar, jadi mengirim ulang tidak membuat borongan kedua. nilaiDilihat null = borongan baru. tim[0] kepala tim. */
+export const simpanBorongan = (id: string, f: IsianBorongan, nilaiDilihat: number | null) =>
+  hasil<string>(
+    klien().rpc('upahku_simpan_borongan', { p_id: id, p_nama: f.nama, p_proyek: f.proyek_id, p_nilai: f.nilai, p_mulai: f.tgl_mulai, p_tim: f.tim, p_nilai_dilihat: nilaiDilihat, p_alasan: f.alasan })
+  );
+export const selesaiBorongan = (id: string, tanggal: string) => hasil<null>(klien().rpc('upahku_selesai_borongan', { p_id: id, p_tanggal: tanggal }));
+export const bukaBorongan = (id: string) => hasil<null>(klien().rpc('upahku_buka_borongan', { p_id: id }));
+/** baru = false: sudah dibayar lebih dulu, tidak ada pembayaran kedua. */
+export const bayarBorongan = async (id: string, nilaiDilihat: number) =>
+  (await hasil<{ nilai: number; baru: boolean }[]>(klien().rpc('upahku_bayar_borongan', { p_id: id, p_nilai_dilihat: nilaiDilihat })))[0];
+/** Jumlah tukang yang mendapat penyesuaian di periode berikutnya. */
+export const batalBorongan = (id: string, alasan: string) => hasil<number>(klien().rpc('upahku_batal_borongan', { p_id: id, p_alasan: alasan }));
+export const ubahJenisSesi = (id: string, s: Pick<BarisAbsen, 'tukang_id' | 'tanggal' | 'sesi'>, jenis: JenisSesi) =>
+  hasil<null>(klien().rpc('upahku_ubah_jenis_sesi', { p_id: id, p_tukang: s.tukang_id, p_tanggal: s.tanggal, p_sesi: s.sesi, p_jenis: jenis }));
 
 export interface BarisKasbon {
   id: string;
