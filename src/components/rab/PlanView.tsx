@@ -16,14 +16,15 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { DIM_MODE_LABEL } from '@/lib/rab/rabPlanExtras';
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { WorkDrawingModal } from './WorkDrawingModal';
-import { applySideFixes, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
+import { downloadPlanDxf, shownBeams } from '@/lib/rab/planDxf';
+import { applySideFixes, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
-import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
+import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { unitCopiesFor } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
-import { beamFiltersFor, beamPrims, structurePrims } from '@/lib/rab/rabStructure';
+import { structurePrims } from '@/lib/rab/rabStructure';
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { useOpenIssues } from './CheckPanel';
 import { PlanFullscreenEditor, renderPrim } from './PlanFullscreenEditor';
@@ -50,9 +51,14 @@ export function PlanView({
   onCheckOpened,
   onFullscreen,
   live,
+  startOpen,
+  onExit,
 }: {
   /** Editor DWG layar penuh dibuka / ditutup (halaman di baliknya berhenti dihitung ulang). */
   onFullscreen?: (open: boolean) => void;
+  /** Dari halaman DWG Editor: langsung layar penuh; `onExit` saat editor ditutup. */
+  startOpen?: boolean;
+  onExit?: () => void;
   /** Buka editor langsung di Cek Denah (dari jendela PDF Penawaran). */
   checkOpen?: boolean;
   onCheckOpened?: () => void;
@@ -76,7 +82,7 @@ export function PlanView({
   const floors = floorsOf(site);
   const [floorSel, setFloorSel] = useState<number | null>(null);
   const floor = floorSel != null && floors.includes(floorSel) ? floorSel : floors[0] ?? 1;
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(!!startOpen);
   const [startTab, setStartTab] = useState<'check' | undefined>();
   /** Denah untuk kartu pratinjau; tidak ikut berubah selama tertutup editor layar penuh. */
   const calm = useHeld(fullscreen, () => site, [site]);
@@ -139,26 +145,6 @@ export function PlanView({
     if (!readOnly) onChange({ ...site, dim_modes: m });
   };
 
-  /** Tahap 5: sloof / balok lantai / ring atap sesuai filter yang dinyalakan di Editor DWG. */
-  const beamsOf = (f: number, pos: ReturnType<typeof drawFloor>['pos'], vs: RabSiteModel = site) =>
-    vs.beam_view?.length ? beamFiltersFor(vs, f).filter((k) => vs.beam_view!.includes(k)).flatMap((k) => beamPrims(vs, f, k, pos)) : [];
-
-  const full = (f: number) => {
-    const es = viewSite(site, 'export');
-    const dr = drawFloor(es, f);
-    return {
-      ...dr,
-      prims: [
-        ...structurePrims(es, f),
-        ...beamsOf(f, dr.pos, es),
-        ...dr.prims,
-        ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []),
-        ...notePrims(es, f),
-        ...unitCopiesFor(es, f, dr).prims,
-      ],
-    };
-  };
-
   // Master Finishing: isi registri simbol pengganti (dipakai drawFloor).
   const finishAssets = useFinishAssets();
   const d = useHeld(fullscreen, () => {
@@ -166,7 +152,7 @@ export function PlanView({
     const dr = drawFloor(vs, floor, { stairLabel: null }); // Revisi 11 Des: nama & info tangga hanya saat diklik (preview tanpa label)
     const prims = [
       ...(showStruct ? structurePrims(vs, floor) : []),
-      ...beamsOf(floor, dr.pos, vs),
+      ...shownBeams(vs, floor, dr.pos),
       ...dr.prims,
       ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
     ];
@@ -189,16 +175,7 @@ export function PlanView({
   const b = boundsWithNotes(d.bounds, notes);
   const vb = { x: b.x0 - pad, y: b.y0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.y1 - b.y0 + pad * 2 };
 
-  const download = () => {
-    const dxf = toDxf(floors.map((f) => ({ floor: f, d: full(f) })));
-    const blob = new Blob([dxf], { type: 'application/dxf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Denah ${title}.dxf`.replace(/[\\/:*?"<>|]/g, '-');
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const download = () => downloadPlanDxf(site, title, showDims, dimModes);
 
   const allModes = Object.keys(DIM_MODE_LABEL) as DimMode[];
   const dimTitle =
@@ -407,6 +384,7 @@ export function PlanView({
           onClose={() => {
             setFullscreen(false);
             setStartTab(undefined);
+            onExit?.();
           }}
           underlay={underlay}
           badge={badge}

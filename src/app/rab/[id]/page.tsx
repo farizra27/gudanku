@@ -13,7 +13,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -100,7 +100,9 @@ export default function RabWorksheetPage() {
   const { snapshot, activeUser, notify } = useAppData();
   const { rab, saveState, run } = useRabData();
   const { railOpen, toggleRail, wideNav } = useShell();
-  const [page, setPage] = useState<Page>('LEMBAR');
+  /** Dari halaman DWG Editor: 1 = langsung editor layar penuh, 0 = Ruangan & Ukuran. */
+  const dwg = useSearchParams().get('dwg');
+  const [page, setPage] = useState<Page>(dwg ? 'RUANGAN' : 'LEMBAR');
   /** Buka Editor DWG langsung di Cek Denah. */
   const [checkOpen, setCheckOpen] = useState(false);
   const [view, setView] = useState<SheetView>('RAB');
@@ -608,7 +610,7 @@ export default function RabWorksheetPage() {
         </>
       )}
 
-      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} />}
+      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} dwgOpen={dwg === '1'} onDwgExit={dwg === '1' ? () => router.push('/rab/dwg') : undefined} />}
 
       {page === 'BELANJA' && <ShoppingPanel header={header} items={sheetRows} breakdowns={breakdowns} />}
 
