@@ -5,7 +5,6 @@
  * Urutan: Ringkasan bangunan (+ preview denah & akses Fullscreen DWG) → Struktur → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
-import { plintSummary } from '@/lib/rab/rabPlint';
 import { BaseFinishControls } from './BaseFinishControls';
 import { FACADE_LABEL, waterproofSummary, WP_LABEL, WP_TYPE_LABEL, WP_TYPE_OF, type WpKey, type WpType } from '@/lib/rab/rabWaterproof';
 import { COAT_LABEL, COAT_MAX, coatsOf, type CoatKey } from '@/lib/rab/rabPaintCoats';
@@ -18,11 +17,7 @@ import {
   autoVolumeFor,
   emptySite,
   fmt,
-  QTY_LABEL,
-  QTY_UNIT,
-  siteSummary,
   volumeModeOf,
-  type QtyKind,
 } from '@/lib/rab/rabRooms';
 import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
@@ -33,6 +28,7 @@ import { DxfImportSection } from './DxfImportSection';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
+import { QuantitySection } from './QuantitySection';
 import { RoomsListSection } from './SiteFormSections';
 import { BukaanPagarSection } from './BukaanPagarSection';
 import type { RabFreeWall, RabHeader, RabSiteModel, RabWorkItem, WallSide } from '@/types/rab';
@@ -77,8 +73,6 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
     save({ ...base(), walls: [...base().walls, { id: rabUid(), name: base().walls.length ? `Dinding ${base().walls.length + 1}` : 'Parapet', floor: null, unit_type_id: null, length: 5, height: 1, side: 'LUAR' }] });
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
-  const summary = useMemo(() => siteSummary(site), [site]);
-  const plint = useMemo(() => plintSummary(site), [site]);
   const wp = useMemo(() => waterproofSummary(site), [site]);
   // QA 11 Des 2026: bagian bawah jadi tab
   type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
@@ -109,47 +103,13 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
         <p className="text-xs text-slate-500">Volume baris ⚡ di lembar RAB dihitung dari sini. Baris yang diketik manual (✎) tidak ditimpa.</p>
       </div>
 
-      {/* Ringkasan */}
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <h3 className="text-sm font-bold text-slate-900">
-          Ringkasan bangunan {site.unit_types.length > 0 && <span className="font-normal text-slate-500">(sudah dikali jumlah unit)</span>}
-        </h3>
-        <RabFrozen on={!!full}>
+      <RabFrozen on={!!full}>
         <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {(['LANTAI', 'PLAFON', 'BATA', 'PLESTER', 'KELILING', 'PINTU', 'JENDELA'] as QtyKind[]).map((k) => (
-            <div key={k} className="rounded-control border border-slate-200 px-3 py-2">
-              <div className="text-xs text-slate-500">{k === 'PLESTER' ? 'Plester / acian / cat' : QTY_LABEL[k]}</div>
-              <div className="font-bold tabular-nums text-slate-900">
-                {fmt(summary[k])} <span className="text-xs font-normal text-slate-500">{QTY_UNIT[k]}</span>
-              </div>
-            </div>
-          ))}
-          {(() => {
-            // Revisi 14 Des: plint rumus baru (lihat rabPlint.ts).
-            const pl = plint;
-            const parts = [pl.room > 0 ? `ruangan ${fmt(pl.room)}` : '', pl.parapet > 0 ? `parapet ${fmt(pl.parapet)}` : '', pl.stair > 0 ? `tangga ${fmt(pl.stair)}` : '', pl.manual > 0 ? `manual ${fmt(pl.manual)}` : ''].filter(Boolean);
-            return (
-              <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-plint" title="Muka dalam dinding − lebar pintu, tanpa KM/WC, + parapet Sisi Terbuka + tangga (injakan + optrede di sisi dinding) + plint manual">
-                <div className="text-xs text-slate-500">Plint</div>
-                <div className="font-bold tabular-nums text-slate-900">
-                  {fmt(pl.total)} <span className="text-xs font-normal text-slate-500">m&apos;</span>
-                </div>
-                {parts.length > 1 && <div className="text-[0.6875rem] text-slate-500">{parts.join(' · ')}</div>}
-              </div>
-            );
-          })()}
-          {/* Revisi 14 Des: waterproofing 2 jenis (lihat rabWaterproof.ts). */}
-          <div className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-waterproof" title="Cat waterproofing eksterior + waterproofing 2 komponen">
-            <div className="text-xs text-slate-500">Waterproofing</div>
-            <div className="font-bold tabular-nums text-slate-900">
-              {fmt(wp.total)} <span className="text-xs font-normal text-slate-500">m²</span>
-            </div>
-            <div className="text-[0.6875rem] text-slate-500">
-              cat eksterior {fmt(wp.cat)} · 2 komponen {fmt(wp.sika)}
-            </div>
-          </div>
-        </div>
+        <QuantitySection site={site} />
+      </RabFrozen>
+
+      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
+        <RabFrozen on={!!full}>
         <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="waterproof-detail">
           <summary className="cursor-pointer text-sm font-semibold text-slate-800">Rincian waterproofing · {fmt(wp.total)} m²</summary>
           <div className="mt-2 flex flex-wrap items-end gap-3 text-xs">
@@ -317,9 +277,10 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-sm ${
-              tab === t.key ? 'border-primary bg-primary-soft font-semibold text-slate-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              tab === t.key ? 'border-[#010101] bg-[#010101] font-semibold text-[#fff] dark:border-white/30' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
+            {tab === t.key && <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />}
             {t.label}
             {t.n !== undefined && <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{t.n}</span>}
           </button>
