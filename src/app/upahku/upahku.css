@@ -127,10 +127,11 @@ html.dark[data-contrast='MAX'] .up { --bg: #000000; --garis: #808080; --garis2: 
 
 /* ------------------------------------------------------------ Kerangka AppShell */
 .upk {
+  color: rgb(var(--gk-text));
   --gk-brand: 18 18 18;
-  --gk-primary: 255 255 255;
-  --gk-primary-hover: 229 229 229;
-  --gk-primary-fg: 18 18 18;
+  --gk-primary: 18 18 18;
+  --gk-primary-hover: 43 43 43;
+  --gk-primary-fg: 255 255 255;
   --gk-primary-soft: 232 232 232;
   --gk-primary-ink: 43 43 43;
   --gk-action-gradient: none;
@@ -146,6 +147,19 @@ html.dark[data-contrast='MAX'] .up { --bg: #000000; --garis: #808080; --garis2: 
   --gk-slate-700: 56 56 56;
   --gk-slate-800: 36 36 36;
   --gk-slate-900: 22 22 22;
+}
+/* Di sidebar dan menu atas yang hitam, tombol utamanya putih */
+.upk .bg-brand {
+  --gk-primary: 255 255 255;
+  --gk-primary-hover: 229 229 229;
+  --gk-primary-fg: 18 18 18;
+}
+@media (min-width: 768px) {
+  .upk .md\:bg-brand {
+    --gk-primary: 255 255 255;
+    --gk-primary-hover: 229 229 229;
+    --gk-primary-fg: 18 18 18;
+  }
 }
 html[data-contrast='HIGH'] .upk {
   --gk-bg: 228 228 228;
@@ -409,6 +423,10 @@ html.dark[data-contrast='MAX'] .upk {
   .up .kol.siap>h3 { grid-column: 1/-1; }
 }
 
+.up .lama { justify-self: start; white-space: normal; text-align: left; }
+
+.up :is(input, textarea)::placeholder { color: var(--redup); }
+
 /* borongan */
 .up .tagih { background: var(--kartu); border-radius: var(--sudut-panel); overflow: hidden; display: grid; }
 .up .tagih>div { padding: 18px; display: grid; gap: 16px; align-content: center; }
@@ -545,6 +563,12 @@ html.dark[data-contrast='MAX'] .upk {
 /* cetak daftar amplop: globals.css menyembunyikan semua isi halaman saat mencetak */
 .cetak-upahku { display: none; }
 @media print {
-  .cetak-upahku { display: block; position: absolute; inset: 0 0 auto; color: #000; background: #fff; }
+  .cetak-upahku { display: block; color: #000; background: #fff; }
   .cetak-upahku, .cetak-upahku * { visibility: visible; }
+  body:has(> .cetak-upahku) > :not(.cetak-upahku) { display: none !important; }
+  .cetak-upahku h1 { font-size: 16pt; font-weight: 700; }
+  .cetak-upahku table { width: 100%; border-collapse: collapse; margin-top: 12pt; font-size: 10pt; }
+  .cetak-upahku :is(th, td) { border: 0.5pt solid #777; padding: 5pt 6pt; text-align: left; }
+  .cetak-upahku .kanan { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cetak-upahku tr { break-inside: avoid; }
 }
