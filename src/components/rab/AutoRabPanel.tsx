@@ -11,10 +11,12 @@ import { useRabData } from '@/context/RabDataContext';
 import { formatRupiah } from '@/lib/inventoryEngine';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { fmt } from '@/lib/rab/rabRooms';
-import { addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
+import { addMissingRows, addPaintPrep, appendDraftSections, applyAutoVolumes, missingPaintPrep, updateRabFromDwg, updateSite } from '@/lib/rab/rabStore';
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import { syncWallName } from '@/lib/rab/rabWallMat';
+import { missingRows } from '@/lib/rab/rabMissing';
 import { tileSync } from '@/lib/rab/rabFloorTile';
+import { UpdateRabModal } from './UpdateRabModal';
 import { MaterialNeedsPanel } from './MaterialNeedsPanel';
 import type { RabHeader, RabWorkItem } from '@/types/rab';
 import { btnPrimary, btnSecondary } from './RabUi';
@@ -38,7 +40,8 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
     for (const it of rows) if (it.dwg_source_ref) m.set(it.dwg_source_ref, it);
     return m;
   }, [rows]);
-  const [updated, setUpdated] = useState<number | null>(null);
+  const [updated, setUpdated] = useState<{ vol: number; add: number } | null>(null);
+  const [pick, setPick] = useState(false);
 
   if (!sections.length) return null;
   const rowState = (ref?: string, volume?: number, name = '') => {
@@ -51,6 +54,14 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
   const tileGone = rows.filter((r) => tiles.gone.has(r.dwg_source_ref || '') && Number(r.volume) > 0).length;
   const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0) + tiles.add.length + tileGone;
+  // Pekerjaan denah yang belum ada di lembar; keramik ukuran baru sudah ditangani tileSync.
+  const tileAdd = new Set(tiles.add.map((r) => r.ref));
+  const missing = inSheet.size
+    ? missingRows(rows, sections)
+        .map((s) => ({ ...s, rows: s.rows.filter((m) => !tileAdd.has(m.row.ref)) }))
+        .filter((s) => s.rows.length)
+    : [];
+  const missingCount = missing.reduce((a, s) => a + s.rows.length, 0);
   const chosen = sections.filter((s) => !off.has(s.key));
   const total = chosen.reduce((a, s) => a + sectionTotal(s), 0);
   const items = chosen.reduce((a, s) => a + s.rows.length, 0);
@@ -67,10 +78,15 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const prep = readOnly ? [] : missingPaintPrep(rows);
   const doPrep = () => run(() => addPaintPrep(activeUser, header.id), 'Pengamplasan & cat alkali ditambahkan sebelum cat dinding. Harganya masih kosong.');
 
-  const doUpdate = () =>
-    run(async () => {
-      setUpdated(await updateRabFromDwg(activeUser, header.id, sections));
-    }, 'Volume RAB diperbarui dari DWG');
+  const doUpdate = (refs: Set<string>) => {
+    const add = missing.map((s) => ({ ...s, rows: s.rows.filter((m) => refs.has(m.row.ref!)) }));
+    setPick(false);
+    return run(async () => {
+      const vol = await updateRabFromDwg(activeUser, header.id, sections);
+      const n = refs.size ? await addMissingRows(activeUser, header.id, add, sections.map((s) => s.key)) : 0;
+      setUpdated({ vol, add: n });
+    }, refs.size ? `RAB diperbarui dari denah, ${refs.size} pekerjaan ditambahkan` : 'Volume RAB diperbarui dari DWG');
+  };
 
   return (
     <section className="flex flex-col gap-3 rounded-card border-2 border-primary/50 bg-white p-4 shadow-sm" data-testid="auto-rab">
@@ -83,16 +99,21 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
         Disusun otomatis dari ruangan, denah dan struktur: {chosen.length} bagian · {items} item · <b className="text-slate-800">{formatRupiah(total)}</b>
         {noPrice > 0 && <span className="text-amber-700"> · {noPrice} item belum ada harganya</span>}
       </p>
-      {(syncedCount > 0 || (outdatedCount > 0 && !readOnly)) && (
+      {(syncedCount > 0 || (outdatedCount + missingCount > 0 && !readOnly)) && (
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col max-sm:items-stretch" data-testid="auto-rab-sync">
           {syncedCount > 0 && (
             <span className="inline-flex items-center justify-center gap-1 self-end rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 max-sm:self-end" data-testid="sync-badge">
               <CheckCircle2 className="h-3.5 w-3.5" /> Sudah Masuk ke Penawaran Klien (RAB) · {syncedCount} item
             </span>
           )}
-          {outdatedCount > 0 && !readOnly && (
-            <button type="button" className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={doUpdate} data-testid="update-rab">
-              <RefreshCw /> Update RAB ({outdatedCount})
+          {missingCount > 0 && !readOnly && (
+            <span className="text-xs font-semibold text-amber-800 self-end py-1" data-testid="missing-count">
+              {missingCount} pekerjaan belum ada di lembar
+            </span>
+          )}
+          {outdatedCount + missingCount > 0 && !readOnly && (
+            <button type="button" className={`${btnSecondary} max-sm:w-full max-sm:justify-center`} onClick={() => (missingCount ? setPick(true) : void doUpdate(new Set()))} data-testid="update-rab">
+              <RefreshCw /> Update RAB{outdatedCount > 0 ? ` (${outdatedCount})` : ''}
             </button>
           )}
         </div>
@@ -231,7 +252,12 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
           </table>
         </div>
       )}
-      {updated != null && <p className="text-sm font-semibold text-emerald-700">{updated} baris RAB diperbarui volumenya (harga satuan tidak diubah).</p>}
+      {pick && <UpdateRabModal missing={missing} outdated={outdatedCount} onApply={(refs) => void doUpdate(refs)} onClose={() => setPick(false)} />}
+      {updated != null && (
+        <p className="text-sm font-semibold text-emerald-700">
+          {updated.vol} baris RAB diperbarui volumenya{updated.add > 0 && `, ${updated.add} pekerjaan ditambahkan`} (harga satuan yang ada tidak diubah).
+        </p>
+      )}
       {done != null && <p className="text-sm font-semibold text-emerald-700">{done} baris ditambahkan ke lembar RAB. Buka Menu → Penawaran Klien untuk melihatnya.</p>}
     </section>
   );

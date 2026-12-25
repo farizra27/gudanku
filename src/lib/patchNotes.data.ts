@@ -348,4 +348,5 @@ export const PATCH_ENTRIES: PatchEntry[] = [
       "Ikon Simpan ikut terlihat di samping kolom cari saat RAB digulir.",
     ],
   },
+  { at: "2026-12-25T22:05", app: "RaB.Ku", title: "Update RAB menambah pekerjaan yang belum ada, dan hapus Bagian beserta isinya", items: ["Update RAB menampilkan daftar pekerjaan dari denah yang belum ada di lembar. Baris dan harga lama tidak berubah.", "Menu titik tiga di judul Bagian: Hapus Bagian beserta isinya, dengan konfirmasi."] },
 ];
