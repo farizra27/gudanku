@@ -4,6 +4,7 @@
  * UpahKu (/upahku) — penjaga OWNER & ADMIN untuk seluruh rute di bawahnya.
  * Lapis 1: penjaga ini. Lapis 2: RLS upahku_boleh() (migration_upahku1.sql), jadi role lain tidak bisa membaca lewat API.
  */
+import './upahku.css';
 import React from 'react';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
