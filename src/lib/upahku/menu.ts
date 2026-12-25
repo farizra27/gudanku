@@ -1,4 +1,4 @@
-import { CalendarCheck, Hammer, HandCoins, LayoutDashboard, Users, Wallet } from 'lucide-react';
+import { Building2, CalendarCheck, Hammer, HandCoins, LayoutDashboard, Users, Wallet } from 'lucide-react';
 import type React from 'react';
 
 export interface MenuUpahku {
@@ -22,6 +22,10 @@ export const UPAHKU_MENU: { nama: string; menu: MenuUpahku[] }[] = [
       { href: '/upahku/kasbon', label: 'Kasbon', shortLabel: 'Kasbon', icon: HandCoins },
       { href: '/upahku/bayar', label: 'Bayar Upah', shortLabel: 'Bayar Upah', icon: Wallet },
     ],
+  },
+  {
+    nama: 'Biaya UpahKu',
+    menu: [{ href: '/upahku/biaya', label: 'Biaya Proyek', shortLabel: 'Biaya', icon: Building2 }],
   },
   {
     nama: 'Data UpahKu',

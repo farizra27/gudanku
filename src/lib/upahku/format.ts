@@ -15,6 +15,9 @@ export const namaBulan = (t: string) => fmt(t, { month: 'long', year: 'numeric' 
 /** 13 Des - 26 Des 2026 */
 export const teksPeriode = (p: Periode) =>
   `${fmt(p.mulai, p.mulai.slice(0, 4) === p.selesai.slice(0, 4) ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })} - ${tgl(p.selesai)}`;
+/** 13 - 26 Des, atau 29 Nov - 12 Des */
+export const teksPeriodePendek = (p: Periode) =>
+  `${p.mulai.slice(0, 7) === p.selesai.slice(0, 7) ? angkaHari(p.mulai) : fmt(p.mulai, { day: 'numeric', month: 'short' })} - ${fmt(p.selesai, { day: 'numeric', month: 'short' })}`;
 
 export const titik = (n: number) => Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 export const rupiah = (n: number) => `${n < 0 ? '-' : ''}Rp. ${titik(n)}`;
