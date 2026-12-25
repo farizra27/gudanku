@@ -21,7 +21,17 @@ import {
 } from '@/lib/rab/structureTemplates';
 import type { MasterStructureSize, RabSiteModel, RabStructure } from '@/types/rab';
 import { DraftNumber } from './RabUi';
+import { StructThumb } from './CardThumbs';
 import { CardActionRow, CardMenu, useCardActionsBelow } from './CardActions';
+
+/** Kelompok kartu: pondasi, kolom, lalu balok & bidang. */
+const GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Pondasi & Balok Tanah', ids: ['cakar', 'sloof'] },
+  { title: 'Kolom & Elemen Vertikal', ids: ['kolom_induk', 'kolom_tanam', 'kolom_praktis'] },
+  { title: 'Balok & Bidang Struktur', ids: ['balok_induk', 'ring_balok', 'balok_anak', 'balok_gantung', 'dak', 'dinding'] },
+];
+const rest = SPEC_COMPONENTS.filter((c) => !GROUPS.some((g) => g.ids.includes(c.id)));
+const SPEC_GROUPS = [...GROUPS.map((g) => ({ title: g.title, list: g.ids.flatMap((id) => SPEC_COMPONENTS.filter((c) => c.id === id)) })), ...(rest.length ? [{ title: 'Lainnya', list: rest }] : [])];
 
 const field =
   'h-10 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-right text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -104,7 +114,7 @@ export function StructureSpecSection({
     }
     for (const f of c.fields) if (!f.dims.length) extras.push(`${f.label.replace(/\s*\(.*\)/, '')} ${String(fieldValue(view, wallT, f)).replace('.', ',')}${f.cm ? ' cm' : ' m'}`);
     const main = dimParts.length ? `${dimParts.join(' × ')} cm` : '';
-    return [main, ...extras].filter(Boolean).join(' · ');
+    return { main: main || extras.shift() || '', extras };
   };
 
   const setField = (c: SpecComponent, key: string, cmv: number, cm: boolean) => {
@@ -159,20 +169,45 @@ export function StructureSpecSection({
       <p className="text-xs text-slate-500">
         Isi ukuran manual, atau pilih dari template Master Ukuran Struktur. Simpan ukuran yang sering dipakai sebagai template (ukuran yang sama otomatis digabung).
       </p>
-      {SPEC_COMPONENTS.map((c) =>
-        !openIds.has(c.id) ? (
+      {SPEC_GROUPS.map((g) => (
+        <div key={g.title} className="flex flex-col gap-2" data-testid="spec-group">
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <h4 className="text-xs font-bold uppercase tracking-wide text-slate-900">{g.title}</h4>
+            <span className="shrink-0 text-xs text-slate-500">{g.list.length} elemen</span>
+          </div>
+      {g.list.map((c) => {
+        if (!openIds.has(c.id)) {
+          const size = sizeText(c);
+          return (
           <div key={c.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid={`spec-card-${c.id}`}>
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{c.label}</div>
-              <div className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900" data-testid="spec-size">
-                {sizeText(c)}
+            <div className="flex items-center gap-2.5">
+              <StructThumb id={c.id} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold text-slate-900">{c.label}</div>
+                <div className="text-sm font-medium tabular-nums text-slate-800" data-testid="spec-size">
+                  {size.main}
+                  {c.id !== 'cakar' && size.extras.map((x) => ` · ${x}`)}
+                </div>
+                {c.id === 'cakar' &&
+                  size.extras.map((x) => (
+                    <span key={x} className="mt-1 inline-block rounded-full bg-[#fdf0c4] px-2 py-0.5 text-xs font-semibold text-[#6b4f00]">
+                      {x}
+                    </span>
+                  ))}
               </div>
               {!readOnly && !actionsBelow && <CardMenu actions={[{ label: 'Edit', icon: <PencilLine />, aria: `Edit ${c.label}`, onClick: () => setOpen(c.id, true), testId: 'spec-edit' }]} title={c.label} />}
             </div>
-            {c.id === 'kolom_praktis' && <div className="text-xs text-slate-500">Kolom praktis otomatis di tengah dinding: {st.auto_kp === true ? 'aktif' : 'mati'}</div>}
+            {c.id === 'kolom_praktis' && (
+              <div className="-mx-3 flex items-center gap-2 border-t last:-mb-2 last:rounded-b-card border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+                <span className={`h-2 w-2 shrink-0 rounded-full border ${st.auto_kp === true ? 'border-emerald-600 bg-emerald-500' : 'border-slate-400 bg-slate-200'}`} aria-hidden />
+                Kolom praktis otomatis di tengah dinding: {st.auto_kp === true ? 'aktif' : 'mati'}
+              </div>
+            )}
             {!readOnly && actionsBelow && <CardActionRow actions={[{ label: 'Edit', icon: <PencilLine />, aria: `Edit ${c.label}`, onClick: () => setOpen(c.id, true), testId: 'spec-edit' }]} />}
           </div>
-        ) : (
+          );
+        }
+        return (
         <div key={c.id} className="rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid={`spec-${c.id}`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-slate-900">{c.label}</h4>
@@ -230,8 +265,10 @@ export function StructureSpecSection({
             </button>
           </div>
         </div>
-        ),
-      )}
+        );
+      })}
+        </div>
+      ))}
     </section>
   );
 }

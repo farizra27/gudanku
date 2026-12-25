@@ -3,13 +3,14 @@
  * - Salin ruangan/area (lewat tombol di kanvas, menu kartu, atau Ctrl+C saat ruangan dipilih) beserta semua
  *   pengaturannya + struktur di dalamnya (kolom manual, balok/ring tambahan, sloof & plint tambahan, furnitur, objek).
  * - Tempel dengan Ctrl+V di kanvas: masuk ke lantai yang sedang dibuka, di posisi kursor.
- * - Salin satu furnitur / objek juga bisa.
+ * - Salin satu furnitur / objek / tangga juga bisa.
  * Clipboard disimpan di localStorage agar tetap ada antar-RAB.
  */
-import type { RabBeamAdded, RabWallBeam, RabFurniture, RabManualColumn, RabObject, RabPlintSegment, RabRoom, RabSiteModel, RabSloofSegment } from '@/types/rab';
+import type { RabBeamAdded, RabWallBeam, RabFurniture, RabManualColumn, RabObject, RabPlintSegment, RabRoom, RabSiteModel, RabSloofSegment, RabStair } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { pointInPoly, type Pt } from './rabGeom';
 import { rabUid } from './rabId';
+import { stairCenter, stairGeometry } from './rabStairs';
 import { cloneElec } from './rabElecEdit';
 import { FURNITURE_LABEL } from './rabFurniture';
 
@@ -27,7 +28,8 @@ export type RabClip =
       objects: RabObject[];
     }
   | { kind: 'FURN'; anchor: Pt; item: RabFurniture }
-  | { kind: 'OBJ'; anchor: Pt; item: RabObject };
+  | { kind: 'OBJ'; anchor: Pt; item: RabObject }
+  | { kind: 'STAIR'; anchor: Pt; item: RabStair };
 
 const KEY = 'rabku.dwg.clip';
 const EV = 'rabku:clip';
@@ -115,6 +117,15 @@ export function copyObject(site: RabSiteModel, id: string): RabClip | null {
   return c;
 }
 
+/** Tampilan = hanya gambar (tidak dihitung RAB); Struktur = duplikat penuh (ikut dihitung). */
+export function copyStair(st: RabStair, mode: 'VIEW' | 'STRUCT'): RabClip {
+  const item: RabStair = { ...st, name: `${st.name.replace(/ \((tampilan|salinan)\)$/, '')} (${mode === 'VIEW' ? 'tampilan' : 'salinan'})`, view_only: mode === 'VIEW' ? true : undefined };
+  if (mode === 'VIEW') delete item.sloof;
+  const c: RabClip = { kind: 'STAIR', anchor: stairCenter(stairGeometry(st)), item };
+  writeClip(c);
+  return c;
+}
+
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export function uniqueName(site: Pick<RabSiteModel, 'rooms'>, name: string): string {
@@ -132,6 +143,10 @@ export function pasteClip(site: RabSiteModel, clip: RabClip, floor: number, at: 
   if (clip.kind === 'FURN') {
     const id = rabUid();
     return { site: { ...site, furniture: [...(site.furniture || []), { ...clip.item, id, floor, x: r3(clip.item.x + dx), y: r3(clip.item.y + dy) }] }, newId: id };
+  }
+  if (clip.kind === 'STAIR') {
+    const id = rabUid();
+    return { site: { ...site, stairs: [...(site.stairs || []), { ...clip.item, id, floor, x: r3((Number(clip.item.x) || 0) + dx), y: r3((Number(clip.item.y) || 0) + dy) }] }, newId: id };
   }
   if (clip.kind === 'OBJ') {
     const id = rabUid();
@@ -171,5 +186,6 @@ export function clipLabel(c: RabClip | null): string {
   if (!c) return '';
   if (c.kind === 'ROOM') return c.room.name;
   if (c.kind === 'FURN') return `furnitur ${FURNITURE_LABEL[c.item.kind] || c.item.kind}`;
+  if (c.kind === 'STAIR') return c.item.name;
   return `objek ${c.item.kind}`;
 }
