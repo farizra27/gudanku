@@ -349,4 +349,5 @@ export const PATCH_ENTRIES: PatchEntry[] = [
     ],
   },
   { at: "2026-12-25T22:05", app: "RaB.Ku", title: "Update RAB menambah pekerjaan yang belum ada, dan hapus Bagian beserta isinya", items: ["Update RAB menampilkan daftar pekerjaan dari denah yang belum ada di lembar. Baris dan harga lama tidak berubah.", "Menu titik tiga di judul Bagian: Hapus Bagian beserta isinya, dengan konfirmasi."] },
+  { at: "2026-12-25T23:40", app: "RaB.Ku", title: "Edit Ruangan: Pintu & Jendela, Tangga, Struktur dan Pemipaan lebih mudah dibaca", items: ["Pintu, jendela, tangga dan struktur memakai gambar bentuknya, dengan ID di label kuning.", "Tangga disalin dengan Copy lalu tekan atau tahan Ctrl+V di denah, sama seperti ruangan.", "Ruangan dikelompokkan dalam kartu per lantai."] },
 ];

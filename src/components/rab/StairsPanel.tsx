@@ -30,7 +30,9 @@ import {
 import type { RabSiteModel, RabStair, RabStairRailing, RabStairSegment, RabStairSoffit } from '@/types/rab';
 import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete, trapQty } from '@/lib/rab/rabStairSoffit';
 import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
+import { copyStair } from '@/lib/rab/rabClipboard';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
+import { StairThumb } from './CardThumbs';
 
 /**
  * QA 18 Des (revisi): Menonjol ↔ Terbenam. Menonjol = trap di lantai ruangan bawah, ujung atasnya di tepi ruangan
@@ -51,6 +53,8 @@ function trapModePatch(st: RabStair, sink: boolean): Partial<RabStair> {
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
+const pill = 'rounded-full bg-slate-100 px-2 py-0.5 text-slate-700';
+const copyBtn = 'flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-control border-[1.5px] px-1.5 py-1.5 text-center shadow-sm';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const fmt = (v: number, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('id-ID', { maximumFractionDigits: d });
 
@@ -132,25 +136,6 @@ export function StairsSection({
     };
     setStairs([...(site.stairs || []), st]);
     onSelect?.(st.id);
-  };
-  // Notulen 02 revisi: copy-paste tangga. Tampilan = hanya gambar (tidak dihitung RAB); Struktur = duplikat penuh (ikut RAB).
-  const floors = floorsOf(site);
-  const [copyFloor, setCopyFloor] = React.useState<Record<string, number>>({});
-  const copyStair = (st: RabStair, mode: 'VIEW' | 'STRUCT') => {
-    const target = copyFloor[st.id] ?? st.floor ?? 1;
-    const same = target === (st.floor ?? 1);
-    const dup: RabStair = {
-      ...JSON.parse(JSON.stringify(st)),
-      id: rabUid(),
-      floor: target,
-      name: `${st.name} (${mode === 'VIEW' ? 'tampilan' : 'salinan'})`,
-      x: Math.round(((Number(st.x) || 0) + (same ? 0.5 : 0)) * 100) / 100,
-      y: Math.round(((Number(st.y) || 0) + (same ? 0.5 : 0)) * 100) / 100,
-      ...(mode === 'VIEW' ? { view_only: true } : { view_only: undefined }),
-    };
-    if (mode === 'VIEW') delete dup.sloof;
-    setStairs([...(site.stairs || []), dup]);
-    if (same) onSelect?.(dup.id);
   };
   // Revisi 10 Des malam: salin/tempel posisi X/Y antar tangga (mis. tangga induk → tangga tampilan).
   const [xyClip, setXyClip] = React.useState<{ x: number; y: number } | null>(null);
@@ -273,14 +258,18 @@ export function StairsSection({
         return (
           <div
             key={st.id}
-            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-white'}`}
+            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? 'border-amber-400 bg-primary/5' : 'border-slate-200 bg-white'}`}
             data-testid="stair-card"
           >
-            <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => onSelect?.(open ? null : st.id)}>
-              <span className="text-sm font-bold text-slate-900">{st.name}</span>
-              <span className="text-xs text-slate-500">
-                {st.kind === 'PUTAR' ? 'Putar' : st.kind === 'TRAP' ? 'Trap' : 'Lurus'} · {g.treads} anak tangga ·{' '}
-                {st.view_only ? 'tidak dihitung RAB' : st.kind === 'TRAP' ? `tinggi ${fmt(g.riser * g.treads * 100, 0)} cm` : `void ${fmt(g.area)} m²`}
+            <button type="button" className="flex items-center gap-3 text-left" aria-expanded={open} onClick={() => onSelect?.(open ? null : st.id)} data-testid="stair-head">
+              <StairThumb st={st} />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="text-base font-bold leading-tight text-slate-900">{st.name}</span>
+                <span className="flex flex-wrap gap-1 text-xs font-medium">
+                  <span className={pill}>{st.kind === 'PUTAR' ? 'Putar' : st.kind === 'TRAP' ? 'Trap' : 'Lurus'}</span>
+                  <span className={`${pill} !bg-[#fdf0c4] !text-[#6b4f00]`}>{g.treads} anak tangga</span>
+                  <span className={pill}>{st.view_only ? 'Tidak dihitung RAB' : st.kind === 'TRAP' ? `Tinggi ${fmt(g.riser * g.treads * 100, 0)} cm` : `Void ${fmt(g.area)} m²`}</span>
+                </span>
               </span>
             </button>
             {st.view_only && (
@@ -317,52 +306,52 @@ export function StairsSection({
               </div>
             )}
             {!readOnly && (
-              <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-slate-300 bg-white p-2.5 text-xs" data-testid="stair-copy">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-800 [&_svg]:h-3.5 [&_svg]:w-3.5">
-                    <Copy /> Salin Tangga
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
-                    ke
-                    <select
-                      aria-label={`Lantai tujuan salinan ${st.name}`}
-                      value={copyFloor[st.id] ?? st.floor ?? 1}
-                      onChange={(e) => setCopyFloor((m) => ({ ...m, [st.id]: Number(e.target.value) }))}
-                      className="h-8 rounded-control border border-slate-200 bg-white px-2"
-                    >
-                      {floors.map((f) => (
-                        <option key={f} value={f}>
-                          Lt. {f}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+              <div className="flex flex-col gap-1.5" data-testid="stair-copy">
                 <div className="grid grid-cols-2 gap-1.5">
-                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view" title="Hanya gambar, bisa diatur, tidak dihitung di RAB">
-                    Copy Tampilan
+                  <button type="button" className={`${copyBtn} border-slate-200 bg-white hover:bg-slate-50`} onClick={() => copyStair(st, 'VIEW')} data-testid="stair-copy-view">
+                    <span className="text-sm font-semibold text-slate-900">Copy Tampilan</span>
+                    <span className="text-[0.6875rem] leading-snug text-slate-500">Hanya gambar, tidak dihitung RAB</span>
                   </button>
-                  <button type="button" className={`${btnSecondary} !min-h-[34px] !text-xs`} onClick={() => (st.view_only ? setConfirmStruct({ id: st.id, act: 'COPY' }) : copyStair(st, 'STRUCT'))} data-testid="stair-copy-struct" title="Duplikat penuh, ikut dihitung di RAB">
-                    Copy Struktur
+                  <button type="button" className={`${copyBtn} border-[#ecd685] bg-[#fdf6dc] hover:bg-[#fbefc2]`} onClick={() => (st.view_only ? setConfirmStruct({ id: st.id, act: 'COPY' }) : copyStair(st, 'STRUCT'))} data-testid="stair-copy-struct">
+                    <span className="text-sm font-semibold text-[#141414]">Copy Struktur</span>
+                    <span className="text-[0.6875rem] leading-snug text-[#5b5641]">Duplikat penuh, ikut dihitung RAB</span>
                   </button>
                 </div>
-                <span className="text-[0.6875rem] text-slate-500">Tampilan = hanya gambar, tidak dihitung RAB. Struktur = duplikat penuh, ikut dihitung RAB.</span>
+                <span className="text-[0.6875rem] text-slate-500">Tempel di denah lantai mana saja: Ctrl+V di komputer, tap + tahan di HP.</span>
               </div>
             )}
             {!view && (<>
-            {st.kind !== 'TRAP' && <div className={`rounded-control px-2 py-1 text-xs ${okRule ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
-              {g.risers} optrede × {fmt(g.riser * 100, 1)} cm · antrede {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} · 2R + G ={' '}
-              {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')} {okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}
-              {g.spiral && ` · putaran ${fmt(g.spiral.sweep, 0)}°`}
-            </div>}
+            {st.kind !== 'TRAP' && (
+              <div className="flex flex-col gap-1" data-testid="stair-param">
+                <span className="text-xs font-semibold text-slate-600">Parameter & Geometri</span>
+                <div className={`flex flex-col divide-y rounded-control border px-2.5 text-sm font-semibold ${okRule ? 'divide-emerald-600/20 border-emerald-200 bg-emerald-50 text-emerald-900' : 'divide-amber-600/20 border-amber-200 bg-amber-50 text-amber-900'}`}>
+                  <span className="py-1.5">
+                    {g.risers} optrede × {fmt(g.riser * 100, 1)} cm
+                    <span className="block text-xs font-normal opacity-80">Tinggi anak tangga (riser)</span>
+                  </span>
+                  <span className="py-1.5">
+                    Antrede: {g.goings.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')}
+                    <span className="block text-xs font-normal opacity-80">Lebar pijakan (tread run)</span>
+                  </span>
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-2 py-1.5">
+                    <span>Formula 2R + G = {g.rule.map((x) => `${fmt(x * 100, 1)} cm`).join(' / ')}</span>
+                    <span className="whitespace-nowrap">{okRule ? '✓ (60–65 cm)' : '⚠ di luar 60–65 cm'}</span>
+                  </span>
+                  {g.spiral && <span className="py-1.5">Putaran {fmt(g.spiral.sweep, 0)}°</span>}
+                </div>
+              </div>
+            )}
 
-            <div
-              className={`rounded-control border px-2 py-1 text-xs font-semibold ${advice.ok ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
-              data-testid="stair-advice"
-              data-ok={advice.ok ? '1' : '0'}
-            >
-              {advice.ok ? '✓ ' : '⚠ '}
-              {advice.text}
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">Analisis & Validasi</span>
+              <div
+                className={`rounded-control border px-2.5 py-1.5 text-sm font-semibold ${advice.ok ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+                data-testid="stair-advice"
+                data-ok={advice.ok ? '1' : '0'}
+              >
+                {advice.ok ? '✓ ' : '⚠ '}
+                {advice.text}
+              </div>
             </div>
             </>)}
 
@@ -655,7 +644,7 @@ export function StairsSection({
                         ))}
                       </div>
                     )}
-                    <div className="grid grid-cols-[1fr_60px_68px_68px_64px_32px] items-end gap-1.5 text-[0.6875rem] font-semibold text-slate-500">
+                    <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,minmax(0,3.6rem))_2rem] items-end gap-1 text-[0.6875rem] font-semibold text-slate-500">
                       <span>Rangkaian</span>
                       <span>Jumlah</span>
                       <span>P / panjang (m)</span>

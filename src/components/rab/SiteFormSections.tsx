@@ -8,6 +8,7 @@ import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, DraftingCompass, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
+import { OpeningThumb } from './CardThumbs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -430,10 +431,11 @@ export function OpeningTypesSection({
             ];
             return (
               <div key={t.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="opening-card">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
+                  <OpeningThumb t={t} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      <span className="font-bold">{t.code}</span> · {t.name}
+                    <div className="line-clamp-2 text-sm font-semibold text-slate-900">
+                      <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
                     </div>
                     <div className="text-xs text-slate-500">Dipakai {typeUsed(t.id)} bh</div>
                   </div>
@@ -502,11 +504,43 @@ function RoomDotsTutorial() {
   );
 }
 
+/** Kepala kartu per lantai: kode lantai, jumlah, total luas, dan pembagian luas tiap ruangan. */
+function FloorHead({ code, name, unit, sizes, open, onToggle }: { code: string; name: string; unit: string; sizes: { name: string; m2: number }[]; open: boolean; onToggle?: () => void }) {
+  const total = sizes.reduce((a, r) => a + r.m2, 0);
+  const Tag = onToggle ? 'button' : 'div';
+  return (
+    <Tag
+      {...(onToggle ? { type: 'button' as const, onClick: onToggle, 'aria-expanded': open } : {})}
+      className={`relative flex w-full flex-col gap-2 px-2.5 py-2.5 text-left ${open ? 'bg-slate-50' : ''} ${onToggle ? 'hover:bg-slate-50' : ''}`}
+      data-testid={onToggle ? 'floor-toggle' : 'floor-head'}
+    >
+      {open && <span className="absolute inset-y-2 left-0 w-1 rounded-r bg-primary" aria-hidden />}
+      <span className="flex w-full min-w-0 items-center gap-2">
+        {onToggle && <Triangle className={`h-2 w-2 shrink-0 fill-current text-slate-600 transition-transform ${open ? 'rotate-180' : 'rotate-90'}`} aria-hidden />}
+        <span className={`grid h-6 min-w-6 shrink-0 place-items-center rounded-control px-1 text-[0.6875rem] font-bold ${open ? 'bg-[#141414] text-[#fff]' : 'bg-slate-200 text-slate-700'}`}>{code}</span>
+        <span className="min-w-0 truncate text-xs font-bold uppercase tracking-wide text-slate-900">{name}</span>
+        <span className={`shrink-0 whitespace-nowrap text-xs ${open ? 'rounded-full border border-[#f2dc8a] bg-[#fdf3cf] px-2 py-0.5 font-semibold text-[#5c4500]' : 'ml-auto text-slate-500'}`}>
+          {sizes.length} {unit}
+        </span>
+        <span className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-slate-900 ${open ? 'ml-auto' : ''}`}>{fmt(total)} m²</span>
+      </span>
+      {open && total > 0 && (
+        <span className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden data-testid="floor-share">
+          {[...sizes].filter((r) => r.m2 > 0).sort((a, b) => b.m2 - a.m2).map((r, i) => (
+            <span key={i} title={`${r.name} ${fmt(r.m2)} m²`} className={['bg-slate-300', 'bg-slate-900', 'bg-primary'][i % 3]} style={{ flex: `${r.m2} 0 0` }} />
+          ))}
+        </span>
+      )}
+    </Tag>
+  );
+}
+
 /**
  * Revisi 10 Des malam: Kelola Lantai. Atas daftar = lantai paling bawah. Naik/turun menukar lantai beserta isinya.
  * Lantai paling bawah tidak memakai dak lantai (tidak bisa diberi void).
  */
-function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
+function FloorManager({ site, readOnly, onSave, action }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void; action?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
   // Revisi 11 Des: perubahan Kelola Lantai ditampung dulu (draft), baru diterapkan lewat tombol Simpan.
   const [draft, setDraft] = useState<RabSiteModel | null>(null);
   const [confirmDel, setConfirmDel] = useState<number | null>(null);
@@ -520,10 +554,19 @@ function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
     return parts.length ? parts.join(', ') : 'tidak ada isi';
   };
   return (
-    <details className="rounded-control border border-slate-200 bg-white px-3 py-2 text-xs" data-testid="floor-manager">
-      <summary className="cursor-pointer font-semibold text-slate-700">
-        Kelola Lantai ({list.length}){draft && <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[0.625rem] font-bold text-amber-800">belum disimpan</span>}
-      </summary>
+    <div className="flex flex-col gap-2" data-testid="floor-manager">
+      <div className={`grid gap-2 ${action ? 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]' : ''}`}>
+        <button type="button" className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-control border border-slate-200 bg-white px-1.5 text-[0.8125rem] font-semibold text-slate-900 shadow-sm hover:bg-slate-50" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="floor-manager-toggle">
+          <Layers className="h-4 w-4 shrink-0" />
+          <span className="truncate">Kelola Lantai</span>
+          <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#141414] px-1 text-[0.6875rem] font-bold tabular-nums text-[#fff]">{list.length}</span>
+          <ChevronRight className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} />
+        </button>
+        {action}
+      </div>
+      {draft && !open && <span className="self-start rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-bold text-amber-800">Perubahan lantai belum disimpan</span>}
+      {open && (
+      <div className="rounded-control border border-slate-200 bg-white px-3 py-2 text-xs">
       <p className="mt-1 text-slate-500">Urutan dari bawah ke atas: baris paling atas = lantai paling bawah (tanpa dak lantai, tidak bisa diberi void).</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {list.map((f, i) => (
@@ -599,7 +642,9 @@ function FloorManager({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
           </button>
         </div>
       )}
-    </details>
+      </div>
+      )}
+    </div>
   );
 }
 
@@ -808,7 +853,7 @@ export function RoomsListSection({
       </button>
     );
     return (
-      <div key={r.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-2 py-2 shadow-sm" data-testid="room-collapsed" data-room-id={r.id}>
+      <div key={r.id} className={`flex flex-col gap-2 bg-white px-2 py-2 ${soloId ? 'rounded-card border border-slate-200 shadow-sm' : ''}`} data-testid="room-collapsed" data-room-id={r.id}>
         <div className="flex items-center gap-2">
           {!readOnly && (
             <div className="flex flex-col">
@@ -822,13 +867,12 @@ export function RoomsListSection({
           )}
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold text-slate-900">{r.name}</div>
-            <div className="text-xs text-slate-500">{floorName(site, r.floor ?? 1)}</div>
+            <div className="text-xs tabular-nums text-slate-500">
+              {floorName(site, r.floor ?? 1)} · {sizeText(r)}
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-right">
-              <div className="text-sm font-bold tabular-nums text-slate-900">{fmt(q.LANTAI)} m²</div>
-              <div className="text-xs tabular-nums text-slate-500">{sizeText(r)}</div>
-            </div>
+            <div className="whitespace-nowrap text-right text-sm font-bold tabular-nums text-slate-900">{fmt(q.LANTAI)} m²</div>
             {!readOnly && (
               <div className="flex">
                 {eye}
@@ -1427,11 +1471,6 @@ export function RoomsListSection({
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
           <Building2 className="h-4 w-4" /> {isAreas ? 'Area' : 'Ruangan'}
         </h3>
-        {!readOnly && !isAreas && (
-          <button type="button" className={btnSecondary} onClick={() => addRoom()}>
-            <Plus /> Ruangan
-          </button>
-        )}
         {!readOnly && isAreas && (
           <select aria-label="Tambah area" value="" onChange={(e) => e.target.value && addArea(e.target.value as RabAreaKind)} className="rounded-control border border-slate-200 bg-white px-3 text-sm font-semibold" data-testid="area-add">
             <option value="">+ Area…</option>
@@ -1443,7 +1482,20 @@ export function RoomsListSection({
           </select>
         )}
       </div>
-      {!isAreas && <FloorManager site={site} readOnly={readOnly} onSave={commit} />}
+      {!isAreas && (
+        <FloorManager
+          site={site}
+          readOnly={readOnly}
+          onSave={commit}
+          action={
+            !readOnly && (
+              <button type="button" className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-control bg-[#141414] px-3 text-sm font-semibold text-[#fff] hover:bg-[#262626]" onClick={() => addRoom()} data-testid="room-add">
+                <Plus className="h-4 w-4 text-primary" /> Ruangan
+              </button>
+            )
+          }
+        />
+      )}
       {isAreas && mine.length === 0 && (
         <p className="rounded-card border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           Belum ada area. Tambahkan Parkir, Taman, Garasi, Balkon, Rooftop, Atap, atau Topian/Kanopi Beton. Area memakai form yang sama dengan Ruangan; sisi bawaannya Tanpa Dinding.
@@ -1455,30 +1507,28 @@ export function RoomsListSection({
         </p>
       )}
       {floors.map(([fl, list]) => (
-        <div key={fl} className="flex flex-col gap-2" data-testid="floor-group">
-          {compact ? (
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-control border border-slate-200 bg-slate-50 px-2.5 py-2 text-left hover:bg-slate-100"
-              aria-expanded={floorOpen(fl)}
-              onClick={() => toggleFloor(fl)}
-              data-testid="floor-toggle"
-            >
-              <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${floorOpen(fl) ? '' : '-rotate-90'}`} />
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">{floorName(site, fl)}</span>
-              <span className="ml-auto text-xs tabular-nums text-slate-500">
-                {list.length} {isAreas ? 'area' : 'ruangan'} · {fmt(list.reduce((a, r) => a + (isAreas ? roomArea(r) : roomQty(r, site).LANTAI), 0))} m²
-              </span>
-            </button>
-          ) : (
-          <div className="flex items-baseline justify-between border-b border-slate-200 pb-1">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{floorName(site, fl)}</span>
-            <span className="text-xs tabular-nums text-slate-500">
-              {list.length} {isAreas ? 'area' : 'ruangan'} · {fmt(list.reduce((a, r) => a + (isAreas ? roomArea(r) : roomQty(r, site).LANTAI), 0))} m²
-            </span>
-          </div>
+        <div key={fl} className="overflow-clip rounded-card border border-slate-200 bg-white shadow-sm" data-testid="floor-group">
+          <FloorHead
+            code={isRooftopFloor(site, fl) ? 'RT' : fl < 1 ? `B${1 - fl}` : `L${fl}`}
+            name={floorName(site, fl)}
+            unit={isAreas ? 'area' : 'ruangan'}
+            sizes={list.map((r) => ({ name: r.name, m2: isAreas ? roomArea(r) : roomQty(r, site).LANTAI }))}
+            open={floorOpen(fl)}
+            onToggle={compact ? () => toggleFloor(fl) : undefined}
+          />
+          {floorOpen(fl) && (
+            <div className="divide-y divide-slate-200 border-t border-slate-200">
+              {list.map((r, i) =>
+                openIds.has(r.id) && !readOnly ? (
+                  <div key={r.id} className="p-2">
+                    {openRoom(r)}
+                  </div>
+                ) : (
+                  collapsedRoom(r, i, list.length)
+                )
+              )}
+            </div>
           )}
-          {floorOpen(fl) && list.map((r, i) => (openIds.has(r.id) && !readOnly ? openRoom(r) : collapsedRoom(r, i, list.length)))}
         </div>
       ))}
     </section>

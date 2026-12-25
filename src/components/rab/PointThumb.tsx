@@ -23,9 +23,9 @@ export function PointPlan({ q, className = 'h-12 w-full' }: { q: RabPlumbPoint; 
   const pts = prims.flatMap((p): XY[] => (p.k === 'L' ? [[p.x1, p.y1], [p.x2, p.y2]] : p.k === 'A' ? [[p.cx - p.r, p.cy - p.r], [p.cx + p.r, p.cy + p.r]] : []));
   const { s, box } = fit(pts, 0.06);
   return (
-    <svg viewBox={box} className={className} aria-hidden>
+    <svg viewBox={box} className={`text-slate-600 ${className}`} aria-hidden>
       {prims.map((p, i) =>
-        p.k === 'L' ? <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="#475569" strokeWidth={s * (p.w ? 0.026 : 0.016)} strokeLinecap="round" /> : p.k === 'A' ? <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke="#475569" strokeWidth={s * 0.018} /> : null
+        p.k === 'L' ? <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="currentColor" strokeWidth={s * (p.w ? 0.026 : 0.016)} strokeLinecap="round" /> : p.k === 'A' ? <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke="currentColor" strokeWidth={s * 0.018} /> : null
       )}
     </svg>
   );

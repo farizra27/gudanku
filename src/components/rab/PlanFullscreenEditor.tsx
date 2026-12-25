@@ -1568,6 +1568,7 @@ export function PlanFullscreenEditor({
     const res = pasteClip(site, clip, floor, at);
     onChange(res.site);
     if (clip.kind === 'ROOM') setSelectedRoomId(res.newId);
+    if (clip.kind === 'STAIR') setSelectedStairId(res.newId);
     setWallCycleMsg(`Ditempel: ${clipLabel(clip)} di ${floorName(site, floor)}`);
   };
   const mobileRef = useRef(mobile);

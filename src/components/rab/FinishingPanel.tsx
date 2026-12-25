@@ -43,15 +43,15 @@ export function FurnThumb({ f, full = false }: { f: RabFurniture; full?: boolean
   const img = furnAsset(f)?.image;
   const m = Math.max(w, l) * 0.04;
   return (
-    <svg viewBox={`${-w / 2 - m} ${-l / 2 - m} ${w + 2 * m} ${l + 2 * m}`} preserveAspectRatio={full ? 'none' : 'xMidYMid meet'} className={full ? 'h-full w-full' : 'h-9 w-full'} aria-hidden>
+    <svg viewBox={`${-w / 2 - m} ${-l / 2 - m} ${w + 2 * m} ${l + 2 * m}`} preserveAspectRatio={full ? 'none' : 'xMidYMid meet'} className={full ? 'h-full w-full text-slate-600' : 'h-9 w-full text-slate-600'} aria-hidden>
       {img ? (
         <image href={img} x={-w / 2} y={-l / 2} width={w} height={l} preserveAspectRatio="none" />
       ) : (
         furniturePrims1({ ...f, x: 0, y: 0 }).map((p, i) =>
           p.k === 'L' ? (
-            <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} />
+            <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke="currentColor" strokeWidth={Math.max(w, l) * 0.02} />
           ) : p.k === 'A' && p.a1 - p.a0 > 359 ? (
-            <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke="#475569" strokeWidth={Math.max(w, l) * 0.02} />
+            <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke="currentColor" strokeWidth={Math.max(w, l) * 0.02} />
           ) : null
         )
       )}
