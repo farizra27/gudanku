@@ -4,12 +4,16 @@
  * - Geometri kotak catatan (outline abu-abu, background putih) untuk tampilan SVG & ekspor DXF.
  */
 import type { DimMode, RabPlanNote, RabRoom, RabSiteModel } from '@/types/rab';
-import { edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
+import { drawWallT, edgesOf, floorKey, layoutSite, mapPrimsToLine, roomEdges, roomPolyOf, wallLines, type Prim, type Rect, type WallLine } from './rabPlan';
 import { crossParam, inwardSign, isFreeRoom, lineParam, linePoint, pointInPoly, relToWorld, sameDir, type LineO, type Pt } from './rabGeom';
 import { roomOpenIntervals, subtractIntervals, wallThickness } from './rabRooms';
 import { isGrossDims } from './rabWallDefaults';
+import { columnDims, columnsOf, structureOf } from './rabStructure';
+import { calcView } from './rabAreaRoom';
 
 const EPS = 0.03;
+/** Jarak terjauh kolom dari sudut ruangan yang masih dianggap kolom sudut itu (m). */
+const COL_NEAR = 0.3;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const fmtLen = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -180,15 +184,36 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode,
     return out;
   }
 
-  if (mode === 'BUILDING') return buildingOutlineDims(rooms.filter((r) => !r.area), pos, laneOff);
+  if (mode === 'BUILDING') return buildingOutlineDims(rooms.filter((r) => !r.area), pos, laneOff, drawWallT(site));
 
-  // Revisi 10 Des malam: Kolom Luar = titik terluar ke titik terluar tiap ruangan (ruangan 5×5 → 5,00 & 5,00).
+  // Revisi 25 Des: Kolom Luar = muka luar kolom ke muka luar kolom tiap ruangan. Di kolom yang dipakai dua ruangan,
+  // ujung dimensi keduanya bertumpuk selebar kolom itu. Sudut tanpa kolom memakai muka luar dinding.
   // Garis ditaruh di sisi yang menghadap luar; bila dinding dipakai bersama, sisi terluar yang dipilih.
   const out: Prim[] = [];
   const polys: Pt[][] = rooms.flatMap((r) => {
     const rc = pos.get(r.id);
     return rc ? [roomPolyOf(r, rc)] : [];
   });
+  const st = structureOf(site);
+  const half = drawWallT(site) / 2;
+  const cols = columnsOf(calcView(site), floor).map((c) => {
+    const { w, l } = columnDims(st, c);
+    const a = ((c.rot || 0) * Math.PI) / 180;
+    const [cs, sn] = [Math.cos(a), Math.sin(a)];
+    return { c, pts: [[-w, -l], [w, -l], [w, l], [-w, l]].map(([u, v]): Pt => [c.x + (u * cs - v * sn) / 2, c.y + (u * sn + v * cs) / 2]) };
+  });
+  /** Titik ujung t (arah dir) sisi e: muka luar kolom di sudut itu. */
+  const face = (e: { o: LineO; c: number; ang: number }, t: number, dir: 1 | -1): number => {
+    let best: { d: number; at: number } | null = null;
+    for (const { c, pts } of cols) {
+      const q = lineParam(e.o, e.c, c.x, c.y, e.ang);
+      if (Math.abs(q.t - t) > COL_NEAR || Math.abs(q.off) > COL_NEAR) continue;
+      const d = Math.hypot(q.t - t, q.off) + (c.kind === 'K1' ? 0 : COL_NEAR);
+      const ts = pts.map((p) => lineParam(e.o, e.c, p[0], p[1], e.ang).t);
+      if (!best || d < best.d) best = { d, at: dir > 0 ? Math.max(...ts) : Math.min(...ts) };
+    }
+    return best ? best.at : t + dir * half;
+  };
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (!rc) continue;
@@ -204,7 +229,7 @@ export function dimensionPrims(site: RabSiteModel, floor: number, mode: DimMode,
       };
       pick = [choose('H'), choose('V')].filter(Boolean);
     }
-    for (const e of pick) out.push(...dimSegmentPrims(e.o, e.c, e.a, e.b, outSide(e) * (0.36 + laneOff), 0.08, e.ang));
+    for (const e of pick) out.push(...dimSegmentPrims(e.o, e.c, face(e, e.a, -1), face(e, e.b, 1), outSide(e) * (0.36 + laneOff), 0.08, e.ang));
   }
   return out;
 }
@@ -216,8 +241,9 @@ function pointInPolys(polys: Pt[][], [x, y]: Pt): boolean {
 /**
  * Revisi 10 Des malam: Keliling Bangunan = ukuran garis luar gabungan semua ruangan di lantai itu
  * (tidak berhenti di as dinding). Bangunan persegi → 2 ukuran (atas & kiri); lebih dari 4 sisi → semua sisi.
+ * Revisi 25 Des: ujung garis & angkanya sampai muka luar dinding, sama dengan P × L di Ringkasan Bangunan.
  */
-function buildingOutlineDims(rooms: RabRoom[], pos: Map<string, Rect>, laneOff: number): Prim[] {
+function buildingOutlineDims(rooms: RabRoom[], pos: Map<string, Rect>, laneOff: number, wallT: number): Prim[] {
   const items = rooms.flatMap((r) => {
     const rc = pos.get(r.id);
     return rc ? [{ r, rc, poly: roomPolyOf(r, rc) }] : [];
@@ -265,6 +291,33 @@ function buildingOutlineDims(rooms: RabRoom[], pos: Map<string, Rect>, laneOff: 
     }
     merged.push(cur);
   }
+  // Muka luar dinding: tiap sisi maju setengah tebal dinding; ujungnya ditarik ke pertemuan dengan sisi sebelahnya
+  // (sudut keluar memanjang, sudut masuk memendek, sudut miring sesuai kemiringannya).
+  const h = wallT / 2;
+  const geo = merged.map((p) => {
+    const [p0, p1] = [linePoint(p.o, p.c, p.a, p.ang), linePoint(p.o, p.c, p.b, p.ang)];
+    const q = linePoint(p.o, p.c, p.a, p.ang, p.out);
+    return { p0, p1, n: [q[0] - p0[0], q[1] - p0[1]] as Pt };
+  });
+  const near = (u: Pt, v: Pt) => Math.hypot(u[0] - v[0], u[1] - v[1]) < 2 * EPS;
+  const reach = (i: number, end: 'p0' | 'p1'): number => {
+    const { p0, p1, n } = geo[i];
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+    const s = end === 'p1' ? 1 : -1;
+    const d = [((p1[0] - p0[0]) / len) * s, ((p1[1] - p0[1]) / len) * s];
+    for (let j = 0; j < geo.length; j++) {
+      if (j === i || !(near(geo[j].p0, geo[i][end]) || near(geo[j].p1, geo[i][end]))) continue;
+      const m = geo[j].n;
+      const k = d[0] * m[0] + d[1] * m[1];
+      if (Math.abs(k) > 0.05) return Math.max(-3 * h, Math.min(3 * h, (h * (1 - n[0] * m[0] - n[1] * m[1])) / k));
+    }
+    return h;
+  };
+  merged.forEach((p, i) => {
+    const [a, b] = [p.a - reach(i, 'p0'), p.b + reach(i, 'p1')];
+    p.a = a;
+    p.b = b;
+  });
   let show = merged;
   if (merged.length === 4 && merged.every((p) => p.o !== 'D')) {
     show = [merged.find((p) => p.o === 'H' && p.out === -1), merged.find((p) => p.o === 'V' && p.out === -1)].filter((p): p is Piece => !!p);
