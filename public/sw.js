@@ -26,6 +26,7 @@ const CORE_ROUTES = [
   '/upahku/absen/rekap',
   '/upahku/borongan',
   '/upahku/bayar',
+  '/upahku/kasbon',
   '/upahku/tukang',
   '/upahku/import',
   '/manifest.json',
