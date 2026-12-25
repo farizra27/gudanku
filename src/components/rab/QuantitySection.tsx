@@ -27,11 +27,11 @@ const YELLOW = 'bg-[#FAD000] text-[#111827]';
 const COPPER = 'bg-[#B45309] text-[#fff]';
 const GREY = 'bg-slate-300 text-slate-900';
 
-function ShareBar({ parts, label, inside }: { parts: Part[]; label: string; /** Persen di dalam ruas; selain itu di bawahnya. */ inside?: boolean }) {
+function ShareBar({ parts, label, inside, tall }: { parts: Part[]; label: string; /** Persen di dalam ruas; selain itu di bawahnya. */ inside?: boolean; /** Tinggi batang mengisi sisa tinggi wadahnya. */ tall?: boolean }) {
   const sum = parts.reduce((a, p) => a + p.v, 0) || 1;
   return (
-    <div role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${pct(p.v / sum)}`).join(', ')}`}>
-      <div className={`flex gap-0.5 overflow-hidden rounded-control ${inside ? 'h-7' : 'h-3.5'}`}>
+    <div className={tall ? 'flex flex-1 flex-col' : undefined} role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${pct(p.v / sum)}`).join(', ')}`}>
+      <div className={`flex gap-0.5 overflow-hidden rounded-control ${tall ? 'min-h-[0.875rem] flex-1' : inside ? 'h-7' : 'h-3.5'}`}>
         {parts.map((p) => (
           <div key={p.label} className={`flex min-w-[3px] items-center justify-center overflow-hidden text-xs font-semibold tabular-nums ${p.cls}`} style={{ flex: `${p.v} 1 0%` }}>
             {inside && p.v / sum >= 0.12 ? pct(p.v / sum) : ''}
@@ -90,7 +90,7 @@ export function QuantitySection({ site }: { site: RabSiteModel }) {
   return (
     <section className="flex flex-col gap-2" data-testid="quantity-section">
       <h3 className="text-base font-bold text-slate-900">Kuantitas &amp; Volume</h3>
-      <div className={`grid grid-cols-1 items-start gap-3 ${cable.total > 0 ? 'lg:grid-cols-2' : ''}`}>
+      <div className={`grid grid-cols-1 gap-3 ${cable.total > 0 ? 'lg:grid-cols-2' : ''}`}>
         {cable.total > 0 && (
           <div className={`${qtyCard} flex flex-col gap-3`} data-testid="sum-kabel">
             <div className="flex items-center justify-between gap-2">
@@ -105,7 +105,7 @@ export function QuantitySection({ site }: { site: RabSiteModel }) {
               </span>
               <span className="text-xs text-slate-500">{cable.rows.length} jenis NYM · 100%</span>
             </div>
-            <ShareBar label="Kabel" parts={cable.rows.map((x, i) => ({ label: x.label, v: x.len, cls: CABLE[i] }))} />
+            <ShareBar tall label="Kabel" parts={cable.rows.map((x, i) => ({ label: x.label, v: x.len, cls: CABLE[i] }))} />
             <ol className="divide-y divide-slate-200 border-y border-slate-200">
               {cable.rows.map((x, i) => (
                 <li key={x.size} className="flex items-start gap-3 py-2" data-testid={`sum-kabel-${x.size}`}>

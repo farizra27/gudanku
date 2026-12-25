@@ -63,8 +63,8 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
     setPick({ pipe: m });
   };
   return (
-    <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="summary-pieces">
-      <summary className="cursor-pointer text-sm font-bold text-slate-900">Material bijian (dus / batang)</summary>
+    <div data-testid="summary-pieces">
+      <h4 className="text-sm font-bold text-slate-900">Material bijian (dus / batang)</h4>
       {!tiles.length && !pipes.length && (
         <p className="mt-2 rounded-control bg-amber-50 p-2 text-xs text-amber-800">Belum ada spesifikasi keramik (BIJI) atau pipa (BATANG). Tambahkan di Pengaturan › Master Data › Spesifikasi Material.</p>
       )}
@@ -129,6 +129,6 @@ export function MaterialPieceSection({ site, readOnly, onChange }: { site: RabSi
         </div>
       )}
       <p className="mt-2 text-[0.6875rem] text-slate-500">Volume pekerjaan di RAB tetap m² / m&apos;. Jumlah beli (dus / batang, termasuk % sisa potong dari spesifikasi) ditulis di penjelasan baris RAB.</p>
-    </details>
+    </div>
   );
 }

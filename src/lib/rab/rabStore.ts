@@ -736,7 +736,8 @@ export function updateSite(user: UserRecord | null, rabId: string, site: RabSite
     const write = db.transaction('rw', [T.headers()], async () => {
       const h = await assertEditable(rabId);
       const next = base && h.site && diff(base, h.site) ? merge3(base, site, h.site) : site;
-      await T.headers().update(rabId, { site: next, updated_at: nowIso() });
+      const at = nowIso();
+      await T.headers().update(rabId, { site: next, site_at: at, updated_at: at });
     });
     try {
       await write;

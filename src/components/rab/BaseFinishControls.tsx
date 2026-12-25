@@ -2,7 +2,7 @@
 /** Revisi Batch 19: opsi plester, aci, alkali & cat untuk sloof dan pondasi yang tampak di atas tanah. */
 import React from 'react';
 import type { RabBaseFinish, RabSiteModel } from '@/types/rab';
-import { BASE_PARTS, BASE_STEPS, baseArea, baseOn, exposedBase } from '@/lib/rab/rabBaseFace';
+import { BASE_PARTS, BASE_STEPS, baseArea, baseOn, exposedBase, toggleBase } from '@/lib/rab/rabBaseFace';
 import { normHex, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
 import { ColorField } from './RoomPaintSection';
 
@@ -11,10 +11,7 @@ const f2 = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 2 }
 export function BaseFinishControls({ site, readOnly, onSite }: { site: RabSiteModel; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const face = React.useMemo(() => exposedBase(site), [site]);
   const cur = site.paint_base;
-  const toggle = (k: RabBaseFinish) => {
-    const off = baseOn(site, k) ? [...(cur?.off || []), k] : (cur?.off || []).filter((x) => x !== k);
-    onSite({ ...site, paint_base: { ...(cur?.color ? { color: cur.color } : {}), ...(off.length ? { off } : {}) } });
-  };
+  const toggle = (k: RabBaseFinish) => onSite(toggleBase(site, k));
   const chips = (title: string, list: [RabBaseFinish, string][]) => (
     <div className="flex flex-col gap-1" role="group" aria-label={title}>
       <span className="text-xs font-semibold text-slate-600">{title}</span>

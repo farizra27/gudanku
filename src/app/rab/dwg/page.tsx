@@ -149,9 +149,9 @@ function DwgCard({ r, onAsk }: { r: Row; onAsk: (k: 'pdf' | 'work') => void }) {
         </div>
         {site && <PlanCompass angle={angle} className="-my-1 h-14 w-14 shrink-0" />}
       </header>
-      <div className="grid flex-1 grid-cols-1 gap-4 p-4 min-[480px]:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+      <div className="grid flex-1 grid-cols-1 gap-4 p-4 min-[480px]:grid-cols-[14rem_minmax(0,1fr)]">
         <div
-          className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-card border border-slate-200 bg-slate-50 min-[480px]:aspect-square"
+          className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-card border border-slate-200 bg-slate-50 min-[480px]:aspect-auto min-[480px]:min-h-[14rem]"
           style={site ? { backgroundImage: 'linear-gradient(rgb(var(--gk-slate-200) / 0.6) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--gk-slate-200) / 0.6) 1px, transparent 1px)', backgroundSize: '14px 14px' } : undefined}
         >
           {site ? (
@@ -169,7 +169,7 @@ function DwgCard({ r, onAsk }: { r: Row; onAsk: (k: 'pdf' | 'work') => void }) {
             <span className="text-sm font-medium text-slate-500">Belum ada denah</span>
           )}
         </div>
-        <dl className="grid grid-cols-2 content-center gap-x-4 gap-y-3 min-[480px]:grid-cols-1 min-[480px]:gap-0 min-[480px]:divide-y min-[480px]:divide-slate-200 min-[480px]:[&>div]:py-3">
+        <dl className="grid grid-cols-2 content-center gap-x-4 gap-y-3 min-[480px]:grid-cols-1 min-[480px]:content-between min-[480px]:gap-0 min-[480px]:divide-y min-[480px]:divide-slate-200 min-[480px]:[&>div]:py-3 min-[480px]:[&>div:first-child]:pt-0 min-[480px]:[&>div:last-child]:pb-0">
           <div className="col-span-2 min-w-0 min-[480px]:col-span-1">
             <dt className={cap}>Pemilik Rumah</dt>
             <dd className="mt-0.5 flex items-center justify-between gap-2">
@@ -214,7 +214,7 @@ function DwgCard({ r, onAsk }: { r: Row; onAsk: (k: 'pdf' | 'work') => void }) {
       <div className="flex gap-2 p-4">
         <Link
           href={site ? `/rab/${header.id}?dwg=1` : `/rab/${header.id}?dwg=0`}
-          className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-control border border-[#010101] bg-[#010101] px-3 text-sm font-semibold text-[#ffffff] hover:bg-[#262626] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-slate-300 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-[#FAD000]"
+          className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-control border border-[#141414] bg-[#141414] px-3 text-sm font-semibold text-[#ffffff] hover:bg-[#262626] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-slate-300 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-[#FAD000]"
           data-testid="dwg-open"
         >
           <Maximize2 /> {site ? 'Buka DWG Editor' : 'Mulai isi ruangan'}

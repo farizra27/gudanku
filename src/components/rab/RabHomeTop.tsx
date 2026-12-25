@@ -35,7 +35,7 @@ function Spark({ values }: { values: number[] }) {
 
 export function BudgetHero({ total, running, approvedPct, series }: { total: number; running: number; approvedPct: number; series: number[] }) {
   return (
-    <section className="flex items-end justify-between gap-3 overflow-hidden rounded-card border border-white/15 bg-[#010101] p-4 text-[#fff] shadow-sm md:p-5" data-testid="budget-hero">
+    <section className="flex items-end justify-between gap-3 overflow-hidden rounded-card border border-white/15 bg-[#141414] p-4 text-[#fff] shadow-sm md:p-5" data-testid="budget-hero">
       <div className="min-w-0">
         <h1 className="whitespace-nowrap text-sm font-semibold">Total Anggaran Terkelola (Klien)</h1>
         <div className="mt-1 whitespace-nowrap text-2xl font-bold tabular-nums sm:text-3xl">{rp(total)}</div>
@@ -88,6 +88,7 @@ const KIND: Record<ActivityKind, { icon: React.ReactNode; cls: string }> = {
   PROYEK: { icon: <FolderPlus />, cls: 'bg-slate-100 text-slate-700' },
   RAB_BARU: { icon: <FilePlus2 />, cls: 'bg-amber-50 text-amber-700' },
   RAB_UBAH: { icon: <PencilLine />, cls: 'bg-blue-50 text-blue-700' },
+  DENAH: { icon: <DraftingCompass />, cls: 'bg-amber-50 text-amber-700' },
   SETUJU: { icon: <BadgeCheck />, cls: 'bg-emerald-50 text-emerald-700' },
   ADDENDUM: { icon: <ReceiptText />, cls: 'bg-blue-50 text-blue-700' },
   IMPOR: { icon: <FileSpreadsheet />, cls: 'bg-slate-100 text-slate-700' },
