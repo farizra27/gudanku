@@ -69,27 +69,26 @@ export function OverlayControls({
   return (
     <>
       {others.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" data-testid="overlay-controls">
-          <Layers className="h-3.5 w-3.5 text-slate-700" />
-          <select
-            aria-label="Overlay lantai lain"
-            value={overlay.floor ?? ''}
-            onChange={(e) => {
-              const v = e.target.value === '' ? null : Number(e.target.value);
-              onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity, floor: v });
-            }}
-            className="gk-xs rounded-control border border-slate-200 bg-white px-2 font-semibold text-slate-700"
-          >
-            <option value="">Overlay: tidak ada</option>
-            {others.map((f) => (
-              <option key={f} value={f}>
-                Overlay Lt. {f}
-              </option>
-            ))}
-          </select>
-          {overlay.floor != null && (
-            <>
-              <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+        <div className="flex flex-col gap-2" data-testid="overlay-controls">
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Overlay lantai lain"
+              value={overlay.floor ?? ''}
+              onChange={(e) => {
+                const v = e.target.value === '' ? null : Number(e.target.value);
+                onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity, floor: v });
+              }}
+              className={`gk-xs min-w-0 rounded-control border px-2 font-semibold text-slate-900 ${overlay.floor != null ? 'border-primary bg-primary/15' : 'flex-1 border-slate-200 bg-white'}`}
+            >
+              <option value="">Overlay: tidak ada</option>
+              {others.map((f) => (
+                <option key={f} value={f}>
+                  Overlay Lt. {f}
+                </option>
+              ))}
+            </select>
+            {overlay.floor != null && (
+              <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-slate-700">
                 <input
                   type="range"
                   min={0}
@@ -98,46 +97,48 @@ export function OverlayControls({
                   value={overlay.opacity}
                   aria-label="Opacity overlay"
                   onChange={(e) => onOverlay({ ...overlay, opacity: Number(e.target.value) })}
-                  className="w-20 accent-primary"
+                  className="min-w-0 flex-1 accent-primary"
                 />
-                <span className="w-8 tabular-nums">{overlay.opacity}%</span>
+                <span className="whitespace-nowrap">
+                  Opasitas: <b className="tabular-nums">{overlay.opacity}%</b>
+                </span>
               </label>
-              {!readOnly && (
+            )}
+          </div>
+          {overlay.floor != null && !readOnly && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                className={overlay.moving ? btnPrimary : btnGhostSm}
+                onClick={() => onOverlay({ ...overlay, moving: !overlay.moving, anchor: null, src: null })}
+                title="Drag kanvas untuk menggeser overlay"
+                data-testid="overlay-move"
+              >
+                <Move /> Geser Overlay
+              </button>
+              <button
+                type="button"
+                className={overlay.anchor ? btnPrimary : btnGhostSm}
+                onClick={() => onOverlay({ ...overlay, moving: false, anchor: overlay.anchor ? null : 'src', src: null })}
+                title="Klik sudut di overlay, lalu klik sudut/dinding lantai ini"
+                data-testid="overlay-anchor"
+              >
+                <Anchor /> {overlay.anchor === 'src' ? 'Klik titik overlay…' : overlay.anchor === 'dst' ? 'Klik titik tujuan…' : 'Tempel titik'}
+              </button>
+              {shifted && (
                 <>
-                  <button
-                    type="button"
-                    className={overlay.moving ? btnPrimary : btnGhostSm}
-                    onClick={() => onOverlay({ ...overlay, moving: !overlay.moving, anchor: null, src: null })}
-                    title="Drag kanvas untuk menggeser overlay"
-                    data-testid="overlay-move"
-                  >
-                    <Move /> Geser
+                  <span className="text-xs tabular-nums text-slate-600">
+                    Δ {overlay.dx.toFixed(2)}, {overlay.dy.toFixed(2)} m
+                  </span>
+                  <button type="button" className={btnGhostSm} onClick={() => onOverlay({ ...overlay, dx: 0, dy: 0 })} title="Kembalikan overlay ke posisi sejajar">
+                    <RotateCcw /> Sejajar
                   </button>
-                  <button
-                    type="button"
-                    className={overlay.anchor ? btnPrimary : btnGhostSm}
-                    onClick={() => onOverlay({ ...overlay, moving: false, anchor: overlay.anchor ? null : 'src', src: null })}
-                    title="Klik sudut di overlay, lalu klik sudut/dinding lantai ini"
-                    data-testid="overlay-anchor"
-                  >
-                    <Anchor /> {overlay.anchor === 'src' ? 'Klik titik overlay…' : overlay.anchor === 'dst' ? 'Klik titik tujuan…' : 'Tempel titik'}
+                  <button type="button" className={btnSecondary} onClick={onSaveOverlay} data-testid="overlay-save">
+                    <Save /> Simpan posisi Lt. {overlay.floor}
                   </button>
-                  {shifted && (
-                    <>
-                      <span className="text-xs tabular-nums text-slate-600">
-                        Δ {overlay.dx.toFixed(2)}, {overlay.dy.toFixed(2)} m
-                      </span>
-                      <button type="button" className={btnGhostSm} onClick={() => onOverlay({ ...overlay, dx: 0, dy: 0 })} title="Kembalikan overlay ke posisi sejajar">
-                        <RotateCcw /> Sejajar
-                      </button>
-                      <button type="button" className={btnSecondary} onClick={onSaveOverlay} data-testid="overlay-save">
-                        <Save /> Simpan posisi Lt. {overlay.floor}
-                      </button>
-                    </>
-                  )}
                 </>
               )}
-            </>
+            </div>
           )}
         </div>
       )}
