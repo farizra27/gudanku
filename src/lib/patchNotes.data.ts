@@ -336,4 +336,16 @@ export const PATCH_ENTRIES: PatchEntry[] = [
       "Halaman Patch Note ini.",
     ],
   },
+  {
+    at: '2026-12-25T21:59',
+    app: 'RaB.Ku',
+    title: "Card DWG Editor baru dan perapian editor",
+    items: [
+      "Card proyek di DWG Editor berisi denah berdimensi, dan kompasnya mengikuti putaran denah.",
+      "Panjang Sisi & Derajat Sudut jadi tab di Edit Ruangan.",
+      "Tombol ruangan bertumpuk ke bawah, dan Overlay bisa dimatikan dengan satu klik.",
+      "Di layar sempit, lantai dipilih lewat satu tombol daftar.",
+      "Ikon Simpan ikut terlihat di samping kolom cari saat RAB digulir.",
+    ],
+  },
 ];

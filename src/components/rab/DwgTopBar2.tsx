@@ -183,6 +183,9 @@ export interface TopBar2Props {
   onNote: () => void;
   onRelayout: () => void;
   overlay: React.ReactNode;
+  /** Nama lantai yang sedang jadi overlay (kosong = overlay mati) dan cara mematikannya tanpa membuka dropdown. */
+  overlayOn?: string;
+  onOverlayOff?: () => void;
   /** Notulen 02 revisi: kontrol Dimensi (dipindah dari top bar 1). */
   dims: React.ReactNode;
   fontRoom: number;
@@ -389,7 +392,7 @@ export function DwgTopBar2(p: TopBar2Props) {
   }
 
   return (
-    <div className={`flex items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'flex-wrap px-2 py-1' : 'flex-wrap px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
+    <div className={`flex flex-wrap items-stretch border-b border-slate-200 bg-slate-50/95 ${mobile ? 'gap-1 px-2 py-1' : 'gap-2 px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
       {!p.readOnly && !p.structBelow && (
         <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur" shut={p.tool === 'addRoom'}>
           {structMenus(p).map((m) => (
@@ -488,6 +491,19 @@ export function DwgTopBar2(p: TopBar2Props) {
         )}
         {p.overlay}
       </BarCard>
+      {p.overlayOn && (
+        <button
+          type="button"
+          className={`inline-flex items-center gap-1.5 self-center whitespace-nowrap rounded-control border-[1.5px] border-primary bg-primary/15 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 ${mobile ? 'h-9 px-2' : 'h-[34px] px-2.5'}`}
+          onClick={p.onOverlayOff}
+          title="Matikan overlay"
+          aria-label={`Matikan overlay ${p.overlayOn}`}
+          data-testid="overlay-off"
+        >
+          {!mobile && <Layers />} {!mobile && 'Overlay '}
+          {p.overlayOn} <X />
+        </button>
+      )}
 
       <BarCard icon={<Settings2 />} title="Settings" compact={compact} mobile={mobile} testId="bar-settings">
         <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
