@@ -50,7 +50,6 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
   }, [onClose]);
-  const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState('');
   // Isian yang ditolak dipasang ulang supaya kembali ke nilai semula.
@@ -62,7 +61,7 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
   const rows = useMemo(() => openingRows(site), [site]);
   const corner = useMemo(() => cornerRows(site), [site]);
   const used = rows.filter((q) => q.n > 0);
-  const list = all ? rows : used;
+  const unused = rows.filter((q) => q.n === 0);
   const sum = (k: 'PINTU' | 'JENDELA') => used.filter((q) => q.type.kind === k).reduce((a, q) => a + q.n, 0);
   const put = (id: string, p: Partial<RabOpeningType>) => save((s) => patchType(s, id, p));
 
@@ -78,6 +77,140 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
     setErr('');
     put(q.type.id, { [k]: Math.round(v * 10) / 1000 });
   };
+
+  const table = (list: OpeningRow[], placed: boolean) => (
+    <table className={`w-full ${placed ? 'min-w-[82rem]' : 'min-w-[64rem]'} border-separate border-spacing-0 text-sm`}>
+      <thead>
+        <tr>
+          <th className={`${th} left-0 z-20`}>Kode</th>
+          <th className={th}>Nama</th>
+          <th className={th}>Model</th>
+          <th className={`${th} text-right`}>Lebar daun</th>
+          <th className={`${th} text-right`}>Tinggi daun</th>
+          <th className={th} title="Ukuran luar kusen = bolongan dinding">Kusen luar</th>
+          <th className={`${th} text-right`}>Ambang bawah</th>
+          <th className={th}>Bahan</th>
+          <th className={th}>Arah bukaan</th>
+          {placed && <th className={`${th} text-right`}>Jumlah</th>}
+          {placed && <th className={th}>Letak</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {list.map((q) => {
+          const t = q.type;
+          const door = t.kind === 'PINTU';
+          const opts = swingOpts(t);
+          const vals = new Set(q.units.map((u) => valOf(t, u.hand, u.dir)));
+          const on = open === t.id;
+          return (
+            <React.Fragment key={t.id}>
+              <tr data-testid="opening-row">
+                <td className={`${td} sticky left-0 z-[5] min-w-[5rem] bg-white`}>
+                  <DraftText key={bad} className={`${cell} font-bold`} value={t.code} disabled={readOnly} onCommit={(v) => setCode(q, v)} aria-label={`Kode ${t.code}`} data-testid="ot-code" />
+                </td>
+                <td className={`${td} min-w-[10rem]`}>
+                  <DraftText className={cell} value={t.name} disabled={readOnly} onCommit={(v) => put(t.id, { name: v.trim() || t.name })} aria-label={`Nama ${t.code}`} />
+                </td>
+                <td className={`${td} min-w-[11.5rem]`}>
+                  <select className={cell} disabled={readOnly} value={door ? t.door_variant || 'SWING' : t.window_variant || 'STANDARD'} aria-label={`Model ${t.code}`} data-testid="ot-model" onChange={(e) => put(t.id, door ? { door_variant: e.target.value as DoorVariant } : { window_variant: e.target.value as WindowVariant })}>
+                    {Object.entries(door ? DOOR_MODEL : WINDOW_MODEL).map(([k, s]) => (
+                      <option key={k} value={k}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td className={`${td} w-24`}>
+                  <DraftNumber key={bad} className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(t.width * 1000) / 10} disabled={readOnly} onCommit={(v) => size(q, 'width', v)} aria-label={`Lebar daun ${t.code}`} data-testid="ot-w" />
+                </td>
+                <td className={`${td} w-24`}>
+                  <DraftNumber key={bad} className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(t.height * 1000) / 10} disabled={readOnly} onCommit={(v) => size(q, 'height', v)} aria-label={`Tinggi daun ${t.code}`} data-testid="ot-h" />
+                </td>
+                <td className={`${td} whitespace-nowrap px-2 tabular-nums text-slate-700`} data-testid="ot-frame">
+                  {cmOf(q.fw)} × {cmOf(q.fh)}
+                </td>
+                <td className={`${td} w-24`}>
+                  {q.sill == null || t.to_floor ? (
+                    <span className="block px-2 text-right text-slate-500">{q.sill == null ? '-' : '0'}</span>
+                  ) : (
+                    <DraftNumber className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(q.sill * 1000) / 10} disabled={readOnly} onCommit={(v) => put(t.id, { sill: Math.max(0, v) / 100 })} aria-label={`Ambang bawah ${t.code}`} title={sillSummary(q).includes('/') ? `Per letak: ${sillSummary(q)} cm` : undefined} data-testid="ot-sill" />
+                  )}
+                </td>
+                <td className={`${td} min-w-[11rem]`}>
+                  <select
+                    className={cell}
+                    disabled={readOnly}
+                    value={t.mat === 'ALUMINIUM' ? (t.color === ALU_WHITE ? 'PUTIH' : 'HITAM') : 'KAYU'}
+                    aria-label={`Bahan ${t.code}`}
+                    data-testid="ot-mat"
+                    onChange={(e) => put(t.id, e.target.value === 'KAYU' ? { mat: undefined, color: undefined } : { mat: 'ALUMINIUM', color: e.target.value === 'PUTIH' ? ALU_WHITE : ALU_BLACK, design_id: undefined })}
+                  >
+                    <option value="KAYU">Kayu</option>
+                    <option value="HITAM">Aluminium hitam</option>
+                    <option value="PUTIH">Aluminium putih</option>
+                  </select>
+                </td>
+                <td className={`${td} min-w-[14.5rem]`}>
+                  {opts.length ? (
+                    <select className={cell} disabled={readOnly} value={vals.size > 1 ? '' : ([...vals][0] ?? valOf(t, t.swing_hand ?? 'LEFT', t.swing_dir ?? 'IN'))} aria-label={`Arah bukaan ${t.code}`} data-testid="ot-swing" onChange={(e) => { const [h, d] = e.target.value.split('|') as [SwingHand, SwingDir]; save((s) => setTypeSwing(s, t.id, h, d)); }}>
+                      {vals.size > 1 && (
+                        <option value="" disabled>
+                          Beragam
+                        </option>
+                      )}
+                      {opts.map((o) => (
+                        <option key={o.v} value={o.v}>
+                          {o.s}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="px-2 text-slate-500">-</span>
+                  )}
+                </td>
+                {placed && (
+                  <>
+                    <td className={`${td} px-2 text-right font-bold tabular-nums`} data-testid="ot-n">
+                      {q.n.toLocaleString('id-ID')}
+                    </td>
+                    <td className={`${td} min-w-[14rem]`}>
+                      <button type="button" className="flex min-h-[36px] w-full items-center gap-1 rounded-control px-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 disabled:hover:bg-transparent" disabled={!q.units.length} aria-expanded={on} onClick={() => setOpen(on ? null : t.id)} data-testid="ot-open">
+                        {q.units.length > 0 && (on ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />)}
+                        <span className={on ? '' : 'line-clamp-2'}>{placeSummary(site, q)}</span>
+                      </button>
+                    </td>
+                  </>
+                )}
+              </tr>
+              {on && (
+                <tr>
+                  <td colSpan={11} className="border-b border-slate-200 bg-slate-50 p-2">
+                    <ul className="sticky left-2 flex max-w-[calc(100vw-3rem)] flex-col gap-1.5 sm:max-w-3xl">
+                      {q.units.map((u) => (
+                        <UnitLine key={u.key} site={site} q={q} u={u} rows={rows} readOnly={readOnly} save={save} onGo={onGo && (() => onGo(u))} />
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
+          );
+        })}
+        {placed && corner.map((c) => (
+          <tr key={c.code} data-testid="opening-corner">
+            <td className={`${td} sticky left-0 z-[5] bg-white px-3 font-bold`}>{c.code}</td>
+            <td className={`${td} px-3`} colSpan={6}>
+              {c.name}
+            </td>
+            <td className={`${td} px-3`}>Aluminium {c.white ? 'putih' : 'hitam'}</td>
+            <td className={`${td} px-3 text-slate-500`}>-</td>
+            <td className={`${td} px-2 text-right font-bold tabular-nums`}>{c.n.toLocaleString('id-ID')}</td>
+            <td className={`${td} px-2 text-xs text-slate-700`}>{c.parts.join('; ')}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 
   return createPortal(
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 sm:p-4" role="dialog" aria-modal="true" aria-label="Tabel Pintu & Jendela" data-testid="opening-table">
@@ -104,148 +237,30 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
             {err}
           </p>
         )}
-        {list.length ? (
-          <div className="min-h-0 flex-1 overflow-auto rounded-card border border-slate-200">
-            <table className="w-full min-w-[82rem] border-separate border-spacing-0 text-sm">
-              <thead>
-                <tr>
-                  <th className={`${th} left-0 z-20`}>Kode</th>
-                  <th className={th}>Nama</th>
-                  <th className={th}>Model</th>
-                  <th className={`${th} text-right`}>Lebar daun</th>
-                  <th className={`${th} text-right`}>Tinggi daun</th>
-                  <th className={th} title="Ukuran luar kusen = bolongan dinding">Kusen luar</th>
-                  <th className={`${th} text-right`}>Ambang bawah</th>
-                  <th className={th}>Bahan</th>
-                  <th className={th}>Arah bukaan</th>
-                  <th className={`${th} text-right`}>Jumlah</th>
-                  <th className={th}>Letak</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((q) => {
-                  const t = q.type;
-                  const door = t.kind === 'PINTU';
-                  const opts = swingOpts(t);
-                  const vals = new Set(q.units.map((u) => valOf(t, u.hand, u.dir)));
-                  const on = open === t.id;
-                  return (
-                    <React.Fragment key={t.id}>
-                      <tr data-testid="opening-row" className={q.n ? '' : 'text-slate-500'}>
-                        <td className={`${td} sticky left-0 z-[5] min-w-[5rem] bg-white`}>
-                          <DraftText key={bad} className={`${cell} font-bold`} value={t.code} disabled={readOnly} onCommit={(v) => setCode(q, v)} aria-label={`Kode ${t.code}`} data-testid="ot-code" />
-                        </td>
-                        <td className={`${td} min-w-[10rem]`}>
-                          <DraftText className={cell} value={t.name} disabled={readOnly} onCommit={(v) => put(t.id, { name: v.trim() || t.name })} aria-label={`Nama ${t.code}`} />
-                        </td>
-                        <td className={`${td} min-w-[11.5rem]`}>
-                          <select className={cell} disabled={readOnly} value={door ? t.door_variant || 'SWING' : t.window_variant || 'STANDARD'} aria-label={`Model ${t.code}`} data-testid="ot-model" onChange={(e) => put(t.id, door ? { door_variant: e.target.value as DoorVariant } : { window_variant: e.target.value as WindowVariant })}>
-                            {Object.entries(door ? DOOR_MODEL : WINDOW_MODEL).map(([k, s]) => (
-                              <option key={k} value={k}>
-                                {s}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className={`${td} w-24`}>
-                          <DraftNumber key={bad} className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(t.width * 1000) / 10} disabled={readOnly} onCommit={(v) => size(q, 'width', v)} aria-label={`Lebar daun ${t.code}`} data-testid="ot-w" />
-                        </td>
-                        <td className={`${td} w-24`}>
-                          <DraftNumber key={bad} className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(t.height * 1000) / 10} disabled={readOnly} onCommit={(v) => size(q, 'height', v)} aria-label={`Tinggi daun ${t.code}`} data-testid="ot-h" />
-                        </td>
-                        <td className={`${td} whitespace-nowrap px-2 tabular-nums text-slate-700`} data-testid="ot-frame">
-                          {cmOf(q.fw)} × {cmOf(q.fh)}
-                        </td>
-                        <td className={`${td} w-24`}>
-                          {q.sill == null || t.to_floor ? (
-                            <span className="block px-2 text-right text-slate-500">{q.sill == null ? '-' : '0'}</span>
-                          ) : (
-                            <DraftNumber className={`${cell} text-right tabular-nums`} decimals={1} value={Math.round(q.sill * 1000) / 10} disabled={readOnly} onCommit={(v) => put(t.id, { sill: Math.max(0, v) / 100 })} aria-label={`Ambang bawah ${t.code}`} title={sillSummary(q).includes('/') ? `Per letak: ${sillSummary(q)} cm` : undefined} data-testid="ot-sill" />
-                          )}
-                        </td>
-                        <td className={`${td} min-w-[11rem]`}>
-                          <select
-                            className={cell}
-                            disabled={readOnly}
-                            value={t.mat === 'ALUMINIUM' ? (t.color === ALU_WHITE ? 'PUTIH' : 'HITAM') : 'KAYU'}
-                            aria-label={`Bahan ${t.code}`}
-                            data-testid="ot-mat"
-                            onChange={(e) => put(t.id, e.target.value === 'KAYU' ? { mat: undefined, color: undefined } : { mat: 'ALUMINIUM', color: e.target.value === 'PUTIH' ? ALU_WHITE : ALU_BLACK, design_id: undefined })}
-                          >
-                            <option value="KAYU">Kayu</option>
-                            <option value="HITAM">Aluminium hitam</option>
-                            <option value="PUTIH">Aluminium putih</option>
-                          </select>
-                        </td>
-                        <td className={`${td} min-w-[14.5rem]`}>
-                          {opts.length ? (
-                            <select className={cell} disabled={readOnly} value={vals.size > 1 ? '' : ([...vals][0] ?? valOf(t, t.swing_hand ?? 'LEFT', t.swing_dir ?? 'IN'))} aria-label={`Arah bukaan ${t.code}`} data-testid="ot-swing" onChange={(e) => { const [h, d] = e.target.value.split('|') as [SwingHand, SwingDir]; save((s) => setTypeSwing(s, t.id, h, d)); }}>
-                              {vals.size > 1 && (
-                                <option value="" disabled>
-                                  Beragam
-                                </option>
-                              )}
-                              {opts.map((o) => (
-                                <option key={o.v} value={o.v}>
-                                  {o.s}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span className="px-2 text-slate-500">-</span>
-                          )}
-                        </td>
-                        <td className={`${td} px-2 text-right font-bold tabular-nums`} data-testid="ot-n">
-                          {q.n.toLocaleString('id-ID')}
-                        </td>
-                        <td className={`${td} min-w-[14rem]`}>
-                          <button type="button" className="flex min-h-[36px] w-full items-center gap-1 rounded-control px-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 disabled:hover:bg-transparent" disabled={!q.units.length} aria-expanded={on} onClick={() => setOpen(on ? null : t.id)} data-testid="ot-open">
-                            {q.units.length > 0 && (on ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />)}
-                            <span className={on ? '' : 'line-clamp-2'}>{placeSummary(site, q)}</span>
-                          </button>
-                        </td>
-                      </tr>
-                      {on && (
-                        <tr>
-                          <td colSpan={11} className="border-b border-slate-200 bg-slate-50 p-2">
-                            <ul className="sticky left-2 flex max-w-[calc(100vw-3rem)] flex-col gap-1.5 sm:max-w-3xl">
-                              {q.units.map((u) => (
-                                <UnitLine key={u.key} site={site} q={q} u={u} rows={rows} readOnly={readOnly} save={save} onGo={onGo && (() => onGo(u))} />
-                              ))}
-                            </ul>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-                {corner.map((c) => (
-                  <tr key={c.code} data-testid="opening-corner">
-                    <td className={`${td} sticky left-0 z-[5] bg-white px-3 font-bold`}>{c.code}</td>
-                    <td className={`${td} px-3`} colSpan={6}>
-                      {c.name}
-                    </td>
-                    <td className={`${td} px-3`}>Aluminium {c.white ? 'putih' : 'hitam'}</td>
-                    <td className={`${td} px-3 text-slate-500`}>-</td>
-                    <td className={`${td} px-2 text-right font-bold tabular-nums`}>{c.n.toLocaleString('id-ID')}</td>
-                    <td className={`${td} px-2 text-xs text-slate-700`}>{c.parts.join('; ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="rounded-card border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Belum ada pintu atau jendela di denah. Seret dari tab Bukaan &amp; Pagar di Editor DWG, tabelnya terisi sendiri.</p>
-        )}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <section className="flex flex-col gap-2" data-testid="opening-used">
+            <h4 className="text-sm font-bold text-slate-900">Terpasang di denah</h4>
+            {used.length || corner.length ? (
+              <div className="overflow-x-auto rounded-card border border-slate-200">{table(used, true)}</div>
+            ) : (
+              <p className="rounded-card border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Belum ada pintu atau jendela di denah. Seret dari tab Bukaan &amp; Pagar di Editor DWG, tabelnya terisi sendiri.</p>
+            )}
+          </section>
+          <section className="flex flex-col gap-2" data-testid="opening-unused">
+            <h4 className="text-sm font-bold text-slate-900">
+              Belum terpasang {unused.length > 0 && <span className="font-medium text-slate-500">({unused.length} tipe)</span>}
+            </h4>
+            {unused.length > 0 ? (
+              <div className="overflow-x-auto rounded-card border border-slate-200">{table(unused, false)}</div>
+            ) : (
+              <p className="text-sm text-slate-600">Semua tipe pintu dan jendela sudah terpasang.</p>
+            )}
+          </section>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <span>
             Kusen luar = daun + kusen 5 cm. {HAND_NOTE} {mirrorNote(site)} Tabel ini juga tercetak di Gambar Kerja.
           </span>
-          {rows.length > used.length && (
-            <label className="inline-flex min-h-[36px] items-center gap-2 font-semibold">
-              <input type="checkbox" className="h-4 w-4 accent-primary" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="opening-table-all" /> Tampilkan tipe yang belum dipasang ({rows.length - used.length})
-            </label>
-          )}
         </div>
       </div>
     </div>,
