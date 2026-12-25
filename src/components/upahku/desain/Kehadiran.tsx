@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
+import type { KeadaanSesi } from '@/lib/upahku/bayar';
 import { angkaHari, hariSingkat, tglPendek } from '@/lib/upahku/format';
 
-export type KeadaanSesi = 'harian' | 'borongan' | 'absen' | 'kosong' | 'libur';
 export interface HariHadir {
   tanggal: string;
   pagi: KeadaanSesi;
