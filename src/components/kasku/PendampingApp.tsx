@@ -98,7 +98,7 @@ export function PendampingApp() {
             Perbarui nama
           </button>
         </div>
-        <p>Nama proyek diambil dari GudanKu dan RaB.Ku. Proyek baru dibuat di sana.</p>
+        <p>Nama proyek diambil dari GudanKu, RaB.Ku, dan UpahKu. Proyek baru dibuat di sana.</p>
         {sunting && (
           <FormProyek
             key={sunting.id}

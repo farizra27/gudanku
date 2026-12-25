@@ -125,7 +125,7 @@ export function EditProjectModal({
         </label>
         {project && (
           <span className="text-[0.6875rem] font-normal text-slate-500">
-            Proyek dibuat di <b>{ORIGIN_LABEL[projectOrigin(project)]}</b>. Data proyek dipakai bersama GudanKu &amp; RaB.Ku.
+            Proyek dibuat di <b>{ORIGIN_LABEL[projectOrigin(project)]}</b>. Data proyek dipakai bersama semua aplikasi.
           </span>
         )}
         {!project && app === 'RABKU' && (

@@ -1913,7 +1913,7 @@ export async function createProject(
     estimated_end_date?: string | null;
   },
   /** QA 11 Des 2026: aplikasi asal proyek (hapus hanya dari aplikasi asal). */
-  opts: { origin_app?: 'GUDANKU' | 'RABKU' } = {}
+  opts: { origin_app?: ProjectRecord['origin_app'] } = {}
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Menambah Proyek');

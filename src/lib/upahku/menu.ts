@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, Hammer, HandCoins, LayoutDashboard, Users, Wallet } from 'lucide-react';
+import { Building2, CalendarCheck, FolderKanban, Hammer, HandCoins, LayoutDashboard, Users, Wallet } from 'lucide-react';
 import type React from 'react';
 
 export interface MenuUpahku {
@@ -10,7 +10,7 @@ export interface MenuUpahku {
 
 /**
  * Satu-satunya daftar menu UpahKu: dipakai sidebar, laci HP, dan bar ultrawide. Tiap kelompok dipisah garis.
- * Urutannya: Beranda, Absen, Borongan, Kasbon, Bayar Upah | Biaya Proyek | Tukang. Tiap menu ditambahkan bersama layarnya.
+ * Urutannya: Beranda, Absen, Borongan, Kasbon, Bayar Upah | Biaya Proyek | Proyek, Tukang. Tiap menu ditambahkan bersama layarnya.
  */
 export const UPAHKU_MENU: { nama: string; menu: MenuUpahku[] }[] = [
   {
@@ -29,12 +29,15 @@ export const UPAHKU_MENU: { nama: string; menu: MenuUpahku[] }[] = [
   },
   {
     nama: 'Data UpahKu',
-    menu: [{ href: '/upahku/tukang', label: 'Tukang', shortLabel: 'Tukang', icon: Users }],
+    menu: [
+      { href: '/upahku/proyek', label: 'Proyek', shortLabel: 'Proyek', icon: FolderKanban },
+      { href: '/upahku/tukang', label: 'Tukang', shortLabel: 'Tukang', icon: Users },
+    ],
   },
 ];
 
 /** Layar yang memakai Design System UpahKu. Di layar ini warna kerangka ikut dinetralkan (class upk di upahku.css). */
-const DESAIN_BARU = ['/upahku/bayar', '/upahku/borongan', '/upahku/kasbon', '/upahku/biaya'];
+const DESAIN_BARU = ['/upahku/bayar', '/upahku/borongan', '/upahku/kasbon', '/upahku/biaya', '/upahku/proyek'];
 export const pakaiDesainBaru = (pathname: string) => DESAIN_BARU.some((h) => pathname === h || pathname.startsWith(`${h}/`));
 
 /** Bar bawah HP, paling banyak 5. */

@@ -37,7 +37,14 @@ export function AbsenApp() {
   };
 
   if (proyek.length === 0) {
-    return <p className="rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">Belum ada proyek. Proyek dibuat di GudanKu, lalu otomatis muncul di sini.</p>;
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-card border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
+        <p>Belum ada proyek.</p>
+        <Link href="/upahku/proyek?baru=1" className={buttonVariants({ variant: 'primary' })}>
+          Buat proyek
+        </Link>
+      </div>
+    );
   }
   return (
     <div className="flex flex-col gap-4">

@@ -300,10 +300,10 @@ export interface ProjectRecord {
   status: ProjectStatus;
   created_at: string;
   /**
-   * QA 11 Des 2026: database proyek dipakai bersama GudanKu & RaB.Ku. Asal pembuatan proyek;
+   * QA 11 Des 2026: database proyek dipakai bersama semua aplikasi. Asal pembuatan proyek;
    * kosong = GUDANKU (data lama). Hapus proyek hanya boleh di aplikasi asalnya.
    */
-  origin_app?: 'GUDANKU' | 'RABKU';
+  origin_app?: 'GUDANKU' | 'RABKU' | 'UPAHKU';
 }
 
 // DITUNDA = fase berikutnya yang sempat dibuka lalu dikembalikan lewat "Ulangi Progress" (centang task tetap tersimpan)
