@@ -11,7 +11,7 @@
     "lint": "next lint",
     "test:kasku": "node --experimental-strip-types --test tests/kasku-hitung.test.mjs tests/kasku-analisa.test.mjs",
     "test:upahku": "node --experimental-strip-types --test tests/upahku-hitung.test.mjs tests/upahku-draf.test.mjs tests/upahku-import.test.mjs tests/upahku-biaya.test.mjs",
-    "test:upahku-db": "node --test tests/upahku-db.test.mjs"
+    "test:upahku-db": "node --experimental-strip-types --test tests/upahku-db.test.mjs tests/upahku-db2.test.mjs && UPAHKU_TAHAP2=1 node --experimental-strip-types --test tests/upahku-db.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

@@ -105,6 +105,11 @@ export function geserPeriode(p: Periode, jumlah: number): Periode {
   return { mulai: geserHari(p.mulai, jumlah * HARI_PER_PERIODE), selesai: geserHari(p.selesai, jumlah * HARI_PER_PERIODE) };
 }
 
+/** Selama hari ini setelah periode selesai, layar masih membuka periode itu, supaya gajian yang terlambat sehari dua hari tidak terlewat. */
+export const TENGGANG_GAJIAN = 3;
+/** Periode gajian yang dibuka pertama di Bayar Upah dan disebut di Kasbon. Mulai hari ke-4 periode berikutnya, pindah ke periode itu. */
+export const periodeGajian = (hariIni: string): Periode => periodePada(geserHari(hariIni, -TENGGANG_GAJIAN));
+
 export function tanggalDalam(p: Periode): string[] {
   const awal = keHari(p.mulai);
   return Array.from({ length: keHari(p.selesai) - awal + 1 }, (_, i) => dariHari(awal + i));
@@ -189,6 +194,14 @@ export function hitungUpah(masukan: {
     tanpaTarif,
     bolehDibayar: upahPenuh >= 0 && tanpaTarif.length === 0,
   };
+}
+
+/** Kasbon seorang tukang yang belum lunas. Selalu dihitung dari catatannya, tidak pernah disimpan. */
+export function sisaKasbon(tukangId: string, kasbon: { tukang_id: string; nominal: number; dicoret?: string | null }[], bayar: { tukang_id: string; potongan_kasbon: number }[]): number {
+  let sisa = 0;
+  for (const k of kasbon) if (k.tukang_id === tukangId && !k.dicoret) sisa += k.nominal;
+  for (const b of bayar) if (b.tukang_id === tukangId) sisa -= b.potongan_kasbon;
+  return sisa;
 }
 
 /** Pembanding borongan: berapa upahnya bila sesi yang sama dibayar harian. null = ada yang belum punya tarif. */
