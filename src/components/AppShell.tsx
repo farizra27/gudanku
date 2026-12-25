@@ -766,8 +766,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Page Container */}
         <main className={`mx-auto w-full flex-1 px-3 md:px-6 ${ownTopBar ? 'pb-3 md:pb-4' : 'py-3 md:py-4'} ${isRab ? (ownTopBar ? 'max-w-none min-[1920px]:max-w-[1680px]' : 'max-w-[1680px]') : kerangka.lebar}`}>
-          {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali Lembar Kerja RAB) */}
-          {!ownTopBar && <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} upahku={isUpahku} />}
+          {/* Notulen 7: Breadcrumbs tepat di bawah top-bar di semua halaman (kecuali RaB.Ku) */}
+          {!ownTopBar && pathname !== RAB_HOME && <Breadcrumbs snapshot={snapshot} rabOnly={rabOnly} upahku={isUpahku} />}
           {loading || !snapshot || rabOnlyBlocked ? (
             <div className="rounded-card border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500">
               {rabOnlyBlocked ? 'Membuka RaB.Ku...' : 'Menyiapkan database offline Dexie & data proyek...'}

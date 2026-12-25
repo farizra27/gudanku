@@ -16,7 +16,7 @@ import { floorName } from '@/lib/rab/rabFloors';
 import { DIM_MODE_LABEL } from '@/lib/rab/rabPlanExtras';
 import { PdfDownloadModal } from './PdfDownloadModal';
 import { WorkDrawingModal } from './WorkDrawingModal';
-import { applySideFixes, contacts, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
+import { applySideFixes, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, sideFixes, toDxf } from '@/lib/rab/rabPlan';
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf, notePrims } from '@/lib/rab/rabPlanExtras';
@@ -175,8 +175,6 @@ export function PlanView({
   }, [site, floor, showStruct, showDims, dimModes.join(","), finishAssets.version]);
 
   const fixes = useMemo(() => sideFixes(calm), [calm]);
-  const cs = useMemo(() => contacts(calm), [calm]);
-  const names = useMemo(() => new Map(site.rooms.map((r) => [r.id, r.name])), [site.rooms]);
   // Notulen 02: ruangan banyak sisi punya indeks sisi > 3 (SIDE_NAMES hanya 4) → pakai label sisi per ruangan.
   const sideLabel = (roomId: string, side: number) => {
     const r = site.rooms.find((x) => x.id === roomId);
@@ -202,7 +200,6 @@ export function PlanView({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const floorContacts = cs.filter((c) => rooms.some((r) => r.id === c.a));
   const allModes = Object.keys(DIM_MODE_LABEL) as DimMode[];
   const dimTitle =
     dimModes.length === 0 ? '-' : dimModes.length === allModes.length ? 'Semua Aktif' : dimModes.length === 1 ? DIM_MODE_LABEL[dimModes[0]] : `${dimModes.length} filter aktif`;
@@ -354,26 +351,6 @@ export function PlanView({
           </svg>
         </div>
 
-        <div className="flex flex-col gap-1 text-xs text-slate-600">
-          <span>
-            <b>{floorContacts.length}</b> sisi menyatu terdeteksi di lantai {floor}
-            {floorContacts.length > 0 && ': '}
-            {floorContacts
-              .slice(0, 6)
-              .map((c) => `${names.get(c.a)} ${sideLabel(c.a, c.sa)} ↔ ${names.get(c.b)} ${sideLabel(c.b, c.sb)} (${c.len.toLocaleString('id-ID')} m)`)
-              .join(' · ')}
-            {floorContacts.length > 6 && ` · +${floorContacts.length - 6} lagi`}
-          </span>
-          {d.openings.some((o) => o.through) && (
-            <span>
-              Pintu/jendela tembus 2 ruangan:{' '}
-              {d.openings
-                .filter((o) => o.through)
-                .map((o) => `${o.type.code} ${names.get(o.room_id)} – ${o.through}`)
-                .join(' · ')}
-            </span>
-          )}
-        </div>
         {fixes.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-card border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 max-sm:flex-col max-sm:items-stretch" data-testid="side-fixes">
             <div className="min-w-0 flex-1">

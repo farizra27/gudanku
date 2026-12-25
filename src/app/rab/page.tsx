@@ -17,6 +17,8 @@ import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
 import { useAccessVersion } from '@/lib/live/hooks';
 import { levelOf } from '@/lib/live/access';
+import { DistrictOptions } from '@/components/DistrictSelect';
+import { districtOf, ownerCategories, ownerKey, storeysOf } from '@/lib/projectFacets';
 import type { ProjectRecord } from '@/types/database';
 import type { RabHeader } from '@/types/rab';
 
@@ -31,7 +33,13 @@ interface Row {
   perM2: number | null;
   addendumNet: number;
   itemCount: number;
+  district: string | null;
+  storeys: number;
 }
+
+/** Nilai filter untuk proyek yang lokasi / tingkatnya belum diketahui. */
+const NO_VALUE = '-';
+const facetCls = 'h-11 w-full min-w-0 rounded-control border-[1.5px] bg-white px-3 text-sm font-medium text-slate-900 focus:border-primary focus:outline-none';
 
 type SortKey = 'STATUS' | 'NAMA_AZ' | 'NAMA_ZA' | 'TERBARU' | 'RAB_BESAR' | 'RAB_KECIL' | 'MULAI';
 const SORT_LABEL: Record<SortKey, string> = {
@@ -62,6 +70,9 @@ function RabHome() {
   const closeModal = () => router.replace(pathname);
   const [filter, setFilter] = useState<'SEMUA' | RabStatusLabel>('SEMUA');
   const [query, setQuery] = useState('');
+  const [owner, setOwner] = useState('');
+  const [district, setDistrict] = useState('');
+  const [storeys, setStoreys] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('STATUS');
   // QA 11 Des 2026: proyek dipakai bersama GudanKu; 'NEW' = buat proyek baru dari RaB.Ku
   const [projectModal, setProjectModal] = useState<ProjectRecord | 'NEW' | null>(null);
@@ -69,11 +80,13 @@ function RabHome() {
   const rows: Row[] = useMemo(() => {
     if (!snapshot || !rab) return [];
     return snapshot.projects.map((project) => {
+      const district = districtOf(project);
       // QA 11 Des 2026: kartu berisi versi disetujui (beserta biaya) atau versi yang sedang dikerjakan
       const versions = projectVersions(rab.rab_headers, project.project_id);
       const { header } = primaryVersion(versions);
+      const storeys = storeysOf(project, header?.site);
       if (!header) {
-        return { project, header, status: 'Belum Ada RAB' as const, grandTotal: 0, versionCount: 0, perM2: null, addendumNet: 0, itemCount: 0 };
+        return { project, header, district, storeys, status: 'Belum Ada RAB' as const, grandTotal: 0, versionCount: 0, perM2: null, addendumNet: 0, itemCount: 0 };
       }
       const items = rab.rab_work_items.filter((i) => i.rab_id === header.id && isItemRow(i));
       const t = computeTotals(header, items);
@@ -85,6 +98,8 @@ function RabHome() {
       return {
         project,
         header,
+        district,
+        storeys,
         status,
         grandTotal: t.grandTotal,
         versionCount: versions.length,
@@ -106,10 +121,17 @@ function RabHome() {
   const matches = (r: Row) => {
     if (!qTokens.length) return true;
     const hay = normalizeWorkName(
-      [r.project.project_name, r.project.owner_name, r.project.address, r.header?.rab_code || '', r.header?.revision_label || '', r.status].join(' ')
+      [r.project.project_name, r.project.owner_name, r.project.address, r.district || '', r.header?.rab_code || '', r.header?.revision_label || '', r.status].join(' ')
     );
     return qTokens.every((t) => hay.includes(t));
   };
+  const owners = useMemo(() => ownerCategories(snapshot?.projects || []), [snapshot]);
+  const levels = [...new Set(rows.map((r) => r.storeys).filter(Boolean))].sort((a, b) => a - b);
+  const inFacets = (r: Row) =>
+    (!owner || ownerKey(r.project.owner_name) === owner) &&
+    (!district || (r.district || NO_VALUE) === district) &&
+    (!storeys || (r.storeys ? String(r.storeys) : NO_VALUE) === storeys);
+  const anyFacet = Boolean(owner || district || storeys);
   const byName = (a: Row, b: Row) => a.project.project_name.localeCompare(b.project.project_name, 'id');
   const rank = (s: string) => (s === 'BERJALAN' ? 0 : s === 'TERJADWAL' ? 1 : 2);
   const sorters: Record<SortKey, (a: Row, b: Row) => number> = {
@@ -121,7 +143,7 @@ function RabHome() {
     RAB_KECIL: (a, b) => (a.header ? 0 : 1) - (b.header ? 0 : 1) || a.grandTotal - b.grandTotal || byName(a, b),
     MULAI: (a, b) => (b.project.start_date || '').localeCompare(a.project.start_date || '') || byName(a, b),
   };
-  const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r)).sort(sorters[sortBy]);
+  const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r) && inFacets(r)).sort(sorters[sortBy]);
 
   const withRab = rows.filter((r) => r.header);
   const kpi = {
@@ -215,6 +237,33 @@ function RabHome() {
             ))}
           </select>
         </label>
+      </div>
+
+      {/* Revisi 25 Des: filter Pemilik Rumah, Lokasi (kecamatan) & Tingkat Rumah */}
+      <div data-testid="project-facets" className={`grid grid-cols-2 gap-2 ${anyFacet ? 'md:grid-cols-[repeat(3,minmax(0,1fr))_auto]' : 'md:grid-cols-3'}`}>
+        <select aria-label="Filter Pemilik Rumah" value={owner} onChange={(e) => setOwner(e.target.value)} className={`${facetCls} col-span-2 md:col-span-1 ${owner ? 'border-primary' : 'border-slate-200'}`}>
+          <option value="">Semua Pemilik Rumah</option>
+          {owners.map((o) => (
+            <option key={o.key} value={o.key}>{o.name} ({o.count})</option>
+          ))}
+        </select>
+        <select aria-label="Filter Lokasi" value={district} onChange={(e) => setDistrict(e.target.value)} className={`${facetCls} ${district ? 'border-primary' : 'border-slate-200'}`}>
+          <option value="">Semua Lokasi</option>
+          <DistrictOptions />
+          <option value={NO_VALUE}>Lokasi belum diisi</option>
+        </select>
+        <select aria-label="Filter Tingkat Rumah" value={storeys} onChange={(e) => setStoreys(e.target.value)} className={`${facetCls} ${storeys ? 'border-primary' : 'border-slate-200'}`}>
+          <option value="">Semua Tingkat</option>
+          {levels.map((n) => (
+            <option key={n} value={n}>{n} lantai</option>
+          ))}
+          <option value={NO_VALUE}>Tingkat belum diketahui</option>
+        </select>
+        {anyFacet && (
+          <button type="button" className={`${btnSecondary} col-span-2 md:col-span-1`} onClick={() => { setOwner(''); setDistrict(''); setStoreys(''); }}>
+            <X /> Hapus filter
+          </button>
+        )}
       </div>
 
       {/* Filter status */}
@@ -343,7 +392,7 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
           </button>
         </div>
       </div>
-      <div className="-mt-2 text-[11px] text-slate-500">Dibuat di {ORIGIN_LABEL[origin]}</div>
+      <div className="-mt-2 text-[11px] text-slate-500">{[r.district, r.storeys ? `${r.storeys} lantai` : '', `Dibuat di ${ORIGIN_LABEL[origin]}`].filter(Boolean).join(' · ')}</div>
       {r.header ? (
         <div className={`flex flex-col gap-1 rounded-control border p-3 ${approved ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
           <div className={`flex items-center gap-1.5 text-xs font-semibold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}>

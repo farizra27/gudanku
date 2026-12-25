@@ -304,6 +304,10 @@ export interface ProjectRecord {
    * kosong = GUDANKU (data lama). Hapus proyek hanya boleh di aplikasi asalnya.
    */
   origin_app?: 'GUDANKU' | 'RABKU' | 'UPAHKU';
+  /** Revisi 25 Des 2026: kecamatan (Denpasar & Badung). Kosong = ditebak dari alamat (lihat projectFacets.ts). */
+  district?: string | null;
+  /** Revisi 25 Des 2026: jumlah lantai rumah. Kosong = dari denah RAB. */
+  storeys?: number | null;
 }
 
 // DITUNDA = fase berikutnya yang sempat dibuka lalu dikembalikan lewat "Ulangi Progress" (centang task tetap tersimpan)

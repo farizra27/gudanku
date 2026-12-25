@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
+import { ownerCategories } from '@/lib/projectFacets';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
 import { tgl } from '@/lib/upahku/format';
 import { hariIniWita } from '@/lib/upahku/hitung';
@@ -177,7 +178,7 @@ function Rincian({ p, tutup, ubah, terhapus }: { p: ProjectRecord; tutup: () => 
     });
 
   const isi: [string, React.ReactNode][] = [
-    ['Pemilik', p.owner_name || '-'],
+    ['Pemilik rumah', p.owner_name || '-'],
     ['Alamat', p.address || '-'],
     ['Luas tanah', p.land_area_m2 ? `${String(p.land_area_m2).replace('.', ',')} m²` : '-'],
     ['Mulai', p.start_date ? tgl(p.start_date) : '-'],
@@ -301,8 +302,13 @@ function FormProyek({ lama, tutup, tersimpan }: { lama: ProjectRecord | null; tu
         <Isian label="Nama proyek" salah={salah.nama}>
           <input {...teks('nama')} maxLength={120} autoComplete="off" />
         </Isian>
-        <Isian label="Pemilik" salah={salah.pemilik}>
-          <input {...teks('pemilik')} maxLength={120} autoComplete="off" />
+        <Isian label="Pemilik rumah" salah={salah.pemilik}>
+          <input {...teks('pemilik')} maxLength={120} autoComplete="off" list="pemilik-proyek" />
+          <datalist id="pemilik-proyek">
+            {ownerCategories(snapshot?.projects ?? []).map((o) => (
+              <option key={o.key} value={o.name} />
+            ))}
+          </datalist>
         </Isian>
         <Isian label="Alamat (boleh kosong)">
           <input {...teks('alamat')} maxLength={300} autoComplete="off" />

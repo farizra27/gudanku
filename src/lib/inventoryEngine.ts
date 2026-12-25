@@ -1,4 +1,5 @@
 import { getTaskRooms, masterRepeatsPerRoom } from './roomRepeat';
+import { canonicalOwner, ownerCategories } from './projectFacets';
 import { ensureSubtaskCatalog } from './subtaskCatalog';
 import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
 import { isOnlineMode } from './supabaseClient';
@@ -1911,6 +1912,8 @@ export async function createProject(
     banner_photo_url?: string | null;
     start_date: string;
     estimated_end_date?: string | null;
+    district?: string | null;
+    storeys?: number | null;
   },
   /** QA 11 Des 2026: aplikasi asal proyek (hapus hanya dari aplikasi asal). */
   opts: { origin_app?: ProjectRecord['origin_app'] } = {}
@@ -1925,7 +1928,7 @@ export async function createProject(
   const project: ProjectRecord = {
     project_id: projectId,
     project_name: payload.project_name.trim(),
-    owner_name: payload.owner_name.trim(),
+    owner_name: canonicalOwner(payload.owner_name, ownerCategories(snapshot.projects)),
     address: (payload.address || '').trim(),
     google_maps_link: payload.google_maps_link?.trim() || null,
     land_area_m2: payload.land_area_m2 ? Number(payload.land_area_m2) : null,
@@ -1936,6 +1939,8 @@ export async function createProject(
     status: shouldStartNow ? 'BERJALAN' : 'TERJADWAL',
     created_at: new Date().toISOString(),
     origin_app: opts.origin_app || 'GUDANKU',
+    district: payload.district || null,
+    storeys: payload.storeys || null,
   };
 
   await db.projects.put(project);
@@ -2192,6 +2197,8 @@ export async function updateProjectDetails(
     banner_photo_url: string | null;
     start_date: string;
     estimated_end_date: string | null;
+    district?: string | null;
+    storeys?: number | null;
   }
 ) {
   const user = getActiveUser(snapshot);
@@ -2213,13 +2220,15 @@ export async function updateProjectDetails(
   await db.transaction('rw', [db.projects, db.asset_units, db.material_stocks, db.assets], async () => {
     await db.projects.update(projectId, {
       project_name: newName,
-      owner_name: payload.owner_name.trim(),
+      owner_name: canonicalOwner(payload.owner_name, ownerCategories(snapshot.projects.filter((p) => p.project_id !== projectId))),
       address: payload.address.trim(),
       google_maps_link: payload.google_maps_link?.trim() || null,
       land_area_m2: payload.land_area_m2 ? Number(payload.land_area_m2) : null,
       banner_photo_url: payload.banner_photo_url || project.banner_photo_url,
       start_date: payload.start_date || project.start_date,
       estimated_end_date: payload.estimated_end_date || null,
+      ...(payload.district !== undefined && { district: payload.district }),
+      ...(payload.storeys !== undefined && { storeys: payload.storeys }),
     });
     // Lokasi unit & stok memakai nama proyek -> ikut diganti agar inventaris proyek tidak "hilang"
     if (oldName !== newName) {
