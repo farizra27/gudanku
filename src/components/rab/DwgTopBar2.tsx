@@ -28,6 +28,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Wrench,
+  SquareDashedMousePointer,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
@@ -85,11 +86,14 @@ export function Switch({ on, label, onChange, testId, title }: { on: boolean; la
 }
 
 /** Satu card di top bar 2: judul ber-ikon + isi (responsif horizontal); di layar kecil menjadi dropdown. */
-function BarCard({ icon, title, compact, mobile, testId, children }: { icon: React.ReactNode; title: string; compact: boolean; mobile?: boolean; testId: string; children: React.ReactNode }) {
+function BarCard({ icon, title, compact, mobile, testId, children, shut }: { /** Berubah jadi true = dropdown ditutup (alat yang butuh seluruh kanvas dinyalakan). */ shut?: boolean; icon: React.ReactNode; title: string; compact: boolean; mobile?: boolean; testId: string; children: React.ReactNode }) {
   // Notulen 02 revisi: dropdown tetap terbuka (sticky) sampai ditutup lewat tombolnya atau ikon X.
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const [top, setTop] = React.useState(0);
+  React.useEffect(() => {
+    if (shut) setOpen(false);
+  }, [shut]);
   // Revisi 11 Des: klik di mana pun di luar dropdown (kanvas, dropdown lain, dsb.) menutupnya.
   React.useEffect(() => {
     if (!open) return;
@@ -223,6 +227,17 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
   };
   const hasRing = p.filters.includes('RING');
   const all: (StructMenu | false)[] = [
+    {
+      label: 'Ruangan',
+      icon: <SquareDashedMousePointer />,
+      glyph: 'ruangan',
+      active: tool === 'addRoom',
+      testId: 'menu-ruangan',
+      items: [
+        { act: 'add', label: 'Tambah Ruangan', hint: 'Klik, tarik, lepas', on: tool === 'addRoom', testId: 'tool-add-room', onClick: () => toggleTool('addRoom') },
+        { act: 'edit', label: 'Edit Ruangan', hint: 'Klik ruangan di denah', on: false, testId: 'tool-edit-room', onClick: hint('Klik ruangan di denah untuk mengubahnya') },
+      ],
+    },
     p.lowest && {
       label: 'Cakar Ayam',
       icon: <Grid2x2 />,
@@ -376,7 +391,7 @@ export function DwgTopBar2(p: TopBar2Props) {
   return (
     <div className={`flex items-stretch gap-2 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'flex-wrap px-2 py-1' : 'flex-wrap px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
       {!p.readOnly && !p.structBelow && (
-        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur">
+        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur" shut={p.tool === 'addRoom'}>
           {structMenus(p).map((m) => (
             <ToolMenu key={m.testId} label={m.label} icon={m.icon} active={m.active} btnClass={menuBtn} testId={m.testId} items={m.items} />
           ))}

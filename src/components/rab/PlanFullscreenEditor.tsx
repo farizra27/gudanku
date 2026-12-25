@@ -138,6 +138,8 @@ import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
 import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
+import { RoomDrawLayer } from './RoomDrawLayer';
+import { addDrawnRoom, type Box as RoomBox } from '@/lib/rab/rabRoomDraw';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
 import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTemplate, RabTopian } from '@/types/rab';
@@ -1566,6 +1568,7 @@ export function PlanFullscreenEditor({
       else if (stairPick) setStairPick(null);
       else if (railPick) setRailPick(null);
       else if (pipeAdd) setPipeAdd(null);
+      else if (structTool === 'addRoom') setStructTool(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
@@ -1579,7 +1582,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1780,7 +1783,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -3264,6 +3267,19 @@ export function PlanFullscreenEditor({
     setSidebarOpen(true);
   };
 
+  /** Kotak Tambah Ruangan dilepas: jadi ruangan (dinding sharing otomatis Dempet Ruang), lalu Edit Ruangan terbuka. */
+  const finishRoomDraw = (id: string, b: RoomBox) => {
+    onChange(autoMergeSides(addDrawnRoom(materialize(site), floor, id, b), [id]));
+    setStructTool(null);
+    setStructHint('');
+    clearSelection();
+    setSelectedRoomId(id);
+    if (mobile) return setRoomPage(id);
+    setSidebarTab('rooms');
+    setAreaSub('ruangan');
+    setSidebarOpen(true);
+  };
+
   // Batch 8: fitur Edit Struktur dipakai bersama oleh top bar 2 (layar kecil) dan bar bawah (monitor 1920 px ke atas).
   const structProps: StructMenuProps = {
     lowest: floors[0] === floor,
@@ -3287,9 +3303,10 @@ export function PlanFullscreenEditor({
       }
       setStructTool(t);
       setSloofDraft(null);
-      setStructHint(t ? ({ addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus', lisplang: 'Klik tepi dak untuk memasang lisplang, atau seret bentuknya dari panel' } as Record<string, string>)[t] || '' : '');
+      setStructHint(t ? ({ addRoom: 'Klik di denah, tarik sampai seukuran ruangan, lalu lepas', addKP: 'Klik di dinding untuk menambah kolom', addSloof: 'Klik 2 titik untuk sloof baru', addBeamInduk: 'Klik 2 titik balok induk (tahan Shift = kunci sudut 0/45/90/135°)', addBeamAnak: 'Klik 2 titik balok anak (tahan Shift = kunci sudut)', addRing: 'Klik 2 titik ring balok (tahan Shift = kunci sudut)', addWallAnak: 'Klik 2 titik balok anak, minimal satu di dalam dinding', addWallGantung: 'Klik 2 titik balok gantung, minimal satu di dalam dinding', delBeam: 'Klik balok untuk menghapus', lisplang: 'Klik tepi dak untuk memasang lisplang, atau seret bentuknya dari panel' } as Record<string, string>)[t] || '' : '');
       setPlacingNote(false);
-      if (t && !showStruct) onShowStructChange(true);
+      if (t && t !== 'addRoom' && !showStruct) onShowStructChange(true);
+      if (t === 'addRoom') clearSelection();
       if ((t === 'addWallAnak' || t === 'addWallGantung') && !extraShow.includes('GANTUNG')) setExtraShow([...extraShow, 'GANTUNG']);
       if (t === 'addSloof' && !beamView.includes('SLOOF')) setBeamView([...beamView, 'SLOOF']);
       if (t === 'addRing' && !beamView.includes('RING')) setBeamView([...beamView, 'RING']);
@@ -4086,6 +4103,7 @@ export function PlanFullscreenEditor({
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
           {structTool && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
+              addRoom: ['Tambah Ruangan', mobile ? 'Sentuh denah, tarik sampai seukuran ruangan, lalu lepas' : 'Klik denah, tarik sampai seukuran ruangan, lalu lepas. Tahan Shift untuk kotak persegi'],
               addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
               addSloof: ['Tambah Sloof', 'Pilih 2 titik lokasi yang ingin diberi Sloof'],
               addBeamInduk: ['Tambah Balok Induk', 'Pilih 2 titik lokasi yang ingin diberi Balok Induk'],
@@ -5889,6 +5907,7 @@ export function PlanFullscreenEditor({
                 />
               )}
 
+              {structTool === 'addRoom' && !readOnly && <RoomDrawLayer site={site} floor={floor} toWorld={toWorld} k={fontDot / 100} angle={angle} onDraw={finishRoomDraw} onSmall={() => setStructHint('Kotak terlalu kecil. Tarik minimal 50 cm di kedua arah.')} />}
               {pipeAdd && !readOnly && <PipeAddLayer site={site} floor={floor} ground={ground2d} draft={pipeAdd} toWorld={toWorld} k={fontDot / 100} onDraft={setPipeAdd} onDone={finishPipeAdd} onError={setPipeAddErr} />}
 
               {/* Kabel: klik = info & sorotan jalurnya; di bawah lampu & alat supaya keduanya tetap mudah dipilih. */}

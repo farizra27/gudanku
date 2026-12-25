@@ -726,6 +726,8 @@ export function RoomsListSection({
     if (!readOnly) addRoom(addFloor === undefined ? undefined : addFloor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addNonce]);
+  // Ruangan yang baru digambar baru ada di denah satu langkah setelah dipilih.
+  const focusReady = !!focusId && site.rooms.some((x) => x.id === focusId);
   useEffect(() => {
     if (!focusId) return;
     const r = cur().rooms.find((x) => x.id === focusId);
@@ -734,7 +736,7 @@ export function RoomsListSection({
     if (!readOnly) setOpenIds(new Set([focusId]));
     setTimeout(() => document.querySelector(`[data-room-id="${focusId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusId]);
+  }, [focusId, focusReady]);
 
   const moveRoom = (id: string, dir: -1 | 1) => {
     const list = [...cur().rooms];
