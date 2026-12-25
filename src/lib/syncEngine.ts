@@ -91,7 +91,7 @@ export const SETTINGS_TABLE = 'app_settings';
 
 /** Field yang tidak pernah dikirim ke cloud. */
 const STRIP_FIELDS: Record<string, string[]> = {
-  users: ['password', 'password_display'],
+  users: ['password', 'password_display', 'security_answer_1', 'security_answer_2'],
 };
 
 const PUSH_CHUNK = 40;

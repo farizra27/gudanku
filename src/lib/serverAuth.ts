@@ -94,9 +94,42 @@ export class HttpError extends Error {
   }
 }
 
+function bearerToken(req: Request): string {
+  return (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+}
+
+/** Cek password tanpa mengganggu sesi pengguna di perangkat lain (hanya sesi pengecekan ini yang ditutup). */
+export async function verifyPassword(email: string, password: string): Promise<boolean> {
+  const anon = getAnonServerClient();
+  const { data, error } = await anon.auth.signInWithPassword({ email, password });
+  if (data.session) {
+    await anon.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    return true;
+  }
+  if (error && error.code !== 'invalid_credentials') {
+    console.error('[GudanKu] Cek password gagal:', error.code, error.message);
+    throw new HttpError(503, 'Server login sedang tidak bisa memeriksa kata sandi. Coba lagi sebentar lagi.');
+  }
+  return false;
+}
+
+/** Ganti password dengan sesi pemanggil sendiri, supaya perangkat ini tetap login. */
+export async function updateOwnPassword(req: Request, currentPassword: string, password: string) {
+  const e = env();
+  const res = await fetch(`${e.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: { apikey: e.anonKey, Authorization: `Bearer ${bearerToken(req)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password, current_password: currentPassword }),
+  });
+  if (res.ok) return;
+  const body = (await res.json().catch(() => ({}))) as { error_code?: string; msg?: string };
+  if (body.error_code === 'same_password') throw new HttpError(400, 'Kata sandi baru harus berbeda dari yang lama.');
+  throw new HttpError(400, translateAuthError(body.msg || 'Gagal mengganti kata sandi.'));
+}
+
 /** Ambil akun pemanggil dari header Authorization: Bearer <access_token>. */
 export async function getCaller(req: Request): Promise<AppAccountRow> {
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  const token = bearerToken(req);
   if (!token) throw new HttpError(401, 'Silakan login terlebih dahulu.');
   const admin = getAdminClient();
   const { data, error } = await admin.auth.getUser(token);

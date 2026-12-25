@@ -4,7 +4,16 @@ import { ensureSubtaskCatalog } from './subtaskCatalog';
 import { buildImportInfo, markEditedAfterImport, type ImportSourceMeta } from './importInfo';
 import { isOnlineMode } from './supabaseClient';
 import { isOwnerLike, roleLabel } from '@/lib/roles';
-import { changeMyPassword, saveMyFontScaleOnline, saveMyThemeModeOnline, verifyOwnerPasswordOnline } from './onlineAuth';
+import {
+  changeMyPassword,
+  resetSecurityQuestionsOnline,
+  saveMyFontScaleOnline,
+  saveMySecurityQuestions,
+  saveMyThemeModeOnline,
+  verifyOwnerPasswordOnline,
+  type OwnerProof,
+} from './onlineAuth';
+import { normalizeAnswer } from './securityAnswer';
 import { db, DEFAULT_WAREHOUSE_NAME, migrateToNotulen34, migrateToNotulen5 } from './dexieDb';
 import {
   buildAssetSkuId,
@@ -4680,24 +4689,20 @@ export async function performProjectOpname(
 
 export async function updateOwnProfile(
   snapshot: AppDatabaseSnapshot,
-  payload: { full_name: string; phone: string; email: string; new_password?: string }
+  payload: { full_name: string; phone: string; email: string }
 ) {
   const user = getActiveUser(snapshot);
   if (!user) throw new Error('Tidak ada pengguna aktif.');
 
   if (isOnlineMode()) {
-    // Mode online: email login diatur OWNER (Daftar Pengguna), password lewat Supabase Auth.
+    // Mode online: email login diatur OWNER (Daftar Pengguna).
     await db.users.update(user.user_id, { full_name: payload.full_name.trim(), phone: payload.phone.trim() });
-    if (payload.new_password?.trim()) await changeMyPassword(payload.new_password.trim());
     return;
   }
   await db.users.update(user.user_id, {
     full_name: payload.full_name.trim(),
     phone: payload.phone.trim(),
     email: payload.email.trim(),
-    ...(payload.new_password?.trim()
-      ? { password: payload.new_password.trim(), password_display: payload.new_password.trim() }
-      : {}),
   });
 }
 
@@ -5667,10 +5672,6 @@ export const SUGGESTED_SECURITY_QUESTIONS = [
   'Nama sahabat masa kecil?',
 ];
 
-function normalizeAnswer(a: string | null | undefined): string {
-  return (a || '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
 export function isSecurityQuestionsEnabled(snapshot: AppDatabaseSnapshot): boolean {
   const v = snapshot.meta?.enable_security_questions;
   return v === undefined ? true : v === true || v === 'true';
@@ -5678,6 +5679,8 @@ export function isSecurityQuestionsEnabled(snapshot: AppDatabaseSnapshot): boole
 
 export function userNeedsSecurityQuestions(snapshot: AppDatabaseSnapshot, user: UserRecord | null): boolean {
   if (!user || !isSecurityQuestionsEnabled(snapshot)) return false;
+  // Mode online: jawaban disimpan di server, jadi baru diminta saat ada koneksi.
+  if (isOnlineMode() && typeof navigator !== 'undefined' && !navigator.onLine) return false;
   return !user.has_set_security_questions;
 }
 
@@ -5689,7 +5692,7 @@ export async function setSecurityQuestionsEnabled(snapshot: AppDatabaseSnapshot,
 
 export async function saveSecurityQuestions(
   snapshot: AppDatabaseSnapshot,
-  payload: { q1: string; a1: string; q2: string; a2: string }
+  payload: { q1: string; a1: string; q2: string; a2: string } & Partial<OwnerProof>
 ) {
   const user = getActiveUser(snapshot);
   if (!user) throw new Error('Tidak ada pengguna aktif.');
@@ -5698,6 +5701,18 @@ export async function saveSecurityQuestions(
   if (!q1 || !q2) throw new Error('Kedua pertanyaan keamanan wajib diisi.');
   if (normalizeText(q1) === normalizeText(q2)) throw new Error('Pertanyaan 1 dan 2 harus berbeda.');
   if (!normalizeAnswer(payload.a1) || !normalizeAnswer(payload.a2)) throw new Error('Jawaban wajib diisi.');
+  if (isOnlineMode()) {
+    // Jawaban hanya dikirim ke server (disimpan teracak), tidak pernah di Dexie / cloud data.
+    await saveMySecurityQuestions({ ...payload, q1, q2 });
+    await db.users.update(user.user_id, {
+      security_question_1: q1,
+      security_answer_1: undefined,
+      security_question_2: q2,
+      security_answer_2: undefined,
+      has_set_security_questions: true,
+    });
+    return;
+  }
   await db.users.update(user.user_id, {
     security_question_1: q1,
     security_answer_1: normalizeAnswer(payload.a1),
@@ -5707,6 +5722,7 @@ export async function saveSecurityQuestions(
   });
 }
 
+/** Hanya mode lokal (tanpa server). Mode online mencocokkan jawaban di /api/auth/security. */
 export function verifySecurityAnswer(user: UserRecord, which: 1 | 2, answer: string): boolean {
   const stored = which === 1 ? user.security_answer_1 : user.security_answer_2;
   return Boolean(stored) && normalizeAnswer(answer) === normalizeAnswer(stored);
@@ -5714,27 +5730,28 @@ export function verifySecurityAnswer(user: UserRecord, which: 1 | 2, answer: str
 
 /**
  * Buat / ubah password user aktif. Bila Security Question ON & user sudah mengisinya,
- * wajib menjawab salah satu pertanyaan dengan benar.
+ * wajib menjawab salah satu pertanyaan dengan benar. Mode online juga meminta password lama,
+ * dan keduanya diperiksa server.
  */
 export async function changeOwnPassword(
   snapshot: AppDatabaseSnapshot,
-  payload: { new_password: string; question_no?: 1 | 2; answer?: string }
+  payload: { new_password: string } & Partial<OwnerProof>
 ) {
   const user = getActiveUser(snapshot);
   if (!user) throw new Error('Tidak ada pengguna aktif.');
   const pw = payload.new_password.trim();
   const minLen = isOnlineMode() ? 6 : 4;
   if (pw.length < minLen) throw new Error(`Password minimal ${minLen} karakter.`);
+  if (isOnlineMode()) {
+    // Password disimpan terenkripsi oleh Supabase Auth, tidak pernah di Dexie / cloud data.
+    await changeMyPassword({ ...payload, old_password: payload.old_password || '', new_password: pw });
+    await db.users.update(user.user_id, { has_password: true });
+    return;
+  }
   if (isSecurityQuestionsEnabled(snapshot) && user.has_set_security_questions) {
     if (!payload.question_no || !verifySecurityAnswer(user, payload.question_no, payload.answer || '')) {
       throw new Error('Jawaban pertanyaan keamanan salah.');
     }
-  }
-  if (isOnlineMode()) {
-    // Password disimpan terenkripsi oleh Supabase Auth, tidak pernah di Dexie / cloud data.
-    await changeMyPassword(pw);
-    await db.users.update(user.user_id, { has_password: true });
-    return;
   }
   await db.users.update(user.user_id, { password: pw, password_display: pw });
 }
@@ -5742,6 +5759,7 @@ export async function changeOwnPassword(
 export async function resetUserSecurityQuestions(snapshot: AppDatabaseSnapshot, targetUserId: string) {
   const actor = getActiveUser(snapshot);
   assertRole(actor, ['OWNER'], 'Reset Pertanyaan Keamanan');
+  if (isOnlineMode()) await resetSecurityQuestionsOnline(targetUserId);
   await db.users.update(targetUserId, {
     security_question_1: null,
     security_answer_1: null,

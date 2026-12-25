@@ -349,4 +349,14 @@ export const PATCH_ENTRIES: PatchEntry[] = [
     ],
   },
   { at: "2026-12-25T22:05", app: "RaB.Ku", title: "Update RAB menambah pekerjaan yang belum ada, dan hapus Bagian beserta isinya", items: ["Update RAB menampilkan daftar pekerjaan dari denah yang belum ada di lembar. Baris dan harga lama tidak berubah.", "Menu titik tiga di judul Bagian: Hapus Bagian beserta isinya, dengan konfirmasi."] },
+  {
+    at: "2026-12-25T22:18",
+    app: "GudanKu",
+    title: "Pertanyaan keamanan lebih aman, ganti kata sandi meminta kata sandi lama",
+    items: [
+      "Jawaban pertanyaan keamanan disimpan teracak di server dan tidak bisa dibaca siapa pun, termasuk Admin.",
+      "Semua pengguna mengisi ulang 2 pertanyaan keamanan satu kali. Pakai jawaban baru.",
+      "Mengubah kata sandi atau pertanyaan butuh kata sandi lama dan satu jawaban, maksimal 5 percobaan per 15 menit.",
+    ],
+  },
 ];
