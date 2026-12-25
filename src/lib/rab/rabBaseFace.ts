@@ -20,6 +20,12 @@ export interface BaseFace {
 }
 
 export const BASE_PARTS: [RabBaseFinish, string][] = [['SLOOF', 'Sloof'], ['PONDASI', 'Pondasi']];
+/** Nyalakan / matikan satu bagian atau pekerjaan. */
+export function toggleBase(site: RabSiteModel, k: RabBaseFinish): RabSiteModel {
+  const cur = site.paint_base;
+  const off = baseOn(site, k) ? [...(cur?.off || []), k] : (cur?.off || []).filter((x) => x !== k);
+  return { ...site, paint_base: { ...(cur?.color ? { color: cur.color } : {}), ...(off.length ? { off } : {}) } };
+}
 export const BASE_STEPS: [RabBaseFinish, string][] = [['PLESTER', 'Plester'], ['ACI', 'Aci'], ['ALKALI', 'Amplas & alkali'], ['CAT', 'Cat']];
 
 /** Bagian / tahap ini dikerjakan? */

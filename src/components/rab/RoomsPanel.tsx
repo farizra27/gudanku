@@ -5,9 +5,6 @@
  * Urutan: Ringkasan bangunan (+ preview denah & akses Fullscreen DWG) → Struktur → Tipe pintu & jendela → Tipe unit → Ruangan (per lantai) → Dinding tambahan.
  * Setiap perubahan disimpan ke header RAB lalu volume baris ⚡ dihitung ulang.
  */
-import { BaseFinishControls } from './BaseFinishControls';
-import { FACADE_LABEL, waterproofSummary, WP_LABEL, WP_TYPE_LABEL, WP_TYPE_OF, type WpKey, type WpType } from '@/lib/rab/rabWaterproof';
-import { COAT_LABEL, COAT_MAX, coatsOf, type CoatKey } from '@/lib/rab/rabPaintCoats';
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
@@ -23,7 +20,7 @@ import { headingContextFor, isItemRow } from '@/lib/rab/rabSheet';
 import { PlanView } from './PlanView';
 import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
-import { MaterialPieceSection } from './MaterialPieceSection';
+import { FinishTabs } from './FinishTabs';
 import { DxfImportSection } from './DxfImportSection';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
@@ -73,7 +70,6 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
     save({ ...base(), walls: [...base().walls, { id: rabUid(), name: base().walls.length ? `Dinding ${base().walls.length + 1}` : 'Parapet', floor: null, unit_type_id: null, length: 5, height: 1, side: 'LUAR' }] });
   const addUnit = () => save({ ...base(), unit_types: [...base().unit_types, { id: rabUid(), name: `Tipe ${String.fromCharCode(65 + base().unit_types.length)}`, count: 1 }] });
 
-  const wp = useMemo(() => waterproofSummary(site), [site]);
   // QA 11 Des 2026: bagian bawah jadi tab
   type TabKey = 'STRUKTUR' | 'RUANGAN' | 'BUKAAN' | 'AREA' | 'UNIT' | 'OBJEK' | 'DINDING';
   const [tab, setTab] = React.useState<TabKey>('STRUKTUR');
@@ -106,122 +102,10 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
       <RabFrozen on={!!full}>
         <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} />
         <QuantitySection site={site} />
+        <FinishTabs site={site} readOnly={readOnly} save={save} />
       </RabFrozen>
 
       <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
-        <RabFrozen on={!!full}>
-        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="waterproof-detail">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Rincian waterproofing · {fmt(wp.total)} m²</summary>
-          <div className="mt-2 flex flex-wrap items-end gap-3 text-xs">
-            <label className="flex flex-col gap-1 font-semibold text-slate-600">
-              Sisi fasad (tidak memakai cat waterproofing)
-              <select
-                className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
-                disabled={readOnly}
-                value={site.wp_facade ?? 'S'}
-                onChange={(e) => save({ ...site, wp_facade: e.target.value as NonNullable<typeof site.wp_facade> })}
-                data-testid="wp-facade"
-              >
-                {Object.entries(FACADE_LABEL).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 font-semibold text-slate-600">
-              Tinggi 2 komponen naik ke dinding (cm, 50–100)
-              <select
-                className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
-                disabled={readOnly}
-                value={Math.round(wp.upstand * 100)}
-                onChange={(e) => save({ ...site, wp_upstand_cm: Number(e.target.value) })}
-                data-testid="wp-upstand"
-              >
-                {[50, 60, 70, 80, 90, 100].map((v) => (
-                  <option key={v} value={v}>
-                    {v} cm
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2 pb-2 font-semibold text-slate-600" title="Mati = muka luar yang sudah punya baris Cat waterproofing eksterior tidak dihitung lagi di Pengecatan dinding">
-              <input
-                type="checkbox"
-                disabled={readOnly}
-                checked={!!site.wp_paint_both}
-                onChange={(e) => save({ ...site, wp_paint_both: e.target.checked || undefined })}
-                data-testid="wp-paint-both"
-              />
-              Muka luar juga memakai cat dinding biasa
-            </label>
-          </div>
-          {(['SIKA', 'CAT'] as WpType[]).map((t) => (
-            <div key={t} className="mt-3">
-              <div className="text-sm font-semibold text-slate-800">
-                {WP_TYPE_LABEL[t]}: {fmt(t === 'CAT' ? wp.cat : wp.sika)} m²
-              </div>
-              <ul className="mt-1 flex flex-col gap-1 text-xs text-slate-600">
-                {(Object.keys(WP_LABEL) as WpKey[])
-                  .filter((k) => WP_TYPE_OF[k] === t && wp.by[k] > 0)
-                  .map((k) => (
-                    <li key={k}>
-                      <span className="font-semibold text-slate-700">
-                        {WP_LABEL[k]}: {fmt(wp.by[k])} m²
-                      </span>
-                      <div className="text-slate-500">{wp.parts[k].join(' · ')}</div>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))}
-          <p className="mt-2 text-[0.6875rem] text-slate-500">
-            2 komponen = lantai kamar mandi, balkon, rooftop &amp; dak outdoor + keliling dinding/parapet (sudut dak {fmt(wp.corner)} m&apos;) × tinggi naik dinding. Cat eksterior = muka luar sisi Luar selain fasad − bukaan + dinding parapet (2 muka + atas). Masuk ke RAB lewat baris berisi kata &quot;waterproofing&quot; (m²).
-          </p>
-        </details>
-        {/* Update 22 Des: jumlah lapis cat → uraian Saran RAB & kebutuhan bahan di Lihat Saran (volume m² tidak dikali). */}
-        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="paint-coats">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">
-            Lapisan cat · alkali {coatsOf(site, 'ALKALI')}× · dinding {coatsOf(site, 'DINDING')}× · plafon {coatsOf(site, 'PLAFON')}×
-          </summary>
-          <div className="mt-2 flex flex-wrap items-end gap-3 text-xs">
-            {(['ALKALI', 'DINDING', 'PLAFON'] as CoatKey[]).map((k) => (
-              <label key={k} className="flex flex-col gap-1 font-semibold text-slate-600">
-                {COAT_LABEL[k]}
-                <select
-                  className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900"
-                  disabled={readOnly}
-                  value={coatsOf(site, k)}
-                  onChange={(e) => save({ ...base(), paint_coats: { ...base().paint_coats, [k]: Number(e.target.value) } })}
-                  data-testid={`coats-${k}`}
-                >
-                  {Array.from({ length: COAT_MAX }, (_, i) => i + 1).map((v) => (
-                    <option key={v} value={v}>
-                      {v} lapis
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <p className="mt-2 text-[0.6875rem] text-slate-500">
-            Urutan dinding: plester → acian → pengamplasan → cat alkali → cat dinding. Warna cerah seperti putih biasanya 3–5 lapis supaya tidak belang. Jumlah lapis menambah kebutuhan cat dan upah di Lihat Saran (modal); volume m² dan harga penawaran tidak ikut dikali.
-          </p>
-        </details>
-        {/* Revisi Batch 19: finishing parapet, sloof & pondasi yang tampak. */}
-        <details className="rounded-control border border-slate-200 px-3 py-2" data-testid="extra-finish">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Finishing parapet, sloof & pondasi</summary>
-          <div className="mt-2 flex flex-col gap-3">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <input type="checkbox" className="h-4 w-4 accent-primary" disabled={readOnly} checked={!site.wp_parapet_off} onChange={(e) => save({ ...site, wp_parapet_off: e.target.checked ? undefined : true })} data-testid="wp-parapet" />
-              Parapet & dinding tambahan juga dilapis cat waterproofing eksterior
-            </label>
-            <span className="text-[0.6875rem] text-slate-500">Keduanya selalu diplester, diaci, diamplas, lalu dicat alkali dan cat dinding di dua muka. Parapet juga di bagian atasnya.</span>
-            <BaseFinishControls site={site} readOnly={readOnly} onSite={save} />
-          </div>
-        </details>
-        <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
-        </RabFrozen>
         <PlanView site={full === 'IMPORT' ? site : live} onFullscreen={onFull('MAIN')} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} startOpen={dwgOpen} onExit={onDwgExit} />
         <RabFrozen on={!!full}>
         <details>
@@ -277,7 +161,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3.5 text-sm ${
-              tab === t.key ? 'border-[#010101] bg-[#010101] font-semibold text-[#fff] dark:border-white/30' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              tab === t.key ? 'border-[#141414] bg-[#141414] font-semibold text-[#fff] dark:border-white/30' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
             {tab === t.key && <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />}
