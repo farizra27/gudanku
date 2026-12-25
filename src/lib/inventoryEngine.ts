@@ -632,6 +632,9 @@ export function getEffectiveTaskDuration(
 }
 
 async function evaluateScheduledProjects(todayStr: string): Promise<void> {
+  // Staff RaB.Ku tidak menjalankan progres GudanKu: status proyek diubah perangkat Owner / Admin / Staff Gudang.
+  const activeId = (await db.app_meta.get('active_user_id'))?.value;
+  if (typeof activeId === 'string' && (await db.users.get(activeId))?.role === 'STAFF_RAB') return;
   const projects = await db.projects.toArray();
   const masters = (await db.work_progress_masters.toArray()).sort(
     (a, b) => a.sequence_order - b.sequence_order
@@ -1919,11 +1922,12 @@ export async function createProject(
   opts: { origin_app?: 'GUDANKU' | 'RABKU' } = {}
 ) {
   const user = getActiveUser(snapshot);
-  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Menambah Proyek');
+  assertRole(user, opts.origin_app === 'RABKU' ? ['OWNER', 'ADMIN_GUDANG', 'STAFF_RAB'] : ['OWNER', 'ADMIN_GUDANG'], 'Menambah Proyek');
+  const byStaffRab = user?.role === 'STAFF_RAB';
 
   const todayStr = getEffectiveToday(snapshot);
   const projectId = `PRJ-${new Date().getFullYear()}-${String(snapshot.projects.length + 1).padStart(2, '0')}-${Math.floor(10 + Math.random() * 89)}`;
-  const shouldStartNow = todayStr >= payload.start_date;
+  const shouldStartNow = !byStaffRab && todayStr >= payload.start_date;
 
   const project: ProjectRecord = {
     project_id: projectId,
@@ -1941,6 +1945,8 @@ export async function createProject(
     origin_app: opts.origin_app || 'GUDANKU',
     district: payload.district || null,
     storeys: payload.storeys || null,
+    created_by: user?.user_id || null,
+    created_role: user?.role || null,
   };
 
   await db.projects.put(project);
@@ -2202,9 +2208,9 @@ export async function updateProjectDetails(
   }
 ) {
   const user = getActiveUser(snapshot);
-  assertRole(user, ['OWNER', 'ADMIN_GUDANG'], 'Edit Detail Proyek');
   const project = snapshot.projects.find((p) => p.project_id === projectId);
   if (!project) throw new Error('Proyek tidak ditemukan.');
+  assertRole(user, project.created_role === 'STAFF_RAB' ? ['OWNER', 'ADMIN_GUDANG', 'STAFF_RAB'] : ['OWNER', 'ADMIN_GUDANG'], 'Edit Detail Proyek');
   const newName = payload.project_name.trim();
   if (!newName) throw new Error('Nama proyek wajib diisi.');
   if (
@@ -2215,6 +2221,10 @@ export async function updateProjectDetails(
     throw new Error(`Nama proyek "${newName}" sudah dipakai proyek lain.`);
   }
   const oldName = project.project_name;
+  // Nama proyek dipakai sebagai lokasi barang di GudanKu, dan Staff RaB.Ku tidak memegang data barang itu.
+  if (user?.role === 'STAFF_RAB' && newName !== oldName && project.status !== 'TERJADWAL') {
+    throw new Error('Nama proyek yang sudah berjalan hanya bisa diganti Owner atau Admin, karena dipakai sebagai lokasi barang di GudanKu.');
+  }
   const now = new Date().toISOString();
 
   await db.transaction('rw', [db.projects, db.asset_units, db.material_stocks, db.assets], async () => {

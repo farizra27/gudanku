@@ -12,14 +12,13 @@ import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
   openingTypes,
-  PRESETS,
+  NEW_ROOM_SIDES,
   roomOpenings,
   roomQty,
   sideLen,
   SIDE_LABEL,
   SIDE_NAMES,
   sizeText,
-  type RoomPreset,
 } from '@/lib/rab/rabRooms';
 import { defaultSide, floorKey, floorsOf, patchOpeningPlacement, placeOpenings } from '@/lib/rab/rabPlan';
 import { hasPoly, normRot, roomArea, sideCount } from '@/lib/rab/rabGeom';
@@ -40,7 +39,7 @@ import type {
 } from '@/types/rab';
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import { RoomShapeSection } from './RoomShapeSection';
-import { DraftNumber, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
+import { DraftNumber, FormBox, WithUnit, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomFloorCeilingSection } from './RoomFloorCeilingSection';
@@ -88,13 +87,6 @@ const SIDE_HELP: Record<WallSide, string> = {
   DEMPET_TETANGGA: 'Sisi menempel bangunan tetangga. Dinding dibangun sendiri (bata penuh), tapi hanya muka dalam yang diplester & dicat.',
   TERBUKA: 'Dinding dihapus karena ruangan menyatu dengan ruangan sebelah (mis. ruang tamu + ruang keluarga, ruang berbentuk L). Tidak ada bata, plester & cat di sisi ini.',
 };
-
-function presetOf(sides: RabRoom['sides']): RoomPreset | '' {
-  const hit = (Object.keys(PRESETS) as RoomPreset[]).find((k) => PRESETS[k].sides.every((s, i) => s === sides[i]));
-  return hit || '';
-}
-
-
 
 /** Notulen 02 (A.5): nama sisi ruangan (mata angin / A-B) ada di rabRoomShape.roomSideLabels. */
 
@@ -709,7 +701,7 @@ export function RoomsListSection({
           length: 3,
           width: 3,
           height: last?.height || 3,
-          sides: [...PRESETS.PINGGIR.sides],
+          sides: [...NEW_ROOM_SIDES],
           doors: 0,
           windows: 0,
           openings: [...(door ? [{ type_id: door.id, count: 1 }] : []), ...(win ? [{ type_id: win.id, count: 1 }] : [])],
@@ -854,7 +846,6 @@ export function RoomsListSection({
     const q = roomQty(r, site);
     const placed = placeOpenings(site);
     const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
-    const preset = presetOf(r.sides);
     return (
       <div key={r.id} className="flex flex-col gap-3 rounded-card border-2 border-primary/60 bg-slate-50/60 p-3" data-testid="room-open" data-room-id={r.id}>
         {/* Judul ruangan + badge Bentuk sejajar (Notulen 02 A.4) */}
@@ -868,48 +859,28 @@ export function RoomsListSection({
           </span>
         </div>
 
-        {/* Revisi 14 Des: ringkasan kuantitas tepat di bawah nama, di atas radio Posisi */}
-        <p className="-mt-1 text-xs leading-relaxed text-slate-600" data-testid="room-qty-summary">
-          {isRooftopRoom(site, r) ? (
-            <>
-              Dak <b>{fmt(Math.max(0, roomArea(r) - roomVoidArea(r)))} m²</b>
-            </>
-          ) : (
-            <>
-              Lantai <b>{fmt(q.LANTAI)} m²</b>
-            </>
-          )}{' '}
-          · Bata <b>{fmt(q.BATA)} m²</b> · Plester/cat <b>{fmt(q.PLESTER)} m²</b> · Keliling <b>{fmt(q.KELILING)} m&apos;</b>
-        </p>
+        {/* Ringkasan kuantitas tepat di bawah nama */}
+        <dl className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'} data-testid="room-qty-summary">
+          {(
+            [
+              isRooftopRoom(site, r) ? ['Dak', Math.max(0, roomArea(r) - roomVoidArea(r)), 'm²'] : ['Lantai', q.LANTAI, 'm²'],
+              ['Bata', q.BATA, 'm²'],
+              ['Plester/cat', q.PLESTER, 'm²'],
+              ['Keliling', q.KELILING, "m'"],
+            ] as [string, number, string][]
+          ).map(([k, v, u]) => (
+            <div key={k} className="flex items-baseline justify-between gap-2 rounded-control border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+              <dt className="text-xs text-slate-500">{k}</dt>
+              <dd className="whitespace-nowrap text-sm font-bold tabular-nums text-slate-900">
+                {fmt(v)} <span className="text-xs font-normal text-slate-500">{u}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
 
-        {/* Posisi: teks di atas, radio di bawah (Notulen 02 A.3) */}
-        <div className="flex flex-col gap-1.5 text-xs" role="radiogroup" aria-label="Posisi ruangan" data-testid="room-position">
-          <div className="flex items-center gap-2 font-semibold text-slate-600">
-            Posisi
-            {!preset && <span className="font-normal text-slate-500">· atur sendiri</span>}
-            <button
-              type="button"
-              aria-label="Penjelasan sisi dinding"
-              aria-expanded={help}
-              onClick={() => setHelp((v) => !v)}
-              className="ml-auto inline-flex min-h-[28px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-semibold text-sky-800"
-            >
-              <Info className="h-3.5 w-3.5" /> Luar / Dempet?
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-            {(Object.keys(PRESETS) as RoomPreset[]).map((k) => (
-              <label key={k} title={PRESETS[k].hint} className="inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
-                <input type="radio" name={`pos-${r.id}`} className="h-4 w-4 accent-primary" disabled={readOnly} checked={preset === k} onChange={() => setRoom(r.id, { sides: [...PRESETS[k].sides] })} />
-                {PRESETS[k].label}
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {isMultiSide(r) ? (
-          /* Notulen 02 (A.2): ruangan bukan 4 sisi → input panjang tiap sisi A-B, B-C, ... */
-          <div className="flex flex-col gap-2" data-testid="room-side-lengths">
+        {/* Letak: lantai & elevasi sejajar. Elevasi dari muka tanah; Lt. atas ikut naik bila Lt. 1 naik. */}
+        <FormBox title="Letak" testId="room-elev-row">
+          <div className={`grid grid-cols-2 gap-2 ${!compact && site.unit_types.length > 0 ? 'sm:grid-cols-3' : ''}`}>
             <label className={lbl}>
               Lantai
               <select value={r.floor ?? 1} disabled={readOnly} onChange={(e) => setRoom(r.id, { floor: Number(e.target.value) })} className={field} aria-label="Lantai" data-testid="room-floor-select">
@@ -920,6 +891,31 @@ export function RoomsListSection({
                 ))}
               </select>
             </label>
+            <label className={lbl}>
+              Elevasi lantai
+              <WithUnit unit="cm">
+                <DraftNumber
+                  value={roomElevCm(site, r)}
+                  decimals={0}
+                  disabled={readOnly}
+                  onCommit={(v) => commit(setRoomsElevCm(site, [r.id], v))}
+                  className={`${field} !h-11 !pr-9 text-right`}
+                  title="Tinggi lantai ruangan dari muka tanah"
+                  aria-label="Elevasi lantai ruangan (cm dari tanah)"
+                  data-testid="room-elev"
+                />
+              </WithUnit>
+            </label>
+            {site.unit_types.length > 0 && <div className={compact ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>{unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit')}</div>}
+          </div>
+          <p className="text-xs leading-snug text-slate-500">
+            Elevasi diukur dari tanah. {floorKey(r) === floorsOf(site)[0] ? 'Shift + klik beberapa ruangan di denah untuk mengaturnya sekaligus.' : 'Otomatis mengikuti lantai di bawahnya; ubah bila ruangan ini beda.'}
+          </p>
+        </FormBox>
+
+        {isMultiSide(r) ? (
+          /* Notulen 02 (A.2): ruangan bukan 4 sisi → input panjang tiap sisi A-B, B-C, ... */
+          <FormBox title="Ukuran" testId="room-side-lengths">
             <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
             <RoomDotsTutorial />
             <div className="grid grid-cols-2 gap-2">
@@ -977,79 +973,69 @@ export function RoomsListSection({
               </button>
             )}
             <label className={lbl}>
-              T (m)
-              <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
+              Tinggi
+              <WithUnit unit="m">
+                <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} !pr-7 text-right`} aria-label="Tinggi" />
+              </WithUnit>
             </label>
-          </div>
+          </FormBox>
         ) : (
-        <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2' : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[80px_minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)]'}>
-          <label className={compact ? `${lbl} col-span-3` : `${lbl} col-span-3 sm:col-span-1`}>
-            Lantai
-            <select value={r.floor ?? 1} disabled={readOnly} onChange={(e) => setRoom(r.id, { floor: Number(e.target.value) })} className={field} aria-label="Lantai" data-testid="room-floor-select">
-                {floorList(site).map((f) => (
-                  <option key={f} value={f}>
-                    {floorName(site, f)}
-                  </option>
-                ))}
-              </select>
-          </label>
-          <label className={lbl}>
-            P (m)
-            <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v, ...scalePoly(r, 'length', v) })} className={`${field} text-right`} aria-label="Panjang" />
-          </label>
-          <button
-            type="button"
-            disabled={readOnly}
-            title="Tukar Panjang dan Lebar"
-            aria-label="Tukar Panjang dan Lebar"
-            data-testid="room-swap-pl"
-            className="mb-0.5 grid h-10 w-9 place-items-center rounded-control border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-            onClick={() => setRoom(r.id, { length: r.width, width: r.length, ...(hasPoly(r) ? { poly: undefined } : {}) })}
-          >
-            <ArrowLeftRight className="h-4 w-4" />
-          </button>
-          <label className={lbl}>
-            L (m)
-            <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v, ...scalePoly(r, 'width', v) })} className={`${field} text-right`} aria-label="Lebar" />
-          </label>
-          <label className={compact ? `${lbl} col-span-3` : `${lbl} col-span-3 sm:col-span-1`}>
-            T (m)
-            <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} text-right`} aria-label="Tinggi" />
-          </label>
-        </div>
+          <FormBox title="Ukuran">
+            <div className="grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)_minmax(0,1fr)] items-end gap-1.5">
+              <label className={lbl}>
+                Panjang
+                <WithUnit unit="m">
+                  <DraftNumber value={r.length} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { length: v, ...scalePoly(r, 'length', v) })} className={`${field} !pr-6 text-right`} aria-label="Panjang" />
+                </WithUnit>
+              </label>
+              <button
+                type="button"
+                disabled={readOnly}
+                title="Tukar Panjang dan Lebar"
+                aria-label="Tukar Panjang dan Lebar"
+                data-testid="room-swap-pl"
+                className="grid h-10 w-9 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                onClick={() => setRoom(r.id, { length: r.width, width: r.length, ...(hasPoly(r) ? { poly: undefined } : {}) })}
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+              </button>
+              <label className={lbl}>
+                Lebar
+                <WithUnit unit="m">
+                  <DraftNumber value={r.width} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { width: v, ...scalePoly(r, 'width', v) })} className={`${field} !pr-6 text-right`} aria-label="Lebar" />
+                </WithUnit>
+              </label>
+              <label className={lbl}>
+                Tinggi
+                <WithUnit unit="m">
+                  <DraftNumber value={r.height} decimals={2} disabled={readOnly} onCommit={(v) => setRoom(r.id, { height: v })} className={`${field} !pr-6 text-right`} aria-label="Tinggi" />
+                </WithUnit>
+              </label>
+            </div>
+          </FormBox>
         )}
-        {unitSelect(r.unit_type_id, (v) => setRoom(r.id, { unit_type_id: v }), 'Tipe unit')}
-
-        {/* Revisi 17 Des: elevasi lantai ruangan dari muka tanah (cm). Lt. atas ikut naik bila Lt. 1 naik. */}
-        <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="room-elev-row">
-          <label className={`${lbl} w-40`}>
-            Elevasi lantai (cm dari tanah)
-            <DraftNumber
-              value={roomElevCm(site, r)}
-              decimals={0}
-              disabled={readOnly}
-              onCommit={(v) => commit(setRoomsElevCm(site, [r.id], v))}
-              className={`${field} text-right`}
-              aria-label="Elevasi lantai ruangan (cm dari tanah)"
-              data-testid="room-elev"
-            />
-          </label>
-          <span className="pb-2 text-[0.6875rem] leading-snug text-slate-500">
-            {floorKey(r) === floorsOf(site)[0] ? 'Shift + klik ruangan di kanvas untuk mengatur elevasi beberapa ruangan sekaligus.' : 'Otomatis ikut Lt. bawah (dinding + balok + dak); ubah bila lantai ruangan ini beda.'}
-          </span>
-        </div>
 
         {/* Update 22 Des: putar, panjang sisi & derajat sudut (dulu di tombol Settings mengambang di kanvas). */}
-        <RoomShapeSection site={site} room={r} readOnly={readOnly} onSite={commit} />
-        {!isMultiSide(r) && (
-          <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="room-shape-row">
-            <span className="text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik.</span>
-            <RoomDotsTutorial />
-          </div>
-        )}
+        <RoomShapeSection site={site} room={r} readOnly={readOnly} onSite={commit}>
+          {!isMultiSide(r) && <RoomDotsTutorial />}
+        </RoomShapeSection>
 
-        <div className="flex flex-col gap-2" data-testid="wall-placement">
-          <span className="text-xs font-semibold text-slate-600">Penempatan Dinding</span>
+        <FormBox
+          title="Penempatan Dinding"
+          testId="wall-placement"
+          action={
+            <button
+              type="button"
+              aria-label="Penjelasan sisi dinding"
+              aria-expanded={help}
+              onClick={() => setHelp((v) => !v)}
+              title="Arti Luar, Dempet, dan lainnya"
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border ${help ? 'border-sky-300 bg-sky-100 text-sky-900' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}
+            >
+              <Info className="h-4 w-4" />
+            </button>
+          }
+        >
           {help && (
             <div className={compact ? 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700' : 'grid gap-2 rounded-card border border-sky-200 bg-sky-50 p-3 text-xs text-slate-700 sm:grid-cols-2 lg:grid-cols-4'} role="note">
               {SIDES.map((s) => (
@@ -1224,7 +1210,7 @@ export function RoomsListSection({
               );
             })}
           </div>
-        </div>
+        </FormBox>
 
         {!isRooftopRoom(site, r) && site.rooftop && floorKey(r) === site.rooftop.floor && <TopRoofSettings room={r} readOnly={readOnly} onPatch={setRoom} />}
 
@@ -1255,9 +1241,9 @@ export function RoomsListSection({
                     .filter((x) => x.count > 0)
                 );
               return (
-                <div key={`${o.type_id}-${idx}`} className="flex w-full flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm" data-testid="opening-chip">
+                <div key={`${o.type_id}-${idx}`} className="relative flex w-full flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm" data-testid="opening-chip">
                   {/* Revisi 10 Des malam: [ID / Nama] · [Posisi Dinding] · [Input posisi geser] */}
-                  <div className="flex min-w-[6rem] flex-1 flex-col leading-tight" data-testid="opening-chip-title">
+                  <div className={`flex flex-col pr-9 leading-tight ${compact ? 'w-full' : 'w-full sm:w-auto sm:min-w-[8rem] sm:flex-1 sm:pr-0'}`} data-testid="opening-chip-title">
                     <b className="text-sm text-slate-900">
                       {t.code}
                       {o.count > 1 && <span className="ml-1 font-semibold text-slate-500" title="Data lama: beberapa unit dalam satu baris">×{o.count}</span>}
@@ -1271,7 +1257,7 @@ export function RoomsListSection({
                     disabled={readOnly}
                     value={side}
                     onChange={(e) => patch({ side: Number(e.target.value) as RabRoomOpening['side'] })}
-                    className="gk-xs rounded-control border border-slate-200 bg-white px-2"
+                    className="gk-xs min-w-0 flex-1 rounded-control border border-slate-200 bg-white px-2 sm:flex-none"
                     title="Posisi dinding tempat pintu/jendela"
                   >
                     {roomSideLabels(r).map((nm, i) => (
@@ -1305,8 +1291,8 @@ export function RoomsListSection({
                     );
                   })()}
                   {!readOnly && (
-                    <button type="button" aria-label={`Hapus ${t.code}`} className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:text-red-700" onClick={() => setOpenings(r, currentOpenings(r).filter((_, j) => j !== idx))}>
-                      <X className="h-3 w-3" />
+                    <button type="button" aria-label={`Hapus ${t.code}`} className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-700 ${compact ? '' : 'sm:static'}`} onClick={() => setOpenings(r, currentOpenings(r).filter((_, j) => j !== idx))}>
+                      <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>

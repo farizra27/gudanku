@@ -308,6 +308,9 @@ export interface ProjectRecord {
   district?: string | null;
   /** Revisi 25 Des 2026: jumlah lantai rumah. Kosong = dari denah RAB. */
   storeys?: number | null;
+  /** Revisi 25 Des 2026: pembuat proyek & rolenya. Buatan STAFF_RAB = Access Permission selalu Public. */
+  created_by?: string | null;
+  created_role?: UserRole | null;
 }
 
 // DITUNDA = fase berikutnya yang sempat dibuka lalu dikembalikan lewat "Ulangi Progress" (centang task tetap tersimpan)

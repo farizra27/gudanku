@@ -6,7 +6,9 @@ import Link from 'next/link';
 import { APP_SWITCH_EVENT, getLastApp, setLastApp, type AppKind } from '@/lib/appSwitch';
 import { PricePermissionToggle } from '@/components/PricePermissionToggle';
 import React, { useEffect, useState } from 'react';
-import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen } from 'lucide-react';
+import { UserCog, Users, Plus, Trash2, RefreshCw, Database, Tags, FlaskConical, MapPin, Archive, SlidersHorizontal, Boxes, ChevronLeft, ChevronRight, Package, Ruler, Image as ImageIcon, DoorOpen,
+  ScrollText,
+} from 'lucide-react';
 import { MasterItemsPanel } from '@/components/MasterItemsPanel';
 import { MasterPhotoPanel } from '@/components/Notulen11Shared';
 import { MasterUnitScalePanel } from '@/components/MasterUnitScalePanel';
@@ -308,6 +310,19 @@ export function SettingsPage() {
                 </button>
               );
             })}
+          <Link
+            href="/settings/patch-note"
+            className={`flex min-h-[64px] w-full items-center gap-3 border-t border-slate-200 px-4 py-3 text-left transition hover:bg-slate-50 ${tab ? '' : 'sm:rounded-card sm:border sm:bg-white sm:shadow-sm'}`}
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-slate-100 text-slate-700">
+              <ScrollText className="h-5 w-5" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-bold text-slate-900">Patch Note</span>
+              <span className="text-xs text-slate-500">Riwayat pembaruan aplikasi per hari beserta nomor versinya.</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          </Link>
         </nav>
 
         <div className={`${tab ? 'flex' : 'hidden'} min-w-0 flex-col gap-4`}>

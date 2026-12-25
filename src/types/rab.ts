@@ -1680,6 +1680,9 @@ export interface RabSiteModel {
 
 /** Ukuran struktur beton (m). */
 export interface RabStructure {
+  /** Mutu beton (mis. "K-225") dan isi 1 sak semen (kg) untuk hitungan sak semen cor. */
+  con_grade?: string;
+  sack_kg?: number;
   /** Kolom induk (K1): panjang P (m). */
   col_size: number;
   /** Kolom praktis (KP): panjang P (m). */

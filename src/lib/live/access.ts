@@ -5,14 +5,29 @@
  */
 import { getAuthClient } from '@/lib/supabaseClient';
 import { isOwnerLike } from '@/lib/roles';
+import { ownerKey } from '@/lib/projectFacets';
+import type { ProjectRecord } from '@/types/database';
 
 export type Level = 0 | 1 | 2 | 3;
 export const LEVEL_LABEL: Record<Level, string> = { 0: 'Tidak ada akses', 1: 'Hanya lihat', 2: 'Bisa edit', 3: 'Pemilik' };
 
+/** Access Permission proyek & Pemilik Rumah (supabase/migration_rab_akses.sql). */
+export type Access = 'PUBLIC' | 'LIMITED' | 'RESTRICTED';
+export const ACCESS: Access[] = ['PUBLIC', 'LIMITED', 'RESTRICTED'];
+export const ACCESS_LABEL: Record<Access, string> = { PUBLIC: 'Public', LIMITED: 'Limited', RESTRICTED: 'Restricted' };
+export const ACCESS_HINT: Record<Access, string> = {
+  PUBLIC: 'Admin dan semua Staff RaB.Ku',
+  LIMITED: 'Admin dan email yang diundang',
+  RESTRICTED: 'Hanya Admin',
+};
+
 export interface ShareSettings {
   project_id: string;
   team_access: 0 | 1 | 2;
+  access?: Access | null;
 }
+/** Proyek yang belum diatur = Public, atau Limited bila dulu Semua Staff diatur "Tidak ada akses". */
+export const accessOf = (s: Pick<ShareSettings, 'team_access' | 'access'> | null | undefined): Access => s?.access ?? (s?.team_access === 0 ? 'LIMITED' : 'PUBLIC');
 export interface ShareMember {
   project_id: string;
   email: string;
@@ -93,15 +108,97 @@ const fail = (e: { code?: string; message: string }): never => {
   throw new Error(/fetch|network/i.test(e.message) ? 'Tidak bisa terhubung ke server. Periksa koneksi internet.' : e.message);
 };
 
-export async function loadShare(projectId: string): Promise<{ settings: ShareSettings | null; members: ShareMember[] }> {
+/** Kolom / tabel Access Permission belum ada: SQL-nya belum dijalankan. */
+const noAccessSql = (e: { code?: string } | null) => !!e && (e.code === '42703' || e.code === 'PGRST204' || e.code === 'PGRST205' || e.code === '42P01');
+const ACCESS_OFF = 'Access Permission belum diaktifkan di database.';
+
+/** `accessOn` false = SQL Access Permission belum dijalankan; Bagikan yang lama tetap jalan. */
+export async function loadShare(projectId: string): Promise<{ settings: ShareSettings | null; members: ShareMember[]; accessOn: boolean }> {
   const c = client();
+  const read = (cols: string) => c.from('rab_shares').select(cols).eq('project_id', projectId).maybeSingle();
+  let accessOn = true;
   const [s, m] = await Promise.all([
-    c.from('rab_shares').select('project_id,team_access').eq('project_id', projectId).maybeSingle(),
+    read('project_id,team_access,access').then((r) => {
+      if (!noAccessSql(r.error)) return r;
+      accessOn = false;
+      return read('project_id,team_access');
+    }),
     c.from('rab_share_members').select('project_id,email,level').eq('project_id', projectId).order('created_at'),
   ]);
   if (s.error) fail(s.error);
   if (m.error) fail(m.error);
-  return { settings: s.data as ShareSettings | null, members: (m.data || []) as ShareMember[] };
+  return { settings: s.data as unknown as ShareSettings | null, members: (m.data || []) as ShareMember[], accessOn };
+}
+
+export async function saveAccess(projectId: string, access: Access): Promise<void> {
+  // Public dari izin lama "Semua Staff: Tidak ada akses" = kembali ke bawaan (bisa edit).
+  const { settings } = await loadShare(projectId);
+  const { error } = await client()
+    .from('rab_shares')
+    .upsert({ project_id: projectId, access, ...(access === 'PUBLIC' && settings?.team_access === 0 && { team_access: 2 }), updated_at: new Date().toISOString() }, { onConflict: 'project_id' });
+  if (noAccessSql(error)) throw new Error(ACCESS_OFF);
+  if (error) fail(error);
+}
+
+export interface OwnerMember {
+  owner_key: string;
+  email: string;
+  level: 1 | 2;
+}
+
+export async function loadOwnerAccess(key: string): Promise<{ access: Access; members: OwnerMember[] }> {
+  const c = client();
+  const [a, m] = await Promise.all([
+    c.from('rab_owner_access').select('access').eq('owner_key', key).maybeSingle(),
+    c.from('rab_owner_members').select('owner_key,email,level').eq('owner_key', key).order('created_at'),
+  ]);
+  if (noAccessSql(a.error) || noAccessSql(m.error)) throw new Error(ACCESS_OFF);
+  if (a.error) fail(a.error);
+  if (m.error) fail(m.error);
+  return { access: ((a.data as { access: Access } | null)?.access ?? 'PUBLIC') as Access, members: (m.data || []) as OwnerMember[] };
+}
+
+export async function saveOwnerAccess(key: string, access: Access): Promise<void> {
+  const { error } = await client().from('rab_owner_access').upsert({ owner_key: key, access, updated_at: new Date().toISOString() }, { onConflict: 'owner_key' });
+  if (noAccessSql(error)) throw new Error(ACCESS_OFF);
+  if (error) fail(error);
+}
+
+export async function setOwnerMember(key: string, email: string, level: 1 | 2 | null): Promise<void> {
+  const mail = email.trim().toLowerCase();
+  const t = client().from('rab_owner_members');
+  const { error } = level === null ? await t.delete().eq('owner_key', key).eq('email', mail) : await t.upsert({ owner_key: key, email: mail, level }, { onConflict: 'owner_key,email' });
+  if (noAccessSql(error)) throw new Error(ACCESS_OFF);
+  if (error) fail(error);
+}
+
+/** Access Permission semua proyek & Pemilik Rumah, untuk label di Daftar Proyek (Owner & Admin saja). null = belum tersedia. */
+export interface AccessMap {
+  projects: Record<string, Access>;
+  owners: Record<string, Access>;
+}
+let accessMap: AccessMap | null = null;
+export const accessMapNow = () => accessMap;
+
+export async function refreshAccessMap(): Promise<void> {
+  const c = getAuthClient();
+  if (!c || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  const [p, o] = await Promise.all([c.from('rab_shares').select('project_id,team_access,access'), c.from('rab_owner_access').select('owner_key,access')]);
+  if (p.error || o.error) return;
+  const next: AccessMap = { projects: {}, owners: {} };
+  for (const r of (p.data || []) as ShareSettings[]) next.projects[r.project_id] = accessOf(r);
+  for (const r of (o.data || []) as { owner_key: string; access: Access }[]) next.owners[r.owner_key] = r.access;
+  if (JSON.stringify(next) === JSON.stringify(accessMap)) return;
+  accessMap = next;
+  emit();
+}
+
+/** Akses yang benar-benar berlaku: yang paling ketat antara proyek dan Pemilik Rumahnya. */
+export function effectiveAccess(map: AccessMap | null, p: Pick<ProjectRecord, 'project_id' | 'owner_name' | 'created_role'>): { access: Access; fromOwner: boolean } {
+  if (p.created_role === 'STAFF_RAB') return { access: 'PUBLIC', fromOwner: false };
+  const own = map?.projects[p.project_id] ?? 'PUBLIC';
+  const group = map?.owners[ownerKey(p.owner_name)] ?? 'PUBLIC';
+  return ACCESS.indexOf(group) > ACCESS.indexOf(own) ? { access: group, fromOwner: true } : { access: own, fromOwner: false };
 }
 
 export async function saveShare(projectId: string, patch: Partial<Omit<ShareSettings, 'project_id'>>): Promise<void> {

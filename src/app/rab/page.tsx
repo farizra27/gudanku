@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, KeyRound, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -16,10 +16,15 @@ import { PriceLibraryModal } from '@/components/rab/PriceLibraryModal';
 import { recentActivity } from '@/lib/rab/rabActivity';
 import { btnSecondary, pct, rp } from '@/components/rab/RabUi';
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
+import { PatchTeaser } from '@/components/PatchTeaser';
 import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
-import { useAccessVersion } from '@/lib/live/hooks';
-import { levelOf } from '@/lib/live/access';
+import { useAccessMap, useAccessVersion } from '@/lib/live/hooks';
+import { effectiveAccess, levelOf, type AccessMap } from '@/lib/live/access';
+import { AccessBadge } from '@/components/live/AccessPicker';
+import { OwnerAccessModal } from '@/components/live/OwnerAccessModal';
+import { ShareModal } from '@/components/live/ShareModal';
+import { isOwnerLike } from '@/lib/roles';
 import { DistrictOptions } from '@/components/DistrictSelect';
 import { districtOf, ownerCategories, ownerKey, storeysOf } from '@/lib/projectFacets';
 import type { ProjectRecord } from '@/types/database';
@@ -66,6 +71,11 @@ function RabHome() {
   const { snapshot, activeUser, onlineMode } = useAppData();
   const { rab } = useRabData();
   const access = useAccessVersion();
+  const accessMap = useAccessMap();
+  /** Access Permission: hanya Owner & Admin, butuh mode online. */
+  const canShare = onlineMode && isOwnerLike(activeUser?.role);
+  const [ownerModal, setOwnerModal] = useState(false);
+  const [shareFor, setShareFor] = useState<Row | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -183,6 +193,7 @@ function RabHome() {
 
   return (
     <div className="flex flex-col gap-4">
+      <PatchTeaser />
       <BudgetHero total={kpi.total} running={rows.filter((r) => r.project.status === 'BERJALAN').length} approvedPct={kpi.total > 0 ? Math.round((kpi.approved / kpi.total) * 100) : 0} series={kpi.series} />
       <ActionHub masters={masters} onNewProject={() => setProjectModal('NEW')} />
       <RecentActivity list={activity} />
@@ -229,12 +240,19 @@ function RabHome() {
 
       {/* Revisi 25 Des: filter Pemilik Rumah, Lokasi (kecamatan) & Tingkat Rumah */}
       <div data-testid="project-facets" className={`grid grid-cols-2 gap-2 ${anyFacet ? 'md:grid-cols-[repeat(3,minmax(0,1fr))_auto]' : 'md:grid-cols-3'}`}>
-        <select aria-label="Filter Pemilik Rumah" value={owner} onChange={(e) => setOwner(e.target.value)} className={`${facetCls} col-span-2 md:col-span-1 ${owner ? 'border-primary' : 'border-slate-200'}`}>
+        <div className="col-span-2 flex gap-2 md:col-span-1">
+        <select aria-label="Filter Pemilik Rumah" value={owner} onChange={(e) => setOwner(e.target.value)} className={`${facetCls} ${owner ? 'border-primary' : 'border-slate-200'}`}>
           <option value="">Semua Pemilik Rumah</option>
           {owners.map((o) => (
             <option key={o.key} value={o.key}>{o.name} ({o.count})</option>
           ))}
         </select>
+        {canShare && (
+          <button type="button" onClick={() => setOwnerModal(true)} aria-label="Akses Pemilik Rumah" title="Atur akses Pemilik Rumah" data-testid="owner-access" className="grid h-11 w-11 shrink-0 place-items-center rounded-control border-[1.5px] border-slate-200 bg-white text-slate-700 hover:bg-slate-50">
+            <KeyRound className="h-4 w-4" />
+          </button>
+        )}
+        </div>
         <select aria-label="Filter Lokasi" value={district} onChange={(e) => setDistrict(e.target.value)} className={`${facetCls} ${district ? 'border-primary' : 'border-slate-200'}`}>
           <option value="">Semua Lokasi</option>
           <DistrictOptions />
@@ -278,7 +296,7 @@ function RabHome() {
           </p>
         )}
         {shown.map((r) => (
-          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} onEdit={() => setProjectModal(r.project)} />
+          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} map={accessMap} onAccess={canShare ? () => setShareFor(r) : undefined} onEdit={onlineMode && activeUser?.role === 'STAFF_RAB' && r.project.created_role !== 'STAFF_RAB' ? undefined : () => setProjectModal(r.project)} />
         ))}
       </section>
 
@@ -296,6 +314,8 @@ function RabHome() {
           onCreated={() => setProjectModal(null)}
         />
       )}
+      {ownerModal && <OwnerAccessModal initial={owner} onClose={() => setOwnerModal(false)} />}
+      {shareFor && <ShareModal projectId={shareFor.project.project_id} projectName={shareFor.project.project_name} rabId={shareFor.header?.id} onClose={() => setShareFor(null)} />}
       {aksi === 'baru' && <NewRabModal onClose={closeModal} presetProjectId={presetProject} />}
       {aksi === 'impor' && <ImportExcelModal onClose={closeModal} />}
       {aksi === 'pustaka' && <PriceLibraryModal onClose={closeModal} />}
@@ -353,7 +373,8 @@ function ProjectAction({ r }: { r: Row }) {
   );
 }
 
-function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: () => void }) {
+function ProjectCard({ r, avg, map, onAccess, onEdit }: { r: Row; avg: number | null; map: AccessMap | null; onAccess?: () => void; onEdit?: () => void }) {
+  const perm = effectiveAccess(map, r.project);
   const closed = useLevel(r) < 1;
   const origin = projectOrigin(r.project);
   const approved = r.status === 'Disetujui' || r.status === 'Ada Addendum';
@@ -369,7 +390,7 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{closed ? 'Tidak dibagikan' : r.status}</span>
-          <button
+          {onEdit && <button
             type="button"
             data-testid="project-edit"
             onClick={onEdit}
@@ -378,10 +399,17 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
             className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <Pencil className="h-4 w-4" />
-          </button>
+          </button>}
         </div>
       </div>
-      <div className="-mt-2 text-[11px] text-slate-500">{[r.district, r.storeys ? `${r.storeys} lantai` : '', `Dibuat di ${ORIGIN_LABEL[origin]}`].filter(Boolean).join(' · ')}</div>
+      <div className="-mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        <span className="min-w-0 flex-1">{[r.district, r.storeys ? `${r.storeys} lantai` : '', `Dibuat di ${ORIGIN_LABEL[origin]}`].filter(Boolean).join(' · ')}</span>
+        {onAccess && (
+          <button type="button" onClick={onAccess} data-testid="project-access" aria-label={`Akses ${r.project.project_name}`} title={perm.fromOwner ? `Mengikuti Pemilik Rumah ${r.project.owner_name}` : 'Atur siapa yang bisa melihat proyek ini'} className="rounded-full hover:opacity-80">
+            <AccessBadge access={perm.access} />
+          </button>
+        )}
+      </div>
       {r.header ? (
         <div className={`flex flex-col gap-1 rounded-control border p-3 ${approved ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
           <div className={`flex items-center gap-1.5 text-xs font-semibold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}>

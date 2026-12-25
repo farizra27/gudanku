@@ -524,7 +524,7 @@ async function pullChanges(fullReload = false): Promise<number> {
   return late + (cursor ? rows.filter((r) => r.updated_at > cursor).length : rows.length);
 }
 
-/** Akses proyek baru dibuka kembali: ambil ulang semua record RaB.Ku (pull biasa hanya membawa yang baru berubah). */
+/** Akses proyek baru dibuka kembali: ambil ulang proyek & semua record RaB.Ku (pull biasa hanya membawa yang baru berubah). */
 export async function pullRabAgain(): Promise<void> {
   const client = getAuthClient();
   if (!client) return;
@@ -534,7 +534,7 @@ export async function pullRabAgain(): Promise<void> {
     const { data, error } = await client
       .from('sync_records')
       .select('table_name,row_id,data,deleted,updated_at')
-      .like('table_name', 'rab\\_%')
+      .or('table_name.like.rab\\_%,table_name.in.(projects,project_rooms,project_progress_instances,project_task_checklists)')
       .eq('deleted', false)
       .order('table_name')
       .order('row_id')
