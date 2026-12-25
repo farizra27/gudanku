@@ -180,6 +180,7 @@ html[data-contrast='MAX'] .upk {
   --gk-primary-fg: 17 17 17;
   --gk-primary-soft: 44 44 44;
   --gk-bg: 11 11 11;
+  --gk-text: 245 245 245;
   --gk-surface: 24 24 24;
   --gk-slate-50: 34 34 34;
   --gk-slate-100: 40 40 40;
@@ -424,7 +425,7 @@ html.dark[data-contrast='MAX'] .upk {
 .up .brj:first-child { border: 0; }
 .up .brj:hover { background: var(--kotak); }
 .up .brj .rel { grid-column: 1/-1; margin-top: 6px; }
-.up .rel { position: relative; height: 30px; border-radius: var(--sudut-chip); background: repeating-linear-gradient(90deg,var(--garis) 0 1px,transparent 1px calc(100%/31*7)),var(--kotak); }
+.up .rel { position: relative; height: 30px; border-radius: var(--sudut-chip); background: repeating-linear-gradient(90deg,var(--garis) 0 1px,transparent 1px calc(100%/var(--hari,31)*7)),var(--kotak); }
 .up .rel i { position: absolute; top: 0; bottom: 0; border-radius: var(--sudut-chip); }
 .up .rel .now { width: 2px; border-radius: 0; background: var(--teks); }
 .up .w-selesai { background: var(--borongan); }

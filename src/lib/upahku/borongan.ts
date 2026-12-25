@@ -2,15 +2,16 @@
  * UpahKu — aturan layar Borongan (fungsi murni, diuji di tests/upahku-borongan.test.mjs).
  * Perusahaan membayar nilai borongan penuh sekali ke kepala tim; pembagian di dalam tim tidak dicatat.
  */
-import { hariSingkat, rupiah, titik } from './format.ts';
-import { geserHari, seandainyaHarian, tarifPada, type Absen, type Tarif } from './hitung.ts';
-
-export type StatusBorongan = 'berjalan' | 'selesai' | 'dibayar' | 'batal';
+import type { BarisBorongan, StatusBorongan } from './data';
+import { rupiah, titik } from './format.ts';
+import { geserHari, hariIniWita, seandainyaHarian, tarifPada, type Absen, type Tarif } from './hitung.ts';
 
 export interface Borongan {
   id: string;
   nama: string;
   proyek_id: string;
+  /** Terisi setelah dibayar */
+  proyek_nama?: string | null;
   nilai: number;
   kepala_id: string;
   status: StatusBorongan;
@@ -23,7 +24,15 @@ export interface Borongan {
   anggota: string[];
 }
 
-export type SesiTim = Absen & { borongan_id: string };
+const hariWita = (saat: string | null) => (saat ? hariIniWita(new Date(saat)) : null);
+export const dariBaris = ({ dibayar_pada, dibatalkan_pada, anggota, ...b }: BarisBorongan): Borongan => ({
+  ...b,
+  tgl_dibayar: hariWita(dibayar_pada),
+  tgl_batal: hariWita(dibatalkan_pada),
+  anggota: [b.kepala_id, ...anggota.map((a) => a.tukang_id).filter((id) => id !== b.kepala_id)],
+});
+
+export type SesiTim = Absen & { borongan_id?: string | null };
 
 export const TEKS_STATUS: Record<StatusBorongan, string> = { berjalan: 'Berjalan', selesai: 'Belum dibayar', dibayar: 'Sudah dibayar', batal: 'Batal' };
 
@@ -62,7 +71,7 @@ export interface Banding {
   lebarHarian: number;
 }
 
-const gabung = (nama: string[]) => (nama.length < 2 ? nama.join('') : `${nama.slice(0, -1).join(', ')} dan ${nama[nama.length - 1]}`);
+export const gabung = (nama: string[]) => (nama.length < 2 ? nama.join('') : `${nama.slice(0, -1).join(', ')} dan ${nama[nama.length - 1]}`);
 
 /** Berapa upahnya bila sesi yang sama dibayar harian. `sesi` boleh memuat sesi borongan lain. */
 export function banding(b: Borongan, sesi: SesiTim[], tarif: Tarif[], nama: (tukangId: string) => string): Banding {
@@ -192,13 +201,13 @@ export function periksaIsian(f: IsianBorongan, lama: Borongan | null, daftar: Bo
 // ------------------------------------------------------------------ Riwayat
 
 export interface Kejadian {
-  id: string;
-  borongan_id: string;
-  kejadian: 'dibuat' | 'nilai' | 'selesai' | 'dibuka' | 'dibayar' | 'batal';
+  id: number;
+  kejadian: 'dibuat' | 'diubah' | 'nilai' | 'selesai' | 'dibuka' | 'dibayar' | 'batal';
   nilai_lama: number | null;
   nilai_baru: number | null;
+  /** Untuk 'diubah': yang diubah, dipisah koma */
   alasan: string | null;
-  waktu: string;
+  pada: string;
   oleh: string | null;
 }
 
@@ -207,12 +216,18 @@ export function teksKejadian(k: Kejadian, kepala: string): string {
   switch (k.kejadian) {
     case 'dibuat': return `Dibuat dengan nilai ${titik(k.nilai_baru ?? 0)}`;
     case 'nilai': return `Nilai diubah dari ${titik(k.nilai_lama ?? 0)} menjadi ${titik(k.nilai_baru ?? 0)}${alasan}`;
+    case 'diubah': {
+      const apa = gabung((k.alasan ?? 'rincian').split(', '));
+      return `${apa[0].toUpperCase()}${apa.slice(1)} diubah`;
+    }
     case 'selesai': return 'Ditandai selesai';
-    case 'dibuka': return `Dikembalikan ke berjalan${alasan}`;
+    case 'dibuka': return 'Dikembalikan ke berjalan';
     case 'dibayar': return `Dibayar ${titik(k.nilai_baru ?? 0)} ke ${kepala}`;
     case 'batal': return `Dibatalkan${alasan}`;
   }
 }
 
-/** Sen, 21 Des */
-export const teksHari = (t: string) => `${hariSingkat(t)}, ${hari(t)} ${bulan(t)}`;
+/** 26 Des, atau 26 Des 2025 bila tahunnya lain */
+export function teksHari(tanggal: string, hariIni: string): string {
+  return `${hari(tanggal)} ${bulan(tanggal)}${tanggal.slice(0, 4) === hariIni.slice(0, 4) ? '' : ` ${tanggal.slice(0, 4)}`}`;
+}

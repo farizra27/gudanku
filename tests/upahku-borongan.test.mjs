@@ -93,8 +93,18 @@ test('isian: kosong, tukang masih di borongan lain, dan alasan ubah nilai', () =
 });
 
 test('kalimat riwayat', () => {
-  const k = (kejadian, x = {}) => b.teksKejadian({ id: '1', borongan_id: 'k', kejadian, nilai_lama: null, nilai_baru: null, alasan: null, waktu: '', oleh: null, ...x }, 'Yono');
+  const k = (kejadian, x = {}) => b.teksKejadian({ id: 1, kejadian, nilai_lama: null, nilai_baru: null, alasan: null, pada: '', oleh: null, ...x }, 'Yono');
   assert.equal(k('nilai', { nilai_lama: 4_200_000, nilai_baru: 4_500_000, alasan: 'tambah plint' }), 'Nilai diubah dari 4.200.000 menjadi 4.500.000 karena tambah plint');
   assert.equal(k('dibayar', { nilai_baru: 1_500_000 }), 'Dibayar 1.500.000 ke Yono');
   assert.equal(k('batal', { alasan: 'desain berubah' }), 'Dibatalkan karena desain berubah');
+  assert.equal(k('diubah', { alasan: 'proyek, tanggal mulai, tim' }), 'Proyek, tanggal mulai dan tim diubah');
+  assert.deepEqual([b.teksHari('2026-12-26', HARI), b.teksHari('2025-12-26', HARI)], ['26 Des', '26 Des 2025']);
+});
+
+test('baris database: kepala tim pertama, waktu menjadi tanggal Bali', () => {
+  const x = b.dariBaris({
+    id: 'k', nama: 'Cat', proyek_id: 'renon', proyek_nama: null, nilai: 1, kepala_id: 'yono', status: 'dibayar', tgl_mulai: '2026-12-01', tgl_selesai: '2026-12-02',
+    dibayar_pada: '2026-12-10T17:30:00Z', dibatalkan_pada: null, alasan_batal: null, created_at: '', created_by: null, anggota: [{ tukang_id: 'budi' }, { tukang_id: 'yono' }],
+  });
+  assert.deepEqual([x.anggota, x.tgl_dibayar, x.tgl_batal], [['yono', 'budi'], '2026-12-11', null]);
 });

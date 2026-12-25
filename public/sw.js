@@ -24,6 +24,7 @@ const CORE_ROUTES = [
   '/upahku',
   '/upahku/absen',
   '/upahku/absen/rekap',
+  '/upahku/borongan',
   '/upahku/bayar',
   '/upahku/tukang',
   '/upahku/import',
