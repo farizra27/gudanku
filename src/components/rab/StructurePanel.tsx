@@ -33,7 +33,7 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
   const td = 'px-2 py-2.5 first:pl-4 last:pr-4';
   return (
     <section className="flex flex-col gap-3" data-testid="structure-panel">
-      <div className="overflow-hidden rounded-card border border-white/15 bg-[#010101] text-[#fff] shadow-sm">
+      <div className="overflow-hidden rounded-card border border-white/15 bg-[#141414] text-[#fff] shadow-sm">
         <h3 className="flex items-center justify-between gap-2 border-b border-white/15 px-4 py-2.5 text-sm font-bold uppercase tracking-wide">
           <span className="flex items-center gap-2">
             <Columns3 className="h-4 w-4 text-[#FAD000]" aria-hidden /> Struktur
@@ -65,9 +65,9 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (
-          <div key={c.id} className={`${qtyCard} flex items-center gap-3`} data-testid={`struct-card-${c.id}`}>
+          <div key={c.id} className={`${qtyCard} flex items-center gap-3 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-1.5 max-[479px]:!p-3`} data-testid={`struct-card-${c.id}`}>
             {c.icon}
             <div className="min-w-0 flex-1">
               <div className={qtyCap}>{c.label}</div>

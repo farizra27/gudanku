@@ -171,25 +171,31 @@ export function StructBottomBar({ menus, panelRef }: { menus: StructMenu[]; /** 
               <ChevronDown className={`h-3 w-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
             {isOpen && (
-              <div className="absolute bottom-full left-0 z-40 mb-3 w-max min-w-[17rem] rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
-                <span className="block px-3 pb-1 text-[0.6875rem] font-bold uppercase tracking-wide text-slate-500">{m.label}</span>
-                <ul role="menu" aria-label={m.label}>
-                  {m.items.map((it) => (
-                    <li key={it.testId} role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid={it.testId}
-                        onClick={() => run(it)}
-                        className={`flex w-full items-center justify-between gap-6 px-3 py-1.5 text-left text-xs hover:bg-slate-100 ${isOn(it) ? 'bg-primary/15 font-bold text-slate-900' : 'font-semibold text-slate-800'}`}
-                      >
-                        <span className="inline-flex items-center gap-2 whitespace-nowrap [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0">
-                          {it.act === 'add' ? STRUCT_GLYPH[it.glyph || m.glyph] : autoMenuIcon(it.label)}
-                          {it.label}
-                        </span>
-                        {it.hint && <span className="font-normal text-slate-500">{it.hint}</span>}
-                      </button>
-                    </li>
+              <div className="absolute bottom-full left-0 z-40 mb-3 w-max min-w-[20rem] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg" data-testid="struct-menu">
+                <div className="flex items-center gap-2.5 border-b border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#fdf0c4] text-[#7a5b00] [&_svg]:h-5 [&_svg]:w-5">{STRUCT_GLYPH[m.glyph]}</span>
+                  <span className="text-[0.8125rem] font-bold uppercase tracking-wide text-slate-900">{m.label}</span>
+                </div>
+                <ul role="menu" aria-label={m.label} className="p-2">
+                  {m.items.map((it, i) => (
+                    <React.Fragment key={it.testId}>
+                      {i > 0 && !it.act && !!m.items[i - 1].act && <li role="separator" className="mx-2 my-1.5 h-px bg-slate-200" />}
+                      <li role="none">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid={it.testId}
+                          onClick={() => run(it)}
+                          className={`relative flex min-h-[36px] w-full items-center justify-between gap-8 overflow-hidden rounded-control pl-3 pr-2.5 text-left text-[0.8125rem] font-semibold text-slate-900 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary hover:bg-primary/15 focus-visible:bg-primary/15 ${isOn(it) ? 'bg-primary/15' : 'before:opacity-0 hover:before:opacity-100 focus-visible:before:opacity-100'}`}
+                        >
+                          <span className="inline-flex items-center gap-2.5 whitespace-nowrap [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0">
+                            {it.act === 'add' ? STRUCT_GLYPH[it.glyph || m.glyph] : autoMenuIcon(it.label)}
+                            {it.label}
+                          </span>
+                          {it.hint && <span className={`whitespace-nowrap text-xs font-normal ${it.hint === 'Tab Struktur' ? 'rounded-control bg-slate-100 px-2 py-0.5 text-slate-600' : 'text-slate-500'}`}>{it.hint}</span>}
+                        </button>
+                      </li>
+                    </React.Fragment>
                   ))}
                 </ul>
               </div>

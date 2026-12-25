@@ -6,7 +6,7 @@
  * dan masuk ke Saran RAB (bagian Sanitasi & Plumbing).
  */
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Hand, Plus, Trash2 } from 'lucide-react';
 import {
   INCH_CHIP,
   INCH_MM,
@@ -51,10 +51,11 @@ export type PlumbTool = null | { mode: 'point'; kind: RabPlumbPointKind; look?: 
 const PALETTE_FURN: FurnitureKind[] = ['KRAN', 'SHOWER', 'KRAN_WC', 'WC', 'WASTAFEL', 'SINK_DAPUR', 'WATER_HEATER', 'TOWER_AIR'];
 
 /** Titik pemipaan bergambar di panel; pembuangan punya dua tampilan. */
-const TILES: [string, { kind: RabPlumbPointKind; look?: 1 | 2; name?: string }[]][] = [
-  ['Sumber air & pompa', [{ kind: 'SUMUR_BOR' }, { kind: 'METERAN_AIR' }, { kind: 'POMPA_TARIK' }, { kind: 'POMPA_DORONG' }, { kind: 'GROUND_TANK' }]],
-  ['Air hujan', [{ kind: 'ROOF_DRAIN' }, { kind: 'BUANG_HUJAN', look: 1, name: 'Buang air hujan 1 (bak bergril)' }, { kind: 'BUANG_HUJAN', look: 2, name: 'Buang air hujan 2 (pipa)' }]],
-  ['Air kotor', [{ kind: 'FLOOR_DRAIN' }, { kind: 'BUANG_GOT', look: 1, name: 'Buang got 1 (bak bergril)' }, { kind: 'BUANG_GOT', look: 2, name: 'Buang got 2 (knee condong)' }, { kind: 'KONTROL' }, { kind: 'SEPTIC' }, { kind: 'PIPA_ANGIN' }, { kind: 'RESAPAN' }]],
+type Tile = { kind: RabPlumbPointKind; look?: 1 | 2; name?: string; sub?: string };
+const TILES: [string, Tile[]][] = [
+  ['Sumber air & pompa', [{ kind: 'SUMUR_BOR' }, { kind: 'METERAN_AIR' }, { kind: 'POMPA_TARIK' }, { kind: 'POMPA_DORONG' }, { kind: 'GROUND_TANK', sub: 'Tangki bawah tanah' }]],
+  ['Air hujan', [{ kind: 'ROOF_DRAIN' }, { kind: 'BUANG_HUJAN', look: 1, name: 'Buang air hujan 1', sub: '(bak bergril)' }, { kind: 'BUANG_HUJAN', look: 2, name: 'Buang air hujan 2', sub: '(pipa)' }]],
+  ['Air kotor', [{ kind: 'FLOOR_DRAIN' }, { kind: 'BUANG_GOT', look: 1, name: 'Buang got 1', sub: '(bak bergril)' }, { kind: 'BUANG_GOT', look: 2, name: 'Buang got 2', sub: '(knee condong)' }, { kind: 'KONTROL' }, { kind: 'SEPTIC' }, { kind: 'PIPA_ANGIN' }, { kind: 'RESAPAN' }]],
 ];
 const tiles = new Map<string, RabPlumbPoint>();
 /** Titik contoh untuk gambar kecilnya (sumur bor digambar pendek supaya kepalanya terlihat). */
@@ -64,6 +65,15 @@ const tileOf = (kind: RabPlumbPointKind, look?: 1 | 2): RabPlumbPoint => {
   return tiles.get(key)!;
 };
 
+const tileCls = (on: boolean) =>
+  `relative flex min-w-0 cursor-grab rounded-control border text-[0.6875rem] font-semibold leading-tight text-slate-800 shadow-sm active:cursor-grabbing ${on ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white hover:border-primary hover:bg-primary/10'}`;
+const DragDots = () => <GripVertical className="absolute right-0.5 top-1 h-3 w-3 text-slate-400" aria-hidden />;
+const TileHead = ({ title, info }: { title: string; info: string }) => (
+  <div className="mb-1.5 flex items-baseline justify-between gap-2">
+    <span className="text-xs font-bold uppercase tracking-wide text-slate-900">{title}</span>
+    <span className="shrink-0 text-xs text-slate-500">{info}</span>
+  </div>
+);
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`;
 const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
@@ -147,66 +157,86 @@ export function PlumbingSection({
             {pipeFilter && <p className="mt-1 text-xs text-slate-500">Hanya pipa {PIPE_LABEL[pipeFilter].toLowerCase()} yang tampil, lengkap dengan elevasi tiap titik dan panjang tiap ruas. Klik pipa di kanvas atau di daftar untuk mengubah ukuran, elevasi, panjang ruas, atau menghapus.</p>}
           </div>
           <div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Alat pemipaan (seret ke denah)</div>
-            <p className="mb-1 text-xs text-slate-500">Seret alat ke denah untuk menaruh, lalu seret di denah untuk memindahkan. Kran, shower, kran WC &amp; water heater otomatis menempel ke dinding terdekat, WC &amp; wastafel bila ditaruh dekat dinding; pipanya ikut menyambung ulang.</p>
+            <p className="mb-3 flex items-center gap-2 rounded-control border border-[#f2dc8a] bg-[#fdf6dc] px-2.5 py-2 text-xs text-[#5c4500]" data-testid="pipe-hint">
+              <Hand className="h-4 w-4 shrink-0" aria-hidden />
+              <span>Seret ke denah atau ketuk lalu tempatkan · Kiri: 2D Denah, Kanan: 3D.</span>
+            </p>
             {toPlan && (
-              <div className="mb-2 grid grid-cols-4 gap-1.5" data-testid="pipe-palette">
-                {PALETTE_FURN.map((k) => {
-                  const f0: RabFurniture = { id: 'x', kind: k, floor, x: 0, y: 0 };
-                  return (
-                    <PaletteItem
-                      key={k}
-                      toPlan={toPlan}
-                      disabled={ground}
-                      size={furnSize(f0)}
-                      title={ground ? 'Buka denah lantai dulu' : `Seret ${FURNITURE_LABEL[k]} ke denah`}
-                      testId={`pipe-tile-${k}`}
-                      className="flex cursor-grab flex-col items-center gap-1 rounded-control border border-slate-200 bg-white p-1.5 text-center text-[0.6875rem] font-semibold leading-tight text-slate-700 hover:border-primary hover:bg-primary/10 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
-                      preview={<FurnThumb f={f0} full />}
-                      onDrop={(p) => dropFixture(k, p)}
-                    >
-                      <FurnThumb f={f0} />
-                      <span className="line-clamp-2">{FURNITURE_LABEL[k]}</span>
-                    </PaletteItem>
-                  );
-                })}
-              </div>
-            )}
-            <p className="mb-1.5 text-xs text-slate-500">Seret ke denah, atau klik dulu lalu klik di denah untuk menaruh beberapa sekaligus. Gambar kiri = denah, kanan = 3D.</p>
-            {TILES.map(([title, list]) => (
-              <div key={title} className="mb-2.5">
-                <div className="mb-1 text-[11px] font-semibold text-slate-600">{title}</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {list.map(({ kind: k, look, name }) => {
-                    const on = tool?.mode === 'point' && tool.kind === k && tool.look === look;
-                    const q = tileOf(k, look);
-                    const label = name || POINT_LABEL[k];
+              <>
+                <TileHead title="Alat sanitair & titik air" info={`${PALETTE_FURN.length} item · Seret`} />
+                <div className="mb-1 grid grid-cols-4 gap-1.5" data-testid="pipe-palette">
+                  {PALETTE_FURN.map((k) => {
+                    const f0: RabFurniture = { id: 'x', kind: k, floor, x: 0, y: 0 };
                     return (
                       <PaletteItem
-                        key={`${k}${look ?? ''}`}
+                        key={k}
                         toPlan={toPlan}
-                        testId={`plumb-point-${k}${look ? `-${look}` : ''}`}
-                        title={`Seret ${label} ke denah, atau klik lalu klik di denah`}
-                        className={`flex cursor-grab flex-col gap-1 rounded-control border p-1.5 text-center text-[0.6875rem] font-semibold leading-tight text-slate-700 active:cursor-grabbing ${on ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white hover:border-primary hover:bg-primary/10'}`}
-                        size={{ w: sanBox({ kind: k }).w, l: sanBox({ kind: k }).l }}
-                        onTap={() => onTool(on ? null : { mode: 'point', kind: k, ...(look ? { look } : {}) })}
-                        onDrop={(p) => dropPoint(k, p, look)}
+                        disabled={ground}
+                        size={furnSize(f0)}
+                        title={ground ? 'Buka denah lantai dulu' : `Seret ${FURNITURE_LABEL[k]} ke denah`}
+                        testId={`pipe-tile-${k}`}
+                        className={`${tileCls(false)} flex-col gap-1 px-1 pb-1.5 pt-2 text-center disabled:cursor-not-allowed disabled:opacity-50`}
+                        preview={<FurnThumb f={f0} full />}
+                        onDrop={(p) => dropFixture(k, p)}
                       >
-                        <span className="grid w-full grid-cols-2 gap-1">
-                          <span className="rounded-sm bg-slate-50 p-0.5">
-                            <PointPlan q={q} />
-                          </span>
-                          <span className="rounded-sm bg-slate-100 p-0.5">
-                            <PointIso q={q} />
-                          </span>
+                        <DragDots />
+                        <span className="w-full px-1.5">
+                          <FurnThumb f={f0} />
                         </span>
-                        <span className="line-clamp-2">{label}</span>
+                        <span className="line-clamp-2">{FURNITURE_LABEL[k]}</span>
                       </PaletteItem>
                     );
                   })}
                 </div>
-              </div>
-            ))}
+                <p className="mb-3 text-[0.6875rem] text-slate-500">Kran, shower, kran WC, water heater, WC &amp; wastafel menempel sendiri ke dinding terdekat, dan pipanya ikut menyambung.</p>
+              </>
+            )}
+            {TILES.map(([title, list]) => {
+              const three = list.length === 3;
+              return (
+                <div key={title} className="mb-3">
+                  <TileHead title={title} info={`${list.length} item · 2D / 3D`} />
+                  <div className={`grid gap-1.5 ${three ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    {list.map(({ kind: k, look, name, sub }, i) => {
+                      const on = tool?.mode === 'point' && tool.kind === k && tool.look === look;
+                      const q = tileOf(k, look);
+                      const label = name || POINT_LABEL[k];
+                      const wide = !three && i === list.length - 1 && i % 2 === 0;
+                      const text = (
+                        <span className={`min-w-0 ${three ? 'w-full' : 'flex-1'}`}>
+                          <span className="line-clamp-2">{label}</span>
+                          {sub && <span className="block font-normal text-slate-500">{sub}</span>}
+                        </span>
+                      );
+                      return (
+                        <PaletteItem
+                          key={`${k}${look ?? ''}`}
+                          toPlan={toPlan}
+                          testId={`plumb-point-${k}${look ? `-${look}` : ''}`}
+                          title={`Seret ${label} ke denah, atau klik lalu klik di denah`}
+                          className={`${tileCls(on)} ${three ? 'flex-col gap-1.5 p-1.5' : 'items-center gap-1.5 py-1.5 pl-1.5 pr-3'} text-left ${wide ? 'col-span-2' : ''}`}
+                          size={{ w: sanBox({ kind: k }).w, l: sanBox({ kind: k }).l }}
+                          onTap={() => onTool(on ? null : { mode: 'point', kind: k, ...(look ? { look } : {}) })}
+                          onDrop={(p) => dropPoint(k, p, look)}
+                        >
+                          <DragDots />
+                          {three ? (
+                            <span className="grid w-full grid-cols-2 divide-x divide-slate-200">
+                              <PointPlan q={q} className="h-10 w-full px-1" />
+                              <PointIso q={q} className="h-10 w-full px-1.5" />
+                            </span>
+                          ) : (
+                            <PointPlan q={q} className="h-9 w-9 shrink-0" />
+                          )}
+                          {text}
+                          {!three && <PointIso q={q} className="h-10 w-10 shrink-0" />}
+                        </PaletteItem>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </>
       )}

@@ -13,18 +13,18 @@ const ALL = Object.keys(DIM_MODE_LABEL) as DimMode[];
 export function DimFilter({ modes, disabled, onChange }: { modes: DimMode[]; disabled?: boolean; onChange: (next: DimMode[]) => void }) {
   const toggle = (m: DimMode) => onChange(ALL.filter((x) => (x === m ? !modes.includes(x) : modes.includes(x))));
   const chip = (on: boolean) =>
-    `h-7 rounded-full border px-2.5 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-500'} disabled:opacity-50`;
+    `h-7 rounded-full border px-2.5 text-xs font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700'} disabled:opacity-50`;
   return (
-    <div className="ml-1 flex flex-wrap items-center gap-1" role="group" aria-label="Filter dimensi" data-testid="dim-filter">
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter dimensi" data-testid="dim-filter">
       {ALL.map((m) => (
         <button key={m} type="button" aria-pressed={modes.includes(m)} disabled={disabled} onClick={() => toggle(m)} className={chip(modes.includes(m))}>
           {DIM_MODE_LABEL[m]}
         </button>
       ))}
-      <button type="button" disabled={disabled} onClick={() => onChange([...ALL])} className="h-7 rounded px-1.5 text-xs font-medium text-sky-700 hover:underline disabled:opacity-50">
+      <button type="button" disabled={disabled} onClick={() => onChange([...ALL])} className={chip(false)}>
         Semua
       </button>
-      <button type="button" disabled={disabled} onClick={() => onChange([])} className="h-7 rounded px-1.5 text-xs font-medium text-slate-500 hover:underline disabled:opacity-50">
+      <button type="button" disabled={disabled} onClick={() => onChange([])} className={chip(false)}>
         Tidak ada
       </button>
     </div>

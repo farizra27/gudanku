@@ -2,8 +2,8 @@
 
 /**
  * DWG Notulen 02 · Top bar 2 Editor DWG.
- * Berisi card berjudul (ikon + judul) dari kiri: Edit Struktur, Mode Tampilan, Tampilan, Alat & Overlay, Settings.
- * Layar ≤ 1920 px: tiap card menjadi tombol dropdown yang membuka isinya (tampilan extended).
+ * Satu baris tab: Edit Struktur, Mode & Layer, Dimensi, Overlay, Teks & Dots. Baris ini tidak pernah turun ke baris kedua;
+ * bila tidak muat, tabnya digeser ke samping. Isi tab terbuka di bawahnya sebagai kartu yang bertumpuk.
  */
 import React from 'react';
 import {
@@ -12,12 +12,10 @@ import {
   ChevronDown,
   ChevronUp,
   Columns3,
-  Filter,
   Grid2x2,
   LayoutGrid,
   Layers,
   MessageSquarePlus,
-  Monitor,
   Eye,
   PanelBottom,
   PanelTop,
@@ -33,7 +31,7 @@ import {
 import type { BeamFilter } from '@/lib/rab/rabStructure';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { accHidden } from '@/lib/rab/rabHide';
-import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { btnSecondary } from './RabUi';
 import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
 
 /** true bila lebar jendela ≤ px (default 1920). */
@@ -74,9 +72,9 @@ const chip = (on: boolean) =>
     on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
   }`;
 
-export function Switch({ on, label, onChange, testId, title }: { on: boolean; label: string; onChange: (v: boolean) => void; testId?: string; title?: string }) {
+export function Switch({ on, label, onChange, testId, title, row }: { on: boolean; label: string; onChange: (v: boolean) => void; testId?: string; title?: string; /** Label di kiri, saklar di kanan, selebar wadahnya. */ row?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} data-testid={testId} title={title} onClick={() => onChange(!on)} className="inline-flex min-h-[30px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
+    <button type="button" role="switch" aria-checked={on} data-testid={testId} title={title} onClick={() => onChange(!on)} className={row ? 'flex min-h-[36px] w-full flex-row-reverse items-center justify-between gap-3 text-left text-[0.8125rem] font-semibold text-slate-900' : 'inline-flex min-h-[30px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700'}>
       <span className={`relative inline-block h-4 w-7 shrink-0 rounded-full transition-colors ${on ? 'bg-primary' : 'bg-slate-300'}`}>
         <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
       </span>
@@ -85,75 +83,105 @@ export function Switch({ on, label, onChange, testId, title }: { on: boolean; la
   );
 }
 
-/** Satu card di top bar 2: judul ber-ikon + isi (responsif horizontal); di layar kecil menjadi dropdown. */
-function BarCard({ icon, title, compact, mobile, testId, children, shut }: { /** Berubah jadi true = dropdown ditutup (alat yang butuh seluruh kanvas dinyalakan). */ shut?: boolean; icon: React.ReactNode; title: string; compact: boolean; mobile?: boolean; testId: string; children: React.ReactNode }) {
-  // Notulen 02 revisi: dropdown tetap terbuka (sticky) sampai ditutup lewat tombolnya atau ikon X.
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
-  const [top, setTop] = React.useState(0);
+/** Tombol lebar di dalam kartu; aktif = hitam. */
+const modeBtn = (on: boolean) =>
+  `inline-flex min-h-[36px] min-w-0 items-center justify-center gap-1.5 rounded-control border px-1.5 text-xs font-semibold leading-tight ${on ? 'border-[#141414] bg-[#141414] text-[#fff] dark:border-white/30' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'}`;
+
+/** Kartu di dalam isi tab: judul, keterangan kanan, isi, lalu baris saklar di kakinya. */
+function Card({ title, info, children, foot }: { title: string; info?: string; children?: React.ReactNode; foot?: React.ReactNode }) {
+  return (
+    <section className="rounded-card border border-slate-200 bg-white shadow-sm" aria-label={title}>
+      <div className="flex flex-col gap-2 p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h4 className="text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600">{title}</h4>
+          {info && <span className="shrink-0 text-xs text-slate-500">{info}</span>}
+        </div>
+        {children}
+      </div>
+      {foot && <div className="rounded-b-card border-t border-slate-100 bg-slate-50 px-3 py-0.5">{foot}</div>}
+    </section>
+  );
+}
+
+interface BarTab {
+  id: string;
+  title: string;
+  icon: React.ReactNode;
+  body: React.ReactNode;
+  /** Isi berisi menu yang membuka daftar sendiri, jadi panelnya tidak boleh memotong. */
+  free?: boolean;
+}
+
+/** Baris tab + panel isinya. */
+function BarTabs({ tabs, shut, children }: { tabs: BarTab[]; /** Berubah jadi true = panel ditutup (alat yang butuh seluruh kanvas dinyalakan). */ shut: boolean; children?: React.ReactNode }) {
+  const [open, setOpen] = React.useState<string | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
+  const strip = React.useRef<HTMLDivElement>(null);
+  const panel = React.useRef<HTMLDivElement>(null);
+  const [left, setLeft] = React.useState(0);
+  const cur = tabs.find((t) => t.id === open);
   React.useEffect(() => {
-    if (shut) setOpen(false);
+    if (shut) setOpen(null);
   }, [shut]);
-  // Revisi 11 Des: klik di mana pun di luar dropdown (kanvas, dropdown lain, dsb.) menutupnya.
+  // Revisi 11 Des: klik di mana pun di luar panel (kanvas, dsb.) menutupnya.
   React.useEffect(() => {
     if (!open) return;
-    const h = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const h = (e: PointerEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(null);
+    };
     window.addEventListener('pointerdown', h, true);
     return () => window.removeEventListener('pointerdown', h, true);
   }, [open]);
-  // Update 10 Des: ikon menu hitam (sama seperti tombol Unduh); di mobile hanya ikon.
-  const head = (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-slate-900">
-      {icon}
-      {!mobile && title}
-    </span>
-  );
-  if (compact) {
-    return (
-      <div className={mobile ? '' : 'relative'} ref={ref} data-testid={testId}>
-        <button
-          type="button"
-          className={mobile ? `grid h-9 w-9 place-items-center rounded-control border-[1.5px] [&_svg]:!h-4 [&_svg]:!w-4 ${open ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white'}` : `${btnSecondary} !min-h-[34px] !px-3 !text-xs`}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          aria-label={title}
-          title={title}
-          onClick={() => {
-            if (mobile && ref.current) {
-              // Skala UI (CSS zoom) memengaruhi koordinat fixed: bagi dengan skala efektif.
-              const r = ref.current.getBoundingClientRect();
-              const z = ref.current.offsetHeight ? r.height / ref.current.offsetHeight : 1;
-              setTop((r.bottom + 4) / (z || 1));
-            }
-            setOpen((o) => !o);
-          }}
-          data-testid={`${testId}-toggle`}
-        >
-          {head}
-          {!mobile && <ChevronDown className={`transition-transform ${open ? 'rotate-180' : ''}`} />}
-        </button>
-        {open && (
-          <div
-            className={`${mobile ? 'fixed inset-x-2' : 'absolute left-0 top-full mt-1 w-max min-w-[16rem] max-w-[min(92vw,44rem)]'} z-40 flex flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white p-3 pr-9 shadow-lg`}
-            style={mobile ? { top } : undefined}
-            role="dialog"
-            aria-label={title}
-          >
-            {mobile && <span className="w-full text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600">{title}</span>}
-            {children}
-            <button type="button" aria-label={`Tutup ${title}`} onClick={() => setOpen(false)} className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800" data-testid={`${testId}-close`}>
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
+  // Panel tepat di bawah tabnya, tetapi tidak keluar dari layar.
+  React.useLayoutEffect(() => {
+    const [r, st, p] = [root.current, strip.current, panel.current];
+    const b = open ? st?.querySelector<HTMLElement>(`[data-testid="${open}"]`) : null;
+    if (!r || !st || !p || !b) return;
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    setLeft(Math.max(0, Math.min(st.offsetLeft + b.offsetLeft - st.scrollLeft, r.clientWidth - p.offsetWidth)));
+  }, [open]);
   return (
-    <section className="flex min-w-0 flex-col gap-1.5 rounded-card border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm" data-testid={testId} aria-label={title}>
-      {head}
-      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
-    </section>
+    <div ref={root} className="relative flex min-w-0 flex-1 items-center gap-1.5">
+      <div ref={strip} className="no-scrollbar relative flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200 bg-white p-0.5" data-testid="bar2-tabs">
+        {tabs.map((t) => {
+          const on = t.id === open;
+          return (
+            <div key={t.id} className="shrink-0" data-testid={t.id}>
+              <button
+                type="button"
+                className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5 ${on ? 'bg-[#141414] text-[#fff]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                aria-expanded={on}
+                aria-haspopup="dialog"
+                onClick={() => setOpen(on ? null : t.id)}
+                data-testid={`${t.id}-toggle`}
+              >
+                {on ? <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden /> : t.icon}
+                {t.title}
+                <ChevronDown className={`!h-3 !w-3 opacity-60 transition-transform ${on ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {children}
+      {cur && (
+        <div
+          ref={panel}
+          key={cur.id}
+          className={`absolute top-full z-40 mt-2 flex w-full max-w-[25rem] flex-col gap-2 rounded-card border border-slate-200 bg-slate-50 p-2 pt-9 shadow-lg ${cur.free ? '' : 'max-h-[70vh] overflow-y-auto'}`}
+          style={{ left }}
+          role="dialog"
+          aria-label={cur.title}
+          data-testid="bar2-panel"
+        >
+          <span className="absolute left-3 top-2.5 text-[0.8125rem] font-bold text-slate-900">{cur.title}</span>
+          <button type="button" aria-label={`Tutup ${cur.title}`} onClick={() => setOpen(null)} className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-control text-slate-500 hover:bg-slate-200 hover:text-slate-800" data-testid={`${cur.id}-close`}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+          {cur.body}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -289,7 +317,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       items: [
         { act: 'add', label: 'Tambah balok induk', hint: 'Klik 2 titik', on: tool === 'addBeamInduk', testId: 'tool-add-induk', onClick: () => toggleTool('addBeamInduk') },
         { act: 'add', glyph: 'anak', label: 'Tambah balok anak', hint: 'Klik 2 titik', on: tool === 'addBeamAnak', testId: 'tool-add-anak', onClick: () => toggleTool('addBeamAnak') },
-        { act: 'edit', label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di menu Tampilan dulu, lalu klik balok di denah') },
+        { act: 'edit', label: 'Edit balok', hint: p.beamView.includes('BALOK') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-beam', onClick: hint(p.beamView.includes('BALOK') ? 'Klik balok di denah (asli maupun tambahan) untuk mengubah P × L × T, posisi, atau menghapus' : 'Aktifkan filter "Balok Struktur Lantai" di tab Mode & Layer dulu, lalu klik balok di denah') },
         { act: 'del', label: 'Hapus balok', hint: 'Klik balok', on: tool === 'delBeam', testId: 'tool-del-beam', onClick: () => toggleTool('delBeam') },
         { label: 'Ujung balok di kolom lantai ini', hint: 'Tumpuan balok baru', on: (p.beamAttach || 'SAME') === 'SAME', testId: 'beam-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
         { label: 'Ujung balok di kolom lantai bawah', hint: 'Tumpuan balok baru', on: p.beamAttach === 'BELOW', testId: 'beam-attach-below', onClick: () => p.onBeamAttach?.('BELOW') },
@@ -308,7 +336,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       items: [
         { act: 'add', label: 'Tambah balok anak', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallAnak', testId: 'tool-add-wall-anak', onClick: () => toggleTool('addWallAnak') },
         { act: 'add', glyph: 'wallGantung', label: 'Tambah balok gantung', hint: 'Klik 2 titik, minimal satu di dinding', on: tool === 'addWallGantung', testId: 'tool-add-wall-gantung', onClick: () => toggleTool('addWallGantung') },
-        { act: 'edit', label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di menu Tampilan dulu, lalu klik balok di denah') },
+        { act: 'edit', label: 'Edit / hapus balok', hint: p.extraShow.includes('GANTUNG') ? 'Klik balok di denah' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-wall-beam', onClick: hint(p.extraShow.includes('GANTUNG') ? 'Klik balok di denah untuk mengubah P × L × T, elevasi, posisi, atau menghapus' : 'Aktifkan filter "Balok Gantung" di tab Mode & Layer dulu, lalu klik balok di denah') },
       ],
     },
     {
@@ -343,7 +371,7 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       testId: 'menu-ring',
       items: [
         { act: 'add', label: 'Tambah ring balok', hint: 'Klik 2 titik (lantai teratas)', on: tool === 'addRing', testId: 'tool-add-ring', onClick: () => toggleTool('addRing') },
-        { act: 'edit', label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di menu Tampilan dulu, lalu klik ring balok tambahan di denah') },
+        { act: 'edit', label: 'Edit ring balok', hint: hasRing && p.beamView.includes('RING') ? 'Klik ring balok tambahan' : 'Aktifkan filter dulu', on: false, testId: 'tool-edit-ring', onClick: hint(p.beamView.includes('RING') ? 'Klik ring balok tambahan di denah untuk mengubah P × L × T' : 'Aktifkan filter "Ring Balok Atap" di tab Mode & Layer dulu, lalu klik ring balok tambahan di denah') },
         { act: 'del', label: 'Hapus ring balok', hint: 'Klik ring balok tambahan', on: tool === 'delBeam', testId: 'tool-del-ring', onClick: () => toggleTool('delBeam') },
         { label: 'Ujung ring di kolom lantai ini', hint: 'Tumpuan ring baru', on: p.beamAttach !== 'FREE', testId: 'ring-attach-same', onClick: () => p.onBeamAttach?.('SAME') },
         { label: 'Buat secara bebas', hint: 'Hanya menempel ke sesama balok · Shift + klik kanan', on: p.beamAttach === 'FREE', testId: 'ring-attach-free', onClick: () => p.onBeamAttach?.('FREE') },
@@ -355,7 +383,6 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
 }
 
 export function DwgTopBar2(p: TopBar2Props) {
-  const compact = useMaxWidth(1920);
   const mobile = !!p.mobile;
   const [rolled, setRolled] = React.useState(false);
   const menuBtn = `${btnSecondary} !min-h-[32px] !px-2.5 !text-xs !font-semibold [&_svg]:!h-3.5 [&_svg]:!w-3.5`;
@@ -391,127 +418,161 @@ export function DwgTopBar2(p: TopBar2Props) {
     );
   }
 
+  const layersOn = [p.lowest && p.extraShow.includes('CAKAR'), p.filters.includes('SLOOF') && p.beamView.includes('SLOOF'), hasBalok && p.beamView.includes('BALOK'), hasRing && p.beamView.includes('RING'), !p.extraShow.includes('NO_PEIL'), ...(['KOLOM', 'GANTUNG', 'PLINT', 'LISTRIK', 'PIPA', 'BESI'] as const).map((k) => p.extraShow.includes(k))].filter(Boolean).length;
+  const tabs: BarTab[] = [
+    ...(!p.readOnly && !p.structBelow
+      ? [
+          {
+            id: 'bar-edit-struktur',
+            title: 'Edit Struktur',
+            icon: <Wrench />,
+            free: true,
+            body: (
+              <div className="flex flex-wrap gap-1.5">
+                {structMenus(p).map((m) => (
+                  <ToolMenu key={m.testId} label={m.label} icon={m.icon} active={m.active} btnClass={menuBtn} testId={m.testId} items={m.items} />
+                ))}
+              </div>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: 'bar-mode',
+      title: 'Mode & Layer',
+      icon: <Layers />,
+      body: (
+        <>
+          <Card title="Mode Tampilan" foot={<Switch row on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />}>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                className={modeBtn(normal)}
+                aria-pressed={normal}
+                data-testid="show-NORMAL"
+                title="Denah standar lengkap dengan ketebalan dinding"
+                onClick={setNormal}
+              >
+                <Eye className="h-3.5 w-3.5" /> Normal
+              </button>
+              <button type="button" className={modeBtn(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding 2 garis tanpa garis as" onClick={() => toggleExtra('BERSIH')}>
+                <Brush className="h-3.5 w-3.5" /> Bersih
+              </button>
+              <button
+                type="button"
+                className={`${modeBtn(noFurn)} disabled:opacity-70`}
+                aria-pressed={noFurn}
+                disabled={bersih}
+                data-testid="show-NO_FURN"
+                title={bersih ? 'Sudah termasuk di mode Bersih' : 'Sembunyikan furnitur, lampu, saklar, Rumah MCB, kran, dan alat sanitasi (2D & 3D)'}
+                onClick={() => toggleExtra('NO_FURN')}
+              >
+                <Armchair className="h-3.5 w-3.5" /> Hide Furniture
+              </button>
+            </div>
+          </Card>
+          <Card title="Tampilan Elemen (Layer)" info={`${layersOn} layer aktif`} foot={<Switch row on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />}>
+            <div className="flex flex-wrap gap-1.5">
+              {p.lowest && (
+                <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
+                  <Swatch c={PDF_STROKE.PONDASI} /> Cakar Ayam
+                </button>
+              )}
+              {p.filters.includes('SLOOF') && (
+                <button type="button" className={chip(p.beamView.includes('SLOOF'))} aria-pressed={p.beamView.includes('SLOOF')} data-testid="beam-filter-SLOOF" onClick={() => toggleBeam('SLOOF')}>
+                  <Swatch c={BEAM_COLOR.SLOOF} /> Sloof
+                </button>
+              )}
+              <button type="button" className={chip(p.extraShow.includes('KOLOM'))} aria-pressed={p.extraShow.includes('KOLOM')} data-testid="show-KOLOM" onClick={() => toggleExtra('KOLOM')}>
+                <Swatch c={PDF_STROKE.KOLOM} /> Kolom Induk / Praktis
+              </button>
+              <button type="button" className={chip(p.extraShow.includes('GANTUNG'))} aria-pressed={p.extraShow.includes('GANTUNG')} data-testid="show-GANTUNG" onClick={() => toggleExtra('GANTUNG')}>
+                <Swatch c={PDF_STROKE.GANTUNG} /> Balok Gantung
+              </button>
+              {hasBalok && (
+                <button type="button" className={chip(p.beamView.includes('BALOK'))} aria-pressed={p.beamView.includes('BALOK')} data-testid="beam-filter-BALOK" onClick={() => toggleBeam('BALOK')}>
+                  <Swatch c={BEAM_COLOR.BALOK} /> Balok Struktur Lantai
+                </button>
+              )}
+              {hasRing && (
+                <button type="button" className={chip(p.beamView.includes('RING'))} aria-pressed={p.beamView.includes('RING')} data-testid="beam-filter-RING" onClick={() => toggleBeam('RING')}>
+                  <Swatch c={BEAM_COLOR.RING} /> Ring Balok Atap
+                </button>
+              )}
+              <button type="button" className={chip(!p.extraShow.includes('NO_PEIL'))} aria-pressed={!p.extraShow.includes('NO_PEIL')} data-testid="show-PEIL" title="Label peil, arsir penahan tanah & panah miring (juga di ekspor PDF)" onClick={() => toggleExtra('NO_PEIL')}>
+                <Swatch c={PDF_STROKE.PEIL} /> Peil
+              </button>
+              <button type="button" className={chip(p.extraShow.includes('PLINT'))} aria-pressed={p.extraShow.includes('PLINT')} data-testid="show-PLINT" title="Garis plint (muka dalam dinding, parapet Sisi Terbuka, tangga)" onClick={() => toggleExtra('PLINT')}>
+                <Swatch c={PDF_STROKE.PLINT} /> Plint
+              </button>
+              <button type="button" className={chip(p.extraShow.includes('LISTRIK'))} aria-pressed={p.extraShow.includes('LISTRIK')} data-testid="show-LISTRIK" title="Lampu, saklar, stopkontak, Rumah MCB & jalur kabel; hanya itu yang bisa diklik" onClick={() => toggleExtra('LISTRIK')}>
+                <Swatch c={PDF_STROKE.LISTRIK} /> Kelistrikan
+              </button>
+              <button type="button" className={chip(p.extraShow.includes('PIPA'))} aria-pressed={p.extraShow.includes('PIPA')} data-testid="show-PIPA" title="Pipa air bersih, air kotor & air hujan otomatis, ball valve, dan alat sanitasi" onClick={() => toggleExtra('PIPA')}>
+                <Swatch c={PDF_STROKE.PIPA} /> Pemipaan
+              </button>
+              <button type="button" className={chip(p.extraShow.includes('BESI'))} aria-pressed={p.extraShow.includes('BESI')} data-testid="show-BESI" title="Tulangan & begel di dalam kolom, balok & sloof (2D dan 3D)" onClick={() => toggleExtra('BESI')}>
+                <Swatch c="#b91c1c" /> Besi Tulangan
+              </button>
+            </div>
+          </Card>
+        </>
+      ),
+    },
+    { id: 'bar-dimensi', title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
+    {
+      id: 'bar-alat',
+      title: 'Overlay',
+      icon: <SlidersHorizontal />,
+      body: (
+        <Card title="Alat & Overlay">
+          {!p.readOnly && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" className={modeBtn(p.placingNote)} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
+                <MessageSquarePlus className="h-3.5 w-3.5" /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
+              </button>
+              <button type="button" className={modeBtn(false)} onClick={p.onRelayout} title="Susun ulang ruangan lantai ini berjajar" data-testid="tool-relayout">
+                <LayoutGrid className="h-3.5 w-3.5" /> Tata Otomatis
+              </button>
+            </div>
+          )}
+          {p.overlay}
+        </Card>
+      ),
+    },
+    {
+      id: 'bar-settings',
+      title: 'Teks & Dots',
+      icon: <Settings2 />,
+      body: (
+        <Card title="Settings & Ukuran Teks">
+          <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
+          <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+          {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
+        </Card>
+      ),
+    },
+  ];
+
   return (
-    <div className={`flex flex-wrap items-stretch border-b border-slate-200 bg-slate-50/95 ${mobile ? 'gap-1 px-2 py-1' : 'gap-2 px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      {!p.readOnly && !p.structBelow && (
-        <BarCard icon={<Wrench />} title="Edit Struktur" compact={compact} mobile={mobile} testId="bar-edit-struktur" shut={p.tool === 'addRoom'}>
-          {structMenus(p).map((m) => (
-            <ToolMenu key={m.testId} label={m.label} icon={m.icon} active={m.active} btnClass={menuBtn} testId={m.testId} items={m.items} />
-          ))}
-        </BarCard>
-      )}
-
-      <BarCard icon={<Monitor />} title="Mode Tampilan" compact={compact} mobile={mobile} testId="bar-mode">
-        <button
-          type="button"
-          className={chip(normal)}
-          aria-pressed={normal}
-          data-testid="show-NORMAL"
-          title="Denah standar lengkap dengan ketebalan dinding"
-          onClick={setNormal}
-        >
-          <Eye className="h-3.5 w-3.5" /> Normal
-        </button>
-        <button type="button" className={chip(bersih)} aria-pressed={bersih} data-testid="show-BERSIH" title="Dinding 2 garis tanpa garis as" onClick={() => toggleExtra('BERSIH')}>
-          <Brush className="h-3.5 w-3.5" /> Bersih
-        </button>
-        <button
-          type="button"
-          className={`${chip(noFurn)} disabled:opacity-70`}
-          aria-pressed={noFurn}
-          disabled={bersih}
-          data-testid="show-NO_FURN"
-          title={bersih ? 'Sudah termasuk di mode Bersih' : 'Sembunyikan furnitur, lampu, saklar, Rumah MCB, kran, dan alat sanitasi (2D & 3D)'}
-          onClick={() => toggleExtra('NO_FURN')}
-        >
-          <Armchair className="h-3.5 w-3.5" /> Hide Furniture &amp; Aksesoris
-        </button>
-        <Switch on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />
-      </BarCard>
-
-      <BarCard icon={<Filter />} title="Tampilan" compact={compact} mobile={mobile} testId="bar-tampilan">
-        {p.lowest && (
-          <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
-            <Swatch c={PDF_STROKE.PONDASI} /> Cakar Ayam
+    <div className={`flex items-center gap-1 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'px-2 py-1' : 'px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
+      <BarTabs tabs={tabs} shut={p.tool === 'addRoom'}>
+        {p.overlayOn && (
+          <button
+            type="button"
+            className={`inline-flex items-center gap-1.5 self-center whitespace-nowrap shrink-0 rounded-full border-[1.5px] border-primary bg-primary/15 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 ${mobile ? 'h-8 px-2' : 'h-[34px] px-2.5'}`}
+            onClick={p.onOverlayOff}
+            title="Matikan overlay"
+            aria-label={`Matikan overlay ${p.overlayOn}`}
+            data-testid="overlay-off"
+          >
+            {!mobile && <Layers />} {!mobile && 'Overlay '}
+            {p.overlayOn} <X />
           </button>
         )}
-        {p.filters.includes('SLOOF') && (
-          <button type="button" className={chip(p.beamView.includes('SLOOF'))} aria-pressed={p.beamView.includes('SLOOF')} data-testid="beam-filter-SLOOF" onClick={() => toggleBeam('SLOOF')}>
-            <Swatch c={BEAM_COLOR.SLOOF} /> Sloof
-          </button>
-        )}
-        <button type="button" className={chip(p.extraShow.includes('KOLOM'))} aria-pressed={p.extraShow.includes('KOLOM')} data-testid="show-KOLOM" onClick={() => toggleExtra('KOLOM')}>
-          <Swatch c={PDF_STROKE.KOLOM} /> Kolom Induk / Praktis
-        </button>
-        <button type="button" className={chip(p.extraShow.includes('GANTUNG'))} aria-pressed={p.extraShow.includes('GANTUNG')} data-testid="show-GANTUNG" onClick={() => toggleExtra('GANTUNG')}>
-          <Swatch c={PDF_STROKE.GANTUNG} /> Balok Gantung
-        </button>
-        {hasBalok && (
-          <button type="button" className={chip(p.beamView.includes('BALOK'))} aria-pressed={p.beamView.includes('BALOK')} data-testid="beam-filter-BALOK" onClick={() => toggleBeam('BALOK')}>
-            <Swatch c={BEAM_COLOR.BALOK} /> Balok Struktur Lantai
-          </button>
-        )}
-        {hasRing && (
-          <button type="button" className={chip(p.beamView.includes('RING'))} aria-pressed={p.beamView.includes('RING')} data-testid="beam-filter-RING" onClick={() => toggleBeam('RING')}>
-            <Swatch c={BEAM_COLOR.RING} /> Ring Balok Atap
-          </button>
-        )}
-        <button type="button" className={chip(!p.extraShow.includes('NO_PEIL'))} aria-pressed={!p.extraShow.includes('NO_PEIL')} data-testid="show-PEIL" title="Label peil, arsir penahan tanah & panah miring (juga di ekspor PDF)" onClick={() => toggleExtra('NO_PEIL')}>
-          <Swatch c={PDF_STROKE.PEIL} /> Peil
-        </button>
-        <button type="button" className={chip(p.extraShow.includes('PLINT'))} aria-pressed={p.extraShow.includes('PLINT')} data-testid="show-PLINT" title="Garis plint (muka dalam dinding, parapet Sisi Terbuka, tangga)" onClick={() => toggleExtra('PLINT')}>
-          <Swatch c={PDF_STROKE.PLINT} /> Plint
-        </button>
-        <button type="button" className={chip(p.extraShow.includes('LISTRIK'))} aria-pressed={p.extraShow.includes('LISTRIK')} data-testid="show-LISTRIK" title="Lampu, saklar, stopkontak, Rumah MCB & jalur kabel; hanya itu yang bisa diklik" onClick={() => toggleExtra('LISTRIK')}>
-          <Swatch c={PDF_STROKE.LISTRIK} /> Kelistrikan
-        </button>
-        <button type="button" className={chip(p.extraShow.includes('PIPA'))} aria-pressed={p.extraShow.includes('PIPA')} data-testid="show-PIPA" title="Pipa air bersih, air kotor & air hujan otomatis, ball valve, dan alat sanitasi" onClick={() => toggleExtra('PIPA')}>
-          <Swatch c={PDF_STROKE.PIPA} /> Pemipaan
-        </button>
-        <button type="button" className={chip(p.extraShow.includes('BESI'))} aria-pressed={p.extraShow.includes('BESI')} data-testid="show-BESI" title="Tulangan & begel di dalam kolom, balok & sloof (2D dan 3D)" onClick={() => toggleExtra('BESI')}>
-          <Swatch c="#b91c1c" /> Besi Tulangan
-        </button>
-        <Switch on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
-      </BarCard>
-
-      <BarCard icon={<Ruler />} title="Dimensi" compact={compact} mobile={mobile} testId="bar-dimensi">
-        {p.dims}
-      </BarCard>
-
-      <BarCard icon={<SlidersHorizontal />} title="Alat & Overlay" compact={compact} mobile={mobile} testId="bar-alat">
-        {!p.readOnly && (
-          <button type="button" className={p.placingNote ? `${btnPrimary} !min-h-[32px] !px-2.5 !text-xs` : btnGhostSm} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
-            <MessageSquarePlus /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
-          </button>
-        )}
-        {!p.readOnly && (
-          <button type="button" className={btnGhostSm} onClick={p.onRelayout} title="Susun ulang ruangan lantai ini berjajar" data-testid="tool-relayout">
-            <LayoutGrid /> Tata Otomatis
-          </button>
-        )}
-        {p.overlay}
-      </BarCard>
-      {p.overlayOn && (
-        <button
-          type="button"
-          className={`inline-flex items-center gap-1.5 self-center whitespace-nowrap rounded-control border-[1.5px] border-primary bg-primary/15 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 ${mobile ? 'h-9 px-2' : 'h-[34px] px-2.5'}`}
-          onClick={p.onOverlayOff}
-          title="Matikan overlay"
-          aria-label={`Matikan overlay ${p.overlayOn}`}
-          data-testid="overlay-off"
-        >
-          {!mobile && <Layers />} {!mobile && 'Overlay '}
-          {p.overlayOn} <X />
-        </button>
-      )}
-
-      <BarCard icon={<Settings2 />} title="Settings" compact={compact} mobile={mobile} testId="bar-settings">
-        <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
-        <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
-        {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
-      </BarCard>
+      </BarTabs>
       {mobile && (
-        <button type="button" className="ml-auto grid h-9 w-7 place-items-center self-center rounded-control text-slate-700 hover:bg-slate-200" aria-label="Gulung top bar 2" title="Gulung" onClick={() => setRolled(true)} data-testid="bar2-roll">
+        <button type="button" className="grid h-9 w-7 shrink-0 place-items-center rounded-control text-slate-700 hover:bg-slate-200" aria-label="Gulung top bar 2" title="Gulung" onClick={() => setRolled(true)} data-testid="bar2-roll">
           <ChevronUp className="h-4 w-4" />
         </button>
       )}
@@ -521,7 +582,7 @@ export function DwgTopBar2(p: TopBar2Props) {
 
 /** Revisi 10 Des malam: kotak warna yang sama di setiap filter Tampilan. */
 function Swatch({ c }: { c: string }) {
-  return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/10" style={{ background: c }} aria-hidden />;
+  return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c }} aria-hidden />;
 }
 
 /** 16 Des 2026: Skala UI pakai tombol pilihan, bukan slider, agar tidak berubah karena geser tak sengaja. */
@@ -554,10 +615,10 @@ function ScaleChoice({ label, value, onChange, testId }: { label: string; value:
 
 function FontSlider({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
   return (
-    <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
-      {label}
-      <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-24 accent-primary" aria-label={label} data-testid={testId} />
-      <span className="w-9 font-semibold tabular-nums text-slate-900">{value}%</span>
+    <label className="flex min-h-[28px] items-center gap-2 whitespace-nowrap text-xs font-semibold text-slate-700">
+      <span className="w-[5.5rem] shrink-0">{label}</span>
+      <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-primary" aria-label={label} data-testid={testId} />
+      <span className="w-9 shrink-0 text-right font-semibold tabular-nums text-slate-900">{value}%</span>
       {value !== 100 && (
         <button type="button" className="text-[0.6875rem] font-semibold text-primary underline" onClick={() => onChange(100)}>
           100%

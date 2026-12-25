@@ -8,7 +8,8 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, columnsOf } from '@/lib/rab/rabStructure';
 
 const [W, H] = [240, 136];
-const M = { l: 30, t: 24, r: 34, b: 8 };
+/** Kiri: ruang kompas + jarak + garis dimensi. */
+const M = { l: 62, t: 24, r: 6, b: 8 };
 const YELLOW = '#FAD000';
 
 export function MiniPlan({ site: full, columns, className }: { site: RabSiteModel; columns?: boolean; className?: string }) {
@@ -43,7 +44,7 @@ export function MiniPlan({ site: full, columns, className }: { site: RabSiteMode
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
   const [dx, dy] = [x0 - 9, y0 - 9];
   const tip = (x: number, y: number, a: number) => <path d="M 4 -3 L 0 0 L 4 3" transform={`translate(${x} ${y}) rotate(${a})`} fill="none" stroke={YELLOW} strokeWidth={1.2} />;
-  const [cx, cy] = [Math.min(W - 13, x1 + 20), my];
+  const [cx, cy] = [Math.max(24, dx - 34), my];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={className} role="img" aria-label={`Denah ${fmt(g.hor)} × ${fmt(g.ver)} m, utara di ${g.tall ? 'kiri' : 'atas'}`} data-testid="mini-plan" data-turned={g.tall}>
       {g.polys.filter((p) => !p.low).map((p, i) => (
@@ -54,7 +55,7 @@ export function MiniPlan({ site: full, columns, className }: { site: RabSiteMode
       ))}
       {columns && <path d={`M ${mx} ${y0 - 5} V ${y1 + 5} M ${x0 - 5} ${my} H ${x1 + 5}`} stroke="#ffffff" strokeOpacity={0.35} strokeWidth={0.7} strokeDasharray="4 3" />}
       {g.cols.map(([x, y], i) => (
-        <rect key={i} x={x - 2.8} y={y - 2.8} width={5.6} height={5.6} fill={YELLOW} stroke="#010101" strokeWidth={0.8} />
+        <rect key={i} x={x - 2.8} y={y - 2.8} width={5.6} height={5.6} fill={YELLOW} stroke="#141414" strokeWidth={0.8} />
       ))}
       <path d={`M ${x0} ${dy} H ${x1} M ${dx} ${y0} V ${y1} M ${x0} ${dy - 4} V ${dy + 4} M ${x1} ${dy - 4} V ${dy + 4} M ${dx - 4} ${y0} H ${dx + 4} M ${dx - 4} ${y1} H ${dx + 4}`} stroke={YELLOW} strokeWidth={1.2} fill="none" />
       {tip(x0, dy, 0)}

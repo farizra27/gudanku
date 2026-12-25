@@ -44,7 +44,7 @@ export function BuildingSummaryCard({ site, readOnly, onChange }: { site: RabSit
         </h3>
         <GrossSwitch on={isGrossDims(site)} readOnly={readOnly} onChange={(v) => onChange({ ...site, gross_dims: v })} />
       </div>
-      <div className="overflow-hidden rounded-card border border-white/15 bg-[#010101] text-[#fff] shadow-sm">
+      <div className="overflow-hidden rounded-card border border-white/15 bg-[#141414] text-[#fff] shadow-sm">
         <div className="flex items-center justify-between gap-3 p-4">
           <div className="min-w-0">
             <div className={cap}>Luas Bangunan</div>
