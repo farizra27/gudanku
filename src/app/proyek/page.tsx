@@ -38,6 +38,8 @@ import {
   getCurrentProjectInstance,
   toggleProjectTaskChecklist,
 } from '@/lib/inventoryEngine';
+import { DistrictSelect } from '@/components/DistrictSelect';
+import { OwnerInput } from '@/components/OwnerInput';
 import { NumberInput } from '@/components/ui/number-input';
 import { SearchInput } from '@/components/ui/search-input';
 
@@ -58,7 +60,8 @@ export default function ProyekPage() {
 
   // Add Project Form (tanpa Mandor/PIC, tambah Luas Tanah & Link Maps opsional)
   const [projName, setProjName] = useState('');
-  const [ownerName, setOwnerName] = useState('Bapak Hendra');
+  const [ownerName, setOwnerName] = useState('');
+  const [district, setDistrict] = useState('');
   const [landArea, setLandArea] = useState('150');
   const [address, setAddress] = useState('');
   const [mapsLink, setMapsLink] = useState('');
@@ -530,6 +533,7 @@ export default function ProyekPage() {
                   const created = await createProject(snapshot, {
                     project_name: projName,
                     owner_name: ownerName,
+                    district: district || null,
                     land_area_m2: landArea ? Number(landArea) : null,
                     address,
                     google_maps_link: mapsLink || null,
@@ -540,6 +544,7 @@ export default function ProyekPage() {
                   setAddOpen(false);
                   setProjName('');
                   setAddress('');
+                  setDistrict('');
                   setMapsLink('');
                   setBannerUrl('');
                   notify(`Proyek ${created.project_name} (${formatProjectStatusLabel(created.status)}) dibuat.`, 'success');
@@ -562,15 +567,13 @@ export default function ProyekPage() {
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2 flex flex-col gap-1 text-xs font-bold text-slate-700">
+                  Pemilik Rumah *
+                  <OwnerInput required value={ownerName} onChange={setOwnerName} />
+                </div>
                 <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-                  Nama Owner / Klien *
-                  <input
-                    type="text"
-                    required
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium"
-                  />
+                  Lokasi (Kecamatan)
+                  <DistrictSelect value={district} address={address} onChange={setDistrict} className="min-h-[42px] rounded-control border border-slate-300 px-3 text-sm font-medium" />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
                   Luas Tanah Proyek (m²)

@@ -13,6 +13,8 @@ import {
   updateProjectDetails,
 } from '@/lib/inventoryEngine';
 import type { ProjectRecord } from '@/types/database';
+import { DistrictSelect, StoreySelect } from '@/components/DistrictSelect';
+import { OwnerInput } from '@/components/OwnerInput';
 import { NumberInput } from '@/components/ui/number-input';
 import { isOwnerLike } from '@/lib/roles';
 import { ORIGIN_LABEL, deleteBlocker, deleteSharedProject, projectOrigin, type AppOrigin } from '@/lib/projectShare';
@@ -47,6 +49,8 @@ export function EditProjectModal({
   const [banner, setBanner] = useState('');
   const [start, setStart] = useState('');
   const [estEnd, setEstEnd] = useState('');
+  const [district, setDistrict] = useState('');
+  const [storeys, setStoreys] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -59,6 +63,8 @@ export function EditProjectModal({
     setBanner(project?.banner_photo_url || '');
     setStart(project?.start_date || new Date().toISOString().slice(0, 10));
     setEstEnd(project?.estimated_end_date || '');
+    setDistrict(project?.district || '');
+    setStoreys(project?.storeys ? String(project.storeys) : '');
   }, [open, project]);
 
   if (!open || !snapshot) return null;
@@ -78,7 +84,7 @@ export function EditProjectModal({
             if (!project) {
               const created = await createProject(
                 snapshot,
-                { project_name: name, owner_name: owner, address, google_maps_link: maps || null, land_area_m2: land ? Number(land) : null, banner_photo_url: banner || null, start_date: start, estimated_end_date: estEnd || null },
+                { project_name: name, owner_name: owner, address, google_maps_link: maps || null, land_area_m2: land ? Number(land) : null, banner_photo_url: banner || null, start_date: start, estimated_end_date: estEnd || null, district: district || null, storeys: Number(storeys) || null },
                 { origin_app: app }
               );
               notify(`Proyek "${created.project_name}" dibuat.`, 'success');
@@ -96,6 +102,8 @@ export function EditProjectModal({
               banner_photo_url: banner || null,
               start_date: start,
               estimated_end_date: estEnd || null,
+              district: district || null,
+              storeys: Number(storeys) || null,
             });
             notify('Detail proyek diperbarui.', 'success');
             await reload();
@@ -131,14 +139,24 @@ export function EditProjectModal({
         {!project && app === 'RABKU' && (
           <span className="text-[0.6875rem] font-normal text-slate-500">Proyek baru juga tampil di GudanKu dengan status Terjadwal.</span>
         )}
-        <label className="flex flex-col gap-1 font-bold text-slate-700">
-          Owner Proyek *
-          <input required value={owner} onChange={(e) => setOwner(e.target.value)} className={input} />
-        </label>
+        <div className="flex flex-col gap-1 font-bold text-slate-700">
+          Pemilik Rumah *
+          <OwnerInput required value={owner} onChange={setOwner} />
+        </div>
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Alamat
           <input value={address} onChange={(e) => setAddress(e.target.value)} className={input} />
         </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex min-w-0 flex-col gap-1 font-bold text-slate-700">
+            Lokasi (Kecamatan)
+            <DistrictSelect value={district} address={address} onChange={setDistrict} className={input} />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 font-bold text-slate-700">
+            Tingkat Rumah
+            <StoreySelect value={storeys} onChange={setStoreys} className={input} />
+          </label>
+        </div>
         <label className="flex flex-col gap-1 font-bold text-slate-700">
           Link Google Maps
           <input value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." className={input} />

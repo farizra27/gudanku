@@ -114,6 +114,15 @@ function similarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
+/** Kemiripan dua uraian pekerjaan (0–1). 0 = bukan pekerjaan yang sama (satuan, bahan dinding, ukuran keramik, atau tahap cat berbeda). */
+export function workMatch(rawA: string, unitA: string, rawB: string, unitB: string): number {
+  const a = stripCoats(rawA);
+  if (normUnit(unitA) !== normUnit(unitB) || !samePaintStep(a, rawB) || !sameWallMat(a, rawB) || !sameTile(a, rawB)) return 0;
+  if (normalizeWorkName(rawA) === normalizeWorkName(rawB)) return 1;
+  const s = similarity(a, stripCoats(rawB));
+  return s < 0.5 ? 0 : s;
+}
+
 /**
  * Pencari harga: Master Pekerjaan (tahun referensi terbaru) lalu baris RAB lain (terbaru).
  * Uraian harus mirip (≥ 50%) dan satuan sama.

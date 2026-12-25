@@ -583,7 +583,7 @@ export default function DetailProyekPage() {
           {/* Notulen 7: di HP tersusun 2x2 seperti card 1–4 Dashboard */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
-              <div className="text-[0.6875rem] font-bold uppercase text-slate-500">Owner Proyek</div>
+              <div className="text-[0.6875rem] font-bold uppercase text-slate-500">Pemilik Rumah</div>
               <div className="mt-0.5 text-sm font-bold text-slate-900">{project.owner_name}</div>
             </div>
             <div className="rounded-control border border-slate-200 bg-slate-50 p-3">
