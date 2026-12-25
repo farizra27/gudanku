@@ -90,11 +90,11 @@ export function ImportApp() {
             const hasil = await kirimAbsen(k, k.baris.map((a) => ({ tukang_id: a.tukang_id, status: a.status, dasar: null })));
             for (const h of hasil) {
               // Hanya terjadi bila owner lain mencatat sesi yang sama setelah file diperiksa
-              if (h.hasil === 'bentrok' || h.hasil === 'berubah')
+              if (h.hasil === 'bentrok' || h.hasil === 'berubah' || h.hasil === 'terkunci')
                 catat.dilewati.push({
                   sheet: 'Absen',
                   baris: k.baris.find((a) => a.tukang_id === h.tukang_id)?.baris ?? null,
-                  pesan: `${rencana.namaTukang.get(h.tukang_id)}, ${tgl(k.tanggal)} ${k.sesi}, baru saja dicatat ${h.oleh ?? 'owner lain'}. Catatan itu dipertahankan.`,
+                  pesan: `${rencana.namaTukang.get(h.tukang_id)}, ${tgl(k.tanggal)} ${k.sesi}, ${h.hasil === 'terkunci' ? 'upahnya sudah dibayar dan terkunci.' : `baru saja dicatat ${h.oleh ?? 'owner lain'}. Catatan itu dipertahankan.`}`,
                 });
               else catat.absen += 1;
             }

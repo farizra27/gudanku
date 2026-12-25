@@ -41,7 +41,8 @@ import { ShellProvider } from '@/context/ShellContext';
 import { useTheme } from '@/context/ThemeContext';
 import { runMediaRetentionCleanup } from '@/lib/mediaRetention';
 import { ULTRAWIDE_QUERY } from '@/lib/uiScale';
-import { UPAHKU_BAR_BAWAH, UPAHKU_MENU } from '@/lib/upahku/menu';
+import { useLencanaUpahku } from '@/components/upahku/useLencana';
+import { UPAHKU_BAR_BAWAH, UPAHKU_MENU, pakaiDesainBaru } from '@/lib/upahku/menu';
 
 interface NavItem {
   href: string;
@@ -258,6 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isRab = rabOnly || onRabPath || (isSharedPath(pathname) && lastApp === 'rab');
   // UpahKu hanya untuk OWNER & ADMIN. Role lain yang membuka /upahku melihat "Akses Ditolak" (layout /upahku) di kerangka GudanKu.
   const isUpahku = !isRab && canUseUpahku(activeUser) && (onUpahkuPath || (isSharedPath(pathname) && lastApp === 'upahku'));
+  const lencanaUpahku = useLencanaUpahku(isUpahku);
   const kerangka = KERANGKA[isRab ? 'rab' : isUpahku ? 'upahku' : 'gudanku'];
   // Revisi 11 Des: monitor ultrawide kembali memakai bar menu di top bar (juga RaB.Ku); rail ikon hanya non-ultrawide
   const wide = ultrawide;
@@ -325,6 +327,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
             {mutasiBadge}
           </span>
+        )}
+        {lencanaUpahku[item.href] > 0 && (
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{lencanaUpahku[item.href]}</span>
         )}
         {item.href === '/pembelian' && waitingPrCount > 0 && (
           <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-fg">{waitingPrCount}</span>
@@ -564,7 +569,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const Icon = item.icon;
     const active = isActivePath(item.href);
     const badge =
-      item.href === '/mutasi-barang' ? mutasiBadge : item.href === '/pembelian' ? waitingPrCount : 0;
+      item.href === '/mutasi-barang' ? mutasiBadge : item.href === '/pembelian' ? waitingPrCount : lencanaUpahku[item.href] ?? 0;
     return (
       <Link
         key={item.href}
@@ -583,7 +588,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={`${
               active ? '' : 'absolute -right-0.5 -top-0.5'
             } min-w-[1.25rem] rounded-full px-1.5 text-center text-[0.6875rem] font-bold leading-5 ${
-              item.href === '/mutasi-barang' ? 'bg-red-600 text-white' : 'bg-primary text-primary-fg'
+              item.href === '/mutasi-barang' || item.href in lencanaUpahku ? 'bg-red-600 text-white' : 'bg-primary text-primary-fg'
             }`}
           >
             {badge}
@@ -610,7 +615,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ShellProvider value={{ railOpen: wide ? wideNavOpen : railShown, toggleRail, wideNav: ownTopBar && wide && wideNavOpen ? renderWideNav() : null }}>
-    <div className="min-h-screen bg-app md:flex">
+    <div className={`min-h-screen bg-app md:flex ${isUpahku && pakaiDesainBaru(pathname) ? 'upk' : ''}`}>
       {/* Desktop / Tablet Fixed Sidebar (GudanKu) */}
       {!isRab && (
         <aside
@@ -808,12 +813,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium ${
+              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium ${
                 active ? 'bg-primary-soft font-semibold text-brand' : 'text-slate-600'
               }`}
             >
               <Icon className="h-5 w-5" />
               <span>{item.label}</span>
+              {lencanaUpahku[item.href] > 0 && (
+                <span className="absolute left-1/2 top-0.5 ml-1.5 min-w-[1.125rem] rounded-full bg-red-600 px-1 text-center text-[0.625rem] font-bold leading-[1.125rem] text-white">{lencanaUpahku[item.href]}</span>
+              )}
             </Link>
           );
         })}
