@@ -1535,7 +1535,8 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   return { prims, bounds: { x0, y0, x1, y1 }, ...(Number.isFinite(viewBounds.x0) ? { viewBounds } : {}), openings: ops.filter((o) => !o.corner), pos, buildingBounds: Number.isFinite(buildingBounds.x0) ? buildingBounds : undefined, bands, junctions, wallT: t2 * 2 };
 }
 
-const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const idNum = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+const fmt2 = (v: number) => idNum.format(Math.round(v * 100) / 100);
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 

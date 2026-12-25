@@ -5,7 +5,7 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { db } from '@/lib/dexieDb';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import type { MasterStructureSize, RabStructure, StructureComponentType } from '@/types/rab';
 import { DEFAULT_WALL_T } from './rabWallDefaults';
 

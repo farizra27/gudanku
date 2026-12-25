@@ -1,6 +1,7 @@
 'use client';
 /** Tab Finishing › Pemipaan: pipa otomatis, ukuran pipa, dan elevasi universal kran, shower, kran WC & water heater. */
 import React from 'react';
+import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import type { RabFixtureZKind, RabFurniture, RabPipePart, RabSiteModel } from '@/types/rab';
 import { FIXTURE_Z, fixtureZ, parentFixtureZ } from '@/lib/rab/rabFixture';
 import { furnitureName } from '@/lib/rab/rabFurnitureName';
@@ -141,7 +142,7 @@ export function PipeSettingsSection({ site, readOnly, onSave }: { site: RabSiteM
 
 /** Elevasi universal ball valve ruangan & water heater, daftarnya, dan jumlah sisi pipa yang sudah digeser. */
 function ValveSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly: boolean; onSave: (s: RabSiteModel) => void }) {
-  const net = pipeNetOf(site);
+  const net = pipeNetOf(usePipeSite(site));
   const rows = net.fits.filter((f): f is NetFit & { key: string; spot: NonNullable<NetFit['spot']> } => f.type === 'VALVE' && !!f.key && !!f.spot);
   const uni = site.universal?.valve_z;
   const on = uni != null;

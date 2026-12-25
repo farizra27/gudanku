@@ -13,7 +13,7 @@ import { KELVIN_MAX, KELVIN_MIN, kelvinHex, lampMountZ, type PlacedLamp } from '
 import { parentKelvin, parentWatt } from './rabUniversal';
 import { sideFrame } from './rabElec';
 import { sideHoles } from './rabElecEdit';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { decorAsLeds, decorFromLeds, decorLedRuns, decorLeds, decorsOf, patchDecorLed } from './rabWallDecor';
 
 type P3 = [number, number, number];

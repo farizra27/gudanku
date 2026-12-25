@@ -4,7 +4,7 @@ import { drawWallT, layoutSite, patchOpeningPlacement, placeOpenings, roomPolyOf
 import { fromFrame, lampCount, lampFrame, lampLayout, lampPts, lampRel, roomLamps, toFrame, topianLampKey, topianLamps, type PlacedLamp } from './rabLamp';
 import { pointInPoly, type Pt } from './rabGeom';
 import { topianGeom } from './rabTopian';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 

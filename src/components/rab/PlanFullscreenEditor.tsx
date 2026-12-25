@@ -98,6 +98,7 @@ import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { GroundRoadPanel, RoadGroundIcon } from './GroundRoadPanel';
 import { OpeningSizeNote } from './OpeningSizeNote';
 import { CheckPanel, useOpenIssues } from './CheckPanel';
+import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import { flashEl, flashText, SearchPanel } from './SearchPanel';
 import type { SearchGo, SearchHit } from '@/lib/rab/rabSearch';
 import type { CheckIssue } from '@/lib/rab/rabCheck';
@@ -566,7 +567,8 @@ const snapAngleStepEnd = (from: Pt, p: Pt): Pt => {
   return [Math.round((from[0] + u[0] * L) * 1000) / 1000, Math.round((from[1] + u[1] * L) * 1000) / 1000];
 };
 const opKey = (op: Pick<PlacedOpening, 'room_id' | 'opening_idx' | 'unit_idx'>) => `${op.room_id}:${op.opening_idx}:${op.unit_idx}`;
-const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const idNum2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt2 = (v: number) => idNum2.format(Math.round(v * 100) / 100);
 
 const svgCursor = (svg: string, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, ${fallback}`;
 /** Kursor X + dinding: ikon plus (tambah titik). */
@@ -648,6 +650,9 @@ export function PlanFullscreenEditor({
   // DWG Notulen 01 T6: riwayat Undo / Redo untuk semua ubahan di editor ini (perubahan beruntun < 0,5 dtk digabung).
   const siteRef = useRef(site);
   siteRef.current = site;
+  /** Denah untuk menggambar pipa: tertinggal sebentar selama jalur pipa barunya dihitung di belakang layar. */
+  const pipeSite = usePipeSite(site);
+  const pipeLate = pipeSite !== site;
   const pastRef = useRef<RabSiteModel[]>([]);
   const futureRef = useRef<RabSiteModel[]>([]);
   const lastCommitRef = useRef(0);
@@ -1108,7 +1113,7 @@ export function PlanFullscreenEditor({
   };
   /** Jalur yang disorot bila sisi pipa terpilih dipakai beberapa tujuan (id NetPath). */
   const [pipeRoute, setPipeRoute] = useState<string | null>(null);
-  const pipePaths = useMemo(() => pathsAt(pipeNetSel ? pipeNetOf(site) : { ...pipeNetOf(site), paths: [] }, pipeNetSel), [site, pipeNetSel]);
+  const pipePaths = useMemo(() => (pipeNetSel ? pathsAt(pipeNetOf(pipeSite), pipeNetSel) : []), [pipeSite, pipeNetSel]);
   const pipePath = pipePaths.find((p) => p.id === pipeRoute) ?? pipePaths[0] ?? null;
   const pipeAcc = accOf(site, pipeFixSel);
   const [panelPage, setPanelPage] = useState<string | null>(null);
@@ -1325,7 +1330,7 @@ export function PlanFullscreenEditor({
     const cable = extraShow.includes('LISTRIK') ? cablePrims(site, floor) : elecSel ? cablePrims(site, floor, (c) => c.sw === elecSel || c.panel === elecSel || c.ends.includes(elecSel)) : [];
     // Pemipaan otomatis: filter atau tab Pemipaan; pipa tertanam di tab Ground.
     // Tanpa filter: hanya pipa yang tidak tertanam & ball valve.
-    const pipes = pipesShown || !hideGrp.pipe ? netPrims(site, floor, pipeFilter, pipesShown ? null : segHid(site)).filter((p) => ground2d === !!p.g) : [];
+    const pipes = pipesShown || !hideGrp.pipe ? netPrims(pipeSite, floor, pipeFilter, pipesShown ? null : segHid(pipeSite)).filter((p) => ground2d === !!p.g) : [];
     const rest = [...(showPlint ? [...d.prims, ...plintPrims(site, floor, d.pos)] : d.prims), ...cable]
       .filter((p) => !(viewRoom && p.layer === 'TANGGA'))
       // Notulen 02 revisi: Bersih = dinding tetap 2 garis, garis as disembunyikan.
@@ -1339,8 +1344,16 @@ export function PlanFullscreenEditor({
       // Benda tertanam (septictank, resapan, bak kontrol) hanya di tab Ground.
       .filter((p) => ground2d || !p.g || floor !== lowestFloor)
       .filter((p) => !inHidden(p));
-    return [...rest, ...pipes, ...(ground2d ? [] : boxPrims(site, floor))];
-  }, [d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, hideGrp, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, pipesShown]);
+    return [...rest, ...pipes, ...(ground2d ? [] : boxPrims(pipeSite, floor))];
+  }, [pipeSite, d.prims, d.pos, hiddenRects, viewRoom, showBersih, hidePeil, hideGrp, extraShow, structTool, site, floor, pipeFilter, elecSel, ground2d, lowestFloor, pipesShown]);
+  /** Garis denah yang sudah digambar; dipakai lagi selama denahnya sama (klik memilih tidak menggambar ulang ribuan garis). */
+  const drawPrims = useMemo(() => {
+    const kept = new Map<string, React.ReactNode>();
+    return (key: string, pick?: (p: Prim) => boolean) => {
+      if (!kept.has(key)) kept.set(key, (pick ? visiblePrims.filter(pick) : visiblePrims).map((p, i) => renderPrim(p, i, fontRoom / 100)));
+      return kept.get(key);
+    };
+  }, [visiblePrims, hiLayers, fontRoom]);
   const selectedRoom = selectedRoomId ? rooms.find((r) => r.id === selectedRoomId) || null : null;
   const selectedRc = selectedRoom ? d.pos.get(selectedRoom.id) || null : null;
   const stepCm = Math.max(1, Math.round(Number(site.opening_step_cm) || 10));
@@ -5065,16 +5078,16 @@ export function PlanFullscreenEditor({
               <g pointerEvents="none">
                 {pipeDraw || ground2d ? (
                   <>
-                    <g opacity={ground2d ? 0.3 : plumbFade} data-testid="plan-faded">{visiblePrims.filter((p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
-                    <g>{visiblePrims.filter((p) => p.layer === 'PIPA' || p.layer === 'SANITASI').map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                    <g opacity={ground2d ? 0.3 : plumbFade} data-testid="plan-faded">{drawPrims('bukan-pipa', (p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI')}</g>
+                    <g>{drawPrims('pipa', (p) => p.layer === 'PIPA' || p.layer === 'SANITASI')}</g>
                   </>
                 ) : dimOthers ? (
                   <>
-                    <g opacity={0.2}>{visiblePrims.filter((p) => !hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
-                    <g>{visiblePrims.filter((p) => hiLayers.has(p.layer)).map((p, i) => renderPrim(p, i, fontRoom / 100))}</g>
+                    <g opacity={0.2}>{drawPrims('redup', (p) => !hiLayers.has(p.layer))}</g>
+                    <g>{drawPrims('sorot', (p) => hiLayers.has(p.layer))}</g>
                   </>
                 ) : (
-                  visiblePrims.map((p, i) => renderPrim(p, i, fontRoom / 100))
+                  drawPrims('semua')
                 )}
               </g>
 
@@ -5792,13 +5805,13 @@ export function PlanFullscreenEditor({
               {/* Pembungkus pipa: klik, seret (pipanya ikut), tarik sisinya */}
               {!ground2d && (
                 <PipeBoxLayer
-                  site={site}
+                  site={pipeSite}
                   floor={floor}
                   toWorld={toWorld}
                   k={fontDot / 100}
                   selected={pipeNetSel}
                   readOnly={readOnly}
-                  disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
+                  disabled={pipeLate || canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
                   onSelect={pickPipe}
                   onSite={onChange}
                   onError={setPipeNetErr}
@@ -5811,7 +5824,7 @@ export function PlanFullscreenEditor({
                   part="RUNS"
                   seen={!pipesShown}
                   path={pipePath}
-                  site={site}
+                  site={pipeSite}
                   floor={floor}
                   ground={ground2d}
                   only={pipeFilter}
@@ -5820,7 +5833,7 @@ export function PlanFullscreenEditor({
                   k={fontDot / 100}
                   selected={pipeNetSel}
                   readOnly={readOnly}
-                  disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
+                  disabled={pipeLate || canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
                   more={pipeMore}
                   at={pipeAt}
                   xHeld={xHeld}
@@ -5864,7 +5877,7 @@ export function PlanFullscreenEditor({
                   part="DOTS"
                   seen={!pipesShown}
                   path={pipePath}
-                  site={site}
+                  site={pipeSite}
                   floor={floor}
                   ground={ground2d}
                   only={pipeFilter}
@@ -5873,7 +5886,7 @@ export function PlanFullscreenEditor({
                   k={fontDot / 100}
                   selected={pipeNetSel}
                   readOnly={readOnly}
-                  disabled={canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
+                  disabled={pipeLate || canvasMode || (lockOn && !extraShow.includes('PIPA')) || !!structTool || placingNote || !!stairPick || !!railPick || pipeDraw}
                   more={pipeMore}
                   at={pipeAt}
                   xHeld={xHeld}

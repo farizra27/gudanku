@@ -11,7 +11,7 @@ import { headHeight, holeH, holeW, openingZ } from './rabOpeningSize';
 import type { OrthoAxes, OrthoResult } from './rabOrtho';
 import { drawWallT, floorKey, floorsOf, layoutSite, patchOpeningPlacement, placeOpenings, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { openingTypes } from './rabRooms';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { isRooftopRoom } from './rabRooftopIds';
 import { topianGeom, TOPIAN_SIDE } from './rabTopian';
 import { wallSideH } from './rabWallShape';

@@ -7,10 +7,10 @@
  * - Setelah masuk = arsip. Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.
  * - Saran RAB import baru bisa dipakai ke lembar RAB setelah denahnya masuk canvas utama.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Archive, ClipboardList, FileUp, ImageUp, Layers, Maximize2, MoveRight, Trash2, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
-import { useRabData } from '@/context/RabDataContext';
+import { RabFrozen, useRabData } from '@/context/RabDataContext';
 import { appendDraftSections, rabUid } from '@/lib/rab/rabStore';
 import { buildAutoRab, makePriceFinder, sectionTotal } from '@/lib/rab/autoRab';
 import { floorList, floorName } from '@/lib/rab/rabFloors';
@@ -56,7 +56,9 @@ export function DxfImportSection({
   save,
   readOnly,
   projectName,
+  onFullscreen,
 }: {
+  onFullscreen?: (open: boolean) => void;
   header: RabHeader;
   rows: RabWorkItem[];
   site: RabSiteModel;
@@ -160,6 +162,7 @@ export function DxfImportSection({
           .sort((a, b) => b.created_at.localeCompare(a.created_at))
           .map((imp) => (
             <ImportCard
+              onFullscreen={onFullscreen}
               key={imp.id}
               imp={imp}
               header={header}
@@ -249,7 +252,9 @@ function ImportCard({
   onFloor,
   onMerge,
   onDelete,
+  onFullscreen,
 }: {
+  onFullscreen?: (open: boolean) => void;
   imp: RabDxfImport;
   header: RabHeader;
   rows: RabWorkItem[];
@@ -264,6 +269,7 @@ function ImportCard({
 }) {
   const [open, setOpen] = useState(false);
   const [openSig, setOpenSig] = useState(0);
+  const [full, setFull] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const archived = imp.status === 'MASUK';
   const changedSince = archived && imp.merged_at && imp.updated_at > imp.merged_at;
@@ -361,8 +367,16 @@ function ImportCard({
           underlay={imp.underlay}
           badge={`Import: ${imp.name} (terpisah dari denah utama)`}
           openSignal={openSig}
+          onFullscreen={(on) => {
+            startTransition(() => setFull(on));
+            onFullscreen?.(on);
+          }}
         />
-        {open && <ImportRab imp={imp} header={header} rows={rows} readOnly={readOnly} />}
+        {open && (
+          <RabFrozen on={full}>
+            <ImportRab imp={imp} header={header} rows={rows} readOnly={readOnly} />
+          </RabFrozen>
+        )}
       </div>
     </div>
   );

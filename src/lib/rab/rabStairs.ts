@@ -351,7 +351,8 @@ function arrowPrims(layer: Prim['layer'], walk: Pt[]): Prim[] {
   return out;
 }
 
-const fmt2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const idNum = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+const fmt2 = (v: number) => idNum.format(Math.round(v * 100) / 100);
 
 /** Gambar tangga di lantainya: injakan, bordes, winder, panah naik, label. */
 export function stairPrims(st: RabStair, sloofW = 0.15, label = true): Prim[] {

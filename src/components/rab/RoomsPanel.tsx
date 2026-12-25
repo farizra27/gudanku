@@ -12,7 +12,7 @@ import { COAT_LABEL, COAT_MAX, coatsOf, type CoatKey } from '@/lib/rab/rabPaintC
 import React, { useMemo } from 'react';
 import { BrickWall, Home, PencilLine, Plus, Ruler, Trash2, Zap } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
-import { useRabData } from '@/context/RabDataContext';
+import { RabFrozen, useRabData } from '@/context/RabDataContext';
 import { updateSite, rabUid } from '@/lib/rab/rabStore';
 import {
   autoVolumeFor,
@@ -43,19 +43,33 @@ const field =
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const iconBtn = 'grid h-9 w-9 shrink-0 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30';
 
-export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onCheckOpened }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean; projectName?: string; checkOpen?: boolean; onCheckOpened?: () => void }) {
+export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, checkOpen, onCheckOpened }: { header: RabHeader; rows: RabWorkItem[]; readOnly: boolean; projectName?: string; checkOpen?: boolean; onCheckOpened?: () => void }) {
   const { activeUser } = useAppData();
   const { run } = useRabData();
-  const site: RabSiteModel = header.site || emptySite();
-  const latest = React.useRef(site);
+  const saved: RabSiteModel = useMemo(() => header.site || emptySite(), [header.site]);
+  // Ubahan langsung tampil; penyimpanan & volume RAB menyusul di belakang.
+  const [ahead, setAhead] = React.useState<RabSiteModel | null>(null);
+  const live = ahead ?? saved;
+  const saving = React.useRef(0);
+  const latest = React.useRef(saved);
   React.useEffect(() => {
-    latest.current = header.site || emptySite();
-  }, [header.site]);
+    if (!saving.current) latest.current = saved;
+  }, [saved, ahead]);
+  // Selama Editor DWG layar penuh terbuka, halaman di baliknya tidak dihitung ulang setiap klik; disegarkan saat ditutup.
+  const [full, setFull] = React.useState<'MAIN' | 'IMPORT' | null>(null);
+  const onFull = (who: 'MAIN' | 'IMPORT') => (open: boolean) => React.startTransition(() => setFull((cur) => (open ? who : cur === who ? null : cur)));
+  const held = React.useRef({ site: live, header: ahead ? { ...header, site: ahead } : header, rows: liveRows });
+  if (!full) held.current = { site: live, header: ahead ? { ...header, site: ahead } : header, rows: liveRows };
+  const { site, rows } = held.current;
   const base = () => latest.current;
   const save = (next: RabSiteModel) => {
     const seen = latest.current;
     latest.current = next;
-    void run(() => updateSite(activeUser, header.id, next, seen));
+    setAhead(next);
+    saving.current++;
+    void run(() => updateSite(activeUser, header.id, next, seen)).finally(() => {
+      if (!--saving.current) setAhead(null);
+    });
   };
 
   const setWall = (id: string, p: Partial<RabFreeWall>) => save({ ...base(), walls: base().walls.map((w) => (w.id === id ? { ...w, ...p } : w)) });
@@ -100,6 +114,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
         <h3 className="text-sm font-bold text-slate-900">
           Ringkasan bangunan {site.unit_types.length > 0 && <span className="font-normal text-slate-500">(sudah dikali jumlah unit)</span>}
         </h3>
+        <RabFrozen on={!!full}>
         <BuildingSummaryCard site={site} readOnly={readOnly} onChange={save} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {(['LANTAI', 'PLAFON', 'BATA', 'PLESTER', 'KELILING', 'PINTU', 'JENDELA'] as QtyKind[]).map((k) => (
@@ -246,7 +261,9 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
           </div>
         </details>
         <MaterialPieceSection site={site} readOnly={readOnly} onChange={save} />
-        <PlanView site={site} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} />
+        </RabFrozen>
+        <PlanView site={full === 'IMPORT' ? site : live} onFullscreen={onFull('MAIN')} readOnly={readOnly} onChange={save} title={header.rab_code || 'RAB'} projectName={projectName} rabId={header.id} live={{ projectId: header.project_id, projectName: projectName || header.rab_code, rabId: header.id }} checkOpen={checkOpen} onCheckOpened={onCheckOpened} />
+        <RabFrozen on={!!full}>
         <details>
           <summary className="cursor-pointer text-sm font-bold text-slate-900">Baris RAB yang dihitung dari ruangan · {linked.length}</summary>
           {linked.length === 0 ? (
@@ -277,11 +294,13 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
             </ul>
           )}
         </details>
+        </RabFrozen>
       </section>
 
       {/* Import DXF (15 Des): denah terpisah per file, edit & RAB sendiri sebelum masuk canvas utama. */}
-      <DxfImportSection header={header} rows={rows} site={site} base={base} save={save} readOnly={readOnly} projectName={projectName} />
-      <AutoRabPanel header={header} rows={rows} readOnly={readOnly} />
+      <DxfImportSection header={header} rows={rows} onFullscreen={onFull('IMPORT')} site={full === 'MAIN' ? site : live} base={base} save={save} readOnly={readOnly} projectName={projectName} />
+      <RabFrozen on={!!full}>
+      <AutoRabPanel header={held.current.header} rows={rows} readOnly={readOnly} />
 
       {/* Revisi 11 Des: baris tab lengket tepat di bawah top bar Lembar Kerja saat digulir (seperti tab lembar). */}
       <div
@@ -438,6 +457,7 @@ export function RoomsPanel({ header, rows, readOnly, projectName, checkOpen, onC
         ))}
       </section>
       )}
+      </RabFrozen>
     </div>
   );
 }

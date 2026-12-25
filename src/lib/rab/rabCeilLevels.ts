@@ -11,7 +11,7 @@ import { floorBases } from './rabElevation';
 import { ceilingCm } from './rabUniversal';
 import { isRooftopRoom } from './rabRooftopIds';
 import { lampMountZ, lampRel } from './rabLamp';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 
 export const CEIL_KIND_LABEL: Record<RabCeilLevelKind, string> = { RING: 'Bingkai keliling', ISLAND: 'Pulau tengah', SIDE: 'Satu sisi', FREE: 'Bentuk bebas' };
 /** Dasar + 2 = triple level. */

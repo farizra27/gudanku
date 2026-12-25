@@ -10,7 +10,7 @@ import { type SideFrame } from './rabElec';
 import { sideHoles } from './rabElecEdit';
 import { ledSpan, type LedRun } from './rabLed';
 import { plintRoom } from './rabPlint';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 
 export const DECOR_LABEL = { SLAT: 'Panel kisi kayu', SHELF: 'Rak dinding' } as const;
 export const WOODS: [string, string][] = [

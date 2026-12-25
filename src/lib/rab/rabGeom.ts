@@ -304,11 +304,17 @@ export function crossParam(o: LineO, c: number, ang: number, p0: Pt, p1: Pt, eps
 
 /** Titik di dalam poligon (ray casting)? */
 export function pointInPoly(pts: Pt[], x: number, y: number): boolean {
+  // Dipanggil jutaan kali per denah: sengaja tanpa bongkar-pasang array.
   let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i];
-    const [xj, yj] = pts[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  const n = pts.length;
+  if (!n) return false;
+  let q = pts[n - 1];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const yi = p[1];
+    const yj = q[1];
+    if (yi > y !== yj > y && x < ((q[0] - p[0]) * (y - yi)) / (yj - yi) + p[0]) inside = !inside;
+    q = p;
   }
   return inside;
 }

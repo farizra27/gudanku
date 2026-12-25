@@ -2,6 +2,7 @@
 /** Ringkasan pipa semua lantai: total, proporsi per jenis, kebutuhan per ukuran (m, batang, sambungan), dan letak ball valve. */
 import React from 'react';
 import { MapPin } from 'lucide-react';
+import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import type { RabPipeKind, RabSiteModel } from '@/types/rab';
 import { netTotals, pipeNetOf } from '@/lib/rab/rabPipeNet';
 import { allPlumbing } from '@/lib/rab/rabPipeRab';
@@ -46,7 +47,8 @@ export function pipeLines(site: RabSiteModel): Record<RabPipeKind, PipeLine[]> {
   return out;
 }
 
-export function PipeSummary({ site }: { site: RabSiteModel }) {
+export function PipeSummary({ site: now }: { site: RabSiteModel }) {
+  const site = usePipeSite(now);
   const net = pipeNetOf(site);
   const lines = pipeLines(site);
   const { points } = allPlumbing(site);

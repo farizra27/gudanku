@@ -13,7 +13,7 @@ import { distToSeg, pointInPoly, type Pt } from './rabGeom';
 import { drawWallT, floorKey, layoutSite, roomPolyOf, type Prim, type Rect } from './rabPlan';
 import { isWetRoom } from './rabPlint';
 import { roomClosedLength, unitCount } from './rabRooms';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 
 export const SCREEN_PRESETS = ['SUDUT', 'LURUS', 'WALKIN'] as const;
 export type ScreenPreset = (typeof SCREEN_PRESETS)[number];

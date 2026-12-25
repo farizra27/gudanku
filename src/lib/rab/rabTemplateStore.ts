@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { db } from '@/lib/dexieDb';
 import type { RabSiteModel, RabTemplate, RabTemplateKind } from '@/types/rab';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { templateSize } from './rabTemplate';
 
 export async function saveTemplate(kind: RabTemplateKind, name: string, site: RabSiteModel, userId?: string | null): Promise<RabTemplate> {
