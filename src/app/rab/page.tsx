@@ -1,9 +1,9 @@
 'use client';
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, Calculator, FilePlus2, FileSpreadsheet, FolderPlus, Layers, Library, Lightbulb, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -11,7 +11,10 @@ import { isItemRow } from '@/lib/rab/rabSheet';
 import { NewRabModal } from '@/components/rab/NewRabModal';
 import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
 import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
-import { StatTile, btnPrimary, btnSecondary, pct, rp } from '@/components/rab/RabUi';
+import { ActionHub, BudgetHero, RecentActivity } from '@/components/rab/RabHomeTop';
+import { PriceLibraryModal } from '@/components/rab/PriceLibraryModal';
+import { recentActivity } from '@/lib/rab/rabActivity';
+import { btnSecondary, pct, rp } from '@/components/rab/RabUi';
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
 import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
@@ -60,14 +63,25 @@ const STATUS_CLS: Record<RabStatusLabel, string> = {
 };
 
 function RabHome() {
-  const { snapshot } = useAppData();
+  const { snapshot, activeUser, onlineMode } = useAppData();
   const { rab } = useRabData();
+  const access = useAccessVersion();
+  const searchRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const aksi = params.get('aksi');
   const presetProject = params.get('proyek');
   const closeModal = () => router.replace(pathname);
+  // Ikon cari di top bar HP.
+  const wantSearch = params.get('cari');
+  const ready = Boolean(snapshot && rab);
+  useEffect(() => {
+    if (!wantSearch || !ready) return;
+    searchRef.current?.focus();
+    searchRef.current?.scrollIntoView({ block: 'center' });
+    router.replace(pathname, { scroll: false });
+  }, [wantSearch, ready, router, pathname]);
   const [filter, setFilter] = useState<'SEMUA' | RabStatusLabel>('SEMUA');
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
@@ -145,13 +159,22 @@ function RabHome() {
   };
   const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r) && inFacets(r)).sort(sorters[sortBy]);
 
-  const withRab = rows.filter((r) => r.header);
+  const withRab = rows.filter((r) => r.header).sort((a, b) => a.header!.created_at.localeCompare(b.header!.created_at));
+  const signed = (r: Row) => r.status === 'Disetujui' || r.status === 'Ada Addendum';
+  let sum = 0;
   const kpi = {
     total: withRab.reduce((s, r) => s + r.grandTotal, 0),
-    draft: rows.filter((r) => r.status === 'Sedang Dikerjakan').length,
-    locked: rows.filter((r) => r.status === 'Disetujui' || r.status === 'Ada Addendum').length,
-    none: rows.filter((r) => r.status === 'Belum Ada RAB').length,
+    approved: withRab.filter(signed).reduce((s, r) => s + r.grandTotal, 0),
+    series: withRab.map((r) => (sum += r.grandTotal)),
   };
+  const activity = useMemo(() => {
+    if (!snapshot || !rab) return [];
+    const seen = snapshot.projects.filter((p) => !onlineMode || levelOf(p.project_id, activeUser?.role) > 0);
+    const rowsAt = new Map<string, string>();
+    for (const i of rab.rab_work_items) if ((i.updated_at || '') > (rowsAt.get(i.rab_id) || '')) rowsAt.set(i.rab_id, i.updated_at);
+    return recentActivity({ projects: seen, headers: rab.rab_headers, addendums: rab.rab_addendums, imports: rab.rab_historical_imports, rowsAt });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, rab, onlineMode, activeUser?.role, access]);
   const masters = rab?.rab_work_masters.length || 0;
 
   if (!snapshot || !rab) {
@@ -160,54 +183,19 @@ function RabHome() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Header & branding RaB.Ku */}
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-card bg-primary text-primary-fg shadow-sm">
-            <Calculator className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">RaB.Ku</h1>
-            <p className="text-sm text-slate-500">Rencana Anggaran Biaya proyek</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex lg:grid-cols-4">
-          <button type="button" className={btnPrimary} onClick={() => router.replace(`${pathname}?aksi=baru`)}>
-            <FilePlus2 /> Buat RAB Baru
-          </button>
-          <button type="button" data-testid="project-new" className={btnSecondary} onClick={() => setProjectModal('NEW')}>
-            <FolderPlus /> Proyek Baru
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => router.replace(`${pathname}?aksi=impor`)}>
-            <FileSpreadsheet /> Impor Excel RAB Lama
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => router.replace(`${pathname}?aksi=aturan`)}>
-            <Lightbulb /> Aturan Saran Item
-          </button>
-        </div>
-      </section>
-
-      {/* KPI */}
-      {/* QA 11 Des 2026: RAP & profit tidak ditampilkan */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatTile label="Total RAB (Klien)" value={rp(kpi.total)} hint={`${withRab.length} proyek ber-RAB`} tone="rab" />
-        <StatTile label="Status RAB" value={`${kpi.locked} Disetujui · ${kpi.draft} Dikerjakan`} hint={`${kpi.none} proyek belum ada RAB`} />
-        <StatTile
-          label="Pustaka Harga"
-          value={`${masters} harga`}
-          hint={
-            <button type="button" className="font-semibold text-slate-700 underline" onClick={() => router.replace(`${pathname}?aksi=impor`)}>
-              {rab.rab_historical_imports.length} file impor
-            </button>
-          }
-        />
-      </section>
+      <BudgetHero total={kpi.total} running={rows.filter((r) => r.project.status === 'BERJALAN').length} approvedPct={kpi.total > 0 ? Math.round((kpi.approved / kpi.total) * 100) : 0} series={kpi.series} />
+      <ActionHub masters={masters} onNewProject={() => setProjectModal('NEW')} />
+      <RecentActivity list={activity} />
+      <h2 id="proyek" className="-mb-2 scroll-mt-20 text-base font-bold text-slate-900">
+        Daftar Proyek <span className="font-medium text-slate-500">({rows.length})</span>
+      </h2>
 
       {/* Cari & urutkan */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <label className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -277,7 +265,7 @@ function RabHome() {
               filter === f ? 'border-transparent bg-brand text-brand-fg' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            {f === 'SEMUA' ? 'Semua Proyek' : f}
+            {f === 'SEMUA' ? 'Semua Proyek' : f} ({f === 'SEMUA' ? rows.length : rows.filter((r) => r.status === f).length})
           </button>
         ))}
       </div>
@@ -310,6 +298,7 @@ function RabHome() {
       )}
       {aksi === 'baru' && <NewRabModal onClose={closeModal} presetProjectId={presetProject} />}
       {aksi === 'impor' && <ImportExcelModal onClose={closeModal} />}
+      {aksi === 'pustaka' && <PriceLibraryModal onClose={closeModal} />}
       {aksi === 'aturan' && <CompanionRulesModal onClose={closeModal} />}
     </div>
   );

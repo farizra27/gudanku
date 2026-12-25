@@ -51,6 +51,7 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
   // RaB.Ku (App-Switcher): akar sendiri
   '/rab': [{ label: 'RaB.Ku' }],
+  '/rab/dwg': [{ label: 'RaB.Ku', href: '/rab' }, { label: 'DWG Editor' }],
   '/upahku': [{ label: 'UpahKu' }],
   '/upahku/absen': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen' }],
   '/upahku/absen/rekap': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen', href: '/upahku/absen' }, { label: 'Rekap' }],
