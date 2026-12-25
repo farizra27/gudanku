@@ -57,6 +57,7 @@ import { autoVolumeFor, fmt as fmtQty, isFarOff, volumeModeOf, type AutoVolume }
 import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, RabRowType, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { BreakdownDrawer } from './BreakdownDrawer';
 import { SaranPanel } from './SaranPanel';
+import { PriceHistoryInput } from './PriceHistoryInput';
 import { WorkNameInput } from './WorkNameInput';
 import { DraftNumber, DraftText, pct, rp } from './RabUi';
 import { toCssPx, viewportCssSize } from '@/lib/uiScale';
@@ -661,7 +662,7 @@ export function SheetTable({
           <td className="px-1 py-1">
             {!isRap ? (
               <>
-                <DraftNumber value={item.unit_price_rab} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan" onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${cell} text-right`} />
+                <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} data-row={r.itemIndex} data-col="price" aria-label="Harga Satuan" onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${cell} text-right`} />
                 {c?.discounted && <div className="text-right text-xs font-semibold text-sky-700">Cara A: {rp(c.unitPriceRab)}</div>}
               </>
             ) : (
@@ -783,11 +784,13 @@ export function SheetTable({
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
             {isRap ? 'Harga Modal' : 'Harga Satuan'}
-            {!isRap || item.rap_mode === 'CEPAT' ? (
+            {!isRap ? (
+              <PriceHistoryInput work={item.work_name} unit={item.unit} rabId={header.id} value={item.unit_price_rab} disabled={readOnly} onCommit={(v) => patch(item.id, { unit_price_rab: v })} className={`${inputCls} text-right`} />
+            ) : item.rap_mode === 'CEPAT' ? (
               <DraftNumber
-                value={isRap ? item.unit_price_rap : item.unit_price_rab}
+                value={item.unit_price_rap}
                 disabled={readOnly}
-                onCommit={(v) => patch(item.id, isRap ? { unit_price_rap: v } : { unit_price_rab: v })}
+                onCommit={(v) => patch(item.id, { unit_price_rap: v })}
                 className={`${inputCls} text-right`}
               />
             ) : (
