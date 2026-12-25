@@ -63,9 +63,8 @@ import { hasRadius, roomFillets, roundedPolyPath } from '@/lib/rab/rabRadius';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
 import { DimFilter } from './DimFilter';
 import { UnitLayoutSection } from './UnitLayoutSection';
-import { columnRebar, rebarSpec, specText } from '@/lib/rab/rabRebar';
-import { RebarSection } from './RebarSection';
-import { StructureSpecSection } from './StructureSpecSection';
+import { columnBegel, columnRebar, rebarSpec, specText } from '@/lib/rab/rabRebar';
+import { StructTabs } from './StructTabs';
 import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './ExteriorSections';
 import { drawWallT, placeOpenings, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
@@ -3877,14 +3876,7 @@ export function PlanFullscreenEditor({
                   onSelPipe={setSelPipe}
                 />
               ) : sidebarTab === 'struct' ? (
-                <div className="flex flex-col gap-4">
-                  <StructureSpecSection
-                    site={site}
-                    readOnly={readOnly}
-                    onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })}
-                  />
-                  <RebarSection site={site} readOnly={readOnly} onChange={(structure) => onChange({ ...site, structure })} />
-                </div>
+                <StructTabs site={site} readOnly={readOnly} onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })} />
               ) : sidebarTab === 'finish' ? (
                 <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
@@ -4759,7 +4751,7 @@ export function PlanFullscreenEditor({
                   return e && <RebarInfo site={site} e={e} readOnly={!!readOnly} onSite={onChange} />;
                 })()}
                 rebar={columnRebar(site, selectedColumn)}
-                rebarSpec={specText(rebarSpec(site, selectedColumn.kind))}
+                rebarSpec={specText({ ...rebarSpec(site, selectedColumn.kind), ...columnBegel(site, selectedColumn) })}
                 lowest={floor === lowestFloor}
                 readOnly={readOnly}
                 templates={structTemplates}
@@ -6656,18 +6648,6 @@ export function PlanFullscreenEditor({
               <button type="button" className="rounded-control border border-amber-400 bg-white px-2 py-0.5" onClick={() => setStairPick(null)}>
                 Batal
               </button>
-            </div>
-          )}
-
-          {/* Info pintu tembus */}
-          {!mobile && d.openings.some((o) => o.through) && (
-            <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-md rounded-control border border-slate-200 bg-white/90 px-2.5 py-1 text-[0.6875rem] text-slate-600 shadow-sm">
-              Pintu/jendela tembus:{' '}
-              {d.openings
-                .filter((o) => o.through)
-                .slice(0, 4)
-                .map((o) => `${o.type.code} ${names.get(o.room_id)}–${o.through}`)
-                .join(' · ')}
             </div>
           )}
         </div>

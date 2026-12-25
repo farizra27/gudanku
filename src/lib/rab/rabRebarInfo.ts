@@ -155,7 +155,7 @@ export function partWhy(e: RebarEl, label: string): string {
 /** Berat besi elemen ini (kg): bagian tulangan utama sesuai panjang ruasnya, stek, dan begelnya. */
 export function rebarElKg(site: RabSiteModel, e: RebarEl): number {
   const s = rebarSpec(site, e.kind);
-  return s.n * barKg(s.d) * ((e.p.bar * e.s.len) / e.p.len + (e.p.stek ?? 0)) + e.s.begel * e.p.begel_len * barKg(s.begel_d);
+  return s.n * barKg(s.d) * ((e.p.bar * e.s.len) / e.p.len + (e.p.stek ?? 0)) + e.s.begel * e.p.begel_len * barKg(e.s.d);
 }
 
 /** Keterangan hak, anchorage & stek yang dipakai elemen ini. */

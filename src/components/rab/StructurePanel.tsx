@@ -7,8 +7,7 @@ import { fmt } from '@/lib/rab/rabRooms';
 import { buildingDims, structureOf, structureSummary } from '@/lib/rab/rabStructure';
 import { ringDims } from '@/lib/rab/rabElevation';
 import type { RabSiteModel, RabStructure } from '@/types/rab';
-import { RebarSection } from './RebarSection';
-import { StructureSpecSection } from './StructureSpecSection';
+import { StructTabs } from './StructTabs';
 
 export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: RabSiteModel; readOnly: boolean; onChange: (s: RabStructure) => void; onWallT?: (t: number) => void }) {
   const st = structureOf(site);
@@ -118,20 +117,14 @@ export function StructurePanel({ site, readOnly, onChange, onWallT }: { site: Ra
           </p>
         );
       })()}
-      <details>
-        <summary className="cursor-pointer text-sm font-bold text-slate-900">Ukuran struktur (template dari Master Ukuran Struktur)</summary>
-        <div className="mt-2">
-          <StructureSpecSection
-            site={site}
-            readOnly={readOnly}
-            onChange={(p) => {
-              if (p.structure) onChange(p.structure);
-              if (p.wall_t != null && onWallT) onWallT(p.wall_t);
-            }}
-          />
-        </div>
-      </details>
-      <RebarSection site={site} readOnly={readOnly} onChange={onChange} />
+      <StructTabs
+        site={site}
+        readOnly={readOnly}
+        onChange={(p) => {
+          if (p.structure) onChange(p.structure);
+          if (p.wall_t != null && onWallT) onWallT(p.wall_t);
+        }}
+      />
     </section>
   );
 }
