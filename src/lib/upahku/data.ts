@@ -1,11 +1,12 @@
 /**
  * UpahKu — baca dan tulis tabel upahku_* langsung ke Supabase. Hak akses, pencatat, dan bentrok dijaga database
- * (supabase/migration_upahku1.sql). Data upah sengaja tidak masuk Dexie atau sync_records.
+ * (supabase/migration_upahku1.sql dan migration_upahku2.sql). Data upah sengaja tidak masuk Dexie atau sync_records.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAuthClient } from '@/lib/supabaseClient';
 import type { BarisKirim, HasilSimpan, KunciLembar } from './draf';
-import type { Periode, Sesi, StatusAbsen, Tarif } from './hitung';
+import { ACUAN_PERIODE } from './hitung';
+import type { JenisSesi, JenisTambahan, Periode, Sesi, StatusAbsen, Tarif } from './hitung';
 
 export interface Keahlian {
   id: string;
@@ -38,7 +39,7 @@ function klien(): SupabaseClient {
 
 /** Terjemahkan kesalahan Supabase ke kalimat yang bisa ditindaklanjuti. */
 function terjemahkan(e: { code?: string; message?: string }): GalatUpahku {
-  if (e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42P01') return new GalatUpahku('Database UpahKu belum dipasang.', 'belum_dipasang');
+  if (e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42P01' || e.code === '42703') return new GalatUpahku('Database UpahKu belum dipasang.', 'belum_dipasang');
   if (e.code === '42501') return new GalatUpahku('Akun ini tidak punya akses ke data UpahKu.');
   if (e.code === '23505') return new GalatUpahku('Data yang sama sudah ada.');
   if (e.code === 'P0001' || e.code === '22023') return new GalatUpahku(e.message || 'Data ditolak.', 'ditolak');
@@ -99,9 +100,13 @@ export interface BarisAbsen {
   proyek_id: string;
   status: StatusAbsen;
   versi: number;
+  jenis?: JenisSesi;
+  borongan_id?: string | null;
 }
 
 const KOLOM_ABSEN = 'tukang_id, tanggal, sesi, proyek_id, status, versi';
+/** false = migration_upahku2.sql belum dijalankan, jadi semua sesi masih harian */
+let adaJenis = true;
 const PER_HALAMAN = 1000; // batas bawaan Supabase; tanpa halaman, sisanya hilang tanpa pesan
 
 async function semua<T>(halaman: (dari: number, sampai: number) => PromiseLike<{ data: T[] | null; error: { code?: string; message?: string } | null }>): Promise<T[]> {
@@ -113,10 +118,22 @@ async function semua<T>(halaman: (dari: number, sampai: number) => PromiseLike<{
   }
 }
 
-export const bacaAbsen = (p: Periode) =>
-  semua<BarisAbsen>((dari, sampai) =>
-    klien().from('upahku_absen').select(KOLOM_ABSEN).gte('tanggal', p.mulai).lte('tanggal', p.selesai).order('tanggal').order('sesi').order('tukang_id').range(dari, sampai)
-  );
+/** Rentang bebas, tidak harus satu periode. */
+export async function bacaAbsen(p: Periode): Promise<BarisAbsen[]> {
+  const baca = (kolom: string) =>
+    semua<BarisAbsen>((dari, sampai) =>
+      klien().from('upahku_absen').select(kolom).gte('tanggal', p.mulai).lte('tanggal', p.selesai).order('tanggal').order('sesi').order('tukang_id').range(dari, sampai).returns<BarisAbsen[]>()
+    );
+  if (adaJenis) {
+    try {
+      return await baca(`${KOLOM_ABSEN}, jenis, borongan_id`);
+    } catch (e) {
+      if (!(e instanceof GalatUpahku) || e.jenis !== 'belum_dipasang') throw e;
+      adaJenis = false;
+    }
+  }
+  return baca(KOLOM_ABSEN);
+}
 
 /** Tukang yang hadir pada hari terakhir proyek itu dikerjakan sebelum tanggal ini, sebagai daftar awal absen. */
 export async function bacaHadirTerakhir(proyekId: string, sebelum: string): Promise<string[]> {
@@ -131,3 +148,135 @@ export const kirimAbsen = (l: KunciLembar, baris: BarisKirim[]) =>
   hasil<HasilSimpan[]>(
     klien().rpc('upahku_simpan_absen', { p_proyek: l.proyek_id, p_tanggal: l.tanggal, p_sesi: l.sesi, p_baris: baris }).abortSignal(AbortSignal.timeout(20_000))
   );
+
+// ------------------------------------------------------------------ Tahap 2 (supabase/migration_upahku2.sql)
+
+/** Nama pencatat menurut auth_user_id (created_by, dicoret_oleh). Owner lama yang sudah nonaktif ikut terbaca. */
+export const bacaPencatat = async () => new Map((await hasil<{ id: string; nama: string }[]>(klien().rpc('upahku_pencatat'))).map((p) => [p.id, p.nama]));
+
+export type StatusBorongan = 'berjalan' | 'selesai' | 'dibayar' | 'batal';
+export interface BarisBorongan {
+  id: string;
+  proyek_id: string;
+  /** Terisi saat dibayar, supaya nama proyek yang dihapus tetap ada */
+  proyek_nama: string | null;
+  nama: string;
+  nilai: number;
+  kepala_id: string;
+  status: StatusBorongan;
+  tgl_mulai: string;
+  tgl_selesai: string | null;
+  dibayar_pada: string | null;
+  dibatalkan_pada: string | null;
+  alasan_batal: string | null;
+  created_at: string;
+  created_by: string | null;
+  /** Termasuk kepala tim */
+  anggota: { tukang_id: string }[];
+}
+export const bacaBorongan = () =>
+  semua<BarisBorongan>((dari, sampai) =>
+    klien()
+      .from('upahku_borongan')
+      .select('id, proyek_id, proyek_nama, nama, nilai, kepala_id, status, tgl_mulai, tgl_selesai, dibayar_pada, dibatalkan_pada, alasan_batal, created_at, created_by, anggota:upahku_borongan_anggota(tukang_id)')
+      .order('tgl_mulai', { ascending: false })
+      .order('id')
+      .range(dari, sampai)
+  );
+
+export interface BarisKasbon {
+  id: string;
+  tukang_id: string;
+  tanggal: string;
+  nominal: number;
+  keterangan: string;
+  dicoret: string | null;
+  dicoret_oleh: string | null;
+  alasan_coret: string | null;
+  created_at: string;
+  created_by: string | null;
+}
+/** Semua kasbon, termasuk yang dicoret. */
+export const bacaKasbon = () =>
+  semua<BarisKasbon>((dari, sampai) =>
+    klien().from('upahku_kasbon').select('id, tukang_id, tanggal, nominal, keterangan, dicoret, dicoret_oleh, alasan_coret, created_at, created_by').order('tanggal', { ascending: false }).order('id').range(dari, sampai)
+  );
+/** sisaDilihat = sisa kasbon di layar. Ditolak bila owner lain baru mengubahnya, supaya uang yang sama tidak tercatat dua kali. */
+export const catatKasbon = (k: Pick<BarisKasbon, 'tukang_id' | 'tanggal' | 'nominal' | 'keterangan'>, sisaDilihat: number) =>
+  hasil<string>(klien().rpc('upahku_catat_kasbon', { p_tukang: k.tukang_id, p_tanggal: k.tanggal, p_nominal: k.nominal, p_keterangan: k.keterangan, p_sisa_dilihat: sisaDilihat }));
+export const coretKasbon = (id: string, alasan: string) => hasil<null>(klien().rpc('upahku_coret_kasbon', { p_kasbon: id, p_alasan: alasan }));
+export const batalCoretKasbon = (id: string) => hasil<null>(klien().rpc('upahku_batal_coret_kasbon', { p_kasbon: id }));
+
+export interface BarisTambahan {
+  id: string;
+  tukang_id: string;
+  proyek_id: string | null;
+  tanggal: string;
+  jenis: JenisTambahan;
+  nominal: number;
+  keterangan: string;
+  borongan_id: string | null;
+  dicoret: string | null;
+  created_by: string | null;
+}
+/** Lembur, bonus, dan koreksi yang tidak dicoret, untuk rentang tanggal bebas. */
+export const bacaTambahan = (p: Periode) =>
+  semua<BarisTambahan>((dari, sampai) =>
+    klien()
+      .from('upahku_tambahan')
+      .select('id, tukang_id, proyek_id, tanggal, jenis, nominal, keterangan, borongan_id, dicoret, created_by')
+      .is('dicoret', null)
+      .gte('tanggal', p.mulai)
+      .lte('tanggal', p.selesai)
+      .order('tanggal')
+      .order('id')
+      .range(dari, sampai)
+  );
+export const tambahTambahan = (t: Pick<BarisTambahan, 'tukang_id' | 'proyek_id' | 'tanggal' | 'jenis' | 'nominal' | 'keterangan'>) => satuBaris(klien().from('upahku_tambahan').insert(t).select('id'));
+export const coretTambahan = (id: string) => satuBaris(klien().from('upahku_tambahan').update({ dicoret: new Date().toISOString() }).eq('id', id).select('id'));
+
+/** Salinan hitungan saat dibayar. Jumlah semua proyek[].jumlah = upah_penuh, sebelum potong kasbon. */
+export interface RincianBayar {
+  nama: string;
+  sesi_borongan: number;
+  sesi_absen: number;
+  proyek: { proyek_id: string | null; proyek_nama: string | null; sesi: number; harian: number; lembur: number; bonus: number; penyesuaian: number; jumlah: number }[];
+  tarif: { proyek_id: string; tarif: number; sesi: number }[];
+}
+export interface BarisBayar {
+  id: string;
+  tukang_id: string;
+  upah_penuh: number;
+  potongan_kasbon: number;
+  isi_amplop: number;
+  rincian: RincianBayar;
+  /** Waktu dibayar */
+  created_at: string;
+  created_by: string | null;
+  periode: Periode;
+}
+/** Semua pembayaran, terbaru dulu. */
+export const bacaBayar = () =>
+  semua<BarisBayar>((dari, sampai) =>
+    klien()
+      .from('upahku_bayar')
+      .select('id, tukang_id, upah_penuh, potongan_kasbon, isi_amplop, rincian, created_at, created_by, periode:upahku_periode!inner(mulai, selesai)')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(dari, sampai)
+      .returns<BarisBayar[]>()
+  );
+/** Database menghitung ulang dan menolak bila angkanya berbeda dari yang dilihat di layar. baru = false: sudah dibayar lebih dulu. */
+export const tandaiDibayar = async (tukangId: string, p: Periode, dilihat: { potongan: number; upahPenuh: number; kasbon: number }) =>
+  (
+    await hasil<{ bayar_id: string; isi_amplop: number; baru: boolean }[]>(
+      klien().rpc('upahku_tandai_dibayar', { p_tukang: tukangId, p_mulai: p.mulai, p_selesai: p.selesai, p_potongan: dilihat.potongan, p_upah_dilihat: dilihat.upahPenuh, p_kasbon_dilihat: dilihat.kasbon })
+    )
+  )[0];
+/** Jumlah tukang yang belum dibayar, per periode yang sudah selesai. */
+export const bacaBelumDibayar = () => hasil<{ mulai: string; jumlah: number }[]>(klien().rpc('upahku_belum_dibayar', { p_acuan: ACUAN_PERIODE }));
+export async function hitungBoronganMenunggu(): Promise<number> {
+  const { count, error } = await klien().from('upahku_borongan').select('id', { count: 'exact', head: true }).eq('status', 'selesai');
+  if (error) throw terjemahkan(error);
+  return count ?? 0;
+}
