@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as u from '../src/lib/upahku/hitung.ts';
+import * as uang from '../src/lib/upahku/uang.ts';
 
 const periode = { mulai: '2026-12-13', selesai: '2026-12-26' };
 const tarif = ['yono', 'budi', 'agus'].map((tukang_id) => ({ tukang_id, harian: 180_000, mulai: '2026-01-01' }));
@@ -119,4 +120,24 @@ test('sesi belum diisi: hanya bila tukang lain sudah dicatat, dan hari kosong di
   const r = u.sesiBelumDiisi(p, ['yono', 'budi', 'kadek'], isi, tarif);
   assert.deepEqual(r.kosong, [{ tukang_id: 'budi', tanggal: '2026-12-14', sesi: 'siang' }]);
   assert.deepEqual(r.hariTanpaCatatan, ['2026-12-15']);
+});
+
+test('periode gajian: tiga hari sesudah periode selesai masih membuka periode itu', () => {
+  for (const [hari, selesai] of [['2026-12-25', '2026-12-26'], ['2026-12-26', '2026-12-26'], ['2026-12-29', '2026-12-26'], ['2026-12-30', '2027-01-09']]) {
+    assert.equal(u.periodeGajian(hari).selesai, selesai, hari);
+  }
+});
+
+test('sisa kasbon: yang dicoret tidak dihitung, semua potongan dikurangkan', () => {
+  const kasbon = [{ tukang_id: 'a', nominal: 500000 }, { tukang_id: 'a', nominal: 200000 }, { tukang_id: 'a', nominal: 9000, dicoret: 'x' }, { tukang_id: 'b', nominal: 70000 }];
+  assert.equal(u.sisaKasbon('a', kasbon, [{ tukang_id: 'a', potongan_kasbon: 450000 }, { tukang_id: 'b', potongan_kasbon: 70000 }]), 250000);
+});
+
+test('lembar uang: tiap amplop pas, dan totalnya jumlah semua amplop', () => {
+  assert.deepEqual(uang.lembaran(1_340_000), { lembar: [{ pecahan: 100000, jumlah: 13 }, { pecahan: 20000, jumlah: 2 }], logam: 0 });
+  assert.deepEqual(uang.lembaran(0), { lembar: [], logam: 0 });
+  const amplop = [1_340_000, 988_500, 60_000, 1_777_001];
+  const g = uang.gabungLembaran(amplop);
+  assert.equal(g.lembar.reduce((n, l) => n + l.pecahan * l.jumlah, 0) + g.logam, amplop.reduce((a, b) => a + b));
+  assert.equal(g.lembar.find((l) => l.pecahan === 50000).jumlah, 3); // 60.000 + 60.000 tidak digabung menjadi 100.000 + 20.000
 });

@@ -111,7 +111,7 @@ async function jalankan(): Promise<LaporanKirim> {
       if (akun !== pemilik) return laporan;
       pendengarHasil.forEach((f) => f(lembar, hasil));
       ubahDraf((d) => terapkanHasil(d, lembar, baris, hasil));
-      const masalah = hasil.filter((h) => h.hasil === 'bentrok' || h.hasil === 'berubah').length;
+      const masalah = hasil.filter((h) => h.hasil !== 'tersimpan' && h.hasil !== 'proyek_lain').length;
       laporan.bermasalah += masalah;
       laporan.tersimpan += hasil.length - masalah;
     } catch (e) {

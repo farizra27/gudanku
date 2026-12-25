@@ -6,7 +6,7 @@ import type { Sesi, StatusAbsen } from './hitung';
 
 export interface HasilSimpan {
   tukang_id: string;
-  hasil: 'tersimpan' | 'bentrok' | 'berubah' | 'proyek_lain';
+  hasil: 'tersimpan' | 'bentrok' | 'berubah' | 'proyek_lain' | 'terkunci';
   proyek_id: string | null;
   proyek_nama: string | null;
   status: StatusAbsen | null;
@@ -77,7 +77,9 @@ export function barisKirim(l: Lembar): BarisKirim[] {
 }
 
 const pesanMasalah = (h: HasilSimpan) =>
-  h.hasil === 'bentrok'
+  h.hasil === 'terkunci'
+    ? 'Upah periode ini sudah dibayar, jadi absennya terkunci. Koreksinya diisi di Bayar Upah periode berikutnya.'
+    : h.hasil === 'bentrok'
     ? `Sudah hadir di ${h.proyek_nama || 'proyek lain'} pada sesi ini${h.oleh ? `, dicatat ${h.oleh}` : ''}.`
     : h.status
       ? `Sudah diubah${h.oleh ? ` ${h.oleh}` : ''} menjadi ${h.status}.`
@@ -95,7 +97,7 @@ export function terapkanHasil(draf: Draf, lembar: KunciLembar, terkirim: BarisKi
     const diterima = h.hasil === 'tersimpan' || h.hasil === 'proyek_lain';
     const samaPersis = kini.antre && kini.status === kirim.status && kini.dasar === kirim.dasar;
     if (samaPersis) {
-      ubah[h.tukang_id] = diterima ? null : { ...kini, antre: false, masalah: { jenis: h.hasil as 'bentrok' | 'berubah', pesan: pesanMasalah(h), versi: h.versi } };
+      ubah[h.tukang_id] = diterima ? null : { ...kini, antre: false, masalah: { jenis: h.hasil === 'terkunci' ? 'ditolak' : (h.hasil as 'bentrok' | 'berubah'), pesan: pesanMasalah(h), versi: h.versi } };
     } else if (h.hasil === 'tersimpan' && kini.dasar === kirim.dasar) {
       ubah[h.tukang_id] = { ...kini, dasar: h.proyek_id === lembar.proyek_id ? h.versi : null };
     }

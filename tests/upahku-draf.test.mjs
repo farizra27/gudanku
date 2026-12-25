@@ -41,3 +41,10 @@ test('kiriman yang ditolak tidak dicoba terus-menerus', () => {
   assert.deepEqual(barisKirim(h[kunciLembar(L)]), []);
   assert.equal(baris(h).a.masalah.pesan, 'Proyek tidak ditemukan.');
 });
+
+test('absen di periode yang sudah dibayar: isian ditahan dan hanya bisa dibuang', () => {
+  const d = siap();
+  const h = terapkanHasil(d, L, barisKirim(d[kunciLembar(L)]), [jawab('a', 'terkunci'), jawab('b', 'tersimpan')]);
+  assert.deepEqual([baris(h).a.masalah.jenis, baris(h).b], ['ditolak', undefined]);
+  assert.match(baris(h).a.masalah.pesan, /sudah dibayar/);
+});
