@@ -1919,7 +1919,7 @@ export async function createProject(
     storeys?: number | null;
   },
   /** QA 11 Des 2026: aplikasi asal proyek (hapus hanya dari aplikasi asal). */
-  opts: { origin_app?: 'GUDANKU' | 'RABKU' } = {}
+  opts: { origin_app?: ProjectRecord['origin_app'] } = {}
 ) {
   const user = getActiveUser(snapshot);
   assertRole(user, opts.origin_app === 'RABKU' ? ['OWNER', 'ADMIN_GUDANG', 'STAFF_RAB'] : ['OWNER', 'ADMIN_GUDANG'], 'Menambah Proyek');

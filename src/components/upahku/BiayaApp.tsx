@@ -35,7 +35,7 @@ const isiPita = (p: Porsi) => JENIS_BIAYA.map((jenis) => ({ jenis, nilai: p[jeni
 async function baca() {
   const [tukang, tarif, absen, tambahan, borongan, bayar] = await Promise.all([bacaTukang(), bacaTarif(), bacaAbsen(SEJAK_AWAL), bacaTambahan(SEJAK_AWAL), bacaBorongan(), bacaBayar()]);
   const terkunci = bayar.map((b) => ({ tukang_id: b.tukang_id, periode_mulai: b.periode.mulai, proyek: b.rincian.proyek }));
-  // Nama yang tersalin saat dibayar, untuk proyek yang sudah dihapus dari GudanKu
+  // Nama yang tersalin saat dibayar, untuk proyek yang sudah dihapus
   const namaTersalin = new Map<string, string>();
   for (const p of [...borongan, ...bayar.flatMap((b) => b.rincian.proyek)]) if (p.proyek_id && p.proyek_nama) namaTersalin.set(p.proyek_id, p.proyek_nama);
   return { tukang, tarif, absen, tambahan, borongan, terkunci, namaTersalin };
@@ -44,7 +44,7 @@ async function baca() {
 interface BarisProyekBiaya {
   id: string | null;
   nama: string;
-  /** null = tanpa proyek, atau proyeknya sudah dihapus dari GudanKu */
+  /** null = tanpa proyek, atau proyeknya sudah dihapus */
   selesai: boolean | null;
   /** Biaya sejak awal, selalu ini yang dibandingkan dengan anggaran */
   sejakAwal: number;
@@ -186,7 +186,7 @@ const ChipProyek = ({ b }: { b: BarisProyekBiaya }) =>
 /** Kenapa anggarannya belum ada, dan ke mana membereskannya. */
 function tanpaAnggaran(b: BarisProyekBiaya): { alasan: string; tautan?: { href: string; teks: string } } {
   const a = b.anggaran;
-  if (b.selesai === null) return { alasan: 'Proyeknya sudah tidak ada di GudanKu.' };
+  if (b.selesai === null) return { alasan: 'Proyeknya sudah dihapus.' };
   if (!a || a.status === 'ada') return { alasan: 'Membaca anggaran dari RaB.Ku...' };
   if (a.status === 'belum_terhubung')
     return { alasan: 'Belum ada anggaran, RAB-nya belum terhubung.', tautan: { href: `/rab?aksi=baru&proyek=${encodeURIComponent(b.id ?? '')}`, teks: 'Hubungkan RAB' } };

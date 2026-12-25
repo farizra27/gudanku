@@ -9,7 +9,7 @@ export interface ProyekUpah {
   selesai: boolean;
 }
 
-/** Proyek dibaca dari GudanKu, tidak pernah diubah dari sini. */
+/** Semua proyek, dari aplikasi mana pun dibuatnya. Membuat dan mengubahnya ada di layar Proyek. */
 export function useProyek() {
   const { snapshot } = useAppData();
   return useMemo(() => {

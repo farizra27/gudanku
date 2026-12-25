@@ -325,3 +325,29 @@ export async function hitungBoronganMenunggu(): Promise<number> {
   if (error) throw terjemahkan(error);
   return count ?? 0;
 }
+
+/** Catatan UpahKu dan KasKu yang menunjuk proyek ini. Yang dicoret tidak dihitung. */
+export interface PemakaianProyek {
+  absen: number;
+  borongan: number;
+  tambahan: number;
+  kas: number;
+}
+export async function bacaPemakaianProyek(id: string): Promise<PemakaianProyek> {
+  const jumlah = async (q: PromiseLike<{ count: number | null; error: { code?: string; message?: string } | null }>, bolehTiada = false) => {
+    const { count, error } = await q;
+    if (!error) return count ?? 0;
+    const g = terjemahkan(error);
+    if (bolehTiada && g.jenis === 'belum_dipasang') return 0;
+    throw g;
+  };
+  const hitung = (tabel: string, kolom = 'proyek_id') => klien().from(tabel).select(kolom, { count: 'exact', head: true }).eq(kolom, id);
+  const [absen, borongan, tambahan, catatan, nilai] = await Promise.all([
+    jumlah(hitung('upahku_absen')),
+    jumlah(hitung('upahku_borongan')),
+    jumlah(hitung('upahku_tambahan').is('dicoret', null)),
+    jumlah(hitung('kas_catatan').is('dicoret', null), true),
+    jumlah(hitung('kas_proyek', 'id').or('nilai_kontrak.gt.0,diterima_klien.gt.0'), true),
+  ]);
+  return { absen, borongan, tambahan, kas: catatan + nilai };
+}

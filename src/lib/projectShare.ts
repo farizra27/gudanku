@@ -1,6 +1,6 @@
 /**
- * QA 11 Des 2026: Database Proyek dipakai bersama GudanKu & RaB.Ku.
- * - Kedua aplikasi bisa membuat & mengubah proyek (tabel `projects` yang sama, tersinkron lewat sync_records).
+ * QA 11 Des 2026: Database Proyek dipakai bersama GudanKu, RaB.Ku, dan UpahKu (25 Des 2026).
+ * - GudanKu & RaB.Ku bisa membuat & mengubah semua proyek; UpahKu hanya mengubah proyek buatannya sendiri (lib/upahku/simpanProyek.ts) (tabel `projects` yang sama, tersinkron lewat sync_records).
  * - Hapus proyek hanya di aplikasi asalnya (`ProjectRecord.origin_app`, kosong = GudanKu).
  * - Keputusan Fariz 11 Des: hapus DITOLAK bila proyek sudah dipakai aplikasi lain (RAB / progres / stok).
  *   Data milik aplikasi asal yang menempel juga membuat hapus ditolak, kecuali RAB milik RaB.Ku sendiri
@@ -9,13 +9,13 @@
 import type { AppDatabaseSnapshot, ProjectRecord } from '@/types/database';
 import { db } from './dexieDb';
 
-export type AppOrigin = 'GUDANKU' | 'RABKU';
+export type AppOrigin = 'GUDANKU' | 'RABKU' | 'UPAHKU';
 
 export function projectOrigin(p: Pick<ProjectRecord, 'origin_app'>): AppOrigin {
-  return p.origin_app === 'RABKU' ? 'RABKU' : 'GUDANKU';
+  return p.origin_app === 'RABKU' || p.origin_app === 'UPAHKU' ? p.origin_app : 'GUDANKU';
 }
 
-export const ORIGIN_LABEL: Record<AppOrigin, string> = { GUDANKU: 'GudanKu', RABKU: 'RaB.Ku' };
+export const ORIGIN_LABEL: Record<AppOrigin, string> = { GUDANKU: 'GudanKu', RABKU: 'RaB.Ku', UPAHKU: 'UpahKu' };
 
 const LOCATION_KEYS = ['location_name', 'current_location', 'transit_destination', 'last_location', 'from_location', 'to_location'];
 

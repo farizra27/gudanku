@@ -1,8 +1,8 @@
 /*
- * UpahKu — warna, huruf, dan komponen dari Design System UpahKu, hanya untuk Bayar Upah, Borongan, Kasbon, dan Biaya Proyek.
+ * UpahKu — warna, huruf, dan komponen dari Design System UpahKu, hanya untuk Bayar Upah, Borongan, Kasbon, Biaya Proyek, dan Proyek.
  * Hitam, putih, abu-abu. Oranye = borongan, kuning = kasbon, merah = masalah. Tanpa biru dan hijau.
  *   .up   isi layar dan lapisannya (panel, dialog, kabar), dipasang <Layar> dan <Lapisan>. Semua class di bawah hanya berlaku di dalamnya.
- *   .upk  kerangka AppShell di keempat layar itu: susunannya tetap, hanya warnanya yang dinetralkan.
+ *   .upk  kerangka AppShell di layar-layar itu: susunannya tetap, hanya warnanya yang dinetralkan.
  * Ukuran huruf memakai rem supaya mengikuti Ukuran Font di Settings.
  */
 @font-face {

@@ -61,6 +61,7 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/upahku/kasbon': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Kasbon' }],
   '/upahku/bayar': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Bayar Upah' }],
   '/upahku/biaya': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Biaya Proyek' }],
+  '/upahku/proyek': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Proyek' }],
   '/upahku/import': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Import Excel' }],
 };
 

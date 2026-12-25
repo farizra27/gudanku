@@ -53,7 +53,7 @@ function DaftarProyek({ data, buka }: { data: DataAdmin; buka: (id: string) => v
   const hasil = semua.filter(({ p }) => p.nama.toLowerCase().includes(cari.trim().toLowerCase())).sort((a, b) => a.p.status.localeCompare(b.p.status) || b.r.biaya - a.r.biaya || a.p.nama.localeCompare(b.p.nama, 'id'));
   return (
     <>
-      <Judul judul="Rincian Proyek" ket={`Biaya, keuntungan, dan catatan tiap proyek. ${semua.length} proyek dari GudanKu dan RaB.Ku.`} />
+      <Judul judul="Rincian Proyek" ket={`Biaya, keuntungan, dan catatan tiap proyek. ${semua.length} proyek dari GudanKu, RaB.Ku, dan UpahKu.`} />
       <SearchInput value={cari} onValueChange={setCari} placeholder="Cari proyek..." aria-label="Cari proyek" className={gayaIsian} wrapperClassName={TANPA_CETAK} />
       {hasil.length === 0 ? (
         <Kosong>{semua.length === 0 ? 'Belum ada proyek di GudanKu atau RaB.Ku.' : 'Tidak ada proyek dengan nama ini.'}</Kosong>
