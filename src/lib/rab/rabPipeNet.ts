@@ -9,6 +9,7 @@
  * - Yang boleh tertanam di dinding hanya pipa ½" & ¾" yang tegak lurus di bawah/di atas alatnya; pipa lain di muka dinding.
  * - Belokan = knee, pertigaan = T. Ball valve: satu per ruangan berkran/shower, di pipa masuk & keluar tower, satu per water heater.
  */
+import { keepFew } from './keepFew';
 import type { RabFurniture, RabPipeMove, RabPipePart, RabPipeValve, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import { floorKey, roomPolyOf, type Prim } from './rabPlan';
 import { groundAt } from './rabElevation';
@@ -645,7 +646,8 @@ const maxInch = (a: string[]) => a.reduce((m, x) => (Number(x) > Number(m) ? x :
 
 const EMPTY: PipeNet = { rise: 0, knots: [], stuck: new Set(), lost: new Set(), paths: [], cuts: [], outs: new Map(), runs: [], segs: [], fits: [], issues: [], notes: [], clash: 0 };
 const cache = new WeakMap<RabSiteModel, PipeNet>();
-let last: { key: string; net: PipeNet } | null = null;
+/** Denah dan pandangan hitungannya (calcView) dipakai bergantian, jadi disimpan beberapa. */
+const recent = keepFew<PipeNet>(6);
 
 const WATER = new Set(['WC', 'KRAN', 'KRAN_WC', 'SHOWER', 'WASTAFEL', 'SINK_DAPUR', 'WATER_HEATER', 'TOWER_AIR']);
 
@@ -657,23 +659,35 @@ const stuffOf = (site: RabSiteModel) =>
     return [f.floor ?? 1, r3(f.x - b.w / 2), r3(f.y - b.h / 2), r3(f.x + b.w / 2), r3(f.y + b.h / 2)];
   });
 
+const waterFurn = (site: RabSiteModel) => (site.furniture || []).filter((f) => WATER.has(f.kind));
+/** Semua masukan jaringan pipa; kosong = proyek ini tidak punya pipa otomatis. */
+export function netKey(site: RabSiteModel): string {
+  const furn = waterFurn(site);
+  const pts = site.plumbing?.points || [];
+  if (!pipeAutoOn(site) || !site.rooms.length || !(furn.some((f) => f.kind !== 'TOWER_AIR') || pts.length)) return '';
+  return JSON.stringify([structKey(site), furn, stuffOf(site), pts, site.pipe_edits, site.universal?.fix_z, site.universal?.valve_z, site.universal?.pipe_inch, site.universal?.pipe_slope]);
+}
+
 /** Jaringan pipa otomatis satu proyek (dihitung ulang hanya bila denah, alat, atau titik pemipaan berubah). */
 export function pipeNetOf(site: RabSiteModel): PipeNet {
   const hit = cache.get(site);
   if (hit) return hit;
-  const furn = (site.furniture || []).filter((f) => WATER.has(f.kind));
-  const pts = site.plumbing?.points || [];
-  let net = EMPTY;
-  if (pipeAutoOn(site) && site.rooms.length && (furn.some((f) => f.kind !== 'TOWER_AIR') || pts.length)) {
-    const key = JSON.stringify([structKey(site), furn, stuffOf(site), pts, site.pipe_edits, site.universal?.fix_z, site.universal?.valve_z, site.universal?.pipe_inch, site.universal?.pipe_slope]);
-    if (last?.key === key) net = last.net;
-    else {
-      net = build(site, furn, pts);
-      last = { key, net };
-    }
-  }
+  const key = netKey(site);
+  const net = key ? (recent.get(key) ?? recent.put(key, build(site, waterFurn(site), site.plumbing?.points || []))) : EMPTY;
   cache.set(site, net);
   return net;
+}
+/** Jaringannya sudah ada, jadi `pipeNetOf` langsung menjawab. */
+export function netReady(site: RabSiteModel): boolean {
+  if (cache.has(site)) return true;
+  const key = netKey(site);
+  const net = key ? recent.get(key) : EMPTY;
+  if (net) cache.set(site, net);
+  return !!net;
+}
+/** Simpan jaringan yang dihitung di Web Worker (rabPipeWork.ts). */
+export function seedNet(site: RabSiteModel, key: string, net: PipeNet) {
+  cache.set(site, key ? recent.put(key, net) : EMPTY);
 }
 
 function build(site: RabSiteModel, furn: RabFurniture[], points: RabPlumbPoint[]): PipeNet {

@@ -537,8 +537,10 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
   return { kind, value: r2(total), explain: `${label} = ${parts.join(' + ')}`, rooms: rooms.map((r) => r.name) };
 }
 
+// Pemformat dibuat sekali: toLocaleString membuatnya lagi di setiap angka, dan denah memanggil ini ribuan kali.
+const idNum = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 export function fmt(v: number): string {
-  return r2(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  return idNum.format(r2(v));
 }
 
 /** Mode volume efektif: data lama tanpa volume_mode dianggap MANUAL bila volume sudah diisi (>1). */

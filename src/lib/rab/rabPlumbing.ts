@@ -4,7 +4,7 @@
  * dihitung otomatis dan menggantikan taksiran kasar di Saran RAB bila gambar pemipaan sudah ada.
  * Fungsi murni; tanpa data pemipaan, semua keluaran lama tetap sama.
  */
-import { assetFor, assetPrims } from './rabAssets';
+import { assetFor, assetPrims } from './rabAssetReg';
 import type { Prim } from './rabPlan';
 import type { Pt } from './rabGeom';
 import { beamDimsAt } from './rabElevation';

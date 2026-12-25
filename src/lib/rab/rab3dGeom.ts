@@ -194,15 +194,21 @@ export function stairCeil(st: RabStair, rise: number): StairCeil {
     }
     pieces.push({ poly: p.poly, z: zt, f: () => zt - R - t });
   }
+  // Kotak seluruh tangga (+4 mm untuk titik uji di sekitarnya): kebanyakan dinding jauh dari tangga.
+  const xs = pieces.flatMap((p) => p.poly.map((q) => q[0]));
+  const ys = pieces.flatMap((p) => p.poly.map((q) => q[1]));
+  const [bx0, bx1, by0, by1] = [Math.min(...xs) - 0.004, Math.max(...xs) + 0.004, Math.min(...ys) - 0.004, Math.max(...ys) + 0.004];
+  const far = (x: number, y: number) => x < bx0 || x > bx1 || y < by0 || y > by1;
   const has = (x: number, y: number) => pieces.some((p) => pointInPoly(p.poly, x, y));
   // Titik tepat di garis sambungan dua anak tangga: coba 4 titik ±3 mm di sekitarnya.
-  const near = (x: number, y: number) => has(x, y) || has(x + 0.003, y + 0.002) || has(x - 0.003, y - 0.002) || has(x + 0.002, y - 0.003) || has(x - 0.002, y + 0.003);
+  const near = (x: number, y: number) => !far(x, y) && (has(x, y) || has(x + 0.003, y + 0.002) || has(x - 0.003, y - 0.002) || has(x + 0.002, y - 0.003) || has(x - 0.002, y + 0.003));
   const p0 = pieces[0]?.poly;
   return {
     foot: p0 ? [p0.reduce((a, q) => a + q[0], 0) / p0.length, p0.reduce((a, q) => a + q[1], 0) / p0.length] : null,
     treads: pieces.map((p) => ({ poly: p.poly, z: p.z })),
     inside: (x, y, margin = 0) => near(x, y) && (margin <= 0 || RING16.every(([cx, cy]) => near(x + cx * margin, y + cy * margin))),
     at: (x, y) => {
+      if (far(x, y)) return null;
       let best: number | null = null;
       for (const [dx, dy] of [[0, 0], [0.003, 0.002], [-0.003, -0.002], [0.002, -0.003], [-0.002, 0.003]])
         for (const p of pieces) {

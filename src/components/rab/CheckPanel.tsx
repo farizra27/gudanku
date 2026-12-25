@@ -1,19 +1,19 @@
 'use client';
 
 /** Cek Denah: daftar peringatan otomatis (rabCheck.ts). Klik = dibawa ke lokasinya; yang disengaja bisa diabaikan. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { AlertTriangle, ChevronRight, CircleCheck, EyeOff, Undo2 } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
-import { CHECK_KINDS, CHECK_LABEL, checkSite, openIssues, skipIssue, type CheckIssue } from '@/lib/rab/rabCheck';
+import { useChecks } from '@/lib/rab/rabPipeWork';
+import { CHECK_KINDS, CHECK_LABEL, openIssues, skipIssue, type CheckIssue } from '@/lib/rab/rabCheck';
 
 /** Peringatan yang belum diabaikan; dihitung sesaat setelah denah berhenti diubah supaya menyeret tetap ringan. */
 export function useOpenIssues(site: RabSiteModel): CheckIssue[] {
-  const [list, setList] = useState<CheckIssue[]>([]);
-  useEffect(() => {
-    const t = window.setTimeout(() => setList(openIssues(site)), 500);
-    return () => window.clearTimeout(t);
-  }, [site]);
-  return list;
+  const all = useChecks(site, 500);
+  return useMemo(() => {
+    const skip = new Set(site.check_skip || []);
+    return (all || []).filter((q) => !skip.has(q.id));
+  }, [all, site.check_skip]);
 }
 
 function Row({ q, active, skipped, readOnly, onGo, onSkip }: { q: CheckIssue; active: boolean; skipped?: boolean; readOnly: boolean; onGo: () => void; onSkip: () => void }) {
@@ -36,14 +36,17 @@ function Row({ q, active, skipped, readOnly, onGo, onSkip }: { q: CheckIssue; ac
 }
 
 export function CheckPanel({ site, readOnly, active, onGo, onChange }: { site: RabSiteModel; readOnly: boolean; active?: string; onGo: (q: CheckIssue) => void; onChange: (s: RabSiteModel) => void }) {
-  const all = useMemo(() => checkSite(site), [site]);
+  const found = useChecks(site);
+  const all = found || [];
   const skip = new Set(site.check_skip || []);
   const open = all.filter((q) => !skip.has(q.id));
   const hidden = all.filter((q) => skip.has(q.id));
   const row = (q: CheckIssue, skipped?: boolean) => <Row key={q.id} q={q} skipped={skipped} active={active === q.id} readOnly={readOnly} onGo={() => onGo(q)} onSkip={() => onChange(skipIssue(site, q.id, !skipped))} />;
   return (
     <div className="flex flex-col gap-3" data-testid="check-panel">
-      {open.length ? (
+      {!found ? (
+        <p className="text-sm text-slate-600" role="status">Memeriksa denah…</p>
+      ) : open.length ? (
         <p className="text-xs leading-relaxed text-slate-600">
           <b className="text-slate-900">{open.length} hal perlu dicek</b> sebelum RAB dikirim. Klik untuk menuju lokasinya. Bila memang disengaja, pilih ikon mata untuk mengabaikan.
         </p>

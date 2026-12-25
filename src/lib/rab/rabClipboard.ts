@@ -9,7 +9,7 @@
 import type { RabBeamAdded, RabWallBeam, RabFurniture, RabManualColumn, RabObject, RabPlintSegment, RabRoom, RabSiteModel, RabSloofSegment } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { pointInPoly, type Pt } from './rabGeom';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { cloneElec } from './rabElecEdit';
 import { FURNITURE_LABEL } from './rabFurniture';
 

@@ -6,7 +6,7 @@
 import type { ManholeDoor, RabRoof, RabRoofLine, RabRoom, RabSiteModel, RabVoid, RoofKind, RoofLineKind, TopRoofMaterial } from '@/types/rab';
 import { isRooftopRoom as isRoofRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { floorKey, layoutSite, roomPolyOf, type Layer, type Prim } from './rabPlan';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import type { Pt } from './rabGeom';
 import { wallTOf } from './rabWallDefaults';
 

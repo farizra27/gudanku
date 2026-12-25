@@ -5,7 +5,7 @@
  * sehingga bisa dikembalikan ke asli kapan saja dan denah, 3D, serta RAB memakai hasil edit.
  */
 import type { RabSiteModel } from '@/types/rab';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { areaBeamEdges } from './rabAreaStruct';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { autoBeamSegs, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';

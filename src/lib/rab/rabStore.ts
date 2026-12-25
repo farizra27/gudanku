@@ -27,6 +27,7 @@ import type {
   RabSiteModel,
   RapMode,
 } from '@/types/rab';
+import { rabUid } from './rabId';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
 import { headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
@@ -37,6 +38,7 @@ import { dwgRefOf } from './autoRab';
 import { isTileRef, tileSync } from './rabFloorTile';
 import { canUseRabApp } from '@/lib/roles';
 import { levelOf } from '@/lib/live/access';
+import { rememberSite, sameSite } from './rabSameData';
 import { diff, merge3 } from '@/lib/live/delta';
 
 /** Satu-satunya pintu tulis modul RAB: tabel rab_* saja. */
@@ -61,14 +63,7 @@ const ALL_RAB_TABLES = () => [
   db.rab_addendum_items,
 ];
 
-export function rabUid(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  // Cadangan (browser lama): UUID v4 dari Math.random
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
+export { rabUid };
 
 const nowIso = () => new Date().toISOString();
 
@@ -643,16 +638,35 @@ export async function updateWorkItem(user: UserRecord | null, itemId: string, pa
 /**
  * Tulis volume otomatis (⚡) untuk semua baris ITEM bermode AUTO dari Ruangan & Ukuran RAB.
  * Baris MANUAL (✎) tidak disentuh. Mengembalikan jumlah baris yang berubah.
+ * `stale` = denah yang lebih baru sudah menunggu disimpan; hitungan ini berhenti karena yang baru menghitung semuanya.
  */
-export async function applyAutoVolumes(rabId: string): Promise<number> {
+export async function applyAutoVolumes(rabId: string, stale?: () => boolean): Promise<number> {
   const h = await T.headers().get(rabId);
   if (!h || h.status !== 'DRAFT' || !h.site) return 0;
   const rows = await sheetItems(rabId);
-  let changed = 0;
+  // Dihitung sedikit-sedikit supaya klik di Editor DWG tidak tertahan selama volume disegarkan.
+  const site = sameSite(h.site);
+  const autos = new Map<string, NonNullable<ReturnType<typeof autoVolumeFor>>>();
+  let t = performance.now();
   for (const it of rows) {
     if (rowTypeOf(it) !== 'ITEM' || volumeModeOf(it) !== 'AUTO') continue;
-    const auto = autoVolumeFor(it, headingContextFor(rows, it.id), h.site);
+    const auto = autoVolumeFor(it, headingContextFor(rows, it.id), site);
+    if (auto) autos.set(it.id, auto);
+    if (performance.now() - t < 8) continue;
+    await breathe();
+    if (stale?.()) return 0;
+    t = performance.now();
+  }
+  // Denahnya berganti selama menghitung (simpanan lain, Live, sinkron): ulangi dari denah yang sekarang.
+  const now = await T.headers().get(rabId);
+  if (!now?.site || (now.updated_at !== h.updated_at && diff(h.site, now.site))) return applyAutoVolumes(rabId, stale);
+  let changed = 0;
+  for (const was of rows) {
+    const auto = autos.get(was.id);
     if (!auto) continue;
+    // Baris yang diubah selama menghitung sudah dihitung ulang oleh ubahan itu sendiri.
+    const it = await T.items().get(was.id);
+    if (!it || it.work_name !== was.work_name || it.unit !== was.unit || it.row_type !== was.row_type || volumeModeOf(it) !== 'AUTO') continue;
     if (Math.abs(auto.value - Number(it.volume)) < 0.005 && it.volume_mode === 'AUTO') continue;
     const next: Partial<RabWorkItem> = { volume: auto.value, volume_mode: 'AUTO', updated_at: nowIso() };
     if (it.dwg_source_ref && Math.abs(auto.value - Number(it.volume)) >= 0.005) {
@@ -692,6 +706,18 @@ export async function setShoppingChecked(
 
 /** Antrean tulis denah: simpan beruntun diproses berurutan. */
 let siteQueue: Promise<unknown> = Promise.resolve();
+/** Nomor simpanan denah terbaru per RAB. */
+const newest = new Map<string, number>();
+/** Beri giliran ke klik & gambar layar (pesan, bukan timer: timer dilambatkan browser saat tab tidak terlihat). */
+const breathe = () =>
+  new Promise<void>((done) => {
+    const c = new MessageChannel();
+    c.port1.onmessage = () => {
+      c.port1.close();
+      done();
+    };
+    c.port2.postMessage(0);
+  });
 
 /**
  * Simpan Ruangan & Ukuran lalu hitung ulang volume otomatis.
@@ -700,14 +726,26 @@ let siteQueue: Promise<unknown> = Promise.resolve();
  */
 export function updateSite(user: UserRecord | null, rabId: string, site: RabSiteModel, base?: RabSiteModel): Promise<number> {
   assertOwner(user);
+  const no = (newest.get(rabId) ?? 0) + 1;
+  newest.set(rabId, no);
+  rememberSite(site);
+  const stale = () => newest.get(rabId) !== no;
   const job = siteQueue.then(async () => {
     // Baca lalu tulis dalam satu transaksi: ubahan dari Live / sinkron tidak bisa menyelip di antaranya.
-    await db.transaction('rw', [T.headers()], async () => {
+    const write = db.transaction('rw', [T.headers()], async () => {
       const h = await assertEditable(rabId);
       const next = base && h.site && diff(base, h.site) ? merge3(base, site, h.site) : site;
       await T.headers().update(rabId, { site: next, updated_at: nowIso() });
     });
-    return applyAutoVolumes(rabId);
+    try {
+      await write;
+    } catch (e) {
+      // Simpanan sebelum ini mungkin sudah menyerahkan hitungan volumenya ke yang gagal ini.
+      await applyAutoVolumes(rabId, stale).catch(() => 0);
+      throw e;
+    }
+    // Simpan beruntun: volume cukup dihitung sekali, dari denah yang terakhir.
+    return stale() ? 0 : applyAutoVolumes(rabId, stale);
   });
   siteQueue = job.catch(() => undefined);
   return job;

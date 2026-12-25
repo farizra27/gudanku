@@ -5,7 +5,7 @@
  */
 import type { FurnitureKind, RabFurniture, RabSiteModel } from '@/types/rab';
 import type { Prim } from './rabPlan';
-import { assetById, assetFor, assetPrims } from './rabAssets';
+import { assetById, assetFor, assetPrims } from './rabAssetReg';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);

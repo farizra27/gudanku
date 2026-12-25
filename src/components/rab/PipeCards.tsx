@@ -2,6 +2,7 @@
 /** Kartu pengaturan ball valve & sisi pipa terpilih (kanvas DWG). */
 import React from 'react';
 import { ArrowRight, GitBranchPlus, LogIn, LogOut, Plus, RotateCcw, Trash2, TrendingDown, X } from 'lucide-react';
+import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import type { RabPipeValve, RabPlumbPoint, RabSiteModel } from '@/types/rab';
 import type { Rect } from '@/lib/rab/rabPlan';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
@@ -625,7 +626,7 @@ export function PipeAccCard({ site, acc, pos, readOnly, onSite, onSelect, onClos
   const o = acc.f ?? acc.q;
   const m = marginsOf(site, accFloor(acc), pos, [o.x, o.y], acc);
   const linked = zLinked(site, acc);
-  const net = pipeNetOf(site);
+  const net = pipeNetOf(usePipeSite(site));
   const mine = net.paths.filter((p) => p.id.split('>').some((k) => k.replace(/:(in|out)$/, '') === o.id));
   const patchQ = (p: Partial<RabPlumbPoint>) => onSite({ ...site, plumbing: { ...site.plumbing!, points: site.plumbing!.points.map((q) => (q.id === o.id ? { ...q, ...p } : q)) } });
   const move = (dir: 'kiri' | 'kanan' | 'atas' | 'bawah', d0: number, v: number) => {

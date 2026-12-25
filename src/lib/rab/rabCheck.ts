@@ -373,6 +373,11 @@ export function checkSite(site: RabSiteModel): CheckIssue[] {
   return out;
 }
 
+/** Sudah pernah diperiksa, jadi `checkSite` langsung menjawab. */
+export const checkReady = (site: RabSiteModel) => cache.has(site);
+/** Simpan hasil periksa dari Web Worker (rabPipeWork.ts). */
+export const seedChecks = (site: RabSiteModel, list: CheckIssue[]) => void cache.set(site, list);
+
 /** Peringatan yang belum diabaikan. */
 export const openIssues = (site: RabSiteModel): CheckIssue[] => {
   const skip = new Set(site.check_skip || []);

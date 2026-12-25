@@ -16,7 +16,7 @@ import { pointInPoly, roomArea, type Pt } from './rabGeom';
 import { drawFloor, floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import { openingTypes, roomOpenings } from './rabRooms';
 import { beamKey, parseBeamKey } from './rabStructure';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { detachUnit } from './rabUnits';
 import { parentUnitSite } from './rabUnitRab';
 

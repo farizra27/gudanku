@@ -6,7 +6,7 @@ import { headHeight } from './rabOpeningSize';
 import { openingZ } from './rab3d';
 import { distToSeg, linePoint, pointInPoly, sideFromTo, type Pt } from './rabGeom';
 import { AC_Z, deviceSize, ELEC_META, gangOf, mainPanel, panelMcbs, placeDevice, sideFrame, twoWayOf, unitOf, withElecZ } from './rabElec';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 

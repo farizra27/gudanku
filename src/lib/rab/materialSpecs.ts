@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { db } from '@/lib/dexieDb';
-import { rabUid } from './rabStore';
+import { rabUid } from './rabId';
 import { canUseRabApp } from '@/lib/roles';
 import { getActiveUser, previewMaterialId } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, MaterialRecord } from '@/types/database';

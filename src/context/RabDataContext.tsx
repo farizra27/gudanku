@@ -10,6 +10,7 @@ import { onRemoteChange } from '@/lib/syncEngine';
 import { useAccessSync } from '@/lib/live/hooks';
 import { onLiveData } from '@/lib/live/session';
 import { ensureDefaultCompanionRules, loadRabData } from '@/lib/rab/rabStore';
+import { shareRab } from '@/lib/rab/rabSameData';
 import type { RabDataSnapshot } from '@/types/rab';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -39,7 +40,8 @@ export function RabDataProvider({ children }: { children: React.ReactNode }) {
   const userKey = activeUser ? `${activeUser.user_id}|${activeUser.role}` : '';
 
   const reloadRab = useCallback(async () => {
-    setRab(await loadRabData());
+    const data = await loadRabData();
+    setRab((prev) => shareRab(prev, data));
   }, []);
   useAccessSync(reloadRab);
 
@@ -89,6 +91,21 @@ export function RabDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <Ctx.Provider value={{ rab, saveState, lastSavedAt, reloadRab, run }}>{children}</Ctx.Provider>;
+}
+
+/** Bagian halaman yang tertutup editor layar penuh: selama `on`, isinya memakai data & tampilan terakhir dan tidak dihitung ulang. */
+export function RabFrozen({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const v = useContext(Ctx);
+  const kept = useRef({ v, children });
+  if (!on) kept.current = { v, children };
+  return (
+    <Ctx.Provider value={kept.current.v}>
+      {/* inert: tombolnya masih memegang denah lama sampai bagian ini disegarkan. */}
+      <div className="contents" inert={on}>
+        {kept.current.children}
+      </div>
+    </Ctx.Provider>
+  );
 }
 
 export function useRabData() {
