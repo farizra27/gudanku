@@ -3,6 +3,8 @@
 /**
  * Update 22 Des: rotasi, panjang sisi, dan derajat sudut ruangan — dipindah dari tombol Settings mengambang di kanvas
  * ke dalam Edit Ruangan (desktop & HP).
+
+ * Revisi 25 Des: isi tab "Panjang Sisi & Derajat Sudut" (sesudah Beda Peil / Lantai Miring).
  */
 import React from 'react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
@@ -10,7 +12,7 @@ import { fromWorldPoly, hasPoly, normRot, polyArea, type Pt } from '@/lib/rab/ra
 import { floorKey, layoutFloor, roomPolyOf } from '@/lib/rab/rabPlan';
 import { dotName, isMultiSide, resetToBox, sideName } from '@/lib/rab/rabRoomShape';
 import { emitSideFocus } from '@/lib/rab/sideFocus';
-import { DraftNumber, FormBox, WithUnit, btnGhostSm } from './RabUi';
+import { DraftNumber, WithUnit, btnGhostSm } from './RabUi';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -94,7 +96,7 @@ export function RoomShapeSection({ site, room, readOnly, onSite, children }: { s
     </WithUnit>
   );
   return (
-    <FormBox title="Bentuk & Putaran" testId="room-shape-section">
+    <div className="flex flex-col gap-2" data-testid="room-shape-section">
       <div className="flex items-end gap-2">
         <label className="flex w-24 shrink-0 flex-col gap-1 text-xs font-semibold text-slate-600">
           Putar
@@ -153,6 +155,6 @@ export function RoomShapeSection({ site, room, readOnly, onSite, children }: { s
         Mengubah sudut memutar sisi sesudahnya (sudut {dotName(0)} memutar sisi {sideName(0, N)}).
       </p>
       {children}
-    </FormBox>
+    </div>
   );
 }

@@ -6,7 +6,7 @@
 import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, DraftingCompass, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
@@ -1015,11 +1015,6 @@ export function RoomsListSection({
           </FormBox>
         )}
 
-        {/* Update 22 Des: putar, panjang sisi & derajat sudut (dulu di tombol Settings mengambang di kanvas). */}
-        <RoomShapeSection site={site} room={r} readOnly={readOnly} onSite={commit}>
-          {!isMultiSide(r) && <RoomDotsTutorial />}
-        </RoomShapeSection>
-
         <FormBox
           title="Penempatan Dinding"
           testId="wall-placement"
@@ -1333,6 +1328,16 @@ export function RoomsListSection({
           const listrikTab = { id: 'listrik', title: 'Kelistrikan', icon: <Lightbulb />, badge: lampN || undefined, content: <RoomElectricSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const catTab = { id: 'cat', title: 'Warna Cat', icon: <PaintRoller />, badge: r.paint ? '●' : undefined, content: <RoomPaintSection site={site} room={r} readOnly={readOnly} onSite={commit} /> };
           const radiusTab = { id: 'radius', title: roofRoom ? 'Sudut Radius' : 'Radius Sudut', icon: <Spline />, content: <RoomRadiusSection room={r} readOnly={readOnly} onPatch={setRoom} /> };
+          const bentukTab = {
+            id: 'bentuk',
+            title: 'Panjang Sisi & Derajat Sudut',
+            icon: <DraftingCompass />,
+            content: (
+              <RoomShapeSection site={site} room={r} readOnly={readOnly} onSite={commit}>
+                {!isMultiSide(r) && <RoomDotsTutorial />}
+              </RoomShapeSection>
+            ),
+          };
           const tabs = roofRoom
             ? [
                 { id: 'roof', title: 'Rooftop', icon: <Home />, content: <RooftopRoofTab site={site} room={r} readOnly={readOnly} onSite={commit} /> },
@@ -1352,6 +1357,7 @@ export function RoomsListSection({
                 catTab,
                 radiusTab,
                 { ...bukaanTab, title: 'Pintu Jendela' },
+                bentukTab,
               ]
             : [
                 bukaanTab,
@@ -1368,6 +1374,7 @@ export function RoomsListSection({
                 ...(floorKey(r) === floorsOf(site)[0]
                   ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
                   : []),
+                bentukTab,
               ];
           return (
             <RoomToolTabs
