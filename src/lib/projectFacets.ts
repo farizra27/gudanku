@@ -58,17 +58,20 @@ export interface OwnerCategory {
   name: string;
   count: number;
   projects: string[];
+  /** Semua proyeknya dibuat Staff RaB.Ku: Access Permission selalu Public. */
+  staffOnly: boolean;
 }
 
 /** Daftar Pemilik Rumah dari semua proyek, terbanyak dulu. */
-export function ownerCategories(projects: Pick<ProjectRecord, 'owner_name' | 'project_name'>[]): OwnerCategory[] {
+export function ownerCategories(projects: Pick<ProjectRecord, 'owner_name' | 'project_name' | 'created_role'>[]): OwnerCategory[] {
   const m = new Map<string, OwnerCategory>();
   for (const p of projects) {
     const key = ownerKey(p.owner_name);
     if (!key || key === '-') continue;
-    const c = m.get(key) || { key, name: clean(p.owner_name), count: 0, projects: [] };
+    const c = m.get(key) || { key, name: clean(p.owner_name), count: 0, projects: [], staffOnly: true };
     c.count += 1;
     c.projects.push(p.project_name);
+    if (p.created_role !== 'STAFF_RAB') c.staffOnly = false;
     m.set(key, c);
   }
   return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'id'));

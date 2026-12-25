@@ -4,7 +4,7 @@
  */
 import type { RabRebarKind, RabSiteModel } from '@/types/rab';
 import { GROUND, type Item3, type P3 } from './rab3d';
-import { barLayout, coverOf, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece, type RebarSpan } from './rabRebar';
+import { barLayout, coverAt, rebarLengths, rebarPieces, rebarSpec, stairRebar, topianRebar, type RebarPiece, type RebarSpan } from './rabRebar';
 import { meshLines } from './rabRebarMat';
 import { tiltAt } from './rab3dGeom';
 import { floorBases } from './rabElevation';
@@ -69,9 +69,9 @@ export function beamSpanZ(items: Item3[], p: RebarPiece, s: RebarSpan): [number,
 }
 
 /** Rangka begel: persegi + dua hak ke dalam di satu sudut, diulang sepanjang sumbu. */
-function stirrups(out: Rebar3Cage['bars'], n: number, at: (i: number) => P3, u: V3, v: V3, w: number, h: number, cover: number, d: number, hook: number) {
-  const x = Math.max(0.01, w / 2 - cover - d / 2);
-  const y = Math.max(0.01, h / 2 - cover - d / 2);
+function stirrups(out: Rebar3Cage['bars'], n: number, at: (i: number) => P3, u: V3, v: V3, w: number, h: number, cover: [number, number], d: number, hook: number) {
+  const x = Math.max(0.01, w / 2 - cover[0] - d / 2);
+  const y = Math.max(0.01, h / 2 - cover[1] - d / 2);
   const hk = Math.min(hook, Math.min(x, y) * 1.4) / Math.SQRT2;
   for (let i = 0; i < n; i++) {
     const c = at(i);
@@ -121,10 +121,12 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
   const inBeam = (q: P3) => beams.some((it) => { const z = zAtPoint(it, q[0], q[1]); return !!z && q[2] > z[0] && q[2] < z[1] + 0.16; });
   for (const p of rebarPieces(site)) {
     if (!p.a) continue;
-    const s = rebarSpec(site, p.kind);
+    // Tulangan utama menempel di begel terbesar bila ruasnya memakai diameter berbeda.
+    const s = { ...rebarSpec(site, p.kind), begel_d: Math.max(...p.spans.map((q) => q.d)) };
     const r = s.d / 2000;
-    const bd = s.begel_d / 1000;
-    const cover = coverOf(site, p.kind);
+    const cover = coverAt(site, p.kind, p.w, p.h);
+    // Selimut di ujung batang kolom.
+    const tip0 = Math.min(...cover);
     const bars: Rebar3Cage['bars'] = [];
     const line = (type: Rebar3Type, ...pts: P3[]) => pts.slice(1).forEach((b, i) => bars.push({ type, a: pts[i], b, r }));
     if (!p.b) {
@@ -156,7 +158,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
       const bend = partOf(p, 'Tekukan atas');
       // Batang lantai atas berdampingan dengan stek dari bawah (digeser satu diameter ke dalam).
       const lap = p.kind === 'K1' && !deep && !anchor ? s.d / 1000 : 0;
-      const lay = barLayout(p.kind, s, p.w, p.h, cover + lap);
+      const lay = barLayout(p.kind, s, p.w, p.h, [cover[0] + lap, cover[1] + lap]);
       const c0: P3 = [hit.x, hit.y, topC - L.cover - r];
       // Arah balok di kepala kolom: tekukan ujung atas masuk ke balok itu.
       const arms = bend > 0 ? [u, v, [-u[0], -u[1], 0] as V3, [-v[0], -v[1], 0] as V3].filter((d) => inBeam(mix(c0, [d, Math.max(p.w, p.h) / 2 + bend]))) : [];
@@ -168,8 +170,8 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
         const P = (z: number, off: V3 = inw, m = 0): P3 => mix([o[0], o[1], z], [off, m]);
         if (p.kind === 'KP') {
           const bent = Math.min(L.hook, k * 1.6);
-          if (under > 0) line('UTAMA', P(bottom + L.cover, inw, bent), P(bottom + L.cover), P(topC - cover - r));
-          else line('UTAMA', P(z0), P(topC - cover - r), P(topC - cover - r, inw, bent));
+          if (under > 0) line('UTAMA', P(bottom + L.cover, inw, bent), P(bottom + L.cover), P(topC - tip0 - r));
+          else line('UTAMA', P(z0), P(topC - tip0 - r), P(topC - tip0 - r, inw, bent));
           if (p.stek) {
             // Stek: hak + bagian yang tertanam di sloof/balok, sisanya berdampingan dengan tulangan kolom.
             const bury = p.bury ?? 0;
@@ -192,7 +194,7 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
         else line('UTAMA', P(zb, inw, Math.min(L.hook, k * 1.6)), P(zb), ...head);
       }
       const n = Math.max(1, Math.round((p.begel * span) / p.len));
-      stirrups(bars, n, (i) => [hit!.x, hit!.y, low + ((i + 0.5) * span) / n], u, v, p.w, p.h, cover, bd, L.begel_hook);
+      stirrups(bars, n, (i) => [hit!.x, hit!.y, low + ((i + 0.5) * span) / n], u, v, p.w, p.h, cover, p.spans[0].d / 1000, L.begel_hook);
       out.push({ kind: p.kind, floor: p.floor, ...(deep ? { deep: true } : {}), bars });
       continue;
     }
@@ -222,13 +224,13 @@ export function rebar3(site: RabSiteModel, items: Item3[], base: Map<number, num
     const zTop = tops.map((z) => (cur = z ?? cur));
     const at = (t: number, x: number, z: number, i = Math.max(0, Math.min(N - 1, Math.floor((t / len) * N)))): P3 => [a[0] + u[0] * t + v[0] * x, a[1] + u[1] * t + v[1] * x, zTop[i] - p.h / 2 + z];
     for (const [x, z] of barLayout(p.kind, s, p.w, p.h, cover)) {
-      const d = Math.min(L.hook, p.h - 2 * cover) * (z > 0.001 ? -1 : 1);
+      const d = Math.min(L.hook, p.h - 2 * cover[1]) * (z > 0.001 ? -1 : 1);
       const run: P3[] = [at(0, x, z + d, 0), at(0, x, z, 0)];
       for (let i = 1; i < N; i++) if (Math.abs(zTop[i] - zTop[i - 1]) > 0.005) run.push(at((i * len) / N, x, z, i - 1), at((i * len) / N, x, z, i));
       run.push(at(len, x, z, N - 1), at(len, x, z + d, N - 1));
       line('UTAMA', ...run);
     }
-    for (const q of p.spans) stirrups(bars, q.begel, (i) => at(q.from + ((i + 0.5) * q.len) / q.begel, 0, 0), v, UP, p.w, p.h, cover, bd, L.begel_hook);
+    for (const q of p.spans) stirrups(bars, q.begel, (i) => at(q.from + ((i + 0.5) * q.len) / q.begel, 0, 0), v, UP, p.w, p.h, cover, q.d / 1000, L.begel_hook);
     out.push({ kind: p.kind, floor: p.kind === 'SLOOF' ? GROUND : p.floor, bars });
   }
   // Pelat: anyaman dua arah di dalam cakar ayam & dak; topian: lihat cantileverBars.

@@ -279,6 +279,16 @@ export function guessPhase(workName: string, headingContext: string, ctx: PhaseG
   return bestScore >= 2 ? best : null;
 }
 
+/** Judul Bagian / Sub-bagian beserta baris di bawahnya, sampai judul setingkat berikutnya. Kosong bila bukan judul. */
+export function sectionBlock(rows: RabWorkItem[], headingId: string): RabWorkItem[] {
+  const start = rows.findIndex((r) => r.id === headingId);
+  const kind = rows[start]?.row_type || 'ITEM';
+  if (start < 0 || (kind !== 'BAGIAN' && kind !== 'SUB')) return [];
+  let end = start + 1;
+  while (end < rows.length && rows[end].row_type !== 'BAGIAN' && !(kind === 'SUB' && rows[end].row_type === 'SUB')) end++;
+  return rows.slice(start, end);
+}
+
 /** Teks judul (Bagian + Sub) terdekat di atas sebuah baris — konteks tebakan fase. */
 export function headingContextFor(rows: RabWorkItem[], itemId: string): string {
   const idx = rows.findIndex((r) => r.id === itemId);

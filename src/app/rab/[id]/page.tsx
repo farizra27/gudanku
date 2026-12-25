@@ -13,7 +13,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -100,7 +100,19 @@ export default function RabWorksheetPage() {
   const { snapshot, activeUser, notify } = useAppData();
   const { rab, saveState, run } = useRabData();
   const { railOpen, toggleRail, wideNav } = useShell();
-  const [page, setPage] = useState<Page>('LEMBAR');
+  /** Dari halaman DWG Editor: 1 = langsung editor layar penuh, 0 = Ruangan & Ukuran. */
+  const dwg = useSearchParams().get('dwg');
+  // Tombol Simpan tergulung ke balik top bar: ikon Simpan muncul di bar cari yang menempel.
+  const [saveBtn, setSaveBtn] = useState<HTMLButtonElement | null>(null);
+  const [saveGone, setSaveGone] = useState(false);
+  useEffect(() => {
+    if (!saveBtn) return setSaveGone(false);
+    const top = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--gk-topbar-h'), 10) || 56;
+    const io = new IntersectionObserver(([e]) => setSaveGone(!e.isIntersecting && e.boundingClientRect.top < window.innerHeight / 2), { rootMargin: `-${top + 8}px 0px 0px 0px` });
+    io.observe(saveBtn);
+    return () => io.disconnect();
+  }, [saveBtn]);
+  const [page, setPage] = useState<Page>(dwg ? 'RUANGAN' : 'LEMBAR');
   /** Buka Editor DWG langsung di Cek Denah. */
   const [checkOpen, setCheckOpen] = useState(false);
   const [view, setView] = useState<SheetView>('RAB');
@@ -274,6 +286,7 @@ export default function RabWorksheetPage() {
     }
   };
 
+  const save = () => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.');
   const go = (p: Page) => {
     setPage(p);
     setMenuOpen(false);
@@ -487,7 +500,7 @@ export default function RabWorksheetPage() {
             )}
           </div>
           <span aria-hidden className="mx-0.5 h-8 w-px bg-slate-300" />
-          <button type="button" data-testid="btn-simpan" aria-label="Simpan" title="Simpan" className={btnPrimary} disabled={locked || viewer} onClick={() => void run(() => saveRab(activeUser, header.id, phaseNameById), 'RAB tersimpan. Harga masuk Pustaka Harga.')}>
+          <button ref={setSaveBtn} type="button" data-testid="btn-simpan" aria-label="Simpan" title="Simpan" className={btnPrimary} disabled={locked || viewer} onClick={save}>
             <Save /> <span className="max-sm:hidden">Simpan</span>
           </button>
         </div>
@@ -528,7 +541,8 @@ export default function RabWorksheetPage() {
                 </button>
               )}
             </div>
-            <label className="relative w-full sm:w-64 lg:w-80">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+            <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none lg:w-80">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -545,6 +559,13 @@ export default function RabWorksheetPage() {
                 </button>
               )}
             </label>
+            {/* Tombol Simpan di atas sudah tergulung: ikonnya ikut bar yang menempel ini. */}
+            {saveGone && !locked && !viewer && (
+              <button type="button" data-testid="btn-simpan-sticky" aria-label="Simpan" title="Simpan" className={`${btnPrimary} !h-9 !min-h-0 !w-9 shrink-0 !p-0`} onClick={save}>
+                <Save />
+              </button>
+            )}
+            </div>
           </section>
           {tabMenu && tabMenuPos && (
             <>
@@ -608,7 +629,7 @@ export default function RabWorksheetPage() {
         </>
       )}
 
-      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} />}
+      {page === 'RUANGAN' && <RoomsPanel header={header} rows={sheetRows} readOnly={readOnly} projectName={project?.project_name} checkOpen={checkOpen} onCheckOpened={() => setCheckOpen(false)} dwgOpen={dwg === '1'} onDwgExit={dwg === '1' ? () => router.push('/rab/dwg') : undefined} />}
 
       {page === 'BELANJA' && <ShoppingPanel header={header} items={sheetRows} breakdowns={breakdowns} />}
 

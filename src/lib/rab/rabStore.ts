@@ -30,11 +30,12 @@ import type {
 import { rabUid } from './rabId';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
-import { headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
+import { sectionBlock, headingContextFor, legacyToSheet, rowTypeOf } from './rabSheet';
 import { autoVolumeFor, volumeModeOf } from './rabRooms';
 import { coatsOf, paintStepOf, syncCoats, withCoats } from './rabPaintCoats';
 import { syncWallName } from './rabWallMat';
 import { dwgRefOf } from './autoRab';
+import { missingAnchor, type MissingSection } from './rabMissing';
 import { isTileRef, tileSync } from './rabFloorTile';
 import { canUseRabApp } from '@/lib/roles';
 import { levelOf } from '@/lib/live/access';
@@ -883,6 +884,22 @@ export async function duplicateBlock(user: UserRecord | null, rabId: string, blo
   return src.length;
 }
 
+/** Hapus judul Bagian / Sub-bagian beserta semua baris di bawahnya (dan rincian modalnya). Mengembalikan jumlah baris yang dihapus. */
+export async function deleteSection(user: UserRecord | null, headingId: string): Promise<number> {
+  assertOwner(user);
+  const h = await T.items().get(headingId);
+  if (!h) throw new Error('Baris tidak ditemukan.');
+  await assertEditable(h.rab_id);
+  return db.transaction('rw', [T.items(), T.breakdowns()], async () => {
+    const tab = h.tab_id || 'main';
+    const ids = sectionBlock((await sheetItems(h.rab_id)).filter((x) => (x.tab_id || 'main') === tab), headingId).map((x) => x.id);
+    const bds = (await T.breakdowns().where('work_item_id').anyOf(ids).primaryKeys()) as string[];
+    if (bds.length) await T.breakdowns().bulkDelete(bds);
+    await T.items().bulkDelete(ids);
+    return ids.length;
+  });
+}
+
 /**
  * Duplikat Bagian / Sub-bagian: salin judul beserta semua baris di bawahnya sampai judul setingkat
  * (atau lebih tinggi) berikutnya, lalu sisipkan tepat setelahnya. Mis. "KAMAR MANDI LT.1" → salinan.
@@ -1253,6 +1270,48 @@ export async function appendDraftSections(
   return out.length;
 }
 
+
+/** Tambahkan pekerjaan saran yang belum ada di lembar (lihat rabMissing), di bawah Bagian yang sama. Baris & harga lama tidak disentuh. */
+export async function addMissingRows(user: UserRecord | null, rabId: string, missing: MissingSection[], order: string[]): Promise<number> {
+  assertOwner(user);
+  const h = await assertEditable(rabId);
+  const ts = nowIso();
+  let list = await sheetItems(rabId);
+  let added = 0;
+  for (const s of missing) {
+    if (!s.rows.length) continue;
+    const { at, newSection } = missingAnchor(list, s.key, order);
+    const near = list[at - 1];
+    const base = { rab_id: rabId, sort_order: 0, rap_mode: 'CEPAT' as const, unit_price_rap: 0, is_discountable: true, created_at: ts, updated_at: ts, tab_id: near?.tab_id ?? null };
+    const made = s.rows.map(({ row }): RabWorkItem => {
+      const a = autoVolumeFor({ work_name: row.name, unit: row.unit }, s.title, h.site);
+      return {
+        ...base,
+        id: rabUid(),
+        progress_master_id: newSection ? null : near.progress_master_id,
+        block_group: newSection ? null : near.block_group,
+        work_name: row.name,
+        volume: round2(row.volume),
+        unit: row.unit,
+        unit_price_rab: row.price || 0,
+        highlight_status: 'CEK_HARGA',
+        row_type: 'ITEM',
+        volume_mode: a && Math.abs(a.value - row.volume) < 0.005 ? 'AUTO' : 'MANUAL',
+        dwg_source_ref: row.ref!,
+        volume_formula_text: row.explain || null,
+        previous_volume: null,
+        is_volume_updated: false,
+      };
+    });
+    const title: RabWorkItem[] = newSection
+      ? [{ ...base, id: rabUid(), progress_master_id: null, block_group: null, highlight_status: 'PERKIRAAN', ...HEADING_DEFAULTS, work_name: s.title, row_type: 'BAGIAN' } as RabWorkItem]
+      : [];
+    list = [...list.slice(0, at), ...title, ...made, ...list.slice(at)];
+    added += made.length;
+  }
+  if (added) await db.transaction('rw', [T.items()], async () => renumber(list));
+  return added;
+}
 
 /**
  * DWG Notulen 01 T2: perbarui volume baris RAB yang berasal dari Saran RAB Lengkap setelah denah/ruangan diubah.

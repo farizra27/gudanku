@@ -16,7 +16,7 @@ import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
-export type StructTool = null | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
+export type StructTool = null | 'addRoom' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',

@@ -39,6 +39,7 @@ import { useRabData } from '@/context/RabDataContext';
 import {
   addBreakdown,
   addWorkItem,
+  deleteSection,
   deleteWorkItem,
   duplicateSection,
   duplicateWorkItem,
@@ -51,7 +52,7 @@ import {
 } from '@/lib/rab/rabStore';
 import { COST_CATEGORY_LABEL, HIGHLIGHT_CLASS, HIGHLIGHT_LABEL, RAB_UNITS, THIN_MARGIN_PCT } from '@/lib/rab/rabDefaults';
 import { normalizeWorkName, type PhaseRef, type RabTotals } from '@/lib/rab/rabCalc';
-import { buildSheet, guessPhase, headingContextFor, isItemRow, isVirtualRow, ROW_TYPE_LABEL, type PhaseGuessContext, type SheetRow } from '@/lib/rab/rabSheet';
+import { buildSheet, guessPhase, headingContextFor, isItemRow, isVirtualRow, ROW_TYPE_LABEL, sectionBlock, type PhaseGuessContext, type SheetRow } from '@/lib/rab/rabSheet';
 import { isBudgeted } from '@/lib/rab/gudangkuRead';
 import { autoVolumeFor, fmt as fmtQty, isFarOff, volumeModeOf, type AutoVolume } from '@/lib/rab/rabRooms';
 import type { HighlightStatus, RabCompanionRule, RabHeader, RabRapBreakdown, RabRowType, RabWorkItem, RabWorkMaster } from '@/types/rab';
@@ -59,7 +60,7 @@ import { BreakdownDrawer } from './BreakdownDrawer';
 import { SaranPanel } from './SaranPanel';
 import { PriceHistoryInput } from './PriceHistoryInput';
 import { WorkNameInput } from './WorkNameInput';
-import { DraftNumber, DraftText, pct, rp } from './RabUi';
+import { DraftNumber, DraftText, RabModal, btnDanger, btnSecondary, pct, rp } from './RabUi';
 import { toCssPx, viewportCssSize } from '@/lib/uiScale';
 
 export type SheetView = 'RAB' | 'RAP';
@@ -172,6 +173,8 @@ export function SheetTable({
   }, [menuFor]);
   /** Baris yang sedang dibuka kartu menunya disorot. */
   const hl = (id: string) => (menuFor === id ? 'relative z-[1] bg-primary/10 outline outline-2 -outline-offset-2 outline-primary' : '');
+  /** Judul Bagian yang akan dihapus beserta isinya (menunggu konfirmasi). */
+  const [delHead, setDelHead] = useState<RabWorkItem | null>(null);
   const [saran, setSaran] = useState<Record<string, boolean>>({});
   const toggleSaran = (id: string) => setSaran((o) => ({ ...o, [id]: !o[id] }));
   const [dragId, setDragId] = useState<string | null>(null);
@@ -326,7 +329,8 @@ export function SheetTable({
       heading
         ? { key: 'dup', label: 'Duplikat beserta isinya', icon: <CopyPlus />, run: () => void run(() => duplicateSection(activeUser, item.id), 'Bagian diduplikat beserta isinya.') }
         : { key: 'dup', label: 'Duplikat baris', icon: <Copy />, run: () => void run(() => duplicateWorkItem(activeUser, item.id)) },
-      { key: 'del', label: 'Hapus baris', icon: <Trash2 />, danger: true, run: () => void run(() => deleteWorkItem(activeUser, item.id), 'Baris dihapus.') }
+      ...(heading ? [{ key: 'dels', label: `Hapus ${ROW_TYPE_LABEL[kind]} beserta isinya`, icon: <Trash2 />, danger: true, run: () => setDelHead(item) }] : []),
+      { key: 'del', label: heading ? 'Hapus judulnya saja' : 'Hapus baris', icon: <Trash2 />, danger: true, run: () => void run(() => deleteWorkItem(activeUser, item.id), 'Baris dihapus.') }
     );
     return acts;
   };
@@ -463,7 +467,7 @@ export function SheetTable({
               {btn('dup', 'col-span-2')}
             </div>
           )}
-          <div className="border-t border-slate-100 px-2 py-2">{btn('del')}</div>
+          <div className="border-t border-slate-100 px-2 py-2">{btn('dels')}{btn('del')}</div>
         </div>
       </>
     );
@@ -963,6 +967,54 @@ export function SheetTable({
       )}
 
       {RowCard()}
+
+      {delHead && (() => {
+        const block = sectionBlock(rows, delHead.id);
+        const its = block.filter(isItemRow);
+        const priced = its.filter((i) => Number(i.unit_price_rab) > 0 || Number(i.unit_price_rap) > 0).length;
+        const sum = its.reduce((a, i) => a + Number(i.volume) * Number(i.unit_price_rab), 0);
+        const what = ROW_TYPE_LABEL[delHead.row_type || 'BAGIAN'];
+        return (
+          <RabModal
+            size="sm"
+            title={`Hapus ${what} beserta isinya?`}
+            subtitle={delHead.work_name}
+            onClose={() => setDelHead(null)}
+            footer={
+              <>
+                <button type="button" className={btnSecondary} onClick={() => setDelHead(null)}>
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  className={btnDanger}
+                  data-testid="delete-section-ok"
+                  onClick={() => {
+                    setDelHead(null);
+                    void run(() => deleteSection(activeUser, delHead.id), `${what} "${delHead.work_name}" dan ${its.length} pekerjaan dihapus.`);
+                  }}
+                >
+                  <Trash2 /> Hapus {its.length} pekerjaan
+                </button>
+              </>
+            }
+          >
+            <ul className="flex flex-col gap-1 text-sm text-slate-700">
+              {its.map((i) => (
+                <li key={i.id} className="flex justify-between gap-3">
+                  <span className="min-w-0">{i.work_name}</span>
+                  <span className="shrink-0 tabular-nums text-slate-500">
+                    {fmtQty(Number(i.volume))} {i.unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className={`mt-3 rounded-control border px-3 py-2 text-xs ${priced ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+              {priced ? `${priced} pekerjaan sudah ada harganya (${rp(sum)}). Harganya ikut terhapus.` : 'Belum ada harga di Bagian ini, jadi total RAB tidak berubah.'} Tidak bisa dibatalkan setelah dihapus.
+            </p>
+          </RabModal>
+        );
+      })()}
 
       <datalist id="rab-units">
         {RAB_UNITS.map((u) => (

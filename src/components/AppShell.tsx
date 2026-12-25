@@ -25,8 +25,10 @@ import {
   Calculator,
   FileSpreadsheet,
   Lightbulb,
-  FilePlus2,
+  DraftingCompass,
+  Search,
   PanelLeft,
+  ScrollText,
 } from 'lucide-react';
 import { canViewPrices } from '@/lib/inventoryEngine';
 import { getOpenDiscrepancies, getPendingCrosscheckBatches } from '@/lib/crosscheckEngine';
@@ -76,10 +78,14 @@ const LOCATION_MENU: NavItem[] = [
 ];
 
 // RaB.Ku (/rab) — menu aplikasi RAB (khusus OWNER), tampil saat App-Switcher berada di RaB.Ku
+const PATCH_NOTE = '/settings/patch-note';
+
 const RAB_MENU: NavItem[] = [
   { href: '/rab', label: 'Daftar Proyek & RAB', shortLabel: 'RAB', icon: Calculator },
+  { href: '/rab/dwg', label: 'DWG Editor', shortLabel: 'DWG', icon: DraftingCompass },
   { href: '/rab?aksi=impor', label: 'Impor Excel RAB Lama', shortLabel: 'Impor', icon: FileSpreadsheet },
   { href: '/rab?aksi=aturan', label: 'Aturan Saran Item', shortLabel: 'Aturan', icon: Lightbulb },
+  { href: PATCH_NOTE, label: 'Patch Note', shortLabel: 'Patch', icon: ScrollText },
 ];
 
 const MASTER_MENU: NavItem[] = [
@@ -266,7 +272,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const railShown = isRab && !wide && railOpen;
   const railPush = railShown && railDocked;
   // Lembar Kerja RAB (/rab/[id]) punya top bar sendiri; breadcrumbs dihapus di halaman ini.
-  const ownTopBar = /^\/rab\/[^/]+$/.test(pathname);
+  const ownTopBar = /^\/rab\/(?!dwg$)[^/]+$/.test(pathname);
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-gk-shell', isRab ? (railPush ? 'rail' : 'top') : wide ? 'top' : '1');
@@ -287,7 +293,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', tutup);
   }, [drawerOpen]);
   const isActivePath = (href: string) => {
-    if (href.includes('?')) return false;
+    if (/[?#]/.test(href)) return false;
+    if (href === RAB_HOME && pathname === '/rab/dwg') return false;
+    if (href === '/settings' && isRab && pathname === PATCH_NOTE) return false;
     if (href === '/' || href === UPAHKU_HOME) return pathname === href; // beranda: tidak ikut menyala di halaman lain
     return pathname === href || pathname.startsWith(`${href}/`);
   };
@@ -670,7 +678,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {!ownTopBar && (
         <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className={`mx-auto flex items-center justify-between gap-2 px-3 py-2.5 md:px-6 ${kerangka.lebar}`}>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {isRab && !wide && (
                 <>
                   <button
@@ -706,6 +714,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 </>
               )}
+              {isRab && (
+                <div className="flex min-w-0 items-center gap-2.5 md:hidden" data-testid="rab-mobile-user">
+                  <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-bold text-slate-50" aria-hidden>
+                    {(activeUser?.full_name || '?').trim().charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-slate-900">{activeUser ? `${activeUser.full_name} (${roleLabel(activeUser.role)})` : 'Memuat...'}</div>
+                    <div className="text-xs text-slate-500">RaB.Ku</div>
+                  </div>
+                </div>
+              )}
+              {!isRab && (
               <button
                 type="button"
                 aria-label="Buka menu navigasi"
@@ -714,7 +734,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="md:hidden">
+              )}
+              <div className={isRab ? 'hidden' : 'md:hidden'}>
                 <div className="text-sm font-bold text-brand">{kerangka.nama}</div>
                 <div className="text-xs text-slate-500">
                   {activeUser ? `${activeUser.full_name} (${roleLabel(activeUser.role)})` : 'Memuat...'}
@@ -730,11 +751,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <OnlineStatusChip />
+            <div className={`flex shrink-0 items-center ${isRab ? 'gap-1 md:gap-2' : 'gap-2'}`}>
+              {isRab && (
+                <Link href="/rab?cari=1" aria-label="Cari proyek" className="grid h-11 w-9 place-items-center rounded-control text-slate-700 hover:bg-slate-100 md:hidden">
+                  <Search className="h-5 w-5" />
+                </Link>
+              )}
+              <OnlineStatusChip compact={isRab} />
 
               {/* Update 3 Des 2026: Notifikasi di tempat tombol Keluar (Keluar pindah ke bawah Settings) */}
               {!rabOnly && <NotificationBell />}
+              {isRab && (
+                <button type="button" aria-label="Buka menu navigasi" onClick={() => setDrawerOpen(true)} className="grid h-11 w-9 place-items-center rounded-control text-slate-700 hover:bg-slate-100 md:hidden">
+                  <Menu className="h-5 w-5" />
+                </button>
+              )}
 
               {snapshot && !onlineMode && (
                 <>
@@ -745,7 +776,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     id="active-user-switcher"
                     value={activeUser?.user_id || ''}
                     onChange={(e) => void changeActiveUser(e.target.value)}
-                    className="min-h-[40px] max-w-[120px] rounded-control border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 sm:max-w-[230px]"
+                    className={`min-h-[40px] max-w-[120px] rounded-control ${isRab ? 'max-md:hidden' : ''} border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 sm:max-w-[230px]`}
                   >
                     {snapshot.users
                       .filter((u) => u.is_active)
@@ -788,13 +819,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {(isRab
           ? [
-              rabOnly
-                ? { href: '/settings', label: 'Settings', icon: Settings }
-                : { href: '/', label: 'GudanKu', icon: LayoutDashboard },
-              { href: '/rab', label: 'RAB', icon: Calculator },
-              { href: '/rab?aksi=baru', label: 'Buat RAB', icon: FilePlus2 },
-              { href: '/rab?aksi=impor', label: 'Impor', icon: FileSpreadsheet },
-              { href: '/rab?aksi=aturan', label: 'Aturan', icon: Lightbulb },
+              { href: '/rab', label: 'Beranda', icon: LayoutDashboard },
+              { href: '/rab/dwg', label: 'DWG Editor', icon: DraftingCompass },
+              { href: '/rab?aksi=baru', label: 'Buat RAB', icon: Plus },
+              { href: '/rab#proyek', label: 'Proyek', icon: FolderKanban },
+              { href: '/settings', label: 'Settings', icon: Settings },
             ]
           : isUpahku
           ? UPAHKU_BAR_BAWAH.map((m) => ({ href: m.href, label: m.shortLabel, icon: m.icon }))
@@ -808,6 +837,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ).map((item) => {
           const Icon = item.icon;
           const active = isActivePath(item.href);
+          if (item.href === '/rab?aksi=baru')
+            return (
+              <Link key={item.href} href={item.href} aria-label="Buat RAB Baru" className="flex min-h-[48px] items-center justify-center" data-testid="nav-new-rab">
+                <span className="-mt-5 grid h-14 w-14 place-items-center rounded-full border-4 border-white bg-primary text-primary-fg shadow-md dark:border-[rgb(var(--gk-surface))]">
+                  <Icon className="h-6 w-6" />
+                </span>
+              </Link>
+            );
           return (
             <Link
               key={item.href}

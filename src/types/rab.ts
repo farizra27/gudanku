@@ -1680,6 +1680,9 @@ export interface RabSiteModel {
 
 /** Ukuran struktur beton (m). */
 export interface RabStructure {
+  /** Mutu beton (mis. "K-225") dan isi 1 sak semen (kg) untuk hitungan sak semen cor. */
+  con_grade?: string;
+  sack_kg?: number;
   /** Kolom induk (K1): panjang P (m). */
   col_size: number;
   /** Kolom praktis (KP): panjang P (m). */
@@ -1740,6 +1743,10 @@ export interface RabRebarSpec {
   siku?: number;
   /** Selimut beton (m): jarak muka beton ke sisi luar begel. Kosong = bawaan jenisnya. */
   cover?: number;
+  /** Selimut di sisi kedua (kolom: sisi panjang, balok: atas & bawah), bila ukuran begel P × L diisi sendiri. Kosong = `cover`. */
+  cover_l?: number;
+  /** Diameter begel jenis ini diputus dari Begel Universal. */
+  begel_free?: boolean;
   /** Letak batang selain 4 sudut, pecahan -1..1 dari kotak dalam begel [lebar, tinggi]; tinggi +1 = atas. Kosong = otomatis. */
   at?: [number, number][];
 }
@@ -1764,6 +1771,10 @@ export interface RabRebar {
   spec?: Partial<Record<RabRebarKind, Partial<RabRebarSpec>>>;
   /** Jarak begel (m) kolom atau ruas balok yang dilepas dari pengaturan universal; kunci = letaknya di denah (lihat rabRebar). */
   own?: Record<string, number>;
+  /** Ukuran Begel Universal: diameter begel (mm) semua kolom & balok, kecuali yang diputus. Kosong = mati. */
+  begel_uni?: number;
+  /** Diameter begel (mm) kolom atau ruas balok yang diputus; kunci sama dengan `own`. */
+  own_d?: Record<string, number>;
 }
 
 /** DWG Notulen 01 T5: jenis komponen di Master Ukuran Struktur. */

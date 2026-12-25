@@ -48,9 +48,11 @@ const STATIC_TRAILS: Record<string, Crumb[]> = {
   '/aset/riwayat-mutasi': [{ label: 'Master Aset', href: '/aset' }, { label: 'Riwayat Mutasi' }],
   '/gudang': [{ label: 'Settings', href: '/settings' }, { label: 'Master Data' }, { label: 'Gudang' }],
   '/settings': [{ label: 'Settings' }],
+  '/settings/patch-note': [{ label: 'Settings', href: '/settings' }, { label: 'Patch Note' }],
   '/konfirmasi-barang': [{ label: 'Mutasi Barang' }],
   // RaB.Ku (App-Switcher): akar sendiri
   '/rab': [{ label: 'RaB.Ku' }],
+  '/rab/dwg': [{ label: 'RaB.Ku', href: '/rab' }, { label: 'DWG Editor' }],
   '/upahku': [{ label: 'UpahKu' }],
   '/upahku/absen': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen' }],
   '/upahku/absen/rekap': [{ label: 'UpahKu', href: UPAHKU_HOME }, { label: 'Absen', href: '/upahku/absen' }, { label: 'Rekap' }],

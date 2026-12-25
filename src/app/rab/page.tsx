@@ -1,9 +1,9 @@
 'use client';
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, Calculator, FilePlus2, FileSpreadsheet, FolderPlus, Layers, Library, Lightbulb, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpDown, BadgeCheck, FilePlus2, KeyRound, Layers, Library, Pencil, PencilRuler, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { useRabData } from '@/context/RabDataContext';
 import { computeTotals, normalizeWorkName } from '@/lib/rab/rabCalc';
@@ -11,12 +11,20 @@ import { isItemRow } from '@/lib/rab/rabSheet';
 import { NewRabModal } from '@/components/rab/NewRabModal';
 import { ImportExcelModal } from '@/components/rab/ImportExcelModal';
 import { CompanionRulesModal } from '@/components/rab/CompanionRulesModal';
-import { StatTile, btnPrimary, btnSecondary, pct, rp } from '@/components/rab/RabUi';
+import { ActionHub, BudgetHero, RecentActivity } from '@/components/rab/RabHomeTop';
+import { PriceLibraryModal } from '@/components/rab/PriceLibraryModal';
+import { recentActivity } from '@/lib/rab/rabActivity';
+import { btnSecondary, pct, rp } from '@/components/rab/RabUi';
 import { isApproved, primaryVersion, projectVersions, rabDisplayName } from '@/lib/rab/rabVersions';
+import { PatchTeaser } from '@/components/PatchTeaser';
 import { EditProjectModal } from '@/components/ProjectDetailModals';
 import { ORIGIN_LABEL, projectOrigin } from '@/lib/projectShare';
-import { useAccessVersion } from '@/lib/live/hooks';
-import { levelOf } from '@/lib/live/access';
+import { useAccessMap, useAccessVersion } from '@/lib/live/hooks';
+import { effectiveAccess, levelOf, type AccessMap } from '@/lib/live/access';
+import { AccessBadge } from '@/components/live/AccessPicker';
+import { OwnerAccessModal } from '@/components/live/OwnerAccessModal';
+import { ShareModal } from '@/components/live/ShareModal';
+import { isOwnerLike } from '@/lib/roles';
 import { DistrictOptions } from '@/components/DistrictSelect';
 import { districtOf, ownerCategories, ownerKey, storeysOf } from '@/lib/projectFacets';
 import type { ProjectRecord } from '@/types/database';
@@ -60,14 +68,30 @@ const STATUS_CLS: Record<RabStatusLabel, string> = {
 };
 
 function RabHome() {
-  const { snapshot } = useAppData();
+  const { snapshot, activeUser, onlineMode } = useAppData();
   const { rab } = useRabData();
+  const access = useAccessVersion();
+  const accessMap = useAccessMap();
+  /** Access Permission: hanya Owner & Admin, butuh mode online. */
+  const canShare = onlineMode && isOwnerLike(activeUser?.role);
+  const [ownerModal, setOwnerModal] = useState(false);
+  const [shareFor, setShareFor] = useState<Row | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const aksi = params.get('aksi');
   const presetProject = params.get('proyek');
   const closeModal = () => router.replace(pathname);
+  // Ikon cari di top bar HP.
+  const wantSearch = params.get('cari');
+  const ready = Boolean(snapshot && rab);
+  useEffect(() => {
+    if (!wantSearch || !ready) return;
+    searchRef.current?.focus();
+    searchRef.current?.scrollIntoView({ block: 'center' });
+    router.replace(pathname, { scroll: false });
+  }, [wantSearch, ready, router, pathname]);
   const [filter, setFilter] = useState<'SEMUA' | RabStatusLabel>('SEMUA');
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
@@ -145,13 +169,22 @@ function RabHome() {
   };
   const shown = rows.filter((r) => (filter === 'SEMUA' || r.status === filter) && matches(r) && inFacets(r)).sort(sorters[sortBy]);
 
-  const withRab = rows.filter((r) => r.header);
+  const withRab = rows.filter((r) => r.header).sort((a, b) => a.header!.created_at.localeCompare(b.header!.created_at));
+  const signed = (r: Row) => r.status === 'Disetujui' || r.status === 'Ada Addendum';
+  let sum = 0;
   const kpi = {
     total: withRab.reduce((s, r) => s + r.grandTotal, 0),
-    draft: rows.filter((r) => r.status === 'Sedang Dikerjakan').length,
-    locked: rows.filter((r) => r.status === 'Disetujui' || r.status === 'Ada Addendum').length,
-    none: rows.filter((r) => r.status === 'Belum Ada RAB').length,
+    approved: withRab.filter(signed).reduce((s, r) => s + r.grandTotal, 0),
+    series: withRab.map((r) => (sum += r.grandTotal)),
   };
+  const activity = useMemo(() => {
+    if (!snapshot || !rab) return [];
+    const seen = snapshot.projects.filter((p) => !onlineMode || levelOf(p.project_id, activeUser?.role) > 0);
+    const rowsAt = new Map<string, string>();
+    for (const i of rab.rab_work_items) if ((i.updated_at || '') > (rowsAt.get(i.rab_id) || '')) rowsAt.set(i.rab_id, i.updated_at);
+    return recentActivity({ projects: seen, headers: rab.rab_headers, addendums: rab.rab_addendums, imports: rab.rab_historical_imports, rowsAt });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, rab, onlineMode, activeUser?.role, access]);
   const masters = rab?.rab_work_masters.length || 0;
 
   if (!snapshot || !rab) {
@@ -160,54 +193,20 @@ function RabHome() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Header & branding RaB.Ku */}
-      <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-card bg-primary text-primary-fg shadow-sm">
-            <Calculator className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">RaB.Ku</h1>
-            <p className="text-sm text-slate-500">Rencana Anggaran Biaya proyek</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex lg:grid-cols-4">
-          <button type="button" className={btnPrimary} onClick={() => router.replace(`${pathname}?aksi=baru`)}>
-            <FilePlus2 /> Buat RAB Baru
-          </button>
-          <button type="button" data-testid="project-new" className={btnSecondary} onClick={() => setProjectModal('NEW')}>
-            <FolderPlus /> Proyek Baru
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => router.replace(`${pathname}?aksi=impor`)}>
-            <FileSpreadsheet /> Impor Excel RAB Lama
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => router.replace(`${pathname}?aksi=aturan`)}>
-            <Lightbulb /> Aturan Saran Item
-          </button>
-        </div>
-      </section>
-
-      {/* KPI */}
-      {/* QA 11 Des 2026: RAP & profit tidak ditampilkan */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatTile label="Total RAB (Klien)" value={rp(kpi.total)} hint={`${withRab.length} proyek ber-RAB`} tone="rab" />
-        <StatTile label="Status RAB" value={`${kpi.locked} Disetujui · ${kpi.draft} Dikerjakan`} hint={`${kpi.none} proyek belum ada RAB`} />
-        <StatTile
-          label="Pustaka Harga"
-          value={`${masters} harga`}
-          hint={
-            <button type="button" className="font-semibold text-slate-700 underline" onClick={() => router.replace(`${pathname}?aksi=impor`)}>
-              {rab.rab_historical_imports.length} file impor
-            </button>
-          }
-        />
-      </section>
+      <PatchTeaser />
+      <BudgetHero total={kpi.total} running={rows.filter((r) => r.project.status === 'BERJALAN').length} approvedPct={kpi.total > 0 ? Math.round((kpi.approved / kpi.total) * 100) : 0} series={kpi.series} />
+      <ActionHub masters={masters} onNewProject={() => setProjectModal('NEW')} />
+      <RecentActivity list={activity} />
+      <h2 id="proyek" className="-mb-2 scroll-mt-20 text-base font-bold text-slate-900">
+        Daftar Proyek <span className="font-medium text-slate-500">({rows.length})</span>
+      </h2>
 
       {/* Cari & urutkan */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <label className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -241,12 +240,19 @@ function RabHome() {
 
       {/* Revisi 25 Des: filter Pemilik Rumah, Lokasi (kecamatan) & Tingkat Rumah */}
       <div data-testid="project-facets" className={`grid grid-cols-2 gap-2 ${anyFacet ? 'md:grid-cols-[repeat(3,minmax(0,1fr))_auto]' : 'md:grid-cols-3'}`}>
-        <select aria-label="Filter Pemilik Rumah" value={owner} onChange={(e) => setOwner(e.target.value)} className={`${facetCls} col-span-2 md:col-span-1 ${owner ? 'border-primary' : 'border-slate-200'}`}>
+        <div className="col-span-2 flex gap-2 md:col-span-1">
+        <select aria-label="Filter Pemilik Rumah" value={owner} onChange={(e) => setOwner(e.target.value)} className={`${facetCls} ${owner ? 'border-primary' : 'border-slate-200'}`}>
           <option value="">Semua Pemilik Rumah</option>
           {owners.map((o) => (
             <option key={o.key} value={o.key}>{o.name} ({o.count})</option>
           ))}
         </select>
+        {canShare && (
+          <button type="button" onClick={() => setOwnerModal(true)} aria-label="Akses Pemilik Rumah" title="Atur akses Pemilik Rumah" data-testid="owner-access" className="grid h-11 w-11 shrink-0 place-items-center rounded-control border-[1.5px] border-slate-200 bg-white text-slate-700 hover:bg-slate-50">
+            <KeyRound className="h-4 w-4" />
+          </button>
+        )}
+        </div>
         <select aria-label="Filter Lokasi" value={district} onChange={(e) => setDistrict(e.target.value)} className={`${facetCls} ${district ? 'border-primary' : 'border-slate-200'}`}>
           <option value="">Semua Lokasi</option>
           <DistrictOptions />
@@ -277,7 +283,7 @@ function RabHome() {
               filter === f ? 'border-transparent bg-brand text-brand-fg' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            {f === 'SEMUA' ? 'Semua Proyek' : f}
+            {f === 'SEMUA' ? 'Semua Proyek' : f} ({f === 'SEMUA' ? rows.length : rows.filter((r) => r.status === f).length})
           </button>
         ))}
       </div>
@@ -290,7 +296,7 @@ function RabHome() {
           </p>
         )}
         {shown.map((r) => (
-          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} onEdit={() => setProjectModal(r.project)} />
+          <ProjectCard key={r.project.project_id} r={r} avg={avgOf(r)} map={accessMap} onAccess={canShare ? () => setShareFor(r) : undefined} onEdit={onlineMode && activeUser?.role === 'STAFF_RAB' && r.project.created_role !== 'STAFF_RAB' ? undefined : () => setProjectModal(r.project)} />
         ))}
       </section>
 
@@ -308,8 +314,11 @@ function RabHome() {
           onCreated={() => setProjectModal(null)}
         />
       )}
+      {ownerModal && <OwnerAccessModal initial={owner} onClose={() => setOwnerModal(false)} />}
+      {shareFor && <ShareModal projectId={shareFor.project.project_id} projectName={shareFor.project.project_name} rabId={shareFor.header?.id} onClose={() => setShareFor(null)} />}
       {aksi === 'baru' && <NewRabModal onClose={closeModal} presetProjectId={presetProject} />}
       {aksi === 'impor' && <ImportExcelModal onClose={closeModal} />}
+      {aksi === 'pustaka' && <PriceLibraryModal onClose={closeModal} />}
       {aksi === 'aturan' && <CompanionRulesModal onClose={closeModal} />}
     </div>
   );
@@ -364,7 +373,8 @@ function ProjectAction({ r }: { r: Row }) {
   );
 }
 
-function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: () => void }) {
+function ProjectCard({ r, avg, map, onAccess, onEdit }: { r: Row; avg: number | null; map: AccessMap | null; onAccess?: () => void; onEdit?: () => void }) {
+  const perm = effectiveAccess(map, r.project);
   const closed = useLevel(r) < 1;
   const origin = projectOrigin(r.project);
   const approved = r.status === 'Disetujui' || r.status === 'Ada Addendum';
@@ -380,7 +390,7 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLS[r.status]}`}>{closed ? 'Tidak dibagikan' : r.status}</span>
-          <button
+          {onEdit && <button
             type="button"
             data-testid="project-edit"
             onClick={onEdit}
@@ -389,10 +399,17 @@ function ProjectCard({ r, avg, onEdit }: { r: Row; avg: number | null; onEdit: (
             className="grid h-8 w-8 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <Pencil className="h-4 w-4" />
-          </button>
+          </button>}
         </div>
       </div>
-      <div className="-mt-2 text-[11px] text-slate-500">{[r.district, r.storeys ? `${r.storeys} lantai` : '', `Dibuat di ${ORIGIN_LABEL[origin]}`].filter(Boolean).join(' · ')}</div>
+      <div className="-mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        <span className="min-w-0 flex-1">{[r.district, r.storeys ? `${r.storeys} lantai` : '', `Dibuat di ${ORIGIN_LABEL[origin]}`].filter(Boolean).join(' · ')}</span>
+        {onAccess && (
+          <button type="button" onClick={onAccess} data-testid="project-access" aria-label={`Akses ${r.project.project_name}`} title={perm.fromOwner ? `Mengikuti Pemilik Rumah ${r.project.owner_name}` : 'Atur siapa yang bisa melihat proyek ini'} className="rounded-full hover:opacity-80">
+            <AccessBadge access={perm.access} />
+          </button>
+        )}
+      </div>
       {r.header ? (
         <div className={`flex flex-col gap-1 rounded-control border p-3 ${approved ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
           <div className={`flex items-center gap-1.5 text-xs font-semibold ${approved ? 'text-emerald-700' : 'text-amber-700'}`}>

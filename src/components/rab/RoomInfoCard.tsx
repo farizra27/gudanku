@@ -336,8 +336,11 @@ export function RoomInfoCard({ site, room, onClose }: { site: RabSiteModel; room
 }
 
 /** Tempat kartu di kanvas 2D: di bawah tombol mengambang, digeser naik bila tidak muat supaya seluruh isinya terjangkau. */
-export function RoomInfoFloat({ left, top, children }: { left: number; top: number; children: ReactNode }) {
+/** Kartu di sisi luar tombol; bila tidak muat, di seberang ruangan (`room` = tepi kiri & kanan ruangan), lalu di atas ruangan. */
+export function RoomInfoFloat({ left: btn, room, top, children }: { left: number; room: [number, number]; top: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const left = btn + 44;
+  const [r0, r1] = room;
   const [fit, setFit] = useState<{ top: number; left: number; max: number } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -346,7 +349,9 @@ export function RoomInfoFloat({ left, top, children }: { left: number; top: numb
     const place = () => {
       const max = Math.max(160, box.clientHeight - 16);
       const t = Math.max(8, Math.min(top, box.clientHeight - Math.min(el.scrollHeight, max) - 8));
-      const l = Math.max(8, Math.min(left, box.clientWidth - el.offsetWidth - 8));
+      const w = el.offsetWidth;
+      const spots = btn >= r1 ? [left, r0 - 18 - w, btn - 8 - w] : [btn - 8 - w, r1 + 18, left];
+      const l = spots.find((x) => x >= 8 && x + w <= box.clientWidth - 8) ?? Math.max(8, Math.min(left, box.clientWidth - w - 8));
       setFit((f) => (f && Math.abs(f.top - t) < 1 && Math.abs(f.left - l) < 1 && f.max === max ? f : { top: t, left: l, max }));
     };
     place();
@@ -354,7 +359,7 @@ export function RoomInfoFloat({ left, top, children }: { left: number; top: numb
     ro.observe(el);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [top, left]);
+  }, [top, left, btn, r0, r1]);
   return (
     <div ref={ref} className="absolute z-20 w-[min(22rem,calc(100%-1rem))]" style={{ left: fit?.left ?? left, top: fit?.top ?? top, maxHeight: fit?.max }} onWheel={(e) => e.stopPropagation()} data-testid="room-info-wrap">
       {children}
