@@ -7,7 +7,7 @@
  * - Inspektor segmen sloof (hapus/pulihkan segmen otomatis, ubah/hapus segmen manual).
  */
 import React from 'react';
-import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import type { AreaColumn } from '@/lib/rab/rabAreaStruct';
 import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
 import type { RebarPiece } from '@/lib/rab/rabRebar';
@@ -16,7 +16,7 @@ import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
-export type StructTool = null | 'addRoom' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
+export type StructTool = null | 'addRoom' | 'cut' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -52,6 +52,7 @@ export const OVERLAY_INIT: OverlayState = { floor: null, opacity: 45, dx: 0, dy:
 export function OverlayControls({
   floor,
   floors,
+  nameOf,
   readOnly,
   overlay,
   onOverlay,
@@ -59,6 +60,8 @@ export function OverlayControls({
 }: {
   floor: number;
   floors: number[];
+  /** Nama lantai (Kelola Lantai). */
+  nameOf: (f: number) => string;
   readOnly: boolean;
   overlay: OverlayState;
   onOverlay: (o: OverlayState) => void;
@@ -83,7 +86,7 @@ export function OverlayControls({
               <option value="">Overlay: tidak ada</option>
               {others.map((f) => (
                 <option key={f} value={f}>
-                  Overlay Lt. {f}
+                  Overlay {nameOf(f)}
                 </option>
               ))}
             </select>
@@ -134,7 +137,7 @@ export function OverlayControls({
                     <RotateCcw /> Sejajar
                   </button>
                   <button type="button" className={btnSecondary} onClick={onSaveOverlay} data-testid="overlay-save">
-                    <Save /> Simpan posisi Lt. {overlay.floor}
+                    <Save /> Simpan posisi {nameOf(overlay.floor)}
                   </button>
                 </>
               )}
@@ -610,6 +613,7 @@ export function autoMenuIcon(label: string): React.ReactNode {
   if (t.startsWith('geser')) return <Move />;
   if (t.includes('ukuran')) return <Ruler />;
   if (t.startsWith('ujung')) return <Anchor />;
+  if (t.startsWith('potong')) return <Scissors />;
   if (t.startsWith('pulihkan')) return <Undo2 />;
   return <Pencil />;
 }

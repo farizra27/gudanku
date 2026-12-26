@@ -10,6 +10,7 @@
  *   bata ×1 luas bukaan, plester/acian/cat ×2 muka.
  * - Semua dikali jumlah unit kembar (tipe unit × jumlah).
  */
+import { plotsTotal } from './rabPlot';
 import { faceFactor, wallShare } from './rabWallShare';
 import { headQty } from './rabOpenHead';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
@@ -663,5 +664,5 @@ export function buildingSummary(site: RabSiteModel): BuildingSummary {
     if (pl && pl.length >= 3) polys.push(pl);
     else if (areaSize(a) > 0) polys.push([[a.x, a.y], [a.x + (Number(a.w) || 0), a.y], [a.x + (Number(a.w) || 0), a.y + (Number(a.h) || 0)], [a.x, a.y + (Number(a.h) || 0)]]);
   }
-  return { luasBangunan: r2(b), luasArea, luasTanah: r2(unionArea(polys) * mult), dakRooftop: r2(rooftopDakArea(raw)) };
+  return { luasBangunan: r2(b), luasArea, luasTanah: r2(raw.plots?.length ? plotsTotal(raw) : unionArea(polys) * mult), dakRooftop: r2(rooftopDakArea(raw)) };
 }

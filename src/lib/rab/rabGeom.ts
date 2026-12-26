@@ -327,3 +327,46 @@ export function distToSeg([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
   const k = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
   return Math.hypot(px - (ax + k * dx), py - (ay + k * dy));
 }
+
+/** Luas irisan dua poligon (m²). Tepat juga untuk poligon cekung & sisi miring: tiap irisan mendatar berlebar linear. */
+export function interArea(A: Pt[], B: Pt[]): number {
+  if (A.length < 3 || B.length < 3) return 0;
+  const a = bboxOf(A);
+  const b = bboxOf(B);
+  const lo = Math.max(a.y0, b.y0);
+  const hi = Math.min(a.y1, b.y1);
+  if (hi - lo < 1e-9 || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 1e-9) return 0;
+  const ys = [lo, hi];
+  for (const [, y] of [...A, ...B]) if (y > lo && y < hi) ys.push(y);
+  A.forEach((p, i) => {
+    const q = A[(i + 1) % A.length];
+    B.forEach((r, j) => {
+      const s = B[(j + 1) % B.length];
+      const d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0]);
+      if (Math.abs(d) < 1e-12) return;
+      const t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d;
+      const u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d;
+      const y = p[1] + t * (q[1] - p[1]);
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && y > lo && y < hi) ys.push(y);
+    });
+  });
+  ys.sort((m, n2) => m - n2);
+  const spans = (P: Pt[], y: number) => {
+    const xs: number[] = [];
+    P.forEach(([x1, y1], i) => {
+      const [x2, y2] = P[(i + 1) % P.length];
+      if (y1 > y !== y2 > y) xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+    });
+    return xs.sort((m, n2) => m - n2);
+  };
+  let sum = 0;
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const h = ys[i + 1] - ys[i];
+    if (h < 1e-9) continue;
+    const y = ys[i] + h / 2;
+    const sa = spans(A, y);
+    const sb = spans(B, y);
+    for (let k = 0; k + 1 < sa.length; k += 2) for (let m = 0; m + 1 < sb.length; m += 2) sum += h * Math.max(0, Math.min(sa[k + 1], sb[m + 1]) - Math.max(sa[k], sb[m]));
+  }
+  return sum;
+}

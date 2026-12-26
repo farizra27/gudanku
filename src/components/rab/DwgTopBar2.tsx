@@ -110,16 +110,36 @@ interface BarTab {
   body: React.ReactNode;
   /** Isi berisi menu yang membuka daftar sendiri, jadi panelnya tidak boleh memotong. */
   free?: boolean;
+  /** Lebar kolom saat semua tab terbuka (fr). */
+  fr?: number;
+  /** Lebar kolom paling besar (rem), supaya kartunya tidak lebih panjang dari isinya. */
+  max?: number;
 }
 
-/** Baris tab + panel isinya. */
-function BarTabs({ tabs, shut, children }: { tabs: BarTab[]; /** Berubah jadi true = panel ditutup (alat yang butuh seluruh kanvas dinyalakan). */ shut: boolean; children?: React.ReactNode }) {
+const OPEN_KEY = 'rabku.dwg.bar2.open';
+
+/** Baris tab + panel isinya; di monitor lebar semua isi tab terbuka berdampingan. */
+function BarTabs({ tabs, shut, wide, children }: { tabs: BarTab[]; wide: boolean; /** Berubah jadi true = panel ditutup (alat yang butuh seluruh kanvas dinyalakan). */ shut: boolean; children?: React.ReactNode }) {
   const [open, setOpen] = React.useState<string | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const strip = React.useRef<HTMLDivElement>(null);
   const panel = React.useRef<HTMLDivElement>(null);
   const [left, setLeft] = React.useState(0);
   const cur = tabs.find((t) => t.id === open);
+  // 26 Des: bisa diciutkan kembali jadi tab; pilihannya diingat per perangkat.
+  const [flat, setFlat] = React.useState(true);
+  React.useEffect(() => {
+    if (window.localStorage.getItem(OPEN_KEY) === '0') setFlat(false);
+  }, []);
+  const putFlat = (v: boolean) => {
+    setFlat(v);
+    setOpen(null);
+    try {
+      window.localStorage.setItem(OPEN_KEY, v ? '1' : '0');
+    } catch {
+      /* abaikan */
+    }
+  };
   React.useEffect(() => {
     if (shut) setOpen(null);
   }, [shut]);
@@ -140,6 +160,24 @@ function BarTabs({ tabs, shut, children }: { tabs: BarTab[]; /** Berubah jadi tr
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     setLeft(Math.max(0, Math.min(st.offsetLeft + b.offsetLeft - st.scrollLeft, r.clientWidth - p.offsetWidth)));
   }, [open]);
+  if (wide && flat)
+    return (
+      <div className="flex min-w-0 flex-1 items-start gap-2" data-testid="bar2-all">
+        <div className="flex min-w-0 flex-1 flex-wrap items-stretch gap-2">
+          {tabs.map((t) => (
+            <section key={t.id} className={`group/bar flex min-w-[15rem] items-stretch gap-2 [&>*]:min-w-0 [&>*]:flex-1 ${t.id === 'bar-mode' ? '[&>*:first-child]:!flex-[0_0_20rem]' : ''}`} data-flat="true" style={{ flex: `${t.fr ?? 1} 1 0`, maxWidth: `${t.max ?? 17}rem` }} aria-label={t.title} data-testid={t.id}>
+              {t.body}
+            </section>
+          ))}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <button type="button" className="grid h-8 w-8 place-items-center rounded-control border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900" aria-label="Ciutkan menu" title="Ciutkan menu" onClick={() => putFlat(false)} data-testid="bar2-fold">
+            <ChevronUp className="h-4 w-4" />
+          </button>
+          {children}
+        </div>
+      </div>
+    );
   return (
     <div ref={root} className="relative flex min-w-0 flex-1 items-center gap-1.5">
       <div ref={strip} className="no-scrollbar relative flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200 bg-white p-0.5" data-testid="bar2-tabs">
@@ -164,6 +202,11 @@ function BarTabs({ tabs, shut, children }: { tabs: BarTab[]; /** Berubah jadi tr
         })}
       </div>
       {children}
+      {wide && (
+        <button type="button" className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100" onClick={() => putFlat(true)} data-testid="bar2-unfold">
+          Buka semua menu <ChevronDown className="h-3.5 w-3.5" />
+        </button>
+      )}
       {cur && (
         <div
           ref={panel}
@@ -265,11 +308,12 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       label: 'Ruangan',
       icon: <SquareDashedMousePointer />,
       glyph: 'ruangan',
-      active: tool === 'addRoom',
+      active: tool === 'addRoom' || tool === 'cut',
       testId: 'menu-ruangan',
       items: [
         { act: 'add', label: 'Tambah Ruangan', hint: 'Klik, tarik, lepas', on: tool === 'addRoom', testId: 'tool-add-room', onClick: () => toggleTool('addRoom') },
         { act: 'edit', label: 'Edit Ruangan', hint: 'Klik ruangan di denah', on: false, testId: 'tool-edit-room', onClick: hint('Klik ruangan di denah untuk mengubahnya') },
+        { act: 'edit', glyph: 'potong', label: 'Potong Garis', hint: 'Tarik garis melewati ruangan', on: tool === 'cut', testId: 'tool-cut', onClick: () => toggleTool('cut') },
       ],
     },
     p.lowest && {
@@ -442,6 +486,8 @@ export function DwgTopBar2(p: TopBar2Props) {
       : []),
     {
       id: 'bar-mode',
+      fr: 3.6,
+      max: 55.5,
       title: 'Mode & Layer',
       icon: <Layers />,
       body: (
@@ -475,7 +521,7 @@ export function DwgTopBar2(p: TopBar2Props) {
             </div>
           </Card>
           <Card title="Tampilan Elemen (Layer)" info={`${layersOn} layer aktif`} foot={
-              <div className="divide-y divide-slate-200">
+              <div className="divide-y divide-slate-200 group-data-[flat=true]/bar:grid group-data-[flat=true]/bar:grid-cols-2 group-data-[flat=true]/bar:gap-x-6 group-data-[flat=true]/bar:divide-y-0">
                 <Switch row on={p.structHidden} label="Sembunyikan Tampilan Struktur" testId="hide-struct" onChange={p.onStructHidden} title="Kolom, cakar ayam, sloof, balok, dan besi tulangan (2D & 3D)" />
                 <Switch row on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
               </div>
@@ -527,7 +573,7 @@ export function DwgTopBar2(p: TopBar2Props) {
         </>
       ),
     },
-    { id: 'bar-dimensi', title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
+    { id: 'bar-dimensi', fr: 1.5, max: 24, title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
     {
       id: 'bar-alat',
       title: 'Overlay',
@@ -564,7 +610,7 @@ export function DwgTopBar2(p: TopBar2Props) {
 
   return (
     <div className={`flex items-center gap-1 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'px-2 py-1' : 'px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      <BarTabs tabs={tabs} shut={p.tool === 'addRoom'}>
+      <BarTabs tabs={tabs} shut={p.tool === 'addRoom' || p.tool === 'cut'} wide={!!p.structBelow}>
         {p.overlayOn && (
           <button
             type="button"

@@ -30,6 +30,7 @@ export interface PdfViewOpts {
 }
 
 export const PDF_STROKE: Record<Prim['layer'], string> = {
+  TANAH: '#15803d', // 26 Des: batas bidang tanah
   LISPLANG: '#9a3412',
   TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   JALAN: '#57534e', // Revisi 17 Des: jalan

@@ -1,6 +1,7 @@
 'use client';
 
 /** Besi Tulangan: isi besi & begel tiap jenis kolom, balok & pelat, panjang hak & stek, hasil hitung, dan kebutuhan batang 12 m. */
+import { floorName } from '@/lib/rab/rabFloors';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { RabColJoin, RabRebar, RabRebarKind, RabRebarSpec, RabSiteModel, RabStructure } from '@/types/rab';
@@ -346,7 +347,7 @@ export function RebarSection({ site, readOnly, onChange }: { site: RabSiteModel;
               <li key={i} className="py-1.5 tabular-nums" data-testid="rebar-col-row">
                 <div className="flex justify-between gap-2 font-semibold text-slate-900">
                   <span>
-                    {g.kind === 'K1' ? 'K1' : 'KP'} Lt. {g.floor} · {g.n} kolom
+                    {g.kind === 'K1' ? 'K1' : 'KP'} {floorName(site, g.floor)} · {g.n} kolom
                   </span>
                   <span>
                     {fmt(g.bar)} m · {g.begel} begel

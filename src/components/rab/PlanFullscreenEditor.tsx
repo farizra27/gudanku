@@ -164,6 +164,11 @@ import { MezzCanvas, MezzSection, placeMezz, type MezzPick } from './MezzTools';
 import { mezzById } from '@/lib/rab/rabMezz';
 import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
+import { PlotFills, PlotHandles } from './PlotCanvas';
+import { PlotIcon, PlotPanel } from './PlotPanel';
+import { CutBar, CutLayer, useCutTool } from './CutTool';
+import { HelpPanel } from './HelpPanel';
+import { plotsOn, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
 import { tankById } from '@/lib/rab/rabTank';
 import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick } from './BathTools';
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
@@ -224,6 +229,7 @@ const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border bord
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
+  TANAH: '#15803d', // 26 Des: batas bidang tanah
   LISPLANG: '#9a3412',
   TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   JALAN: '#57534e', // Revisi 17 Des: jalan
@@ -270,7 +276,7 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
+type SideTab = 'rooms' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -295,6 +301,7 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'search', label: 'Cari', icon: <Search /> },
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
+  { id: 'plot', label: 'Luas Tanah', icon: <PlotIcon /> },
   { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
@@ -403,7 +410,8 @@ export function renderPrim(p: Prim, i: number, textScale = 1) {
       fontSize={p.nm ? p.h * textScale : p.h}
       textAnchor="middle"
       dominantBaseline="middle"
-      fill={PLAN_STROKE[p.layer]}
+      fill={p.c ?? PLAN_STROKE[p.layer]}
+      {...(p.nm ? { stroke: '#fffdf2', strokeWidth: 0.05, strokeOpacity: 0.85, paintOrder: 'stroke', strokeLinejoin: 'round' as const } : {})}
       fontWeight={p.h > 0.2 ? 700 : p.layer === 'DIMENSI' ? 600 : 400}
       transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
     >
@@ -1109,6 +1117,11 @@ export function PlanFullscreenEditor({
   const [landPick, setLandPick] = useState<LandPick | null>(null);
   const [landAim, setLandAim] = useState<{ pick: LandPick; p: { x: number; y: number } } | null>(null);
   const landOn = landById(site, landSel)?.floor === floor ? landSel : null;
+  /** 26 Des: bidang tanah terpilih & alat Potong Garis. */
+  const [plotSel, setPlotSel] = useState<string | null>(null);
+  const plots2d = useMemo(() => plotsOn(site, floor), [site, floor]);
+  const plotOn = site.plots?.find((p) => p.id === plotSel) ?? null;
+  const cut = useCutTool(site, floor, structTool === 'cut' && !readOnly);
   const mezzOn = mezzById(site, mezzSel)?.floor === floor ? mezzSel : null;
   const bathOn = bathSel && bathAlive(site, floor, bathSel) ? bathSel : null;
   /** Ornamen arch: terpilih, bentuk yang menunggu klik dinding & titik yang dituju. */
@@ -1241,6 +1254,7 @@ export function PlanFullscreenEditor({
     setBathSel(null);
     setMezzSel(null);
     setLandSel(null);
+    setPlotSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1668,7 +1682,8 @@ export function PlanFullscreenEditor({
       else if (stairPick) setStairPick(null);
       else if (railPick) setRailPick(null);
       else if (pipeAdd) setPipeAdd(null);
-      else if (structTool === 'addRoom') setStructTool(null);
+      else if (structTool === 'cut' && cut.src) cut.setSrc(null);
+      else if (structTool === 'addRoom' || structTool === 'cut') setStructTool(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
@@ -1682,7 +1697,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1883,7 +1898,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1932,6 +1947,7 @@ export function PlanFullscreenEditor({
     setBathSel(null);
     setMezzSel(null);
     setLandSel(null);
+    setPlotSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2883,6 +2899,12 @@ export function PlanFullscreenEditor({
           }
         }
         if (bc) sn = { p: [bc[0], bc[1]], hint: 'As kolom lantai bawah', gx: bc[0], gy: bc[1] };
+      } else if (plots2d.length) {
+        const n = drag.world.length;
+        const q = snapDotToPlots([p.x, p.y], [drag.world[(drag.idx + n - 1) % n], drag.world[(drag.idx + 1) % n]], plots2d);
+        // Sudut ruangan atau kolom yang lebih dekat tetap didahulukan.
+        const far = (t: Pt) => Math.hypot(t[0] - p.x, t[1] - p.y);
+        if (q && (sn.hint !== 'Titik sudut ruangan lain' || far(q) < far(sn.p))) sn = { p: q, hint: 'Menempel batas tanah' };
       }
       setGuide(sn.gx != null || sn.gy != null ? { x: sn.gx, y: sn.gy } : null);
       const world = drag.world.map((q, i) => (i === drag.idx ? sn.p : q));
@@ -2930,17 +2952,27 @@ export function PlanFullscreenEditor({
     const p = toWorld(e.clientX, e.clientY);
     const raw = { ...drag.rc, x: snap(p.x - drag.dx), y: snap(p.y - drag.dy) };
     const movingRoom = rooms.find((r) => r.id === drag.id);
+    // 26 Des: sisi tanah ikut jadi tempat menempel, tanpa melepas ruangan dari tetangga yang sudah ditempelinya.
+    const toLand = (room: RabRoom, from: Rect, rc: Rect): Rect => {
+      if (!plots2d.length) return rc;
+      // Sisi tanah yang lebih dekat daripada tepi ruangan lain didahulukan.
+      const near = stickToPlots(roomPolyOf(room, from), plots2d);
+      if (near && near.d < Math.hypot(rc.x - from.x, rc.y - from.y) - 1e-6) return { ...from, x: Math.round((from.x + near.dx) * 1000) / 1000, y: Math.round((from.y + near.dy) * 1000) / 1000 };
+      const s = stickToPlots(roomPolyOf(room, rc), plots2d);
+      if (!s || (Math.abs(rc.x - from.x) > 1e-6 && Math.abs(s.dx) > 1e-3) || (Math.abs(rc.y - from.y) > 1e-6 && Math.abs(s.dy) > 1e-3)) return rc;
+      return { ...rc, x: Math.round((rc.x + s.dx) * 1000) / 1000, y: Math.round((rc.y + s.dy) * 1000) / 1000 };
+    };
     if (movingRoom && isFreeRoom(movingRoom)) {
       // Tahap 3: ruangan diputar / bersisi miring menempel lewat titik sudutnya.
       const [sx, sy] = stickFree(roomPolyOf(movingRoom, raw), otherVerts(drag.id));
-      setDrag({ ...drag, rc: { ...raw, x: Math.round((raw.x + sx) * 1000) / 1000, y: Math.round((raw.y + sy) * 1000) / 1000 } });
+      setDrag({ ...drag, rc: toLand(movingRoom, raw, { ...raw, x: Math.round((raw.x + sx) * 1000) / 1000, y: Math.round((raw.y + sy) * 1000) / 1000 }) });
       return;
     }
     const others = rooms
       .filter((r) => r.id !== drag.id)
       .map((r) => d.pos.get(r.id)!)
       .filter(Boolean);
-    setDrag({ ...drag, rc: stick(raw, others) });
+    setDrag({ ...drag, rc: movingRoom ? toLand(movingRoom, raw, stick(raw, others)) : stick(raw, others) });
   };
 
   const onUp = (e?: React.PointerEvent) => {
@@ -3112,7 +3144,8 @@ export function PlanFullscreenEditor({
     { id: '3D', label: '3D', testId: 'dwg-view-3d', on: view3d, run: () => setCanvasView('3D') },
     { id: 'TAMPAK', label: 'Tampak', testId: 'dwg-view-elev', on: canvasView === 'TAMPAK', run: () => setCanvasView('TAMPAK') },
   ];
-  const floorLabel = (f: number) => site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f));
+  // 26 Des: nama lantai di tombol = nama di Kelola Lantai.
+  const floorLabel = (f: number) => floorName(site, f);
   const pickGround = () => {
     setLevel3d('GROUND');
     if (!view3d && floor !== lowestFloor) onFloorChange(lowestFloor);
@@ -3379,6 +3412,26 @@ export function PlanFullscreenEditor({
     setSidebarOpen(true);
   };
 
+  /** Potong Garis diterapkan; alat ditutup dan hasilnya disebut singkat. */
+  const finishCut = () => {
+    const r = cut.run();
+    if (!r) return;
+    onChange(r.site);
+    setStructTool(null);
+    clearSelection();
+    setWallCycleMsg(`Terpotong. ${r.dropped ? `${r.dropped} bagian dibuang` : 'Semua bagian disimpan'}${r.lost ? `, ${r.lost} bukaan ikut terhapus` : ''}.`);
+  };
+  /** Mulai Potong Garis, bila perlu langsung mengikuti batas satu bidang tanah. */
+  const startCut = (plotId?: string) => {
+    if (canvasView !== '2D') setCanvasView('2D');
+    clearSelection();
+    setPlacingNote(false);
+    setStructHint('');
+    setStructTool('cut');
+    cut.setSrc(plotId ? { k: 'PLOT', id: plotId } : null);
+    if (mobile) setSidebarOpen(false);
+  };
+
   // Batch 8: fitur Edit Struktur dipakai bersama oleh top bar 2 (layar kecil) dan bar bawah (monitor 1920 px ke atas).
   const structProps: StructMenuProps = {
     lowest: floors[0] === floor,
@@ -3391,6 +3444,7 @@ export function PlanFullscreenEditor({
     onTool: (t0) => {
       // Update 22 Des: Edit / Hapus sloof = nyalakan filternya, lalu klik sloof (asli maupun tambahan) di denah.
       const t = t0 === 'sloof' ? null : t0;
+      if (t === 'cut') return startCut();
       if (t0 === 'sloof') {
         setStructTool(null);
         setSloofDraft(null);
@@ -3534,6 +3588,11 @@ export function PlanFullscreenEditor({
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-3d" onClick={() => { setKebabOpen(false); setExp3dOpen(true); }}>
                       <Box /> Unduh 3D (SketchUp, Blender)
                     </button>
+                    {mobile && (
+                      <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" onClick={() => { setKebabOpen(false); setNotifOpen('help'); }} data-testid="kebab-help">
+                        <GraduationCap /> Cara memakai editor
+                      </button>
+                    )}
                     {rabId && !viewOnly && (
                       <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="client-link" onClick={() => { setKebabOpen(false); setLinkOpen(true); }}>
                         <Link2 /> Tautan 3D klien
@@ -3669,6 +3728,7 @@ export function PlanFullscreenEditor({
           <OverlayControls
             floor={floor}
             floors={floors}
+            nameOf={floorLabel}
             readOnly={readOnly}
             overlay={overlay}
             onOverlay={(o) => {
@@ -3682,7 +3742,7 @@ export function PlanFullscreenEditor({
             }}
           />
         }
-        overlayOn={ovFloor != null ? site.floor_names?.[String(ovFloor)] || `Lt. ${ovFloor}` : undefined}
+        overlayOn={ovFloor != null ? floorName(site, ovFloor) : undefined}
         onOverlayOff={() => setOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
         dims={
           <>
@@ -3906,6 +3966,19 @@ export function PlanFullscreenEditor({
                 />
               ) : sidebarTab === 'tpl' ? (
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
+              ) : sidebarTab === 'plot' ? (
+                <PlotPanel
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  selected={plotSel}
+                  onSelect={(id) => {
+                    clearSelection();
+                    setPlotSel(id);
+                  }}
+                  onSite={onChange}
+                  onCut={startCut}
+                />
               ) : sidebarTab === 'land' ? (
                 <LandSection
                   site={site}
@@ -4205,7 +4278,8 @@ export function PlanFullscreenEditor({
             </div>
           )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
-          {structTool && !readOnly && (() => {
+          {structTool === 'cut' && !readOnly && !view3d && <CutBar cut={cut} mobile={mobile} hasPlot={plots2d.length > 0} onApply={finishCut} onClose={() => setStructTool(null)} />}
+          {structTool && structTool !== 'cut' && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
               addRoom: ['Tambah Ruangan', mobile ? 'Sentuh denah, tarik sampai seukuran ruangan, lalu lepas' : 'Klik denah, tarik sampai seukuran ruangan, lalu lepas. Tahan Shift untuk kotak persegi'],
               addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
@@ -4296,6 +4370,7 @@ export function PlanFullscreenEditor({
               </div>
             </div>
           </div>
+          {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />}
           {!mobile && (
             <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
               {fixes.length > 0 && (
@@ -4328,9 +4403,8 @@ export function PlanFullscreenEditor({
               )}
               <div className="relative flex items-center">
                 {notifOpen === 'help' && (
-                  <div className="absolute right-full top-0 mr-2 w-max max-w-[60vw] rounded-card border border-slate-200 bg-white px-3 py-1.5 text-[0.6875rem] leading-relaxed text-slate-600 shadow-md" data-testid="notif-help-panel">
-                    <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Shift+Klik dinding:</b> Ganti penempatan dinding · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
-                    <b>{floorContacts.length}</b> sisi menyatu
+                  <div className="absolute right-full top-0 mr-2">
+                    <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile={false} view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />
                   </div>
                 )}
                 <button
@@ -5066,6 +5140,22 @@ export function PlanFullscreenEditor({
           >
             {lockCss && !canvasMode && <style>{lockCss}</style>}
             <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
+              {!ground2d && (
+                <PlotFills
+                  site={site}
+                  floor={floor}
+                  selected={plotSel}
+                  readOnly={readOnly}
+                  disabled={canvasMode || lockOn || !!structTool || pipeDraw}
+                  toWorld={toWorld}
+                  onSelect={(id) => {
+                    clearSelection();
+                    setPlotSel(id);
+                    setSidebarTab('plot');
+                  }}
+                  onSite={onChange}
+                />
+              )}
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
                 if (!rc || hiddenRoomIds.has(r.id) || r.view_hidden) return null;
@@ -6012,6 +6102,10 @@ export function PlanFullscreenEditor({
               )}
 
               {structTool === 'addRoom' && !readOnly && <RoomDrawLayer site={site} floor={floor} toWorld={toWorld} k={fontDot / 100} angle={angle} onDraw={finishRoomDraw} onSmall={() => setStructHint('Kotak terlalu kecil. Tarik minimal 50 cm di kedua arah.')} />}
+              {plotOn && plots2d.includes(plotOn) && !readOnly && !plotOn.lock && !plotOn.hide?.includes('DOTS') && !canvasMode && !structTool && !ground2d && (
+                <PlotHandles site={site} floor={floor} plot={plotOn} k={fontDot / 100} angle={angle} toWorld={toWorld} xHeld={xHeld} onSite={onChange} />
+              )}
+              {structTool === 'cut' && !readOnly && <CutLayer site={site} floor={floor} cut={cut} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {pipeAdd && !readOnly && <PipeAddLayer site={site} floor={floor} ground={ground2d} draft={pipeAdd} toWorld={toWorld} k={fontDot / 100} onDraft={setPipeAdd} onDone={finishPipeAdd} onError={setPipeAddErr} />}
 
               {/* Kabel: klik = info & sorotan jalurnya; di bawah lampu & alat supaya keduanya tetap mudah dipilih. */}
@@ -6767,7 +6861,7 @@ export function PlanFullscreenEditor({
           )}
           {stairPick && !readOnly && (
             <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="stair-pick-banner">
-              Klik titik awal (anak tangga pertama) di Lt. {floor}. Ujung atas otomatis menempel ke void.
+              Klik titik awal (anak tangga pertama) di {floorName(site, floor)}. Ujung atas otomatis menempel ke void.
               <button type="button" className="rounded-control border border-amber-400 bg-white px-2 py-0.5" onClick={() => setStairPick(null)}>
                 Batal
               </button>

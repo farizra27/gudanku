@@ -121,7 +121,7 @@ function baseSides(r: RabRoom, N: number): RabRoom['sides'] {
  * Tambah titik sudut di sisi ke-i pada posisi t (0..1 dari Pi ke P(i+1)).
  * `openingsOf` memberi daftar bukaan ruangan saat ini (termasuk data lama doors/windows).
  */
-export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
+export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabRoomOpening[], types: RabOpeningType[], /** Tepat di t (Potong Garis); bawaan ditahan 2% dari ujung. */ exact = false): RabRoom {
   const widthOf: WidthOf = (id) => {
     const t = types.find((x) => x.id === id);
     return t ? holeW(t) : 0.8;
@@ -129,9 +129,13 @@ export function insertRoomDot(r: RabRoom, i: number, t: number, openingsOf: RabR
   let lp = withLocalPoly(r);
   const N = lp.length;
   if (i < 0 || i >= N) return r;
-  const tt = Math.max(0.02, Math.min(0.98, t));
+  const tt = exact ? t : Math.max(0.02, Math.min(0.98, t));
   let cur: RabRoom = { ...r, openings: explodeOpenings(openingsOf), doors: 0, windows: 0 };
   if (N === 4) cur = flip12(cur, lp, widthOf);
+  if (exact) {
+    if (N === 4) cur = flipElec(cur, lp);
+    cur = { ...cur, ...shiftRest(cur, i, natLens(lp)[i] * t) };
+  }
   const lens = natLens(lp);
   const L = lens[i];
   const sAt = L * tt;
@@ -277,4 +281,101 @@ export function settleAfterDelete(before: RabRoom, out: RabRoom, rc: RectLike, j
     if (same) res = { ...res, poly: undefined };
   }
   return res;
+}
+
+/** Simpul potongan ruangan: titik sudut lama (nomor) atau titik baru di dalam ruangan (lokal). */
+export type PieceDot = number | Pt;
+
+/**
+ * 26 Des (Potong Garis): potongan ruangan dari sebagian titik sudutnya. Sisi yang utuh membawa bukaan, roster, cat, alat listrik,
+ * dst.; sisi baru (bekas potongan) polos berjenis `edge`. `dots` berurutan searah titik ruangan.
+ */
+export function subRoom(r0: RabRoom, dots: PieceDot[], edge: RabRoom['sides'][number], openingsOf: RabRoomOpening[], types: RabOpeningType[]): RabRoom {
+  const widthOf: WidthOf = (id) => {
+    const t = types.find((x) => x.id === id);
+    return t ? holeW(t) : 0.8;
+  };
+  const lp0 = withLocalPoly(r0);
+  const N = lp0.length;
+  let cur: RabRoom = { ...r0, openings: explodeOpenings(openingsOf), doors: 0, windows: 0 };
+  if (N === 4) cur = flipElec(flip12(cur, lp0, widthOf), lp0);
+  const lp = dots.map((q) => (typeof q === 'number' ? lp0[q] : q));
+  const M = lp.length;
+  const lens = natLens(lp);
+  const side = new Map<number, number>();
+  const vert = new Map<number, number>();
+  dots.forEach((q, k) => {
+    if (typeof q !== 'number') return;
+    vert.set(q, k);
+    if (dots[(k + 1) % M] === (q + 1) % N) side.set(q, k);
+  });
+  const has = (s: number) => side.has(s);
+  const to = (s: number) => ({ side: side.get(s)! });
+  const rec = <T,>(o: Record<number, T> | Partial<Record<number, T>> | undefined, m: Map<number, number>): Record<number, T> | undefined => {
+    const e = Object.entries(o || {}).filter(([k]) => m.has(Number(k)));
+    return e.length ? Object.fromEntries(e.map(([k, v]) => [m.get(Number(k))!, v as T])) : undefined;
+  };
+  const rosters = cur.rosters?.filter((p) => {
+    const m = /^(?:S:|E:SIDE::)(\d+)$/.exec(p.on);
+    return !m || has(Number(m[1]));
+  });
+  const openings = (cur.openings || []).flatMap((o) => {
+    if (o.side == null) return [o];
+    if (!has(o.side)) return [];
+    const s = side.get(o.side)!;
+    const w = widthOf(o.type_id);
+    if (w > lens[s] + 1e-6) return [];
+    // Bukaan yang tersentuh ujung potongan digeser masuk ke sisinya.
+    return [{ ...o, side: s, placements: o.placements?.map((p) => (p.offset != null && Number.isFinite(p.offset) ? { ...p, offset: r3(Math.max(0, Math.min(lens[s] - w, Number(p.offset)))) } : p)) }];
+  });
+  let out: RabRoom = {
+    ...cur,
+    poly: lp.map((p) => [r3(p[0]), r3(p[1])] as Pt),
+    sides: dots.map((q, k) => (typeof q === 'number' && side.get(q) === k ? cur.sides[q] ?? 'LUAR' : edge)),
+    openings,
+    open_segments: rec(cur.open_segments, side),
+    ...mapHeads(cur, (s) => (has(s) ? [side.get(s)!] : [])),
+    ...mapLisp(cur.lisp, (s) => (has(s) ? [to(s)] : [])),
+    ...mapRosters(rosters, to),
+    ...mapArches(cur.arches?.filter((a) => has(a.side)), to),
+    ...mapBath({ ...cur, ...(cur.niches ? { niches: cur.niches.filter((q) => has(q.side)) } : {}), ...(cur.screens ? { screens: cur.screens.filter((q) => has(q.side)) } : {}) }, to),
+    ...mapCorners(cur.corner_glass, (v) => vert.get(v) ?? null),
+    ...mapRoomKolomOff(cur, (v) => vert.get(v) ?? null),
+    ...(cur.wall_shape ? { wall_shape: mapShapes(cur.wall_shape, (s) => (has(s) ? { side: side.get(s)!, flip: false } : null)) } : {}),
+    ...(cur.side_h ? { side_h: rec(cur.side_h, side) } : {}),
+    ...(cur.open_edges ? { open_edges: rec(cur.open_edges, side) } : {}),
+    ...(cur.corner_r ? { corner_r: rec(cur.corner_r, vert) } : {}),
+    ...(cur.retain ? { retain: cur.retain.filter((q) => has(q.side)).map((q) => ({ ...q, side: side.get(q.side)! })) } : {}),
+    ...(cur.sloof_drop ? { sloof_drop: cur.sloof_drop.filter(has).map((s) => side.get(s)!) } : {}),
+    ...(cur.elec ? { elec: cur.elec.filter((q) => has(q.side)).map((q) => ({ ...q, side: side.get(q.side)!, off: r3(Math.max(0, Math.min(lens[side.get(q.side)!], q.off))) })) } : {}),
+    ...(cur.extra_walls ? { extra_walls: cur.extra_walls.filter((q) => q.pts || has(q.side)).map((q) => (q.pts ? q : { ...q, side: side.get(q.side)! })) } : {}),
+    ...(cur.peil_slope ? { peil_slope: has(cur.peil_slope.side) ? { ...cur.peil_slope, side: side.get(cur.peil_slope.side)! } : undefined } : {}),
+    inner_slab_polygon: undefined,
+    dak_rail: undefined,
+  };
+  if (M === 4) out = flipElec(flip12(out, lp, widthOf), lp);
+  return out;
+}
+
+/** Jarak alat listrik di sisi 1 & 2 ruangan 4 titik diukur dari ujung akhirnya, sama dengan bukaan (lihat flip12). */
+function flipElec(r: RabRoom, lp: Pt[]): RabRoom {
+  if (!r.elec?.length) return r;
+  const lens = natLens(lp);
+  return { ...r, elec: r.elec.map((q) => (q.side === 1 || q.side === 2 ? { ...q, off: r3(Math.max(0, lens[q.side] - q.off)) } : q)) };
+}
+
+/** Data per sisi yang tidak ikut dipindah insertRoomDot: titik baru di sisi i, `at` m dari awal sisi. */
+function shiftRest(r: RabRoom, i: number, at: number): Partial<RabRoom> {
+  const to = (s: number) => (s === i ? [i, i + 1] : [s > i ? s + 1 : s]);
+  const rec = <T,>(o: Record<number, T>) => Object.fromEntries(Object.entries(o).flatMap(([k, v]) => to(Number(k)).map((s) => [s, v] as const))) as Record<number, T>;
+  return {
+    ...(r.elec ? { elec: r.elec.map((q) => (q.side === i && q.off > at ? { ...q, side: i + 1, off: r3(q.off - at) } : { ...q, side: q.side > i ? q.side + 1 : q.side })) } : {}),
+    ...(r.side_h ? { side_h: rec(r.side_h) } : {}),
+    ...(r.open_edges ? { open_edges: rec(r.open_edges) } : {}),
+    ...(r.corner_r ? { corner_r: Object.fromEntries(Object.entries(r.corner_r).map(([k, v]) => [Number(k) > i ? Number(k) + 1 : Number(k), v])) } : {}),
+    ...(r.retain ? { retain: r.retain.flatMap((q) => to(q.side).map((side) => ({ ...q, side }))) } : {}),
+    ...(r.sloof_drop ? { sloof_drop: r.sloof_drop.flatMap(to) } : {}),
+    ...(r.extra_walls ? { extra_walls: r.extra_walls.map((q) => ({ ...q, side: q.side > i || (q.side === i && q.at === 'END') ? q.side + 1 : q.side })) } : {}),
+    ...(r.peil_slope && r.peil_slope.side > i ? { peil_slope: { ...r.peil_slope, side: r.peil_slope.side + 1 } } : {}),
+  };
 }
