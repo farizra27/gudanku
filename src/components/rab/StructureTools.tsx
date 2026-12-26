@@ -585,6 +585,8 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
 };
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND', 'NO_FURN'];
+/** 26 Des: pilihan Tampilan yang termasuk struktur (ikut mati lewat Sembunyikan Tampilan Struktur). */
+export const STRUCT_EXTRA: ShowExtra[] = ['CAKAR', 'KOLOM', 'GANTUNG', 'BESI'];
 /** Revisi 17 Des: tampilan bawaan saat editor dibuka & tombol Normal. */
 export const DEFAULT_EXTRA: ShowExtra[] = ['NO_PEIL', 'NO_STAIR_IND'];
 

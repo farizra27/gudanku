@@ -138,7 +138,7 @@ import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
-import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { RoomDrawLayer } from './RoomDrawLayer';
 import { addDrawnRoom, type Box as RoomBox } from '@/lib/rab/rabRoomDraw';
@@ -343,8 +343,8 @@ function PickMenu({ label, items, testId }: { label: string; items: { id: string
       }}
     >
       <button type="button" className="flex h-9 min-w-0 max-w-full items-center gap-1 rounded-full bg-[#141414] pl-2.5 pr-2 text-xs font-bold text-[#fff]" aria-haspopup="menu" aria-expanded={open} aria-label={`${label}: ${cur.label}`} onClick={() => setOpen(!open)} data-testid={testId}>
-        <PillDot />
-        {pillIcon(cur.id)}
+        <span className="contents max-[539px]:hidden"><PillDot /></span>
+        <span className="contents max-[389px]:hidden">{pillIcon(cur.id)}</span>
         <span className="truncate">{cur.label}</span>
         <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -1007,6 +1007,25 @@ export function PlanFullscreenEditor({
   const normalMode = beamView.length === 0 && extraShow.length === DEFAULT_EXTRA.length && DEFAULT_EXTRA.every((k) => extraShow.includes(k)) && !viewRoom;
   const setNormalMode = () => { setExtraShow([...DEFAULT_EXTRA]); setBeamView([]); setViewRoom(false); };
 
+  /** 26 Des (Fariz): Mode & Layer › Sembunyikan Tampilan Struktur — kolom, pondasi, sloof, balok & besi (2D dan 3D). */
+  const structHidden = !showStruct && beamView.length === 0 && !extraShow.some((k) => STRUCT_EXTRA.includes(k));
+  /** Layer struktur yang menyala sebelum disembunyikan; dikembalikan saat filternya dimatikan. */
+  const structLayersRef = useRef<{ beam: BeamFilter[]; extra: ShowExtra[] }>({ beam: [], extra: [] });
+  const setStructHidden = (hide: boolean) => {
+    if (hide) {
+      structLayersRef.current = { beam: beamView, extra: extraShow.filter((k) => STRUCT_EXTRA.includes(k)) };
+      setExtraShow(extraShow.filter((k) => !STRUCT_EXTRA.includes(k)));
+      if (beamView.length) setBeamView([]);
+      setStructTool(null);
+      setStructHint('');
+    } else {
+      const { beam, extra } = structLayersRef.current;
+      if (extra.length) setExtraShow([...extraShow, ...extra]);
+      if (beam.length) setBeamView(beam);
+      structLayersRef.current = { beam: [], extra: [] };
+    }
+    onShowStructChange(!hide);
+  };
   const [structTool, setStructTool] = useState<StructTool>(null);
   const [sloofDraft, setSloofDraft] = useState<Pt | null>(null);
   /** Revisi 15 Des: pratinjau ujung balok mengikuti kursor (Shift = kunci sudut). */
@@ -3165,6 +3184,7 @@ export function PlanFullscreenEditor({
       balok: beamView.includes('BALOK'),
       ring: beamView.includes('RING'),
       noStair: viewRoom,
+      noStruct: structHidden,
       // Revisi 20 Des: filter Balok Gantung, Plint & Peil juga berlaku di 3D.
       gantung: extraShow.includes('GANTUNG'),
       plint: extraShow.includes('PLINT'),
@@ -3177,7 +3197,7 @@ export function PlanFullscreenEditor({
       hideElec: hideGrp.elec,
       hidePipe: hideGrp.pipe,
     }),
-    [extraShow, beamView, viewRoom, netOn, hideGrp]
+    [extraShow, beamView, viewRoom, netOn, hideGrp, structHidden]
   );
   /** Revisi 3D 17 Des: klik kusen/daun di 3D → pilih bukaan itu & buka Edit Pintu/Jendela (inspektor bukaan). */
   const pickLater = useRef<[string, number, V3?] | null>(null);
@@ -3454,7 +3474,7 @@ export function PlanFullscreenEditor({
       {live && <FollowFrame />}
       {/* Update 10 Des (mobile): kiri [kembali][Lt. 1][Lt. 2], kanan [undo][redo][simpan][menu kebab: Tampilkan Struktur, Unduh] */}
       {mobile && (
-        <header className="flex items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-1.5 shadow-sm" style={uiZoom} data-testid="dwg-topbar-1">
+        <header className="flex items-center gap-1.5 border-b max-[429px]:gap-1 border-slate-200 bg-white px-2 py-1.5 shadow-sm" style={uiZoom} data-testid="dwg-topbar-1">
           <button
             type="button"
             className="grid h-9 w-9 shrink-0 place-items-center rounded-control border-[1.5px] border-slate-300 bg-white text-slate-900 [&_svg]:h-4 [&_svg]:w-4"
@@ -3467,27 +3487,27 @@ export function PlanFullscreenEditor({
           </button>
           {narrowBar ? <PickMenu label="Mode kanvas" items={pickCanvas} testId="dwg-view-menu" /> : view2d3d(true)}
           {floors.length > 0 && !elevView && <PickMenu label="Lantai DWG" items={pickLevel} testId="dwg-floor-menu" />}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            {/* Layar sempit: Normal tetap ada di menu Mode Tampilan pada bar kedua. */}
-            {!narrowBar && <button type="button" className={`grid h-9 w-9 place-items-center rounded-control border-[1.5px] text-slate-900 [&_svg]:h-4 [&_svg]:w-4 ${normalMode ? 'border-primary bg-primary/15' : 'border-transparent hover:bg-slate-100'}`} onClick={setNormalMode} aria-pressed={normalMode} aria-label="Normal" title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
+          <div className="ml-auto flex shrink-0 items-center gap-1 max-[429px]:gap-0.5">
+            {/* 26 Des (Fariz): tombol Normal selalu ada di top bar, juga di HP. Tombol & pil dirampingkan supaya muat. */}
+            <button type="button" className={`grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control border-[1.5px] text-slate-900 [&_svg]:h-4 [&_svg]:w-4 ${normalMode ? 'border-primary bg-primary/15' : 'border-transparent hover:bg-slate-100'}`} onClick={setNormalMode} aria-pressed={normalMode} aria-label="Normal" title="Kembali ke tampilan Normal (tombol N)" data-testid="shortcut-normal">
               <Eye />
-            </button>}
+            </button>
             {!readOnly && (
               <>
-                <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={undo} disabled={!pastRef.current.length} aria-label="Undo" title="Undo" data-testid="dwg-undo">
+                <button type="button" className="grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={undo} disabled={!pastRef.current.length} aria-label="Undo" title="Undo" data-testid="dwg-undo">
                   <Undo2 />
                 </button>
-                <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={redo} disabled={!futureRef.current.length} aria-label="Redo" title="Redo" data-testid="dwg-redo">
+                <button type="button" className="grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control text-slate-900 hover:bg-slate-100 disabled:text-slate-300 [&_svg]:h-4 [&_svg]:w-4" onClick={redo} disabled={!futureRef.current.length} aria-label="Redo" title="Redo" data-testid="dwg-redo">
                   <Redo2 />
                 </button>
-                <button type="button" className="grid h-9 w-9 place-items-center rounded-control bg-action text-slate-900 shadow-sm hover:brightness-95 [&_svg]:h-4 [&_svg]:w-4" onClick={markSaved} aria-label={savedAt ? 'Tersimpan' : 'Simpan'} title={savedAt ? 'Tersimpan' : 'Simpan'} data-testid="dwg-save">
+                <button type="button" className="grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control bg-action text-slate-900 shadow-sm hover:brightness-95 [&_svg]:h-4 [&_svg]:w-4" onClick={markSaved} aria-label={savedAt ? 'Tersimpan' : 'Simpan'} title={savedAt ? 'Tersimpan' : 'Simpan'} data-testid="dwg-save">
                   <Save />
                 </button>
               </>
             )}
             {live && <LiveAvatars max={2} />}
             <div className="relative">
-              <button type="button" className="grid h-9 w-9 place-items-center rounded-control text-slate-900 hover:bg-slate-100 [&_svg]:h-5 [&_svg]:w-5" aria-label="Menu lainnya" aria-expanded={kebabOpen} onClick={() => setKebabOpen((o) => !o)} data-testid="dwg-kebab">
+              <button type="button" className="grid h-9 w-9 max-[429px]:w-8 place-items-center rounded-control text-slate-900 hover:bg-slate-100 [&_svg]:h-5 [&_svg]:w-5" aria-label="Menu lainnya" aria-expanded={kebabOpen} onClick={() => setKebabOpen((o) => !o)} data-testid="dwg-kebab">
                 <EllipsisVertical />
               </button>
               {kebabOpen && (
@@ -3640,6 +3660,8 @@ export function PlanFullscreenEditor({
         onExtraShow={setExtraShow}
         viewRoom={viewRoom}
         onViewRoom={setViewRoom}
+        structHidden={structHidden}
+        onStructHidden={setStructHidden}
         placingNote={placingNote}
         onNote={() => setPlacingNote((v) => !v)}
         onRelayout={relayout}

@@ -45,6 +45,24 @@ export function isMultiSide(r: Pick<RabRoom, 'poly'>): boolean {
   return sideCount(r) !== 4;
 }
 
+/**
+ * 26 Des (Fariz): ukuran ruangan diisi per sisi (A-B, B-C, ...) bila titiknya bukan 4, atau 4 titik tetapi ada sudut
+ * yang bukan 90° (toleransi ±0,1°). Kotak tegak lurus tetap memakai Panjang × Lebar.
+ */
+export function sizedPerSide(r: Pick<RabRoom, 'poly'>): boolean {
+  if (isMultiSide(r)) return true;
+  if (!hasPoly(r)) return false;
+  const P = r.poly as Pt[];
+  return P.some((p, i) => {
+    const a = P[(i + P.length - 1) % P.length];
+    const b = P[(i + 1) % P.length];
+    const la = dist(p, a);
+    const lb = dist(p, b);
+    if (la < 1e-6 || lb < 1e-6) return true;
+    return Math.abs(((a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1])) / (la * lb)) > 0.00175;
+  });
+}
+
 /** Panjang sisi alami (Pi → P(i+1)) poligon lokal. */
 function natLens(lp: Pt[]): number[] {
   return lp.map((p, i) => dist(p, lp[(i + 1) % lp.length]));

@@ -76,6 +76,8 @@ function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
 
 /** 0 = sembunyi, 1 = tampil, 2 = bayangan (garis pucat saja, mis. pelat lantai dasar di tampilan Ground). */
 function visOf(it: Item3, level: Level3, floor: number, lowest: number, sh?: Show3): 0 | 1 | 2 {
+  // 26 Des: Sembunyikan Tampilan Struktur → pondasi, sloof & kolom tanam (termasuk potongan di atas tanah) ikut hilang.
+  if (sh?.noStruct && it.gsub) return 0;
   if (level === 'GROUND') return it.floor === GROUND ? 1 : it.kind === 'FLOOR' && it.floor === lowest ? 2 : 0;
   // Revisi 20 Des: filter Tampilan 2D Cakar Ayam / Sloof / Kolom → pondasi, sloof & kolom tanam ikut tampil di tab lantai
   // (utuh dari tab Ground; potongan di atas tanah yang dobel disembunyikan).
