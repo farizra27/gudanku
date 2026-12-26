@@ -13,6 +13,7 @@ import { openPdf, pdfPage, scaleFromDims } from '@/lib/rab/rabPdfRead';
 import { binarize, skewAngle, toGray, traceRooms, traceToDxf, wallMask, warp, type TraceFix, type WallStyle } from '@/lib/rab/rabTrace';
 import { fmt } from '@/lib/rab/rabRooms';
 import { btnGhostSm, btnPrimary, btnSecondary, inputCls, selectCls } from './RabUi';
+import { StepBar } from './StepBar';
 import { usePanZoom } from './usePanZoom';
 
 /** Latar layar tinjau: alamat gambar & ukurannya (m). */
@@ -225,24 +226,17 @@ export function PlanTraceModal({ file, onClose, onDone }: { file: File; onClose:
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-base font-bold text-slate-900">Baca denah · {file.name}</h3>
-            <ol className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold">
-              {steps.map((s, i) => (
-                <li key={s.k} className={`inline-flex items-center gap-1.5 ${i === at ? 'text-slate-900' : 'text-slate-500'}`} aria-current={i === at ? 'step' : undefined}>
-                  <span className={`grid h-5 w-5 place-items-center rounded-full text-[0.6875rem] ${i <= at ? 'bg-primary text-slate-900' : 'bg-slate-200 text-slate-600'}`}>{i + 1}</span>
-                  {s.label}
-                </li>
-              ))}
-            </ol>
           </div>
           <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
             <X />
           </button>
         </div>
+        <StepBar steps={steps.map((s) => s.label)} at={at} />
 
         {step === 'SKALA' && work && (
-          <div className="flex flex-wrap items-end gap-3 rounded-card border border-slate-200 bg-slate-50 p-3">
+          <div className="grid grid-cols-2 items-end gap-3 rounded-card border border-slate-200 bg-slate-50 p-3 sm:flex sm:flex-wrap">
             {pages > 1 && (
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+              <label className="col-span-2 flex flex-col gap-1 text-xs font-semibold text-slate-600">
                 Halaman
                 <select className={selectCls} value={page} disabled={!!busy} onChange={(e) => void showPage(Number(e.target.value))} data-testid="trace-page">
                   {Array.from({ length: pages }, (_, i) => (
@@ -253,17 +247,21 @@ export function PlanTraceModal({ file, onClose, onDone }: { file: File; onClose:
                 </select>
               </label>
             )}
-            <label className="flex w-40 flex-1 flex-col gap-1 sm:w-44 sm:flex-none text-xs font-semibold text-slate-600">
-              Panjang garis merah (m)
+            <label className={`flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600 sm:w-44 ${isPdf ? 'col-span-2' : ''}`}>
+              <span className="flex items-center gap-1.5">
+                <span className="h-1 w-4 shrink-0 rounded-full bg-red-600" aria-hidden /> Garis merah (m)
+              </span>
               <input className={inputCls} inputMode="decimal" placeholder={auto ? fmt(span / auto.px) : 'mis. 3,5'} value={real} onChange={(e) => setReal(e.target.value.replace(/[^\d.,]/g, ''))} data-testid="trace-real" />
             </label>
             {!isPdf && (
-              <label className="flex w-40 flex-1 flex-col gap-1 sm:w-44 sm:flex-none text-xs font-semibold text-slate-600">
-                Panjang garis biru (m)
+              <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600 sm:w-44">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1 w-4 shrink-0 rounded-full bg-sky-600" aria-hidden /> Garis biru (m)
+                </span>
                 <input className={inputCls} inputMode="decimal" placeholder="disarankan" value={real2} onChange={(e) => setReal2(e.target.value.replace(/[^\d.,]/g, ''))} data-testid="trace-real2" />
               </label>
             )}
-            <p className="min-w-0 flex-1 basis-64 text-xs text-slate-600">
+            <p className="col-span-2 min-w-0 sm:flex-1 sm:basis-64 text-xs text-slate-600">
               {auto && !typed ? (
                 <>
                   <b className="text-slate-900">{auto.from}</b> Cek dengan menaruh garis merah di ukuran yang Anda tahu: sekarang terbaca {fmt(span / auto.px)} m. Kalau tidak cocok, isi panjang sebenarnya.

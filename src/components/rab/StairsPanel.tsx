@@ -33,6 +33,7 @@ import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoid
 import { copyStair } from '@/lib/rab/rabClipboard';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 import { StairThumb } from './CardThumbs';
+import { StairSegments } from './StairSegments';
 
 /**
  * QA 18 Des (revisi): Menonjol ↔ Terbenam. Menonjol = trap di lantai ruangan bawah, ujung atasnya di tepi ruangan
@@ -141,15 +142,12 @@ export function StairsSection({
   const [xyClip, setXyClip] = React.useState<{ x: number; y: number } | null>(null);
   // Revisi 10 Des malam: tangga Tampilan → Struktur perlu konfirmasi (ikut dihitung RAB).
   const [confirmStruct, setConfirmStruct] = React.useState<{ id: string; act: 'MAKE' | 'COPY' } | null>(null);
-  const setSeg = (st: RabStair, idx: number, p: Partial<RabStairSegment>) =>
-    patch(st.id, { segments: (st.segments || []).map((g, i) => (i === idx ? { ...g, ...p } : g)) });
   const addSeg = (st: RabStair, kind: RabStairSegment['kind']) => {
     const segs = [...(st.segments || [])];
     if (segs.length) segs[segs.length - 1] = { ...segs[segs.length - 1], turn: segs[segs.length - 1].turn ?? 90 };
     segs.push(kind === 'FLIGHT' ? { id: rabUid(), kind, steps: 4 } : { id: rabUid(), kind });
     patch(st.id, { segments: segs });
   };
-  const delSeg = (st: RabStair, idx: number) => patch(st.id, { segments: (st.segments || []).filter((_, i) => i !== idx) });
   // Revisi 17 Des: tangga otomatis ke void lantai atas.
   const up = floorAbove(site, floor);
   const voids = React.useMemo(() => upperVoids(site, floor), [site, floor]);
@@ -258,7 +256,7 @@ export function StairsSection({
         return (
           <div
             key={st.id}
-            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? 'border-amber-400 bg-primary/5' : 'border-slate-200 bg-white'}`}
+            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? '-order-1 border-amber-400 bg-primary/5' : 'border-slate-200 bg-white'}`}
             data-testid="stair-card"
           >
             <button type="button" className="flex items-center gap-3 text-left" aria-expanded={open} onClick={() => onSelect?.(open ? null : st.id)} data-testid="stair-head">
@@ -272,6 +270,18 @@ export function StairsSection({
                 </span>
               </span>
             </button>
+            {/* 26 Des (Fariz): rangkaian tampil paling atas begitu tangga dibuka. */}
+            {open && st.kind === 'LURUS' && (
+              <StairSegments
+                st={st}
+                going={g.goings[0] ?? 0.28}
+                readOnly={readOnly}
+                view={view}
+                onSegs={(segments) => patch(st.id, { segments })}
+                onAdd={(kind) => addSeg(st, kind)}
+                onRemove={() => remove(st.id)}
+              />
+            )}
             {st.view_only && (
               <div className="flex flex-wrap items-center gap-2 rounded-control border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800" data-testid="stair-view-only">
                 Salinan tampilan · tidak masuk hitungan RAB
@@ -608,7 +618,7 @@ export function StairsSection({
                   )}
                 </div>
 
-                {st.kind === 'TRAP' ? null : st.kind === 'PUTAR' ? (
+                {st.kind === 'PUTAR' ? (
                   <div className="grid grid-cols-3 gap-2">
                     <label className={lbl}>
                       Diameter (m)
@@ -632,79 +642,8 @@ export function StairsSection({
                       </select>
                     </label>
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {!lock && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="font-semibold text-slate-600">Hitung otomatis:</span>
-                        {(Object.keys(STAIR_PRESET_LABEL) as StairPreset[]).map((k) => (
-                          <button key={k} type="button" className={btnGhostSm} onClick={() => patch(st.id, { segments: autoSegments(st.height, st.width, k) })}>
-                            {STAIR_PRESET_LABEL[k]}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,minmax(0,3.6rem))_2rem] items-end gap-1 text-[0.6875rem] font-semibold text-slate-500">
-                      <span>Rangkaian</span>
-                      <span>Jumlah</span>
-                      <span>P / panjang (m)</span>
-                      <span>L (m)</span>
-                      <span>Belok (°)</span>
-                      <span />
-                      {(st.segments || []).map((sg, i) => (
-                        <React.Fragment key={sg.id}>
-                          <select
-                            disabled={lock}
-                            value={sg.kind}
-                            onChange={(e) => setSeg(st, i, { kind: e.target.value as RabStairSegment['kind'] })}
-                            className={`${field} text-xs`}
-                            aria-label={`Jenis rangkaian ${i + 1}`}
-                          >
-                            <option value="FLIGHT">Anak tangga</option>
-                            <option value="BORDES">Bordes</option>
-                          </select>
-                          {sg.kind === 'FLIGHT' ? (
-                            <DraftNumber value={sg.steps ?? 1} disabled={readOnly} onCommit={(v) => setSeg(st, i, { steps: Math.max(view ? 0 : 1, Math.round(v)) })} className={`${field} text-right`} aria-label={`Jumlah anak tangga ${i + 1}`} />
-                          ) : (
-                            <span className="text-center text-slate-400">–</span>
-                          )}
-                          <DraftNumber
-                            value={sg.kind === 'FLIGHT' ? sg.tread ?? g.goings[0] ?? 0.28 : sg.length ?? sg.width ?? st.width}
-                            decimals={2}
-                            disabled={lock}
-                            onCommit={(v) => setSeg(st, i, sg.kind === 'FLIGHT' ? { tread: v > 0 ? v : undefined } : { length: v > 0 ? v : undefined })}
-                            className={`${field} text-right`}
-                            aria-label={sg.kind === 'FLIGHT' ? `P anak tangga ${i + 1}` : `Panjang bordes ${i + 1}`}
-                          />
-                          <DraftNumber value={sg.width ?? st.width} decimals={2} disabled={lock} onCommit={(v) => setSeg(st, i, { width: v > 0 && v !== st.width ? v : undefined })} className={`${field} text-right`} aria-label={`L rangkaian ${i + 1}`} />
-                          <DraftNumber value={sg.turn ?? 0} disabled={lock || i === (st.segments || []).length - 1} onCommit={(v) => setSeg(st, i, { turn: v ? Math.max(-180, Math.min(180, v)) : undefined })} className={`${field} text-right`} aria-label={`Belok setelah rangkaian ${i + 1}`} />
-                          {!lock ? (
-                            <button type="button" aria-label={`Hapus rangkaian ${i + 1}`} className="grid h-9 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-red-600" onClick={() => delSeg(st, i)}>
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          ) : (
-                            <span />
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-                    {!lock && (
-                      <div className="flex flex-wrap gap-1.5">
-                        <button type="button" className={btnGhostSm} onClick={() => addSeg(st, 'FLIGHT')}>
-                          <Plus /> Anak tangga
-                        </button>
-                        <button type="button" className={btnGhostSm} onClick={() => addSeg(st, 'BORDES')}>
-                          <Plus /> Bordes
-                        </button>
-                      </div>
-                    )}
-                    {view && <p className="text-[0.6875rem] font-semibold text-sky-800" data-testid="stair-view-hint">Tangga tampilan: hanya putaran, jumlah anak tangga (boleh 0, winder tetap) dan posisi X/Y yang bisa diubah.</p>}
-                    <p className="text-[0.6875rem] text-slate-500">
-                      Belok + = kanan, − = kiri. Dua rangkaian anak tangga yang langsung berbelok (tanpa bordes) otomatis disambung anak tangga diagonal (winder). Belok ±180° = tangga U.
-                    </p>
-                  </div>
-                )}
-                {!readOnly && (
+                ) : null}
+                {!readOnly && st.kind !== 'LURUS' && (
                   <button type="button" className={`${btnGhostSm} self-start text-red-700`} onClick={() => remove(st.id)}>
                     <Trash2 /> Hapus tangga
                   </button>

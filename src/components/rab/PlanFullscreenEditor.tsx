@@ -201,7 +201,7 @@ import { finishEdges, finishSpan, getFinish, setFinish, type FinishEdge } from '
 import { beamDist, editBeamDefaults, editBeams, moveBeamsWithRoom, patchEditBeam, removeEditBeam, restoreEditBeam, type EditBeam } from '@/lib/rab/rabBeamEdit';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
-import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
+import { stairCenter, stairGeometry, stairHit, stairPrims, stairShapeName, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { getUiZoom, toCssPx } from '@/lib/uiScale';
@@ -1256,6 +1256,7 @@ export function PlanFullscreenEditor({
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
   const stairsHere = useMemo(() => stairsOn(site.stairs, floor), [site.stairs, floor]);
+  const openStair = sidebarTab === 'stairs' ? stairsHere.find((s) => s.id === selectedStairId) : undefined;
   const stairGeos = useMemo(() => new Map(stairsHere.map((st) => [st.id, stairGeometry(st)])), [stairsHere]);
   // T6: View Tangga → ruangan yang tertutup penuh tangga disembunyikan; View Ruangan → tangga disembunyikan.
   const hiddenRoomIds = useMemo(() => {
@@ -3863,8 +3864,18 @@ export function PlanFullscreenEditor({
             <div className="flex min-h-0 flex-1 flex-col" style={mobile ? uiZoom : undefined}>
             <div className={`flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 ${mobile ? 'pb-1.5 pt-0' : 'py-2'}`}>
               <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-primary">
-                {SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
-                <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
+                {openStair ? <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-primary/20 [&_svg]:!h-5 [&_svg]:!w-5"><Footprints /></span> : SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
+                {openStair ? (
+                  // 26 Des (Fariz): Edit Tangga menyebut tangga yang dibuka & bentuknya.
+                  <span className="flex min-w-0 flex-col leading-tight" data-testid="stair-panel-title">
+                    <span className="text-base">Tangga</span>
+                    <span className="truncate text-xs font-medium text-slate-500">
+                      {openStair.name} · {stairShapeName(openStair)}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
+                )}
               </h2>
               <div className="flex shrink-0 items-center gap-0.5">
                 {mobile && (

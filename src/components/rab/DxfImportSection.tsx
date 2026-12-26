@@ -220,6 +220,7 @@ export function DxfImportSection({
           main={site}
           header={header}
           rows={rows}
+          projectName={projectName}
           onClose={() => setMergeId(null)}
           onConfirm={(mode, dx, dy) => {
             const b = base();
@@ -715,9 +716,11 @@ function MergeModal({
   main,
   header,
   rows,
+  projectName,
   onClose,
   onConfirm,
 }: {
+  projectName?: string;
   imp: RabDxfImport;
   main: RabSiteModel;
   header: RabHeader;
@@ -745,10 +748,15 @@ function MergeModal({
     <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Masukkan ke canvas utama" data-testid="dxf-merge-modal">
       <div className="flex max-h-[94vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-sheet bg-white p-4 shadow-xl">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">Masukkan &quot;{imp.name}&quot; ke canvas utama · {fl}</h3>
+          <h3 className="text-base font-bold text-slate-900">Masukkan &quot;{imp.name}&quot; ke canvas utama</h3>
           <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
             <X />
           </button>
+        </div>
+        {/* 26 Des: proyek & lantai tujuan disebut jelas, supaya denah tidak masuk ke proyek yang salah. */}
+        <div className="rounded-card border border-primary/50 bg-primary/10 px-3 py-2 text-sm text-slate-900" data-testid="dxf-merge-target">
+          <span className="block text-xs text-slate-600">Tujuan</span>
+          <b>{projectName || header.rab_code}</b> · {fl}
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {(['TAMBAH', 'TIMPA'] as const).map((m) => (
@@ -855,6 +863,7 @@ function MergeModal({
             </p>
           )}
         </div>
+        {mode === 'TIMPA' && hasOld && <p className="text-xs text-slate-600">Isi {fl} yang sekarang disimpan 7 hari di bagian <b>Versi denah</b> dan bisa dipulihkan.</p>}
         <p className="text-xs text-slate-500">Setelah masuk, import ini jadi arsip (masih bisa diedit & dimasukkan ulang). Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.</p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={btnSecondary} onClick={onClose}>

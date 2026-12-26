@@ -1972,6 +1972,22 @@ export interface RabTemplate {
   updated_at: string;
 }
 
+/** Versi denah: isi satu lantai sebelum dihapus total, ditimpa, atau diganti versi lain. Dibuang otomatis sesudah 7 hari. */
+export interface RabPlanBackup {
+  id: string;
+  rab_id: string;
+  floor: number;
+  reason: 'HAPUS' | 'TIMPA' | 'PULIH';
+  /** Nama import yang menimpa. */
+  source?: string;
+  /** false = ruangan baru dihapus sebagian; belum tampil di daftar versi. */
+  full: boolean;
+  /** Jumlah ruangan di lantai itu. */
+  rooms: number;
+  site: RabImportSite;
+  created_at: string;
+}
+
 export const RAB_TABLES = [
   'rab_headers',
   'rab_work_items',

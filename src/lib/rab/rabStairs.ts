@@ -92,6 +92,25 @@ export function autoSegments(height: number, width: number, preset: StairPreset)
   ];
 }
 
+/** Bentuk rangkaian yang sedang dipakai (untuk menandai tombol Hitung otomatis); null = susunan sendiri. */
+export function presetOf(segs: RabStairSegment[]): StairPreset | null {
+  const n = segs.length;
+  if (!n || segs[0].kind !== 'FLIGHT' || segs[n - 1].kind !== 'FLIGHT') return null;
+  const mid = segs.slice(1, -1);
+  if (n === 1) return 'LURUS';
+  if (mid.some((s) => s.kind !== 'BORDES')) return null;
+  const turn = Math.abs(segs.slice(0, -1).reduce((a, s) => a + (Number(s.turn) || 0), 0));
+  if (!mid.length) return turn === 90 ? 'L_WINDER' : null;
+  return turn === 180 ? 'U_BORDES' : turn === 90 ? 'L_BORDES' : null;
+}
+/** Nama bentuk tangga untuk judul panel. */
+export function stairShapeName(st: RabStair): string {
+  if (st.kind === 'PUTAR') return 'Putar';
+  if (st.kind === 'TRAP') return 'Trap';
+  const p = presetOf(st.segments || []);
+  return p === 'LURUS' ? 'Lurus' : p === 'U_BORDES' ? 'U-Shape' : p ? 'L-Shape' : 'Rangkaian sendiri';
+}
+
 /** Persegi panjang dari garis tengah S→E selebar w. */
 function band(S: Pt, d: Pt, len: number, w: number, offL = -w / 2, offR = w / 2): Pt[] {
   const n: Pt = [-d[1], d[0]]; // normal kanan (layar, y ke bawah)

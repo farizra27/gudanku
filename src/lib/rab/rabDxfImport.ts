@@ -1104,7 +1104,7 @@ const dimsOf = (r: RabRoom) => ({ w: Number(r.width) || 0, l: Number(r.length) |
 function roomAreaOf(r: RabRoom): number {
   return r.poly && r.poly.length >= 3 ? polyArea(r.poly as Pt[]) : (Number(r.width) || 0) * (Number(r.length) || 0);
 }
-function worldPoly(r: RabRoom, dx = 0, dy = 0): Pt[] {
+export function worldPoly(r: RabRoom, dx = 0, dy = 0): Pt[] {
   return localPoly(r).map(([x, y]) => [x + (Number(r.x) || 0) + dx, y + (Number(r.y) || 0) + dy] as Pt);
 }
 

@@ -83,6 +83,8 @@ export const SYNC_TABLES = [
   'master_material_specs',
   // Batch template: template ruangan & rumah (RLS 'rab_%' yang sudah ada)
   'rab_templates',
+  // 26 Des: versi denah (RLS 'rab_%' yang sudah ada)
+  'rab_plan_backups',
 ] as const;
 
 /** Pengaturan app_meta yang berlaku untuk semua HP (disimpan di cloud sebagai tabel `app_settings`). */
