@@ -475,10 +475,10 @@ export function DwgTopBar2(p: TopBar2Props) {
             </div>
           </Card>
           <Card title="Tampilan Elemen (Layer)" info={`${layersOn} layer aktif`} foot={
-              <>
+              <div className="divide-y divide-slate-200">
                 <Switch row on={p.structHidden} label="Sembunyikan Tampilan Struktur" testId="hide-struct" onChange={p.onStructHidden} title="Kolom, cakar ayam, sloof, balok, dan besi tulangan (2D & 3D)" />
                 <Switch row on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
-              </>
+              </div>
             }>
             <div className="flex flex-wrap gap-1.5">
               {p.lowest && (
