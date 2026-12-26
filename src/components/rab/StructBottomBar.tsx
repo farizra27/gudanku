@@ -33,6 +33,8 @@ const solid = { fill: 'currentColor', fillOpacity: 0.28 };
 export const STRUCT_GLYPH: Record<string, React.ReactNode> = {
   // Ruangan: kotak yang ditarik dari satu sudut ke sudut lain.
   ruangan: <G><rect x="4" y="4" width="14" height="14" rx="0.6" {...solid} /><path d="M18 14.5v7M14.5 18h7" /></G>,
+  // Potong garis: kotak yang dibelah garis miring.
+  potong: <G><path d="M4 5h9.5L9 19H4z" {...solid} /><path d="M17 5h3v14h-7.5" /><path d="M17.5 2L10.5 22" strokeDasharray="2.4 1.8" /></G>,
   // Sloof: balok di bawah dinding, tepat di garis tanah.
   sloof: <G><path d="M8 4v8M16 4v8" /><rect x="3" y="12" width="18" height="4.5" rx="0.6" {...solid} /><path d="M4 20l1.5-2M9 20l1.5-2M14 20l1.5-2M19 20l1.5-2" /></G>,
   // Kolom: tiang di antara balok atas & lantai.

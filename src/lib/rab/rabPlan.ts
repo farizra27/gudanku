@@ -5,6 +5,7 @@
  * Ruangan = kotak x..x+lebar, y..y+panjang. Sisi: 0 depan (bawah), 1 kanan, 2 belakang (atas), 3 kiri.
  * Satu geometri (garis, busur, teks) dipakai untuk gambar di layar dan ekspor DXF.
  */
+import { plotPrims } from './rabPlot';
 import { holeW, KUSEN } from './rabOpeningSize';
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
@@ -698,7 +699,7 @@ export function moveOpeningToSide(
 
 // ---------- Gambar ----------
 
-export type Layer = 'JALAN' | 'TOPIAN' | 'LISPLANG' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL' | 'PLAFON';
+export type Layer = 'TANAH' | 'JALAN' | 'TOPIAN' | 'LISPLANG' | 'AS' | 'DINDING' | 'PINTU' | 'JENDELA' | 'TEKS' | 'KOLOM' | 'PONDASI' | 'DIMENSI' | 'CATATAN' | 'TANGGA' | 'SLOOF' | 'BALOK' | 'RING' | 'AREA' | 'VEGETASI' | 'KENDARAAN' | 'PAGAR' | 'GANTUNG' | 'PIPA' | 'SANITASI' | 'PEIL' | 'FURNITUR' | 'PLINT' | 'ATAP' | 'LISTRIK' | 'KABEL' | 'PLAFON';
 /** Notulen 02 revisi 4: gambar peil ruangan (label, arsir penahan tanah di luar ruangan, panah miring). Layer PEIL. */
 export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
   const out: Prim[] = [];
@@ -783,7 +784,7 @@ export function peilPrims(r: RabRoom, poly: Pt[]): Prim[] {
 export type Prim = (
   | { k: 'L'; layer: Layer; x1: number; y1: number; x2: number; y2: number; /** Revisi 10 Des malam: pengali tebal garis (kosong = 1). */ w?: number; /** Revisi 14 Des: warna khusus (mis. elevasi pipa). Kosong = warna layer. */ c?: string }
   | { k: 'A'; layer: Layer; cx: number; cy: number; r: number; a0: number; a1: number }
-  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number }
+  | { k: 'T'; layer: Layer; x: number; y: number; h: number; text: string; rot?: number; /** Warna khusus. Kosong = warna layer. */ c?: string }
 ) & { g?: 1; /** Nama & ukuran ruangan/area: satu-satunya teks yang ikut slider Font ruangan. */ nm?: 1; /** Alat yang tersambung pipa (kran, shower, WC, dst.) di layer FURNITUR. */ fx?: 1 };
 
 const line = (layer: Layer, o: 'H' | 'V', c: number, a: number, b: number): Prim =>
@@ -1151,7 +1152,72 @@ export function roomNamePrims(name: string, cx: number, cy: number, width: numbe
   return lines.map((text, i) => ({ k: 'T', layer: 'TEKS', nm: 1, x: cx, y: r3(top + i * step), h, text }));
 }
 
-const NAME_OBSTACLE = new Set<Layer>(['FURNITUR', 'PINTU', 'JENDELA', 'TANGGA', 'SANITASI', 'PIPA', 'VEGETASI', 'KENDARAAN', 'CATATAN', 'TEKS', 'PAGAR']);
+const NAME_OBSTACLE = new Set<Layer>(['TANGGA']);
+
+/** Tengah bentang mendatar poligon di ketinggian y: yang memuat x (bila diberikan), atau yang terlebar. */
+function midAt(poly: Pt[], y: number, need: number, x?: number, swap = false): number | null {
+  const xs: number[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    const [x1, y1, x2, y2] = swap ? [p[1], p[0], q[1], q[0]] : [p[0], p[1], q[0], q[1]];
+    if (y1 > y !== y2 > y) xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+  });
+  xs.sort((a, b) => a - b);
+  let best: number | null = null;
+  let w = need;
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    if (x != null && x >= xs[k] - 1e-6 && x <= xs[k + 1] + 1e-6) return (xs[k] + xs[k + 1]) / 2;
+    if (xs[k + 1] - xs[k] > w) {
+      w = xs[k + 1] - xs[k];
+      best = (xs[k] + xs[k + 1]) / 2;
+    }
+  }
+  return best;
+}
+/** Titik tengah ruangan untuk namanya: tengah ruangan, atau tengah bagian terlapangnya bila bentuknya cekung (L, U, ...). */
+function midOf(poly: Pt[]): Pt {
+  const settle = (x0: number, y0: number): Pt => {
+    let [x, y] = [x0, y0];
+    for (let i = 0; i < 3; i++) {
+      y = midAt(poly, x + 1e-6, 0, y, true) ?? y;
+      x = midAt(poly, y + 1e-6, 0, x) ?? x;
+    }
+    return [x, y];
+  };
+  const c = centroidOf(poly);
+  const turns = poly.map((p, i) => {
+    const [q, r] = [poly[(i + 1) % poly.length], poly[(i + 2) % poly.length]];
+    return (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
+  });
+  if (turns.every((t) => t > -1e-3) || turns.every((t) => t < 1e-3)) return settle(midAt(poly, c[1] + 1e-6, 0) ?? c[0], c[1]);
+  const span = (x: number, y: number, swap: boolean) => {
+    // Lebar ruangan melalui (x, y): mendatar, atau tegak bila swap.
+    let [lo, hi] = [-Infinity, Infinity];
+    const [u, v] = swap ? [y, x] : [x, y];
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const [x1, y1, x2, y2] = swap ? [p[1], p[0], q[1], q[0]] : [p[0], p[1], q[0], q[1]];
+      if (y1 > v === y2 > v) return;
+      const t = x1 + ((v - y1) * (x2 - x1)) / (y2 - y1);
+      if (t <= u) lo = Math.max(lo, t);
+      else hi = Math.min(hi, t);
+    });
+    return hi - lo;
+  };
+  const b = bboxOf(poly);
+  let best: Pt = c;
+  let score = -1;
+  for (let i = 1; i < 12; i++)
+    for (let j = 1; j < 12; j++) {
+      const at: Pt = [b.x0 + ((b.x1 - b.x0) * i) / 12, b.y0 + ((b.y1 - b.y0) * j) / 12];
+      if (!pointInPoly(poly, at[0], at[1])) continue;
+      const q = settle(at[0], at[1]);
+      if (!pointInPoly(poly, q[0], q[1])) continue;
+      const w = span(q[0], q[1] + 1e-6, false) * span(q[0] + 1e-6, q[1], true) - 0.01 * Math.hypot(q[0] - c[0], q[1] - c[1]);
+      if (Number.isFinite(w) && w > score + 1e-6) [best, score] = [q, w];
+    }
+  return best;
+}
 
 /** Revisi 10 Des malam: apakah gambar menabrak kotak label nama ruangan. */
 function primHitsRect(p: Prim, r: { x0: number; y0: number; x1: number; y1: number }): boolean {
@@ -1349,6 +1415,7 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
   const obstacles = [...prims, ...ext.prims].filter((p) => NAME_OBSTACLE.has(p.layer));
   // Revisi 11 Des: label yang sudah ditaruh ikut jadi penghalang (nama tidak menabrak nama ruangan lain).
   const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const voids: typeof taken = [];
   // Void dak ruangan juga dihindari (nama tidak ditaruh di atas lubang void).
   for (const r of rooms) {
     const rc = pos.get(r.id);
@@ -1357,71 +1424,66 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       if (v.pts.length < 3) continue;
       const xs = v.pts.map((q) => rc.x + q.x);
       const ys = v.pts.map((q) => rc.y + q.y);
-      taken.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+      voids.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
     }
   }
   const overlap = (a: (typeof taken)[number], b: (typeof taken)[number]) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
   // Revisi 11 Des: label ukuran selalu di bawah baris nama terakhir (nama 3 baris tidak menimpa ukuran). Satu baris = posisi lama.
   const sizeY = (np: Prim[], ny: number, nk: number) => r3(Math.max(...np.map((t) => (t.k === 'T' ? t.y : ny - 0.12))) + 0.34 * nk);
-  const placeName = (cx: number, cy: number, name: string, width: number, inside: (x: number, y: number) => boolean, box: { x0: number; y0: number; x1: number; y1: number }) => {
+  /**
+   * 26 Des (Fariz): nama selalu di tengah ruangan. Pintu, jendela & furnitur tidak lagi menggesernya; hanya nama ruangan lain,
+   * void, dan tangga yang membuatnya naik/turun, dan mendatarnya tetap di tengah.
+   */
+  const placeName = (name: string, width: number, poly: Pt[]) => {
+    const box = bboxOf(poly);
     const k0 = nameFit(name, width, nameScale);
     const geo = (k: number) => {
-      const np = roomNamePrims(name, cx, cy, width, nameScale, k);
+      const np = roomNamePrims(name, 0, 0, width, nameScale, k);
       // lebar huruf tebal ≈ 0,62 × tinggi; kotak diberi jarak 0,05 m agar dua nama tidak berdempetan
       const hw = Math.max(...np.map((t) => (t.k === 'T' ? t.text.length : 0)), 6) * 0.22 * k * nameScale * 0.31 + 0.05;
-      const top = Math.min(...np.map((t) => (t.k === 'T' ? t.y : cy))) - 0.22 * k * nameScale;
-      const up = cy - top + 0.03;
-      const bottom = Math.max(...np.map((t) => (t.k === 'T' ? t.y : cy)));
-      const down = bottom - cy + (0.34 + 0.1) * k * nameScale + 0.03;
-      return (x: number, y: number) => ({ x0: x - hw, y0: y - up, x1: x + hw, y1: y + down });
+      const top = Math.min(...np.map((t) => (t.k === 'T' ? t.y : 0))) - 0.22 * k * nameScale;
+      const bottom = Math.max(...np.map((t) => (t.k === 'T' ? t.y : 0)));
+      return (x: number, y: number) => ({ x0: x - hw, y0: y + top - 0.03, x1: x + hw, y1: y + bottom + (0.34 + 0.1) * k * nameScale + 0.03 });
     };
-    const freeAt = (rectAt: ReturnType<typeof geo>, x: number, y: number, strict: boolean) => {
-      const r = rectAt(x, y);
-      if (r.x0 < box.x0 + 0.04 || r.x1 > box.x1 - 0.04 || r.y0 < box.y0 + 0.04 || r.y1 > box.y1 - 0.04) return false;
-      if (![[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].every(([a, b]) => inside(a, b))) return false;
-      if (taken.some((t) => overlap(t, r))) return false;
-      return !strict || !obstacles.some((o) => primHitsRect(o, r));
-    };
-    const sx = (box.x1 - box.x0) / 2;
-    const sy = (box.y1 - box.y0) / 2;
-    // Revisi 24 Des: furnitur, pintu & jendela hanya menggeser letak nama, tidak mengecilkan hurufnya. Huruf mengecil
-    // hanya bila tidak muat di ruangannya sendiri atau menimpa nama ruangan lain / void.
+    const [cx, cy] = midOf(poly);
+    const tries: [number, number][] = [[cx, cy]];
+    for (let dy = 0.1; dy < box.y1 - box.y0; dy += 0.1)
+      for (const y of [cy - dy, cy + dy]) {
+        const x = midAt(poly, y, 0);
+        if (x != null) tries.push([x, y]);
+      }
     const ks = [k0, k0 * 0.85, k0 * 0.7, 0.55, 0.45].filter((k, i, arr) => k >= 0.45 && arr.indexOf(k) === i);
     for (const [k, strict] of [[k0, true] as const, ...ks.map((k) => [k, false] as const)]) {
       const rectAt = geo(k);
-      const tries: [number, number][] = [[cx, cy]];
-      for (const f of [0.25, 0.45, 0.65]) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) tries.push([r3(cx + dx * f * sx), r3(cy + dy * f * sy)]);
-      tries[0] = [r3(cx), r3(cy)];
-      for (const [x, y] of tries)
-        if (freeAt(rectAt, x, y, strict)) {
-          taken.push(rectAt(x, y));
-          return [x, y, Math.round(k * 100) / 100] as const;
-        }
+      for (const [x, y] of tries) {
+        const r = rectAt(x, y);
+        if (![[r.x0 + 0.04, r.y0 + 0.04], [r.x1 - 0.04, r.y0 + 0.04], [r.x1 - 0.04, r.y1 - 0.04], [r.x0 + 0.04, r.y1 - 0.04]].every(([a, b]) => pointInPoly(poly, a, b))) continue;
+        if (taken.some((t) => overlap(t, r)) || (strict && (voids.some((t) => overlap(t, r)) || obstacles.some((o) => primHitsRect(o, r))))) continue;
+        taken.push(r);
+        return [r3(x), r3(y), Math.round(k * 100) / 100] as const;
+      }
     }
     const kMin = ks[ks.length - 1] ?? k0;
     taken.push(geo(kMin)(cx, cy));
-    return [cx, cy, Math.round(kMin * 100) / 100] as const;
+    return [r3(cx), r3(cy), Math.round(kMin * 100) / 100] as const;
   };
   for (const r of rooms) {
     const rc = pos.get(r.id);
     if (!rc || r.area) continue; // Area: label dari gambar Area
     if (isFreeRoom(r)) {
-      const [cx, cy] = centroidOf(roomPolyOf(r, rc));
       const label = r.poly ? `${fmt2(roomArea(r))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m`;
       if (mergeParentOf(site, r)) continue; // DWG Notulen 01 T3: Ruang Ekstra yang digabung → namanya menyatu dengan induk
       const kids = mergedChildren(site, r);
       const poly = roomPolyOf(r, rc);
-      const [nx, ny, nk] = placeName(r3(cx), cy, r.name, roomSpanW(poly), (x, y) => pointInPoly(poly, x, y), bboxOf(poly));
+      const [nx, ny, nk] = placeName(r.name, roomSpanW(poly), poly);
       const nmp = roomNamePrims(r.name, nx, ny, roomSpanW(poly), nameScale, nk);
       prims.push(...nmp);
       prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : label });
       continue;
     }
-    const cx = rc.x + rc.w / 2;
-    const cy = rc.y + rc.h / 2;
     if (mergeParentOf(site, r)) continue;
     const kids = mergedChildren(site, r);
-    const [nx, ny, nk] = placeName(cx, cy, r.name, rc.w, () => true, { x0: rc.x, y0: rc.y, x1: rc.x + rc.w, y1: rc.y + rc.h });
+    const [nx, ny, nk] = placeName(r.name, rc.w, roomPolyOf(r, rc));
     const nmp = roomNamePrims(r.name, nx, ny, rc.w, nameScale, nk);
     prims.push(...nmp);
     prims.push({ k: 'T', layer: 'TEKS', nm: 1, x: nx, y: sizeY(nmp, ny, nk), h: r3(0.15 * nk), text: kids.length ? `${fmt2(mergedTotalArea(site, r, roomArea))} m²` : `${fmt2(rc.w)} × ${fmt2(rc.h)} m` });
@@ -1494,6 +1556,13 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
       y1 = Math.max(y1, py);
     }
   }
+  // 26 Des: bidang tanah paling belakang, dan ikut batas pandang supaya seluruhnya terlihat.
+  const plot = plotPrims(site, floor);
+  prims.unshift(...plot.prims);
+  for (const [px, py] of plot.pts) {
+    [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
+    Object.assign(viewBounds, { x0: Math.min(viewBounds.x0, px), y0: Math.min(viewBounds.y0, py), x1: Math.max(viewBounds.x1, px), y1: Math.max(viewBounds.y1, py) });
+  }
   for (const [px, py] of land.pts) [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
   // Revisi 17 Des: jalan + kelandaian (lantai terbawah), ikut batas gambar.
   if (floor === floorsOf(site)[0] && site.road) {
@@ -1540,7 +1609,7 @@ const fmt2 = (v: number) => idNum.format(Math.round(v * 100) / 100);
 
 // ---------- DXF (AutoCAD R12 ASCII) ----------
 
-const LAYER_COLOR: Record<Layer, number> = { JALAN: 8, TOPIAN: 5, LISPLANG: 24, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50, PLAFON: 9 };
+const LAYER_COLOR: Record<Layer, number> = { TANAH: 94, JALAN: 8, TOPIAN: 5, LISPLANG: 24, AS: 1, DINDING: 7, PINTU: 3, JENDELA: 42, TEKS: 2, KOLOM: 6, PONDASI: 8, DIMENSI: 4, CATATAN: 9, TANGGA: 30, SLOOF: 140, BALOK: 210, RING: 40, AREA: 94, VEGETASI: 82, KENDARAAN: 152, PAGAR: 24, GANTUNG: 200, PIPA: 150, SANITASI: 174, PEIL: 34, FURNITUR: 253, PLINT: 12, ATAP: 22, LISTRIK: 40, KABEL: 50, PLAFON: 9 };
 
 /**
  * Ekspor DXF (dibuka AutoCAD, BricsCAD, LibreCAD, DraftSight). Satuan milimeter.

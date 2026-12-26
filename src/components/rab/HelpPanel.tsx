@@ -1,0 +1,137 @@
+'use client';
+/** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
+import React from 'react';
+import { BoxSelect, ClipboardPaste, Copy, DoorOpen, Eye, Footprints, GraduationCap, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+
+/** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
+interface Tip {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+  /** Kombinasi di komputer & di HP; kosong = lewat menu saja. */
+  pc?: string[];
+  hp?: string[];
+}
+interface Group {
+  name: string;
+  tips: Tip[];
+}
+
+const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'Esc']);
+
+const plan = (stepCm: number): Group[] => [
+  {
+    name: 'Melihat denah',
+    tips: [
+      { icon: <Hand />, title: 'Geser denah', text: 'Pindahkan pandangan tanpa mengubah denah.', pc: ['Scroll'], hp: ['Seret 1 jari'] },
+      { icon: <ZoomIn />, title: 'Perbesar dan perkecil', text: 'Denah membesar ke arah yang ditunjuk.', pc: ['Ctrl', 'Scroll'], hp: ['Cubit 2 jari'] },
+      { icon: <RotateCw />, title: 'Putar denah', text: 'Bebas 360°. Klik kompas untuk kembali ke arah utara.', pc: ['Ctrl', 'Seret'], hp: ['Isi derajat di kompas'] },
+      { icon: <Eye />, title: 'Tampilan Normal', text: 'Matikan semua filter dan layer sekaligus.', pc: ['N'], hp: ['Ikon mata'] },
+    ],
+  },
+  {
+    name: 'Ruangan',
+    tips: [
+      { icon: <SquareDashedMousePointer />, title: 'Tambah ruangan', text: 'Pilih Tambah Ruangan, lalu tarik kotak seukuran ruangan.', pc: ['Klik', 'Seret'], hp: ['Sentuh', 'Seret'] },
+      { icon: <BoxSelect />, title: 'Ruangan persegi', text: 'Panjang dan lebarnya dibuat sama selama kotak ditarik.', pc: ['Shift', 'Seret'] },
+      { icon: <MousePointerClick />, title: 'Ubah atau pindahkan ruangan', text: 'Klik untuk memunculkan titik sudut dan tombol Edit, seret untuk memindahkan.', pc: ['Klik'], hp: ['Ketuk'] },
+      { icon: <BoxSelect />, title: 'Pilih beberapa ruangan', text: 'Atur elevasi banyak ruangan sekaligus.', pc: ['Shift', 'Klik ruangan'] },
+      { icon: <Plus />, title: 'Tambah titik sudut', text: 'Pilih ruangannya dulu, lalu klik di dindingnya. Di HP lewat Edit Ruangan, Tambah Dots.', pc: ['X', 'Klik dinding'], hp: ['Tambah Dots'] },
+      { icon: <Trash2 />, title: 'Hapus titik sudut', text: 'Klik titiknya. Ruangan tetap punya paling sedikit 3 titik.', pc: ['X', 'Klik titik'], hp: ['Hapus Dots'] },
+      { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
+      { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
+      { icon: <Footprints />, title: 'Pasang tangga', text: 'Buka tab Tangga, pilih bentuknya, lalu klik letaknya di denah.' },
+    ],
+  },
+  {
+    name: 'Potong garis dan tanah',
+    tips: [
+      { icon: <Scissors />, title: 'Potong ruangan dengan garis', text: 'Edit Struktur, Ruangan, Potong Garis. Tarik garis miring melewati ruangan, pilih bagian yang disimpan, lalu Potong.', pc: ['Seret'], hp: ['Seret'] },
+      { icon: <LandPlot />, title: 'Ikuti batas tanah', text: 'Selama Potong Garis aktif, klik satu sisi tanah untuk memotong bangunan sejajar sisi itu.', pc: ['Klik sisi tanah'], hp: ['Ketuk sisi tanah'] },
+      { icon: <RefreshCw />, title: 'Garis miring yang tepat', text: 'Sudut garis terkunci di kelipatan 15°.', pc: ['Shift', 'Seret'] },
+      { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
+    ],
+  },
+  {
+    name: 'Salin dan batalkan',
+    tips: [
+      { icon: <Copy />, title: 'Salin ruangan', text: 'Pilih ruangannya dulu. Bisa ditempel di lantai lain.', pc: ['Ctrl', 'C'] },
+      { icon: <ClipboardPaste />, title: 'Tempel', text: 'Hasilnya muncul di posisi kursor.', pc: ['Ctrl', 'V'], hp: ['Tahan di kanvas'] },
+      { icon: <Undo2 />, title: 'Batalkan', text: 'Kembali satu langkah. Ctrl + Y untuk mengulanginya.', pc: ['Ctrl', 'Z'] },
+      { icon: <X />, title: 'Keluar dari alat', text: 'Menutup alat yang sedang aktif.', pc: ['Esc'] },
+    ],
+  },
+  {
+    name: 'Alat lain',
+    tips: [
+      { icon: <Search />, title: 'Cari di denah', text: 'Tab Cari menemukan ruangan, bukaan, atau alat, lalu membawa Anda ke letaknya.' },
+      { icon: <PanelsTopLeft />, title: 'Tampilkan layer tertentu', text: 'Mode & Layer: sloof, kolom, balok, plint, listrik, pipa, dan besi.' },
+    ],
+  },
+];
+
+const space: Group[] = [
+  {
+    name: 'Bergerak di 3D',
+    tips: [
+      { icon: <Move3d />, title: 'Maju, mundur, kiri, kanan', text: 'Tahan Shift untuk bergerak lebih cepat.', pc: ['W', 'A', 'S', 'D'], hp: ['Analog kanan'] },
+      { icon: <Move3d />, title: 'Turun dan naik', text: 'Ubah tinggi pandangan.', pc: ['Q', 'E'] },
+      { icon: <RotateCw />, title: 'Putar pandangan', text: 'Tahan roda mouse atau klik kanan, lalu gerakkan.', pc: ['Klik kanan', 'Seret'], hp: ['Analog kiri'] },
+      { icon: <ZoomIn />, title: 'Mendekat dan menjauh', text: 'Searah pandangan.', pc: ['Scroll'] },
+      { icon: <MousePointerClick />, title: 'Pilih ruangan', text: 'Klik lantainya untuk membuka Edit Ruangan.', pc: ['Klik lantai'], hp: ['Ketuk lantai'] },
+    ],
+  },
+];
+
+function Keys({ list }: { list: string[] }) {
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-1">
+      {list.map((k, i) => (
+        <React.Fragment key={k}>
+          {i > 0 && !(KEY.has(k) && KEY.has(list[i - 1]) && k.length === 1 && list[i - 1].length === 1) && <span className="text-[0.6875rem] text-slate-500" aria-hidden>+</span>}
+          {KEY.has(k) ? (
+            <kbd className="grid h-6 min-w-6 place-items-center rounded-[5px] border border-slate-300 border-b-[3px] bg-white px-1.5 font-sans text-[0.6875rem] font-bold leading-none text-slate-900">{k}</kbd>
+          ) : (
+            <span className="inline-flex h-6 items-center rounded-[5px] bg-slate-100 px-2 text-[0.6875rem] font-semibold text-slate-800">{k}</span>
+          )}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+}
+
+export function HelpPanel({ stepCm, joined, mobile, view3d, onClose }: { stepCm: number; /** Jumlah sisi ruangan yang menyatu di lantai ini. */ joined: number; mobile: boolean; view3d: boolean; onClose: () => void }) {
+  const groups = (view3d ? space : plan(stepCm)).map((g) => ({ ...g, tips: mobile ? g.tips.filter((t) => t.hp || !t.pc) : g.tips })).filter((g) => g.tips.length);
+  return (
+    <section className={`flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white text-slate-900 shadow-xl ${mobile ? 'max-h-[65vh] w-[min(22rem,calc(100vw-1.5rem))]' : 'max-h-[min(44rem,68vh)] w-[23rem]'}`} aria-label="Tutorial Editor DWG" data-testid="notif-help-panel">
+      <header className="flex items-center gap-3 border-b border-slate-200 bg-[#141414] px-3 py-2.5 text-[#fff]">
+        <GraduationCap className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+        <h3 className="min-w-0 flex-1 text-sm font-bold">{view3d ? 'Cara memakai tampilan 3D' : 'Cara memakai Editor DWG'}</h3>
+        <button type="button" aria-label="Tutup tutorial" className="grid h-8 w-8 shrink-0 place-items-center rounded-control hover:bg-white/15" onClick={onClose} data-testid="help-close"><X className="h-4 w-4" /></button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {groups.map((g) => (
+          <section key={g.name} aria-label={g.name}>
+            <h4 className="sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">{g.name}</h4>
+            <ul className="divide-y divide-slate-100">
+              {g.tips.map((t) => {
+                const keys = mobile ? t.hp : t.pc;
+                return (
+                  <li key={t.title} className="flex gap-3 px-3 py-2.5" data-testid="help-tip">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-primary/20 text-slate-900 [&_svg]:h-4 [&_svg]:w-4" aria-hidden>{t.icon}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.8125rem] font-bold leading-snug">{t.title}</span>
+                      <span className="block text-xs leading-relaxed text-slate-600">{t.text}</span>
+                      {keys && <Keys list={keys} />}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {!view3d && <footer className="border-t border-slate-200 px-3 py-2 text-xs text-slate-600" data-testid="help-joined"><b className="text-slate-900">{joined}</b> sisi ruangan menyatu di lantai ini</footer>}
+    </section>
+  );
+}

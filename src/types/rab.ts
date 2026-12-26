@@ -1527,6 +1527,32 @@ export interface RabRoad {
   elev_cm?: number;
 }
 
+/** Satu bidang tanah di denah, tampil di bawah ruangan. */
+export interface RabPlot {
+  id: string;
+  name: string;
+  /** Titik sudut di denah (m), berurutan A, B, C, ... Minimal 3. */
+  pts: [number, number][];
+  /** Warna (hex). Kosong = hijau tanah. */
+  color?: string;
+  /** Pekat isi 0..100 %. Kosong = 14. */
+  fill?: number;
+  /** Garis batas utuh. Kosong = putus-putus. */
+  solid?: boolean;
+  /** Tebal garis batas (pengali). Kosong = 2. */
+  line?: number;
+  /** Yang disembunyikan di gambar. */
+  hide?: ('NAME' | 'AREA' | 'DIM' | 'DOTS')[];
+  /** Tidak tampil di denah, 3D & ekspor. */
+  view_hidden?: boolean;
+  /** Tampil di lantai paling bawah saja. Kosong = semua lantai. */
+  low_only?: boolean;
+  /** Terkunci: tidak bisa digeser di denah. */
+  lock?: boolean;
+  /** Ruangan tidak menempel ke sisi bidang ini. */
+  no_snap?: boolean;
+}
+
 export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
@@ -1610,6 +1636,8 @@ export interface RabSiteModel {
   mezz?: RabMezz[];
   /** Taman & kolam. */
   land?: RabLand[];
+  /** 26 Des: bidang tanah (tab Luas Tanah). Hanya gambaran & acuan tempel; tidak ikut hitungan RAB dan tidak mengurangi luas bangunan. */
+  plots?: RabPlot[];
   /** Cek Denah: id peringatan yang sengaja diabaikan (lihat rabCheck.ts). */
   check_skip?: string[];
   stairs?: RabStair[];
