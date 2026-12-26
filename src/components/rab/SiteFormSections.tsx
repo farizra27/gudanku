@@ -64,7 +64,7 @@ import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
 import { hangW } from '@/lib/rab/rabWallMat';
 import { OPEN_BEAM, openHeadOf } from '@/lib/rab/rabOpenHead';
-import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName } from '@/lib/rab/rabRoomShape';
+import { isMultiSide, naturalSideLens, resetToBox, roomSideLabels, setSideLength, sideName, sizedPerSide } from '@/lib/rab/rabRoomShape';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { emitSideFocus, type SideFocus } from '@/lib/rab/sideFocus';
 import { roomVoidArea } from '@/lib/rab/rabRoomExtras';
@@ -499,6 +499,7 @@ function RoomDotsTutorial() {
         <li>Tahan tombol <b>X</b> di keyboard, lalu <b>klik kiri</b> pada dinding ruangan itu. Titik baru muncul di posisi klik. Dinding tidak terhapus selama X ditahan.</li>
         <li>Geser titik baru untuk membentuk sisi miring atau ruangan lebih dari 4 sisi. Panjang tiap sisi bisa diisi di form ini.</li>
         <li>Untuk menghapus titik: tahan <b>X</b> lalu <b>klik kanan</b> pada titiknya.</li>
+        <li>Di HP: buka Edit Ruangan, lalu pakai tombol <b>Tambah Dots</b> atau <b>Hapus Dots</b> di bawah gambar denah.</li>
       </ol>
     </details>
   );
@@ -957,11 +958,17 @@ export function RoomsListSection({
           </p>
         </FormBox>
 
-        {isMultiSide(r) ? (
-          /* Notulen 02 (A.2): ruangan bukan 4 sisi → input panjang tiap sisi A-B, B-C, ... */
+        {sizedPerSide(r) ? (
+          /* Notulen 02 (A.2): ruangan bukan 4 sisi → input panjang tiap sisi A-B, B-C, ... 26 Des: juga 4 sisi yang sudutnya tidak 90°. */
           <FormBox title="Ukuran" testId="room-side-lengths">
-            <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
-            <RoomDotsTutorial />
+            {isMultiSide(r) ? (
+              <>
+                <span className="text-xs text-slate-500">Geser titik sudut di Editor DWG untuk sisi miring. X + klik kiri dinding = tambah titik; X + klik kanan titik = hapus titik.</span>
+                <RoomDotsTutorial />
+              </>
+            ) : (
+              <span className="text-xs text-slate-500" data-testid="side-length-note">Sudut ruangan ini tidak semuanya 90°, jadi ukurannya diisi per sisi. Bila semua sudut kembali 90°, isiannya menjadi Panjang dan Lebar lagi.</span>
+            )}
             <div className="grid grid-cols-2 gap-2">
               {naturalSideLens(r).map((L, i, arr) => {
                 const nm = sideName(i, arr.length);

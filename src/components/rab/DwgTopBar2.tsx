@@ -198,6 +198,9 @@ export interface TopBar2Props {
   onExtraShow: (v: ShowExtra[]) => void;
   viewRoom: boolean;
   onViewRoom: (v: boolean) => void;
+  /** 26 Des: semua elemen struktur disembunyikan (2D & 3D). */
+  structHidden: boolean;
+  onStructHidden: (v: boolean) => void;
   tool: StructTool;
   onTool: (t: StructTool) => void;
   /** Revisi 14 Des: tumpuan balok struktur lantai baru. */
@@ -471,7 +474,12 @@ export function DwgTopBar2(p: TopBar2Props) {
               </button>
             </div>
           </Card>
-          <Card title="Tampilan Elemen (Layer)" info={`${layersOn} layer aktif`} foot={<Switch row on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />}>
+          <Card title="Tampilan Elemen (Layer)" info={`${layersOn} layer aktif`} foot={
+              <div className="divide-y divide-slate-200">
+                <Switch row on={p.structHidden} label="Sembunyikan Tampilan Struktur" testId="hide-struct" onChange={p.onStructHidden} title="Kolom, cakar ayam, sloof, balok, dan besi tulangan (2D & 3D)" />
+                <Switch row on={p.extraShow.includes('NO_STAIR_IND')} label="Sembunyikan Indikator Tangga" testId="hide-stair-ind" onChange={() => toggleExtra('NO_STAIR_IND')} title="Tanda tangga lantai bawah yang tampil di lantai atas" />
+              </div>
+            }>
             <div className="flex flex-wrap gap-1.5">
               {p.lowest && (
                 <button type="button" className={chip(p.extraShow.includes('CAKAR'))} aria-pressed={p.extraShow.includes('CAKAR')} data-testid="show-CAKAR" onClick={() => toggleExtra('CAKAR')}>
