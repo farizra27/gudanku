@@ -1,37 +1,18 @@
 'use client';
 
 /** Versi denah (26 Des): lantai yang dihapus total atau ditimpa bisa dipulihkan selama 7 hari. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { History, RotateCcw, Trash2 } from 'lucide-react';
 import type { RabPlanBackup, RabSiteModel } from '@/types/rab';
 import { BACKUP_DAYS, backupDaysLeft, restoreBackup, roomsOn } from '@/lib/rab/rabBackup';
 import { backupFloor, deleteBackup, purgeBackups, useBackups } from '@/lib/rab/rabBackupStore';
-import { worldPoly } from '@/lib/rab/rabDxfImport';
 import { floorName } from '@/lib/rab/rabFloors';
 import { rabUid } from '@/lib/rab/rabId';
+import { FloorThumb } from './FloorThumb';
 import { btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const when = (iso: string) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const WHY: Record<RabPlanBackup['reason'], string> = { HAPUS: 'Sebelum dihapus', TIMPA: 'Sebelum ditimpa import', PULIH: 'Sebelum versi lain dipulihkan' };
-
-/** Gambar kecil denah lantai cadangan. */
-function PlanThumb({ b }: { b: RabPlanBackup }) {
-  const polys = useMemo(() => roomsOn(b.site, b.floor).map((r) => worldPoly(r)), [b]);
-  const xs = polys.flatMap((p) => p.map((q) => q[0]));
-  const ys = polys.flatMap((p) => p.map((q) => q[1]));
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  const w = Math.max(...xs) - x || 1;
-  const h = Math.max(...ys) - y || 1;
-  const m = Math.max(w, h) * 0.04;
-  return (
-    <svg viewBox={`${x - m} ${y - m} ${w + 2 * m} ${h + 2 * m}`} className="h-16 w-16 shrink-0 rounded-control border border-slate-200 bg-white" aria-hidden>
-      {polys.map((p, i) => (
-        <polygon key={i} points={p.map((q) => q.join(',')).join(' ')} className="fill-primary/20 stroke-slate-700" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
-      ))}
-    </svg>
-  );
-}
 
 export function PlanBackupSection({ rabId, site, base, save, readOnly }: { rabId: string; site: RabSiteModel; base: () => RabSiteModel; save: (next: RabSiteModel) => void; readOnly: boolean }) {
   const rows = useBackups(rabId);
@@ -92,7 +73,7 @@ export function PlanBackupSection({ rabId, site, base, save, readOnly }: { rabId
         return (
           <div key={b.id} className="flex flex-col gap-2 rounded-card border border-slate-200 p-3" data-testid="plan-backup-card">
             <div className="flex items-start gap-3">
-              <PlanThumb b={b} />
+              <FloorThumb rooms={roomsOn(b.site, b.floor)} />
               <div className="min-w-0 flex-1 text-xs text-slate-600">
                 <div className="text-sm font-bold text-slate-900">
                   {nameOf(b)} · {b.rooms} ruangan

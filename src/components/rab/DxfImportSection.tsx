@@ -3,7 +3,7 @@
 /**
  * Import DXF (15 Des 2026) di halaman Ruangan & Ukuran. 24 Des: foto / PDF denah (PlanTraceModal) masuk ke alur yang sama.
  * - Tiap file DXF jadi denah terpisah (RabDxfImport.site) yang diedit sendiri di Editor DWG + punya Saran RAB sendiri.
- * - "Masukkan ke Canvas Utama": Tambah (ruangan lama tetap) atau Timpa lantai; perubahan ukuran dilaporkan dulu.
+ * - "Masukkan ke Canvas Utama": konfirmasi proyek & lantai tujuan (26 Des), lalu Tambah (ruangan lama tetap) atau Timpa lantai; perubahan ukuran dilaporkan dulu.
  * - Setelah masuk = arsip. Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.
  * - Saran RAB import baru bisa dipakai ke lembar RAB setelah denahnya masuk canvas utama.
  */
@@ -33,8 +33,10 @@ import {
 } from '@/lib/rab/rabDxfImport';
 import { polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { RabDxfImport, RabHeader, RabSiteModel, RabWorkItem } from '@/types/rab';
+import { FloorThumb } from './FloorThumb';
 import { PlanTraceModal, type TracePhoto } from './PlanTraceModal';
 import { PlanView } from './PlanView';
+import { StepBar } from './StepBar';
 import { btnDanger, btnGhostSm, btnPrimary, btnSecondary, inputCls, selectCls } from './RabUi';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -91,6 +93,12 @@ export function DxfImportSection({
 
   const setImp = (id: string, patch: Partial<RabDxfImport>) =>
     save({ ...base(), dxf_imports: (base().dxf_imports || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const setFloor = (imp: RabDxfImport, floor: number) =>
+    setImp(imp.id, {
+      floor,
+      updated_at: nowIso(),
+      site: { ...imp.site, rooms: imp.site.rooms.map((r) => ({ ...r, floor })), stairs: imp.site.stairs?.map((s) => ({ ...s, floor })), furniture: imp.site.furniture?.map((s) => ({ ...s, floor })), notes: imp.site.notes?.map((s) => ({ ...s, floor })) },
+    });
   const delImp = (id: string) => save({ ...base(), dxf_imports: (base().dxf_imports || []).filter((x) => x.id !== id) });
 
   const onFile = async (f: File | undefined) => {
@@ -178,13 +186,7 @@ export function DxfImportSection({
                 setImp(imp.id, { site: clean, updated_at: nowIso() });
               }}
               onRename={(name) => setImp(imp.id, { name, updated_at: nowIso() })}
-              onFloor={(floor) =>
-                setImp(imp.id, {
-                  floor,
-                  updated_at: nowIso(),
-                  site: { ...imp.site, rooms: imp.site.rooms.map((r) => ({ ...r, floor })), stairs: imp.site.stairs?.map((s) => ({ ...s, floor })), furniture: imp.site.furniture?.map((s) => ({ ...s, floor })), notes: imp.site.notes?.map((s) => ({ ...s, floor })) },
-                })
-              }
+              onFloor={(floor) => setFloor(imp, floor)}
               onMerge={() => setMergeId(imp.id)}
               onDelete={() => delImp(imp.id)}
             />
@@ -222,6 +224,7 @@ export function DxfImportSection({
           rows={rows}
           projectName={projectName}
           onClose={() => setMergeId(null)}
+          onFloor={(floor) => setFloor(mergeImp, floor)}
           onConfirm={(mode, dx, dy) => {
             const b = base();
             const cur = (b.dxf_imports || []).find((x) => x.id === mergeImp.id) || mergeImp;
@@ -236,6 +239,22 @@ export function DxfImportSection({
         />
       )}
     </section>
+  );
+}
+
+/** Pilihan lantai tujuan: lantai yang ada + satu lantai baru di atasnya. */
+function FloorOptions({ main, floor }: { main: RabSiteModel; floor: number }) {
+  const floors = floorList(main);
+  const top = Math.max(...floors, 0);
+  return (
+    <>
+      {Array.from(new Set([...floors, floor])).sort((a, b) => a - b).map((f) => (
+        <option key={f} value={f}>
+          {floorName(main, f)}
+        </option>
+      ))}
+      {!floors.includes(top + 1) && floor !== top + 1 && <option value={top + 1}>{floorName(main, top + 1)} (baru)</option>}
+    </>
   );
 }
 
@@ -274,8 +293,6 @@ function ImportCard({
   const [confirmDel, setConfirmDel] = useState(false);
   const archived = imp.status === 'MASUK';
   const changedSince = archived && imp.merged_at && imp.updated_at > imp.merged_at;
-  const floors = floorList(main);
-  const top = Math.max(...floors, 0);
   const area = areaOf(imp.site);
   const nOpen = imp.site.rooms.reduce((a, r) => a + (r.openings || []).reduce((b, o) => b + (Number(o.count) || 0), 0), 0);
   return (
@@ -312,12 +329,7 @@ function ImportCard({
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
           Lantai tujuan
           <select className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900" disabled={readOnly} value={imp.floor} onChange={(e) => onFloor(Number(e.target.value))} data-testid="dxf-floor">
-            {Array.from(new Set([...floors, imp.floor])).sort((a, b) => a - b).map((f) => (
-              <option key={f} value={f}>
-                {floorName(main, f)}
-              </option>
-            ))}
-            {!floors.includes(top + 1) && imp.floor !== top + 1 && <option value={top + 1}>{floorName(main, top + 1)} (baru)</option>}
+            <FloorOptions main={main} floor={imp.floor} />
           </select>
         </label>
       </div>
@@ -711,13 +723,103 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
 
 // ---------- Masukkan ke canvas utama ----------
 
-function MergeModal({
+/** Langkah 1: pastikan proyek & lantainya benar sebelum denah import menyentuh canvas utama. */
+function MergeTarget({ imp, main, projectName, onFloor, onClose, onNext }: { imp: RabDxfImport; main: RabSiteModel; projectName: string; onFloor: (f: number) => void; onClose: () => void; onNext: () => void }) {
+  const [sure, setSure] = useState(false);
+  const old = useMemo(() => main.rooms.filter((r) => (r.floor ?? 1) === imp.floor), [main, imp.floor]);
+  const fl = floorName(main, imp.floor);
+  const others = floorList(main).filter((f) => f !== imp.floor && main.rooms.some((r) => (r.floor ?? 1) === f));
+  const names = (rooms: RabSiteModel['rooms']) => rooms.map((r) => r.name.trim()).join(', ');
+  return (
+    <>
+      <div className="flex flex-col gap-3 rounded-card border border-primary/50 bg-primary/10 p-3" data-testid="dxf-target-check">
+        <div>
+          <span className="block text-xs text-slate-600">Proyek tujuan</span>
+          <b className="break-words text-lg leading-snug text-slate-900" data-testid="dxf-target-project">
+            {projectName}
+          </b>
+        </div>
+        <label className="flex flex-col gap-1 text-xs text-slate-600">
+          Lantai tujuan
+          <select
+            className={selectCls}
+            value={imp.floor}
+            onChange={(e) => {
+              setSure(false);
+              onFloor(Number(e.target.value));
+            }}
+            data-testid="dxf-target-floor"
+          >
+            <FloorOptions main={main} floor={imp.floor} />
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <figure className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-600">
+          <FloorThumb rooms={old} className="h-36 w-full" />
+          <figcaption>
+            <b className="block text-sm text-slate-900">{fl} sekarang</b>
+            <span className="line-clamp-3">{old.length ? `${old.length} ruangan: ${names(old)}` : 'Belum ada ruangan'}</span>
+          </figcaption>
+        </figure>
+        <figure className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-600">
+          <FloorThumb rooms={imp.site.rooms} className="h-36 w-full" />
+          <figcaption>
+            <b className="block text-sm text-slate-900">Denah import</b>
+            <span className="line-clamp-3">
+              {imp.site.rooms.length} ruangan: {names(imp.site.rooms)}
+            </span>
+          </figcaption>
+        </figure>
+      </div>
+      {others.length > 0 && <p className="text-xs text-slate-600">Lantai lain ({others.map((f) => floorName(main, f)).join(', ')}) tidak berubah.</p>}
+      <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-control border-[1.5px] border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">
+        <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={sure} onChange={(e) => setSure(e.target.checked)} data-testid="dxf-target-sure" />
+        <span className="min-w-0 break-words">
+          Benar, masukkan ke {fl}, {projectName}
+        </span>
+      </label>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={btnSecondary} onClick={onClose}>
+          Batal
+        </button>
+        <button type="button" className={btnPrimary} disabled={!sure} onClick={onNext} data-testid="dxf-target-next">
+          Lanjut
+        </button>
+      </div>
+    </>
+  );
+}
+
+const MERGE_STEPS = ['Konfirmasi tujuan', 'Cara masuk'];
+
+/** Tujuan dipastikan dulu; perbandingan RAB baru dihitung di langkah 2. */
+function MergeModal(props: Omit<Parameters<typeof MergeOptions>[0], 'onBack'> & { onFloor: (floor: number) => void; onClose: () => void }) {
+  const { imp, main, header, projectName, onClose, onFloor } = props;
+  const [ok, setOk] = useState(false);
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Konfirmasi Import Denah" data-testid="dxf-merge-modal">
+      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-sheet bg-white p-4 shadow-xl">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="min-w-0 break-words text-base font-bold text-slate-900">{ok ? `Masukkan "${imp.name}" ke canvas utama` : 'Konfirmasi Import Denah'}</h3>
+          <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
+            <X />
+          </button>
+        </div>
+        <StepBar steps={MERGE_STEPS} at={ok ? 1 : 0} />
+        {ok ? <MergeOptions {...props} onBack={() => setOk(false)} /> : <MergeTarget imp={imp} main={main} projectName={projectName || header.rab_code} onFloor={onFloor} onClose={onClose} onNext={() => setOk(true)} />}
+      </div>
+    </div>
+  );
+}
+
+function MergeOptions({
   imp,
   main,
   header,
   rows,
   projectName,
-  onClose,
+  onBack,
   onConfirm,
 }: {
   projectName?: string;
@@ -725,7 +827,7 @@ function MergeModal({
   main: RabSiteModel;
   header: RabHeader;
   rows: RabWorkItem[];
-  onClose: () => void;
+  onBack: () => void;
   onConfirm: (mode: 'TAMBAH' | 'TIMPA', dx: number, dy: number) => void;
 }) {
   void rows;
@@ -745,135 +847,127 @@ function MergeModal({
   const sz = (d?: { w: number; l: number; area: number }) => (d ? `${fmt(d.w)} × ${fmt(d.l)} m (${fmt(d.area)} m²)` : '-');
   const dArea = rep.areaAfter - rep.areaBefore;
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Masukkan ke canvas utama" data-testid="dxf-merge-modal">
-      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-sheet bg-white p-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">Masukkan &quot;{imp.name}&quot; ke canvas utama</h3>
-          <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
-            <X />
+    <>
+      {/* 26 Des: proyek & lantai tujuan disebut jelas, supaya denah tidak masuk ke proyek yang salah. */}
+      <div className="rounded-card border border-primary/50 bg-primary/10 px-3 py-2 text-sm text-slate-900" data-testid="dxf-merge-target">
+        <span className="block text-xs text-slate-600">Tujuan</span>
+        <b>{projectName || header.rab_code}</b> · {fl}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(['TAMBAH', 'TIMPA'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => setMode(m)}
+            className={`rounded-card border-2 p-3 text-left ${mode === m ? 'border-primary bg-primary/10' : 'border-slate-200'}`}
+            data-testid={`dxf-mode-${m}`}
+          >
+            <div className="text-sm font-bold text-slate-900">{m === 'TAMBAH' ? 'Tambah' : `Timpa ${fl}`}</div>
+            <div className="text-xs text-slate-600">
+              {m === 'TAMBAH' ? 'Ruangan import ditambahkan; ruangan lama di lantai ini tetap ada.' : 'Ruangan lama di lantai ini diganti dengan denah import. Ruangan bernama sama tetap memakai data lamanya (id).'}
+            </div>
           </button>
-        </div>
-        {/* 26 Des: proyek & lantai tujuan disebut jelas, supaya denah tidak masuk ke proyek yang salah. */}
-        <div className="rounded-card border border-primary/50 bg-primary/10 px-3 py-2 text-sm text-slate-900" data-testid="dxf-merge-target">
-          <span className="block text-xs text-slate-600">Tujuan</span>
-          <b>{projectName || header.rab_code}</b> · {fl}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(['TAMBAH', 'TIMPA'] as const).map((m) => (
+        ))}
+      </div>
+      {mode === 'TAMBAH' && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Geser X (m)
+            <input className="h-9 w-24 rounded-control border-[1.5px] border-slate-200 px-2 text-sm" type="number" step={0.1} value={dx} onChange={(e) => setDx(Number(e.target.value) || 0)} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Geser Y (m)
+            <input className="h-9 w-24 rounded-control border-[1.5px] border-slate-200 px-2 text-sm" type="number" step={0.1} value={dy} onChange={(e) => setDy(Number(e.target.value) || 0)} />
+          </label>
+          {hasOld && (
             <button
-              key={m}
               type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={`rounded-card border-2 p-3 text-left ${mode === m ? 'border-primary bg-primary/10' : 'border-slate-200'}`}
-              data-testid={`dxf-mode-${m}`}
+              className={btnSecondary}
+              onClick={() => {
+                const o = besideOffset(main, imp);
+                setDx(o.dx);
+                setDy(o.dy);
+              }}
             >
-              <div className="text-sm font-bold text-slate-900">{m === 'TAMBAH' ? 'Tambah' : `Timpa ${fl}`}</div>
-              <div className="text-xs text-slate-600">
-                {m === 'TAMBAH' ? 'Ruangan import ditambahkan; ruangan lama di lantai ini tetap ada.' : 'Ruangan lama di lantai ini diganti dengan denah import. Ruangan bernama sama tetap memakai data lamanya (id).'}
-              </div>
+              Taruh di samping bangunan
             </button>
-          ))}
+          )}
         </div>
-        {mode === 'TAMBAH' && (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-              Geser X (m)
-              <input className="h-9 w-24 rounded-control border-[1.5px] border-slate-200 px-2 text-sm" type="number" step={0.1} value={dx} onChange={(e) => setDx(Number(e.target.value) || 0)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-              Geser Y (m)
-              <input className="h-9 w-24 rounded-control border-[1.5px] border-slate-200 px-2 text-sm" type="number" step={0.1} value={dy} onChange={(e) => setDy(Number(e.target.value) || 0)} />
-            </label>
-            {hasOld && (
-              <button
-                type="button"
-                className={btnSecondary}
-                onClick={() => {
-                  const o = besideOffset(main, imp);
-                  setDx(o.dx);
-                  setDy(o.dy);
-                }}
-              >
-                Taruh di samping bangunan
-              </button>
-            )}
+      )}
+
+      <div className="rounded-card border border-slate-200 p-3 text-sm" data-testid="dxf-merge-report">
+        <div className="mb-2 font-bold text-slate-900">Yang akan berubah</div>
+        <ul className="list-disc space-y-1 pl-5 text-slate-700">
+          <li>
+            Luas ruangan {fl}: {fmt(rep.areaBefore)} m² → <b>{fmt(rep.areaAfter)} m²</b> ({dArea >= 0 ? '+' : ''}
+            {fmt(dArea)} m²)
+          </li>
+          <li>
+            Perkiraan Saran RAB lengkap: {formatRupiah(rabBefore)} → <b>{formatRupiah(rabAfter)}</b> ({rabAfter - rabBefore >= 0 ? '+' : '−'}
+            {formatRupiah(Math.abs(rabAfter - rabBefore))})
+          </li>
+          {added.length > 0 && <li>{added.length} ruangan baru: {added.map((c) => `${c.name} ${sz(c.after)}`).join('; ')}</li>}
+          {removed.length > 0 && (
+            <li className="text-red-700">
+              {removed.length} ruangan lama dihapus karena tidak ada di denah import: {removed.map((c) => `${c.name} ${sz(c.before)}`).join('; ')}
+            </li>
+          )}
+        </ul>
+        {changed.length > 0 && (
+          <div className="mt-3">
+            <div className="mb-1 flex items-center gap-1.5 font-semibold text-amber-800">
+              <AlertTriangle className="h-4 w-4" /> {changed.length} ruangan berubah ukuran
+            </div>
+            <table className="w-full text-xs">
+              <thead className="text-left text-slate-500">
+                <tr>
+                  <th className="py-1">Ruangan</th>
+                  <th className="py-1">Sebelum</th>
+                  <th className="py-1">Sesudah</th>
+                  <th className="py-1 text-right">Selisih luas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {changed.map((c) => {
+                  const d = (c.after?.area || 0) - (c.before?.area || 0);
+                  return (
+                    <tr key={c.name} className="border-t border-slate-100">
+                      <td className="py-1 font-semibold">{c.name}</td>
+                      <td className="py-1 tabular-nums">{sz(c.before)}</td>
+                      <td className="py-1 tabular-nums">{sz(c.after)}</td>
+                      <td className="py-1 text-right tabular-nums">
+                        {d >= 0 ? '+' : ''}
+                        {fmt(d)} m²
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="mt-1 text-xs text-slate-500">
+              Penjelasan: ukuran di denah import diambil dari gambar DXF (as dinding) lalu diedit di Editor DWG; ukuran lama adalah yang ada di canvas utama sekarang. Volume ⚡ di lembar RAB
+              (lantai, plafon, bata, plester, keliling, dll.) ikut berubah sesuai selisih ini.
+            </p>
           </div>
         )}
-
-        <div className="rounded-card border border-slate-200 p-3 text-sm" data-testid="dxf-merge-report">
-          <div className="mb-2 font-bold text-slate-900">Yang akan berubah</div>
-          <ul className="list-disc space-y-1 pl-5 text-slate-700">
-            <li>
-              Luas ruangan {fl}: {fmt(rep.areaBefore)} m² → <b>{fmt(rep.areaAfter)} m²</b> ({dArea >= 0 ? '+' : ''}
-              {fmt(dArea)} m²)
-            </li>
-            <li>
-              Perkiraan Saran RAB lengkap: {formatRupiah(rabBefore)} → <b>{formatRupiah(rabAfter)}</b> ({rabAfter - rabBefore >= 0 ? '+' : '−'}
-              {formatRupiah(Math.abs(rabAfter - rabBefore))})
-            </li>
-            {added.length > 0 && <li>{added.length} ruangan baru: {added.map((c) => `${c.name} ${sz(c.after)}`).join('; ')}</li>}
-            {removed.length > 0 && (
-              <li className="text-red-700">
-                {removed.length} ruangan lama dihapus karena tidak ada di denah import: {removed.map((c) => `${c.name} ${sz(c.before)}`).join('; ')}
-              </li>
-            )}
-          </ul>
-          {changed.length > 0 && (
-            <div className="mt-3">
-              <div className="mb-1 flex items-center gap-1.5 font-semibold text-amber-800">
-                <AlertTriangle className="h-4 w-4" /> {changed.length} ruangan berubah ukuran
-              </div>
-              <table className="w-full text-xs">
-                <thead className="text-left text-slate-500">
-                  <tr>
-                    <th className="py-1">Ruangan</th>
-                    <th className="py-1">Sebelum</th>
-                    <th className="py-1">Sesudah</th>
-                    <th className="py-1 text-right">Selisih luas</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {changed.map((c) => {
-                    const d = (c.after?.area || 0) - (c.before?.area || 0);
-                    return (
-                      <tr key={c.name} className="border-t border-slate-100">
-                        <td className="py-1 font-semibold">{c.name}</td>
-                        <td className="py-1 tabular-nums">{sz(c.before)}</td>
-                        <td className="py-1 tabular-nums">{sz(c.after)}</td>
-                        <td className="py-1 text-right tabular-nums">
-                          {d >= 0 ? '+' : ''}
-                          {fmt(d)} m²
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="mt-1 text-xs text-slate-500">
-                Penjelasan: ukuran di denah import diambil dari gambar DXF (as dinding) lalu diedit di Editor DWG; ukuran lama adalah yang ada di canvas utama sekarang. Volume ⚡ di lembar RAB
-                (lantai, plafon, bata, plester, keliling, dll.) ikut berubah sesuai selisih ini.
-              </p>
-            </div>
-          )}
-          {mode === 'TIMPA' && !changed.length && !removed.length && !added.length && <p className="mt-2 text-xs text-slate-500">Ukuran semua ruangan sama dengan canvas utama.</p>}
-          {rep.overlaps.length > 0 && (
-            <p className="mt-2 flex items-start gap-2 rounded-control bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Bertumpuk dengan ruangan lama: {rep.overlaps.join(', ')}. Geser posisinya, atau pilih Timpa bila ini gambar yang sama.
-            </p>
-          )}
-        </div>
-        {mode === 'TIMPA' && hasOld && <p className="text-xs text-slate-600">Isi {fl} yang sekarang disimpan 7 hari di bagian <b>Versi denah</b> dan bisa dipulihkan.</p>}
-        <p className="text-xs text-slate-500">Setelah masuk, import ini jadi arsip (masih bisa diedit & dimasukkan ulang). Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={btnSecondary} onClick={onClose}>
-            Batal
-          </button>
-          <button type="button" className={mode === 'TIMPA' ? btnDanger : btnPrimary} onClick={() => onConfirm(mode, dx, dy)} data-testid="dxf-merge-confirm">
-            <MoveRight /> {mode === 'TIMPA' ? `Timpa ${fl}` : 'Tambahkan ke canvas utama'}
-          </button>
-        </div>
+        {mode === 'TIMPA' && !changed.length && !removed.length && !added.length && <p className="mt-2 text-xs text-slate-500">Ukuran semua ruangan sama dengan canvas utama.</p>}
+        {rep.overlaps.length > 0 && (
+          <p className="mt-2 flex items-start gap-2 rounded-control bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Bertumpuk dengan ruangan lama: {rep.overlaps.join(', ')}. Geser posisinya, atau pilih Timpa bila ini gambar yang sama.
+          </p>
+        )}
       </div>
-    </div>
+      {mode === 'TIMPA' && hasOld && <p className="text-xs text-slate-600">Isi {fl} yang sekarang disimpan 7 hari di bagian <b>Versi denah</b> dan bisa dipulihkan.</p>}
+      <p className="text-xs text-slate-500">Setelah masuk, import ini jadi arsip (masih bisa diedit & dimasukkan ulang). Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={btnSecondary} onClick={onBack} data-testid="dxf-merge-back">
+          Kembali
+        </button>
+        <button type="button" className={mode === 'TIMPA' ? btnDanger : btnPrimary} onClick={() => onConfirm(mode, dx, dy)} data-testid="dxf-merge-confirm">
+          <MoveRight /> {mode === 'TIMPA' ? `Timpa ${fl}` : 'Tambahkan ke canvas utama'}
+        </button>
+      </div>
+    </>
   );
 }
