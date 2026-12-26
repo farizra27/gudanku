@@ -10,12 +10,14 @@
  * - Di bawah banner: form Edit Ruangan seperti biasa (RoomsListSection mode solo).
  * - 20 Des: tombol "Tambah Dots" (HP belum punya X + klik): pilih dua dots yang bersebelahan + jarak dari dots pertama,
  *   pratinjau di banner, lalu "Taruh". Huruf dots ditampilkan di banner.
+ * - 26 Des: tombol "Hapus Dots": pilih huruf dots (atau ketuk dots di banner), pratinjau dinding gabungan, lalu "Hapus".
+ *   Kedua tombol dots pindah ke satu baris di bawah banner supaya tidak menutupi denah.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Save, Undo2, X } from 'lucide-react';
+import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorKey, floorsOf, layoutFloor, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
-import { dotName, insertRoomDot } from '@/lib/rab/rabRoomShape';
+import { deleteRoomDot, dotName, insertRoomDot, settleAfterDelete } from '@/lib/rab/rabRoomShape';
 import { openingTypes, roomOpenings } from '@/lib/rab/rabRooms';
 import { roomArea, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
@@ -174,14 +176,15 @@ export function RoomEditPage({
     const y1 = Math.max(...ys);
     const W = bw;
     const H = BANNER_H;
-    // Ruangan menempati ±46% lebar × 60% tinggi banner (ruangan sekitar tetap terlihat); sisi kanan untuk penanda.
+    // Ruangan menempati ±46% lebar × 58% tinggi banner (ruangan sekitar tetap terlihat); sisi kanan untuk penanda.
     const areaW = W * 0.46;
-    const areaH = H * 0.6;
+    const areaH = H * 0.58;
     const s = Math.min(areaW / Math.max(0.5, x1 - x0), areaH / Math.max(0.5, y1 - y0));
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     const vx = cx - (W * 0.36) / s;
-    const vy = cy - H / s / 2 + 6 / s;
+    // 26 Des: sedikit di atas tengah supaya dots bawah tidak tertutup tombol zoom.
+    const vy = cy - (H * 0.4) / s;
     // Zoom & geser pengguna.
     const S = s * zp.k;
     const fvx = vx - zp.ox / S;
@@ -201,8 +204,15 @@ export function RoomEditPage({
 
   // Tambah Dots (HP): a = dots pertama, b = dots kedua (harus bersebelahan), d = jarak dari a (m).
   const [dotAdd, setDotAdd] = useState<{ a: number; b: number; d: number } | null>(null);
-  useEffect(() => setDotAdd(null), [roomId]);
+  // Hapus Dots (HP): indeks dots yang akan dihapus.
+  const [dotDel, setDotDel] = useState<number | null>(null);
+  useEffect(() => {
+    setDotAdd(null);
+    setDotDel(null);
+  }, [roomId]);
   const N = poly.length;
+  // Jumlah dots berubah (Undo/Redo, tambah, kembalikan kotak): huruf bergeser, jadi pilihan lama tidak berlaku lagi.
+  useEffect(() => setDotDel(null), [N]);
   const sideLen = (i: number) => (N ? Math.hypot(poly[(i + 1) % N][0] - poly[i][0], poly[(i + 1) % N][1] - poly[i][1]) : 0);
   const neighbours = (a: number) => (N ? Array.from(new Set([(a + N - 1) % N, (a + 1) % N])) : []);
   /** Sisi (indeks Pi→Pi+1) dan posisi t (0..1 dari Pi) untuk pilihan saat ini. */
@@ -225,6 +235,7 @@ export function RoomEditPage({
     if (N < 3) return;
     const a = 0;
     const b = 1 % N;
+    setDotDel(null);
     setDotAdd({ a, b, d: Math.round((sideLen(0) / 2) * 100) / 100 });
   };
   const pickDot = (which: 'a' | 'b', v: number) =>
@@ -248,6 +259,20 @@ export function RoomEditPage({
     const next = insertRoomDot(r0, dotPlan.side, dotPlan.t, r0.openings ?? roomOpenings(r0, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0));
     onSave({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === r0.id ? next : x)) });
     setDotAdd(null);
+  };
+
+  const delPlan = dotDel != null && N > 3 && dotDel < N ? { j: dotDel, prev: (dotDel + N - 1) % N, next: (dotDel + 1) % N } : null;
+  const removeDot = () => {
+    if (!delPlan || !room || readOnly) return;
+    // Sama seperti X + klik dots di kanvas: posisi denah dibekukan dulu, lalu dua sisi di dots itu digabung.
+    const pos = layoutFloor(site.rooms.filter((r) => floorKey(r) === floor));
+    const s0 = frozen();
+    const r0 = s0.rooms.find((x) => x.id === room.id);
+    const rc = pos.get(room.id);
+    if (!r0 || !rc) return;
+    const next = settleAfterDelete(r0, deleteRoomDot(r0, delPlan.j, r0.openings ?? roomOpenings(r0, s0).map((o) => ({ type_id: o.type.id, count: o.count })), openingTypes(s0)), rc, delPlan.j);
+    onSave({ ...s0, opening_types: s0.opening_types?.length ? s0.opening_types : openingTypes(s0), rooms: s0.rooms.map((x) => (x.id === r0.id ? next : x)) });
+    setDotDel(null);
   };
 
   // Update 22 Des: dots Dinding Tambahan ruangan ini bisa diseret langsung di banner.
@@ -398,14 +423,23 @@ export function RoomEditPage({
                       <text x={dotPlan.at[0]} y={dotPlan.at[1]} fontSize={11 / view.s} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#fff">+</text>
                     </g>
                   )}
-                  {poly.map((q, i) => (
-                    <g key={i} data-testid="room-page-dot">
-                      <circle cx={q[0]} cy={q[1]} r={8 / view.s} fill="#fff" stroke="#ca8a04" strokeWidth={2 / view.s} />
-                      <text x={q[0]} y={q[1]} fontSize={9.5 / view.s} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207">
-                        {dotName(i)}
-                      </text>
+                  {delPlan && (
+                    <g data-testid="room-page-dot-del-preview">
+                      <path d={`M${poly[delPlan.prev].join(',')} L${poly[delPlan.j].join(',')} L${poly[delPlan.next].join(',')}`} fill="none" stroke="#dc2626" strokeWidth={4 / view.s} strokeDasharray={`${7 / view.s} ${5 / view.s}`} />
+                      <line x1={poly[delPlan.prev][0]} y1={poly[delPlan.prev][1]} x2={poly[delPlan.next][0]} y2={poly[delPlan.next][1]} stroke="#2563eb" strokeWidth={5 / view.s} strokeLinecap="round" />
                     </g>
-                  ))}
+                  )}
+                  {poly.map((q, i) => {
+                    const del = delPlan?.j === i;
+                    return (
+                      <g key={i} data-testid="room-page-dot">
+                        <circle cx={q[0]} cy={q[1]} r={(del ? 11 : 8) / view.s} fill={del ? '#dc2626' : '#fff'} stroke={del ? '#fff' : '#ca8a04'} strokeWidth={2 / view.s} />
+                        <text x={q[0]} y={q[1]} fontSize={(del ? 12 : 9.5) / view.s} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill={del ? '#fff' : '#a16207'}>
+                          {dotName(i)}
+                        </text>
+                      </g>
+                    );
+                  })}
                   {xwSnap && (
                     <ExtraWallCanvas
                       items={[{ room, poly }]}
@@ -427,6 +461,25 @@ export function RoomEditPage({
                     />
                   )}
                   {hotSide && <line x1={hotSide[0][0]} y1={hotSide[0][1]} x2={hotSide[1][0]} y2={hotSide[1][1]} stroke="#f59e0b" strokeWidth={8 / view.s} strokeLinecap="round" opacity={0.9} data-testid="room-page-hot-side" />}
+                  {/* Hapus Dots terbuka: dots bisa diketuk langsung (area sentuh lebih besar dari gambarnya) */}
+                  {dotDel != null &&
+                    N > 3 &&
+                    poly.map((q, i) => (
+                      <circle
+                        key={i}
+                        cx={q[0]}
+                        cy={q[1]}
+                        r={18 / view.s}
+                        fill="transparent"
+                        pointerEvents="all"
+                        className="cursor-pointer"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setDotDel(i);
+                        }}
+                        data-testid="room-page-dot-hit"
+                      />
+                    ))}
                 </svg>
                 {/* Penanda menempel ke ruangan: garis + titik dari sisi kanan ruangan ke label */}
                 {(() => {
@@ -465,21 +518,74 @@ export function RoomEditPage({
                 </button>
               </div>
             )}
-            {view && room && !readOnly && N >= 3 && (
+            <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
+              <Layers className="h-3.5 w-3.5" /> {floorName(site, floor)}
+            </span>
+          </div>
+          {view && room && !readOnly && N >= 3 && (
+            <div className="mt-2 grid grid-cols-2 gap-2" data-testid="room-page-dot-actions">
               <button
                 type="button"
                 onClick={() => (dotAdd ? setDotAdd(null) : openDotAdd())}
-                className={`absolute bottom-2.5 right-2.5 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-md ${dotAdd ? 'bg-primary/25 text-slate-900 ring-1 ring-primary' : 'border border-slate-200 bg-white/95 text-slate-800'}`}
+                className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold ${dotAdd ? 'bg-primary/25 text-slate-900 ring-1 ring-primary' : 'border border-slate-200 bg-white text-slate-800 active:bg-slate-100'}`}
                 aria-expanded={!!dotAdd}
                 data-testid="room-page-add-dot"
               >
                 <CirclePlus className="h-4 w-4" /> Tambah Dots
               </button>
-            )}
-            <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow-md" data-testid="room-page-floor-badge">
-              <Layers className="h-3.5 w-3.5" /> {floorName(site, floor)}
-            </span>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDotAdd(null);
+                  setDotDel(dotDel != null ? null : N - 1);
+                }}
+                className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold ${dotDel != null ? 'bg-red-50 text-red-700 ring-1 ring-red-400' : 'border border-slate-200 bg-white text-slate-800 active:bg-slate-100'}`}
+                aria-expanded={dotDel != null}
+                data-testid="room-page-del-dot"
+              >
+                <Trash2 className="h-4 w-4" /> Hapus Dots
+              </button>
+            </div>
+          )}
+          {dotDel != null && room && !readOnly && (
+            <div className="mt-2 flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 text-sm shadow-sm" data-testid="room-page-del-panel">
+              {delPlan ? (
+                <>
+                  <span className="font-semibold text-slate-800">Pilih dots yang dihapus</span>
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto p-0.5" role="radiogroup" aria-label="Dots yang dihapus">
+                    {poly.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        role="radio"
+                        aria-checked={dotDel === i}
+                        onClick={() => setDotDel(i)}
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-bold ${dotDel === i ? 'bg-red-600 text-white' : 'border border-slate-300 bg-white text-slate-800'}`}
+                        data-testid={`room-page-del-${dotName(i)}`}
+                      >
+                        {dotName(i)}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    {dotName(delPlan.prev)} dan {dotName(delPlan.next)} akan tersambung lurus (garis biru).{N === 4 ? ' Ruangan menjadi segitiga.' : ' Huruf dots sesudahnya ikut bergeser.'}
+                  </span>
+                </>
+              ) : (
+                <span className="text-slate-700">Ruangan ini tinggal 3 dots, jadi tidak bisa dikurangi lagi.</span>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" className="h-9 rounded-control px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300" onClick={() => setDotDel(null)} data-testid="room-page-del-cancel">
+                  Batal
+                </button>
+                {delPlan && (
+                  <button type="button" className="h-9 rounded-control bg-red-600 px-4 text-sm font-bold text-white active:bg-red-700" onClick={removeDot} data-testid="room-page-del-confirm">
+                    Hapus Dots {dotName(delPlan.j)}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {dotAdd && room && N >= 3 && (
             <div className="mt-2 flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3 text-sm shadow-sm" data-testid="room-page-dot-panel">
               <div className="flex flex-wrap items-center gap-1.5 text-slate-800">

@@ -499,6 +499,7 @@ function RoomDotsTutorial() {
         <li>Tahan tombol <b>X</b> di keyboard, lalu <b>klik kiri</b> pada dinding ruangan itu. Titik baru muncul di posisi klik. Dinding tidak terhapus selama X ditahan.</li>
         <li>Geser titik baru untuk membentuk sisi miring atau ruangan lebih dari 4 sisi. Panjang tiap sisi bisa diisi di form ini.</li>
         <li>Untuk menghapus titik: tahan <b>X</b> lalu <b>klik kanan</b> pada titiknya.</li>
+        <li>Di HP: buka Edit Ruangan, lalu pakai tombol <b>Tambah Dots</b> atau <b>Hapus Dots</b> di bawah gambar denah.</li>
       </ol>
     </details>
   );
