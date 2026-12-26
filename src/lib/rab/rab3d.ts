@@ -245,6 +245,8 @@ export interface Show3 {
   ring?: boolean;
   /** Hanya Tampilkan Ruangan: tangga disembunyikan. */
   noStair?: boolean;
+  /** 26 Des: semua struktur disembunyikan, termasuk sloof & pondasi. */
+  noStruct?: boolean;
   /** Revisi 20 Des: filter Tampilan 2D lain yang ikut di 3D — Balok Gantung, Plint, label Peil (elevasi). */
   gantung?: boolean;
   plint?: boolean;
