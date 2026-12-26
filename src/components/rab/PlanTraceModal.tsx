@@ -212,7 +212,7 @@ export function PlanTraceModal({ file, onClose, onDone }: { file: File; onClose:
   const finish = () => {
     if (!work || !mask || !res) return;
     keep.current = work.url;
-    onDone(traceToDxf({ ...res, thin: mask.thin, texts: work.texts, px }), { url: work.url, w: work.w / px, h: work.h / px });
+    onDone(traceToDxf({ ...res, texts: work.texts, px }), { url: work.url, w: work.w / px, h: work.h / px });
   };
 
   const steps: { k: Step; label: string }[] = [...(isPdf ? [] : [{ k: 'FOTO' as const, label: 'Luruskan' }]), { k: 'SKALA', label: 'Skala' }, { k: 'DINDING', label: 'Periksa dinding' }];

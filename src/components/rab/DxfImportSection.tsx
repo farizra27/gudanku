@@ -364,7 +364,7 @@ function ImportCard({
           onChange={onSite}
           title={`Import ${imp.name}`}
           projectName={projectName}
-          underlay={imp.underlay}
+          underlay={underlayOf(imp)}
           badge={`Import: ${imp.name} (terpisah dari denah utama)`}
           openSignal={openSig}
           onFullscreen={(on) => {
@@ -471,6 +471,12 @@ function ImportRab({ imp, header, rows, readOnly }: { imp: RabDxfImport; header:
 
 // ---------- Tinjau hasil baca DXF ----------
 
+/**
+ * 26 Des (Fariz): denah dari foto / PDF tidak punya jiplakan — garis dimensi, tulisan & perabot di gambar tidak bisa
+ * dipisahkan dengan pasti dari garis lain. Berlaku juga untuk import foto lama yang jiplakannya terlanjur tersimpan.
+ */
+const underlayOf = (imp: RabDxfImport): number[] | undefined => (/\.dxf$/i.test(imp.file_name) ? imp.underlay : undefined);
+
 function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: string; data: DxfData; /** Hasil baca foto / PDF: gambarnya jadi latar. */ photo?: TracePhoto; main: RabSiteModel; onClose: () => void; onSave: (imp: RabDxfImport) => void }) {
   const hdrUnit = unitFromHeader(data.insunits);
   const [unit, setUnit] = useState(() => guessUnit(data));
@@ -524,7 +530,7 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
   const save = () => {
     const site = buildImportSite(main, det, { floor, height, rooms: new Set(det.rooms.filter((r) => !off.has(r.key)).map((r) => r.key)), names, openings: ops, uid: rabUid });
     const t = nowIso();
-    onSave({ id: rabUid(), name: name.trim() || file, file_name: file, floor, unit_m: unit, status: 'DRAFT', created_at: t, updated_at: t, site, underlay: det.underlay });
+    onSave({ id: rabUid(), name: name.trim() || file, file_name: file, floor, unit_m: unit, status: 'DRAFT', created_at: t, updated_at: t, site, ...(photo ? {} : { underlay: det.underlay }) });
   };
   const roomCount = det.rooms.filter((r) => !off.has(r.key)).length;
 
@@ -564,7 +570,7 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
               })}
             </svg>
             <p className="text-xs text-slate-500">
-              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. {photo ? 'Gambarnya hanya latar di sini dan tidak ikut disimpan; garis yang terbaca jadi jiplakan di Editor DWG.' : 'Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).'}
+              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. {photo ? 'Gambarnya hanya latar di sini dan tidak ikut disimpan. Garis dimensi dan tulisan di gambar tidak masuk ke Editor DWG.' : 'Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).'}
               {det.wallT > 0 && ` Dinding garis ganda terbaca ±${Math.round(det.wallT * 100)} cm; ukuran ruangan diambil di as dinding.`}
             </p>
             {det.warnings.map((w) => (
