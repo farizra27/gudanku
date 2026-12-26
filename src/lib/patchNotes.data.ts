@@ -354,4 +354,14 @@ export const PATCH_ENTRIES: PatchEntry[] = [
   { at: "2026-12-25T23:44", app: "RaB.Ku", title: "Ruangan & Ukuran: tab Waterproofing, Lapisan Cat, Finishing dan Material Bijian", items: ["Rincian waterproofing, cat dan finishing tampil per tab, lengkap dengan luas per ruangan.", "Aktifitas Terakhir hanya menampilkan kejadian terbaru tiap jenis, ditambah Denah Rumah diubah.", "Tombol Update RAB sejajar dengan judul Saran RAB lengkap.", "Kartu struktur di HP tampil dua kolom."] },
   { at: "2026-12-26T11:15", app: "RaB.Ku", title: "Hapus Dots di HP, ukuran per sisi untuk ruangan miring, dan filter struktur", items: ["Edit Ruangan di HP: tombol Hapus Dots di samping Tambah Dots, dengan pratinjau dinding barunya.", "Ruangan 4 sudut yang tidak semuanya 90° diisi ukurannya per sisi (A-B, B-C, C-D, D-A).", "Mode & Layer: Sembunyikan Tampilan Struktur untuk denah 2D dan 3D.", "Tombol Normal (ikon mata) kembali ada di menu atas HP."] },
   { at: "2026-12-26T21:18", app: "RaB.Ku", title: "Potong Garis, Luas Tanah, dan perbaikan luas lantai", items: ["Potong Garis: tarik garis miring atau klik sisi tanah untuk membelah ruangan, lalu pilih bagian yang disimpan.", "Tab Luas Tanah: bidang tanah di bawah denah dengan ukuran, warna dan titik yang bisa diatur; luasnya terpisah dari luas bangunan.", "Luas lantai ruangan berbentuk L tidak lagi terbaca 0 m² saat berdekatan dengan ruangan lain.", "Nama ruangan selalu di tengah, dan nama lantai di tombol sama dengan Kelola Lantai.", "Monitor 1920 px ke atas: semua menu Mode & Layer, Dimensi, Overlay dan Teks terbuka berdampingan.", "Tutorial Editor DWG berupa daftar lengkap dengan tombol pintasnya."] },
+  {
+    at: "2026-12-26T21:20",
+    app: "GudanKu",
+    title: "Pertanyaan keamanan lebih aman, ganti kata sandi meminta kata sandi lama",
+    items: [
+      "Jawaban pertanyaan keamanan disimpan teracak di server dan tidak bisa dibaca siapa pun, termasuk Admin.",
+      "Semua pengguna mengisi ulang 2 pertanyaan keamanan satu kali. Pakai jawaban baru.",
+      "Mengubah kata sandi atau pertanyaan butuh kata sandi lama dan satu jawaban, maksimal 5 percobaan per 15 menit.",
+    ],
+  },
 ];

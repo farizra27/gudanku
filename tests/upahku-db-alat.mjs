@@ -20,7 +20,7 @@ const server = (prog, args) =>
   root ? execFileSync('runuser', ['-u', 'postgres', '--', join(BIN, prog), ...args], { stdio: 'pipe' }) : execFileSync(join(BIN, prog), args, { stdio: 'pipe' });
 const ARG = () => ['-h', dir, '-p', PORT, '-U', 'postgres', '-d', 'postgres', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1'];
 export const sql = (q) => execFileSync('psql', [...ARG(), '-c', q], { encoding: 'utf8', stdio: 'pipe' }).trim();
-const berkas = (f) => execFileSync('psql', [...ARG(), '-f', resolve('supabase', f)], { encoding: 'utf8', stdio: 'pipe' });
+export const berkas = (f) => execFileSync('psql', [...ARG(), '-f', resolve('supabase', f)], { encoding: 'utf8', stdio: 'pipe' });
 
 export const AKUN = { owner1: 1, owner2: 2, admin: 3, mandor: 4, gudang: 5, rab: 6, kasku: 7, nonaktif: 8 };
 export const uid = (n) => `00000000-0000-0000-0000-00000000000${n}`;
@@ -46,7 +46,7 @@ export const pasang = (...migrasi) => {
     server('pg_ctl', ['-D', join(dir, 'data'), '-w', '-l', join(dir, 'log'), '-o', `-p ${PORT} -k ${dir} -c listen_addresses= -c fsync=off`, 'start']);
     // Tiruan bagian Supabase yang dipakai migrasi, termasuk hak bawaan yang longgar untuk tabel dan fungsi baru
     sql(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-      CREATE SCHEMA auth; CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT);
+      CREATE SCHEMA extensions; CREATE SCHEMA auth; CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT);
       CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', TRUE), '')::UUID $$;
       GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role;
       ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
