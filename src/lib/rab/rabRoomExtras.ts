@@ -7,7 +7,7 @@
  */
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
-import { bboxOf, isFreeRoom, polyArea, pointInPoly, polySideLen, type Pt } from './rabGeom';
+import { interArea, polyArea, pointInPoly, polySideLen, type Pt } from './rabGeom';
 import { isGrossDims } from './rabWallDefaults';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -135,11 +135,6 @@ export function mergedTotalArea(site: RabSiteModel, parent: RabRoom, areaOf: (r:
 
 // ---------- Pengurangan luas overlay ----------
 
-function boxOf(r: RabRoom, rc: Rect): { x0: number; y0: number; x1: number; y1: number } {
-  if (isFreeRoom(r)) return bboxOf(roomPolyOf(r, rc));
-  return { x0: rc.x, y0: rc.y, x1: rc.x + rc.w, y1: rc.y + rc.h };
-}
-
 const cache = new WeakMap<RabSiteModel, Map<string, number>>();
 
 /**
@@ -154,26 +149,23 @@ export function overlayDeduction(site: RabSiteModel, room: RabRoom): number {
     m = new Map();
     cache.set(site, m);
     const pos = layoutSite(site);
-    const area = (r: RabRoom, rc: Rect) => {
-      const b = boxOf(r, rc);
-      return (b.x1 - b.x0) * (b.y1 - b.y0);
-    };
-    for (const a of site.rooms) {
-      const ra = pos.get(a.id);
-      if (!ra) continue;
-      const ba = boxOf(a, ra);
+    // 26 Des: bentuk asli ruangan, bukan kotak pembatasnya (ruangan bentuk L / miring dulu terpotong ruangan yang tidak ditimpanya).
+    const shapes = site.rooms.flatMap((r) => {
+      const rc = pos.get(r.id);
+      if (!rc) return [];
+      const poly = roomPolyOf(r, rc);
+      return [{ r, poly, area: polyArea(poly) }];
+    });
+    for (const { r: a, poly: pa, area: aa } of shapes) {
       let ded = 0;
-      for (const b of site.rooms) {
+      for (const { r: b, poly: pb, area: ab } of shapes) {
         if (b.id === a.id || floorKey(b) !== floorKey(a)) continue;
         if (mergeParentOf(site, a)?.id === b.id || mergeParentOf(site, b)?.id === a.id) continue;
-        const rb = pos.get(b.id);
-        if (!rb) continue;
         // Hanya ruangan yang lebih besar dikurangi oleh yang lebih kecil (sama besar: tidak ada yang dikurangi).
-        if (!(area(a, ra) > area(b, rb) + 1e-6)) continue;
-        const bb = boxOf(b, rb);
-        const w = Math.min(ba.x1, bb.x1) - Math.max(ba.x0, bb.x0);
-        const h = Math.min(ba.y1, bb.y1) - Math.max(ba.y0, bb.y0);
-        if (w > 0.01 && h > 0.01) ded += w * h;
+        if (!(aa > ab + 1e-6)) continue;
+        const cut = interArea(pa, pb);
+        // Bersinggungan / selisih gambar di bawah 1 cm sepanjang dinding bukan tumpang tindih.
+        if (cut > 0.05) ded += cut;
       }
       // DWG Notulen 02 (E): tangga TIDAK lagi mengurangi luas ruangan. Ruangan di bawah tangga
       // (mis. KM bawah tangga) tetap punya lantai & luas penuh.

@@ -30,6 +30,7 @@ import {
 import type { RabSiteModel, RabStair, RabStairRailing, RabStairSegment, RabStairSoffit } from '@/types/rab';
 import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete, trapQty } from '@/lib/rab/rabStairSoffit';
 import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
+import { floorName } from '@/lib/rab/rabFloors';
 import { copyStair } from '@/lib/rab/rabClipboard';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 import { StairThumb } from './CardThumbs';
@@ -174,7 +175,7 @@ export function StairsSection({
   return (
     <div className="flex flex-col gap-3" data-testid="stairs-section">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-bold text-slate-900">Tangga Lt. {floor}</span>
+        <span className="text-sm font-bold text-slate-900">Tangga {floorName(site, floor)}</span>
         {!readOnly && (
           <>
             <button type="button" className={btnSecondary} onClick={() => addStair('LURUS')}>
@@ -191,9 +192,9 @@ export function StairsSection({
       </div>
       {!readOnly && up != null && (
         <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-sky-200 bg-sky-50/60 p-2.5" data-testid="stair-auto">
-          <span className="text-xs font-bold text-sky-900">Tangga otomatis ke void Lt. {up}</span>
+          <span className="text-xs font-bold text-sky-900">Tangga otomatis ke void {floorName(site, up)}</span>
           {voids.length === 0 ? (
-            <p className="text-[0.6875rem] text-slate-600">Belum ada void di Lt. {up}. Buat void di ruangan Lt. {up} (tab Void) dulu, lalu pilih di sini.</p>
+            <p className="text-[0.6875rem] text-slate-600">Belum ada void di {floorName(site, up)}. Buat void di ruangan {floorName(site, up)} (tab Void) dulu, lalu pilih di sini.</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2">
@@ -407,7 +408,7 @@ export function StairsSection({
                     </span>
                     {!readOnly && up != null && (
                       <button type="button" className={`${btnGhostSm} self-start`} onClick={() => attach(st.id)} data-testid="stair-attach-void" title="Geser & putar tangga agar anak tangga teratas menempel ke pinggir void terdekat di lantai atas">
-                        Tempel ujung atas ke void Lt. {up}
+                        Tempel ujung atas ke void {floorName(site, up)}
                       </button>
                     )}
                   </div>
