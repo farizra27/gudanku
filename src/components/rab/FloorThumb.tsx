@@ -7,7 +7,7 @@ import { worldPoly } from '@/lib/rab/rabDxfImport';
 /** Gambar kecil denah satu lantai. */
 export function FloorThumb({ rooms, className = 'h-16 w-16' }: { rooms: RabRoom[]; className?: string }) {
   const polys = useMemo(() => rooms.map((r) => worldPoly(r)), [rooms]);
-  const box = `${className} shrink-0 rounded-control border border-slate-200 bg-white`;
+  const box = `${className} shrink-0 rounded-control border border-slate-200 bg-slate-50`;
   if (!polys.length) return <div className={`${box} grid place-items-center text-xs text-slate-500`}>Kosong</div>;
   const xs = polys.flatMap((p) => p.map((q) => q[0]));
   const ys = polys.flatMap((p) => p.map((q) => q[1]));
