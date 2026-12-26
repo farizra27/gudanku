@@ -3424,7 +3424,7 @@ export function PlanFullscreenEditor({
     },
   };
 
-  /** 26 Des (Fariz): penanda editor import di bawah judul proyek. Canvas utama tidak punya badge. */
+  /** 26 Des (Fariz): penanda editor import — di bawah judul proyek (komputer) atau sendiri di bawah menu atas (HP, tanpa judul). Canvas utama tidak punya badge. */
   const importBadge = badge ? (
     <span className="max-w-full truncate rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900" data-testid="dwg-import-badge" title="Ubahan di sini hanya untuk denah import ini. Denah utama tidak berubah sampai Anda memasukkannya.">
       {badge}
@@ -3554,8 +3554,7 @@ export function PlanFullscreenEditor({
         </header>
       )}
       {mobile && importBadge && (
-        <div className="flex flex-col items-center gap-0.5 border-b border-slate-200 bg-white px-3 py-1 leading-tight" style={uiZoom} data-testid="dwg-project">
-          <span className="max-w-full truncate text-sm font-bold text-slate-900">{projectName || title}</span>
+        <div className="flex justify-center border-b border-slate-200 bg-white px-3 py-1 leading-tight" style={uiZoom} data-testid="dwg-import-bar">
           {importBadge}
         </div>
       )}
