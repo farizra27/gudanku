@@ -1,6 +1,7 @@
 'use client';
 
 /** Ruangan & Ukuran: tab Waterproofing, Lapisan Cat, Finishing (parapet, sloof & pondasi) dan Material Bijian. */
+import { trueName, type Compass } from '@/lib/rab/rabFacing';
 import React, { useMemo } from 'react';
 import { ArrowRight, Bath, Brush, Check, ChevronDown, Fence, Info, Lightbulb, PaintRoller, Paintbrush, Square, SunMedium } from 'lucide-react';
 import type { RabBaseFinish, RabSiteModel } from '@/types/rab';
@@ -143,7 +144,7 @@ function WaterproofTab({ site, readOnly, save }: Props) {
             <BoxSelect label="Sisi fasad (tanpa cat waterproofing)" disabled={readOnly} value={site.wp_facade ?? 'S'} onChange={(v) => save({ ...site, wp_facade: v as NonNullable<typeof site.wp_facade> })} testId="wp-facade">
               {Object.entries(FACADE_LABEL).map(([k, v]) => (
                 <option key={k} value={k}>
-                  {v}
+                  {k === 'NONE' ? v : trueName(site, k as Compass)}
                 </option>
               ))}
             </BoxSelect>

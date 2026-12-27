@@ -11,9 +11,10 @@ import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { MasterMaterialSpec, RabRoom, RabSiteModel, RoofMatRef } from '@/types/rab';
 import { useMaterialSpecs, ROOF_MATERIAL_LABEL } from '@/lib/rab/materialSpecs';
-import { matRefOf, PLANE_LABEL, planeMat, planeQty, roofPlanesOf, type PlaneId } from '@/lib/rab/rabRoofMaterial';
+import { matRefOf, planeLabel, planeMat, planeQty, roofPlanesOf, type PlaneId } from '@/lib/rab/rabRoofMaterial';
 import { addMissingValleys, innerCornersOf } from '@/lib/rab/rabRoofValley';
-import { buildElevation, ELEV_LABEL, type ElevView } from '@/lib/rab/rabRoofElevation';
+import { trueName } from '@/lib/rab/rabFacing';
+import { buildElevation, type ElevView } from '@/lib/rab/rabRoofElevation';
 import { patchRoof } from '@/lib/rab/rabRooftop';
 import { roofOf } from '@/lib/rab/rabRooftopIds';
 
@@ -101,7 +102,7 @@ export function RoofMaterialSection({ site, room: r, readOnly, onSite }: P) {
             {rows.map(({ p, m, q }) => (
               <tr key={p.id} className="border-t border-slate-100 align-top" data-testid={`roof-plane-${p.id}`}>
                 <td className="py-1 pr-2">
-                  <div className="font-semibold text-slate-800">{PLANE_LABEL[p.id]}</div>
+                  <div className="font-semibold text-slate-800">{planeLabel(p.id, site)}</div>
                   <div className="text-slate-500">
                     {fmt(p.pitch)}° · lisplang {fmt(p.eave)} m{p.approx ? ' · perkiraan' : ''}
                   </div>
@@ -186,7 +187,7 @@ export function RoofElevationView({ site }: { site: RabSiteModel }) {
             data-testid={`elev-${v}`}
             aria-pressed={view === v}
           >
-            {ELEV_LABEL[v].replace('Tampak ', '')}
+            {trueName(site, v)}
           </button>
         ))}
       </div>
@@ -204,7 +205,7 @@ export function RoofElevationView({ site }: { site: RabSiteModel }) {
           </text>
         ))}
       </svg>
-      <p className="text-[11px] text-slate-500">{ELEV_LABEL[view]}: dilihat dari arah {ELEV_LABEL[view].replace('Tampak ', '').toLowerCase()}. Warna & pola mengikuti material atap.</p>
+      <p className="text-[11px] text-slate-500">Tampak {trueName(site, view)}: dilihat dari arah {trueName(site, view).toLowerCase()}. Warna & pola mengikuti material atap.</p>
     </div>
   );
 }

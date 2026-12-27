@@ -385,7 +385,9 @@ export function Dwg3DView({
   /** Render Foto (path tracing) yang sedang berjalan / selesai; null = tidak ada. */
   const [shot, setShot] = useState<PhotoProgress | null>(null);
   const [shotErr, setShotErr] = useState<string | null>(null);
-  const [sun, setSun] = useState<SunOpts>(readSun);
+  const [sunRaw, setSun] = useState<SunOpts>(readSun);
+  // 27 Des: kompas proyek yang diputar menentukan arah utara matahari; tanpa itu dipakai isian di panel ini.
+  const sun = useMemo(() => (site.north ? { ...sunRaw, north: site.north } : sunRaw), [sunRaw, site.north]);
   const [sunLoc, setSunLoc] = useState(false);
   const [sunOpen, setSunOpen] = useState(!mobile);
   const sunElev = useMemo(() => sunDirection(sun).elev, [sun]);
@@ -1632,7 +1634,7 @@ export function Dwg3DView({
   // Slider matahari: atur ulang cahaya tanpa membangun ulang model.
   useEffect(() => {
     try {
-      localStorage.setItem(LS_SUN, JSON.stringify(sun));
+      localStorage.setItem(LS_SUN, JSON.stringify(sunRaw));
     } catch {
       /* abaikan */
     }
@@ -2012,6 +2014,7 @@ export function Dwg3DView({
                     max={359}
                     step={1}
                     value={sun.north}
+                    disabled={!!site.north}
                     onChange={(e) => setSun((v) => ({ ...v, north: Number(e.target.value) }))}
                     className="min-w-0 flex-1 accent-primary"
                     aria-label="Arah utara denah (derajat searah jarum jam dari atas denah)"
@@ -2037,7 +2040,7 @@ export function Dwg3DView({
                   />
                   <span className="text-[0.625rem] text-slate-400">° (LS negatif, mis. Makassar −5,1)</span>
                 </label>
-                <div className="text-[0.625rem] leading-snug text-slate-400">Utara 0° = arah atas denah. Jam = waktu matahari setempat.</div>
+                <div className="text-[0.625rem] leading-snug text-slate-400">{site.north ? 'Utara mengikuti kompas denah.' : 'Utara 0° = arah atas denah.'} Jam = waktu matahari setempat.</div>
               </>
             )}
           </div>

@@ -5,6 +5,7 @@
  * kerja, tetapi isinya bisa diseret. Bukaan & topian digarap di sini; lisplang, roster, arch, kaca sudut & kantilever memakai
  * pegangan 3D yang sudah ada lewat kamera tegak lurus.
  */
+import { facadeOf, sideName, trueName } from '@/lib/rab/rabFacing';
 import React from 'react';
 import { ArrowLeftRight, Maximize2, Minus, MoveVertical, Plus, SlidersHorizontal } from 'lucide-react';
 import type { RabSiteModel } from '@/types/rab';
@@ -38,12 +39,12 @@ import { Roster3D, useWindowDrag } from './RosterTools';
 import type { WallCam, WallShapeHandle } from './WallShape3D';
 import { cutsOf, sceneOf } from './workDrawing';
 
+const FACES = ['Depan', 'Belakang', 'Kanan', 'Kiri'];
 type Mode = OrthoView | 'A' | 'P';
-const MODES: { id: Mode; label: string; title: string }[] = [
-  { id: 'S', label: 'Depan', title: 'Tampak depan (selatan)' },
-  { id: 'U', label: 'Belakang', title: 'Tampak belakang (utara)' },
-  { id: 'T', label: 'Kanan', title: 'Tampak kanan (timur)' },
-  { id: 'B', label: 'Kiri', title: 'Tampak kiri (barat)' },
+const modesOf = (site: RabSiteModel): { id: Mode; label: string; title: string }[] => [
+  ...(['S', 'U', 'T', 'B'] as const)
+    .map((id) => ({ id, label: sideName(facadeOf(site), id), title: `Tampak ${sideName(facadeOf(site), id).toLowerCase()} (${trueName(site, id).toLowerCase()})` }))
+    .sort((a, b) => FACES.indexOf(a.label) - FACES.indexOf(b.label)),
   { id: 'A', label: 'Potongan A', title: 'Potongan A - A' },
   { id: 'P', label: 'Potongan B', title: 'Potongan B - B' },
 ];
@@ -100,7 +101,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
   detail: boolean;
   onDetail: (v: boolean) => void;
 }) {
-  const [mode, setMode] = React.useState<Mode>('S');
+  const [mode, setMode] = React.useState<Mode>(() => facadeOf(site));
   const [flip, setFlip] = React.useState(false);
   const [all, setAll] = React.useState(false);
   const [note, setNote] = React.useState('');
@@ -601,7 +602,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
     <div className="absolute inset-0 z-[35] flex select-none flex-col bg-white" data-testid="elevation-editor" data-busy={busy ? '' : undefined}>
       <div className={`flex shrink-0 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-1.5 ${locked ? 'pt-14' : ''}`}>
         <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-100 p-0.5" role="group" aria-label="Arah tampak">
-          {MODES.map((m) => (
+          {modesOf(site).map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} title={m.title} className={pill(mode === m.id)} onClick={() => setMode(m.id)} data-testid={`elev-mode-${m.id}`}>
               {m.label}
             </button>

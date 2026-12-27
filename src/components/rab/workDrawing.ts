@@ -3,7 +3,7 @@
  * denah listrik, dan detail kusen. Tampak, potongan & detail kusen diambil dari model 3D yang sama dengan Editor 3D,
  * jadi selalu cocok dengan denah.
  */
-import { COMPASS_NAME, facadeOf, sideName } from '@/lib/rab/rabFacing';
+import { facadeOf, sideName, trueName } from '@/lib/rab/rabFacing';
 import * as THREE from 'three';
 import type { DimMode, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { buildModel3, GROUND, type Item3, type Model3 } from '@/lib/rab/rab3d';
@@ -31,7 +31,7 @@ export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 
 export const SHEET_KINDS = Object.keys(SHEET_LABEL) as SheetKind[];
 export const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
 /** Tampak Depan = sisi fasad. */
-export const orthoLabel = (site: RabSiteModel, v: OrthoView) => `Tampak ${sideName(facadeOf(site), v)} (${COMPASS_NAME[v]})`;
+export const orthoLabel = (site: RabSiteModel, v: OrthoView) => `Tampak ${sideName(facadeOf(site), v)} (${trueName(site, v)})`;
 
 export interface WorkDrawingOpts {
   kinds: SheetKind[];

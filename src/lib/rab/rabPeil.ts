@@ -197,8 +197,8 @@ export function peilGalian(r: PeilRoom, area = polyArea(localPoly(r)), e0 = 0): 
 }
 
 /** Nama sisi untuk keterangan: Depan/Kanan/Belakang/Kiri (4 sisi) atau Sisi n. */
-export function peilSideName(r: Pick<RabRoom, 'poly' | 'rot'>, i: number): string {
-  return roomSideLabels(r)[i] ?? `Sisi ${i + 1}`;
+export function peilSideName(site: { north?: number }, r: Pick<RabRoom, 'poly' | 'rot'>, i: number): string {
+  return roomSideLabels(r, site)[i] ?? `Sisi ${i + 1}`;
 }
 
 /** Faktor luas lantai miring: panjang miring / panjang datar. 1 bila datar. */

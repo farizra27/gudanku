@@ -45,8 +45,9 @@ export function MiniPlan({ site: full, columns, className }: { site: RabSiteMode
   const [dx, dy] = [x0 - 9, y0 - 9];
   const tip = (x: number, y: number, a: number) => <path d="M 4 -3 L 0 0 L 4 3" transform={`translate(${x} ${y}) rotate(${a})`} fill="none" stroke={YELLOW} strokeWidth={1.2} />;
   const [cx, cy] = [Math.max(24, dx - 34), my];
+  const north = ((g.tall ? 270 : 0) + (full.north ?? 0)) % 360;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={className} role="img" aria-label={`Denah ${fmt(g.hor)} × ${fmt(g.ver)} m, utara di ${g.tall ? 'kiri' : 'atas'}`} data-testid="mini-plan" data-turned={g.tall}>
+    <svg viewBox={`0 0 ${W} ${H}`} className={className} role="img" aria-label={`Denah ${fmt(g.hor)} × ${fmt(g.ver)} m, ${north ? `utara ${north}° dari atas` : 'utara di atas'}`} data-testid="mini-plan" data-turned={g.tall}>
       {g.polys.filter((p) => !p.low).map((p, i) => (
         <polygon key={`u${i}`} points={p.d} fill="#ffffff" fillOpacity={0.05} stroke="#ffffff" strokeOpacity={0.3} strokeWidth={0.8} strokeDasharray="3 2" />
       ))}
@@ -70,18 +71,13 @@ export function MiniPlan({ site: full, columns, className }: { site: RabSiteMode
       </text>
       <g transform={`translate(${cx} ${cy})`} data-testid="mini-compass">
         <circle r={10} fill="none" stroke="#ffffff" strokeOpacity={0.35} />
-        <g transform={`rotate(${g.tall ? -90 : 0})`}>
+        <g transform={`rotate(${north})`}>
           <path d="M 0 -8 L 3 0 H -3 Z" fill={YELLOW} />
           <path d="M 0 8 L 3 0 H -3 Z" fill="#ffffff" fillOpacity={0.4} />
         </g>
-        <text x={0} y={-13} textAnchor="middle" fontSize={8} fontWeight={700} fill={YELLOW}>
-          {g.tall ? '' : 'U'}
+        <text x={Math.sin((north * Math.PI) / 180) * 15.5} y={-Math.cos((north * Math.PI) / 180) * 15.5} textAnchor="middle" dominantBaseline="central" fontSize={8} fontWeight={700} fill={YELLOW}>
+          U
         </text>
-        {g.tall && (
-          <text x={-12.5} y={3} textAnchor="end" fontSize={8} fontWeight={700} fill={YELLOW}>
-            U
-          </text>
-        )}
       </g>
     </svg>
   );

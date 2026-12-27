@@ -1,14 +1,14 @@
 'use client';
 /** 26 Des: tab Luas Tanah. Bidang tanah hanya gambaran: tidak menambah atau mengurangi luas bangunan dan tidak masuk RAB. */
 import React from 'react';
-import { BringToFront, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, SendToBack, Trash2 } from 'lucide-react';
+import { ArrowUpToLine, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, ArrowDownToLine, Trash2 } from 'lucide-react';
 import type { RabPlot, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabId';
 import { bboxOf, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { dotLabel } from '@/lib/rab/rabRoomExtras';
 import { emitSideFocus } from '@/lib/rab/sideFocus';
-import { COMPASS_NAME, degToFace, facadeOf, type Compass } from '@/lib/rab/rabFacing';
+import { COMPASS_NAME, degToFace, faceByCompass, facadeOf, setNorth, trueCompass, type Compass } from '@/lib/rab/rabFacing';
 import { groupHasRoof, turnSite } from '@/lib/rab/rabGroup';
 import { addPlot, addPlotDot, delPlotDot, movePlot, newPlot, plotAngle, plotArea, plotColor, plotSides, plotUse, PLOT_FILL, PLOT_LINE, removePlot, setPlot, setPlotSide, trapezoid, turnPlot } from '@/lib/rab/rabPlot';
 import { DraftNumber, DraftText, Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
@@ -97,36 +97,54 @@ export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, o
   );
 }
 
-/** Putar seluruh denah semua lantai beserta tanahnya sampai fasad menghadap arah aslinya. */
+/** Arah asli fasad: kompasnya yang diputar (denah tetap) atau seluruh denah semua lantai beserta tanahnya. */
 function FacingCard({ site, readOnly, onSite }: { site: RabSiteModel; readOnly: boolean; onSite: (s: RabSiteModel) => void }) {
-  const front = facadeOf(site);
-  const deg = site.turned?.deg ?? 0;
+  const [pick, setPick] = React.useState<'KOMPAS' | 'DENAH'>('KOMPAS');
+  const north = site.north ?? 0;
+  const turned = site.turned?.deg ?? 0;
+  const mode = north ? 'KOMPAS' : turned ? 'DENAH' : pick;
+  const plan = mode === 'DENAH';
+  const deg = plan ? turned : north;
+  const front = trueCompass(site, facadeOf(site));
   const many = (site.unit_layout?.count ?? 1) > 1;
-  const ro = readOnly || many;
-  const roof = deg % 90 !== 0 && groupHasRoof(site, { id: '', name: '', room_ids: site.rooms.map((r) => r.id) });
+  const ro = readOnly || (plan && many);
+  const roof = turned % 90 !== 0 && groupHasRoof(site, { id: '', name: '', room_ids: site.rooms.map((r) => r.id) });
+  /** Ganti cara tanpa mengubah arah asli fasadnya. */
+  const change = (m: 'KOMPAS' | 'DENAH') => {
+    setPick(m);
+    if (m === mode) return;
+    if (m === 'KOMPAS' && turned) onSite(setNorth(turnSite(site, -turned), north - turned));
+    else if (m === 'DENAH' && north) onSite(turnSite(setNorth(site, 0), -north));
+  };
+  const set = (v: number) => onSite(plan ? turnSite(site, v - turned) : setNorth(site, v));
   return (
     <section className={card} aria-label="Arah fasad" data-testid="facing-card">
-      <div>
-        <h4 className={h4}>Fasad menghadap</h4>
-        <p className="mt-1 text-xs text-slate-600">Pilih arah aslinya. Semua lantai, tanah, taman, dan jalan ikut berputar.</p>
+      <h4 className={h4}>Fasad menghadap</h4>
+      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Yang diputar">
+        {([['KOMPAS', 'Putar kompas'], ['DENAH', 'Putar denah']] as const).map(([m, t]) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} disabled={readOnly || (m === 'DENAH' && many)} className={`min-h-[40px] rounded-control border px-1 text-xs font-semibold disabled:opacity-60 ${mode === m ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={() => change(m)} data-testid={`facing-mode-${m}`}>
+            {t}
+          </button>
+        ))}
       </div>
+      <p className="text-xs text-slate-600">{plan ? 'Semua lantai, tanah, taman, dan jalan ikut berputar. Utara tetap di atas.' : 'Denah tetap seperti gambar awal. Hanya arah utara di kompas yang berputar.'}</p>
       <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Fasad menghadap">
         {(['U', 'T', 'S', 'B'] as Compass[]).map((c) => {
           const on = c === front && deg % 90 === 0;
           return (
-            <button key={c} type="button" role="radio" aria-checked={on} disabled={ro} className={`min-h-[40px] rounded-control border px-1 text-xs font-semibold disabled:opacity-60 ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={() => onSite(turnSite(site, degToFace(site, c)))} data-testid={`facing-${c}`}>
+            <button key={c} type="button" role="radio" aria-checked={on} disabled={ro} className={`min-h-[40px] rounded-control border px-1 text-xs font-semibold disabled:opacity-60 ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={() => onSite(plan ? turnSite(site, degToFace(site, c)) : faceByCompass(site, c))} data-testid={`facing-${c}`}>
               {COMPASS_NAME[c]}
             </button>
           );
         })}
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[0.8125rem] text-slate-800">Putaran denah (°)</span>
-        <button type="button" className={icon} disabled={ro} aria-label="Putar seluruh denah 90 derajat ke kiri" title="Putar 90° ke kiri" onClick={() => onSite(turnSite(site, -90))} data-testid="facing-l"><RotateCcw /></button>
-        <DraftNumber value={deg} decimals={1} disabled={ro} aria-label="Putaran seluruh denah (derajat)" className={`${field} !h-9 !w-20 text-right tabular-nums`} onCommit={(v) => onSite(turnSite(site, v - deg))} data-testid="facing-deg" />
-        <button type="button" className={icon} disabled={ro} aria-label="Putar seluruh denah 90 derajat ke kanan" title="Putar 90° ke kanan" onClick={() => onSite(turnSite(site, 90))} data-testid="facing-r"><RotateCw /></button>
+        <span className="flex-1 text-[0.8125rem] text-slate-800">{plan ? 'Putaran denah (°)' : 'Arah utara (°)'}</span>
+        <button type="button" className={icon} disabled={ro} aria-label={`Putar ${plan ? 'seluruh denah' : 'kompas'} 90 derajat ke kiri`} title="Putar 90° ke kiri" onClick={() => set(deg - 90)} data-testid="facing-l"><RotateCcw /></button>
+        <DraftNumber value={deg} decimals={1} disabled={ro} aria-label={plan ? 'Putaran seluruh denah (derajat)' : 'Arah utara dari atas denah (derajat)'} className={`${field} !h-9 !w-20 text-right tabular-nums`} onCommit={set} data-testid="facing-deg" />
+        <button type="button" className={icon} disabled={ro} aria-label={`Putar ${plan ? 'seluruh denah' : 'kompas'} 90 derajat ke kanan`} title="Putar 90° ke kanan" onClick={() => set(deg + 90)} data-testid="facing-r"><RotateCw /></button>
       </div>
-      {many && <p className="text-xs text-slate-600">Denah dengan beberapa unit belum bisa diputar seluruhnya.</p>}
+      {many && <p className="text-xs text-slate-600">Denah dengan beberapa unit hanya bisa memakai Putar kompas.</p>}
       {roof && <p className="rounded-control bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Atap otomatis hanya tepat pada sudut kelipatan 90°. Periksa atapnya di 3D.</p>}
     </section>
   );
@@ -279,7 +297,7 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
           <div className="flex flex-col gap-2">
             <h4 className={h4}>Tampilan</h4>
             <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Urutan tanah terhadap denah">
-              {([[true, 'Bring to Top', 'Tanah di atas denah', BringToFront], [false, 'Bring Backward', 'Tanah di bawah denah', SendToBack]] as const).map(([v, t, tip, Icon]) => (
+              {([[true, 'Bring to Top', 'Tanah di atas denah', ArrowUpToLine], [false, 'Bring Backward', 'Tanah di bawah denah', ArrowDownToLine]] as const).map(([v, t, tip, Icon]) => (
                 <button key={t} type="button" aria-pressed={!!p.front === v} disabled={readOnly} title={tip} className={`${btnSecondary} !min-h-[40px] !px-2 !text-xs ${!!p.front === v ? '!border-primary !bg-primary/15' : ''}`} onClick={() => patch({ front: v || undefined })} data-testid={v ? 'plot-front' : 'plot-back'}>
                   <Icon /> {t}
                 </button>

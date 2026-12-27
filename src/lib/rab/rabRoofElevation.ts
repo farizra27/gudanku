@@ -11,7 +11,6 @@ import { planeMat, roofPlanesOf, widthAt, type RoofPlane } from './rabRoofMateri
 import { sideFromTo, type Pt } from './rabGeom';
 
 export type ElevView = 'S' | 'U' | 'T' | 'B';
-export const ELEV_LABEL: Record<ElevView, string> = { S: 'Tampak Selatan', U: 'Tampak Utara', T: 'Tampak Timur', B: 'Tampak Barat' };
 
 export interface ElevPoly {
   pts: [number, number][];
