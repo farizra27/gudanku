@@ -3,12 +3,12 @@
 /**
  * Import DXF (15 Des 2026) di halaman Ruangan & Ukuran. 24 Des: foto / PDF denah (PlanTraceModal) masuk ke alur yang sama.
  * - Tiap file DXF jadi denah terpisah (RabDxfImport.site) yang diedit sendiri di Editor DWG + punya Saran RAB sendiri.
- * - "Masukkan ke Canvas Utama": Tambah (ruangan lama tetap) atau Timpa lantai; perubahan ukuran dilaporkan dulu.
+ * - "Masukkan ke Canvas Utama": konfirmasi proyek & lantai tujuan (26 Des), lalu Tambah (ruangan lama tetap) atau Timpa lantai; perubahan ukuran dilaporkan dulu.
  * - Setelah masuk = arsip. Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.
  * - Saran RAB import baru bisa dipakai ke lembar RAB setelah denahnya masuk canvas utama.
  */
 import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Archive, ClipboardList, FileUp, ImageUp, Layers, Maximize2, MoveRight, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowRight, ClipboardList, FileUp, ImageUp, Layers, Maximize2, MoveRight, Trash2, X } from 'lucide-react';
 import { useAppData } from '@/context/AppDataContext';
 import { RabFrozen, useRabData } from '@/context/RabDataContext';
 import { appendDraftSections, rabUid } from '@/lib/rab/rabStore';
@@ -33,9 +33,11 @@ import {
 } from '@/lib/rab/rabDxfImport';
 import { polyArea, type Pt } from '@/lib/rab/rabGeom';
 import type { RabDxfImport, RabHeader, RabSiteModel, RabWorkItem } from '@/types/rab';
+import { FloorThumb } from './FloorThumb';
 import { PlanTraceModal, type TracePhoto } from './PlanTraceModal';
 import { PlanView } from './PlanView';
-import { btnDanger, btnGhostSm, btnPrimary, btnSecondary, inputCls, selectCls } from './RabUi';
+import { StepBar } from './StepBar';
+import { btnBrand, btnDanger, btnGhostSm, btnPrimary, btnSecondary, inputCls, selectCls } from './RabUi';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const UNITS: { m: number; label: string }[] = [
@@ -91,6 +93,12 @@ export function DxfImportSection({
 
   const setImp = (id: string, patch: Partial<RabDxfImport>) =>
     save({ ...base(), dxf_imports: (base().dxf_imports || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const setFloor = (imp: RabDxfImport, floor: number) =>
+    setImp(imp.id, {
+      floor,
+      updated_at: nowIso(),
+      site: { ...imp.site, rooms: imp.site.rooms.map((r) => ({ ...r, floor })), stairs: imp.site.stairs?.map((s) => ({ ...s, floor })), furniture: imp.site.furniture?.map((s) => ({ ...s, floor })), notes: imp.site.notes?.map((s) => ({ ...s, floor })) },
+    });
   const delImp = (id: string) => save({ ...base(), dxf_imports: (base().dxf_imports || []).filter((x) => x.id !== id) });
 
   const onFile = async (f: File | undefined) => {
@@ -178,13 +186,7 @@ export function DxfImportSection({
                 setImp(imp.id, { site: clean, updated_at: nowIso() });
               }}
               onRename={(name) => setImp(imp.id, { name, updated_at: nowIso() })}
-              onFloor={(floor) =>
-                setImp(imp.id, {
-                  floor,
-                  updated_at: nowIso(),
-                  site: { ...imp.site, rooms: imp.site.rooms.map((r) => ({ ...r, floor })), stairs: imp.site.stairs?.map((s) => ({ ...s, floor })), furniture: imp.site.furniture?.map((s) => ({ ...s, floor })), notes: imp.site.notes?.map((s) => ({ ...s, floor })) },
-                })
-              }
+              onFloor={(floor) => setFloor(imp, floor)}
               onMerge={() => setMergeId(imp.id)}
               onDelete={() => delImp(imp.id)}
             />
@@ -220,7 +222,9 @@ export function DxfImportSection({
           main={site}
           header={header}
           rows={rows}
+          projectName={projectName}
           onClose={() => setMergeId(null)}
+          onFloor={(floor) => setFloor(mergeImp, floor)}
           onConfirm={(mode, dx, dy) => {
             const b = base();
             const cur = (b.dxf_imports || []).find((x) => x.id === mergeImp.id) || mergeImp;
@@ -235,6 +239,22 @@ export function DxfImportSection({
         />
       )}
     </section>
+  );
+}
+
+/** Pilihan lantai tujuan: lantai yang ada + satu lantai baru di atasnya. */
+function FloorOptions({ main, floor }: { main: RabSiteModel; floor: number }) {
+  const floors = floorList(main);
+  const top = Math.max(...floors, 0);
+  return (
+    <>
+      {Array.from(new Set([...floors, floor])).sort((a, b) => a - b).map((f) => (
+        <option key={f} value={f}>
+          {floorName(main, f)}
+        </option>
+      ))}
+      {!floors.includes(top + 1) && floor !== top + 1 && <option value={top + 1}>{floorName(main, top + 1)} (baru)</option>}
+    </>
   );
 }
 
@@ -273,8 +293,6 @@ function ImportCard({
   const [confirmDel, setConfirmDel] = useState(false);
   const archived = imp.status === 'MASUK';
   const changedSince = archived && imp.merged_at && imp.updated_at > imp.merged_at;
-  const floors = floorList(main);
-  const top = Math.max(...floors, 0);
   const area = areaOf(imp.site);
   const nOpen = imp.site.rooms.reduce((a, r) => a + (r.openings || []).reduce((b, o) => b + (Number(o.count) || 0), 0), 0);
   return (
@@ -311,12 +329,7 @@ function ImportCard({
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
           Lantai tujuan
           <select className="h-9 rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm text-slate-900" disabled={readOnly} value={imp.floor} onChange={(e) => onFloor(Number(e.target.value))} data-testid="dxf-floor">
-            {Array.from(new Set([...floors, imp.floor])).sort((a, b) => a - b).map((f) => (
-              <option key={f} value={f}>
-                {floorName(main, f)}
-              </option>
-            ))}
-            {!floors.includes(top + 1) && imp.floor !== top + 1 && <option value={top + 1}>{floorName(main, top + 1)} (baru)</option>}
+            <FloorOptions main={main} floor={imp.floor} />
           </select>
         </label>
       </div>
@@ -364,7 +377,7 @@ function ImportCard({
           onChange={onSite}
           title={`Import ${imp.name}`}
           projectName={projectName}
-          underlay={imp.underlay}
+          underlay={underlayOf(imp)}
           badge={`Import: ${imp.name} (terpisah dari denah utama)`}
           openSignal={openSig}
           onFullscreen={(on) => {
@@ -471,6 +484,12 @@ function ImportRab({ imp, header, rows, readOnly }: { imp: RabDxfImport; header:
 
 // ---------- Tinjau hasil baca DXF ----------
 
+/**
+ * 26 Des (Fariz): denah dari foto / PDF tidak punya jiplakan — garis dimensi, tulisan & perabot di gambar tidak bisa
+ * dipisahkan dengan pasti dari garis lain. Berlaku juga untuk import foto lama yang jiplakannya terlanjur tersimpan.
+ */
+const underlayOf = (imp: RabDxfImport): number[] | undefined => (/\.dxf$/i.test(imp.file_name) ? imp.underlay : undefined);
+
 function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: string; data: DxfData; /** Hasil baca foto / PDF: gambarnya jadi latar. */ photo?: TracePhoto; main: RabSiteModel; onClose: () => void; onSave: (imp: RabDxfImport) => void }) {
   const hdrUnit = unitFromHeader(data.insunits);
   const [unit, setUnit] = useState(() => guessUnit(data));
@@ -524,7 +543,7 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
   const save = () => {
     const site = buildImportSite(main, det, { floor, height, rooms: new Set(det.rooms.filter((r) => !off.has(r.key)).map((r) => r.key)), names, openings: ops, uid: rabUid });
     const t = nowIso();
-    onSave({ id: rabUid(), name: name.trim() || file, file_name: file, floor, unit_m: unit, status: 'DRAFT', created_at: t, updated_at: t, site, underlay: det.underlay });
+    onSave({ id: rabUid(), name: name.trim() || file, file_name: file, floor, unit_m: unit, status: 'DRAFT', created_at: t, updated_at: t, site, ...(photo ? {} : { underlay: det.underlay }) });
   };
   const roomCount = det.rooms.filter((r) => !off.has(r.key)).length;
 
@@ -564,7 +583,7 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
               })}
             </svg>
             <p className="text-xs text-slate-500">
-              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. {photo ? 'Gambarnya hanya latar di sini dan tidak ikut disimpan; garis yang terbaca jadi jiplakan di Editor DWG.' : 'Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).'}
+              Klik ruangan di gambar untuk memakai / tidak memakai. Titik merah = pintu, biru = jendela. {photo ? 'Gambarnya hanya latar di sini dan tidak ikut disimpan. Garis dimensi dan tulisan di gambar tidak masuk ke Editor DWG.' : 'Garis abu-abu = gambar DXF asli (jadi jiplakan di Editor DWG).'}
               {det.wallT > 0 && ` Dinding garis ganda terbaca ±${Math.round(det.wallT * 100)} cm; ukuran ruangan diambil di as dinding.`}
             </p>
             {det.warnings.map((w) => (
@@ -704,19 +723,142 @@ function ReviewModal({ file, data, photo, main, onClose, onSave }: { file: strin
 
 // ---------- Masukkan ke canvas utama ----------
 
-function MergeModal({
+const sheetBody = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4';
+const sheetFoot = 'grid shrink-0 grid-cols-2 gap-3 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]';
+const sheetLabel = 'block text-xs font-semibold uppercase tracking-wide text-slate-600';
+
+/** Langkah 1: pastikan proyek & lantainya benar sebelum denah import menyentuh canvas utama. */
+function MergeTarget({ imp, main, projectName, onFloor, onClose, onNext }: { imp: RabDxfImport; main: RabSiteModel; projectName: string; onFloor: (f: number) => void; onClose: () => void; onNext: () => void }) {
+  const [sure, setSure] = useState(false);
+  const old = useMemo(() => main.rooms.filter((r) => (r.floor ?? 1) === imp.floor), [main, imp.floor]);
+  const fl = floorName(main, imp.floor);
+  const others = floorList(main).filter((f) => f !== imp.floor && main.rooms.some((r) => (r.floor ?? 1) === f));
+  const names = (rooms: RabSiteModel['rooms']) => rooms.map((r) => r.name.trim()).join(', ');
+  return (
+    <>
+      <div className={sheetBody}>
+        <div className="rounded-card border border-slate-200 bg-slate-50 p-3" data-testid="dxf-target-check">
+          <span className={sheetLabel}>Proyek tujuan</span>
+          <b className="mt-1 block break-words text-base leading-snug text-slate-900" data-testid="dxf-target-project">
+            {projectName}
+          </b>
+          <label className="mt-3 flex flex-col gap-1.5 border-t border-slate-200 pt-3">
+            <span className={sheetLabel}>Lantai tujuan</span>
+            <select
+              className={`${selectCls} font-semibold`}
+              value={imp.floor}
+              onChange={(e) => {
+                setSure(false);
+                onFloor(Number(e.target.value));
+              }}
+              data-testid="dxf-target-floor"
+            >
+              <FloorOptions main={main} floor={imp.floor} />
+            </select>
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { title: `${fl} sekarang`, rooms: old },
+            { title: 'Denah import', rooms: imp.site.rooms },
+          ].map((c) => (
+            <figure key={c.title} className="flex min-w-0 flex-col gap-2 rounded-card border border-slate-200 p-3">
+              <b className="break-words text-sm font-semibold text-slate-900">{c.title}</b>
+              <FloorThumb rooms={c.rooms} className="h-32 w-full" />
+              <figcaption className="text-xs text-slate-600">
+                <b className="block text-sm font-semibold text-slate-900">{c.rooms.length ? `${c.rooms.length} ruangan` : 'Belum ada ruangan'}</b>
+                <span className="line-clamp-3">{names(c.rooms)}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        {others.length > 0 && <p className="text-xs italic text-slate-600">Lantai lain ({others.map((f) => floorName(main, f)).join(', ')}) tidak berubah.</p>}
+        <label className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-card border-[1.5px] px-3 py-2 text-sm font-semibold text-slate-900 ${sure ? 'border-primary bg-primary/20' : 'border-slate-200 bg-white'}`}>
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={sure} onChange={(e) => setSure(e.target.checked)} data-testid="dxf-target-sure" />
+          <span className="min-w-0 break-words">
+            Benar, masukkan ke {fl}, {projectName}
+          </span>
+        </label>
+      </div>
+      <div className={sheetFoot}>
+        <button type="button" className={btnSecondary} onClick={onClose}>
+          Batal
+        </button>
+        <button type="button" className={btnBrand} disabled={!sure} onClick={onNext} data-testid="dxf-target-next">
+          Lanjut <ArrowRight className="text-brand-amber" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+const MERGE_STEPS = ['Konfirmasi tujuan', 'Cara masuk'];
+
+/** Tujuan dipastikan dulu; perbandingan RAB baru dihitung di langkah 2. */
+function MergeModal(props: Omit<Parameters<typeof MergeOptions>[0], 'onBack'> & { onFloor: (floor: number) => void; onClose: () => void }) {
+  const { imp, main, header, projectName, onClose, onFloor } = props;
+  const [ok, setOk] = useState(false);
+  const [pull, setPull] = useState(0);
+  const from = useRef<number | null>(null);
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Konfirmasi Import Denah" data-testid="dxf-merge-modal">
+      <div
+        className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-sheet bg-white shadow-xl sm:rounded-sheet"
+        style={pull ? { transform: `translateY(${pull}px)` } : undefined}
+        data-testid="dxf-merge-sheet"
+      >
+        {/* HP: tarik gagang ke bawah untuk menutup. */}
+        <div
+          className="flex h-6 shrink-0 touch-none items-center justify-center sm:hidden"
+          onPointerDown={(e) => {
+            from.current = e.clientY;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => from.current !== null && setPull(Math.max(0, e.clientY - from.current))}
+          onPointerUp={() => {
+            from.current = null;
+            if (pull > 90) onClose();
+            else setPull(0);
+          }}
+          onPointerCancel={() => {
+            from.current = null;
+            setPull(0);
+          }}
+          aria-hidden
+          data-testid="dxf-merge-grip"
+        >
+          <span className="h-1 w-10 rounded-full bg-slate-300" />
+        </div>
+        <div className="flex shrink-0 flex-col gap-3 px-4 pb-3 sm:pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="min-w-0 break-words text-lg font-bold leading-snug text-slate-900">{ok ? `Masukkan "${imp.name}" ke canvas utama` : 'Konfirmasi Import Denah'}</h3>
+            <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-900 shadow-sm hover:bg-slate-50" onClick={onClose} aria-label="Tutup">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <StepBar steps={MERGE_STEPS} at={ok ? 1 : 0} />
+        </div>
+        {ok ? <MergeOptions {...props} onBack={() => setOk(false)} /> : <MergeTarget imp={imp} main={main} projectName={projectName || header.rab_code} onFloor={onFloor} onClose={onClose} onNext={() => setOk(true)} />}
+      </div>
+    </div>
+  );
+}
+
+function MergeOptions({
   imp,
   main,
   header,
   rows,
-  onClose,
+  projectName,
+  onBack,
   onConfirm,
 }: {
+  projectName?: string;
   imp: RabDxfImport;
   main: RabSiteModel;
   header: RabHeader;
   rows: RabWorkItem[];
-  onClose: () => void;
+  onBack: () => void;
   onConfirm: (mode: 'TAMBAH' | 'TIMPA', dx: number, dy: number) => void;
 }) {
   void rows;
@@ -736,13 +878,12 @@ function MergeModal({
   const sz = (d?: { w: number; l: number; area: number }) => (d ? `${fmt(d.w)} × ${fmt(d.l)} m (${fmt(d.area)} m²)` : '-');
   const dArea = rep.areaAfter - rep.areaBefore;
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Masukkan ke canvas utama" data-testid="dxf-merge-modal">
-      <div className="flex max-h-[94vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-sheet bg-white p-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">Masukkan &quot;{imp.name}&quot; ke canvas utama · {fl}</h3>
-          <button type="button" className={btnGhostSm} onClick={onClose} aria-label="Tutup">
-            <X />
-          </button>
+    <>
+      <div className={sheetBody}>
+        {/* 26 Des: proyek & lantai tujuan disebut jelas, supaya denah tidak masuk ke proyek yang salah. */}
+        <div className="rounded-card border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900" data-testid="dxf-merge-target">
+          <span className={`${sheetLabel} mb-1`}>Tujuan</span>
+          <b>{projectName || header.rab_code}</b> · {fl}
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {(['TAMBAH', 'TIMPA'] as const).map((m) => (
@@ -849,16 +990,17 @@ function MergeModal({
             </p>
           )}
         </div>
+        {mode === 'TIMPA' && hasOld && <p className="text-xs text-slate-600">Isi {fl} yang sekarang disimpan 7 hari di bagian <b>Versi denah</b> dan bisa dipulihkan.</p>}
         <p className="text-xs text-slate-500">Setelah masuk, import ini jadi arsip (masih bisa diedit & dimasukkan ulang). Arsip dihapus otomatis bila sudah ada 2 import lebih baru atau 14 hari tidak diedit.</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={btnSecondary} onClick={onClose}>
-            Batal
-          </button>
-          <button type="button" className={mode === 'TIMPA' ? btnDanger : btnPrimary} onClick={() => onConfirm(mode, dx, dy)} data-testid="dxf-merge-confirm">
-            <MoveRight /> {mode === 'TIMPA' ? `Timpa ${fl}` : 'Tambahkan ke canvas utama'}
-          </button>
-        </div>
       </div>
-    </div>
+      <div className={sheetFoot}>
+        <button type="button" className={btnSecondary} onClick={onBack} data-testid="dxf-merge-back">
+          Kembali
+        </button>
+        <button type="button" className={mode === 'TIMPA' ? btnDanger : btnBrand} onClick={() => onConfirm(mode, dx, dy)} data-testid="dxf-merge-confirm">
+          {mode === 'TIMPA' ? `Timpa ${fl}` : 'Tambahkan'} <ArrowRight className={mode === 'TIMPA' ? '' : 'text-brand-amber'} />
+        </button>
+      </div>
+    </>
   );
 }

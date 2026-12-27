@@ -36,8 +36,6 @@ export interface WallMask {
   /** Tebal dinding yang paling umum (piksel). */
   t: number;
   style: Exclude<WallStyle, 'AUTO'>;
-  /** Garis tipis lain (jiplakan). */
-  thin: [number, number, number, number][];
   /** Jendela yang tergambar sebagai garis kaca di antara dua muka dinding. */
   glass: TraceOpening[];
 }
@@ -430,7 +428,7 @@ export function wallMask(bin: Uint8Array, w: number, h: number, px: number, styl
     return Math.max(bw, bh) < 3.5 * px && b.n < 0.8 * bw * bh && (2 * b.n) / (edge[k] || 1) < 1.8 * thickMin;
   });
   for (let i = 0; i < m.length; i++) if (L.id[i] && small[L.id[i] - 1]) m[i] = 0;
-  return { w, h, m, t: tt[tt.length >> 1] ?? 0.12 * px, style: use, glass, thin: [...thin(H).map((q): [number, number, number, number] => [q.a, q.c, q.b, q.c]), ...thin(V).map((q): [number, number, number, number] => [q.c, q.a, q.c, q.b])] };
+  return { w, h, m, t: tt[tt.length >> 1] ?? 0.12 * px, style: use, glass };
 }
 
 // ---------- Celah → bukaan ----------
@@ -818,8 +816,8 @@ export function traceRooms(W: WallMask, bin: Uint8Array, px: number, fixes: Trac
 
 // ---------- Ke alur Import DXF ----------
 
-/** Ruangan & bukaan → DxfData (meter, y ke atas). */
-export function traceToDxf(o: TraceResult & { thin: [number, number, number, number][]; texts?: { x: number; y: number; text: string; h: number }[]; px: number }): DxfData {
+/** Ruangan & bukaan → DxfData (meter, y ke atas). Garis lain di gambar (dimensi, tulisan, perabot) sengaja tidak dibawa. */
+export function traceToDxf(o: TraceResult & { texts?: { x: number; y: number; text: string; h: number }[]; px: number }): DxfData {
   const { px } = o;
   const segs: DxfSeg[] = [];
   const add = (a: Pt, b: Pt, layer: string) => {
@@ -828,7 +826,6 @@ export function traceToDxf(o: TraceResult & { thin: [number, number, number, num
   };
   for (const P of o.rooms) P.forEach((p, i) => add(p, P[(i + 1) % P.length], 'DINDING'));
   for (const q of o.openings) add(q.a, q.b, q.kind);
-  for (const [a, b, c, d] of o.thin) add([a, b], [c, d], 'GARIS');
   const texts: DxfText[] = (o.texts ?? []).map((t) => ({ x: t.x / px, y: -t.y / px, text: t.text, h: t.h / px, layer: 'TEKS' }));
   return { segs, arcs: [], texts, layers: Array.from(new Set(segs.map((s) => s.layer))).sort(), insunits: 6 };
 }

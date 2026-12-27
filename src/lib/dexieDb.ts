@@ -55,6 +55,7 @@ import type {
   MasterStructureSize,
   MasterFinishingAsset,
   MasterMaterialSpec,
+  RabPlanBackup,
   RabTemplate,
   RabHistoricalImport,
   RabRapBreakdown,
@@ -118,6 +119,7 @@ export class GudanKuDexieDB extends Dexie {
   master_finishing_assets!: Table<MasterFinishingAsset, string>;
   master_material_specs!: Table<MasterMaterialSpec, string>;
   rab_templates!: Table<RabTemplate, string>;
+  rab_plan_backups!: Table<RabPlanBackup, string>;
 
   constructor() {
     super('GudanKuPWA_v2');
@@ -347,6 +349,11 @@ export class GudanKuDexieDB extends Dexie {
     // Batch template: template ruangan & rumah. Awalan rab_ = memakai aturan akses RaB.Ku yang sudah ada. Hanya MENAMBAH tabel.
     this.version(16).stores({
       rab_templates: 'id, kind',
+    });
+
+    // 26 Des: versi denah (cadangan 7 hari saat lantai dihapus total / ditimpa). Hanya MENAMBAH tabel.
+    this.version(17).stores({
+      rab_plan_backups: 'id, rab_id',
     });
   }
 }

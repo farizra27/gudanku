@@ -27,6 +27,7 @@ import type {
   RabSiteModel,
   RapMode,
 } from '@/types/rab';
+import { keepBackups } from './rabBackupStore';
 import { rabUid } from './rabId';
 import { DEFAULT_COMPANION_RULES, NON_SCALING_UNITS } from './rabDefaults';
 import { normalizeWorkName, rinciUnitPrice, round2, roundUpTo, type PhaseRef } from './rabCalc';
@@ -733,10 +734,11 @@ export function updateSite(user: UserRecord | null, rabId: string, site: RabSite
   const stale = () => newest.get(rabId) !== no;
   const job = siteQueue.then(async () => {
     // Baca lalu tulis dalam satu transaksi: ubahan dari Live / sinkron tidak bisa menyelip di antaranya.
-    const write = db.transaction('rw', [T.headers()], async () => {
+    const write = db.transaction('rw', [T.headers(), db.rab_plan_backups], async () => {
       const h = await assertEditable(rabId);
       const next = base && h.site && diff(base, h.site) ? merge3(base, site, h.site) : site;
       const at = nowIso();
+      await keepBackups(rabId, h.site ?? undefined, next, at);
       await T.headers().update(rabId, { site: next, site_at: at, updated_at: at });
     });
     try {

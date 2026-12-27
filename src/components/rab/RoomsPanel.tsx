@@ -22,6 +22,7 @@ import { StructurePanel } from './StructurePanel';
 import { AutoRabPanel } from './AutoRabPanel';
 import { FinishTabs } from './FinishTabs';
 import { DxfImportSection } from './DxfImportSection';
+import { PlanBackupSection } from './PlanBackupSection';
 import { AreasSection, ObjectsSection } from './ExteriorSections';
 import { UnitLayoutSection } from './UnitLayoutSection';
 import { BuildingSummaryCard } from './BuildingSummaryCard';
@@ -143,6 +144,7 @@ export function RoomsPanel({ header, rows: liveRows, readOnly, projectName, chec
 
       {/* Import DXF (15 Des): denah terpisah per file, edit & RAB sendiri sebelum masuk canvas utama. */}
       <DxfImportSection header={header} rows={rows} onFullscreen={onFull('IMPORT')} site={full === 'MAIN' ? site : live} base={base} save={save} readOnly={readOnly} projectName={projectName} />
+      <PlanBackupSection rabId={header.id} site={full === 'MAIN' ? site : live} base={base} save={save} readOnly={readOnly} />
       <RabFrozen on={!!full}>
       <AutoRabPanel header={held.current.header} rows={rows} readOnly={readOnly} />
 

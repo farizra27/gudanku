@@ -3894,6 +3894,13 @@ export function PlanFullscreenEditor({
     },
   };
 
+  /** 26 Des (Fariz): penanda editor import — di bawah judul proyek (komputer) atau sendiri di bawah menu atas (HP, tanpa judul). Canvas utama tidak punya badge. */
+  const importBadge = badge ? (
+    <span className="max-w-full truncate rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900" data-testid="dwg-import-badge" title="Ubahan di sini hanya untuk denah import ini. Denah utama tidak berubah sampai Anda memasukkannya.">
+      {badge}
+    </span>
+  ) : null;
+
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
       {selRoofLine &&
@@ -4021,17 +4028,17 @@ export function PlanFullscreenEditor({
           </div>
         </header>
       )}
+      {mobile && importBadge && (
+        <div className="flex justify-center border-b border-slate-200 bg-white px-3 py-1 leading-tight" style={uiZoom} data-testid="dwg-import-bar">
+          {importBadge}
+        </div>
+      )}
       {/* Top bar 1 (Notulen 02): judul kecil, lantai, Tampilkan Struktur | nama proyek + waktu simpan | aksi */}
       {!mobile && <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 shadow-sm xl:flex-nowrap" data-testid="dwg-topbar-1">
         <div className="flex flex-wrap items-center gap-2 xl:flex-none">
           <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700" data-testid="dwg-title">
             <Maximize2 className="h-3.5 w-3.5 text-primary" /> Editor DWG
           </span>
-          {badge && (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900" data-testid="dwg-import-badge" title="Ubahan di sini hanya untuk denah import ini. Denah utama tidak berubah sampai Anda memasukkannya.">
-              {badge}
-            </span>
-          )}
           {underlayPath && (
             <button
               type="button"
@@ -4053,8 +4060,9 @@ export function PlanFullscreenEditor({
         <div className="order-last flex w-full min-w-0 flex-col items-center px-2 leading-tight xl:order-none xl:w-auto xl:min-w-0 xl:flex-1" data-testid="dwg-project">
           <span className="max-w-full truncate text-sm font-bold text-slate-900" title={title}>
             {projectName || title}
-            {projectName && <span className="ml-1.5 text-xs font-medium text-slate-500">{title}</span>}
+            {projectName && !badge && <span className="ml-1.5 text-xs font-medium text-slate-500">{title}</span>}
           </span>
+          {importBadge}
           <span className="text-[0.6875rem] text-slate-500" data-testid="dwg-saved-at">
             {lastSaved ? `Terakhir disimpan ${new Date(lastSaved).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : 'Belum ada perubahan'}
           </span>
