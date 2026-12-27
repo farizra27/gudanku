@@ -964,6 +964,9 @@ export function openingPrims(op: PlacedOpening, t2: number): Prim[] {
   return openingPrimsHV({ ...op, o: op.o, side: op.dside, hand }, t2);
 }
 
+/** Sudut daun bifold terhadap dinding di gambar denah. */
+const BIFOLD_ANG = (58 * Math.PI) / 180;
+
 function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
   const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER' ? 'PAGAR' : 'JENDELA';
   const out: Prim[] = [];
@@ -1027,6 +1030,29 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
       out.push(line(layer, op.o, op.c, op.a, op.b));
       out.push(...swingPrims(layer, op.o, op.c, op.a, mid, op.side, 'LEFT', op.dir, t2, 90));
       out.push(...swingPrims(layer, op.o, op.c, mid, op.b, op.side, 'RIGHT', op.dir, t2, 90));
+    } else if (variant === 'BIFOLD') {
+      // 27 Des: double bifold = dua pasang daun lipat di rel tengah, digambar setengah terlipat ke arah bukanya.
+      const inward = op.side === 0 || op.side === 1 ? -1 : 1;
+      const sign = op.dir === 'IN' ? inward : -inward;
+      const p = (op.b - op.a) / 4;
+      const at = (s: number, off: number): [number, number] => (op.o === 'H' ? [r3(s), r3(op.c + off)] : [r3(op.c + off), r3(s)]);
+      const leaf = ([x1, y1]: [number, number], [x2, y2]: [number, number]) => {
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const [nx, ny] = [(-(y2 - y1) / L) * 0.018, ((x2 - x1) / L) * 0.018];
+        const q = [[x1 + nx, y1 + ny], [x2 + nx, y2 + ny], [x2 - nx, y2 - ny], [x1 - nx, y1 - ny]];
+        q.forEach((c, i) => {
+          const e = q[(i + 1) % 4];
+          out.push({ k: 'L', layer, x1: r3(c[0]), y1: r3(c[1]), x2: r3(e[0]), y2: r3(e[1]) });
+        });
+      };
+      out.push(line(layer, op.o, op.c, op.a, op.b));
+      const [dx, dy] = [p * Math.cos(BIFOLD_ANG), sign * p * Math.sin(BIFOLD_ANG)];
+      for (const [h, k] of [[op.a, 1], [op.b, -1]] as const) {
+        leaf(at(h, 0), at(h + k * dx, dy));
+        leaf(at(h + k * dx, dy), at(h + k * 2 * dx, 0));
+        const [cx, cy] = at(h + k * 2 * dx, 0);
+        out.push({ k: 'A', layer, cx, cy, r: 0.03, a0: 0, a1: 359.9 });
+      }
     } else if (variant === 'PIVOT') {
       // DWG Notulen 01 T4: satu daun ayun, engsel (pivot) tertanam di frame atas-bawah → poros di as dinding.
       out.push(...swingPrims(layer, op.o, op.c, op.a, op.b, op.side, op.hand, op.dir, 0, 90));

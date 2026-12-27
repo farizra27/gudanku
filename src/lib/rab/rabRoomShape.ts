@@ -181,7 +181,7 @@ export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[
   const N = lp0.length;
   if (N <= 3 || j < 0 || j >= N) return r;
   let cur: RabRoom = { ...r, openings: explodeOpenings(openingsOf), doors: 0, windows: 0 };
-  if (N === 4) cur = flip12(cur, lp0, widthOf);
+  if (N === 4) cur = flipElec(flip12(cur, lp0, widthOf), lp0);
   const lens = natLens(lp0);
   const prev = (j - 1 + N) % N; // sisi P(j-1) → Pj
   const next = j; // sisi Pj → P(j+1)
@@ -216,8 +216,8 @@ export function deleteRoomDot(r: RabRoom, j: number, openingsOf: RabRoomOpening[
   });
   // Bentuk dinding dua sisi yang digabung dilepas: dinding gabungannya utuh lagi.
   const ws = cur.wall_shape ? { wall_shape: mapShapes(cur.wall_shape, (s) => (s === prev || s === next ? null : { side: newIdx(s), flip: false })) } : {};
-  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...mapLisp(cur.lisp, (s) => [{ side: mapSide(s) }]), ...mapRosters(cur.rosters, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapArches(cur.arches, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapBath(cur, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapCorners(cur.corner_glass, (v) => (v === j ? null : v > j ? v - 1 : v)), ...mapRoomKolomOff(cur, (v) => (v === j ? null : v > j ? v - 1 : v)), ...ws };
-  if (M === 4) out = flip12(out, lp, widthOf);
+  let out: RabRoom = { ...cur, poly: lp, sides, open_segments: Object.keys(segs).length ? segs : undefined, openings, ...mapHeads(cur, (s) => [mapSide(s)]), ...mapLisp(cur.lisp, (s) => [{ side: mapSide(s) }]), ...mapRosters(cur.rosters, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapArches(cur.arches, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapBath(cur, (s) => ({ side: mapSide(s), shift: s === next ? La * k : 0 })), ...mapCorners(cur.corner_glass, (v) => (v === j ? null : v > j ? v - 1 : v)), ...mapRoomKolomOff(cur, (v) => (v === j ? null : v > j ? v - 1 : v)), ...ws, ...dropRest(cur, j, next, mapSide, mapRel) };
+  if (M === 4) out = flipElec(flip12(out, lp, widthOf), lp);
   return out;
 }
 
@@ -362,6 +362,21 @@ function flipElec(r: RabRoom, lp: Pt[]): RabRoom {
   if (!r.elec?.length) return r;
   const lens = natLens(lp);
   return { ...r, elec: r.elec.map((q) => (q.side === 1 || q.side === 2 ? { ...q, off: r3(Math.max(0, lens[q.side] - q.off)) } : q)) };
+}
+
+/** Data per sisi lain saat titik j dihapus: sisi `gone` lebur ke sisi sebelumnya. */
+function dropRest(r: RabRoom, j: number, gone: number, side: (s: number) => number, rel: (s: number, v: number) => number): Partial<RabRoom> {
+  const rec = <T,>(o: Record<number, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => Number(k) !== gone).map(([k, v]) => [side(Number(k)), v])) as Record<number, T>;
+  return {
+    ...(r.elec ? { elec: r.elec.map((q) => ({ ...q, side: side(q.side), off: rel(q.side, q.off) })) } : {}),
+    ...(r.side_h ? { side_h: rec(r.side_h) } : {}),
+    ...(r.open_edges ? { open_edges: rec(r.open_edges) } : {}),
+    ...(r.corner_r ? { corner_r: Object.fromEntries(Object.entries(r.corner_r).filter(([k]) => Number(k) !== j).map(([k, v]) => [Number(k) > j ? Number(k) - 1 : Number(k), v])) } : {}),
+    ...(r.retain ? { retain: r.retain.filter((q) => q.side !== gone).map((q) => ({ ...q, side: side(q.side) })) } : {}),
+    ...(r.sloof_drop ? { sloof_drop: Array.from(new Set(r.sloof_drop.map(side))) } : {}),
+    ...(r.extra_walls ? { extra_walls: r.extra_walls.map((q) => ({ ...q, side: side(q.side) })) } : {}),
+    ...(r.peil_slope ? { peil_slope: { ...r.peil_slope, side: side(r.peil_slope.side) } } : {}),
+  };
 }
 
 /** Data per sisi yang tidak ikut dipindah insertRoomDot: titik baru di sisi i, `at` m dari awal sisi. */

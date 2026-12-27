@@ -233,6 +233,8 @@ export interface Item3 {
 export type DoorAnim =
   | { mode: 'ROT'; px: number; py: number; ang: number }
   | { mode: 'SLIDE'; dx: number; dy: number }
+  /** 27 Des: daun kedua pintu lipat: ujung dalamnya ikut daun pertama yang berputar `ang` di engsel (px, py), ujung luarnya tetap di rel. (qx, qy) = sambungan kedua daun. */
+  | { mode: 'FOLD'; px: number; py: number; ang: number; qx: number; qy: number }
   /** QA 18 Des: putar di sumbu mendatar (ax, ay) melalui (px, py, pz) — jendela top-hung. ang rad (aturan tangan kanan di koordinat denah). */
   | { mode: 'AXIS'; px: number; py: number; pz: number; ax: number; ay: number; ang: number };
 
@@ -2029,6 +2031,12 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const n = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * side, (B[1] - A[1]) * side])(P(0), P(0, 1));
     return { mode: 'ROT', px: H[0], py: H[1], ang: (v[0] * n[1] - v[1] * n[0] >= 0 ? 1 : -1) * angAbs };
   };
+  /** Sepasang daun lipat: engsel di hs, sambungan di ms, ujung rel di es. */
+  const fold = (hs: number, ms: number, off: number): [DoorAnim, DoorAnim] => {
+    const r1 = rot(hs, ms, off, sd, (80 * Math.PI) / 180) as Extract<DoorAnim, { mode: 'ROT' }>;
+    const q = P(ms, off);
+    return [r1, { mode: 'FOLD', px: r1.px, py: r1.py, ang: r1.ang, qx: q[0], qy: q[1] }];
+  };
   const slide = (d: number): DoorAnim => ({ mode: 'SLIDE', dx: u[0] * d, dy: u[1] * d });
   const { a, b } = o;
   if (kind === 'PAGAR') {
@@ -2044,7 +2052,14 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     };
     if (gv === 'SLIDING' || gv === 'BARN') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(slide((lowS ? -1 : 1) * (b - a) * 0.95)));
     else if (gv === 'SWING' || gv === 'PIVOT') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(lowS ? rot(a, b, 0) : rot(b, a, 0)));
-    else {
+    else if (gv === 'BIFOLD') {
+      const p = (b - a) / 4;
+      for (const [h, k] of [[a, 1], [b, -1]] as const) {
+        const [a1, a2] = fold(h, h + k * p, 0);
+        fenceSpan(fk, P(h), P(h + k * (p - 0.004)), z0, hz, f, wk, false, wa(a1));
+        fenceSpan(fk, P(h + k * (p + 0.004)), P(h + k * (2 * p - 0.004)), z0, hz, f, wk, false, wa(a2));
+      }
+    } else {
       const m = (a + b) / 2;
       fenceSpan(fk, P(a), P(m - 0.005), z0, hz, f, wk, false, wa(rot(a, m, 0)));
       fenceSpan(fk, P(m + 0.005), P(b), z0, hz, f, wk, false, wa(rot(b, m, 0)));
@@ -2090,6 +2105,17 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const m = (la + lb) / 2;
       doorLeaf(la, m - 0.003, lz0, lz1, th, fo, rot(la, m, ho));
       doorLeaf(m + 0.003, lb, lz0, lz1, th, fo, rot(lb, m, ho));
+    } else if (v === 'BIFOLD') {
+      // Empat daun: tiap pasang melipat ke kusennya sendiri di sisi bukaan.
+      const p = (lb - la) / 4;
+      const g = 0.002;
+      for (const [h, k] of [[la, 1], [lb, -1]] as const) {
+        const [a1, a2] = fold(h, h + k * p, 0);
+        const at = (i: number, e: number) => h + k * (i * p + e);
+        const leaf = (s0: number, s1: number, an: DoorAnim) => doorLeaf(Math.min(s0, s1), Math.max(s0, s1), lz0, lz1, 0.035, 0, an);
+        leaf(at(0, g), at(1, -g), a1);
+        leaf(at(1, g), at(2, -g), a2);
+      }
     } else if (v === 'SLIDING') {
       // Dua panel di rel berbeda; panel di ujung yang berlawanan arah geser bergerak menumpuk panel lainnya.
       const w = (lb - la) * 0.55;

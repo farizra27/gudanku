@@ -34,6 +34,7 @@ import {
 import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
+import { SizeClipFloat } from './SizeClipBtns';
 import { useDakMenuOpen, useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
 import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap';
@@ -7301,6 +7302,7 @@ export function PlanFullscreenEditor({
                 ) : (
                   <span />
                 )}
+                {!readOnly && <SizeClipFloat site={site} room={selectedRoom} cls={FLOAT_ICON_BTN} onSite={onChange} onMsg={setWallCycleMsg} />}
                 {!readOnly && (
                   <button
                     type="button"
