@@ -1,7 +1,7 @@
 'use client';
 /** 26 Des: tab Luas Tanah. Bidang tanah hanya gambaran: tidak menambah atau mengurangi luas bangunan dan tidak masuk RAB. */
 import React from 'react';
-import { BringToFront, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, SendToBack, Trash2 } from 'lucide-react';
+import { ArrowUpToLine, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, ArrowDownToLine, Trash2 } from 'lucide-react';
 import type { RabPlot, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabId';
 import { bboxOf, type Pt } from '@/lib/rab/rabGeom';
@@ -297,7 +297,7 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
           <div className="flex flex-col gap-2">
             <h4 className={h4}>Tampilan</h4>
             <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Urutan tanah terhadap denah">
-              {([[true, 'Bring to Top', 'Tanah di atas denah', BringToFront], [false, 'Bring Backward', 'Tanah di bawah denah', SendToBack]] as const).map(([v, t, tip, Icon]) => (
+              {([[true, 'Bring to Top', 'Tanah di atas denah', ArrowUpToLine], [false, 'Bring Backward', 'Tanah di bawah denah', ArrowDownToLine]] as const).map(([v, t, tip, Icon]) => (
                 <button key={t} type="button" aria-pressed={!!p.front === v} disabled={readOnly} title={tip} className={`${btnSecondary} !min-h-[40px] !px-2 !text-xs ${!!p.front === v ? '!border-primary !bg-primary/15' : ''}`} onClick={() => patch({ front: v || undefined })} data-testid={v ? 'plot-front' : 'plot-back'}>
                   <Icon /> {t}
                 </button>

@@ -63,7 +63,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <LandPlot />, title: 'Ikuti batas tanah', text: 'Selama Potong Garis aktif, klik satu sisi tanah untuk memotong bangunan sejajar sisi itu.', pc: ['Klik sisi tanah'], hp: ['Ketuk sisi tanah'] },
       { icon: <RefreshCw />, title: 'Garis miring yang tepat', text: 'Sudut garis terkunci di kelipatan 15°.', pc: ['Shift', 'Seret'] },
       { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap. Putar kompas: denah tetap, hanya arah utaranya yang berubah. Putar denah: semua lantai dan tanahnya ikut berputar.' },
-      { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Tab Luas Tanah, Tampilan: Bring to Top atau Bring Backward.' },
+      { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Klik ruangan atau tanah, lalu tekan tombol melayang Bring to Top atau Bring Backward di sampingnya. Ada juga di tab Luas Tanah, Tampilan.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
     ],
   },

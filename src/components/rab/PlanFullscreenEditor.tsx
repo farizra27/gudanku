@@ -31,7 +31,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -239,6 +239,19 @@ const ElevationEditor = dynamic(() => import('./ElevationEditor').then((m) => m.
 
 /** Revisi 17 Des: tombol ikon bulat di samping ruangan terpilih. */
 const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
+
+/** 27 Des: Bring to Top / Bring Backward sebagai tombol melayang. `top` = yang diklik sedang tampil di atas. */
+function OrderFloatBtns({ what, other, top, onTop }: { what: string; other: string; top: boolean; onTop: (v: boolean) => void }) {
+  return (
+    <>
+      {([[true, 'Bring to Top', 'di atas', ArrowUpToLine], [false, 'Bring Backward', 'di bawah', ArrowDownToLine]] as const).map(([v, t, pos, Icon]) => (
+        <button key={t} type="button" className={`${FLOAT_ICON_BTN} ${top === v ? '!bg-amber-100 ring-2 ring-primary' : ''}`} aria-pressed={top === v} aria-label={`${t}: ${what} ${pos} ${other}`} title={`${t}: ${what} ${pos} ${other}`} onClick={() => onTop(v)} data-testid={v ? 'float-top' : 'float-back'}>
+          <Icon className="h-4 w-4" />
+        </button>
+      ))}
+    </>
+  );
+}
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
@@ -1663,13 +1676,14 @@ export function PlanFullscreenEditor({
     const box = canvasBoxRef.current;
     const g = worldRef.current;
     const svg = svgRef.current;
-    if (!selectedRc || !selectedRoom || !box || !g || !svg) {
+    const poly = selectedRc && selectedRoom ? roomPolyOf(selectedRoom, selectedRc) : plotOn && plots2d.includes(plotOn) ? plotOn.pts : null;
+    if (!poly || !box || !g || !svg) {
       setFloatPos(null);
       return;
     }
     const ctm = g.getScreenCTM();
     if (!ctm) return;
-    const pts = roomPolyOf(selectedRoom, selectedRc).map(([x, y]) => {
+    const pts = poly.map(([x, y]) => {
       const pt = svg.createSVGPoint();
       pt.x = x;
       pt.y = y;
@@ -1688,9 +1702,11 @@ export function PlanFullscreenEditor({
     let left = maxX + GAP;
     if (left + W > br.width - 8) left = minX - GAP - W;
     left = Math.max(8, Math.min(left, br.width - W - 8));
-    const top = Math.max(8, Math.min(minY, br.height - 300));
+    // Tanah: di tengah tingginya, supaya tidak menutup kompas dan tombol zoom.
+    const maxY = (Math.max(...pts.map((q) => q[1])) - br.top) / uz;
+    const top = selectedRoom ? Math.max(8, Math.min(minY, br.height - 300)) : Math.max(8, Math.min((Math.max(minY, 0) + Math.min(maxY, br.height)) / 2 - 39, br.height - 86));
     setFloatPos({ left, top, room: [minX, maxX] });
-  }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, sheetPct, sheetDrag, vb.x, vb.y, vb.w, vb.h]);
+  }, [selectedRoom, selectedRc, plotOn, plots2d, zoom, pan, angle, sidebarOpen, sheetPct, sheetDrag, vb.x, vb.y, vb.w, vb.h]);
   // Revisi 16 Des (HP): saat panel bawah dibuka untuk ruangan terpilih, ruangan itu digeser ke tengah kanvas yang terlihat.
   useEffect(() => {
     if (!mobile || !sidebarOpen || !selectedRoom || !selectedRc) return;
@@ -7272,6 +7288,9 @@ export function PlanFullscreenEditor({
                 >
                   <Info className="h-4 w-4" />
                 </button>
+                {!readOnly && !ground2d && plots2d.length > 0 && (
+                  <OrderFloatBtns what="denah" other="tanah" top={!plots2d.some((p) => p.front)} onTop={(v) => onChange(plots2d.reduce((s, p) => setPlot(s, p.id, { front: v ? undefined : true }), site))} />
+                )}
                 </div>
                 {infoOpen && (
                   <RoomInfoFloat left={floatPos.left} room={floatPos.room} top={floatPos.top}>
@@ -7279,6 +7298,12 @@ export function PlanFullscreenEditor({
                   </RoomInfoFloat>
                 )}
                 </>
+            )}
+
+            {!selectedRoom && plotOn && plots2d.includes(plotOn) && floatPos && !readOnly && !lockOn && !dotsOn && !ground2d && !canvasMode && !structTool && (
+              <div className="absolute z-20 flex flex-col gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="plot-float-btns">
+                <OrderFloatBtns what="tanah" other="denah" top={!!plotOn.front} onTop={(v) => onChange(setPlot(site, plotOn.id, { front: v || undefined }))} />
+              </div>
             )}
 
           {dotsOn && <DotPickBar count={dotMove.length} joined={dotJoin} tap={dotTool} mobile={mobile} onJoined={setDotJoin} onClose={closeDots} />}
