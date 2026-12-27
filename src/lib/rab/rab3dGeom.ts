@@ -174,11 +174,9 @@ export function stairCeil(st: RabStair, rise: number): StairCeil {
   const R = g.risers > 0 ? rise / g.risers : g.riser > 0 ? g.riser : 0.175;
   const t = soffitT(st);
   const pieces: { poly: Pt[]; z: number; f: (x: number, y: number) => number }[] = [];
-  let k = 0;
   for (const p of g.pieces) {
     if (p.poly.length < 3) continue;
-    k++;
-    const zt = Math.min(rise - R, k * R);
+    const zt = Math.min(rise - R, p.lv * R);
     if (p.kind === 'BORDES') {
       pieces.push({ poly: p.poly, z: zt, f: () => zt - t });
       continue;

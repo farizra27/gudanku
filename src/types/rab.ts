@@ -961,6 +961,8 @@ export interface RabStairSegment {
   tread?: number;
   /** BORDES: panjang searah naik (m). Kosong = sama dengan lebar tangga. */
   length?: number;
+  /** BORDES: true = datar, setinggi pijakan sebelumnya. Kosong = bordes menjadi satu anak tangga (naik satu optrede). */
+  flat?: boolean;
   /** Lebar (L) segmen ini (m). Kosong = lebar tangga. */
   width?: number;
   /**
