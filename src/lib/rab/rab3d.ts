@@ -49,7 +49,7 @@ import { normHex, PAINT_OUT_DEFAULT } from './rabPaint';
 import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
 import { coverZ, clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
-import { CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
+import { bareCeilings, CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
 import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { calcView } from './rabAreaRoom';
@@ -1003,6 +1003,8 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const nested = (r: RabRoom) => withCeil.length || capped.length ? rooms.filter((o) => o.id !== r.id && !o.area && polyArea(polys.get(o.id)!) < polyArea(polys.get(r.id)!) - 0.01).map((o) => polys.get(o.id)!) : [];
       if (capped.length)
         for (const r of rooms) if (!withCeil.includes(r) && !isRooftopRoom(site, r)) capVoids(r, subtractPolys(polys.get(r.id)!, nested(r)));
+      const polysOn = (fl: number) => site.rooms.filter((r) => floorKey(r) === fl && pos.get(r.id)).map((r) => roomPolyOf(r, pos.get(r.id) as Rect));
+      const [onF, onUp] = withCeil.length && aboveF != null ? [polysOn(f), polysOn(aboveF)] : [[], []];
       for (const r of withCeil) {
         const zTop = ceilingTopZ(site, r, base);
         const zc = zTop - ceilingClear(site, r);
@@ -1017,6 +1019,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const soffit = (q: Pt[]) => c.at(q.reduce((n, v) => n + v[0], 0) / q.length, q.reduce((n, v) => n + v[1], 0) / q.length) ?? Infinity;
           open = [...open.flatMap((v) => subtractPolys(v, c.treads.map((q) => q.poly))), ...c.treads.filter((q) => z0 + soffit(q.poly) < zc + 0.02).map((q) => q.poly)];
         });
+        open = [...open, ...bareCeilings(site, r, polys.get(r.id)!, onF, onUp)];
         if (r.leds?.length) ceilCuts.set(r.id, open);
         const own = r.ceil_color ? { color: r.ceil_color } : {};
         if (hasCeilLevels(site, r)) {
