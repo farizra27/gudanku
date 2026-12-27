@@ -33,7 +33,7 @@ const SHAPE: Record<StairPreset, React.ReactNode> = {
   U_BORDES: <path d="M6 14h13v22H6zM21 14h13v22H21zM6 4h28v10H6zM6 20h13M6 26h13M6 31h13M21 20h13M21 26h13M21 31h13" />,
 };
 
-export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g: StairGeometry; readOnly: boolean; /** Tangga tampilan: hanya jumlah anak tangga yang bisa diubah. */ view: boolean; onPatch: (p: Partial<RabStair>) => void }) {
+export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g: StairGeometry; readOnly: boolean; /** Tangga tampilan: urutan, jenis, dan jumlah anak tangga saja yang bisa diubah. */ view: boolean; onPatch: (p: Partial<RabStair>) => void }) {
   const lock = readOnly || view;
   const segs = st.segments || [];
   const [drag, setDrag] = React.useState<{ from: number; to: number; dy: number; y: number } | null>(null);
@@ -107,7 +107,7 @@ export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g:
       )}
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-bold text-slate-900">Urutan dari bawah ke atas</span>
-        {!lock && segs.length > 1 && <span className="text-xs text-slate-500">Seret pegangan untuk menukar</span>}
+        {!readOnly && segs.length > 1 && <span className="text-xs text-slate-500">Seret pegangan untuk menukar</span>}
       </div>
       <ol ref={box} className="flex flex-col gap-2">
         {segs.map((s, i) => {
@@ -126,7 +126,7 @@ export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g:
             >
               {target && <span className={`absolute inset-x-0 h-1 rounded-full bg-primary ${drag.to < drag.from ? '-top-[7px]' : '-bottom-[7px]'}`} aria-hidden />}
               <div className="flex items-center gap-1.5">
-                {!lock && (
+                {!readOnly && (
                   <span
                     className="grid h-9 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-control text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing [&_svg]:h-4 [&_svg]:w-4"
                     title="Seret untuk menukar urutan"
@@ -171,7 +171,7 @@ export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g:
                     {ends[i][0] === ends[i][1] ? `Tinggi ${ends[i][1]} cm` : `Naik ${ends[i][0]} ke ${ends[i][1]} cm`}
                   </span>
                 </span>
-                {!lock && (
+                {!readOnly && (
                   <span className="flex shrink-0">
                     <button type="button" className={icon} disabled={i === 0} aria-label={`Naikkan urutan ${i + 1}`} title="Pindah ke atas daftar" onClick={() => go(i, i - 1)} data-testid="stair-run-up">
                       <ArrowUp />
@@ -179,14 +179,16 @@ export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g:
                     <button type="button" className={icon} disabled={last} aria-label={`Turunkan urutan ${i + 1}`} title="Pindah ke bawah daftar" onClick={() => go(i, i + 1)} data-testid="stair-run-down">
                       <ArrowDown />
                     </button>
+                    {!view && (
                     <button type="button" className={`${icon} hover:!bg-red-50 hover:!text-red-700`} disabled={segs.length < 2} aria-label={`Hapus rangkaian ${i + 1}`} title="Hapus" onClick={() => onPatch({ segments: segs.filter((_, k) => k !== i) })} data-testid="stair-run-del">
                       <Trash2 />
                     </button>
+                    )}
                   </span>
                 )}
               </div>
 
-              {!drag && !lock && (
+              {!drag && !readOnly && (
                 <div className="mt-2 flex rounded-control bg-slate-100 p-0.5" role="radiogroup" aria-label={`Jenis rangkaian ${i + 1}`}>
                   {(
                     [
@@ -260,7 +262,7 @@ export function StairRuns({ st, g, readOnly, view, onPatch }: { st: RabStair; g:
       )}
       {view ? (
         <p className="text-xs font-semibold text-sky-800" data-testid="stair-view-hint">
-          Tangga tampilan: hanya putaran, jumlah anak tangga (boleh 0, winder tetap) dan posisi X/Y yang bisa diubah.
+          Tangga tampilan: urutan, jenis bordes, arah naik, putaran, jumlah anak tangga (boleh 0, winder tetap), dan posisi X/Y bisa diubah. Ukuran dan belokannya mengikuti saat disalin.
         </p>
       ) : (
         <p className="text-xs text-slate-500">Dua rangkaian anak tangga yang langsung berbelok tanpa bordes disambung anak tangga diagonal (winder). Balik 180° = tangga U.</p>

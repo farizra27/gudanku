@@ -4148,6 +4148,7 @@ export function PlanFullscreenEditor({
         placingNote={placingNote}
         onNote={() => setPlacingNote((v) => !v)}
         onRelayout={relayout}
+        overlayOn={overlay.floor != null}
         overlay={
           <OverlayControls
             floor={floor}

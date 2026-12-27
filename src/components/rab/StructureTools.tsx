@@ -12,7 +12,7 @@ import type { AreaColumn } from '@/lib/rab/rabAreaStruct';
 import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
 import type { RebarPiece } from '@/lib/rab/rabRebar';
 import type { MasterStructureSize } from '@/types/rab';
-import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
+import { DraftNumber, btnGhostSm, btnPrimary } from './RabUi';
 
 import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
@@ -45,6 +45,10 @@ export interface OverlayState {
 
 export const OVERLAY_INIT: OverlayState = { floor: null, opacity: 45, dx: 0, dy: 0, anchor: null, src: null, moving: false };
 
+/** Tombol alat overlay: sama besar, aktif = hitam (seperti tombol lain di top bar 2). */
+const toolBtn = (on: boolean) =>
+  `inline-flex min-h-[36px] min-w-0 flex-[1_1_8rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-2 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 ${on ? 'border-[#141414] bg-[#141414] text-[#fff] dark:border-white/30' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'}`;
+
 /**
  * DWG Notulen 02: kontrol overlay lantai lain (pilih lantai, opacity, geser, tempel titik, simpan posisi).
  * Dipakai di card "Alat & Overlay" pada top bar 2.
@@ -73,37 +77,43 @@ export function OverlayControls({
     <>
       {others.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="overlay-controls">
-          {overlay.floor != null && (
-            <button
-              type="button"
-              className="inline-flex h-[34px] max-w-full items-center gap-1.5 self-start whitespace-nowrap rounded-full border-[1.5px] border-primary bg-primary/15 px-2.5 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
-              onClick={() => onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
-              title="Matikan overlay"
-              aria-label={`Matikan overlay ${nameOf(overlay.floor)}`}
-              data-testid="overlay-off"
-            >
-              <Layers /> <span className="truncate">Overlay {nameOf(overlay.floor)}</span> <X />
-            </button>
-          )}
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Overlay lantai lain"
-              value={overlay.floor ?? ''}
-              onChange={(e) => {
-                const v = e.target.value === '' ? null : Number(e.target.value);
-                onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity, floor: v });
-              }}
-              className={`gk-xs min-w-0 rounded-control border px-2 font-semibold text-slate-900 ${overlay.floor != null ? 'border-primary bg-primary/15' : 'flex-1 border-slate-200 bg-white'}`}
-            >
-              <option value="">Overlay: tidak ada</option>
-              {others.map((f) => (
-                <option key={f} value={f}>
-                  Overlay {nameOf(f)}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {/* Satu pilihan lantai dengan tombol mati di sebelahnya */}
+            <div className={`flex h-9 min-w-0 flex-[1_1_11rem] items-center overflow-hidden rounded-control border focus-within:ring-2 focus-within:ring-primary/40 ${overlay.floor != null ? 'border-primary bg-primary/15' : 'border-slate-200 bg-white'}`}>
+              <Layers className="ml-2.5 h-3.5 w-3.5 shrink-0 text-slate-600" aria-hidden />
+              <select
+                aria-label="Overlay lantai lain"
+                value={overlay.floor ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value === '' ? null : Number(e.target.value);
+                  onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity, floor: v });
+                }}
+                className="gk-xs h-full min-w-0 flex-1 cursor-pointer border-0 bg-transparent px-2 font-semibold text-slate-900 !shadow-none !outline-none !ring-0"
+                data-testid="overlay-floor"
+              >
+                <option value="">Overlay: tidak ada</option>
+                {others.map((f) => (
+                  <option key={f} value={f}>
+                    {nameOf(f)}
+                  </option>
+                ))}
+              </select>
+              {overlay.floor != null && (
+                <button
+                  type="button"
+                  className="grid h-full w-9 shrink-0 place-items-center border-l border-primary/60 text-slate-700 hover:bg-primary/25 hover:text-slate-900"
+                  onClick={() => onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
+                  title="Matikan overlay"
+                  aria-label={`Matikan overlay ${nameOf(overlay.floor)}`}
+                  data-testid="overlay-off"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
             {overlay.floor != null && (
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-slate-700">
+              <label className="flex h-9 min-w-0 flex-[1_1_11rem] items-center gap-2 text-xs text-slate-700">
+                Opasitas
                 <input
                   type="range"
                   min={0}
@@ -114,9 +124,7 @@ export function OverlayControls({
                   onChange={(e) => onOverlay({ ...overlay, opacity: Number(e.target.value) })}
                   className="min-w-0 flex-1 accent-primary"
                 />
-                <span className="whitespace-nowrap">
-                  Opasitas: <b className="tabular-nums">{overlay.opacity}%</b>
-                </span>
+                <b className="w-9 shrink-0 text-right tabular-nums">{overlay.opacity}%</b>
               </label>
             )}
           </div>
@@ -124,7 +132,8 @@ export function OverlayControls({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                className={overlay.moving ? btnPrimary : btnGhostSm}
+                aria-pressed={overlay.moving}
+                className={toolBtn(overlay.moving)}
                 onClick={() => onOverlay({ ...overlay, moving: !overlay.moving, anchor: null, src: null })}
                 title="Drag kanvas untuk menggeser overlay"
                 data-testid="overlay-move"
@@ -133,7 +142,8 @@ export function OverlayControls({
               </button>
               <button
                 type="button"
-                className={overlay.anchor ? btnPrimary : btnGhostSm}
+                aria-pressed={!!overlay.anchor}
+                className={toolBtn(!!overlay.anchor)}
                 onClick={() => onOverlay({ ...overlay, moving: false, anchor: overlay.anchor ? null : 'src', src: null })}
                 title="Klik sudut di overlay, lalu klik sudut/dinding lantai ini"
                 data-testid="overlay-anchor"
@@ -142,15 +152,15 @@ export function OverlayControls({
               </button>
               {shifted && (
                 <>
-                  <span className="text-xs tabular-nums text-slate-600">
-                    Δ {overlay.dx.toFixed(2)}, {overlay.dy.toFixed(2)} m
-                  </span>
-                  <button type="button" className={btnGhostSm} onClick={() => onOverlay({ ...overlay, dx: 0, dy: 0 })} title="Kembalikan overlay ke posisi sejajar">
+                  <button type="button" className={toolBtn(false)} onClick={() => onOverlay({ ...overlay, dx: 0, dy: 0 })} title="Kembalikan overlay ke posisi sejajar">
                     <RotateCcw /> Sejajar
                   </button>
-                  <button type="button" className={btnSecondary} onClick={onSaveOverlay} data-testid="overlay-save">
-                    <Save /> Simpan posisi {nameOf(overlay.floor)}
+                  <button type="button" className={toolBtn(false)} onClick={onSaveOverlay} title={`Simpan posisi ${nameOf(overlay.floor)}`} data-testid="overlay-save">
+                    <Save /> Simpan posisi
                   </button>
+                  <span className="w-full text-xs tabular-nums text-slate-600">
+                    {nameOf(overlay.floor)} bergeser {overlay.dx.toFixed(2).replace('.', ',')} m dan {overlay.dy.toFixed(2).replace('.', ',')} m
+                  </span>
                 </>
               )}
             </div>
