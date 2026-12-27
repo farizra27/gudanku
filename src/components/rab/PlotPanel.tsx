@@ -1,13 +1,15 @@
 'use client';
 /** 26 Des: tab Luas Tanah. Bidang tanah hanya gambaran: tidak menambah atau mengurangi luas bangunan dan tidak masuk RAB. */
 import React from 'react';
-import { ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, Trash2 } from 'lucide-react';
+import { BringToFront, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, SendToBack, Trash2 } from 'lucide-react';
 import type { RabPlot, RabSiteModel } from '@/types/rab';
 import { rabUid } from '@/lib/rab/rabId';
 import { bboxOf, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { dotLabel } from '@/lib/rab/rabRoomExtras';
 import { emitSideFocus } from '@/lib/rab/sideFocus';
+import { COMPASS_NAME, degToFace, facadeOf, type Compass } from '@/lib/rab/rabFacing';
+import { groupHasRoof, turnSite } from '@/lib/rab/rabGroup';
 import { addPlot, addPlotDot, delPlotDot, movePlot, newPlot, plotAngle, plotArea, plotColor, plotSides, plotUse, PLOT_FILL, PLOT_LINE, removePlot, setPlot, setPlotSide, trapezoid, turnPlot } from '@/lib/rab/rabPlot';
 import { DraftNumber, DraftText, Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -67,6 +69,8 @@ export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, o
         </section>
       )}
 
+      {site.rooms.length > 0 && <FacingCard site={site} readOnly={readOnly} onSite={onSite} />}
+
       {plots.map((p) => (
         <PlotCard key={p.id} site={site} floor={floor} p={p} open={selected === p.id} readOnly={readOnly} onOpen={() => onSelect(selected === p.id ? null : p.id)} onSelect={onSelect} onSite={onSite} onCut={() => onCut(p.id)} />
       ))}
@@ -90,6 +94,41 @@ export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, o
         </section>
       )}
     </div>
+  );
+}
+
+/** Putar seluruh denah semua lantai beserta tanahnya sampai fasad menghadap arah aslinya. */
+function FacingCard({ site, readOnly, onSite }: { site: RabSiteModel; readOnly: boolean; onSite: (s: RabSiteModel) => void }) {
+  const front = facadeOf(site);
+  const deg = site.turned?.deg ?? 0;
+  const many = (site.unit_layout?.count ?? 1) > 1;
+  const ro = readOnly || many;
+  const roof = deg % 90 !== 0 && groupHasRoof(site, { id: '', name: '', room_ids: site.rooms.map((r) => r.id) });
+  return (
+    <section className={card} aria-label="Arah fasad" data-testid="facing-card">
+      <div>
+        <h4 className={h4}>Fasad menghadap</h4>
+        <p className="mt-1 text-xs text-slate-600">Pilih arah aslinya. Semua lantai, tanah, taman, dan jalan ikut berputar.</p>
+      </div>
+      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Fasad menghadap">
+        {(['U', 'T', 'S', 'B'] as Compass[]).map((c) => {
+          const on = c === front && deg % 90 === 0;
+          return (
+            <button key={c} type="button" role="radio" aria-checked={on} disabled={ro} className={`min-h-[40px] rounded-control border px-1 text-xs font-semibold disabled:opacity-60 ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`} onClick={() => onSite(turnSite(site, degToFace(site, c)))} data-testid={`facing-${c}`}>
+              {COMPASS_NAME[c]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[0.8125rem] text-slate-800">Putaran denah (°)</span>
+        <button type="button" className={icon} disabled={ro} aria-label="Putar seluruh denah 90 derajat ke kiri" title="Putar 90° ke kiri" onClick={() => onSite(turnSite(site, -90))} data-testid="facing-l"><RotateCcw /></button>
+        <DraftNumber value={deg} decimals={1} disabled={ro} aria-label="Putaran seluruh denah (derajat)" className={`${field} !h-9 !w-20 text-right tabular-nums`} onCommit={(v) => onSite(turnSite(site, v - deg))} data-testid="facing-deg" />
+        <button type="button" className={icon} disabled={ro} aria-label="Putar seluruh denah 90 derajat ke kanan" title="Putar 90° ke kanan" onClick={() => onSite(turnSite(site, 90))} data-testid="facing-r"><RotateCw /></button>
+      </div>
+      {many && <p className="text-xs text-slate-600">Denah dengan beberapa unit belum bisa diputar seluruhnya.</p>}
+      {roof && <p className="rounded-control bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Atap otomatis hanya tepat pada sudut kelipatan 90°. Periksa atapnya di 3D.</p>}
+    </section>
   );
 }
 
@@ -239,6 +278,14 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
 
           <div className="flex flex-col gap-2">
             <h4 className={h4}>Tampilan</h4>
+            <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Urutan tanah terhadap denah">
+              {([[true, 'Bring to Top', 'Tanah di atas denah', BringToFront], [false, 'Bring Backward', 'Tanah di bawah denah', SendToBack]] as const).map(([v, t, tip, Icon]) => (
+                <button key={t} type="button" aria-pressed={!!p.front === v} disabled={readOnly} title={tip} className={`${btnSecondary} !min-h-[40px] !px-2 !text-xs ${!!p.front === v ? '!border-primary !bg-primary/15' : ''}`} onClick={() => patch({ front: v || undefined })} data-testid={v ? 'plot-front' : 'plot-back'}>
+                  <Icon /> {t}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-slate-600">{p.front ? 'Tanah tampil di atas denah. Klik garis batasnya untuk memilih atau menggesernya.' : 'Tanah tampil di bawah denah ruangan.'}</p>
             <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Warna tanah">
               {COLORS.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={plotColor(p) === c} aria-label={`Warna ${c}`} disabled={readOnly} className={`h-8 w-8 rounded-full border-2 ${plotColor(p) === c ? 'border-slate-900 ring-2 ring-slate-300' : 'border-white shadow'}`} style={{ background: c }} onClick={() => patch({ color: c === COLORS[0] ? undefined : c })} data-testid={`plot-color-${c.slice(1)}`} />

@@ -39,7 +39,7 @@ export const WP_LABEL: Record<WpKey, string> = {
   ROOFTOP: 'Rooftop',
   DAK_OUT: 'Dak outdoor',
 };
-export const FACADE_LABEL: Record<NonNullable<RabSiteModel['wp_facade']>, string> = { S: 'Selatan (Depan)', T: 'Timur (Kanan)', U: 'Utara (Belakang)', B: 'Barat (Kiri)', NONE: 'Tidak ada (semua dicat)' };
+export const FACADE_LABEL: Record<NonNullable<RabSiteModel['wp_facade']>, string> = { S: 'Selatan', T: 'Timur', U: 'Utara', B: 'Barat', NONE: 'Tidak ada (semua dicat)' };
 const FACADE_DIR: Record<string, Pt> = { S: [0, 1], T: [1, 0], U: [0, -1], B: [-1, 0] };
 
 export interface WpItem {

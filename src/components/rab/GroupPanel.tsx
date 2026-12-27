@@ -10,7 +10,7 @@ import { changeRooms, groupSetting, groupWattKeys, linkRoom, setGroupValue, setR
 import { KELVIN_CHIPS, kelvinHex } from '@/lib/rab/rabLamp';
 import { normHex } from '@/lib/rab/rabPaint';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
-import { btnGhostSm, btnPrimary, btnSecondary, DraftText } from './RabUi';
+import { btnGhostSm, btnSecondary, DraftText } from './RabUi';
 import { LinkIcon, wattLabel } from './UniversalControls';
 
 const card = 'flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-3 shadow-sm';
@@ -210,6 +210,32 @@ const count = (site: RabSiteModel, g: RabRoomGroup) => {
   return { fl, text: `${g.room_ids.length} ruangan · ${fl.map((f) => floorName(site, f)).join(', ')}` };
 };
 
+/** Setelan bersama untuk grup atau ruangan yang sedang dipilih. */
+function SharedSettings({ site, group, readOnly, onSite }: { site: RabSiteModel; group: RabRoomGroup; readOnly: boolean; onSite: (s: RabSiteModel) => void }) {
+  const rooms = site.rooms.filter((r) => group.room_ids.includes(r.id));
+  const { fl } = count(site, group);
+  const row = { site, group, readOnly, onSite };
+  return (
+    <section className={card} aria-label="Setelan bersama" data-testid="group-settings">
+      <h4 className={h4}>Setelan bersama</h4>
+      <SettingRow {...row} k="paint_in" label="Cat interior semua sisi" color />
+      <SettingRow {...row} k="paint_out" label="Cat eksterior" color />
+      {fl.map((f) => (
+        <SettingRow key={f} {...row} k={`elev|${f}`} label={fl.length > 1 ? `Elevasi ${floorName(site, f)}` : 'Elevasi'} unit="cm" />
+      ))}
+      <SettingRow {...row} k="ceiling" label="Ceiling clearance" unit="cm" />
+      {groupWattKeys(rooms).map((w) => (
+        <SettingRow key={w} {...row} k={`watt|${w}`} label={`Watt ${w === 'LED' ? 'LED strip' : wattLabel(w)}`} unit={w === 'LED' ? 'W/m' : 'W'} />
+      ))}
+      <SettingRow {...row} k="kelvin" label="Temperatur lampu" unit="K" none="Belum ada lampu di ruangan-ruangan ini." />
+      <SettingRow {...row} k="z|SAKLAR" label="Elevasi saklar lampu" unit="cm" none="Belum ada saklar di ruangan-ruangan ini." />
+      <SettingRow {...row} k="z|STOPKONTAK" label="Elevasi stopkontak listrik" unit="cm" none="Belum ada stopkontak listrik di ruangan-ruangan ini." />
+      <SettingRow {...row} k="z|AC" label="Elevasi stopkontak AC" unit="cm" none="Belum ada stopkontak AC di ruangan-ruangan ini." />
+      <SettingRow {...row} k="valve" label="Elevasi ball valve" unit="cm" none="Belum ada kran atau shower di ruangan-ruangan ini." />
+    </section>
+  );
+}
+
 export function AngleField({ site, group, readOnly, onSite, small }: { site: RabSiteModel; group: RabRoomGroup; readOnly: boolean; onSite: (s: RabSiteModel) => void; small?: boolean }) {
   const turn = (deg: number) => onSite(rotateGroup(site, group.id, deg));
   return (
@@ -226,7 +252,7 @@ export function AngleField({ site, group, readOnly, onSite, small }: { site: Rab
   );
 }
 
-export function GroupPanel({ site, floor, readOnly, selected, picked, picking, mobile, onSelect, onPick, onPicking, onMake, onRoom, onSite }: { site: RabSiteModel; floor: number; readOnly: boolean; selected: string | null; /** Ruangan yang sedang dikumpulkan. */ picked: string[]; picking: boolean; mobile: boolean; onSelect: (id: string | null) => void; onPick: (ids: string[]) => void; onPicking: (on: boolean) => void; onMake: () => void; onRoom: (id: string) => void; onSite: (s: RabSiteModel) => void }) {
+export function GroupPanel({ pick, site, floor, readOnly, selected, picked, picking, mobile, onSelect, onPick, onPicking, onMake, onRoom, onSite }: { /** Ruangan terpilih sebagai grup sementara (tidak disimpan). */ pick: { site: RabSiteModel; group: RabRoomGroup; onSite: (s: RabSiteModel) => void } | null; site: RabSiteModel; floor: number; readOnly: boolean; selected: string | null; /** Ruangan yang sedang dikumpulkan. */ picked: string[]; picking: boolean; mobile: boolean; onSelect: (id: string | null) => void; onPick: (ids: string[]) => void; onPicking: (on: boolean) => void; onMake: () => void; onRoom: (id: string) => void; onSite: (s: RabSiteModel) => void }) {
   const list = groupsOf(site);
   const g = list.find((x) => x.id === selected);
   const [adding, setAdding] = React.useState(false);
@@ -265,23 +291,7 @@ export function GroupPanel({ site, floor, readOnly, selected, picked, picking, m
           {!!g.rot && g.rot % 90 !== 0 && groupHasRoof(site, g) && <p className="rounded-control bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Atap otomatis hanya tepat pada sudut kelipatan 90°. Periksa atapnya di 3D.</p>}
         </section>
 
-        <section className={card} aria-label="Setelan bersama" data-testid="group-settings">
-          <h4 className={h4}>Setelan bersama</h4>
-          <SettingRow {...row} k="paint_in" label="Cat interior semua sisi" color />
-          <SettingRow {...row} k="paint_out" label="Cat eksterior" color />
-          {fl.map((f) => (
-            <SettingRow key={f} {...row} k={`elev|${f}`} label={fl.length > 1 ? `Elevasi ${floorName(site, f)}` : 'Elevasi'} unit="cm" />
-          ))}
-          <SettingRow {...row} k="ceiling" label="Ceiling clearance" unit="cm" />
-          {groupWattKeys(rooms).map((w) => (
-            <SettingRow key={w} {...row} k={`watt|${w}`} label={`Watt ${w === 'LED' ? 'LED strip' : wattLabel(w)}`} unit={w === 'LED' ? 'W/m' : 'W'} />
-          ))}
-          <SettingRow {...row} k="kelvin" label="Temperatur lampu" unit="K" none="Belum ada lampu di grup ini." />
-          <SettingRow {...row} k="z|SAKLAR" label="Elevasi saklar lampu" unit="cm" none="Belum ada saklar di grup ini." />
-          <SettingRow {...row} k="z|STOPKONTAK" label="Elevasi stopkontak listrik" unit="cm" none="Belum ada stopkontak listrik di grup ini." />
-          <SettingRow {...row} k="z|AC" label="Elevasi stopkontak AC" unit="cm" none="Belum ada stopkontak AC di grup ini." />
-          <SettingRow {...row} k="valve" label="Elevasi ball valve" unit="cm" none="Belum ada kran atau shower di grup ini." />
-        </section>
+        <SharedSettings {...row} />
 
         <section className={card} aria-label="Ruangan dalam grup">
           <h4 className={h4}>Ruangan ({rooms.length})</h4>
@@ -336,9 +346,7 @@ export function GroupPanel({ site, floor, readOnly, selected, picked, picking, m
 
   const add = (ids: string[]) => onPick([...new Set([...picked, ...ids])]);
   const free = site.rooms.filter((r) => !r.merged_into_id);
-  return (
-    <div className="flex flex-col gap-3" data-testid="group-panel">
-      {list.map((x) => (
+  const cards = list.map((x) => (
         <button key={x.id} type="button" className="flex items-center gap-3 rounded-card border border-slate-200 bg-white p-3 text-left shadow-sm hover:bg-slate-50" onClick={() => onSelect(x.id)} data-testid="group-card">
           <Group className="h-5 w-5 shrink-0 text-sky-700" />
           <span className="min-w-0">
@@ -346,11 +354,14 @@ export function GroupPanel({ site, floor, readOnly, selected, picked, picking, m
             <span className="block text-xs text-slate-500">{count(site, x).text}</span>
           </span>
         </button>
-      ))}
+      ));
+  return (
+    <div className="flex flex-col gap-3" data-testid="group-panel">
+      {!picked.length && cards}
       {!readOnly && (
-        <section className={card} aria-label="Buat grup">
-          <h4 className={h4}>Buat grup baru</h4>
-          <p className="text-xs text-slate-600">{mobile ? 'Ketuk Pilih di denah, lalu ketuk ruangan-ruangannya.' : 'Shift + klik ruangan di denah, atau pakai tombol di bawah.'}</p>
+        <section className={card} aria-label="Pilih ruangan">
+          <h4 className={h4}>{picked.length ? `${picked.length} ruangan dipilih` : 'Pilih ruangan'}</h4>
+          <p className="text-xs text-slate-600">{mobile ? 'Ketuk Pilih di denah, lalu ketuk ruangan-ruangannya. Ruangan terpilih langsung bisa digeser, diputar, dan diatur bersama.' : 'Shift + klik ruangan di denah, atau pakai tombol di bawah. Ruangan terpilih langsung bisa digeser, diputar, dan diatur bersama.'}</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={`${btnSecondary} !px-2 text-xs ${picking ? '!border-sky-600 !bg-sky-50 !text-sky-900' : ''}`} aria-pressed={picking} onClick={() => onPicking(!picking)} data-testid="group-pick">
               <MousePointerClick /> Pilih di denah
@@ -375,11 +386,23 @@ export function GroupPanel({ site, floor, readOnly, selected, picked, picking, m
             </div>
           )}
           {picked.some((id) => groupOfRoom(site, id)) && <p className="text-xs text-amber-800">Sebagian ruangan sudah punya grup dan akan dipindahkan ke grup baru.</p>}
-          <button type="button" className={btnPrimary} disabled={picked.length < 2} onClick={onMake} data-testid="group-make">
-            <Group /> {picked.length < 2 ? 'Pilih minimal 2 ruangan' : `Gabungkan ${picked.length} ruangan`}
+          <button type="button" className={btnSecondary} disabled={picked.length < 2} onClick={onMake} data-testid="group-make">
+            <Group /> {picked.length < 2 ? 'Jadikan grup (minimal 2 ruangan)' : 'Jadikan grup'}
           </button>
         </section>
       )}
+      {pick && !readOnly && (
+        <>
+          <section className={card} aria-label="Putar ruangan terpilih" data-testid="pick-turn">
+            <h4 className={h4}>Putar bersama</h4>
+            <AngleField site={pick.site} group={pick.group} readOnly={readOnly} onSite={pick.onSite} />
+            {!!pick.group.rot && pick.group.rot % 90 !== 0 && groupHasRoof(site, pick.group) && <p className="rounded-control bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Atap otomatis hanya tepat pada sudut kelipatan 90°. Periksa atapnya di 3D.</p>}
+          </section>
+          <SharedSettings site={pick.site} group={pick.group} readOnly={readOnly} onSite={pick.onSite} />
+          <p className="text-xs text-slate-500">Setelan langsung ditulis ke ruangan yang dipilih, tanpa membuat grup.</p>
+        </>
+      )}
+      {picked.length > 0 && cards}
       {!list.length && readOnly && <p className="text-sm text-slate-600">Belum ada grup ruangan.</p>}
     </div>
   );
