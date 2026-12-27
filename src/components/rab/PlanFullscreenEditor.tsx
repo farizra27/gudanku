@@ -30,7 +30,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -166,6 +166,10 @@ import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
 import { PlotFills, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
+import { GroupLayer } from './GroupLayer';
+import { GroupBar, GroupPanel } from './GroupPanel';
+import { groupById, groupOfRoom, groupPolys, groupsOf, makeGroup, moveGroup, patchGroup, rotateGroup, snapGroup, ungroup } from '@/lib/rab/rabGroup';
+import { carryGroups, changeRooms } from '@/lib/rab/rabGroupSet';
 import { CutBar, CutLayer, useCutTool } from './CutTool';
 import { HelpPanel } from './HelpPanel';
 import { plotsOn, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
@@ -276,7 +280,7 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
+type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -301,6 +305,7 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'search', label: 'Cari', icon: <Search /> },
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
+  { id: 'group', label: 'Grup Ruangan', icon: <GroupIcon /> },
   { id: 'plot', label: 'Luas Tanah', icon: <PlotIcon /> },
   { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
@@ -456,6 +461,7 @@ function stick(rc: Rect, others: Rect[]): Rect {
 
 type DragState =
   | { kind: 'room'; id: string; dx: number; dy: number; rc: Rect }
+  | { kind: 'group'; id: string; sx: number; sy: number; d: Pt; mine: Pt[][]; rest: Pt[][] }
   | { kind: 'note'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
@@ -740,7 +746,9 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw))));
+    const shaped = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw))));
+    // 27 Des: ruangan grup yang setelannya diubah sendiri diputus; lampu/saklar baru memakai nilai grupnya.
+    const next = carryGroups(siteRef.current, shaped);
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);
@@ -1501,7 +1509,68 @@ export function PlanFullscreenEditor({
   // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
   /** Revisi 17 Des: ruangan terpilih banyak (Shift + klik) untuk atur elevasi sekaligus. */
   const [multiRoomIds, setMultiRoomIds] = useState<string[]>([]);
-  useEffect(() => setMultiRoomIds([]), [floor]);
+  /** 27 Des: grup terpilih, ruangan di dalamnya yang sedang diubah sendiri, dan mode kumpulkan ruangan lewat ketukan. */
+  const [groupSel, setGroupSel] = useState<string | null>(null);
+  const [groupIn, setGroupIn] = useState<string | null>(null);
+  const [groupPick, setGroupPick] = useState(false);
+  const groupTap = useRef<{ id: string; t: number }>({ id: '', t: 0 });
+  const groupOn = groupById(site, groupSel) ?? null;
+  // Selama mengumpulkan ruangan untuk grup, pilihan di lantai lain tetap diingat.
+  useEffect(() => {
+    if (!groupPick) setMultiRoomIds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floor]);
+  const selectGroup = (id: string | null) => {
+    clearSelection();
+    setMultiRoomIds([]);
+    setGroupPick(false);
+    setGroupSel(id);
+  };
+  /** Buka satu ruangan di dalam grup tanpa melepas grupnya. */
+  const openInGroup = (roomId: string) => {
+    const r = site.rooms.find((x) => x.id === roomId);
+    if (!r) return;
+    clearSelection();
+    if (floorKey(r) !== floor) onFloorChange(floorKey(r));
+    setGroupSel(groupOfRoom(site, roomId)?.id ?? null);
+    setGroupIn(roomId);
+    setSelectedRoomId(roomId);
+  };
+  const groupPicked = () => {
+    const ids = multiRoomIds.filter((id) => site.rooms.some((r) => r.id === id));
+    if (readOnly || ids.length < 2) return;
+    // Satu grup utuh + ruangan lain = ruangan itu masuk ke grup yang sudah ada, setelannya tetap.
+    const whole = groupsOf(site).filter((g) => g.room_ids.every((x) => ids.includes(x)));
+    const id = whole.length === 1 ? whole[0].id : rabUid();
+    onChange(whole.length === 1 ? changeRooms(site, id, ids) : makeGroup(site, ids, id));
+    selectGroup(id);
+    setSidebarTab('group');
+    if (!mobile) setSidebarOpen(true);
+  };
+  const groupKeys = useRef<(undo: boolean) => boolean>(() => false);
+  groupKeys.current = (undoIt) => {
+    if (readOnly) return false;
+    if (!undoIt) {
+      if (multiRoomIds.length < 2) return false;
+      groupPicked();
+      return true;
+    }
+    if (!groupOn) return false;
+    onChange(ungroup(site, groupOn.id));
+    selectGroup(null);
+    return true;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'g') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      // Ctrl+G bawaan browser = cari di halaman.
+      if (groupKeys.current(e.shiftKey)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   /** Revisi 17 Des: kartu Informasi Ruangan di samping tombol floating. */
   const [infoOpen, setInfoOpen] = useState(false);
   // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
@@ -1693,11 +1762,18 @@ export function PlanFullscreenEditor({
       else if (bathPick) setBathPick(null);
       else if (mezzPick) setMezzPick(null);
       else if (landPick) setLandPick(null);
-      else onClose();
+      else if (groupSel && groupIn) {
+        setGroupIn(null);
+        setSelectedRoomId(null);
+      } else if (groupSel) setGroupSel(null);
+      else if (multiRoomIds.length || groupPick) {
+        setMultiRoomIds([]);
+        setGroupPick(false);
+      } else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, onClose]);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1925,6 +2001,8 @@ export function PlanFullscreenEditor({
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
 
   const clearSelection = () => {
+    setGroupSel(null);
+    setGroupIn(null);
     setRebarPick(null);
     setCabPick(null);
     setSelectedOpKey(null);
@@ -2335,16 +2413,40 @@ export function PlanFullscreenEditor({
     if (trySplitEdge(e)) return;
     e.stopPropagation();
     // Revisi 17 Des: Shift + klik ruangan = pilih banyak ruangan (atur elevasi sekaligus).
-    if (e.shiftKey && !readOnly) {
+    if ((e.shiftKey || groupPick) && !readOnly) {
+      // Ruangan yang sudah bergrup dipilih bersama seluruh grupnya.
+      const ids = groupOfRoom(site, r.id)?.room_ids ?? [r.id];
+      if (groupSel) clearSelection();
       setMultiRoomIds((cur) => {
+        if (!cur.length && groupOn && !groupOn.room_ids.includes(r.id)) return [...groupOn.room_ids, ...ids];
         const base = cur.length ? cur : selectedRoomId && selectedRoomId !== r.id && rooms.some((x) => x.id === selectedRoomId) ? [selectedRoomId] : [];
-        return base.includes(r.id) ? base.filter((x) => x !== r.id) : [...base, r.id];
+        return base.includes(r.id) ? base.filter((x) => !ids.includes(x)) : [...new Set([...base, ...ids])];
       });
       setSelectedRoomId(null);
       setSelectedOpKey(null);
       return;
     }
     if (multiRoomIds.length) setMultiRoomIds([]);
+    const grp = groupOfRoom(site, r.id);
+    if (grp) {
+      const now = Date.now();
+      const twice = groupTap.current.id === r.id && now - groupTap.current.t < 500;
+      groupTap.current = { id: r.id, t: now };
+      // Klik = seluruh grup; klik dua kali = masuk ke ruangan ini saja (tetap di dalam grup sampai klik di luar).
+      if (!twice && !(groupSel === grp.id && groupIn)) {
+        clearSelection();
+        setGroupSel(grp.id);
+        touchTapRef.current = null;
+        if (readOnly) return;
+        const p = toWorld(e.clientX, e.clientY);
+        (e.target as Element).setPointerCapture?.(e.pointerId);
+        const rest = rooms.filter((x) => !grp.room_ids.includes(x.id)).map((x) => x.id);
+        setDrag({ kind: 'group', id: grp.id, sx: p.x, sy: p.y, d: [0, 0], mine: groupPolys(site, grp.room_ids, floor, d.pos).map((x) => x.poly), rest: groupPolys(site, rest, floor, d.pos).map((x) => x.poly) });
+        return;
+      }
+      setGroupSel(grp.id);
+      setGroupIn(r.id);
+    } else if (groupSel) clearSelection();
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
     setSelectedStairId(null);
@@ -2639,7 +2741,7 @@ export function PlanFullscreenEditor({
       } else if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
         text = sloofDraft ? 'Klik: titik akhir balok · Shift: kunci sudut · Klik kanan: batal' : 'Klik: titik awal balok · Shift + klik kanan: ganti mode tumpuan';
       } else if (tid === 'plan-room') {
-        text = 'Klik: pilih ruangan · Shift + klik: pilih banyak (atur elevasi) · Drag: geser ruangan';
+        text = 'Klik: pilih ruangan · Shift + klik: pilih banyak (grup, elevasi) · Drag: geser ruangan';
       }
     }
     // Balok manual di bawah kursor (tanpa elemen khusus): tunjukkan cara edit.
@@ -2949,6 +3051,13 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved });
       return;
     }
+    if (drag.kind === 'group') {
+      const p = toWorld(e.clientX, e.clientY);
+      const [dx, dy] = [p.x - drag.sx, p.y - drag.sy];
+      if (Math.hypot(dx, dy) < 0.05 && !drag.d[0] && !drag.d[1]) return;
+      setDrag({ ...drag, d: snapGroup(site, floor, drag.mine, drag.rest, dx, dy) });
+      return;
+    }
     const p = toWorld(e.clientX, e.clientY);
     const raw = { ...drag.rc, x: snap(p.x - drag.dx), y: snap(p.y - drag.dy) };
     const movingRoom = rooms.find((r) => r.id === drag.id);
@@ -2994,7 +3103,9 @@ export function PlanFullscreenEditor({
     touchTapRef.current = null;
     if (tap && e && Date.now() - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) setSidebarOpen(true);
     if (!drag) return;
-    if (drag.kind === 'room') {
+    if (drag.kind === 'group') {
+      onChange(moveGroup(site, drag.id, drag.d[0], drag.d[1]));
+    } else if (drag.kind === 'room') {
       const s = materialize(site);
       const orig = d.pos.get(drag.id);
       if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
@@ -3967,6 +4078,35 @@ export function PlanFullscreenEditor({
                 />
               ) : sidebarTab === 'tpl' ? (
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
+              ) : sidebarTab === 'group' ? (
+                <GroupPanel
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  selected={groupSel}
+                  picked={multiRoomIds}
+                  picking={groupPick}
+                  mobile={mobile}
+                  onSelect={(id) => {
+                    selectGroup(id);
+                    const g = groupById(site, id);
+                    const fl = g && site.rooms.filter((r) => g.room_ids.includes(r.id)).map(floorKey);
+                    if (fl?.length && !fl.includes(floor)) onFloorChange(Math.min(...fl));
+                  }}
+                  onPick={(ids) => {
+                    clearSelection();
+                    setMultiRoomIds(ids);
+                    setGroupPick(true);
+                  }}
+                  onPicking={(on) => {
+                    if (on) clearSelection();
+                    setGroupPick(on);
+                    if (mobile && on) setSidebarOpen(false);
+                  }}
+                  onMake={groupPicked}
+                  onRoom={openInGroup}
+                  onSite={onChange}
+                />
               ) : sidebarTab === 'plot' ? (
                 <PlotPanel
                   site={site}
@@ -5043,6 +5183,15 @@ export function PlanFullscreenEditor({
                 endHold();
                 return;
               }
+              // 27 Des: Shift + klik di atas lampu, saklar, atau perabot = pilih ruangannya.
+              if (e.shiftKey && e.button === 0 && !readOnly && !structTool && !canvasMode && /^(lamp-hit|elec-hit|furn-object)$/.test((e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid') || '')) {
+                const q = toWorld(e.clientX, e.clientY);
+                const r = rooms.find((x) => {
+                  const rc = d.pos.get(x.id);
+                  return !!rc && !x.view_hidden && pointInPoly(roomPolyOf(x, rc), q.x, q.y);
+                });
+                if (r) return beginRoomDown(e, r);
+              }
               // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
               if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
                 e.stopPropagation();
@@ -5068,7 +5217,7 @@ export function PlanFullscreenEditor({
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
                 // Tab Finishing: furnitur & railing langsung bisa diseret tanpa menahan dulu.
-                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^(xw-(dot|plus)|tpl-frame-hit)$/.test(obj?.getAttribute('data-testid') || '');
+                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^(xw-(dot|plus)|tpl-frame-hit|group-(anchor|rotate))$/.test(obj?.getAttribute('data-testid') || '');
                 const onBeam = obj === e.currentTarget && beamEdit.list.length > 0 && !structTool && !!beamHitAt(toWorld(e.clientX, e.clientY), 0.25);
                 if (obj && !direct && (onBeam || (obj !== e.currentTarget && e.currentTarget.contains(obj)))) {
                   e.stopPropagation();
@@ -6671,6 +6820,28 @@ export function PlanFullscreenEditor({
                   })}
 
               </g>
+              {/* Selama memilih ruangan atau grupnya terpilih, klik di atas lampu, perabot & dinding tetap mengenai ruangannya. */}
+              {!readOnly && !canvasMode && !structTool && !lockKey && (groupPick || multiRoomIds.length > 0 || (groupOn && !groupIn)) &&
+                rooms.map((r) => {
+                  const rc = d.pos.get(r.id);
+                  if (!rc || r.view_hidden || (!groupPick && !multiRoomIds.length && !groupOn?.room_ids.includes(r.id))) return null;
+                  return <polygon key={`hit-${r.id}`} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="transparent" className={groupOn ? 'cursor-move' : 'cursor-pointer'} onPointerDown={(e) => beginRoomDown(e, r)} data-testid="room-hit" aria-label={r.name} />;
+                })}
+              {groupOn && !ground2d && !canvasMode && !structTool && (
+                <GroupLayer
+                  site={site}
+                  floor={floor}
+                  group={groupOn}
+                  k={fontDot / 100}
+                  angle={angle}
+                  toWorld={toWorld}
+                  readOnly={readOnly}
+                  inside={!!groupIn}
+                  ghost={drag?.kind === 'group' ? drag.d : null}
+                  onTurn={(deg) => onChange(rotateGroup(site, groupOn.id, deg))}
+                  onAnchor={(p) => onChange(patchGroup(site, groupOn.id, { anchor: p }))}
+                />
+              )}
               {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
               {checkMark?.floor === floor && (
                 <g key={checkMark.id} className="pointer-events-none" data-testid="check-mark">
@@ -6766,7 +6937,39 @@ export function PlanFullscreenEditor({
               rooms={multiRoomIds.map((id) => site.rooms.find((x) => x.id === id)).filter((x): x is RabRoom => !!x)}
               site={site}
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
-              onClose={() => setMultiRoomIds([])}
+              onGroup={groupPicked}
+              tap={groupPick}
+              onClose={() => {
+                setMultiRoomIds([]);
+                setGroupPick(false);
+              }}
+            />
+          )}
+          {groupPick && !multiRoomIds.length && !readOnly && (
+            <div className="absolute left-1/2 top-3 z-30 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-card border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md" role="status" data-testid="group-pick-hint">
+              {mobile ? 'Ketuk' : 'Klik'} ruangan yang ingin digabung
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setGroupPick(false)} aria-label="Batal memilih ruangan">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {groupOn && !view3d && (
+            <GroupBar
+              site={site}
+              group={groupOn}
+              readOnly={readOnly}
+              mobile={mobile}
+              inside={groupIn ? (site.rooms.find((r) => r.id === groupIn)?.name ?? null) : null}
+              onInside={() => {
+                setGroupIn(null);
+                setSelectedRoomId(null);
+              }}
+              onSettings={() => {
+                setSidebarTab('group');
+                setSidebarOpen(true);
+              }}
+              onClose={() => selectGroup(null)}
+              onSite={onChange}
             />
           )}
 
