@@ -178,7 +178,7 @@ export function ceilingParts(room: Pt[], cuts: Pt[][], nested: Pt[][], t2: numbe
       const B = p[(i + 1) % p.length];
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
       if (L < 0.01) return;
-      const n = Math.max(1, Math.ceil(L / 0.25));
+      const n = Math.max(1, Math.ceil(L / 0.06));
       const nx = -(B[1] - A[1]) / L;
       const ny = (B[0] - A[0]) / L;
       let s0: number | null = null;

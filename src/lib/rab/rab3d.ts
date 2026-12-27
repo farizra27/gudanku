@@ -392,6 +392,14 @@ function tile3(site: RabSiteModel, r: RabRoom, poly: Pt[]): Item3['tile'] | null
   return { s: Math.min(t.p_cm, t.l_cm) / 100, l: Math.max(t.p_cm, t.l_cm) / 100, color: t.color || TILE_COLOR, granit: t.kind === 'GRANIT', bond: t.pattern === 'BATA', ox: o[0], oy: o[1], ang };
 }
 
+/** Titik berada tepat di samping ruas a–b (bukan melewati ujungnya), paling jauh `off` m. */
+const beside = (p: Pt, a: Pt, b: Pt, off: number): boolean => {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const [ux, uy] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy;
+  return t >= 0 && t <= L && Math.abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) <= off;
+};
+
 /** Membangun model 3D seluruh bangunan (semua lantai). Filter lantai dilakukan di tampilan. */
 export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?: Show3; plaster?: boolean } = {}): Model3 {
   if (opts.show?.besi && (opts.plaster || !opts.struct)) return buildModel3(site, { ...opts, struct: true, plaster: false });
@@ -964,6 +972,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     // 1b) Update 22 Des: plafon — titik 0 Ceiling Clearance = tepat di bawah balok induk; > 0 → plafon menutup balok dari
     //     bawah. Berlubang di void lantai atas & badan tangga, tepi lubang ditutup bidang tegak sampai bawah balok.
     const ceilCuts = new Map<string, Pt[][]>();
+    /** Tepi lubang plafon (void & tangga): celah dari bawah balok sampai bawah dak ditutup gypsum bila tidak ada balok yang tergambar. */
+    const ceilRims: { A: Pt; B: Pt; room: RabRoom; z0: number; z1: number; wall?: boolean }[] = [];
+    let slabsUp: Pt[][] = [];
     {
       const withCeil = rooms.filter((r) => (ceilingClear(site, r) > 0.001 || hasCeilLevels(site, r)) && !isRooftopRoom(site, r));
       // Void rooftop hanya melubangi dak; plafon di bawahnya tetap utuh.
@@ -1004,16 +1015,31 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       if (capped.length)
         for (const r of rooms) if (!withCeil.includes(r) && !isRooftopRoom(site, r)) capVoids(r, subtractPolys(polys.get(r.id)!, nested(r)));
       const polysOn = (fl: number) => site.rooms.filter((r) => floorKey(r) === fl && pos.get(r.id)).map((r) => roomPolyOf(r, pos.get(r.id) as Rect));
+      if (withCeil.length && aboveF != null)
+        slabsUp = visibleRooms.filter((r) => floorKey(r) === aboveF && pos.get(r.id) && (!r.area || areaHasDak(site, r))).flatMap((r) => subtractPolys(roomPolyOf(r, pos.get(r.id) as Rect), cuts));
       const [onF, onUp] = withCeil.length && aboveF != null ? [polysOn(f), polysOn(aboveF)] : [[], []];
       for (const r of withCeil) {
         const zTop = ceilingTopZ(site, r, base);
         const zc = zTop - ceilingClear(site, r);
+        const zSlab = zTop + beamDimsAt(site, f).h;
+        /** Bawah dak yang terlihat di atas lubang plafon ruangan tangga. */
+        const bareSlab: Pt[][] = [];
         // Ruangan tangga: plafon terbuka di atas anak tangga yang dilalui kepala (1,9 m). Ruangan di BAWAH tangga (mis. kamar
         // mandi): badan tangga sendiri menutup atasnya → plafon hanya dilubangi di bagian tangga yang lebih rendah dari plafon.
         let open = cuts;
         ceils.forEach((c, i) => {
           if (stairHost[i] === r.id) {
-            open = [...open, ...c.treads.filter((q) => z0 + q.z + 1.9 > zc).map((q) => q.poly)];
+            for (const q of c.treads) {
+              if (z0 + q.z + 1.9 <= zc) continue;
+              // Anak tangga yang hanya sedikit masuk ke bawah dak: plafon diteruskan sampai tepi dak, jadi tepinya rata.
+              const under = slabsUp.flatMap((s) => intersectPolys(q.poly, s));
+              const thin = under.filter((p) => {
+                const long = Math.max(...p.map((a, k) => Math.hypot(p[(k + 1) % p.length][0] - a[0], p[(k + 1) % p.length][1] - a[1])));
+                return polyArea(p) / (long || 1) < 0.12;
+              });
+              bareSlab.push(...under.filter((p) => !thin.includes(p)));
+              open = [...open, ...(thin.length ? subtractPolys(q.poly, thin) : [q.poly])];
+            }
             return;
           }
           const soffit = (q: Pt[]) => c.at(q.reduce((n, v) => n + v[0], 0) / q.length, q.reduce((n, v) => n + v[1], 0) / q.length) ?? Infinity;
@@ -1022,6 +1048,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         open = [...open, ...bareCeilings(site, r, polys.get(r.id)!, onF, onUp)];
         if (r.leds?.length) ceilCuts.set(r.id, open);
         const own = r.ceil_color ? { color: r.ceil_color } : {};
+        const slabTri = bareSlab.flatMap((p) => intersectPolys(p, polys.get(r.id)!)).flatMap((p) => p.slice(1, -1).flatMap((_, k) => [p[0], p[k + 1], p[k + 2]]));
+        if (slabTri.length) add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'tris', tris: slabTri.map(([x, y]) => [x, y, zSlab - CAP_GAP] as P3) } });
+        const rim = (A: Pt, B: Pt) => aboveF != null && ceilRims.push({ A, B, room: r, z0: zTop, z1: zSlab });
         if (hasCeilLevels(site, r)) {
           // Update 22 Des malam #2: plafon bertingkat — bidang datar per level + sisi tegak antar-level.
           const pl = polys.get(r.id)!;
@@ -1035,6 +1064,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const zOpen = ceilingClear(site, r) > 0.001 ? zTop : lampMountZ(site, r, base);
           for (const s of ceilSteps(zones, pl, near, f2)) {
             const [lo, hi] = [zc - s.lo, s.hi == null ? zOpen : zc - s.hi];
+            if (s.hi == null && zOpen === zTop) rim(s.a, s.b);
             if (hi - lo > 0.001) add({ kind: 'CEIL', floor: f, roomId: r.id, ...(s.color ? { color: s.color } : {}), solid: { type: 'face', pts: [[s.a[0], s.a[1], lo], [s.b[0], s.b[1], lo], [s.b[0], s.b[1], hi], [s.a[0], s.a[1], hi]] } });
           }
           continue;
@@ -1043,7 +1073,34 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         if (!tris.length) continue;
         add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'tris', tris: tris.map(([x, y]) => [x, y, zc] as P3) } });
         for (const [A, B] of skirts) add({ kind: 'CEIL', floor: f, roomId: r.id, ...own, solid: { type: 'face', pts: [[A[0], A[1], zc], [B[0], B[1], zc], [B[0], B[1], zTop], [A[0], A[1], zTop]] } });
+        for (const [A, B] of skirts) rim(A, B);
       }
+      // Tepi void tepat di atas dinding: tertutup baloknya; bila baloknya tidak ada / tidak ditampilkan, ditutup gypsum juga.
+      const inVoid = (q: Pt) => cuts.some((v) => pointInPoly(v, q[0], q[1]));
+      for (const v of cuts)
+        v.forEach((A, i) => {
+          const B = v[(i + 1) % v.length];
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          if (L < 0.05) return;
+          const n: Pt = [-(B[1] - A[1]) / L, (B[0] - A[0]) / L];
+          const N = Math.max(1, Math.ceil(L / 0.05));
+          const at = (k: number, d = 0): Pt => [A[0] + ((B[0] - A[0]) * k) / N + n[0] * d, A[1] + ((B[1] - A[1]) * k) / N + n[1] * d];
+          const host = (k: number): RabRoom | null => {
+            const [p, q] = [inVoid(at(k + 0.5, 0.03)), inVoid(at(k + 0.5, -0.03))];
+            if (p === q || ceilRims.some((g) => !g.wall && beside(at(k + 0.5), g.A, g.B, 0.08))) return null;
+            const m = at(k + 0.5, p ? 0.12 : -0.12);
+            return withCeil.filter((r) => pointInPoly(polys.get(r.id)!, m[0], m[1])).sort((a, b) => polyArea(polys.get(a.id)!) - polyArea(polys.get(b.id)!))[0] ?? null;
+          };
+          let from = 0;
+          let cur = host(0);
+          for (let k = 1; k <= N; k++) {
+            const h = k < N ? host(k) : null;
+            if (h === cur && k < N) continue;
+            if (cur) ceilRims.push({ A: at(from), B: at(k), room: cur, z0: ceilingTopZ(site, cur, base), z1: ceilingTopZ(site, cur, base) + beamDimsAt(site, f).h, wall: true });
+            from = k;
+            cur = h;
+          }
+        });
     }
 
     // 2a) Revisi 17 Des: topian (kanopi beton) di atas ambang atas bukaan dinding Luar.
@@ -1357,6 +1414,34 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         for (const vb of voidBeams.filter((x) => x.floor === f))
           for (const [p0, p1] of beamSpans(vb.p0, vb.p1, vb.w))
             add({ kind: 'BEAM', floor: f, sub: 'BALOK', solid: { type: 'box', p0, p1, t: flush(vb.w), z0: wTop + bh - vb.h, z1: wTop + bh } });
+    }
+
+    // 3b) Tepi void tanpa balok induk/anak (atau baloknya sedang tidak ditampilkan): gypsum tegak dari plafon sampai bawah dak.
+    if (ceilRims.length) {
+      const boxes = items.flatMap((it) => (it.kind === 'BEAM' && it.floor === f && !it.hang && it.solid.type === 'box' ? [it.solid] : []));
+      for (const g of ceilRims) {
+        const L = Math.hypot(g.B[0] - g.A[0], g.B[1] - g.A[1]);
+        if (L < 0.01) continue;
+        const n: Pt = [-(g.B[1] - g.A[1]) / L, (g.B[0] - g.A[0]) / L];
+        const near = boxes.filter((b) => b.z0 < g.z1 - 0.01 && b.z1 > g.z0 + 0.01);
+        const N = Math.max(1, Math.ceil(L / 0.05));
+        const at = (k: number): Pt => [g.A[0] + ((g.B[0] - g.A[0]) * k) / N, g.A[1] + ((g.B[1] - g.A[1]) * k) / N];
+        const open = (k: number) => {
+          const m = at(k + 0.5);
+          if (!g.wall && !slabsUp.some((p) => [0.08, -0.08].some((d) => pointInPoly(p, m[0] + n[0] * d, m[1] + n[1] * d)))) return false;
+          return !near.some((b) => beside(m, b.p0, b.p1, b.t / 2 + (g.wall ? 0.06 : 0.03)) && b.z0 <= g.z0 + 0.02);
+        };
+        let k0 = -1;
+        for (let k = 0; k <= N; k++) {
+          const on = k < N && open(k);
+          if (on && k0 < 0) k0 = k;
+          if (!on && k0 >= 0) {
+            const [P, Q] = [at(k0), at(k)];
+            add({ kind: 'CEIL', floor: f, roomId: g.room.id, ...(g.room.ceil_color ? { color: g.room.ceil_color } : {}), solid: { type: 'face', pts: [[P[0], P[1], g.z0], [Q[0], Q[1], g.z0], [Q[0], Q[1], g.z1], [P[0], P[1], g.z1]] } });
+            k0 = -1;
+          }
+        }
+      }
     }
 
     // 4) Tangga: blok per anak tangga, optrede disesuaikan supaya tepat menyambung ke lantai di atasnya + pegangan.

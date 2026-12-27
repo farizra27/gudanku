@@ -50,7 +50,7 @@ export function dotObjs(site: RabSiteModel, floor: number, beams: EditBeam[] = [
     for (const v of r.voids || []) if (v.kind !== 'KUDA' && v.kind !== 'MANHOLE') add('VOID', voidWorld(v, rc).map((q): Pt => [q.x, q.y]), true, r.id, v.id);
   }
   for (const p of plotsOn(site, floor)) if (!p.lock) add('PLOT', p.pts, true, p.id);
-  for (const b of beams) add('BEAM', [[b.x1, b.y1], [b.x2, b.y2]], false, b.id);
+  for (const b of beams) if (!b.fixed) add('BEAM', [[b.x1, b.y1], [b.x2, b.y2]], false, b.id);
   if (site.rooftop?.floor === floor)
     for (const r of rooftopRooms(site)) {
       const roof = roofOf(site, r);

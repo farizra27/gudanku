@@ -4842,7 +4842,12 @@ export function PlanFullscreenEditor({
               addWallAnak: ['Tambah Balok Anak di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
               addWallGantung: ['Tambah Balok Gantung di Dinding', 'Pilih 2 titik, minimal satu di dalam dinding'],
               lisplang: ['Lisplang Beton', 'Klik tepi dak bergaris putus untuk memasang, klik lisplang untuk mengubahnya'],
-              delBeam: ['Hapus Balok', 'Klik balok yang ingin dihapus (balok asli bisa dipulihkan lagi)'],
+              delBeam: [
+                'Hapus Balok',
+                !manualBeamKind(site, floor) && floors.some((x) => x > floor)
+                  ? `Balok di atas ${floorLabel(floor)} ada di ${floorLabel(floors.filter((x) => x > floor).sort((a, b) => a - b)[0])}. Pindah ke lantai itu, lalu klik baloknya`
+                  : 'Klik balok yang ingin dihapus (balok asli bisa dipulihkan lagi)',
+              ],
               plint: ['Edit Plint', 'Klik garis plint yang ingin diedit, dihapus atau dipulihkan'],
               addPlint: ['Tambah Plint', 'Pilih 2 titik lokasi plint baru'],
             };
@@ -5740,6 +5745,7 @@ export function PlanFullscreenEditor({
                   e.stopPropagation();
                   clearSelection();
                   setSelectedBeamId(hit.id);
+                  if (hit.fixed) return;
                   // QA 18 Des: seret balok = geser kedua ujung sekaligus (seperti sisi dinding ruangan).
                   try {
                     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -7190,7 +7196,7 @@ export function PlanFullscreenEditor({
                 </g>
               )}
               {/* QA 18 Des: dots balok manual terpilih — seret ujung (dot) atau seret balok (kedua ujung ikut). */}
-              {selectedBeam && !readOnly && !canvasMode && (() => {
+              {selectedBeam && !selectedBeam.fixed && !readOnly && !canvasMode && (() => {
                 const b = selectedBeam;
                 const mvL = drag?.kind === 'beamLine' && drag.id === b.id ? drag : null;
                 const mvP = drag?.kind === 'beamPt' && drag.id === b.id ? drag : null;

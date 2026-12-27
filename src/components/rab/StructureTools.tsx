@@ -733,6 +733,10 @@ export function BeamInspector({
       </div>
       {!readOnly && (
         <>
+          {beam.fixed ? (
+            <p className="text-slate-600" data-testid="beam-fixed-note">Ring ini mengikuti dinding Area di bawahnya. Ubah tinggi dinding untuk menggesernya, atau hapus ringnya di sini.</p>
+          ) : (
+            <>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
               P (m)
@@ -755,15 +759,17 @@ export function BeamInspector({
               </label>
             ))}
           </div>
+            </>
+          )}
           <div className="flex flex-wrap gap-1.5">
-            {beam.kind !== 'SLOOF' && beam.layer !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
+            {!beam.fixed && beam.kind !== 'SLOOF' && beam.layer !== 'RING' && <div role="radiogroup" aria-label="Jenis balok" className="inline-flex rounded-control border border-slate-200 bg-slate-50 p-0.5">
               {(['INDUK', 'ANAK'] as const).map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={beam.kind === k} onClick={() => beam.kind !== k && onPatch({ kind: k })} className={`min-h-[28px] rounded-[6px] px-2.5 font-semibold ${beam.kind === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
                   Balok {k === 'INDUK' ? 'Induk' : 'Anak'}
                 </button>
               ))}
             </div>}
-            {(beam.w || beam.h) && (
+            {!beam.fixed && (beam.w || beam.h) && (
               <button type="button" className={btnGhostSm} onClick={() => onPatch({ w: undefined, h: undefined })}>
                 Ikut ukuran proyek
               </button>

@@ -8,8 +8,9 @@ import type { RabSiteModel } from '@/types/rab';
 import { rabUid } from './rabId';
 import { areaBeamEdges } from './rabAreaStruct';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
-import { autoBeamSegs, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';
+import { areaWallBeams, autoBeamSegs, beamKey, belowRooftop, manualBeamH, manualBeamLayer, manualBeamW, parseBeamKey, sloofSegments, structureOf, type BeamFilter } from './rabStructure';
 import { beamDimsAt } from './rabElevation';
+import { mergeIntervals } from './rabRooms';
 
 export type EditBeamKind = 'INDUK' | 'ANAK' | 'RING' | 'SLOOF';
 
@@ -28,6 +29,8 @@ export interface EditBeam {
   /** Kunci segmen asli: ada + auto = masih asli sistem; ada tanpa auto = hasil edit dari balok asli. */
   key?: string;
   auto?: boolean;
+  /** Ring di puncak dinding Area yang rendah: tingginya ikut dinding itu, jadi hanya bisa dihapus / dipulihkan. */
+  fixed?: boolean;
 }
 
 export type EditBeamPatch = Partial<Pick<EditBeam, 'x1' | 'y1' | 'x2' | 'y2' | 'w' | 'h' | 'kind'>>;
@@ -96,6 +99,16 @@ export function editBeams(site: RabSiteModel, floor: number, filters: BeamFilter
       const b: EditBeam = { id: `AB:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, key: g.key, auto: true, attach: kind === 'INDUK' && !g.key.startsWith('A') ? 'BELOW' : undefined, ...(g.w && g.h ? (g.w !== def.w || g.h !== def.h ? { w: g.w, h: g.h } : {}) : own && !g.key.startsWith('A') ? own : {}) };
       put(b, g.removed);
     }
+    // Balok di atas dinding Area, supaya bisa dipilih & dihapus seperti balok dinding ruangan.
+    const gone = new Set(site.beams_removed || []);
+    const area = (s: RabSiteModel, removed: boolean) => {
+      for (const g of areaWallBeams(s, src, pos)) {
+        if (gone.has(g.key) !== removed) continue;
+        put({ id: `AW:${layer}:${g.key}`, layer, kind, floor: roof ? rf : floor, x1: g.a[0], y1: g.a[1], x2: g.b[0], y2: g.b[1], key: g.key, auto: true, attach: kind === 'INDUK' ? 'BELOW' : undefined, ...(g.w !== def.w || g.h !== def.h ? { w: g.w, h: g.h } : {}), ...(g.low ? { fixed: true } : {}) }, removed);
+      }
+    };
+    area(site, false);
+    if (gone.size) area({ ...site, beams_removed: undefined }, true);
   }
   return { list, removed };
 }
@@ -104,6 +117,7 @@ const orU = <T,>(a: T[]): T[] | undefined => (a.length ? a : undefined);
 
 /** Ubah satu balok. Balok asli sistem otomatis dijadikan balok sendiri. Mengembalikan id baru (bisa berganti). */
 export function patchEditBeam(site: RabSiteModel, b: EditBeam, p: EditBeamPatch): { site: RabSiteModel; id: string } {
+  if (b.fixed) return { site, id: b.id };
   const { kind: pk, ...geo } = p;
   if (b.kind === 'SLOOF') {
     if (!b.auto) return { site: { ...site, sloof_added: (site.sloof_added || []).map((m) => (`S:${m.id}` === b.id ? { ...m, ...geo } : m)) }, id: b.id };
@@ -126,13 +140,43 @@ export function patchEditBeam(site: RabSiteModel, b: EditBeam, p: EditBeamPatch)
   };
 }
 
+/**
+ * Balok asli lain yang bertumpuk dengan `b` (balok dinding, balok dinding Area, Balok Induk Area di garis yang sama).
+ * 3D hanya menampakkan satu dari tumpukan itu, jadi tanpa ini balok yang baru dihapus terlihat masih ada. Yang ikut:
+ * balok yang sebagian besar berada di ruas `b`, dan Balok Induk Area yang seluruhnya tertutup balok dinding.
+ */
+function stackedKeys(site: RabSiteModel, b: EditBeam): string[] {
+  if (b.fixed) return [];
+  const layer: BeamFilter = b.layer === 'RING' && b.kind === 'INDUK' ? 'BALOK' : b.layer; // ring di bawah Rooftop = balok lantai Rooftop
+  const near = editBeams(site, b.floor, [layer]).list.filter((q) => q.auto && !q.fixed && q.key !== b.key);
+  /** Bagian ruas `g` yang berimpit dengan garis `o` (m di sepanjang `o`). */
+  const span = (o: EditBeam, g: EditBeam): [number, number][] => {
+    const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1;
+    const [ux, uy] = [(o.x2 - o.x1) / L, (o.y2 - o.y1) / L];
+    const at = (x: number, y: number) => ({ t: (x - o.x1) * ux + (y - o.y1) * uy, off: Math.abs((x - o.x1) * uy - (y - o.y1) * ux) });
+    const [p, q] = [at(g.x1, g.y1), at(g.x2, g.y2)];
+    if (p.off > 0.05 || q.off > 0.05) return [];
+    const [lo, hi] = [Math.max(0, Math.min(p.t, q.t)), Math.min(L, Math.max(p.t, q.t))];
+    return hi - lo > 0.05 ? [[lo, hi]] : [];
+  };
+  const sum = (iv: [number, number][]) => mergeIntervals(iv).reduce((n, [x, y]) => n + y - x, 0);
+  const area = (q: EditBeam) => !!q.key?.startsWith('A');
+  return near.flatMap((q) => {
+    const mine = span(q, b);
+    if (!mine.length) return [];
+    const L = Math.hypot(q.x2 - q.x1, q.y2 - q.y1);
+    const under = area(q) && !area(b) && sum([...mine, ...near.filter((o) => !area(o)).flatMap((o) => span(q, o))]) > L - 0.15;
+    return under || sum(mine) > L * 0.7 ? [q.key!] : [];
+  });
+}
+
 /** Hapus balok. Yang asli (atau hasil edit dari yang asli) tetap bisa dipulihkan. */
 export function removeEditBeam(site: RabSiteModel, b: EditBeam): RabSiteModel {
   if (b.kind === 'SLOOF') {
     if (b.auto) return { ...site, sloof_removed: [...(site.sloof_removed || []), b.key!] };
     return { ...site, sloof_added: orU((site.sloof_added || []).filter((m) => `S:${m.id}` !== b.id)) };
   }
-  if (b.auto) return { ...site, beams_removed: [...(site.beams_removed || []), b.key!] };
+  if (b.auto) return { ...site, beams_removed: [...(site.beams_removed || []), b.key!, ...stackedKeys(site, b)] };
   return { ...site, beams_added: orU((site.beams_added || []).filter((m) => m.id !== b.id)) };
 }
 

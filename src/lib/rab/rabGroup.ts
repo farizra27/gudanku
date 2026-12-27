@@ -9,7 +9,7 @@ import { plintSegments } from './rabPlint';
 import { facadeOf } from './rabFacing';
 import { plotsOn, stickToPlots } from './rabPlot';
 import { stairCenter, stairGeometry } from './rabStairs';
-import { autoBeamSegs, parseBeamKey, sloofSegments } from './rabStructure';
+import { areaWallBeams, autoBeamSegs, parseBeamKey, sloofSegments } from './rabStructure';
 import { lockPos, mapSite, turnCompass } from './rabTemplate';
 import { autoMergeSides } from './rabWallCycle';
 
@@ -120,7 +120,10 @@ function rekey(keys: string[], from: Seg[], to: Seg[], floorOf: (k: string) => n
   return [...new Set(out)];
 }
 
-const allBeams = (s: RabSiteModel): Seg[] => floorsOf(s).flatMap((f) => [f, f + 1].flatMap((g) => (['BALOK', 'RING'] as const).flatMap((k) => autoBeamSegs(s, g, k, layoutSite(s), true))));
+const allBeams = (s: RabSiteModel): Seg[] => [
+  ...floorsOf(s).flatMap((f) => [f, f + 1].flatMap((g) => (['BALOK', 'RING'] as const).flatMap((k) => autoBeamSegs(s, g, k, layoutSite(s), true)))),
+  ...floorsOf(s).flatMap((f) => areaWallBeams({ ...s, beams_removed: undefined }, f).map((b) => ({ key: b.key, x1: b.a[0], y1: b.a[1], x2: b.b[0], y2: b.b[1] }))),
+];
 const allPlint = (s: RabSiteModel): Seg[] => floorsOf(s).flatMap((f) => plintSegments(s, f));
 const plintFloor = (low: number) => (k: string) => (k.includes(':') ? Number(k.split(':')[0]) : low);
 
