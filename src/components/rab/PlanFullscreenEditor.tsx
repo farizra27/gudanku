@@ -3744,6 +3744,7 @@ export function PlanFullscreenEditor({
         }
         overlayOn={ovFloor != null ? floorName(site, ovFloor) : undefined}
         onOverlayOff={() => setOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
+        dimsOn={showDims}
         dims={
           <>
             <Switch row on={showDims} label="Tampilkan dimensi" testId="dims-toggle" onChange={onShowDimsChange} />
