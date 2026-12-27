@@ -64,10 +64,10 @@ export const turnPlot = (pts: Pt[], deg: number): Pt[] => {
 };
 export const plotSides = (pts: Pt[]) => pts.map((a, i) => ({ a, b: pts[(i + 1) % pts.length], name: `${dotLabel(i)}-${dotLabel((i + 1) % pts.length)}`, len: Math.hypot(pts[(i + 1) % pts.length][0] - a[0], pts[(i + 1) % pts.length][1] - a[1]) }));
 
-/** Panjang sisi ke-i: titik ujungnya digeser searah sisi itu; titik lain tetap. */
-export function setPlotSide(pts: Pt[], i: number, len: number): Pt[] {
-  const a = pts[i];
-  const j = (i + 1) % pts.length;
+/** Panjang sisi ke-i: satu ujungnya digeser searah sisi itu, titik lain tetap. Bawaan = titik akhir (A-B → B); moveStart = titik awal (A). */
+export function setPlotSide(pts: Pt[], i: number, len: number, moveStart = false): Pt[] {
+  const n = (i + 1) % pts.length;
+  const [a, j] = moveStart ? [pts[n], i] : [pts[i], n];
   const L = Math.hypot(pts[j][0] - a[0], pts[j][1] - a[1]);
   if (!(len > 0.1) || L < 1e-6) return pts;
   return pts.map((p, k) => (k === j ? [r3(a[0] + ((p[0] - a[0]) * len) / L), r3(a[1] + ((p[1] - a[1]) * len) / L)] : p));

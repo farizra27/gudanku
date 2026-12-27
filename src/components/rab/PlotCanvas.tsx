@@ -5,6 +5,7 @@ import type { RabPlot, RabSiteModel } from '@/types/rab';
 import type { Pt } from '@/lib/rab/rabGeom';
 import { floorKey, layoutSite, roomPolyOf } from '@/lib/rab/rabPlan';
 import { dotLabel } from '@/lib/rab/rabRoomExtras';
+import { useSideFocus } from '@/lib/rab/sideFocus';
 import { addPlotDot, delPlotDot, movePlot, plotColor, plotsOn, plotSides, PLOT_FILL, setPlot, stickToPlots } from '@/lib/rab/rabPlot';
 
 type XY = { x: number; y: number };
@@ -142,9 +143,14 @@ export function PlotHandles({ site, floor, plot, k, angle, toWorld, xHeld, onSit
     onPointerCancel: () => setDg(null),
   });
   const sides = plotSides(pts);
+  // Sisi yang sedang diisi di panel: garisnya tebal, titik yang akan bergeser terisi penuh.
+  const sf = useSideFocus();
+  const hot = !dg && sf?.roomId === plot.id ? sides[sf.side] : undefined;
+  const hotDot = hot ? sf?.dot : undefined;
   return (
     <g data-testid="plot-handles">
       <polygon points={str(pts)} fill="none" stroke={c} strokeWidth={0.035 * k} strokeDasharray={dg ? undefined : `${0.12 * k} ${0.08 * k}`} pointerEvents="none" />
+      {hot && <line x1={hot.a[0]} y1={hot.a[1]} x2={hot.b[0]} y2={hot.b[1]} stroke={c} strokeWidth={0.09 * k} strokeLinecap="round" pointerEvents="none" data-testid="plot-hot-side" />}
       {dg &&
         [sides[(dg.i + N - 1) % N], sides[dg.i]].map((s, j) => {
           const [x, y] = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
@@ -168,8 +174,9 @@ export function PlotHandles({ site, floor, plot, k, angle, toWorld, xHeld, onSit
       })}
       {pts.map((p, i) => (
         <g key={i} className={xHeld ? 'cursor-pointer' : 'cursor-crosshair'} pointerEvents={dg?.add ? 'none' : undefined} {...events(i, false)} data-testid="plot-dot" aria-label={`Titik ${dotLabel(i)} ${plot.name}`}>
-          <circle cx={p[0]} cy={p[1]} r={0.17 * k} fill="#fff" stroke={xHeld && N > 3 ? '#dc2626' : c} strokeWidth={0.04 * k} />
-          <text x={p[0]} y={p[1]} transform={`rotate(${-angle} ${p[0]} ${p[1]})`} fontSize={0.16 * k} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill={xHeld && N > 3 ? '#dc2626' : c} pointerEvents="none">
+          {hotDot === i && <circle cx={p[0]} cy={p[1]} r={0.27 * k} fill={c} fillOpacity={0.25} pointerEvents="none" data-testid="plot-hot-dot" />}
+          <circle cx={p[0]} cy={p[1]} r={0.17 * k} fill={hotDot === i ? c : '#fff'} stroke={xHeld && N > 3 ? '#dc2626' : c} strokeWidth={0.04 * k} />
+          <text x={p[0]} y={p[1]} transform={`rotate(${-angle} ${p[0]} ${p[1]})`} fontSize={0.16 * k} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill={hotDot === i ? '#fff' : xHeld && N > 3 ? '#dc2626' : c} pointerEvents="none">
             {dotLabel(i)}
           </text>
         </g>
