@@ -862,6 +862,10 @@ export function autoBeamSegs(site: RabSiteModel, floor: number, kind: 'BALOK' | 
 }
 
 export interface AreaWallBeam {
+  /** Kunci segmen (sama dengan balok dinding ruangan) untuk beams_removed. */
+  key: string;
+  /** Ring di puncak dinding Area yang lebih rendah dari dinding lantai. */
+  low: boolean;
   floor: number;
   kind: 'INDUK' | 'RING';
   a: [number, number];
@@ -873,7 +877,10 @@ export interface AreaWallBeam {
   z: number;
 }
 
-/** Balok di atas dinding Area lantai `f` yang belum menjadi balok dinding ruangan. Dinding rendah: ring di puncak dindingnya. */
+/**
+ * Balok di atas dinding Area lantai `f` yang belum menjadi balok dinding ruangan. Dinding rendah: ring di puncak dindingnya.
+ * Sisi Tanpa Dinding tidak diberi balok, juga bila berpagar; balok di sana hanya dari opsi Balok Induk / Ring milik Area.
+ */
 export function areaWallBeams(full: RabSiteModel, f: number, pos = layoutSite(full)): AreaWallBeam[] {
   const areas = full.rooms.filter((r) => r.area && !r.view_hidden && floorKey(r) === f && pos.get(r.id));
   if (!areas.length) return [];
@@ -889,9 +896,9 @@ export function areaWallBeams(full: RabSiteModel, f: number, pos = layoutSite(fu
   const out: AreaWallBeam[] = [];
   for (const r of areas)
     for (const e of roomEdges(r, pos.get(r.id)!)) {
+      if (r.sides[e.side] === 'TERBUKA') continue;
       const k = lineKey(e.o, e.c, e.ang);
-      // Sisi berpagar tanpa dinding (muka garasi): balok setinggi dinding lantai.
-      const hw = r.sides[e.side] === 'TERBUKA' ? top : wallSideH(r, e.side);
+      const hw = wallSideH(r, e.side);
       const low = hw < top - 0.05;
       if (hw < 0.3) continue;
       const mine = (on.get(k) || []).map(([a, b]): [number, number] => [Math.max(a, e.a), Math.min(b, e.b)]).filter(([a, b]) => b - a > 0.05);
@@ -905,7 +912,9 @@ export function areaWallBeams(full: RabSiteModel, f: number, pos = layoutSite(fu
         const kind = low || isRingFloor(site, f) ? 'RING' : 'INDUK';
         const d = kind === 'RING' ? ringDims(st) : beamDimsAt(site, f);
         const h = low ? Math.min(d.h, r3(hw / 2)) : d.h;
-        out.push({ floor: f, kind, a: linePoint(e.o, e.c, a, e.ang).map(r3) as [number, number], b: linePoint(e.o, e.c, b, e.ang).map(r3) as [number, number], len: r3(b - a), w: d.w, h, z: low ? r3(hw - h) : top });
+        const p = linePoint(e.o, e.c, a, e.ang).map(r3) as [number, number];
+        const q = linePoint(e.o, e.c, b, e.ang).map(r3) as [number, number];
+        out.push({ key: beamKey(f, p[0], p[1], q[0], q[1]), low, floor: f, kind, a: p, b: q, len: r3(b - a), w: d.w, h, z: low ? r3(hw - h) : top });
       }
     }
   return out;
