@@ -366,4 +366,5 @@ export const PATCH_ENTRIES: PatchEntry[] = [
       "Mengubah kata sandi atau pertanyaan butuh kata sandi lama dan satu jawaban, maksimal 5 percobaan per 15 menit.",
     ],
   },
+  { at: "2026-12-27T20:00", app: "RaB.Ku", title: "Pilih banyak dots dan tanah di bawah bangunan", items: ["Shift + klik beberapa dots ruangan, tanah, dinding tambahan, dak, void, balok, atau garis atap, lalu tarik salah satunya untuk menggeser semuanya. Di HP lewat Edit Struktur, Ruangan, Pilih Dots.", "Ikutkan dots yang menempel: sudut ruangan sebelah di titik yang sama ikut bergeser.", "Bidang tanah sekarang tergambar di bawah bangunan, jadi warna ruangan tidak lagi tercampur warna tanah."] },
 ];
