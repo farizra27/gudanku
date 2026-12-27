@@ -408,7 +408,7 @@ export interface RabRetainSide {
 
 export type SwingHand = 'LEFT' | 'RIGHT';
 export type SwingDir = 'IN' | 'OUT';
-export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT';
+export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT' | 'BIFOLD';
 export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V' | 'DOUBLE_SWING';
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
@@ -520,7 +520,8 @@ export interface RabOpeningType {
   /**
    * Varian pintu: SWING (ayun) atau SLIDING (geser). Default SWING.
    * DWG Notulen 01 T4: BARN (geser menggantung; posisi daun lewat swing_dir: IN = di dalam ruangan, OUT = di luar),
-   * DOUBLE_SWING (dua daun ayun), PIVOT (satu daun, engsel tertanam di frame atas-bawah).
+   * DOUBLE_SWING (dua daun ayun), PIVOT (satu daun, engsel tertanam di frame atas-bawah),
+   * BIFOLD (27 Des: dua pasang daun lipat, masing-masing melipat ke kusennya).
    */
   door_variant?: DoorVariant;
   /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung), DOUBLE_SWING (dua daun, engsel di sisi samping; T4). */

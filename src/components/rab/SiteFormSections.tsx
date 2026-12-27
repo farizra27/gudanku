@@ -41,6 +41,8 @@ import type {
 import { CardActionRow, CardMenu, useCardActionsBelow, type CardAction } from './CardActions';
 import { RoomShapeSection } from './RoomShapeSection';
 import { DraftNumber, FormBox, WithUnit, DraftText, Toggle, btnPrimary, btnSecondary } from './RabUi';
+import { SizeClipRow } from './SizeClipBtns';
+import { OpeningProjects } from './OpeningProjects';
 import { RoomDotsPanel } from './RoomDotsPanel';
 import { RoomPeilSection } from './RoomPeilSection';
 import { RoomFloorCeilingSection } from './RoomFloorCeilingSection';
@@ -169,6 +171,9 @@ export function OpeningTypesSection({
 
   // Notulen 02 (Bukaan & Pagar): kartu seperti Ruangan; Edit membuka form dengan Simpan / Batal.
   const actionsBelow = useCardActionsBelow();
+  /** Kartu yang diklik: daftar proyek pemakai spesifikasi ini. */
+  const [useOf, setUseOf] = useState<string | null>(null);
+  const usedType = useOf ? types.find((t) => t.id === useOf) : undefined;
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<RabOpeningType | null>(null);
   const startEdit = (t: RabOpeningType) => {
@@ -216,6 +221,7 @@ export function OpeningTypesSection({
               <option value="SLIDING">Pagar Geser</option>
               <option value="BARN">Pagar Geser Gantung</option>
               <option value="DOUBLE_SWING">Pagar Double Swing</option>
+              <option value="BIFOLD">Pagar Double Bifold (Lipat)</option>
               <option value="PIVOT">Pagar Single Swing (Engsel Atas-Bawah)</option>
             </select>
           </div>
@@ -235,9 +241,10 @@ export function OpeningTypesSection({
             <option value="SLIDING">{isGate ? 'Pagar' : 'Pintu'} Geser</option>
             <option value="BARN">{isGate ? 'Pagar Geser Gantung' : 'Barn Door (Sliding)'}</option>
             <option value="DOUBLE_SWING">{isGate ? 'Pagar Double Swing' : 'Double Swing Door'}</option>
+            <option value="BIFOLD">{isGate ? 'Pagar Double Bifold (Lipat)' : 'Double Bifold Door (Lipat)'}</option>
             <option value="PIVOT">Single Swing (Engsel Frame Atas-Bawah)</option>
           </select>
-          {variant !== 'DOUBLE_SWING' && (
+          {variant !== 'DOUBLE_SWING' && variant !== 'BIFOLD' && (
             <select
               aria-label={`Arah ${t.code}`}
               disabled={readOnly}
@@ -257,8 +264,8 @@ export function OpeningTypesSection({
               onChange={(e) => put({ swing_dir: e.target.value as SwingDir })}
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700"
             >
-              <option value="IN">{variant === 'BARN' ? 'Daun di Dalam Ruangan' : 'Ke Dalam'}</option>
-              <option value="OUT">{variant === 'BARN' ? 'Daun di Luar Ruangan' : 'Ke Luar'}</option>
+              <option value="IN">{variant === 'BARN' ? 'Daun di Dalam Ruangan' : variant === 'BIFOLD' ? 'Lipat ke Dalam' : 'Ke Dalam'}</option>
+              <option value="OUT">{variant === 'BARN' ? 'Daun di Luar Ruangan' : variant === 'BIFOLD' ? 'Lipat ke Luar' : 'Ke Luar'}</option>
             </select>
           )}
         </div>
@@ -435,16 +442,20 @@ export function OpeningTypesSection({
             return (
               <div key={t.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="opening-card">
                 <div className="flex items-center gap-2.5">
-                  <OpeningThumb t={t} />
-                  <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-sm font-semibold text-slate-900">
-                      <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
-                    </div>
-                    <div className="text-xs text-slate-500">Dipakai {typeUsed(t.id)} bh</div>
-                  </div>
-                  <div className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900">
-                    {fmt(t.width)} × {fmt(t.height)} m
-                  </div>
+                  <button type="button" className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-control text-left" onClick={() => setUseOf(t.id)} title="Lihat proyek yang memakai spesifikasi ini" data-testid="opening-uses">
+                    <OpeningThumb t={t} />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-sm font-semibold text-slate-900">
+                        <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        Dipakai {typeUsed(t.id)} bh · <span className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 group-hover:decoration-slate-700">Lihat proyek</span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900">
+                      {fmt(t.width)} × {fmt(t.height)} m
+                    </span>
+                  </button>
                   {!readOnly && !actionsBelow && <CardMenu actions={actions} title={t.code} />}
                 </div>
                 {!readOnly && actionsBelow && <CardActionRow actions={actions} />}
@@ -487,6 +498,7 @@ export function OpeningTypesSection({
           ))}
         </div>
       )}
+      {usedType && <OpeningProjects t={usedType} label={OPENING_KIND_META[usedType.kind].label} onClose={() => setUseOf(null)} />}
       <p className="text-xs text-slate-500">Pintu antar-ruangan cukup diisi di salah satu ruangan. Posisi & arah unit bukaan bisa digeser/di-mirror langsung di Editor DWG.</p>
     </section>
   );
@@ -1068,6 +1080,8 @@ export function RoomsListSection({
             </div>
           </FormBox>
         )}
+
+        {!readOnly && <SizeClipRow site={site} room={r} onSite={commit} />}
 
         <FormBox
           title="Penempatan Dinding"

@@ -63,6 +63,14 @@ const HOLD_MS = 400;
 /** Matriks gerak daun pintu pada progres e (0 = tertutup … 1 = terbuka penuh). Denah (x, y) = three (x, z). */
 function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
   if (a.mode === 'SLIDE') return out.makeTranslation(a.dx * e, 0, a.dy * e);
+  if (a.mode === 'FOLD') {
+    // Putar balik di sambungan, lalu pindahkan sambungan ke tempat barunya di ujung daun pertama.
+    const t = a.ang * e;
+    const [x, y] = [a.qx - a.px, a.qy - a.py];
+    const nx = a.px + x * Math.cos(t) - y * Math.sin(t);
+    const ny = a.py + x * Math.sin(t) + y * Math.cos(t);
+    return out.makeTranslation(nx, 0, ny).multiply(new THREE.Matrix4().makeRotationY(t)).multiply(new THREE.Matrix4().makeTranslation(-a.qx, 0, -a.qy));
+  }
   if (a.mode === 'AXIS') {
     // QA 18 Des: sumbu mendatar (jendela top-hung). Denah (x, y, z) → three (x, z, y) membalik orientasi → sudut −ang.
     const ax = new THREE.Vector3(a.ax, 0, a.ay).normalize();

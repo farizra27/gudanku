@@ -74,6 +74,7 @@ const plan = (stepCm: number): Group[] => [
     tips: [
       { icon: <Copy />, title: 'Salin ruangan', text: 'Pilih ruangannya dulu. Bisa ditempel di lantai lain.', pc: ['Ctrl', 'C'] },
       { icon: <ClipboardPaste />, title: 'Tempel', text: 'Hasilnya muncul di posisi kursor.', pc: ['Ctrl', 'V'], hp: ['Tahan di kanvas'] },
+      { icon: <Copy />, title: 'Salin ukuran ruangan', text: 'Klik ruangan, ikon penggaris, Salin Ukuran. Klik ruangan lain, lalu Tempel Ukuran. Bentuk yang bukan 4 sisi ikut tersalin.', pc: ['Ikon penggaris'], hp: ['Ikon penggaris'] },
       { icon: <Undo2 />, title: 'Batalkan', text: 'Kembali satu langkah. Ctrl + Y untuk mengulanginya.', pc: ['Ctrl', 'Z'] },
       { icon: <X />, title: 'Keluar dari alat', text: 'Menutup alat yang sedang aktif.', pc: ['Esc'] },
     ],
