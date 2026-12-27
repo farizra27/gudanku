@@ -197,6 +197,9 @@ import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick 
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
 import { archItems, type ArchPreset } from '@/lib/rab/rabArch';
 import { presetBox, withBox, type CantPreset } from '@/lib/rab/rabCantilever';
+import { OpeningDropLayer, OpeningDropNote } from './OpeningDrop';
+import type { PlanPoint } from './PaletteDrag';
+import { dropOpening, openingSpot } from '@/lib/rab/rabOpeningDrop';
 import { dropRoster, RosterCanvas, RosterPalette, RosterPanel } from './RosterTools';
 import { rostersOf } from '@/lib/rab/rab3d';
 import { LisplangCanvas, LisplangPanel } from './LisplangTools';
@@ -1163,6 +1166,9 @@ export function PlanFullscreenEditor({
   /** Kaca sudut: terpilih, model yang menunggu klik sudut, titik yang dituju, dan alasan pemasangan ditolak. */
   const [cgSel, setCgSel] = useState<string | null>(null);
   const [cgPick, setCgPick] = useState<CornerPreset | null>(null);
+  /** Kartu pintu/jendela/pagar yang menunggu klik dinding, dan titik yang sedang dituju (seret atau arahkan). */
+  const [opnPick, setOpnPick] = useState<string | null>(null);
+  const [opnAim, setOpnAim] = useState<{ id: string; p: PlanPoint | null } | null>(null);
   const [cgAim, setCgAim] = useState<{ x: number; y: number } | null>(null);
   const [cgNote, setCgNote] = useState('');
   /** Kamar mandi: benda terpilih (`scr:` / `nic:` / `wp:`), bentuk yang menunggu klik & titik yang dituju. */
@@ -1926,6 +1932,7 @@ export function PlanFullscreenEditor({
       else if (rosterPick) setRosterPick(null);
       else if (cantPick) setCantPick(null);
       else if (cgPick) setCgPick(null);
+      else if (opnPick) pickOpn(null);
       else if (archPick) setArchPick(null);
       else if (bathPick) setBathPick(null);
       else if (mezzPick) setMezzPick(null);
@@ -1943,7 +1950,7 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, opnPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, onClose]);
 
   // K = buka / tutup Kalkulator.
   useEffect(() => {
@@ -2121,6 +2128,42 @@ export function PlanFullscreenEditor({
     return p && q ? { x: p[0], y: p[1], ppm: 20 / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1) } : null;
   };
 
+  /** Titik dinding di bawah kursor untuk Bukaan & Pagar: di 3D memakai dinding yang benar-benar terlihat di sana. */
+  const wallHitRef = useRef<((cx: number, cy: number) => { x: number; y: number; floor?: number } | null) | null>(null);
+  const toWallAny = (cx: number, cy: number) => {
+    if (canvasView !== '3D') return toPlan(cx, cy);
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    if (!box || cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) return null;
+    const p = wallHitRef.current?.(cx, cy);
+    return p ? { ...p, ppm: 0 } : null;
+  };
+  const opnType = opnAim || opnPick ? openingTypes(site).find((t) => t.id === (opnAim?.id ?? opnPick)) : undefined;
+  const opnSpot = opnType && opnAim?.p ? openingSpot(site, opnAim.p.floor ?? floor, opnAim.p, opnType, { hidden: hiddenRoomIds }) : null;
+  const pickOpn = (id: string | null) => {
+    setOpnPick(id);
+    setOpnAim(null);
+    if (id) clearSelection();
+    if (id && mobile) setSidebarOpen(false);
+  };
+  const placeOpn = (id: string, p: PlanPoint) => {
+    const t = openingTypes(siteRef.current).find((x) => x.id === id);
+    const spot = t && openingSpot(siteRef.current, p.floor ?? floor, p, t, { hidden: hiddenRoomIds });
+    setOpnAim(null);
+    if (!spot) return setWallCycleMsg('Lepaskan di dinding untuk memasangnya');
+    const r = dropOpening(siteRef.current, spot, id);
+    if (!r) return setWallCycleMsg(spot.error);
+    onChange(r.site);
+    setOpnPick(null);
+    if (spot.floor !== floor) onFloorChange(spot.floor);
+    clearSelection();
+    setSelectedOpKey(r.key);
+  };
+  /** Di 3D dinding yang dituju bisa di lantai lain: lantainya ikut dibuka. */
+  const onFloorOf = (p: PlanPoint) => {
+    if (p.floor != null && p.floor !== floor) onFloorChange(p.floor);
+    return p.floor ?? floor;
+  };
+
   // --- Template ruangan & rumah ---
   const putTemplate = (t: RabTemplate, base: RabSiteModel, f: number, pose: TplPose) => {
     const r = insertTemplate(base, t, pose, f);
@@ -2173,16 +2216,16 @@ export function PlanFullscreenEditor({
   /** Jarak titik sepanjang tepi A→B (m). */
   const edgeT = (e: FinishEdge, p: { x: number; y: number }) => ((p.x - e.A[0]) * (e.B[0] - e.A[0]) + (p.y - e.A[1]) * (e.B[1] - e.A[1])) / (e.L || 1);
 
-  const placeRoster = (motif: RabRosterMotif, p: { x: number; y: number }) => {
-    const r = dropRoster(site, floor, p, { motif });
+  const placeRoster = (motif: RabRosterMotif, p: PlanPoint) => {
+    const r = dropRoster(site, onFloorOf(p), p, { motif });
     if (!r) return;
     onChange(r.site);
     setRosterPick(null);
     clearSelection();
     setRosterSel(r.id);
   };
-  const placeCorner = (preset: CornerPreset, p: { x: number; y: number }) => {
-    const r = dropCorner(site, floor, p, preset);
+  const placeCorner = (preset: CornerPreset, p: PlanPoint) => {
+    const r = dropCorner(site, onFloorOf(p), p, preset);
     if (typeof r === 'string') return setCgNote(r);
     setCgNote('');
     onChange(r.site);
@@ -2190,16 +2233,16 @@ export function PlanFullscreenEditor({
     clearSelection();
     setCgSel(r.id);
   };
-  const placeArch = (preset: ArchPreset, p: { x: number; y: number }) => {
-    const r = dropArch(site, floor, p, preset);
+  const placeArch = (preset: ArchPreset, p: PlanPoint) => {
+    const r = dropArch(site, onFloorOf(p), p, preset);
     if (!r) return;
     onChange(r.site);
     setArchPick(null);
     clearSelection();
     setArchSel(r.id);
   };
-  const placeBath = (pick: BathPick, p: { x: number; y: number }) => {
-    const r = dropBath(site, floor, p, pick);
+  const placeBath = (pick: BathPick, p: PlanPoint) => {
+    const r = dropBath(site, onFloorOf(p), p, pick);
     if (!r) return;
     onChange(r.site);
     setBathPick(null);
@@ -2221,8 +2264,8 @@ export function PlanFullscreenEditor({
     clearSelection();
     setLandSel(r.id);
   };
-  const placeCant = (preset: CantPreset, p: { x: number; y: number }) => {
-    const r = dropCant(site, floor, p, preset);
+  const placeCant = (preset: CantPreset, p: PlanPoint) => {
+    const r = dropCant(site, onFloorOf(p), p, preset);
     if (!r) return;
     onChange(r.site);
     setCantPick(null);
@@ -2231,7 +2274,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    calcPick != null || placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    calcPick != null || placingNote || (!readOnly && (opnPick != null || rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const dotsOk = !readOnly && !canvasMode && (!lockOn || (dakFilter && !editLock)) && !structTool && !placingNote && canvasView === '2D' && !ground2d;
   const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
   const dotKindOn = (o: { kind: string }) => (o.kind === 'SLAB' ? dakEdit : !dakFilter);
@@ -4591,17 +4634,18 @@ export function PlanFullscreenEditor({
                   readOnly={readOnly}
                   onSave={onChange}
                   floor={floor}
-                  roster={<RosterPalette pick={rosterPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setRosterPick} onAim={setRosterAim} onDrop={placeRoster} />}
-                  corner={<CornerPalette pick={cgPick} note={cgNote} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={(m) => {
+                  drag={{ toPlan: toWallAny, disabled: readOnly || editLock || canvasView === 'TAMPAK', pick: opnPick, onPick: pickOpn, onAim: (id, p) => setOpnAim(p && { id, p }), onDrop: placeOpn }}
+                  roster={<RosterPalette pick={rosterPick} toPlan={toWallAny} disabled={readOnly || editLock || canvasView === 'TAMPAK'} onPick={setRosterPick} onAim={setRosterAim} onDrop={placeRoster} />}
+                  corner={<CornerPalette pick={cgPick} note={cgNote} toPlan={toWallAny} disabled={readOnly || editLock || canvasView === 'TAMPAK'} onPick={(m) => {
                     setCgNote('');
                     setCgPick(m);
                   }} onAim={setCgAim} onDrop={placeCorner} />}
-                  arch={<ArchPalette pick={archPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setArchPick} onAim={setArchAim} onDrop={placeArch} />}
-                  bath={<BathPalette site={site} floor={floor} readOnly={readOnly || editLock} pick={bathPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} selected={bathOn} onPick={setBathPick} onAim={setBathAim} onDrop={placeBath} onSite={onChange} onSelect={(id) => {
+                  arch={<ArchPalette pick={archPick} toPlan={toWallAny} disabled={readOnly || editLock || canvasView === 'TAMPAK'} onPick={setArchPick} onAim={setArchAim} onDrop={placeArch} />}
+                  bath={<BathPalette site={site} floor={floor} readOnly={readOnly || editLock} pick={bathPick} toPlan={toWallAny} disabled={readOnly || editLock || canvasView === 'TAMPAK'} selected={bathOn} onPick={setBathPick} onAim={setBathAim} onDrop={placeBath} onSite={onChange} onSelect={(id) => {
                     clearSelection();
                     setBathSel(id);
                   }} />}
-                  cantilever={<CantPalette pick={cantPick} toPlan={view3d ? undefined : toPlan} disabled={readOnly || editLock || view3d} onPick={setCantPick} onAim={setCantAim} onDrop={placeCant} />}
+                  cantilever={<CantPalette pick={cantPick} toPlan={toWallAny} disabled={readOnly || editLock || canvasView === 'TAMPAK'} onPick={setCantPick} onAim={setCantAim} onDrop={placeCant} />}
                 />
               )}
             </div>
@@ -4715,6 +4759,9 @@ export function PlanFullscreenEditor({
               onSite={readOnly ? undefined : onChange}
               camRef={cam3dRef}
               liveCam={liveCamRef}
+              wallHitRef={wallHitRef}
+              dropSpot={opnSpot}
+              placing={opnPick && !readOnly && !editLock ? { onAim: (p) => setOpnAim({ id: opnPick, p }), onPlace: (p) => placeOpn(opnPick, p) } : undefined}
               tplPlace={tplPlace}
               onTplPose={(p) => tplPlace && putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)}
               lispKey={lispRun?.on ? lispSel : null}
@@ -4960,7 +5007,8 @@ export function PlanFullscreenEditor({
           </div>
 
           {tplPlace && !readOnly && canvasView !== 'TAMPAK' && <TemplateBar place={tplPlace} mobile={mobile} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} onCancel={cancelTemplate} onDone={doneTemplate} />}
-          {wallCycleMsg && (
+          {opnType && (opnAim || opnPick) && canvasView !== 'TAMPAK' && <OpeningDropNote t={opnType} spot={opnSpot} />}
+          {wallCycleMsg && !(opnType && (opnAim || opnPick)) && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow" data-testid="wall-cycle-msg">
               {wallCycleMsg}
             </div>
@@ -6419,6 +6467,26 @@ export function PlanFullscreenEditor({
                 onPlace={(p) => placeCorner(cgPick!, p)}
                 onSite={onChange}
               />
+
+              {/* Kartu Bukaan & Pagar yang diseret / dipilih: pratinjau di dinding, lalu klik untuk memasang */}
+              {opnSpot && <OpeningDropLayer spot={opnSpot} wallT={drawWallT(site)} />}
+              {opnPick && !readOnly && !editLock && (
+                <rect
+                  x={vb.cx + pan.x - 500}
+                  y={vb.cy + pan.y - 500}
+                  width={1000}
+                  height={1000}
+                  fill="transparent"
+                  className="cursor-copy"
+                  data-testid="opening-place"
+                  onPointerMove={(e) => e.pointerType === 'mouse' && setOpnAim({ id: opnPick, p: toWorld(e.clientX, e.clientY) })}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    placeOpn(opnPick, toWorld(e.clientX, e.clientY));
+                  }}
+                />
+              )}
 
               {/* Roster berkeping: klik, geser sepanjang dinding atau ke dinding lain, tarik ujungnya */}
               <RosterCanvas

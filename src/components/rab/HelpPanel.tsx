@@ -42,6 +42,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <MousePointerClick />, title: 'Grup jendela', text: 'Pilih beberapa jendela di dinding yang sama, tekan Jadikan grup, lalu isi jarak antar jendela (cm, boleh minus).', pc: ['Shift', 'Klik jendela'], hp: ['Pilih banyak jendela'] },
       { icon: <SquareSplitHorizontal />, title: 'Jendela kustom', text: 'Bukaan & Pagar, Jendela, Edit, Model: Kustom. Klik satu kaca untuk mengatur ukuran dan jenis bukaannya.' },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
+      { icon: <Hand />, title: 'Pasang pintu, jendela, atau pagar', text: 'Bukaan & Pagar: seret kartunya ke dinding, di denah atau 3D. Kotak hijau menunjukkan letaknya.', pc: ['Seret kartu'], hp: ['Seret titik-titik di kartu'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
       { icon: <Move3d />, title: 'Tukar urutan tangga', text: 'Tab Tangga: seret pegangan di kiri baris untuk memindahkan anak tangga atau bordes. Bordes bisa datar atau naik.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <RefreshCw />, title: 'Balik arah naik tangga', text: 'Tab Tangga, Balik arah naik. Ujung bawah dan atas bertukar tanpa mengubah bentuk dan letaknya.', pc: ['Tab Tangga'], hp: ['Tab Tangga'] },
