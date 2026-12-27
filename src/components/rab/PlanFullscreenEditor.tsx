@@ -34,7 +34,7 @@ import {
 import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
-import { useSideFocus } from '@/lib/rab/sideFocus';
+import { useDakMenuOpen, useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
 import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap';
 import { clipLabel, copyRoom, onClipChange, pasteClip, readClip } from '@/lib/rab/rabClipboard';
@@ -90,7 +90,7 @@ import { PipeBoxLayer } from './PipeBoxLayer';
 import { snapFixture } from '@/lib/rab/rabFixture';
 import { BURIED_KINDS, nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
 import type { RabPipeKind } from '@/types/rab';
-import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
+import { dakDots, hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { kudaGaps, kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { SlopeAnchorEdit } from './SlopeAnchorEdit';
@@ -109,6 +109,7 @@ import { MultiElevBar } from './MultiElevBar';
 import { elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
 import {
+  areaHasDak,
   beamFiltersFor,
   beamPrims,
   manualBeamKind,
@@ -128,6 +129,7 @@ import {
   snapToWall,
   structurePrims,
   hangerPrims,
+  hasSlab,
   type BeamFilter,
 } from '@/lib/rab/rabStructure';
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
@@ -139,7 +141,7 @@ import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
-import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { AreaColumnInspector, BeamInspector, ColumnInspector, DAK_COLOR, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { RoomDrawLayer } from './RoomDrawLayer';
 import { addDrawnRoom, type Box as RoomBox } from '@/lib/rab/rabRoomDraw';
@@ -201,7 +203,7 @@ import { extraWallPts } from '@/lib/rab/rabExtraWall';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
 import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
-import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
+import { carryDak, carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
 import { LiveCanvasLayer, type LiveCam } from '@/components/live/LiveCanvasLayer';
 import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
@@ -499,7 +501,7 @@ type DragState =
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean; col: ColumnPoint }
   | { kind: 'ext'; what: 'area' | 'wall' | 'object' | 'furn'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
-  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
+  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string; /** Menempel di sudut ruangan. */ corner?: boolean }
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
   | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
@@ -775,7 +777,7 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const shaped = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw))));
+    const shaped = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryDak(siteRef.current, carryExtraWalls(siteRef.current, raw)))));
     // 27 Des: ruangan grup yang setelannya diubah sendiri diputus; lampu/saklar baru memakai nilai grupnya.
     const next = carryGroups(siteRef.current, shaped);
     const now = Date.now();
@@ -958,6 +960,7 @@ export function PlanFullscreenEditor({
     setCalcPick(null);
   };
   const sideFocus = useSideFocus();
+  const dakMenu = useDakMenuOpen();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
   const [hoverPlintKey, setHoverPlintKey] = useState<string | null>(null);
   const [selectedPlintKey, setSelectedPlintKey] = useState<string | null>(null);
@@ -1396,6 +1399,11 @@ export function PlanFullscreenEditor({
   const hidePeil = extraShow.includes('NO_PEIL');
   const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
   const dimOthers = beamView.length > 0 || extraShow.some((k) => !QUIET_EXTRA.includes(k));
+  /** 27 Des: garis & dots dak hanya tampil dan bisa diedit saat filter Dak Lantai aktif atau menu Ruangan Dak Lantai terbuka. */
+  const dakFilter = extraShow.includes('DAK');
+  const dakEdit = dakFilter || dakMenu;
+  /** Filter aktif: ruangan yang dak-nya belum pernah diubah pun bisa langsung digeser dots-nya. */
+  const dakShown = (r: RabRoom) => hasInnerSlab(r) || (dakFilter && (r.area ? areaHasDak(site, r) : hasSlab(r, site) && (!site.dak_lantai || floorKey(r) > Math.min(...site.rooms.map(floorKey)))));
   /**
    * Update 22 Des: filter Tampilan aktif = hanya objek yang cocok dengan filter itu yang bisa diklik & diedit.
    * null = tidak ada filter; selain itu pemilih elemen kanvas yang tetap hidup (balok/ring/sloof lewat beamHitAt).
@@ -1411,6 +1419,7 @@ export function PlanFullscreenEditor({
     }
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
+    if (extraShow.includes('DAK')) ['inner-dot', 'inner-edge', 'dak-hit', 'dot-pick'].forEach((t) => a.add(t));
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer', 'cable-hit'].forEach((t) => a.add(t));
     if (extraShow.includes('PIPA')) ['pipe-fix-layer', 'pipe-net-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('BESI')) a.add('rebar-hit');
@@ -1452,6 +1461,7 @@ export function PlanFullscreenEditor({
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
+    ...(dakFilter ? ['Dak Lantai (klik ruangannya, lalu geser dots ungu)'] : []),
     ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
     ...(extraShow.includes('PIPA') ? ['Pemipaan'] : []),
     ...(extraShow.includes('BESI') ? ['Kolom, Sloof & Balok (info besi)'] : []),
@@ -2192,9 +2202,10 @@ export function PlanFullscreenEditor({
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
     calcPick != null || placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
-  const dotsOk = !readOnly && !canvasMode && !lockOn && !structTool && !placingNote && canvasView === '2D' && !ground2d;
+  const dotsOk = !readOnly && !canvasMode && (!lockOn || (dakFilter && !editLock)) && !structTool && !placingNote && canvasView === '2D' && !ground2d;
   const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
-  const dotAll = useMemo(() => (dotsOn ? dotHits(dotObjs(site, floor, beamEdit.list, d.pos)) : []), [dotsOn, site, floor, beamEdit.list, d.pos]);
+  const dotKindOn = (o: { kind: string }) => (o.kind === 'SLAB' ? dakEdit : !dakFilter);
+  const dotAll = useMemo(() => (dotsOn ? dotHits(dotObjs(site, floor, beamEdit.list, d.pos).filter(dotKindOn)) : []), [dotsOn, site, floor, beamEdit.list, d.pos, dakEdit, dakFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   const dotMine = useMemo(() => pickedDots(dotAll, dotRefs, false), [dotAll, dotRefs]);
   const dotMove = useMemo(() => (dotJoin ? pickedDots(dotAll, dotRefs, true) : dotMine), [dotAll, dotRefs, dotJoin, dotMine]);
   const toggleDot = (ref: string) => setDotRefs((q) => (q.includes(ref) ? q.filter((x) => x !== ref) : [...q, ref]));
@@ -2211,7 +2222,7 @@ export function PlanFullscreenEditor({
     const q = toWorld(cx, cy);
     const mine = (h: DotHit) => (h.obj.kind === 'PLOT' ? h.obj.a === plotSel : h.obj.kind === 'BEAM' ? h.obj.a === selectedBeamId : h.obj.kind === 'ROOF' ? h.obj.b === selRoofLine?.lid : h.obj.kind === 'WALL' ? h.obj.a === selectedRoomId || (h.obj.a === xwSel?.room && h.obj.b === xwSel?.id) : h.obj.a === selectedRoomId);
     const on = new Set(dotRefs);
-    const list = (dotsOn ? dotAll : dotHits(dotObjs(site, floor, beamEdit.list, d.pos)).filter(mine))
+    const list = (dotsOn ? dotAll : dotHits(dotObjs(site, floor, beamEdit.list, d.pos).filter(dotKindOn)).filter(mine))
       .map((h) => ({ h, d: Math.hypot(h.p[0] - q.x, h.p[1] - q.y), rank: (mine(h) ? 0 : 2) + (on.has(h.ref) ? 1 : 0) }))
       .filter((x) => x.d < (touch ? 0.32 : 0.2) * Math.max(1, fontDot / 100));
     if (!list.length) return null;
@@ -3231,14 +3242,26 @@ export function PlanFullscreenEditor({
       // Notulen 02 (A.1): titik dak menempel sudut 45° / 90° / 135° / 180° / 270° terhadap titik tetangga.
       const room = site.rooms.find((r) => r.id === drag.id);
       const rc = d.pos.get(drag.id);
-      if (room && rc && !drag.vid && room.inner_slab_polygon) {
+      if (room && rc && !drag.vid) {
+        // 27 Des: sudut ruangan (sendiri lalu tetangga) paling dulu, supaya dak pas di ujung ruangan.
+        let best = 0.25 * Math.max(1, fontDot / 100);
+        let at: Pt | null = null;
+        for (const o of [room, ...rooms.filter((x) => x.id !== room.id)]) {
+          const orc = d.pos.get(o.id);
+          if (!orc || o.view_hidden) continue;
+          for (const q of roomPolyOf(o, orc)) {
+            const dd = Math.hypot(q[0] - p.x, q[1] - p.y);
+            if (dd < best - 1e-3) [best, at] = [dd, q];
+          }
+        }
+        if (at) return setDrag({ ...drag, x: at[0], y: at[1], moved: true, corner: true });
         const pts = innerSlabWorld(room, rc).map((q) => [q.x, q.y] as Pt);
         const n = pts.length;
         const sn = snapAngle45([nx, ny], [pts[(drag.idx + n - 1) % n], pts[(drag.idx + 1) % n]]);
         nx = sn[0];
         ny = sn[1];
       }
-      setDrag({ ...drag, x: nx, y: ny, moved: true });
+      setDrag({ ...drag, x: nx, y: ny, moved: true, corner: false });
       return;
     }
     if (drag.kind === 'vertex') {
@@ -3446,8 +3469,8 @@ export function PlanFullscreenEditor({
           rooms: site.rooms.map((r) =>
             r.id === drag.id && drag.vid && r.voids
               ? { ...r, voids: r.voids.map((v) => (v.id === drag.vid ? { ...v, pts: v.pts.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) } : v)) }
-              : r.id === drag.id && r.inner_slab_polygon
-              ? { ...r, inner_slab_polygon: r.inner_slab_polygon.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
+              : r.id === drag.id && !drag.vid
+              ? { ...r, inner_slab_polygon: dakDots(r, rc).map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
               : r,
           ),
         });
@@ -6658,7 +6681,7 @@ export function PlanFullscreenEditor({
                           aria-label={`Titik sudut ${i + 1} ${selectedRoom.name}`}
                         />
                         {/* Notulen 02 (A.2): huruf titik di dalam lingkaran */}
-                        {!(hasInnerSlab(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
+                        {!(dakEdit && dakShown(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
                         <text x={q[0]} y={q[1]} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="plan-dot-label">
                           {dotName(i)}
                         </text>
@@ -6691,8 +6714,31 @@ export function PlanFullscreenEditor({
                 );
               })()}
 
+              {/* 27 Des: filter Dak Lantai: klik ruangan untuk memunculkan dots dak-nya (di bawah dots supaya dots di sudut bersama tetap terambil) */}
+              {dakFilter && !readOnly && !canvasMode &&
+                rooms.map((r) => {
+                  const rc = d.pos.get(r.id);
+                  if (!rc || r.view_hidden || selectedRoomId === r.id || !dakShown(r)) return null;
+                  return (
+                    <polygon
+                      key={`dh-${r.id}`}
+                      points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      data-testid="dak-hit"
+                      aria-label={`Dak ${r.name}`}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                        e.stopPropagation();
+                        clearSelection();
+                        setSelectedRoomId(r.id);
+                      }}
+                    />
+                  );
+                })}
+
               {/* T6d: titik dak dalam ruangan terpilih bisa digeser; klik sisi menambah titik */}
-              {selectedRoom && selectedRc && !readOnly && !canvasMode && hasInnerSlab(selectedRoom) && (() => {
+              {selectedRoom && selectedRc && !readOnly && !canvasMode && dakEdit && dakShown(selectedRoom) && (() => {
                 const base = innerSlabWorld(selectedRoom, selectedRc);
                 const pts = base.map((q, i) => (drag?.kind === 'innerDot' && drag.id === selectedRoom.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
                 return (
@@ -6712,12 +6758,20 @@ export function PlanFullscreenEditor({
                           data-testid="inner-edge"
                           onPointerDown={(e) => {
                             e.stopPropagation();
-                            const cur = selectedRoom.inner_slab_polygon!;
+                            const cur = dakDots(selectedRoom, selectedRc);
                             onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: insertInnerDot(cur, i) } : r)) });
                           }}
                         />
                       );
                     })}
+                    {drag?.kind === 'innerDot' && drag.id === selectedRoom.id && drag.corner && !drag.vid && (
+                      <g pointerEvents="none" data-testid="inner-dot-corner">
+                        <circle cx={drag.x} cy={drag.y} r={0.26 * (fontDot / 100)} fill="none" stroke={DAK_COLOR} strokeOpacity={0.5} strokeWidth={0.05 * (fontDot / 100)} />
+                        <text x={drag.x} y={drag.y - 0.36 * (fontDot / 100)} fontSize={0.14 * (fontDot / 100)} fontWeight={700} textAnchor="middle" fill={DAK_COLOR}>
+                          Sudut ruangan
+                        </text>
+                      </g>
+                    )}
                     {pts.map((q, i) => (
                       <g key={q.label}>
                         <circle
@@ -6725,7 +6779,7 @@ export function PlanFullscreenEditor({
                           cy={q.y}
                           r={0.15 * (fontDot / 100)}
                           fill="#ffffff"
-                          stroke="#ca8a04"
+                          stroke={DAK_COLOR}
                           strokeWidth={0.04 * (fontDot / 100)}
                           className="cursor-move"
                           data-testid="inner-dot"
@@ -6736,7 +6790,7 @@ export function PlanFullscreenEditor({
                             // Notulen 02 (A.1): X + klik kiri (atau kanan) = hapus titik dak (minimal 3 titik), sama seperti titik ruangan.
                             if (xHeldRef.current && (e.button === 0 || e.button === 2)) {
                               e.preventDefault();
-                              const cur = selectedRoom.inner_slab_polygon!;
+                              const cur = dakDots(selectedRoom, selectedRc);
                               if (cur.length > 3) onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: cur.filter((_, j) => j !== i) } : r)) });
                               return;
                             }
@@ -6744,7 +6798,7 @@ export function PlanFullscreenEditor({
                             setDrag({ kind: 'innerDot', id: selectedRoom.id, idx: i, x: q.x, y: q.y, moved: false });
                           }}
                         />
-                        <text x={q.x} y={q.y} fontSize={0.13 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="inner-dot-label">
+                        <text x={q.x} y={q.y} fontSize={0.13 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill={DAK_COLOR} pointerEvents="none" data-testid="inner-dot-label">
                           {q.label}
                         </text>
                       </g>
@@ -7120,16 +7174,16 @@ export function PlanFullscreenEditor({
               )}
 
               {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
-              <g pointerEvents="none" data-testid="plan-dots">
-                {rooms
-                  .filter((r) => hasInnerSlab(r))
+              <g data-testid="plan-dots">
+                {dakEdit && rooms
+                  .filter((r) => dakShown(r) && !r.view_hidden)
                   .map((r) => {
                     const rc = d.pos.get(r.id);
                     if (!rc) return null;
-                    const pts = innerSlabWorld(r, rc);
+                    const pts = innerSlabWorld(r, rc).map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
                     return (
                       <g key={`in-${r.id}`}>
-                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
+                        <polygon pointerEvents="none" data-testid="dak-line" points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke={DAK_COLOR} strokeWidth={selectedRoomId === r.id ? 0.05 : 0.035} strokeDasharray="0.16 0.08" />
                       </g>
                     );
                   })}
@@ -7495,7 +7549,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI'), viewStair, viewRoom, dims: showDims, dimModes }}
+          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI' && k !== 'DAK'), viewStair, viewRoom, dims: showDims, dimModes }}
           onClose={() => setPdfOpen(false)}
         />
       )}

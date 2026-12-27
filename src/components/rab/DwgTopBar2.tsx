@@ -32,7 +32,7 @@ import type { BeamFilter } from '@/lib/rab/rabStructure';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { accHidden } from '@/lib/rab/rabHide';
 import { btnSecondary } from './RabUi';
-import { BEAM_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
+import { BEAM_COLOR, DAK_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
 
 /** true bila lebar jendela ≤ px (default 1920). */
 export function useMaxWidth(px = 1920): boolean {
@@ -471,7 +471,7 @@ export function DwgTopBar2(p: TopBar2Props) {
     );
   }
 
-  const layersOn = [p.lowest && p.extraShow.includes('CAKAR'), p.filters.includes('SLOOF') && p.beamView.includes('SLOOF'), hasBalok && p.beamView.includes('BALOK'), hasRing && p.beamView.includes('RING'), !p.extraShow.includes('NO_PEIL'), ...(['KOLOM', 'GANTUNG', 'PLINT', 'LISTRIK', 'PIPA', 'BESI'] as const).map((k) => p.extraShow.includes(k))].filter(Boolean).length;
+  const layersOn = [p.lowest && p.extraShow.includes('CAKAR'), p.filters.includes('SLOOF') && p.beamView.includes('SLOOF'), hasBalok && p.beamView.includes('BALOK'), hasRing && p.beamView.includes('RING'), !p.extraShow.includes('NO_PEIL'), ...(['KOLOM', 'GANTUNG', 'PLINT', 'LISTRIK', 'PIPA', 'BESI', 'DAK'] as const).map((k) => p.extraShow.includes(k))].filter(Boolean).length;
   const tabs: BarTab[] = [
     ...(!p.readOnly && !p.structBelow
       ? [
@@ -563,6 +563,11 @@ export function DwgTopBar2(p: TopBar2Props) {
               <button type="button" className={chip(!p.extraShow.includes('NO_PEIL'))} aria-pressed={!p.extraShow.includes('NO_PEIL')} data-testid="show-PEIL" title="Label peil, arsir penahan tanah & panah miring (juga di ekspor PDF)" onClick={() => toggleExtra('NO_PEIL')}>
                 <Swatch c={PDF_STROKE.PEIL} /> Peil
               </button>
+              {(!p.lowest || p.extraShow.includes('DAK')) && (
+                <button type="button" className={chip(p.extraShow.includes('DAK'))} aria-pressed={p.extraShow.includes('DAK')} data-testid="show-DAK" title="Garis luar dak lantai tiap ruangan; klik ruangan lalu geser dots dak-nya" onClick={() => toggleExtra('DAK')}>
+                  <Swatch c={DAK_COLOR} /> Dak Lantai
+                </button>
+              )}
               <button type="button" className={chip(p.extraShow.includes('PLINT'))} aria-pressed={p.extraShow.includes('PLINT')} data-testid="show-PLINT" title="Garis plint (muka dalam dinding, parapet Sisi Terbuka, tangga)" onClick={() => toggleExtra('PLINT')}>
                 <Swatch c={PDF_STROKE.PLINT} /> Plint
               </button>

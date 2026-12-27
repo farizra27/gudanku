@@ -6,6 +6,7 @@ import type { RabExtraWall, RabExtraWallSeg, RabRoom, RabSiteModel } from '@/typ
 import { extraWallPts, extraWallRel } from './rabExtraWall';
 import { floorKey, layoutSite, roomPolyOf, type Rect } from './rabPlan';
 import type { Pt } from './rabGeom';
+import { defaultInnerPolygon } from './rabRoomExtras';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const near = (a: Pt, b: Pt, e = 0.02) => Math.hypot(a[0] - b[0], a[1] - b[1]) < e;
@@ -112,6 +113,69 @@ export function moveExtraWall(site: RabSiteModel, roomId: string, id: string, wo
 
 const sameShape = (a: RabRoom, b: RabRoom) => a.width === b.width && a.length === b.length && a.rot === b.rot && a.poly === b.poly;
 
+/** Letak baru titik dunia q yang menempel di sudut/sisi ruangan, setelah poligonnya berubah dari P ke Q. */
+function shapeMap(P: Pt[], Q: Pt[]): (q: Pt) => Pt {
+  const N = P.length;
+  const same = N === Q.length;
+  const d = (S: Pt[], i: number) => Math.hypot(S[(i + 1) % N][0] - S[i][0], S[(i + 1) % N][1] - S[i][1]);
+  const rigid = same && P.every((_, i) => Math.abs(d(P, i) - d(Q, i)) < 0.005);
+  const turn = rigid ? Math.atan2(Q[1][1] - Q[0][1], Q[1][0] - Q[0][0]) - Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) : 0;
+  return (q) => {
+    if (!same) return q;
+    const c = P.findIndex((v) => near(v, q));
+    if (c >= 0) return Q[c];
+    if (rigid) {
+      const [x, y] = [q[0] - P[0][0], q[1] - P[0][1]];
+      return [Q[0][0] + x * Math.cos(turn) - y * Math.sin(turn), Q[0][1] + x * Math.sin(turn) + y * Math.cos(turn)];
+    }
+    for (let i = 0; i < N; i++) {
+      const [u, v] = [P[i], P[(i + 1) % N]];
+      const L2 = (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2 || 1;
+      const t = ((q[0] - u[0]) * (v[0] - u[0]) + (q[1] - u[1]) * (v[1] - u[1])) / L2;
+      if (t > 0 && t < 1 && near(q, [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t])) {
+        const [m, n] = [Q[i], Q[(i + 1) % N]];
+        return [m[0] + (n[0] - m[0]) * t, m[1] + (n[1] - m[1]) * t];
+      }
+    }
+    return q;
+  };
+}
+
+/**
+ * 27 Des: Dak Lantai menempel ke bentuk ruangannya. Dak yang sama persis dengan ruangan selalu ikut bentuk baru (juga saat
+ * dots ruangan ditambah/dihapus); selain itu hanya dots dak yang menempel di sudut/sisi yang ikut bergeser.
+ */
+export function carryDak(prev: RabSiteModel, next: RabSiteModel): RabSiteModel {
+  if (prev.rooms === next.rooms || !next.rooms.some((r) => r.inner_slab_polygon)) return next;
+  const old = new Map(prev.rooms.map((r) => [r.id, r]));
+  const hit = next.rooms.filter((r) => r.inner_slab_polygon && old.get(r.id)?.inner_slab_polygon === r.inner_slab_polygon && !sameShape(old.get(r.id)!, r));
+  if (!hit.length) return next;
+  const p0 = layoutSite(prev);
+  const p1 = layoutSite(next);
+  const upd = new Map<string, RabRoom>();
+  for (const r of hit) {
+    const a = p0.get(r.id);
+    const b = p1.get(r.id);
+    if (!a || !b) continue;
+    const P = roomPolyOf(old.get(r.id)!, a);
+    const Q = roomPolyOf(r, b);
+    const dak = r.inner_slab_polygon!;
+    const W = dak.map((q): Pt => [a.x + q.x, a.y + q.y]);
+    const whole = W.length === P.length && P.every((p) => W.some((q) => near(p, q)));
+    const map = shapeMap(P, Q);
+    upd.set(r.id, {
+      ...r,
+      inner_slab_polygon: whole
+        ? defaultInnerPolygon(r, b)
+        : dak.map((q, i) => {
+            const [x, y] = map(W[i]);
+            return { ...q, x: r3(x - b.x), y: r3(y - b.y) };
+          }),
+    });
+  }
+  return { ...next, rooms: next.rooms.map((r) => upd.get(r.id) ?? r) };
+}
+
 /**
  * Ruangan diubah bentuk/diputar: titik yang menempel di sudut/sisi ruangan ikut bergeser, putaran ikut berputar, titik
  * lain tetap di tempatnya. (Ruangan digeser saja: dinding ikut karena titiknya relatif ke ruangan.)
@@ -131,30 +195,7 @@ export function carryExtraWalls(prev: RabSiteModel, next: RabSiteModel): RabSite
     if (!a || !b) continue;
     const P = roomPolyOf(o, a);
     const Q = roomPolyOf(r, b);
-    const N = P.length;
-    const same = N === Q.length;
-    const d = (S: Pt[], i: number) => Math.hypot(S[(i + 1) % N][0] - S[i][0], S[(i + 1) % N][1] - S[i][1]);
-    const rigid = same && P.every((_, i) => Math.abs(d(P, i) - d(Q, i)) < 0.005);
-    const turn = rigid ? Math.atan2(Q[1][1] - Q[0][1], Q[1][0] - Q[0][0]) - Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) : 0;
-    const map = (q: Pt): Pt => {
-      if (!same) return q;
-      const c = P.findIndex((v) => near(v, q));
-      if (c >= 0) return Q[c];
-      if (rigid) {
-        const [x, y] = [q[0] - P[0][0], q[1] - P[0][1]];
-        return [Q[0][0] + x * Math.cos(turn) - y * Math.sin(turn), Q[0][1] + x * Math.sin(turn) + y * Math.cos(turn)];
-      }
-      for (let i = 0; i < N; i++) {
-        const [u, v] = [P[i], P[(i + 1) % N]];
-        const L2 = (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2 || 1;
-        const t = ((q[0] - u[0]) * (v[0] - u[0]) + (q[1] - u[1]) * (v[1] - u[1])) / L2;
-        if (t > 0 && t < 1 && near(q, [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t])) {
-          const [m, n] = [Q[i], Q[(i + 1) % N]];
-          return [m[0] + (n[0] - m[0]) * t, m[1] + (n[1] - m[1]) * t];
-        }
-      }
-      return q;
-    };
+    const map = shapeMap(P, Q);
     upd.set(r.id, { ...r, extra_walls: r.extra_walls!.map((w) => (w.pts ? withPts(w, extraWallRel(extraWallPts(w, P).map(map), Q)) : w)) });
   }
   return { ...next, rooms: next.rooms.map((r) => upd.get(r.id) ?? r) };

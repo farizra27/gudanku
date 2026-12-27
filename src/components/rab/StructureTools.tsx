@@ -584,7 +584,7 @@ export function PlintInspector({
 }
 
 /** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
-export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA' | 'BESI' | 'NO_FURN';
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA' | 'BESI' | 'NO_FURN' | 'DAK';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   CAKAR: 'Cakar Ayam',
   KOLOM: 'Kolom Induk / Praktis',
@@ -596,8 +596,11 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   LISTRIK: 'Kelistrikan',
   PIPA: 'Pemipaan',
   BESI: 'Besi Tulangan',
+  DAK: 'Dak Lantai',
   NO_FURN: 'Hide Furniture & Aksesoris',
 };
+/** Garis & dots Dak Lantai (ruangan = kuning). */
+export const DAK_COLOR = '#7c3aed';
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND', 'NO_FURN'];
 /** 26 Des: pilihan Tampilan yang termasuk struktur (ikut mati lewat Sembunyikan Tampilan Struktur). */

@@ -42,6 +42,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
       { icon: <Move3d />, title: 'Tukar urutan tangga', text: 'Tab Tangga: seret pegangan di kiri baris untuk memindahkan anak tangga atau bordes. Bordes bisa datar atau naik.', pc: ['Seret'], hp: ['Seret'] },
+      { icon: <BoxSelect />, title: 'Edit Dak Lantai', text: 'Mode & Layer, Tampilan Elemen, Dak Lantai. Klik ruangannya, lalu geser dots ungu; dots menempel ke sudut ruangan.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <Footprints />, title: 'Pasang tangga', text: 'Buka tab Tangga, pilih bentuknya, lalu klik letaknya di denah.' },
     ],
   },
