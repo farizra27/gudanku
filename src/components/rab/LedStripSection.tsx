@@ -49,7 +49,7 @@ export function LedStripSection({ site, room: r, rc, pos, readOnly, onSite }: { 
 function LedCard({ site, room: r, rc, pos, led: l, no, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; rc: Rect; pos: Map<string, Rect>; led: RabLedStrip; no: number; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const placed = ledsOf(site).find((p) => p.led.id === l.id && p.room.id === r.id);
   const put = (p: Partial<RabLedStrip>) => onSite(patchLed(site, r.id, l.id, p));
-  const names = roomSideLabels(r);
+  const names = roomSideLabels(r, site);
   const wall = l.place === 'WALL_H' || l.place === 'WALL_V';
   const span = wall ? ledSpan(site, r, l, roomPolyOf(r, rc)) : null;
   const levels = hasCeilLevels(site, r) ? r.ceil_levels! : [];

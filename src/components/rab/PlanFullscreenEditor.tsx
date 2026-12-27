@@ -10,6 +10,7 @@
  * - Tahap 3: klik ruangan → putar 360° per ruangan, drag titik sudut (snap) & input panjang sisi / sudut untuk sisi miring.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Box, ArrowLeftRight,
   ChevronDown,
@@ -30,10 +31,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
-import { useSideFocus } from '@/lib/rab/sideFocus';
+import { SizeClipFloat } from './SizeClipBtns';
+import { useDakMenuOpen, useSideFocus } from '@/lib/rab/sideFocus';
 import { autoMergeSides, cycleSide } from '@/lib/rab/rabWallCycle';
 import { beamAngleEnd, beamFreeSnap, snapAngleStep } from '@/lib/rab/rabBeamSnap';
 import { clipLabel, copyRoom, onClipChange, pasteClip, readClip } from '@/lib/rab/rabClipboard';
@@ -89,9 +91,9 @@ import { PipeBoxLayer } from './PipeBoxLayer';
 import { snapFixture } from '@/lib/rab/rabFixture';
 import { BURIED_KINDS, nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLUMB_POINT_LABEL, sanBox, snapPipe45, snapPipeToInnerWall, zAt as pipeZAt } from '@/lib/rab/rabPlumbing';
 import type { RabPipeKind } from '@/types/rab';
-import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
+import { dakDots, hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
-import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
+import { kudaGaps, kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { SlopeAnchorEdit } from './SlopeAnchorEdit';
 import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
@@ -108,6 +110,7 @@ import { MultiElevBar } from './MultiElevBar';
 import { elev0, floorBases, setRoomsElevCm } from '@/lib/rab/rabElevation';
 import type { RoofLineKind } from '@/types/rab';
 import {
+  areaHasDak,
   beamFiltersFor,
   beamPrims,
   manualBeamKind,
@@ -127,6 +130,7 @@ import {
   snapToWall,
   structurePrims,
   hangerPrims,
+  hasSlab,
   type BeamFilter,
 } from '@/lib/rab/rabStructure';
 import { useStructureTemplates } from '@/lib/rab/structureTemplates';
@@ -138,12 +142,12 @@ import { ClientLinkPanel } from './ClientLinkPanel';
 import { Export3DModal } from './Export3DModal';
 import { RebarInfoCard, RebarInfo, RebarMore } from './RebarInfo';
 import { lintelEl, planShows, rebarAt, rebarEl, rebarPicks } from '@/lib/rab/rabRebarInfo';
-import { AreaColumnInspector, BeamInspector, ColumnInspector, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
+import { AreaColumnInspector, BeamInspector, ColumnInspector, DAK_COLOR, OVERLAY_INIT, OverlayControls, PlintInspector, QUIET_EXTRA, DEFAULT_EXTRA, STRUCT_EXTRA, ToolMenu, type OverlayState, type ShowExtra, type StructTool } from './StructureTools';
 import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { RoomDrawLayer } from './RoomDrawLayer';
 import { addDrawnRoom, type Box as RoomBox } from '@/lib/rab/rabRoomDraw';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
-import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
+import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, rotatePt, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTemplate, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { LampLayer } from './LampLayer';
@@ -164,6 +168,25 @@ import { MezzCanvas, MezzSection, placeMezz, type MezzPick } from './MezzTools';
 import { mezzById } from '@/lib/rab/rabMezz';
 import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
+import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
+import { PlotIcon, PlotPanel } from './PlotPanel';
+import { PlotFrameLayer } from './PlotFrameSection';
+import { landFrame } from '@/lib/rab/rabPlotFrame';
+import { GroupLayer } from './GroupLayer';
+import { GroupBar, GroupPanel } from './GroupPanel';
+import { groupById, groupOfRoom, groupPolys, groupsOf, makeGroup, moveGroup, patchGroup, rotateGroup, snapGroup, ungroup } from '@/lib/rab/rabGroup';
+import { carryGroups, changeRooms } from '@/lib/rab/rabGroupSet';
+import { facadeOf, trueName } from '@/lib/rab/rabFacing';
+import { dropPick, PICK_ID, pickGroup, pickSig, withPick, type PickPose } from '@/lib/rab/rabPick';
+import { CutBar, CutLayer, useCutTool } from './CutTool';
+import { HelpPanel } from './HelpPanel';
+import { movePlot, plotsOn, setPlot, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
+import { dotHits, dotObjs, moveDots, pickedDots, type DotHit } from '@/lib/rab/rabDots';
+import { DotPickBar, DotPickLayer } from './DotPick';
+import { CalcPanel } from './CalcPanel';
+import { CalcLayer } from './CalcLayer';
+import { useCalcField } from '@/lib/rab/rabCalcuStore';
+import type { PickMode } from '@/lib/rab/rabCalcuPick';
 import { tankById } from '@/lib/rab/rabTank';
 import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick } from './BathTools';
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
@@ -183,7 +206,7 @@ import { extraWallPts } from '@/lib/rab/rabExtraWall';
 import { carryCeil } from '@/lib/rab/rabCeilLevels';
 import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
-import { carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
+import { carryDak, carryExtraWalls, moveExtraWall, saveExtraWall } from '@/lib/rab/rabExtraWallEdit';
 import { RoomEditPage } from './RoomEditPage';
 import { LiveCanvasLayer, type LiveCam } from '@/components/live/LiveCanvasLayer';
 import { FollowFrame, LiveAvatars, ShareButton } from '@/components/live/LiveBar';
@@ -201,7 +224,7 @@ import { finishEdges, finishSpan, getFinish, setFinish, type FinishEdge } from '
 import { beamDist, editBeamDefaults, editBeams, moveBeamsWithRoom, patchEditBeam, removeEditBeam, restoreEditBeam, type EditBeam } from '@/lib/rab/rabBeamEdit';
 import { furnAsset, furnBox, furnSize, furniturePrims1 } from '@/lib/rab/rabFurniture';
 import { useFinishAssets } from '@/lib/rab/rabAssets';
-import { stairCenter, stairGeometry, stairHit, stairPrims, stairShapeName, stairsOn } from '@/lib/rab/rabStairs';
+import { stairCenter, stairGeometry, stairHit, stairPrims, stairsOn } from '@/lib/rab/rabStairs';
 import { pointInPoly, sideFromTo } from '@/lib/rab/rabGeom';
 import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 import { getUiZoom, toCssPx } from '@/lib/uiScale';
@@ -221,9 +244,23 @@ const ElevationEditor = dynamic(() => import('./ElevationEditor').then((m) => m.
 
 /** Revisi 17 Des: tombol ikon bulat di samping ruangan terpilih. */
 const FLOAT_ICON_BTN = 'grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md hover:bg-slate-50';
+
+/** 27 Des: Bring to Top / Bring Backward sebagai tombol melayang. `top` = yang diklik sedang tampil di atas. */
+function OrderFloatBtns({ what, other, top, onTop }: { what: string; other: string; top: boolean; onTop: (v: boolean) => void }) {
+  return (
+    <>
+      {([[true, 'Bring to Top', 'di atas', ArrowUpToLine], [false, 'Bring Backward', 'di bawah', ArrowDownToLine]] as const).map(([v, t, pos, Icon]) => (
+        <button key={t} type="button" className={`${FLOAT_ICON_BTN} ${top === v ? '!bg-amber-100 ring-2 ring-primary' : ''}`} aria-pressed={top === v} aria-label={`${t}: ${what} ${pos} ${other}`} title={`${t}: ${what} ${pos} ${other}`} onClick={() => onTop(v)} data-testid={v ? 'float-top' : 'float-back'}>
+          <Icon className="h-4 w-4" />
+        </button>
+      ))}
+    </>
+  );
+}
 const SNAP = 0.05;
 const STICK = 0.25;
 export const PLAN_STROKE: Record<Prim['layer'], string> = {
+  TANAH: '#15803d', // 26 Des: batas bidang tanah
   LISPLANG: '#9a3412',
   TOPIAN: '#7c3aed', // Revisi 17 Des: topian / kanopi beton
   JALAN: '#57534e', // Revisi 17 Des: jalan
@@ -270,7 +307,14 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-type SideTab = 'rooms' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
+/** Geseran tombol panah: jenis pilihan yang digeser & jaraknya (m). */
+interface KeyMove {
+  t: 'dots' | 'pick' | 'group' | 'room' | 'stair' | 'plot';
+  d: Pt;
+}
+const ARROWS: Record<string, Pt> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -295,6 +339,8 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'search', label: 'Cari', icon: <Search /> },
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
+  { id: 'group', label: 'Grup Ruangan', icon: <GroupIcon /> },
+  { id: 'plot', label: 'Luas Tanah', icon: <PlotIcon /> },
   { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
@@ -403,7 +449,8 @@ export function renderPrim(p: Prim, i: number, textScale = 1) {
       fontSize={p.nm ? p.h * textScale : p.h}
       textAnchor="middle"
       dominantBaseline="middle"
-      fill={PLAN_STROKE[p.layer]}
+      fill={p.c ?? PLAN_STROKE[p.layer]}
+      {...(p.nm ? { stroke: '#fffdf2', strokeWidth: 0.05, strokeOpacity: 0.85, paintOrder: 'stroke', strokeLinejoin: 'round' as const } : {})}
       fontWeight={p.h > 0.2 ? 700 : p.layer === 'DIMENSI' ? 600 : 400}
       transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
     >
@@ -448,6 +495,7 @@ function stick(rc: Rect, others: Rect[]): Rect {
 
 type DragState =
   | { kind: 'room'; id: string; dx: number; dy: number; rc: Rect }
+  | { kind: 'group'; id: string; /** Ruangan yang diketuk di dalam pilihan sementara. */ tap?: string; sx: number; sy: number; d: Pt; mine: Pt[][]; rest: Pt[][] }
   | { kind: 'note'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
@@ -456,7 +504,7 @@ type DragState =
   | { kind: 'stair'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'column'; id: string; x: number; y: number; moved: boolean; col: ColumnPoint }
   | { kind: 'ext'; what: 'area' | 'wall' | 'object' | 'furn'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
-  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string }
+  | { kind: 'innerDot'; id: string; idx: number; x: number; y: number; moved: boolean; vid?: string; /** Menempel di sudut ruangan. */ corner?: boolean }
   | { kind: 'voidMove'; id: string; vid: string; sx: number; sy: number; dx: number; dy: number; moved: boolean }
   | { kind: 'overlay'; sx: number; sy: number; dx0: number; dy0: number }
   | { kind: 'pipePt'; id: string; idx: number; x: number; y: number; moved: boolean }
@@ -732,7 +780,9 @@ export function PlanFullscreenEditor({
   const onChange = (raw: RabSiteModel) => {
     if (raw === siteRef.current || editLock) return;
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryExtraWalls(siteRef.current, raw))));
+    const shaped = carryLeds(siteRef.current, carryCeil(siteRef.current, carryElec(siteRef.current, carryDak(siteRef.current, carryExtraWalls(siteRef.current, raw)))));
+    // 27 Des: ruangan grup yang setelannya diubah sendiri diputus; lampu/saklar baru memakai nilai grupnya.
+    const next = carryGroups(siteRef.current, shaped);
     const now = Date.now();
     if (now - lastCommitRef.current > 500 || !pastRef.current.length) {
       pastRef.current.push(siteRef.current);
@@ -904,7 +954,16 @@ export function PlanFullscreenEditor({
     const t = window.setTimeout(() => setWallCycleMsg(''), wallCycleMsg.length > 45 ? 3500 : 1800);
     return () => window.clearTimeout(t);
   }, [wallCycleMsg]);
+  /** 27 Des: Kalkulator mengambang & angka yang sedang diambil dari denah. */
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [calcPick, setCalcPick] = useState<PickMode | null>(null);
+  useCalcField();
+  const closeCalc = () => {
+    setCalcOpen(false);
+    setCalcPick(null);
+  };
   const sideFocus = useSideFocus();
+  const dakMenu = useDakMenuOpen();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
   const [hoverPlintKey, setHoverPlintKey] = useState<string | null>(null);
   const [selectedPlintKey, setSelectedPlintKey] = useState<string | null>(null);
@@ -990,6 +1049,8 @@ export function PlanFullscreenEditor({
   const [attachMenu, setAttachMenu] = useState<{ left: number; top: number } | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** 27 Des: geseran tombol panah yang belum disimpan. */
+  const [keyMove, setKeyMove] = useState<KeyMove | null>(null);
   /** Revisi 15 Des B4b: garis atap manual yang dipilih di kanvas. */
   const [selRoofLine, setSelRoofLine] = useState<{ rid: string; lid: string } | null>(null);
   useEffect(() => setSelRoofLine(null), [floor]);
@@ -1109,6 +1170,11 @@ export function PlanFullscreenEditor({
   const [landPick, setLandPick] = useState<LandPick | null>(null);
   const [landAim, setLandAim] = useState<{ pick: LandPick; p: { x: number; y: number } } | null>(null);
   const landOn = landById(site, landSel)?.floor === floor ? landSel : null;
+  /** 26 Des: bidang tanah terpilih & alat Potong Garis. */
+  const [plotSel, setPlotSel] = useState<string | null>(null);
+  const plots2d = useMemo(() => plotsOn(site, floor), [site, floor]);
+  const plotOn = site.plots?.find((p) => p.id === plotSel) ?? null;
+  const cut = useCutTool(site, floor, structTool === 'cut' && !readOnly);
   const mezzOn = mezzById(site, mezzSel)?.floor === floor ? mezzSel : null;
   const bathOn = bathSel && bathAlive(site, floor, bathSel) ? bathSel : null;
   /** Ornamen arch: terpilih, bentuk yang menunggu klik dinding & titik yang dituju. */
@@ -1241,6 +1307,7 @@ export function PlanFullscreenEditor({
     setBathSel(null);
     setMezzSel(null);
     setLandSel(null);
+    setPlotSel(null);
     setLampSel(null);
     setElecSel(null);
     setSelectedCol(null);
@@ -1256,7 +1323,6 @@ export function PlanFullscreenEditor({
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
   const stairsHere = useMemo(() => stairsOn(site.stairs, floor), [site.stairs, floor]);
-  const openStair = sidebarTab === 'stairs' ? stairsHere.find((s) => s.id === selectedStairId) : undefined;
   const stairGeos = useMemo(() => new Map(stairsHere.map((st) => [st.id, stairGeometry(st)])), [stairsHere]);
   // T6: View Tangga → ruangan yang tertutup penuh tangga disembunyikan; View Ruangan → tangga disembunyikan.
   const hiddenRoomIds = useMemo(() => {
@@ -1336,6 +1402,11 @@ export function PlanFullscreenEditor({
   const hidePeil = extraShow.includes('NO_PEIL');
   const pipeDraw = sidebarTab === 'pipe' && plumbTool != null;
   const dimOthers = beamView.length > 0 || extraShow.some((k) => !QUIET_EXTRA.includes(k));
+  /** 27 Des: garis & dots dak hanya tampil dan bisa diedit saat filter Dak Lantai aktif atau menu Ruangan Dak Lantai terbuka. */
+  const dakFilter = extraShow.includes('DAK');
+  const dakEdit = dakFilter || dakMenu;
+  /** Filter aktif: ruangan yang dak-nya belum pernah diubah pun bisa langsung digeser dots-nya. */
+  const dakShown = (r: RabRoom) => hasInnerSlab(r) || (dakFilter && (r.area ? areaHasDak(site, r) : hasSlab(r, site) && (!site.dak_lantai || floorKey(r) > Math.min(...site.rooms.map(floorKey)))));
   /**
    * Update 22 Des: filter Tampilan aktif = hanya objek yang cocok dengan filter itu yang bisa diklik & diedit.
    * null = tidak ada filter; selain itu pemilih elemen kanvas yang tetap hidup (balok/ring/sloof lewat beamHitAt).
@@ -1351,6 +1422,7 @@ export function PlanFullscreenEditor({
     }
     if (extraShow.includes('GANTUNG')) ['plan-opening-hit', 'wall-beam-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('PLINT')) a.add('plan-plint-seg');
+    if (extraShow.includes('DAK')) ['inner-dot', 'inner-edge', 'dak-hit', 'dot-pick'].forEach((t) => a.add(t));
     if (extraShow.includes('LISTRIK')) ['lamp-layer', 'elec-layer', 'cable-hit'].forEach((t) => a.add(t));
     if (extraShow.includes('PIPA')) ['pipe-fix-layer', 'pipe-net-layer'].forEach((t) => a.add(t));
     if (extraShow.includes('BESI')) a.add('rebar-hit');
@@ -1392,6 +1464,7 @@ export function PlanFullscreenEditor({
     ...(beamView.includes('BALOK') ? ['Balok Struktur Lantai'] : []),
     ...(beamView.includes('RING') ? ['Ring Balok'] : []),
     ...(extraShow.includes('PLINT') ? ['Plint'] : []),
+    ...(dakFilter ? ['Dak Lantai (klik ruangannya, lalu geser dots ungu)'] : []),
     ...(extraShow.includes('LISTRIK') ? ['Kelistrikan'] : []),
     ...(extraShow.includes('PIPA') ? ['Pemipaan'] : []),
     ...(extraShow.includes('BESI') ? ['Kolom, Sloof & Balok (info besi)'] : []),
@@ -1488,7 +1561,91 @@ export function PlanFullscreenEditor({
   // Notulen 02 (A.2): popup ruangan tampil sebagai ikon; klik ikon untuk membuka penuh.
   /** Revisi 17 Des: ruangan terpilih banyak (Shift + klik) untuk atur elevasi sekaligus. */
   const [multiRoomIds, setMultiRoomIds] = useState<string[]>([]);
-  useEffect(() => setMultiRoomIds([]), [floor]);
+  /** 27 Des: grup terpilih, ruangan di dalamnya yang sedang diubah sendiri, dan mode kumpulkan ruangan lewat ketukan. */
+  const [groupSel, setGroupSel] = useState<string | null>(null);
+  const [groupIn, setGroupIn] = useState<string | null>(null);
+  const [groupPick, setGroupPick] = useState(false);
+  /** 27 Des: dots terpilih (boleh lintas objek), alat Pilih Dots, dan apakah dots lain yang menempel ikut. */
+  const [dotRefs, setDotRefs] = useState<string[]>([]);
+  const [dotTool, setDotTool] = useState(false);
+  const [dotJoin, setDotJoin] = useState(false);
+  const closeDots = () => {
+    setDotRefs([]);
+    setDotTool(false);
+  };
+  const groupTap = useRef<{ id: string; t: number }>({ id: '', t: 0 });
+  const groupOn = groupById(site, groupSel) ?? null;
+  /** 27 Des: ruangan terpilih dipakai seperti grup (geser, putar, setelan) tanpa benar-benar dibuat. */
+  const pickPose = useRef(new Map<string, PickPose>());
+  const [pickFree, setPickFree] = useState<{ ids: string[]; free?: Record<string, string[]> } | null>(null);
+  const [, bumpPick] = useState(0);
+  const pickOn = !readOnly && multiRoomIds.length ? pickGroup(site, multiRoomIds, pickPose.current.get(pickSig(site, multiRoomIds)), pickFree?.ids === multiRoomIds ? pickFree.free : undefined) : null;
+  const commitPick = (raw: RabSiteModel) => {
+    const { site: next, group } = dropPick(site, raw);
+    if (group) {
+      pickPose.current.set(pickSig(next, multiRoomIds), { rot: group.rot, off: group.off, anchor: group.anchor });
+      setPickFree({ ids: multiRoomIds, free: group.free });
+    }
+    if (next !== site) onChange(next);
+    bumpPick((n) => n + 1);
+  };
+  const pickView = pickOn && { site: withPick(site, pickOn), group: pickOn, onSite: commitPick };
+  // Selama mengumpulkan ruangan untuk grup, pilihan di lantai lain tetap diingat.
+  useEffect(() => {
+    if (!groupPick) setMultiRoomIds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floor]);
+  const selectGroup = (id: string | null) => {
+    clearSelection();
+    setMultiRoomIds([]);
+    setGroupPick(false);
+    setGroupSel(id);
+  };
+  /** Buka satu ruangan di dalam grup tanpa melepas grupnya. */
+  const openInGroup = (roomId: string) => {
+    const r = site.rooms.find((x) => x.id === roomId);
+    if (!r) return;
+    clearSelection();
+    if (floorKey(r) !== floor) onFloorChange(floorKey(r));
+    setGroupSel(groupOfRoom(site, roomId)?.id ?? null);
+    setGroupIn(roomId);
+    setSelectedRoomId(roomId);
+  };
+  const groupPicked = () => {
+    const ids = multiRoomIds.filter((id) => site.rooms.some((r) => r.id === id));
+    if (readOnly || ids.length < 2) return;
+    // Satu grup utuh + ruangan lain = ruangan itu masuk ke grup yang sudah ada, setelannya tetap.
+    const whole = groupsOf(site).filter((g) => g.room_ids.every((x) => ids.includes(x)));
+    const id = whole.length === 1 ? whole[0].id : rabUid();
+    onChange(whole.length === 1 ? changeRooms(site, id, ids) : makeGroup(site, ids, id));
+    selectGroup(id);
+    setSidebarTab('group');
+    if (!mobile) setSidebarOpen(true);
+  };
+  const groupKeys = useRef<(undo: boolean) => boolean>(() => false);
+  groupKeys.current = (undoIt) => {
+    if (readOnly) return false;
+    if (!undoIt) {
+      if (multiRoomIds.length < 2) return false;
+      groupPicked();
+      return true;
+    }
+    if (!groupOn) return false;
+    onChange(ungroup(site, groupOn.id));
+    selectGroup(null);
+    return true;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'g') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      // Ctrl+G bawaan browser = cari di halaman.
+      if (groupKeys.current(e.shiftKey)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   /** Revisi 17 Des: kartu Informasi Ruangan di samping tombol floating. */
   const [infoOpen, setInfoOpen] = useState(false);
   // Notulen 02 (A.1/A.2): tombol "X" ditahan + klik = hapus titik.
@@ -1532,13 +1689,14 @@ export function PlanFullscreenEditor({
     const box = canvasBoxRef.current;
     const g = worldRef.current;
     const svg = svgRef.current;
-    if (!selectedRc || !selectedRoom || !box || !g || !svg) {
+    const poly = selectedRc && selectedRoom ? roomPolyOf(selectedRoom, selectedRc) : plotOn && plots2d.includes(plotOn) ? plotOn.pts : null;
+    if (!poly || !box || !g || !svg) {
       setFloatPos(null);
       return;
     }
     const ctm = g.getScreenCTM();
     if (!ctm) return;
-    const pts = roomPolyOf(selectedRoom, selectedRc).map(([x, y]) => {
+    const pts = poly.map(([x, y]) => {
       const pt = svg.createSVGPoint();
       pt.x = x;
       pt.y = y;
@@ -1557,9 +1715,11 @@ export function PlanFullscreenEditor({
     let left = maxX + GAP;
     if (left + W > br.width - 8) left = minX - GAP - W;
     left = Math.max(8, Math.min(left, br.width - W - 8));
-    const top = Math.max(8, Math.min(minY, br.height - 300));
+    // Tanah: di tengah tingginya, supaya tidak menutup kompas dan tombol zoom.
+    const maxY = (Math.max(...pts.map((q) => q[1])) - br.top) / uz;
+    const top = selectedRoom ? Math.max(8, Math.min(minY, br.height - 300)) : Math.max(8, Math.min((Math.max(minY, 0) + Math.min(maxY, br.height)) / 2 - 39, br.height - 86));
     setFloatPos({ left, top, room: [minX, maxX] });
-  }, [selectedRoom, selectedRc, zoom, pan, angle, sidebarOpen, sheetPct, sheetDrag, vb.x, vb.y, vb.w, vb.h]);
+  }, [selectedRoom, selectedRc, plotOn, plots2d, zoom, pan, angle, sidebarOpen, sheetPct, sheetDrag, vb.x, vb.y, vb.w, vb.h]);
   // Revisi 16 Des (HP): saat panel bawah dibuka untuk ruangan terpilih, ruangan itu digeser ke tengah kanvas yang terlihat.
   useEffect(() => {
     if (!mobile || !sidebarOpen || !selectedRoom || !selectedRc) return;
@@ -1655,11 +1815,74 @@ export function PlanFullscreenEditor({
     setAngleDraft(String(Math.round(angle * 10) / 10));
   }, [angle]);
 
+  // 27 Des: tombol panah = 5 cm, Shift = 50 cm, Ctrl = 1 cm.
+  useEffect(() => {
+    let cur: KeyMove | null = null;
+    let timer = 0;
+    const held = new Set<string>();
+    const flush = () => {
+      window.clearTimeout(timer);
+      const m = cur;
+      cur = null;
+      if (!m) return;
+      flushSync(() => {
+        setKeyMove(null);
+        keyFns.current.saveKeyMove(m);
+      });
+    };
+    const down = (e: KeyboardEvent) => {
+      const v = ARROWS[e.key];
+      if (!v) {
+        if (!['Shift', 'Control', 'Meta', 'Alt'].includes(e.key)) flush();
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.metaKey || (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable))) return;
+      const t = keyFns.current.keyTarget();
+      if (!t) return;
+      e.preventDefault();
+      window.clearTimeout(timer);
+      if (cur && cur.t !== t) flush();
+      held.add(e.key);
+      const step = e.shiftKey ? 0.5 : e.ctrlKey ? 0.01 : 0.05;
+      // Arah mengikuti layar: denah yang diputar memakai sumbu denah yang paling dekat.
+      const [ux, uy] = rotatePt(v, -Math.round(keyFns.current.angle / 90) * 90);
+      const c = cur?.d ?? [0, 0];
+      cur = { t, d: [Math.round((c[0] + ux * step) * 100) / 100, Math.round((c[1] + uy * step) * 100) / 100] };
+      setKeyMove(cur);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!ARROWS[e.key]) return;
+      held.delete(e.key);
+      if (cur && !held.size) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(flush, 350);
+      }
+    };
+    const leave = () => {
+      held.clear();
+      flush();
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('pointerdown', flush, true);
+    window.addEventListener('blur', leave);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('pointerdown', flush, true);
+      window.removeEventListener('blur', leave);
+      window.clearTimeout(timer);
+      if (cur) keyFns.current.saveKeyMove(cur);
+    };
+  }, []);
+
   // Esc untuk tutup modal catatan / keluar mode placing / keluar fullscreen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (tplPlace) setTplPlace(null);
+      if (calcPick) setCalcPick(null);
+      else if (tplPlace) setTplPlace(null);
       else if (exp3dOpen) setExp3dOpen(false);
       else if (pdfOpen) setPdfOpen(false);
       else if (workOpen) setWorkOpen(false);
@@ -1669,7 +1892,8 @@ export function PlanFullscreenEditor({
       else if (stairPick) setStairPick(null);
       else if (railPick) setRailPick(null);
       else if (pipeAdd) setPipeAdd(null);
-      else if (structTool === 'addRoom') setStructTool(null);
+      else if (structTool === 'cut' && cut.src) cut.setSrc(null);
+      else if (structTool === 'addRoom' || structTool === 'cut') setStructTool(null);
       else if (opPick) setOpPick(null);
       else if (attachMenu) setAttachMenu(null);
       else if (rosterPick) setRosterPick(null);
@@ -1679,11 +1903,34 @@ export function PlanFullscreenEditor({
       else if (bathPick) setBathPick(null);
       else if (mezzPick) setMezzPick(null);
       else if (landPick) setLandPick(null);
-      else onClose();
+      else if (dotRefs.length || dotTool) closeDots();
+      else if (groupSel && groupIn) {
+        setGroupIn(null);
+        setSelectedRoomId(null);
+      } else if (calcOpen) closeCalc();
+      else if (groupSel) setGroupSel(null);
+      else if (multiRoomIds.length || groupPick) {
+        setMultiRoomIds([]);
+        setGroupPick(false);
+      } else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, onClose]);
+
+  // K = buka / tutup Kalkulator.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      e.preventDefault();
+      setCalcPick(null);
+      setCalcOpen((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1751,6 +1998,79 @@ export function PlanFullscreenEditor({
     const pos = layoutFloor(s.rooms.filter((r) => floorKey(r) === floor));
     return { ...s, rooms: s.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
   };
+
+  const dropRoom = (id: string, rc: { x: number; y: number }) => {
+    const s = materialize(site);
+    const orig = d.pos.get(id);
+    if (!orig || (Math.abs(orig.x - rc.x) <= 1e-3 && Math.abs(orig.y - rc.y) <= 1e-3)) return;
+    // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
+    const s2 = moveBeamsWithRoom(s, id, rc.x - orig.x, rc.y - orig.y, d.pos);
+    onChange(autoMergeSides({ ...s2, rooms: s2.rooms.map((r) => (r.id === id ? { ...r, x: rc.x, y: rc.y } : r)) }, [id]));
+  };
+
+  /**
+   * 27 Des: geser pilihan dengan tombol panah. Selama tombol ditekan hanya bayangannya yang bergeser; denah disimpan sekali
+   * saat berhenti, jadi satu langkah Undo dan dinding yang cuma dilewati tidak ikut menjadi Dempet Ruang.
+   */
+  const keyTarget = (): KeyMove['t'] | null => {
+    if (readOnly || view3d || canvasView !== '2D' || ground2d || canvasMode || structTool || lockOn || placingNote || drag) return null;
+    if (tplPlace || exp3dOpen || pdfOpen || workOpen || linkOpen || editingNote) return null;
+    if (dotsOn && dotMove.length) return 'dots';
+    if (dotsOn) return null;
+    if (pickView) return 'pick';
+    if (groupOn && !groupIn) return 'group';
+    if (selectedRoomId && d.pos.has(selectedRoomId)) return 'room';
+    if (selectedStairId && site.stairs?.some((x) => x.id === selectedStairId)) return 'stair';
+    if (plotOn && plots2d.includes(plotOn) && !plotOn.lock) return 'plot';
+    return null;
+  };
+  const saveKeyMove = ({ t, d: [dx, dy] }: KeyMove) => {
+    if (!dx && !dy) return;
+    const r3v = (v: number) => Math.round(v * 1000) / 1000;
+    if (t === 'dots') onChange(moveDots(site, dotMove, [dx, dy], beamEdit.list));
+    else if (t === 'pick' && pickView) commitPick(moveGroup(pickView.site, PICK_ID, dx, dy));
+    else if (t === 'group' && groupOn) onChange(moveGroup(site, groupOn.id, dx, dy));
+    else if (t === 'room' && selectedRoomId) {
+      const rc = d.pos.get(selectedRoomId);
+      if (rc) dropRoom(selectedRoomId, { x: r3v(rc.x + dx), y: r3v(rc.y + dy) });
+    } else if (t === 'stair') onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === selectedStairId ? { ...x, x: r3v(x.x + dx), y: r3v(x.y + dy) } : x)) });
+    else if (t === 'plot' && plotOn) onChange(setPlot(site, plotOn.id, { pts: movePlot(plotOn.pts, dx, dy) }));
+  };
+  /** Bayangan ruangan yang sedang digeser, dengan seretan atau tombol panah. */
+  const keyRc = keyMove?.t === 'room' && selectedRoomId ? d.pos.get(selectedRoomId) : undefined;
+  const ghostRoom = drag?.kind === 'room' ? drag : keyRc && keyMove ? { id: selectedRoomId!, rc: { ...keyRc, x: keyRc.x + keyMove.d[0], y: keyRc.y + keyMove.d[1] } } : null;
+  const keyGhost = ((): Pt[][] => {
+    if (keyMove?.t === 'plot' && plotOn) return [movePlot(plotOn.pts, ...keyMove.d)];
+    const st = keyMove?.t === 'stair' ? site.stairs?.find((x) => x.id === selectedStairId) : undefined;
+    return st && keyMove ? stairGeometry(st).footprint.map((p) => movePlot(p, ...keyMove.d)) : [];
+  })();
+  const keyFns = useRef({ keyTarget, saveKeyMove, angle });
+  keyFns.current = { keyTarget, saveKeyMove, angle };
+
+  // Bentuk bangunan yang dilubangi dari tanah; di tab Ground tanah tampil utuh.
+  const plotHoles = useMemo(
+    () => (!plots2d.length || ground2d ? [] : holeGroups([...rooms.flatMap((r) => { const rc = hiddenRoomIds.has(r.id) || r.view_hidden ? undefined : d.pos.get(r.id); return rc ? [roomPolyOf(r, rc)] : []; }), ...(d.bands || [])])),
+    [plots2d.length, ground2d, rooms, hiddenRoomIds, d.pos, d.bands],
+  );
+  /** Isi warna tanah di bawah (false) atau di atas (true) denah. */
+  const plotFills = (front: boolean) =>
+    !ground2d && (
+    <PlotFills
+      front={front}
+      site={site}
+      floor={floor}
+      selected={plotSel}
+      readOnly={readOnly}
+      disabled={canvasMode || lockOn || !!structTool || pipeDraw}
+      toWorld={toWorld}
+      onSelect={(id) => {
+        clearSelection();
+        setPlotSel(id);
+        setSidebarTab('plot');
+      }}
+      onSite={onChange}
+    />
+  );
 
   /** Update 22 Des: titik layar → denah untuk item yang diseret dari panel; null bila tidak di atas kanvas 2D. */
   const toPlan = (cx: number, cy: number) => {
@@ -1884,7 +2204,37 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    calcPick != null || placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+  const dotsOk = !readOnly && !canvasMode && (!lockOn || (dakFilter && !editLock)) && !structTool && !placingNote && canvasView === '2D' && !ground2d;
+  const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
+  const dotKindOn = (o: { kind: string }) => (o.kind === 'SLAB' ? dakEdit : !dakFilter);
+  const dotAll = useMemo(() => (dotsOn ? dotHits(dotObjs(site, floor, beamEdit.list, d.pos).filter(dotKindOn)) : []), [dotsOn, site, floor, beamEdit.list, d.pos, dakEdit, dakFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dotMine = useMemo(() => pickedDots(dotAll, dotRefs, false), [dotAll, dotRefs]);
+  const dotMove = useMemo(() => (dotJoin ? pickedDots(dotAll, dotRefs, true) : dotMine), [dotAll, dotRefs, dotJoin, dotMine]);
+  const toggleDot = (ref: string) => setDotRefs((q) => (q.includes(ref) ? q.filter((x) => x !== ref) : [...q, ref]));
+  useEffect(closeDots, [floor]);
+  useEffect(() => {
+    if (structTool || canvasView !== '2D') closeDots();
+  }, [structTool, canvasView]);
+  // Dots yang objeknya sudah berubah (titik ditambah, dihapus, atau di-undo) dilepas.
+  useEffect(() => {
+    if (dotsOn && dotMine.length < dotRefs.length) setDotRefs(dotMine.map((h) => h.ref));
+  }, [dotsOn, dotMine, dotRefs]);
+  /** Titik di bawah kursor: objek yang sedang dipilih didahulukan, lalu titik yang sudah terpilih. */
+  const dotAt = (cx: number, cy: number, touch: boolean): DotHit | null => {
+    const q = toWorld(cx, cy);
+    const mine = (h: DotHit) => (h.obj.kind === 'PLOT' ? h.obj.a === plotSel : h.obj.kind === 'BEAM' ? h.obj.a === selectedBeamId : h.obj.kind === 'ROOF' ? h.obj.b === selRoofLine?.lid : h.obj.kind === 'WALL' ? h.obj.a === selectedRoomId || (h.obj.a === xwSel?.room && h.obj.b === xwSel?.id) : h.obj.a === selectedRoomId);
+    const on = new Set(dotRefs);
+    const list = (dotsOn ? dotAll : dotHits(dotObjs(site, floor, beamEdit.list, d.pos).filter(dotKindOn)).filter(mine))
+      .map((h) => ({ h, d: Math.hypot(h.p[0] - q.x, h.p[1] - q.y), rank: (mine(h) ? 0 : 2) + (on.has(h.ref) ? 1 : 0) }))
+      .filter((x) => x.d < (touch ? 0.32 : 0.2) * Math.max(1, fontDot / 100));
+    if (!list.length) return null;
+    const best = Math.min(...list.map((x) => x.d));
+    const near = list.filter((x) => x.d < best + 0.02);
+    const picked = near.find((x) => on.has(x.h.ref));
+    const own = near.find((x) => x.rank === 0);
+    return (own ?? picked ?? near.sort((x, y) => x.rank - y.rank)[0]).h;
+  };
   // Revisi 16 Des (HP): ketuk di luar panel bawah (kanvas, top bar, dll.) = tutup panel.
   // Tidak berlaku saat alat yang butuh ketukan di kanvas sedang aktif (gambar pipa, tambah kolom/balok, catatan, overlay),
   // dan tidak untuk ketukan di bar tab bawah atau di jendela/menu yang dibuka dari panel.
@@ -1911,6 +2261,8 @@ export function PlanFullscreenEditor({
   const cursorOverride = drag?.kind === 'pan' ? 'grabbing' : xHeld && xHover === 'add' ? CURSOR_ADD : xHeld && xHover === 'del' ? CURSOR_DEL : null;
 
   const clearSelection = () => {
+    setGroupSel(null);
+    setGroupIn(null);
     setRebarPick(null);
     setCabPick(null);
     setSelectedOpKey(null);
@@ -1933,6 +2285,7 @@ export function PlanFullscreenEditor({
     setBathSel(null);
     setMezzSel(null);
     setLandSel(null);
+    setPlotSel(null);
     setLampSel(null);
     setElecSel(null);
     setPipeFixSel(null);
@@ -2115,7 +2468,7 @@ export function PlanFullscreenEditor({
       return true;
     }
     if (structTool === 'addSloof') {
-      const pts = cols.map((c) => [c.x, c.y] as Pt);
+      const pts = [...cols.map((c) => [c.x, c.y] as Pt), ...landCols(floor)];
       const c = nearestPoint(pts, p.x, p.y, 0.4);
       const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
       const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
@@ -2226,10 +2579,14 @@ export function PlanFullscreenEditor({
     if (m === 'BELOW' && (tool === 'addRing' || !lowerCols.length)) return 'SAME';
     return m;
   }
+  /** Kolom milik tanah: sloof & balok buatan sendiri bisa bertumpu di sana. */
+  function landCols(f: number): Pt[] {
+    return f === lowestFloor ? landFrame(site).cols.map((c) => c.p) : [];
+  }
   /** Titik ujung balok sesuai mode tumpuan: kolom (lantai ini / bawah) → dinding → grid 5 cm; bebas → sesama balok → grid. */
   function beamSnapAt(p: Pt, mode: 'SAME' | 'BELOW' | 'FREE', excludeId?: string): Pt {
     if (mode === 'FREE') return beamFreeSnap(site, floor, p, excludeId);
-    const pts = (mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
+    const pts = [...(mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt), ...landCols(mode === 'BELOW' ? floor - 1 : floor)];
     const c = nearestPoint(pts, p[0], p[1], 0.4);
     if (c) return c;
     const w = snapToWall(site, floor, p[0], p[1], 0.3);
@@ -2308,7 +2665,8 @@ export function PlanFullscreenEditor({
       return;
     }
     if (handleStructClick(e)) return;
-    clearSelection();
+    // Mengambil angka untuk kalkulator tidak menutup isian yang sedang dibuka.
+    if (!calcPick) clearSelection();
     // Revisi 10 Des malam: klik kiri/kanan mouse tidak lagi menggeser denah (pakai klik roda atau scroll 2 jari).
     if (e.pointerType === 'mouse' && !(editLock && e.button === 0)) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -2320,16 +2678,48 @@ export function PlanFullscreenEditor({
     if (trySplitEdge(e)) return;
     e.stopPropagation();
     // Revisi 17 Des: Shift + klik ruangan = pilih banyak ruangan (atur elevasi sekaligus).
-    if (e.shiftKey && !readOnly) {
+    if ((e.shiftKey || (groupPick && !multiRoomIds.includes(r.id))) && !readOnly) {
+      // Ruangan yang sudah bergrup dipilih bersama seluruh grupnya.
+      const ids = groupOfRoom(site, r.id)?.room_ids ?? [r.id];
+      if (groupSel) clearSelection();
       setMultiRoomIds((cur) => {
+        if (!cur.length && groupOn && !groupOn.room_ids.includes(r.id)) return [...groupOn.room_ids, ...ids];
         const base = cur.length ? cur : selectedRoomId && selectedRoomId !== r.id && rooms.some((x) => x.id === selectedRoomId) ? [selectedRoomId] : [];
-        return base.includes(r.id) ? base.filter((x) => x !== r.id) : [...base, r.id];
+        return base.includes(r.id) ? base.filter((x) => !ids.includes(x)) : [...new Set([...base, ...ids])];
       });
       setSelectedRoomId(null);
       setSelectedOpKey(null);
       return;
     }
+    // Ruangan yang sudah terpilih: seret = geser semuanya; klik saja = pilih ruangan ini saja (diurus saat dilepas).
+    if (pickOn && multiRoomIds.includes(r.id)) {
+      const p = toWorld(e.clientX, e.clientY);
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      const rest = rooms.filter((x) => !multiRoomIds.includes(x.id)).map((x) => x.id);
+      setDrag({ kind: 'group', id: PICK_ID, tap: r.id, sx: p.x, sy: p.y, d: [0, 0], mine: groupPolys(site, multiRoomIds, floor, d.pos).map((x) => x.poly), rest: groupPolys(site, rest, floor, d.pos).map((x) => x.poly) });
+      return;
+    }
     if (multiRoomIds.length) setMultiRoomIds([]);
+    const grp = groupOfRoom(site, r.id);
+    if (grp) {
+      const now = Date.now();
+      const twice = groupTap.current.id === r.id && now - groupTap.current.t < 500;
+      groupTap.current = { id: r.id, t: now };
+      // Klik = seluruh grup; klik dua kali = masuk ke ruangan ini saja (tetap di dalam grup sampai klik di luar).
+      if (!twice && !(groupSel === grp.id && groupIn)) {
+        clearSelection();
+        setGroupSel(grp.id);
+        touchTapRef.current = null;
+        if (readOnly) return;
+        const p = toWorld(e.clientX, e.clientY);
+        (e.target as Element).setPointerCapture?.(e.pointerId);
+        const rest = rooms.filter((x) => !grp.room_ids.includes(x.id)).map((x) => x.id);
+        setDrag({ kind: 'group', id: grp.id, sx: p.x, sy: p.y, d: [0, 0], mine: groupPolys(site, grp.room_ids, floor, d.pos).map((x) => x.poly), rest: groupPolys(site, rest, floor, d.pos).map((x) => x.poly) });
+        return;
+      }
+      setGroupSel(grp.id);
+      setGroupIn(r.id);
+    } else if (groupSel) clearSelection();
     setSelectedRoomId(r.id);
     setSelectedOpKey(null);
     setSelectedStairId(null);
@@ -2583,9 +2973,9 @@ export function PlanFullscreenEditor({
       const x = xHeldRef.current;
       if (tid === 'plan-vertex' || tid === 'inner-dot') {
         const what = tid === 'inner-dot' ? 'titik dak' : 'titik ruangan';
-        text = x ? `Klik kiri: hapus ${what} ini` : `Drag: geser ${what} · Tahan X + klik: hapus`;
+        text = x ? `Klik kiri: hapus ${what} ini` : `Drag: geser ${what} · Shift + klik: pilih banyak dots · Tahan X + klik: hapus`;
       } else if (tid === 'xw-dot') {
-        text = x ? 'Klik: hapus dots dinding ini' : 'Drag: geser dots · Shift: kunci sudut 45° · Tahan X + klik: hapus';
+        text = x ? 'Klik: hapus dots dinding ini' : 'Drag: geser dots (sambil tahan Shift: kunci sudut 45°) · Shift + klik: pilih banyak dots · Tahan X + klik: hapus';
       } else if (tid === 'xw-hit') {
         text = x ? 'Klik: tambah dots di dinding ini' : 'Klik: edit Dinding Tambahan · Drag: geser dinding · Tahan X + klik: tambah dots';
       } else if (tid === 'xw-plus') {
@@ -2605,10 +2995,14 @@ export function PlanFullscreenEditor({
         text = 'Klik: Edit Kolom · Drag: geser kolom praktis di sepanjang dinding';
       } else if (tid === 'plan-stair') {
         text = 'Klik: pilih tangga (panel Tangga) · Drag: geser tangga';
+      } else if (tid === 'plot-dot') {
+        text = x ? 'Klik: hapus titik tanah ini' : 'Drag: geser titik tanah · Shift + klik: pilih banyak dots · Tahan X + klik: hapus';
+      } else if (tid === 'dot-pick') {
+        text = 'Drag: geser semua dots terpilih · Shift: kunci arah · Shift + klik: lepas dots ini';
       } else if (tid === 'beam-dot') {
-        text = 'Drag: geser ujung balok (menempel ke kolom/balok sesuai mode) · Shift: kunci sudut';
+        text = 'Drag: geser ujung balok (menempel ke kolom/balok sesuai mode; sambil tahan Shift: kunci sudut) · Shift + klik: pilih banyak dots';
       } else if (tid === 'void-dot') {
-        text = 'Drag: geser titik void';
+        text = 'Drag: geser titik void · Shift + klik: pilih banyak dots';
       } else if (tid === 'roof-line-hit') {
         text = 'Klik: edit garis atap (jenis, pecah, hapus) · Drag: geser garis';
       } else if (tid === 'plan-sloof-seg') {
@@ -2624,7 +3018,7 @@ export function PlanFullscreenEditor({
       } else if (structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing') {
         text = sloofDraft ? 'Klik: titik akhir balok · Shift: kunci sudut · Klik kanan: batal' : 'Klik: titik awal balok · Shift + klik kanan: ganti mode tumpuan';
       } else if (tid === 'plan-room') {
-        text = 'Klik: pilih ruangan · Shift + klik: pilih banyak (atur elevasi) · Drag: geser ruangan';
+        text = 'Klik: pilih ruangan · Shift + klik: pilih banyak (grup, elevasi) · Drag: geser ruangan';
       }
     }
     // Balok manual di bawah kursor (tanpa elemen khusus): tunjukkan cara edit.
@@ -2855,14 +3249,26 @@ export function PlanFullscreenEditor({
       // Notulen 02 (A.1): titik dak menempel sudut 45° / 90° / 135° / 180° / 270° terhadap titik tetangga.
       const room = site.rooms.find((r) => r.id === drag.id);
       const rc = d.pos.get(drag.id);
-      if (room && rc && !drag.vid && room.inner_slab_polygon) {
+      if (room && rc && !drag.vid) {
+        // 27 Des: sudut ruangan (sendiri lalu tetangga) paling dulu, supaya dak pas di ujung ruangan.
+        let best = 0.25 * Math.max(1, fontDot / 100);
+        let at: Pt | null = null;
+        for (const o of [room, ...rooms.filter((x) => x.id !== room.id)]) {
+          const orc = d.pos.get(o.id);
+          if (!orc || o.view_hidden) continue;
+          for (const q of roomPolyOf(o, orc)) {
+            const dd = Math.hypot(q[0] - p.x, q[1] - p.y);
+            if (dd < best - 1e-3) [best, at] = [dd, q];
+          }
+        }
+        if (at) return setDrag({ ...drag, x: at[0], y: at[1], moved: true, corner: true });
         const pts = innerSlabWorld(room, rc).map((q) => [q.x, q.y] as Pt);
         const n = pts.length;
         const sn = snapAngle45([nx, ny], [pts[(drag.idx + n - 1) % n], pts[(drag.idx + 1) % n]]);
         nx = sn[0];
         ny = sn[1];
       }
-      setDrag({ ...drag, x: nx, y: ny, moved: true });
+      setDrag({ ...drag, x: nx, y: ny, moved: true, corner: false });
       return;
     }
     if (drag.kind === 'vertex') {
@@ -2884,6 +3290,12 @@ export function PlanFullscreenEditor({
           }
         }
         if (bc) sn = { p: [bc[0], bc[1]], hint: 'As kolom lantai bawah', gx: bc[0], gy: bc[1] };
+      } else if (plots2d.length) {
+        const n = drag.world.length;
+        const q = snapDotToPlots([p.x, p.y], [drag.world[(drag.idx + n - 1) % n], drag.world[(drag.idx + 1) % n]], plots2d);
+        // Sudut ruangan atau kolom yang lebih dekat tetap didahulukan.
+        const far = (t: Pt) => Math.hypot(t[0] - p.x, t[1] - p.y);
+        if (q && (sn.hint !== 'Titik sudut ruangan lain' || far(q) < far(sn.p))) sn = { p: q, hint: 'Menempel batas tanah' };
       }
       setGuide(sn.gx != null || sn.gy != null ? { x: sn.gx, y: sn.gy } : null);
       const world = drag.world.map((q, i) => (i === drag.idx ? sn.p : q));
@@ -2928,20 +3340,37 @@ export function PlanFullscreenEditor({
       setDrag({ ...drag, x: nx, y: ny, moved });
       return;
     }
+    if (drag.kind === 'group') {
+      const p = toWorld(e.clientX, e.clientY);
+      const [dx, dy] = [p.x - drag.sx, p.y - drag.sy];
+      if (Math.hypot(dx, dy) < 0.05 && !drag.d[0] && !drag.d[1]) return;
+      setDrag({ ...drag, d: snapGroup(site, floor, drag.mine, drag.rest, dx, dy) });
+      return;
+    }
     const p = toWorld(e.clientX, e.clientY);
     const raw = { ...drag.rc, x: snap(p.x - drag.dx), y: snap(p.y - drag.dy) };
     const movingRoom = rooms.find((r) => r.id === drag.id);
+    // 26 Des: sisi tanah ikut jadi tempat menempel, tanpa melepas ruangan dari tetangga yang sudah ditempelinya.
+    const toLand = (room: RabRoom, from: Rect, rc: Rect): Rect => {
+      if (!plots2d.length) return rc;
+      // Sisi tanah yang lebih dekat daripada tepi ruangan lain didahulukan.
+      const near = stickToPlots(roomPolyOf(room, from), plots2d);
+      if (near && near.d < Math.hypot(rc.x - from.x, rc.y - from.y) - 1e-6) return { ...from, x: Math.round((from.x + near.dx) * 1000) / 1000, y: Math.round((from.y + near.dy) * 1000) / 1000 };
+      const s = stickToPlots(roomPolyOf(room, rc), plots2d);
+      if (!s || (Math.abs(rc.x - from.x) > 1e-6 && Math.abs(s.dx) > 1e-3) || (Math.abs(rc.y - from.y) > 1e-6 && Math.abs(s.dy) > 1e-3)) return rc;
+      return { ...rc, x: Math.round((rc.x + s.dx) * 1000) / 1000, y: Math.round((rc.y + s.dy) * 1000) / 1000 };
+    };
     if (movingRoom && isFreeRoom(movingRoom)) {
       // Tahap 3: ruangan diputar / bersisi miring menempel lewat titik sudutnya.
       const [sx, sy] = stickFree(roomPolyOf(movingRoom, raw), otherVerts(drag.id));
-      setDrag({ ...drag, rc: { ...raw, x: Math.round((raw.x + sx) * 1000) / 1000, y: Math.round((raw.y + sy) * 1000) / 1000 } });
+      setDrag({ ...drag, rc: toLand(movingRoom, raw, { ...raw, x: Math.round((raw.x + sx) * 1000) / 1000, y: Math.round((raw.y + sy) * 1000) / 1000 }) });
       return;
     }
     const others = rooms
       .filter((r) => r.id !== drag.id)
       .map((r) => d.pos.get(r.id)!)
       .filter(Boolean);
-    setDrag({ ...drag, rc: stick(raw, others) });
+    setDrag({ ...drag, rc: movingRoom ? toLand(movingRoom, raw, stick(raw, others)) : stick(raw, others) });
   };
 
   const onUp = (e?: React.PointerEvent) => {
@@ -2963,14 +3392,21 @@ export function PlanFullscreenEditor({
     touchTapRef.current = null;
     if (tap && e && Date.now() - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) setSidebarOpen(true);
     if (!drag) return;
-    if (drag.kind === 'room') {
-      const s = materialize(site);
-      const orig = d.pos.get(drag.id);
-      if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
-        // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
-        const s2 = moveBeamsWithRoom(s, drag.id, drag.rc.x - orig.x, drag.rc.y - orig.y, d.pos);
-        onChange(autoMergeSides({ ...s2, rooms: s2.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) }, [drag.id]));
+    if (drag.kind === 'group') {
+      const [dx, dy] = drag.d;
+      if (!drag.tap) onChange(moveGroup(site, drag.id, dx, dy));
+      else if (dx || dy) pickView && commitPick(moveGroup(pickView.site, PICK_ID, dx, dy));
+      else {
+        const ids = groupOfRoom(site, drag.tap)?.room_ids ?? [drag.tap];
+        if (groupPick) setMultiRoomIds(multiRoomIds.filter((x) => !ids.includes(x)));
+        else {
+          const g = groupOfRoom(site, drag.tap);
+          selectGroup(g?.id ?? null);
+          if (!g) setSelectedRoomId(drag.tap);
+        }
       }
+    } else if (drag.kind === 'room') {
+      dropRoom(drag.id, drag.rc);
     } else if (drag.kind === 'column') {
       if (drag.moved) {
         onChange(moveAttachedToColumn(patchColumn(site, floor, drag.col, { x: drag.x, y: drag.y }), floor, [drag.col.x, drag.col.y], [drag.x, drag.y]));
@@ -3040,8 +3476,8 @@ export function PlanFullscreenEditor({
           rooms: site.rooms.map((r) =>
             r.id === drag.id && drag.vid && r.voids
               ? { ...r, voids: r.voids.map((v) => (v.id === drag.vid ? { ...v, pts: v.pts.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) } : v)) }
-              : r.id === drag.id && r.inner_slab_polygon
-              ? { ...r, inner_slab_polygon: r.inner_slab_polygon.map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
+              : r.id === drag.id && !drag.vid
+              ? { ...r, inner_slab_polygon: dakDots(r, rc).map((q, i) => (i === drag.idx ? { ...q, x: Math.round((drag.x - rc.x) * 1000) / 1000, y: Math.round((drag.y - rc.y) * 1000) / 1000 } : q)) }
               : r,
           ),
         });
@@ -3113,7 +3549,8 @@ export function PlanFullscreenEditor({
     { id: '3D', label: '3D', testId: 'dwg-view-3d', on: view3d, run: () => setCanvasView('3D') },
     { id: 'TAMPAK', label: 'Tampak', testId: 'dwg-view-elev', on: canvasView === 'TAMPAK', run: () => setCanvasView('TAMPAK') },
   ];
-  const floorLabel = (f: number) => site.floor_names?.[String(f)] || (f >= 1 ? `Lt. ${f}` : floorName(site, f));
+  // 26 Des: nama lantai di tombol = nama di Kelola Lantai.
+  const floorLabel = (f: number) => floorName(site, f);
   const pickGround = () => {
     setLevel3d('GROUND');
     if (!view3d && floor !== lowestFloor) onFloorChange(lowestFloor);
@@ -3380,18 +3817,50 @@ export function PlanFullscreenEditor({
     setSidebarOpen(true);
   };
 
+  /** Potong Garis diterapkan; alat ditutup dan hasilnya disebut singkat. */
+  const finishCut = () => {
+    const r = cut.run();
+    if (!r) return;
+    onChange(r.site);
+    setStructTool(null);
+    clearSelection();
+    setWallCycleMsg(`Terpotong. ${r.dropped ? `${r.dropped} bagian dibuang` : 'Semua bagian disimpan'}${r.lost ? `, ${r.lost} bukaan ikut terhapus` : ''}.`);
+  };
+  /** Mulai Potong Garis, bila perlu langsung mengikuti batas satu bidang tanah. */
+  const startCut = (plotId?: string) => {
+    if (canvasView !== '2D') setCanvasView('2D');
+    clearSelection();
+    setPlacingNote(false);
+    setStructHint('');
+    setStructTool('cut');
+    cut.setSrc(plotId ? { k: 'PLOT', id: plotId } : null);
+    if (mobile) setSidebarOpen(false);
+  };
+
   // Batch 8: fitur Edit Struktur dipakai bersama oleh top bar 2 (layar kecil) dan bar bawah (monitor 1920 px ke atas).
   const structProps: StructMenuProps = {
     lowest: floors[0] === floor,
     filters: beamFiltersFor(site, floor),
     beamView,
     extraShow,
-    tool: structTool,
+    tool: dotTool ? 'dots' : structTool,
     beamAttach: site.beam_attach,
     onBeamAttach: (v) => onChange({ ...site, beam_attach: v === 'SAME' ? undefined : v }),
     onTool: (t0) => {
       // Update 22 Des: Edit / Hapus sloof = nyalakan filternya, lalu klik sloof (asli maupun tambahan) di denah.
       const t = t0 === 'sloof' ? null : t0;
+      if (t === 'cut') return startCut();
+      if (t === 'dots') {
+        if (canvasView !== '2D') setCanvasView('2D');
+        setStructTool(null);
+        setMultiRoomIds([]);
+        setPlacingNote(false);
+        setStructHint('');
+        setDotTool(!dotTool);
+        setDotRefs([]);
+        if (mobile) setSidebarOpen(false);
+        return;
+      }
       if (t0 === 'sloof') {
         setStructTool(null);
         setSloofDraft(null);
@@ -3542,6 +4011,11 @@ export function PlanFullscreenEditor({
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-3d" onClick={() => { setKebabOpen(false); setExp3dOpen(true); }}>
                       <Box /> Unduh 3D (SketchUp, Blender)
                     </button>
+                    {mobile && (
+                      <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" onClick={() => { setKebabOpen(false); setNotifOpen('help'); }} data-testid="kebab-help">
+                        <GraduationCap /> Cara memakai editor
+                      </button>
+                    )}
                     {rabId && !viewOnly && (
                       <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="client-link" onClick={() => { setKebabOpen(false); setLinkOpen(true); }}>
                         <Link2 /> Tautan 3D klien
@@ -3678,6 +4152,7 @@ export function PlanFullscreenEditor({
           <OverlayControls
             floor={floor}
             floors={floors}
+            nameOf={floorLabel}
             readOnly={readOnly}
             overlay={overlay}
             onOverlay={(o) => {
@@ -3691,8 +4166,7 @@ export function PlanFullscreenEditor({
             }}
           />
         }
-        overlayOn={ovFloor != null ? site.floor_names?.[String(ovFloor)] || `Lt. ${ovFloor}` : undefined}
-        onOverlayOff={() => setOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
+        dimsOn={showDims}
         dims={
           <>
             <Switch row on={showDims} label="Tampilkan dimensi" testId="dims-toggle" onChange={onShowDimsChange} />
@@ -3864,18 +4338,8 @@ export function PlanFullscreenEditor({
             <div className="flex min-h-0 flex-1 flex-col" style={mobile ? uiZoom : undefined}>
             <div className={`flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 ${mobile ? 'pb-1.5 pt-0' : 'py-2'}`}>
               <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-primary">
-                {openStair ? <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-primary/20 [&_svg]:!h-5 [&_svg]:!w-5"><Footprints /></span> : SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
-                {openStair ? (
-                  // 26 Des (Fariz): Edit Tangga menyebut tangga yang dibuka & bentuknya.
-                  <span className="flex min-w-0 flex-col leading-tight" data-testid="stair-panel-title">
-                    <span className="text-base">Tangga</span>
-                    <span className="truncate text-xs font-medium text-slate-500">
-                      {openStair.name} · {stairShapeName(openStair)}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
-                )}
+                {SIDE_TABS.find((t) => t.id === sidebarTab)?.icon}
+                <span className="truncate">{SIDE_TABS.find((t) => t.id === sidebarTab)?.label}</span>
               </h2>
               <div className="flex shrink-0 items-center gap-0.5">
                 {mobile && (
@@ -3916,6 +4380,7 @@ export function PlanFullscreenEditor({
                 <CheckPanel site={site} readOnly={readOnly} active={checkMark?.id} onGo={goIssue} onChange={onChange} />
               ) : sidebarTab === 'ground' ? (
                 <GroundRoadPanel
+                  front={facadeOf(site)}
                   elev0Cm={Math.round(elev0(site) * 100)}
                   ground={site.ground}
                   road={site.road}
@@ -3925,6 +4390,49 @@ export function PlanFullscreenEditor({
                 />
               ) : sidebarTab === 'tpl' ? (
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
+              ) : sidebarTab === 'group' ? (
+                <GroupPanel
+                  pick={pickView}
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  selected={groupSel}
+                  picked={multiRoomIds}
+                  picking={groupPick}
+                  mobile={mobile}
+                  onSelect={(id) => {
+                    selectGroup(id);
+                    const g = groupById(site, id);
+                    const fl = g && site.rooms.filter((r) => g.room_ids.includes(r.id)).map(floorKey);
+                    if (fl?.length && !fl.includes(floor)) onFloorChange(Math.min(...fl));
+                  }}
+                  onPick={(ids) => {
+                    clearSelection();
+                    setMultiRoomIds(ids);
+                    setGroupPick(true);
+                  }}
+                  onPicking={(on) => {
+                    if (on) clearSelection();
+                    setGroupPick(on);
+                    if (mobile && on) setSidebarOpen(false);
+                  }}
+                  onMake={groupPicked}
+                  onRoom={openInGroup}
+                  onSite={onChange}
+                />
+              ) : sidebarTab === 'plot' ? (
+                <PlotPanel
+                  site={site}
+                  floor={floor}
+                  readOnly={readOnly}
+                  selected={plotSel}
+                  onSelect={(id) => {
+                    clearSelection();
+                    setPlotSel(id);
+                  }}
+                  onSite={onChange}
+                  onCut={startCut}
+                />
               ) : sidebarTab === 'land' ? (
                 <LandSection
                   site={site}
@@ -4224,7 +4732,8 @@ export function PlanFullscreenEditor({
             </div>
           )}
           {/* Revisi 10 Des malam: notifikasi fitur Edit Struktur yang sedang aktif (tengah atas) + X untuk menonaktifkan. */}
-          {structTool && !readOnly && (() => {
+          {structTool === 'cut' && !readOnly && !view3d && <CutBar cut={cut} mobile={mobile} hasPlot={plots2d.length > 0} onApply={finishCut} onClose={() => setStructTool(null)} />}
+          {structTool && structTool !== 'cut' && !readOnly && (() => {
             const T: Record<string, [string, string]> = {
               addRoom: ['Tambah Ruangan', mobile ? 'Sentuh denah, tarik sampai seukuran ruangan, lalu lepas' : 'Klik denah, tarik sampai seukuran ruangan, lalu lepas. Tahan Shift untuk kotak persegi'],
               addKP: ['Tambah Kolom', 'Klik dinding lokasi yang ingin diberi Kolom'],
@@ -4264,29 +4773,29 @@ export function PlanFullscreenEditor({
           })()}
           {/* Kompas arah mata angin + input derajat; Revisi 14 Des: tombol ikon notifikasi & tutorial di bawahnya */}
           <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
+          <div className="flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md">
             <button
               type="button"
               onClick={() => setAngle(0)}
-              title="Klik untuk reset arah Utara ke atas (0°)"
+              title="Klik untuk mengembalikan tampilan denah ke 0°"
               className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100"
               aria-label="Kompas arah mata angin"
             >
               <svg viewBox="-22 -22 44 44" className="h-10 w-10">
-                <g transform={`rotate(${angle})`}>
+                <g transform={`rotate(${angle + (site.north ?? 0)})`}>
                   <circle cx={0} cy={0} r={19} fill="none" stroke="#cbd5e1" strokeWidth={1} />
                   <polygon points="0,-16 4,-2 0,-5 -4,-2" fill="#ef4444" />
                   <polygon points="0,16 4,2 0,5 -4,2" fill="#94a3b8" />
-                  <text x={0} y={-9.5} fontSize={6} fontWeight={700} textAnchor="middle" fill="#b91c1c">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 0 -11.5)`} x={0} y={-9.5} fontSize={6} fontWeight={700} textAnchor="middle" fill="#b91c1c">
                     U
                   </text>
-                  <text x={14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 14 0.0)`} x={14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     T
                   </text>
-                  <text x={0} y={14.5} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 0 12.5)`} x={0} y={14.5} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     S
                   </text>
-                  <text x={-14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} -14 0.0)`} x={-14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     B
                   </text>
                 </g>
@@ -4313,8 +4822,28 @@ export function PlanFullscreenEditor({
                 />
                 <span className="text-xs font-bold text-slate-600">°</span>
               </div>
+              {!mobile && !readOnly && site.rooms.length > 0 && (
+                <button type="button" className="rounded text-left text-[0.6875rem] font-semibold text-sky-800 underline-offset-2 hover:underline" title="Atur arah asli fasad: putar kompasnya saja atau seluruh denahnya" onClick={() => { setSidebarTab('plot'); setSidebarOpen(true); }} data-testid="facing-open">
+                  Fasad: {trueName(site, facadeOf(site))}
+                </button>
+              )}
             </div>
           </div>
+          {mobile && !calcOpen && notifOpen !== 'help' && (
+                <button
+                  type="button"
+                  onClick={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
+                  className={`grid h-10 w-10 place-items-center rounded-full border shadow-md ${calcOpen ? 'border-[#141414] bg-[#141414] text-primary' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+                  title="Kalkulator (K)"
+                  aria-label="Kalkulator"
+                  aria-expanded={calcOpen}
+                  data-sheet-keep=""
+                  data-testid="calc-btn"
+                >
+                  <Calculator className="h-5 w-5" />
+                </button>
+          )}
+          {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />}
           {!mobile && (
             <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
               {fixes.length > 0 && (
@@ -4347,9 +4876,8 @@ export function PlanFullscreenEditor({
               )}
               <div className="relative flex items-center">
                 {notifOpen === 'help' && (
-                  <div className="absolute right-full top-0 mr-2 w-max max-w-[60vw] rounded-card border border-slate-200 bg-white px-3 py-1.5 text-[0.6875rem] leading-relaxed text-slate-600 shadow-md" data-testid="notif-help-panel">
-                    <b>Scroll / klik roda:</b> Geser denah · <b>Ctrl+Scroll:</b> Zoom · <b>Ctrl+Drag:</b> Putar 360° · <b>Shift+Klik dinding:</b> Ganti penempatan dinding · <b>Klik/Drag pintu/jendela:</b> Geser ({stepCm}cm) & flip · <b>Klik ruangan:</b> Putar & sisi miring ·{' '}
-                    <b>{floorContacts.length}</b> sisi menyatu
+                  <div className="absolute right-full top-0 mr-2">
+                    <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile={false} view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />
                   </div>
                 )}
                 <button
@@ -4364,6 +4892,18 @@ export function PlanFullscreenEditor({
                   <GraduationCap className="h-5 w-5" />
                 </button>
               </div>
+              <button
+                  type="button"
+                  onClick={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
+                  className={`grid h-10 w-10 place-items-center rounded-full border shadow-md ${calcOpen ? 'border-[#141414] bg-[#141414] text-primary' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+                  title="Kalkulator (K)"
+                  aria-label="Kalkulator"
+                  aria-expanded={calcOpen}
+                  data-sheet-keep=""
+                  data-testid="calc-btn"
+                >
+                  <Calculator className="h-5 w-5" />
+                </button>
             </div>
           )}
           </div>
@@ -4397,7 +4937,7 @@ export function PlanFullscreenEditor({
           {structBelow && !readOnly && !view3d && <StructBottomBar menus={structMenus(structProps)} panelRef={leftPanelRef} />}
           {/* Kontrol Zoom */}
           {mobile ? (
-            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md" data-testid="zoom-card">
               {/* Revisi 11 Des: zoom mobile kembali horizontal */}
               <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out" aria-label="Zoom Out">
                 <ZoomOut />
@@ -4411,7 +4951,7 @@ export function PlanFullscreenEditor({
               </button>
             </div>
           ) : (
-          <div data-testid="zoom-card" className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+          <div data-testid="zoom-card" className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md">
               <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out">
                 <ZoomOut />
               </button>
@@ -4432,7 +4972,7 @@ export function PlanFullscreenEditor({
           <div ref={leftPanelRef} hidden={elevView && !elevDetail} style={elevView && !elevDetail ? { display: 'none' } : undefined} className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
             {selectedOp && (
               <div
-                className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}
+                className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}
                 data-testid="opening-inspector"
               >
                 <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex shrink-0 items-center justify-between gap-2 bg-white px-3 pb-1 pt-3">
@@ -4441,7 +4981,7 @@ export function PlanFullscreenEditor({
                       {selectedOp.type.code} · {selectedOp.type.name}
                     </span>
                     <span className="ml-1.5 text-slate-500">
-                      ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
+                      ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro, site)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
                     </span>
                   </div>
                   <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
@@ -4546,7 +5086,7 @@ export function PlanFullscreenEditor({
                               }}
                               className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
                             >
-                              {roomSideLabels(roomObj).map((nm, i) => (
+                              {roomSideLabels(roomObj, site).map((nm, i) => (
                                 <option key={i} value={i} disabled={roomObj.sides[i] === 'TERBUKA' && selectedOp.type.kind !== 'PAGAR'}>
                                   {nm}
                                 </option>
@@ -4773,7 +5313,7 @@ export function PlanFullscreenEditor({
               />
             )}
             {xwRoom && xwWall && (
-              <div className="pointer-events-auto max-h-[42dvh] w-[min(26rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="extra-wall-inspector">
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(26rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="extra-wall-inspector">
                 <ExtraWallCard
                   room={xwRoom}
                   wall={xwWall}
@@ -4798,7 +5338,7 @@ export function PlanFullscreenEditor({
                 const lop = selLamp.op ? d.openings.find((o) => topianLampKey(o) === selLamp.op) : null;
                 if (!lr || !lrc || (!lg && !lop)) return null;
                 return (
-                  <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="lamp-inspector">
+                  <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="lamp-inspector">
                     {lg ? (
                       <LampGroupCard site={site} room={lr} rc={lrc} group={lg} title={`${LAMP_META[lg.type].label} · ${lr.name}`} readOnly={readOnly} onSite={onChange} onClose={() => setLampSel(null)} />
                     ) : (
@@ -4813,27 +5353,27 @@ export function PlanFullscreenEditor({
                 );
               })()}
             {selElec && (
-              <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="elec-inspector">
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="elec-inspector">
                 <DeviceCard key={selElec.d.id} site={site} p={selElec} pos={d.pos} readOnly={readOnly} onSite={onChange} onClose={() => setElecSel(null)} onOpenPanel={setPanelPage} />
               </div>
             )}
             {pipeAcc && pipeAcc.q?.kind !== 'GROUND_TANK' && !pipeNetSel && (
-              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="pipe-acc-inspector">
+              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="pipe-acc-inspector">
                 <PipeAccCard key={pipeFixSel} site={site} acc={pipeAcc} pos={d.pos} readOnly={!!readOnly} onSite={onChange} onSelect={setPipeFixSel} onClose={() => setPipeFixSel(null)} />
               </div>
             )}
             {pipeNetSel && (
-              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
+              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg empty:hidden" data-testid="pipe-net-inspector">
                 <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} note={pipeNote} onError={(t) => (setPipeNetErr(t), setPipeNote(''))} onRemove={() => removePipe(pipeNetSel, pipeAt)} onBranch={() => startPipeAdd(pipeNetSel, view3d ? null : pipeAt)} onDrop={(id) => (onChange(removeAdded(site, id)), setPipeNetSel(null))} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeNote(''), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
               </div>
             )}
             {cabOn && cableSel(site, cabOn.sel) && (
-              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="cable-card">
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg`} data-testid="cable-card">
                 <CableCard site={site} sel={cabOn.sel} near={cabOn.keys} paths={cabPaths} path={cabPath} onPath={setCabTo} onSel={(k) => setCabPick({ ...cabOn, sel: k })} onClose={() => setCabPick(null)} />
               </div>
             )}
             {rebarSel && rebarPick && (
-              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="rebar-info-card">
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg`} data-testid="rebar-info-card">
                 <RebarInfoCard
                   site={site}
                   keys={rebarPick.keys}
@@ -4862,7 +5402,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
             {ghostBeam && !readOnly && (
-              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
+              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
                 <button
                   type="button"
@@ -4987,6 +5527,31 @@ export function PlanFullscreenEditor({
                 endHold();
                 return;
               }
+              // 27 Des: Shift + klik dots (atau alat Pilih Dots) = pilih banyak dots. Dots yang sudah terpilih diurus lapisannya sendiri.
+              if (dotsOk && e.button === 0 && !e.ctrlKey && !e.metaKey && !xHeldRef.current && (e.shiftKey || dotTool)) {
+                const h = dotAt(e.clientX, e.clientY, e.pointerType === 'touch');
+                if (h && !dotRefs.includes(h.ref)) {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setMultiRoomIds([]);
+                  toggleDot(h.ref);
+                  return;
+                }
+                // Meleset sedikit dari dots tidak mengganti pilihan jadi ruangan.
+                if (!h && e.shiftKey && dotRefs.length) {
+                  e.stopPropagation();
+                  return;
+                }
+              }
+              // 27 Des: Shift + klik di atas lampu, saklar, atau perabot = pilih ruangannya.
+              if (e.shiftKey && e.button === 0 && !readOnly && !structTool && !canvasMode && /^(lamp-hit|elec-hit|furn-object)$/.test((e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid') || '')) {
+                const q = toWorld(e.clientX, e.clientY);
+                const r = rooms.find((x) => {
+                  const rc = d.pos.get(x.id);
+                  return !!rc && !x.view_hidden && pointInPoly(roomPolyOf(x, rc), q.x, q.y);
+                });
+                if (r) return beginRoomDown(e, r);
+              }
               // QA 18 Des: Shift + klik kanan = menu mode tumpuan balok (kolom lantai ini / kolom lantai bawah / bebas).
               if (e.pointerType === 'mouse' && e.button === 2 && e.shiftKey && !readOnly) {
                 e.stopPropagation();
@@ -5012,7 +5577,7 @@ export function PlanFullscreenEditor({
               if (e.pointerType === 'touch' && !replayRef.current && !canvasMode && !placingNote) {
                 const obj = (e.target as Element).closest?.('[data-testid]');
                 // Tab Finishing: furnitur & railing langsung bisa diseret tanpa menahan dulu.
-                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^(xw-(dot|plus)|tpl-frame-hit)$/.test(obj?.getAttribute('data-testid') || '');
+                const direct = sidebarTab === 'finish' && /^(furn-object|rail-span|rail-dot)$/.test(obj?.getAttribute('data-testid') || '') || /^(xw-(dot|plus)|tpl-frame-hit|dot-pick|group-(anchor|rotate))$/.test(obj?.getAttribute('data-testid') || '');
                 const onBeam = obj === e.currentTarget && beamEdit.list.length > 0 && !structTool && !!beamHitAt(toWorld(e.clientX, e.clientY), 0.25);
                 if (obj && !direct && (onBeam || (obj !== e.currentTarget && e.currentTarget.contains(obj)))) {
                   e.stopPropagation();
@@ -5050,7 +5615,7 @@ export function PlanFullscreenEditor({
               if (!readOnly && !canvasMode && !structTool && !xHeldRef.current && e.button === 0 && !e.ctrlKey && !e.metaKey && beamEdit.list.length > 0) {
                 const p = toWorld(e.clientX, e.clientY);
                 const tid0 = (e.target as Element).closest?.('[data-testid]')?.getAttribute('data-testid');
-                const hit = tid0 === 'beam-dot' || (tid0 === 'plan-column' && extraShow.includes('KOLOM')) ? undefined : beamHitAt(p, e.pointerType === 'touch' ? 0.25 : 0.15);
+                const hit = tid0 === 'beam-dot' || tid0 === 'dot-pick' || (tid0 === 'plan-column' && extraShow.includes('KOLOM')) ? undefined : beamHitAt(p, e.pointerType === 'touch' ? 0.25 : 0.15);
                 if (hit) {
                   e.stopPropagation();
                   clearSelection();
@@ -5085,6 +5650,15 @@ export function PlanFullscreenEditor({
           >
             {lockCss && !canvasMode && <style>{lockCss}</style>}
             <g ref={worldRef} transform={`translate(${vb.cx}, ${vb.cy}) scale(${zoom}) rotate(${angle}) translate(${-vb.cx - pan.x}, ${-vb.cy - pan.y})`}>
+              {/* 27 Des: tanah paling bawah. Bentuk bangunan dilubangi dari tanah, jadi warna ruangan tetap sama & garis batasnya tidak menimpa bangunan. */}
+              {plots2d.length > 0 && (
+                <>
+                  <PlotClip holes={plotHoles} box={vb}>
+                    {plotFills(false)}
+                    <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1} data-testid="plot-lines">{drawPrims('tanah', (p) => p.layer === 'TANAH' && !p.fr)}</g>
+                  </PlotClip>
+                </>
+              )}
               {rooms.map((r) => {
                 const rc = d.pos.get(r.id);
                 if (!rc || hiddenRoomIds.has(r.id) || r.view_hidden) return null;
@@ -5211,18 +5785,25 @@ export function PlanFullscreenEditor({
               <g pointerEvents="none">
                 {pipeDraw || ground2d ? (
                   <>
-                    <g opacity={ground2d ? 0.3 : plumbFade} data-testid="plan-faded">{drawPrims('bukan-pipa', (p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI')}</g>
+                    <g opacity={ground2d ? 0.3 : plumbFade} data-testid="plan-faded">{drawPrims('bukan-pipa', (p) => p.layer !== 'PIPA' && p.layer !== 'SANITASI' && p.layer !== 'TANAH')}</g>
                     <g>{drawPrims('pipa', (p) => p.layer === 'PIPA' || p.layer === 'SANITASI')}</g>
                   </>
                 ) : dimOthers ? (
                   <>
-                    <g opacity={0.2}>{drawPrims('redup', (p) => !hiLayers.has(p.layer))}</g>
+                    <g opacity={0.2}>{drawPrims('redup', (p) => !hiLayers.has(p.layer) && p.layer !== 'TANAH')}</g>
                     <g>{drawPrims('sorot', (p) => hiLayers.has(p.layer))}</g>
                   </>
                 ) : (
-                  drawPrims('semua')
+                  drawPrims('semua', (p) => p.layer !== 'TANAH')
                 )}
               </g>
+              {/* 27 Des: tanah yang dibawa ke depan (Bring to Top) digambar di atas denah. */}
+              {plots2d.some((p) => p.front) && (
+                <g data-testid="plot-front-layer">
+                  {plotFills(true)}
+                  <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1}>{drawPrims('tanah-depan', (p) => p.layer === 'TANAH' && !!p.fr)}</g>
+                </g>
+              )}
 
               {(() => {
                 // Revisi 14 Des: sisi yang sedang diedit panjangnya di form → outline kuning + latar kuning transparan.
@@ -5677,13 +6258,13 @@ export function PlanFullscreenEditor({
                   {aimEdge && <line x1={aimEdge.A[0]} y1={aimEdge.A[1]} x2={aimEdge.B[0]} y2={aimEdge.B[1]} stroke="#16a34a" strokeOpacity={0.6} strokeWidth={0.25} strokeLinecap="round" pointerEvents="none" data-testid="rail-aim" />}
                 </g>
               )}
-              {drag?.kind === 'room' &&
+              {ghostRoom &&
                 (() => {
-                  const mr = rooms.find((r) => r.id === drag.id);
+                  const mr = rooms.find((r) => r.id === ghostRoom.id);
                   if (mr && isFreeRoom(mr))
                     return (
                       <polygon
-                        points={roomPolyOf(mr, drag.rc).map((q) => q.join(',')).join(' ')}
+                        points={roomPolyOf(mr, ghostRoom.rc).map((q) => q.join(',')).join(' ')}
                         fill="#facc15"
                         fillOpacity={0.35}
                         stroke="#ca8a04"
@@ -5691,14 +6272,16 @@ export function PlanFullscreenEditor({
                         pointerEvents="none"
                       />
                     );
-                  return <rect x={drag.rc.x} y={drag.rc.y} width={drag.rc.w} height={drag.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" />;
+                  return <rect x={ghostRoom.rc.x} y={ghostRoom.rc.y} width={ghostRoom.rc.w} height={ghostRoom.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" data-testid="room-ghost" />;
                 })()}
+              {/* Tangga & tanah yang digeser dengan tombol panah. */}
+              {keyGhost.map((g, i) => <polygon key={`kg${i}`} points={g.map((p) => p.join(',')).join(' ')} fill="#facc15" fillOpacity={0.3} stroke="#ca8a04" strokeWidth={0.04} pointerEvents="none" data-testid="key-ghost" />)}
 
               {/* Update 22 Des: Dinding Tambahan — klik, seret, tambah/hapus dots */}
               <ExtraWallCanvas
                 items={rooms.flatMap((r) => {
                   const rc = d.pos.get(r.id);
-                  return rc && r.extra_walls?.length && !hiddenRoomIds.has(r.id) && !r.view_hidden ? [{ room: r, poly: roomPolyOf(r, drag?.kind === 'room' && drag.id === r.id ? drag.rc : rc) }] : [];
+                  return rc && r.extra_walls?.length && !hiddenRoomIds.has(r.id) && !r.view_hidden ? [{ room: r, poly: roomPolyOf(r, ghostRoom?.id === r.id ? ghostRoom.rc : rc) }] : [];
                 })}
                 sel={xwSel}
                 showDots={selectedRoomId}
@@ -6031,6 +6614,11 @@ export function PlanFullscreenEditor({
               )}
 
               {structTool === 'addRoom' && !readOnly && <RoomDrawLayer site={site} floor={floor} toWorld={toWorld} k={fontDot / 100} angle={angle} onDraw={finishRoomDraw} onSmall={() => setStructHint('Kotak terlalu kecil. Tarik minimal 50 cm di kedua arah.')} />}
+              {plotOn?.frame && plots2d.includes(plotOn) && !ground2d && floor === lowestFloor && <PlotFrameLayer site={site} plot={plotOn} />}
+              {plotOn && plots2d.includes(plotOn) && !readOnly && !plotOn.lock && !plotOn.hide?.includes('DOTS') && !canvasMode && !structTool && !ground2d && (
+                <PlotHandles site={site} floor={floor} plot={plotOn} k={fontDot / 100} angle={angle} toWorld={toWorld} xHeld={xHeld} onSite={onChange} />
+              )}
+              {structTool === 'cut' && !readOnly && <CutLayer site={site} floor={floor} cut={cut} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {pipeAdd && !readOnly && <PipeAddLayer site={site} floor={floor} ground={ground2d} draft={pipeAdd} toWorld={toWorld} k={fontDot / 100} onDraft={setPipeAdd} onDone={finishPipeAdd} onError={setPipeAddErr} />}
 
               {/* Kabel: klik = info & sorotan jalurnya; di bawah lampu & alat supaya keduanya tetap mudah dipilih. */}
@@ -6109,7 +6697,7 @@ export function PlanFullscreenEditor({
                           aria-label={`Titik sudut ${i + 1} ${selectedRoom.name}`}
                         />
                         {/* Notulen 02 (A.2): huruf titik di dalam lingkaran */}
-                        {!(hasInnerSlab(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
+                        {!(dakEdit && dakShown(selectedRoom) && innerSlabWorld(selectedRoom, selectedRc).some((d0) => Math.hypot(d0.x - q[0], d0.y - q[1]) < 0.05)) && (
                         <text x={q[0]} y={q[1]} fontSize={0.16 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="plan-dot-label">
                           {dotName(i)}
                         </text>
@@ -6142,8 +6730,31 @@ export function PlanFullscreenEditor({
                 );
               })()}
 
+              {/* 27 Des: filter Dak Lantai: klik ruangan untuk memunculkan dots dak-nya (di bawah dots supaya dots di sudut bersama tetap terambil) */}
+              {dakFilter && !readOnly && !canvasMode &&
+                rooms.map((r) => {
+                  const rc = d.pos.get(r.id);
+                  if (!rc || r.view_hidden || selectedRoomId === r.id || !dakShown(r)) return null;
+                  return (
+                    <polygon
+                      key={`dh-${r.id}`}
+                      points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      data-testid="dak-hit"
+                      aria-label={`Dak ${r.name}`}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                        e.stopPropagation();
+                        clearSelection();
+                        setSelectedRoomId(r.id);
+                      }}
+                    />
+                  );
+                })}
+
               {/* T6d: titik dak dalam ruangan terpilih bisa digeser; klik sisi menambah titik */}
-              {selectedRoom && selectedRc && !readOnly && !canvasMode && hasInnerSlab(selectedRoom) && (() => {
+              {selectedRoom && selectedRc && !readOnly && !canvasMode && dakEdit && dakShown(selectedRoom) && (() => {
                 const base = innerSlabWorld(selectedRoom, selectedRc);
                 const pts = base.map((q, i) => (drag?.kind === 'innerDot' && drag.id === selectedRoom.id && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
                 return (
@@ -6163,12 +6774,20 @@ export function PlanFullscreenEditor({
                           data-testid="inner-edge"
                           onPointerDown={(e) => {
                             e.stopPropagation();
-                            const cur = selectedRoom.inner_slab_polygon!;
+                            const cur = dakDots(selectedRoom, selectedRc);
                             onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: insertInnerDot(cur, i) } : r)) });
                           }}
                         />
                       );
                     })}
+                    {drag?.kind === 'innerDot' && drag.id === selectedRoom.id && drag.corner && !drag.vid && (
+                      <g pointerEvents="none" data-testid="inner-dot-corner">
+                        <circle cx={drag.x} cy={drag.y} r={0.26 * (fontDot / 100)} fill="none" stroke={DAK_COLOR} strokeOpacity={0.5} strokeWidth={0.05 * (fontDot / 100)} />
+                        <text x={drag.x} y={drag.y - 0.36 * (fontDot / 100)} fontSize={0.14 * (fontDot / 100)} fontWeight={700} textAnchor="middle" fill={DAK_COLOR}>
+                          Sudut ruangan
+                        </text>
+                      </g>
+                    )}
                     {pts.map((q, i) => (
                       <g key={q.label}>
                         <circle
@@ -6176,7 +6795,7 @@ export function PlanFullscreenEditor({
                           cy={q.y}
                           r={0.15 * (fontDot / 100)}
                           fill="#ffffff"
-                          stroke="#ca8a04"
+                          stroke={DAK_COLOR}
                           strokeWidth={0.04 * (fontDot / 100)}
                           className="cursor-move"
                           data-testid="inner-dot"
@@ -6187,7 +6806,7 @@ export function PlanFullscreenEditor({
                             // Notulen 02 (A.1): X + klik kiri (atau kanan) = hapus titik dak (minimal 3 titik), sama seperti titik ruangan.
                             if (xHeldRef.current && (e.button === 0 || e.button === 2)) {
                               e.preventDefault();
-                              const cur = selectedRoom.inner_slab_polygon!;
+                              const cur = dakDots(selectedRoom, selectedRc);
                               if (cur.length > 3) onChange({ ...site, rooms: site.rooms.map((r) => (r.id === selectedRoom.id ? { ...r, inner_slab_polygon: cur.filter((_, j) => j !== i) } : r)) });
                               return;
                             }
@@ -6195,7 +6814,7 @@ export function PlanFullscreenEditor({
                             setDrag({ kind: 'innerDot', id: selectedRoom.id, idx: i, x: q.x, y: q.y, moved: false });
                           }}
                         />
-                        <text x={q.x} y={q.y} fontSize={0.13 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill="#a16207" pointerEvents="none" data-testid="inner-dot-label">
+                        <text x={q.x} y={q.y} fontSize={0.13 * (fontDot / 100)} fontWeight={800} textAnchor="middle" dominantBaseline="central" fill={DAK_COLOR} pointerEvents="none" data-testid="inner-dot-label">
                           {q.label}
                         </text>
                       </g>
@@ -6224,12 +6843,8 @@ export function PlanFullscreenEditor({
                     const mid = `autovoid-${r.id}`;
                     return (
                       <g key={mid} data-testid="auto-void-shape">
-                        <mask id={mid} maskUnits="userSpaceOnUse" x={rc.x - 50} y={rc.y - 50} width={rc.w + 100} height={rc.h + 100}>
-                          <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#ffffff" />
-                          <polygon points={dak.map((q) => q.join(',')).join(' ')} fill="#000000" />
-                        </mask>
                         {/* Notulen 02 (A.1): void transparan; tangga di bawahnya tidak digambar */}
-                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="transparent" fillOpacity={0} mask={`url(#${mid})`} data-below-stairs={below.length} />
+                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="transparent" fillOpacity={0} data-below-stairs={below.length} />
                       </g>
                     );
                   })}
@@ -6555,24 +7170,19 @@ export function PlanFullscreenEditor({
                     const y1 = y0 + b.l;
                     const k = fontDot / 100;
                     const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
-                    const cy = (y0 + y1) / 2;
-                    const cx = (x0 + x1) / 2;
-                    const segs: [Pt, Pt, string][] = [
-                      [[rc.x, cy], [x0, cy], f2(x0 - rc.x)],
-                      [[x1, cy], [rc.x + rc.w, cy], f2(rc.x + rc.w - x1)],
-                      [[cx, rc.y], [cx, y0], f2(y0 - rc.y)],
-                      [[cx, y1], [cx, rc.y + rc.h], f2(rc.y + rc.h - y1)],
-                    ];
                     return (
                       <g key={rr.id} data-testid="kuda-margin-info" pointerEvents="none">
-                        {segs.map(([a, c, t], i) => (
-                          <g key={i}>
-                            <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#0891b2" strokeWidth={0.02} strokeDasharray="0.06 0.04" />
-                            <text x={(a[0] + c[0]) / 2 + (i > 1 ? 0.08 : 0)} y={(a[1] + c[1]) / 2 - (i < 2 ? 0.06 : 0)} fontSize={0.12 * k} fontWeight={700} textAnchor={i > 1 ? 'start' : 'middle'} fill="#0e7490">
-                              {t} m
-                            </text>
-                          </g>
-                        ))}
+                        {kudaGaps(roomPolyOf(rr, rc), x0, y0, x1, y1).map(({ dir, a, b: c, len }) => {
+                          const tall = dir === 'ATAS' || dir === 'BAWAH';
+                          return (
+                            <g key={dir} data-testid={`kuda-gap-${dir}`} data-len={len}>
+                              <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#0891b2" strokeWidth={0.02} strokeDasharray="0.06 0.04" />
+                              <text x={(a[0] + c[0]) / 2 + (tall ? 0.08 : 0)} y={(a[1] + c[1]) / 2 - (tall ? 0 : 0.06)} fontSize={0.12 * k} fontWeight={700} textAnchor={tall ? 'start' : 'middle'} fill="#0e7490">
+                                {f2(len)} m
+                              </text>
+                            </g>
+                          );
+                        })}
                       </g>
                     );
                   })}
@@ -6580,21 +7190,78 @@ export function PlanFullscreenEditor({
               )}
 
               {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
-              <g pointerEvents="none" data-testid="plan-dots">
-                {rooms
-                  .filter((r) => hasInnerSlab(r))
+              <g data-testid="plan-dots">
+                {dakEdit && rooms
+                  .filter((r) => dakShown(r) && !r.view_hidden)
                   .map((r) => {
                     const rc = d.pos.get(r.id);
                     if (!rc) return null;
-                    const pts = innerSlabWorld(r, rc);
+                    const pts = innerSlabWorld(r, rc).map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
                     return (
                       <g key={`in-${r.id}`}>
-                        <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="#ca8a04" strokeWidth={0.03} strokeDasharray="0.12 0.08" />
+                        <polygon pointerEvents="none" data-testid="dak-line" points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke={DAK_COLOR} strokeWidth={selectedRoomId === r.id ? 0.05 : 0.035} strokeDasharray="0.16 0.08" />
                       </g>
                     );
                   })}
 
               </g>
+              {/* Selama memilih ruangan atau grupnya terpilih, klik di atas lampu, perabot & dinding tetap mengenai ruangannya. */}
+              {!readOnly && !canvasMode && !structTool && !lockKey && (groupPick || multiRoomIds.length > 0 || (groupOn && !groupIn)) &&
+                rooms.map((r) => {
+                  const rc = d.pos.get(r.id);
+                  if (!rc || r.view_hidden || (!groupPick && !multiRoomIds.length && !groupOn?.room_ids.includes(r.id))) return null;
+                  return <polygon key={`hit-${r.id}`} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="transparent" className={groupOn || multiRoomIds.includes(r.id) ? 'cursor-move' : 'cursor-pointer'} onPointerDown={(e) => beginRoomDown(e, r)} data-testid="room-hit" aria-label={r.name} />;
+                })}
+              {groupOn && !ground2d && !canvasMode && !structTool && (
+                <GroupLayer
+                  site={site}
+                  floor={floor}
+                  group={groupOn}
+                  k={fontDot / 100}
+                  angle={angle}
+                  toWorld={toWorld}
+                  readOnly={readOnly}
+                  inside={!!groupIn}
+                  ghost={drag?.kind === 'group' ? drag.d : keyMove?.t === 'group' ? keyMove.d : null}
+                  onTurn={(deg) => onChange(rotateGroup(site, groupOn.id, deg))}
+                  onAnchor={(p) => onChange(patchGroup(site, groupOn.id, { anchor: p }))}
+                />
+              )}
+              {pickView && !ground2d && !canvasMode && !structTool && !lockKey && (
+                <GroupLayer
+                  site={pickView.site}
+                  floor={floor}
+                  group={pickView.group}
+                  k={fontDot / 100}
+                  angle={angle}
+                  toWorld={toWorld}
+                  readOnly={readOnly}
+                  inside={false}
+                  bare
+                  ghost={drag?.kind === 'group' && drag.tap ? drag.d : keyMove?.t === 'pick' ? keyMove.d : null}
+                  onTurn={(deg) => commitPick(rotateGroup(pickView.site, PICK_ID, deg))}
+                  onAnchor={(p) => commitPick(patchGroup(pickView.site, PICK_ID, { anchor: p }))}
+                />
+              )}
+              {dotsOn && (
+                <DotPickLayer
+                  all={dotAll}
+                  picked={dotMove}
+                  nudge={keyMove?.t === 'dots' ? keyMove.d : null}
+                  k={fontDot / 100}
+                  angle={angle}
+                  tap={dotTool}
+                  toWorld={toWorld}
+                  onToggle={(ref) => {
+                    // Dots yang ikut karena menempel dilepas lewat dots yang dipilih di titik yang sama.
+                    const h = dotMove.find((x) => x.ref === ref);
+                    const at = h && dotMine.find((m) => Math.hypot(m.p[0] - h.p[0], m.p[1] - h.p[1]) < 0.02);
+                    toggleDot(dotRefs.includes(ref) ? ref : (at?.ref ?? ref));
+                  }}
+                  onMove={(q) => onChange(moveDots(site, dotMove, q, beamEdit.list))}
+                />
+              )}
+              {calcPick && !view3d && <CalcLayer site={site} floor={floor} mode={calcPick} hidden={hiddenRoomIds} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
               {checkMark?.floor === floor && (
                 <g key={checkMark.id} className="pointer-events-none" data-testid="check-mark">
@@ -6613,7 +7280,7 @@ export function PlanFullscreenEditor({
               </button>
             )}
 
-            {selectedRoom && selectedRc && !selectedOp && floatPos && !lockOn && (
+            {selectedRoom && selectedRc && !selectedOp && floatPos && !lockOn && !dotsOn && (
                 <>
                 {/* Revisi 17 Des: tombol floating ruangan hanya ikon, bertumpuk ke bawah (25 Des): Edit · Salin · Informasi. Update 22 Des: Pengaturan bentuk (sudut) pindah ke Edit Ruangan. */}
                 <div className="absolute z-20 flex flex-col gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="room-float-btns">
@@ -6650,6 +7317,7 @@ export function PlanFullscreenEditor({
                 ) : (
                   <span />
                 )}
+                {!readOnly && <SizeClipFloat site={site} room={selectedRoom} cls={FLOAT_ICON_BTN} onSite={onChange} onMsg={setWallCycleMsg} />}
                 {!readOnly && (
                   <button
                     type="button"
@@ -6676,6 +7344,9 @@ export function PlanFullscreenEditor({
                 >
                   <Info className="h-4 w-4" />
                 </button>
+                {!readOnly && !ground2d && plots2d.length > 0 && (
+                  <OrderFloatBtns what="denah" other="tanah" top={!plots2d.some((p) => p.front)} onTop={(v) => onChange(plots2d.reduce((s, p) => setPlot(s, p.id, { front: v ? undefined : true }), site))} />
+                )}
                 </div>
                 {infoOpen && (
                   <RoomInfoFloat left={floatPos.left} room={floatPos.room} top={floatPos.top}>
@@ -6685,12 +7356,57 @@ export function PlanFullscreenEditor({
                 </>
             )}
 
+            {!selectedRoom && plotOn && plots2d.includes(plotOn) && floatPos && !readOnly && !lockOn && !dotsOn && !ground2d && !canvasMode && !structTool && (
+              <div className="absolute z-20 flex flex-col gap-1.5" style={{ left: floatPos.left, top: floatPos.top }} data-testid="plot-float-btns">
+                <OrderFloatBtns what="tanah" other="denah" top={!!plotOn.front} onTop={(v) => onChange(setPlot(site, plotOn.id, { front: v || undefined }))} />
+              </div>
+            )}
+
+          {dotsOn && <DotPickBar count={dotMove.length} joined={dotJoin} tap={dotTool} mobile={mobile} onJoined={setDotJoin} onClose={closeDots} />}
           {multiRoomIds.length > 0 && !readOnly && (
             <MultiElevBar
               rooms={multiRoomIds.map((id) => site.rooms.find((x) => x.id === id)).filter((x): x is RabRoom => !!x)}
               site={site}
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
-              onClose={() => setMultiRoomIds([])}
+              onGroup={groupPicked}
+              pick={pickView}
+              mobile={mobile}
+              onSettings={() => {
+                setSidebarTab('group');
+                setSidebarOpen(true);
+              }}
+              tap={groupPick}
+              onClose={() => {
+                setMultiRoomIds([]);
+                setGroupPick(false);
+              }}
+            />
+          )}
+          {groupPick && !multiRoomIds.length && !readOnly && (
+            <div className="absolute left-1/2 top-3 z-30 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-card border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md" role="status" data-testid="group-pick-hint">
+              {mobile ? 'Ketuk' : 'Klik'} ruangan yang ingin dipilih
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setGroupPick(false)} aria-label="Batal memilih ruangan">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {groupOn && !view3d && (
+            <GroupBar
+              site={site}
+              group={groupOn}
+              readOnly={readOnly}
+              mobile={mobile}
+              inside={groupIn ? (site.rooms.find((r) => r.id === groupIn)?.name ?? null) : null}
+              onInside={() => {
+                setGroupIn(null);
+                setSelectedRoomId(null);
+              }}
+              onSettings={() => {
+                setSidebarTab('group');
+                setSidebarOpen(true);
+              }}
+              onClose={() => selectGroup(null)}
+              onSite={onChange}
             />
           )}
 
@@ -6786,7 +7502,7 @@ export function PlanFullscreenEditor({
           )}
           {stairPick && !readOnly && (
             <div className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-control border-[1.5px] border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow" data-testid="stair-pick-banner">
-              Klik titik awal (anak tangga pertama) di Lt. {floor}. Ujung atas otomatis menempel ke void.
+              Klik titik awal (anak tangga pertama) di {floorName(site, floor)}. Ujung atas otomatis menempel ke void.
               <button type="button" className="rounded-control border border-amber-400 bg-white px-2 py-0.5" onClick={() => setStairPick(null)}>
                 Batal
               </button>
@@ -6795,6 +7511,29 @@ export function PlanFullscreenEditor({
         </div>
       </div>
 
+      {calcOpen && (
+        <CalcPanel
+          site={site}
+          mobile={mobile}
+          pick={calcPick}
+          onPick={(m) => {
+            if (m) {
+              // Angka diambil dari denah 2D, dan alat lain berhenti dulu supaya kliknya tidak berebut.
+              if (canvasView !== '2D') setCanvasView('2D');
+              setStructTool(null);
+              setPlacingNote(false);
+              setPlumbTool(null);
+              setPipeAdd(null);
+              setStairPick(null);
+              setRailPick(null);
+              closeDots();
+              setRoomPage(null);
+            }
+            setCalcPick(m);
+          }}
+          onClose={closeCalc}
+        />
+      )}
       {mobile && roomPage && site.rooms.some((r) => r.id === roomPage) && (
         <RoomEditPage
           site={site}
@@ -6809,6 +7548,7 @@ export function PlanFullscreenEditor({
           savedAt={savedAt}
           canUndo={pastRef.current.length > 0}
           canRedo={futureRef.current.length > 0}
+          onCalc={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
           onClose={() => {
             // Kembali ke kanvas: buka lantai ruangan terakhir yang diedit dan tetap pilih ruangan itu.
             const r = site.rooms.find((x) => x.id === roomPage);
@@ -6826,7 +7566,7 @@ export function PlanFullscreenEditor({
           site={site}
           title={title}
           floor={floor}
-          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI'), viewStair, viewRoom, dims: showDims, dimModes }}
+          initial={{ showStruct, beam: beamView, extra: extraShow.filter((k) => k !== 'BESI' && k !== 'DAK'), viewStair, viewRoom, dims: showDims, dimModes }}
           onClose={() => setPdfOpen(false)}
         />
       )}

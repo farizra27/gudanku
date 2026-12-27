@@ -14,8 +14,9 @@
  */
 import type { RabColJoin, RabRebar, RabRebarKind, RabRebarMatKind, RabRebarSpec, RabSiteModel, RabStair } from '@/types/rab';
 import { calcView, rawView } from './rabAreaRoom';
+import { landFrame } from './rabPlotFrame';
 import { areaColumnPoints, areaStructTotals } from './rabAreaStruct';
-import { beamDimsAt, isRingFloor } from './rabElevation';
+import { beamDimsAt, isRingFloor, floorBases, groundAt } from './rabElevation';
 import { headRuns, OPEN_BEAM } from './rabOpenHead';
 import { parapetColExtra, parapetFrames, parapetSpans } from './rabParapetFrame';
 import { drawWallT, floorKey, floorsOf, layoutSite, placeOpenings, roomPolyOf } from './rabPlan';
@@ -478,6 +479,15 @@ export function rebarPieces(full: RabSiteModel): RebarPiece[] {
     const d = wallBeamDims(site, b);
     free.push({ kind: b.kind, floor: b.floor, w: d.w, h: d.h, a: [b.x1, b.y1], b: [b.x2, b.y2] });
   }
+  // Milik tanah: kolomnya berdiri di muka tanah, balok & sloofnya sendiri-sendiri.
+  const LF = landFrame(full);
+  const e0 = floorBases(full).get(floors[0]) ?? 0;
+  for (const c of LF.cols) {
+    const below = r3(e0 - groundAt(full, c.p[0], c.p[1]));
+    if (c.kind === 'KP') smallCol(floors[0], c.p, c.h, c.w, st.sloof_h);
+    else add({ kind: 'K1', floor: floors[0], w: c.w, h: c.l, len: c.h, sink: below, begel_from: below, top: r3(c.h - below), parts: [{ label: 'Hak', m: L.hook }, { label: 'Anchorage', m: L.anchor }, { label: 'Tinggi kolom tanah', m: c.h }], a: c.p });
+  }
+  for (const b of LF.beams) free.push({ kind: b.kind, floor: floors[0], w: b.w, h: b.h, a: b.a, b: b.b });
   for (const s of [...mergeSegs(segs), ...free]) {
     const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
     add({ ...s, len, parts: [{ label: 'Hak', m: L.hook }, { label: 'Panjang balok', m: r3(len) }, { label: 'Hak', m: L.hook }] });

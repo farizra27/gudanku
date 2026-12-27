@@ -192,18 +192,6 @@ input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='
   font-size: 0.875rem !important;
   line-height: 1.25rem;
 }
-/* 26 Des: tabel rangkaian Edit Tangga (7 kolom) harus muat di layar HP. */
-.gk-seg select:not([multiple]):not([size]),
-.gk-seg input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']) {
-  font-size: 0.75rem !important;
-}
-.gk-seg select:not([multiple]):not([size]) {
-  min-height: 2.5rem;
-  height: 2.5rem;
-  padding: 0 1.1rem 0 0.375rem;
-  background-size: 0.75rem 0.75rem;
-  background-position: right 0.25rem center;
-}
 /* Revisi 10 Des malam: dropdown kecil di top bar Editor DWG (mis. Overlay) = ukuran teks tombol bar (text-xs). */
 select.gk-xs:not([multiple]):not([size]) {
   font-size: 0.75rem !important;

@@ -221,7 +221,7 @@ function BathRoomCard({ site, room: r, readOnly, selected, onSite, onSelect, inl
 
 function WpFields({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const up = upstandM(site);
-  const names = roomSideLabels(r);
+  const names = roomSideLabels(r, site);
   const cur = r.wp?.cm;
   const own = Object.keys(r.wp?.sides || {}).length;
   return (
@@ -638,7 +638,7 @@ function SidePick({ site, host, readOnly, onHost }: { site: RabSiteModel; host: 
         const h = mine.find((x) => x.side === Number(e.target.value));
         if (h) onHost(h);
       }} data-testid="bath-side">
-        {roomSideLabels(host.room).map((nm, i) => <option key={i} value={i} disabled={!mine.some((x) => x.side === i)}>{nm}</option>)}
+        {roomSideLabels(host.room, site).map((nm, i) => <option key={i} value={i} disabled={!mine.some((x) => x.side === i)}>{nm}</option>)}
       </select>
     </label>
   );

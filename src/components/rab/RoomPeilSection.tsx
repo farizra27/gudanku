@@ -35,17 +35,19 @@ export function slopeAround(r: Pick<RabRoom, 'peil' | 'peil_slope'>, d: number):
 }
 
 export function RoomPeilSection({
+  site,
   room: r,
   readOnly,
   sloofW,
   onPatch,
 }: {
+  site: { north?: number };
   room: RabRoom;
   readOnly?: boolean;
   sloofW?: number;
   onPatch: (id: string, p: Partial<RabRoom>) => void;
 }) {
-  const labels = roomSideLabels(r);
+  const labels = roomSideLabels(r, site);
   const low = hasPeil(r);
   const [open, setOpen] = React.useState(low);
   const set = (p: Partial<RabRoom>) => onPatch(r.id, p);

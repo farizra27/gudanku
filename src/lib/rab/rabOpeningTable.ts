@@ -86,7 +86,7 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
         opening_idx: o.opening_idx,
         unit_idx: o.unit_idx,
         floor: floorKey(r),
-        side: roomSideLabels(r)[o.side] ?? '',
+        side: roomSideLabels(r, site)[o.side] ?? '',
         through: o.through,
         hand: swap ? other(o.hand) : o.hand,
         swap,
@@ -107,7 +107,7 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
     .sort((a, b) => (a.type.kind === b.type.kind ? a.type.code.localeCompare(b.type.code, 'id', { numeric: true }) : a.type.kind === 'PINTU' ? -1 : 1));
 }
 
-export const DOOR_MODEL = { SWING: 'Swing', SLIDING: 'Geser', BARN: 'Geser gantung (barn)', DOUBLE_SWING: 'Double swing', PIVOT: 'Pivot' } as const;
+export const DOOR_MODEL = { SWING: 'Swing', SLIDING: 'Geser', BARN: 'Geser gantung (barn)', DOUBLE_SWING: 'Double swing', PIVOT: 'Pivot', BIFOLD: 'Double bifold (lipat)' } as const;
 export const WINDOW_MODEL = { STANDARD: 'Standar', SWING_H: 'Swing samping', SWING_V: 'Top-hung', DOUBLE_SWING: 'Double swing' } as const;
 export const modelLabel = (t: RabOpeningType) =>
   t.kind === 'PINTU' ? DOOR_MODEL[t.door_variant || 'SWING'] : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
@@ -117,7 +117,7 @@ export const matLabel = (t: RabOpeningType) => (t.mat === 'ALUMINIUM' ? `Alumini
 export function swingParts(t: RabOpeningType): { hand: boolean; dir: boolean; slide: boolean } {
   if (t.kind === 'PINTU') {
     const v = t.door_variant || 'SWING';
-    return { hand: v !== 'DOUBLE_SWING', dir: v !== 'SLIDING', slide: v === 'SLIDING' || v === 'BARN' };
+    return { hand: v !== 'DOUBLE_SWING' && v !== 'BIFOLD', dir: v !== 'SLIDING', slide: v === 'SLIDING' || v === 'BARN' };
   }
   const v = t.window_variant || 'STANDARD';
   return { hand: v === 'SWING_H', dir: v !== 'STANDARD', slide: false };

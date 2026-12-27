@@ -1,12 +1,12 @@
 'use client';
 
 /** Tanah & Jalan (sidebar): kelandaian tanah serta jalan di sisi bangunan. Dipindah dari Settings top bar 2 (Revisi 24 Des). */
+import { roadSideName, type Compass } from '@/lib/rab/rabFacing';
 import React from 'react';
 import type { RabGroundSlope, RabRoad } from '@/types/rab';
 import { DraftNumber, Toggle } from './RabUi';
 
-const DIR: Record<RabGroundSlope['dir'], string> = { DEPAN: 'Depan', KANAN: 'Kanan', BELAKANG: 'Belakang', KIRI: 'Kiri' };
-const DIRS = Object.keys(DIR) as RabGroundSlope['dir'][];
+const DIRS: RabGroundSlope['dir'][] = ['DEPAN', 'KANAN', 'BELAKANG', 'KIRI'];
 
 const card = 'flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-3 shadow-sm';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
@@ -25,6 +25,7 @@ export function RoadGroundIcon() {
 }
 
 export function GroundRoadPanel({
+  front,
   elev0Cm,
   ground,
   road,
@@ -33,6 +34,8 @@ export function GroundRoadPanel({
   onRoad,
 }: {
   /** Elevasi lantai utama lantai 1 dari muka tanah (cm), hanya info. */
+  /** Sisi fasad: sebutan Depan / Belakang mengikutinya. */
+  front: Compass;
   elev0Cm: number;
   ground?: RabGroundSlope;
   road?: RabRoad;
@@ -65,7 +68,7 @@ export function GroundRoadPanel({
             <select value={dir} disabled={readOnly} onChange={(e) => setG(pct || 1, e.target.value as RabGroundSlope['dir'])} className={field} aria-label="Arah tanah turun" data-testid="ground-slope-dir">
               {DIRS.map((k) => (
                 <option key={k} value={k}>
-                  {DIR[k]}
+                  {roadSideName(front, k)}
                 </option>
               ))}
             </select>
@@ -90,7 +93,7 @@ export function GroundRoadPanel({
               <select value={r.side} disabled={readOnly} onChange={(e) => setR({ side: e.target.value as RabRoad['side'] })} className={field} aria-label="Sisi jalan" data-testid="road-side">
                 {DIRS.map((k) => (
                   <option key={k} value={k}>
-                    {DIR[k]}
+                    {roadSideName(front, k)}
                   </option>
                 ))}
               </select>

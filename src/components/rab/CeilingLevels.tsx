@@ -118,7 +118,7 @@ export function CeilingLevels({ site, room: r, readOnly, onSite }: { site: RabSi
   const h0 = model?.height.get(floor) ?? 3;
   const R = Math.max(vb.w, vb.h, h0);
   const cam = { from: [mid[0] + R * 0.35, mid[1] + R * 0.85, z0 + h0 * 0.1] as P3, to: [mid[0], mid[1], z0 + h0 * 0.8] as P3 };
-  const sides = roomSideLabels(r);
+  const sides = roomSideLabels(r, site);
   const dropText = (d: number) => (Math.abs(d) < 0.0005 ? '0 cm' : `${d > 0 ? '−' : '+'}${(Math.round(Math.abs(d) * 1000) / 10).toLocaleString('id-ID')} cm`);
 
   return (

@@ -207,7 +207,7 @@ export function ExtraWallCard({
 }
 
 export function RoomExtraWallSection({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (next: RabSiteModel) => void }) {
-  const labels = roomSideLabels(r);
+  const labels = roomSideLabels(r, site);
   const N = sideCount(r);
   const list = r.extra_walls || [];
   const [pick, setPick] = React.useState('0:END');

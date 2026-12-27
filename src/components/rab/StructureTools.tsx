@@ -7,7 +7,7 @@
  * - Inspektor segmen sloof (hapus/pulihkan segmen otomatis, ubah/hapus segmen manual).
  */
 import React from 'react';
-import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Anchor, ChevronDown, Layers, Move, MoveHorizontal, Pencil, Plus, RotateCcw, Ruler, Save, Scissors, Trash2, Undo2, X } from 'lucide-react';
 import type { AreaColumn } from '@/lib/rab/rabAreaStruct';
 import type { BeamFilter, ColumnPoint } from '@/lib/rab/rabStructure';
 import type { RebarPiece } from '@/lib/rab/rabRebar';
@@ -16,7 +16,7 @@ import { DraftNumber, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
-export type StructTool = null | 'addRoom' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
+export type StructTool = null | 'addRoom' | 'cut' | 'dots' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -52,6 +52,7 @@ export const OVERLAY_INIT: OverlayState = { floor: null, opacity: 45, dx: 0, dy:
 export function OverlayControls({
   floor,
   floors,
+  nameOf,
   readOnly,
   overlay,
   onOverlay,
@@ -59,6 +60,8 @@ export function OverlayControls({
 }: {
   floor: number;
   floors: number[];
+  /** Nama lantai (Kelola Lantai). */
+  nameOf: (f: number) => string;
   readOnly: boolean;
   overlay: OverlayState;
   onOverlay: (o: OverlayState) => void;
@@ -70,6 +73,18 @@ export function OverlayControls({
     <>
       {others.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="overlay-controls">
+          {overlay.floor != null && (
+            <button
+              type="button"
+              className="inline-flex h-[34px] max-w-full items-center gap-1.5 self-start whitespace-nowrap rounded-full border-[1.5px] border-primary bg-primary/15 px-2.5 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
+              onClick={() => onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
+              title="Matikan overlay"
+              aria-label={`Matikan overlay ${nameOf(overlay.floor)}`}
+              data-testid="overlay-off"
+            >
+              <Layers /> <span className="truncate">Overlay {nameOf(overlay.floor)}</span> <X />
+            </button>
+          )}
           <div className="flex items-center gap-2">
             <select
               aria-label="Overlay lantai lain"
@@ -83,7 +98,7 @@ export function OverlayControls({
               <option value="">Overlay: tidak ada</option>
               {others.map((f) => (
                 <option key={f} value={f}>
-                  Overlay Lt. {f}
+                  Overlay {nameOf(f)}
                 </option>
               ))}
             </select>
@@ -134,7 +149,7 @@ export function OverlayControls({
                     <RotateCcw /> Sejajar
                   </button>
                   <button type="button" className={btnSecondary} onClick={onSaveOverlay} data-testid="overlay-save">
-                    <Save /> Simpan posisi Lt. {overlay.floor}
+                    <Save /> Simpan posisi {nameOf(overlay.floor)}
                   </button>
                 </>
               )}
@@ -569,7 +584,7 @@ export function PlintInspector({
 }
 
 /** Revisi 10 Des malam: NO_PEIL = sembunyikan gambar peil; NO_STAIR_IND = sembunyikan indikator tangga lantai bawah. */
-export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA' | 'BESI' | 'NO_FURN';
+export type ShowExtra = 'CAKAR' | 'KOLOM' | 'GANTUNG' | 'BERSIH' | 'NO_PEIL' | 'NO_STAIR_IND' | 'PLINT' | 'LISTRIK' | 'PIPA' | 'BESI' | 'NO_FURN' | 'DAK';
 export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   CAKAR: 'Cakar Ayam',
   KOLOM: 'Kolom Induk / Praktis',
@@ -581,8 +596,11 @@ export const SHOW_EXTRA_LABEL: Record<ShowExtra, string> = {
   LISTRIK: 'Kelistrikan',
   PIPA: 'Pemipaan',
   BESI: 'Besi Tulangan',
+  DAK: 'Dak Lantai',
   NO_FURN: 'Hide Furniture & Aksesoris',
 };
+/** Garis & dots Dak Lantai (ruangan = kuning). */
+export const DAK_COLOR = '#7c3aed';
 /** Pilihan Tampilan yang tidak meredupkan gambar lain. */
 export const QUIET_EXTRA: ShowExtra[] = ['BERSIH', 'NO_PEIL', 'NO_STAIR_IND', 'NO_FURN'];
 /** 26 Des: pilihan Tampilan yang termasuk struktur (ikut mati lewat Sembunyikan Tampilan Struktur). */
@@ -610,6 +628,7 @@ export function autoMenuIcon(label: string): React.ReactNode {
   if (t.startsWith('geser')) return <Move />;
   if (t.includes('ukuran')) return <Ruler />;
   if (t.startsWith('ujung')) return <Anchor />;
+  if (t.startsWith('potong')) return <Scissors />;
   if (t.startsWith('pulihkan')) return <Undo2 />;
   return <Pencil />;
 }

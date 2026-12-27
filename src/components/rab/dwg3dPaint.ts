@@ -34,7 +34,7 @@ export function makePaint3(site: RabSiteModel, model: Model3, real: boolean) {
   const tmpC = new THREE.Color();
   const gableOn = gablePaintFaces(site) > 0;
   /** Batch 23: balok punya cat sendiri per sisi; balok gantung di dalam dinding ikut dinding. */
-  const partOf = (it: Item3): PaintPart | undefined => (it.gable ? 'GABLE' : it.kind === 'BEAM' && !it.hang ? 'BEAM' : undefined);
+  const partOf = (it: Item3): PaintPart | undefined => (it.gable ? 'GABLE' : it.plotPart ? 'LAND' : it.kind === 'BEAM' && !it.hang ? 'BEAM' : undefined);
   const paintGeom = (g0: THREE.BufferGeometry, shade: boolean, it: Item3): THREE.BufferGeometry => {
     // Update 22 Des: balok, kolom & parapet — muka mendatar (bawah balok, puncak) juga ikut cat ruangan.
     const flatToo = it.kind === 'BEAM' || it.kind === 'COLUMN' || it.sub === 'PARAPET';

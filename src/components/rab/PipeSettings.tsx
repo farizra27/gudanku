@@ -175,7 +175,7 @@ function ValveSection({ site, readOnly, onSave }: { site: RabSiteModel; readOnly
               <b className="block truncate text-slate-900">{f.why}</b>
               <span className="text-slate-500">
                 {floorName(site, f.floor)}
-                {room ? ` · ${roomSideLabels(room)[f.spot.side] ?? 'dinding'}` : ''}
+                {room ? ` · ${roomSideLabels(room, site)[f.spot.side] ?? 'dinding'}` : ''}
               </span>
             </span>
             <DraftNumber value={toCm(f.spot.z)} decimals={1} disabled={readOnly || linked} onCommit={(v) => v > 0 && onSave(patchValve(site, f.key, { z: zMax(v) }))} className={`${small} w-16`} aria-label={`Elevasi ball valve ${f.why} (cm)`} data-testid="uni-valve-row-cm" />

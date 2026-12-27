@@ -30,10 +30,11 @@ import {
 import type { RabSiteModel, RabStair, RabStairRailing, RabStairSegment, RabStairSoffit } from '@/types/rab';
 import { SOFFIT_HINT, SOFFIT_LABEL, soffitBeam, soffitOf, soffitT, stairConcrete, trapQty } from '@/lib/rab/rabStairSoffit';
 import { attachStairToVoid, createAutoStair, floorAbove, floorToFloor, upperVoids, type AutoShape } from '@/lib/rab/rabStairAuto';
+import { floorName } from '@/lib/rab/rabFloors';
 import { copyStair } from '@/lib/rab/rabClipboard';
 import { DraftNumber, DraftText, btnGhostSm, btnSecondary } from './RabUi';
 import { StairThumb } from './CardThumbs';
-import { StairSegments } from './StairSegments';
+import { StairRuns } from './StairRuns';
 
 /**
  * QA 18 Des (revisi): Menonjol ↔ Terbenam. Menonjol = trap di lantai ruangan bawah, ujung atasnya di tepi ruangan
@@ -142,12 +143,6 @@ export function StairsSection({
   const [xyClip, setXyClip] = React.useState<{ x: number; y: number } | null>(null);
   // Revisi 10 Des malam: tangga Tampilan → Struktur perlu konfirmasi (ikut dihitung RAB).
   const [confirmStruct, setConfirmStruct] = React.useState<{ id: string; act: 'MAKE' | 'COPY' } | null>(null);
-  const addSeg = (st: RabStair, kind: RabStairSegment['kind']) => {
-    const segs = [...(st.segments || [])];
-    if (segs.length) segs[segs.length - 1] = { ...segs[segs.length - 1], turn: segs[segs.length - 1].turn ?? 90 };
-    segs.push(kind === 'FLIGHT' ? { id: rabUid(), kind, steps: 4 } : { id: rabUid(), kind });
-    patch(st.id, { segments: segs });
-  };
   // Revisi 17 Des: tangga otomatis ke void lantai atas.
   const up = floorAbove(site, floor);
   const voids = React.useMemo(() => upperVoids(site, floor), [site, floor]);
@@ -172,7 +167,7 @@ export function StairsSection({
   return (
     <div className="flex flex-col gap-3" data-testid="stairs-section">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-bold text-slate-900">Tangga Lt. {floor}</span>
+        <span className="text-sm font-bold text-slate-900">Tangga {floorName(site, floor)}</span>
         {!readOnly && (
           <>
             <button type="button" className={btnSecondary} onClick={() => addStair('LURUS')}>
@@ -189,9 +184,9 @@ export function StairsSection({
       </div>
       {!readOnly && up != null && (
         <div className="flex flex-col gap-2 rounded-card border-[1.5px] border-sky-200 bg-sky-50/60 p-2.5" data-testid="stair-auto">
-          <span className="text-xs font-bold text-sky-900">Tangga otomatis ke void Lt. {up}</span>
+          <span className="text-xs font-bold text-sky-900">Tangga otomatis ke void {floorName(site, up)}</span>
           {voids.length === 0 ? (
-            <p className="text-[0.6875rem] text-slate-600">Belum ada void di Lt. {up}. Buat void di ruangan Lt. {up} (tab Void) dulu, lalu pilih di sini.</p>
+            <p className="text-[0.6875rem] text-slate-600">Belum ada void di {floorName(site, up)}. Buat void di ruangan {floorName(site, up)} (tab Void) dulu, lalu pilih di sini.</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2">
@@ -256,7 +251,7 @@ export function StairsSection({
         return (
           <div
             key={st.id}
-            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? '-order-1 border-amber-400 bg-primary/5' : 'border-slate-200 bg-white'}`}
+            className={`flex flex-col gap-2 rounded-card border-2 p-3 ${open ? 'border-amber-400 bg-primary/5' : 'border-slate-200 bg-white'}`}
             data-testid="stair-card"
           >
             <button type="button" className="flex items-center gap-3 text-left" aria-expanded={open} onClick={() => onSelect?.(open ? null : st.id)} data-testid="stair-head">
@@ -270,18 +265,6 @@ export function StairsSection({
                 </span>
               </span>
             </button>
-            {/* 26 Des (Fariz): rangkaian tampil paling atas begitu tangga dibuka. */}
-            {open && st.kind === 'LURUS' && (
-              <StairSegments
-                st={st}
-                going={g.goings[0] ?? 0.28}
-                readOnly={readOnly}
-                view={view}
-                onSegs={(segments) => patch(st.id, { segments })}
-                onAdd={(kind) => addSeg(st, kind)}
-                onRemove={() => remove(st.id)}
-              />
-            )}
             {st.view_only && (
               <div className="flex flex-wrap items-center gap-2 rounded-control border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800" data-testid="stair-view-only">
                 Salinan tampilan · tidak masuk hitungan RAB
@@ -417,7 +400,7 @@ export function StairsSection({
                     </span>
                     {!readOnly && up != null && (
                       <button type="button" className={`${btnGhostSm} self-start`} onClick={() => attach(st.id)} data-testid="stair-attach-void" title="Geser & putar tangga agar anak tangga teratas menempel ke pinggir void terdekat di lantai atas">
-                        Tempel ujung atas ke void Lt. {up}
+                        Tempel ujung atas ke void {floorName(site, up)}
                       </button>
                     )}
                   </div>
@@ -618,7 +601,7 @@ export function StairsSection({
                   )}
                 </div>
 
-                {st.kind === 'PUTAR' ? (
+                {st.kind === 'TRAP' ? null : st.kind === 'PUTAR' ? (
                   <div className="grid grid-cols-3 gap-2">
                     <label className={lbl}>
                       Diameter (m)
@@ -642,8 +625,10 @@ export function StairsSection({
                       </select>
                     </label>
                   </div>
-                ) : null}
-                {!readOnly && st.kind !== 'LURUS' && (
+                ) : (
+                  <StairRuns st={st} g={g} readOnly={readOnly} view={view} onPatch={(p) => patch(st.id, p)} />
+                )}
+                {!readOnly && (
                   <button type="button" className={`${btnGhostSm} self-start text-red-700`} onClick={() => remove(st.id)}>
                     <Trash2 /> Hapus tangga
                   </button>

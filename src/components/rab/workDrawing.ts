@@ -3,6 +3,7 @@
  * denah listrik, dan detail kusen. Tampak, potongan & detail kusen diambil dari model 3D yang sama dengan Editor 3D,
  * jadi selalu cocok dengan denah.
  */
+import { facadeOf, sideName, trueName } from '@/lib/rab/rabFacing';
 import * as THREE from 'three';
 import type { DimMode, RabSiteModel, RabWorkSheet } from '@/types/rab';
 import { buildModel3, GROUND, type Item3, type Model3 } from '@/lib/rab/rab3d';
@@ -29,7 +30,8 @@ export type SheetKind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 
 export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 'Tampak', POTONGAN: 'Potongan', LISTRIK: 'Denah listrik', KUSEN: 'Detail kusen', TABEL: 'Tabel pintu & jendela' };
 export const SHEET_KINDS = Object.keys(SHEET_LABEL) as SheetKind[];
 export const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500];
-export const ORTHO_LABEL: Record<OrthoView, string> = { S: 'Tampak Depan (Selatan)', U: 'Tampak Belakang (Utara)', T: 'Tampak Kanan (Timur)', B: 'Tampak Kiri (Barat)' };
+/** Tampak Depan = sisi fasad. */
+export const orthoLabel = (site: RabSiteModel, v: OrthoView) => `Tampak ${sideName(facadeOf(site), v)} (${trueName(site, v)})`;
 
 export interface WorkDrawingOpts {
   kinds: SheetKind[];
@@ -722,7 +724,7 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
       const h = pts.map((p) => p[0] * VIEW_AXES[v].u[0] + p[1] * VIEW_AXES[v].u[1]);
       return [Math.min(...h), Math.max(...h)];
     };
-    const r = fitScale((s) => res.map(([v, q]) => orthoFig(ORTHO_LABEL[v], q, s, lv, { shade: o.shade, section: false, grids: outer(v) })), paper, 50, fixed);
+    const r = fitScale((s) => res.map(([v, q]) => orthoFig(orthoLabel(site, v), q, s, lv, { shade: o.shade, section: false, grids: outer(v) })), paper, 50, fixed);
     sheets.push(...pack('Tampak', r.figs, paper));
   }
   if (has('POTONGAN') && model && lv) {

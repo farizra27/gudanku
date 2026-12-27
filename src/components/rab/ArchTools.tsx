@@ -424,7 +424,7 @@ function ArchFields({ site, item, readOnly, onSite, onSelect, onGone }: { site: 
       <input type="color" value={normHex(p[key]) ?? def} disabled={readOnly} onChange={(e) => set({ [key]: e.target.value })} className="h-8 w-full cursor-pointer rounded-control border border-slate-200 bg-white p-0.5" aria-label={`${label} arch`} data-testid={`arch-${key}`} />
     </label>
   );
-  const names = roomSideLabels(h.room);
+  const names = roomSideLabels(h.room, site);
   const hosts = archHosts(site, floorKey(h.room)).filter((x) => x.room.id === h.room.id);
   const pickOn = (on: boolean) => `min-h-[32px] rounded-full border px-2.5 font-semibold ${on ? 'border-primary bg-primary/15 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`;
   return (

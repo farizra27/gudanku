@@ -52,6 +52,7 @@ import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { calcView } from './rabAreaRoom';
 import { areaColumnPoints } from './rabAreaStruct';
+import { bandQuad, landFrame, landWalls } from './rabPlotFrame';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
@@ -163,6 +164,8 @@ export interface Item3 {
   roomId?: string;
   /** Batch 24: dinding kuda-kuda / ampig beserta ring & kolom praktisnya (cat sendiri, lihat RabSiteModel.paint_gable). */
   gable?: true;
+  /** Dinding, kolom & balok milik tanah (cat sendiri, lihat RabPlot.frame). */
+  plotPart?: true;
   /** Dinding: kunci garis as (kelompok untuk filter Potong). */
   wallKey?: string;
   /** Dinding: varian tinggi penuh atau rendah (filter Dinding Rendah / Potong). */
@@ -233,6 +236,8 @@ export interface Item3 {
 export type DoorAnim =
   | { mode: 'ROT'; px: number; py: number; ang: number }
   | { mode: 'SLIDE'; dx: number; dy: number }
+  /** 27 Des: daun kedua pintu lipat: ujung dalamnya ikut daun pertama yang berputar `ang` di engsel (px, py), ujung luarnya tetap di rel. (qx, qy) = sambungan kedua daun. */
+  | { mode: 'FOLD'; px: number; py: number; ang: number; qx: number; qy: number }
   /** QA 18 Des: putar di sumbu mendatar (ax, ay) melalui (px, py, pz) — jendela top-hung. ang rad (aturan tangan kanan di koordinat denah). */
   | { mode: 'AXIS'; px: number; py: number; pz: number; ax: number; ay: number; ang: number };
 
@@ -1625,6 +1630,33 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         addG({ kind: 'FOOT', floor: GROUND, gsub: 'SLOOF', color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, z0 - sh - da, z0 - sh - db) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
       }
     }
+    // Dinding & struktur milik tanah: berdiri di muka tanah, ikut kelandaiannya.
+    {
+      const LF = landFrame(site);
+      const seen = (p: { view_hidden?: boolean }) => !p.view_hidden;
+      const gzAt = (p: Pt) => groundAt(site, p[0], p[1], gc);
+      const lift = (q: Pt[], z: number): SP3[] => q.map((p) => [p[0], p[1], gzAt(p) + z] as SP3);
+      const block = (q: Pt[], a: number, b: number): Solid3 => ({ type: 'hexa', bot: lift(q, a), top: lift(q, b) });
+      landWalls(site, tw).filter((w) => seen(w.plot)).forEach((w, k) => {
+        const wk = `${lowest}|tanah|${w.plot.id}|${w.side}|${k}`;
+        for (const low of [false, true]) add({ kind: 'WALL', plotPart: true, floor: lowest, wallKey: wk, low, solid: block(w.quad, 0, low ? Math.min(w.brick, LOW_WALL_H) : w.brick) });
+        face(lowest, w.a, w.b, f2);
+        walls.push({ key: wk, floor: lowest, a: w.a, b: w.b, out: w.out });
+      });
+      // Kolom berdiri sendiri (tanpa dinding) selalu tampak; di dalam dinding mengikuti filter Kolom.
+      for (const c of LF.cols.filter((x) => seen(x.plot) && (showCol || x.bare))) {
+          const z = gzAt(c.p);
+          add({ kind: 'COLUMN', plotPart: true, floor: lowest, solid: { type: 'obox', ...colBox(lowest, c.p[0], c.p[1], c.w, c.l, c.rot), z0: z, z1: z + c.h } });
+        }
+      const multi = floors.length > 1 && site.rooftop?.floor !== [...floors].sort((a, b) => a - b)[1];
+      const [bSub, bOn] = multi ? (['BALOK', showBalok] as const) : (['RING', showRing] as const);
+      for (const b of LF.beams.filter((x) => seen(x.plot))) {
+        if (b.kind === 'SLOOF') add({ kind: 'SLOOF', floor: GROUND, gsub: 'SLOOF', solid: block(bandQuad(b), -b.h, 0) });
+        // Balok anak di dalam dinding: tanpa plester sedikit lebih tebal dari dindingnya supaya terlihat.
+        else if (bOn || b.kind === 'INDUK') add({ kind: 'BEAM', plotPart: true, floor: lowest, sub: bSub, ...(b.kind === 'ANAK' ? { color: '#0d9488' } : {}), solid: block(bandQuad({ ...b, w: b.kind === 'ANAK' ? (skin ? tw - 0.004 : Math.max(b.w, t) + 0.012) : flush(b.w) }), b.top - b.h, b.top) });
+      }
+      for (const s of LF.stone.filter((x) => seen(x.plot))) add({ kind: 'FOOT', floor: GROUND, gsub: 'SLOOF', color: '#d6d3d1', solid: { type: 'hexa', bot: lift(bandQuad({ ...s, w: 0.6 }), -0.75), top: lift(bandQuad({ ...s, w: 0.3 }), -sh) } });
+    }
     // Sloof tangga: satu balok di bawah optrede terbawah.
     for (const t of stairs3(lowest)) {
       const q = t.kind === 'TRAP' ? null : stairSloofRect(t, st.sloof_w);
@@ -2029,6 +2061,12 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const n = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * side, (B[1] - A[1]) * side])(P(0), P(0, 1));
     return { mode: 'ROT', px: H[0], py: H[1], ang: (v[0] * n[1] - v[1] * n[0] >= 0 ? 1 : -1) * angAbs };
   };
+  /** Sepasang daun lipat: engsel di hs, sambungan di ms, ujung rel di es. */
+  const fold = (hs: number, ms: number, off: number): [DoorAnim, DoorAnim] => {
+    const r1 = rot(hs, ms, off, sd, (80 * Math.PI) / 180) as Extract<DoorAnim, { mode: 'ROT' }>;
+    const q = P(ms, off);
+    return [r1, { mode: 'FOLD', px: r1.px, py: r1.py, ang: r1.ang, qx: q[0], qy: q[1] }];
+  };
   const slide = (d: number): DoorAnim => ({ mode: 'SLIDE', dx: u[0] * d, dy: u[1] * d });
   const { a, b } = o;
   if (kind === 'PAGAR') {
@@ -2044,7 +2082,14 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     };
     if (gv === 'SLIDING' || gv === 'BARN') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(slide((lowS ? -1 : 1) * (b - a) * 0.95)));
     else if (gv === 'SWING' || gv === 'PIVOT') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(lowS ? rot(a, b, 0) : rot(b, a, 0)));
-    else {
+    else if (gv === 'BIFOLD') {
+      const p = (b - a) / 4;
+      for (const [h, k] of [[a, 1], [b, -1]] as const) {
+        const [a1, a2] = fold(h, h + k * p, 0);
+        fenceSpan(fk, P(h), P(h + k * (p - 0.004)), z0, hz, f, wk, false, wa(a1));
+        fenceSpan(fk, P(h + k * (p + 0.004)), P(h + k * (2 * p - 0.004)), z0, hz, f, wk, false, wa(a2));
+      }
+    } else {
       const m = (a + b) / 2;
       fenceSpan(fk, P(a), P(m - 0.005), z0, hz, f, wk, false, wa(rot(a, m, 0)));
       fenceSpan(fk, P(m + 0.005), P(b), z0, hz, f, wk, false, wa(rot(b, m, 0)));
@@ -2090,6 +2135,17 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const m = (la + lb) / 2;
       doorLeaf(la, m - 0.003, lz0, lz1, th, fo, rot(la, m, ho));
       doorLeaf(m + 0.003, lb, lz0, lz1, th, fo, rot(lb, m, ho));
+    } else if (v === 'BIFOLD') {
+      // Empat daun: tiap pasang melipat ke kusennya sendiri di sisi bukaan.
+      const p = (lb - la) / 4;
+      const g = 0.002;
+      for (const [h, k] of [[la, 1], [lb, -1]] as const) {
+        const [a1, a2] = fold(h, h + k * p, 0);
+        const at = (i: number, e: number) => h + k * (i * p + e);
+        const leaf = (s0: number, s1: number, an: DoorAnim) => doorLeaf(Math.min(s0, s1), Math.max(s0, s1), lz0, lz1, 0.035, 0, an);
+        leaf(at(0, g), at(1, -g), a1);
+        leaf(at(1, g), at(2, -g), a2);
+      }
     } else if (v === 'SLIDING') {
       // Dua panel di rel berbeda; panel di ujung yang berlawanan arah geser bergerak menumpuk panel lainnya.
       const w = (lb - la) * 0.55;

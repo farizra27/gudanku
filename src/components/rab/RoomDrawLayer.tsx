@@ -3,6 +3,7 @@
 import React from 'react';
 import { rabUid } from '@/lib/rab/rabId';
 import { drawBox, floorRects, MIN_ROOM, type Box } from '@/lib/rab/rabRoomDraw';
+import { plotEdgeBoxes, plotsOn } from '@/lib/rab/rabPlot';
 import { fmt } from '@/lib/rab/rabRooms';
 import type { RabSiteModel } from '@/types/rab';
 
@@ -14,7 +15,7 @@ export function RoomDrawLayer({ site, floor, toWorld, k, angle, onDraw, onSmall 
   const [square, setSquare] = React.useState(false);
   const finger = React.useRef<number | null>(null);
   const here = React.useMemo(() => floorRects(site, floor), [site, floor]);
-  const below = React.useMemo(() => floorRects(site, floor - 1), [site, floor]);
+  const below = React.useMemo(() => [...floorRects(site, floor - 1), ...plotEdgeBoxes(plotsOn(site, floor))], [site, floor]);
   const box = to ? drawBox(here, below, from ?? to, to, square && !!from) : null;
   const over = from && box ? here.filter((r) => Math.min(r.x + r.w, box.x + box.w) - Math.max(r.x, box.x) > 0.02 && Math.min(r.y + r.h, box.y + box.h) - Math.max(r.y, box.y) > 0.02) : [];
 

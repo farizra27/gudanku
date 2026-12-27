@@ -97,17 +97,26 @@ export function stairParts(st: RabStair, rise: number, z0 = 0): StairPart[] {
   const t = soffitT(st);
   const { bw, bh } = soffitBeam(st);
   const W = posN(st.width, 1);
-  let k = 0;
+  let prev = 0;
   for (const p of g.pieces) {
     if (p.poly.length < 3) continue;
-    k++; // tiap injakan (anak tangga, winder, bordes) naik satu optrede
-    const zt = z0 + Math.min(rise - R, k * R);
+    const zt = z0 + Math.min(rise - R, p.lv * R);
     const zf = zt - R;
     const area = polyArea(p.poly);
     if (p.kind === 'BORDES') {
       out.push({ role: 'SLAB', vol: area * t, shape: { type: 'prism', poly: p.poly, z0: cl(zt - t), z1: zt } });
+      // 27 Des: bordes yang naik satu optrede ditutup pelat tegak di tepi depannya, supaya tidak melayang dari pijakan sebelumnya.
+      if (p.lv > prev && (sf === 'PLAT_MIRING' || sf === 'ZIGZAG') && zt - t > cl(zf - t) + 0.005) {
+        const [FL, BL, , FR] = p.poly;
+        const len = dist(FL, BL) || 1;
+        const o = Math.min(t, len) / 2;
+        const u: Pt = [((BL[0] - FL[0]) / len) * o, ((BL[1] - FL[1]) / len) * o];
+        out.push({ role: 'SLAB', vol: dist(FL, FR) * (zt - t - cl(zf - t)) * t, shape: { type: 'box', p0: [FL[0] + u[0], FL[1] + u[1]], p1: [FR[0] + u[0], FR[1] + u[1]], t: Math.min(t, len), z0: cl(zf - t), z1: zt - t } });
+      }
+      prev = p.lv;
       continue;
     }
+    prev = p.lv;
     const rect = p.kind === 'STEP' && p.poly.length === 4;
     if (!rect) {
       // Winder: tanpa arah jelas → pendekatan blok.

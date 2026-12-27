@@ -147,7 +147,7 @@ function DwgCard({ r, onAsk }: { r: Row; onAsk: (k: 'pdf' | 'work') => void }) {
             {project.project_name}
           </h2>
         </div>
-        {site && <PlanCompass angle={angle} className="-my-1 h-14 w-14 shrink-0" />}
+        {site && <PlanCompass angle={(angle + (site.north ?? 0)) % 360} className="-my-1 h-14 w-14 shrink-0" />}
       </header>
       <div className="grid flex-1 grid-cols-1 gap-4 p-4 min-[480px]:grid-cols-[14rem_minmax(0,1fr)]">
         <div

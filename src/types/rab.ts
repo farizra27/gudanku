@@ -408,7 +408,7 @@ export interface RabRetainSide {
 
 export type SwingHand = 'LEFT' | 'RIGHT';
 export type SwingDir = 'IN' | 'OUT';
-export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT';
+export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT' | 'BIFOLD';
 export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V' | 'DOUBLE_SWING';
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
@@ -520,7 +520,8 @@ export interface RabOpeningType {
   /**
    * Varian pintu: SWING (ayun) atau SLIDING (geser). Default SWING.
    * DWG Notulen 01 T4: BARN (geser menggantung; posisi daun lewat swing_dir: IN = di dalam ruangan, OUT = di luar),
-   * DOUBLE_SWING (dua daun ayun), PIVOT (satu daun, engsel tertanam di frame atas-bawah).
+   * DOUBLE_SWING (dua daun ayun), PIVOT (satu daun, engsel tertanam di frame atas-bawah),
+   * BIFOLD (27 Des: dua pasang daun lipat, masing-masing melipat ke kusennya).
    */
   door_variant?: DoorVariant;
   /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung), DOUBLE_SWING (dua daun, engsel di sisi samping; T4). */
@@ -961,6 +962,8 @@ export interface RabStairSegment {
   tread?: number;
   /** BORDES: panjang searah naik (m). Kosong = sama dengan lebar tangga. */
   length?: number;
+  /** BORDES: true = datar, setinggi pijakan sebelumnya. Kosong = bordes menjadi satu anak tangga (naik satu optrede). */
+  flat?: boolean;
   /** Lebar (L) segmen ini (m). Kosong = lebar tangga. */
   width?: number;
   /**
@@ -1527,7 +1530,100 @@ export interface RabRoad {
   elev_cm?: number;
 }
 
+/** Dinding & struktur di sisi-sisi tanah (pagar keliling yang menyatu dengan struktur bangunan). Kosong = hanya gambar tanah. */
+export interface RabPlotFrame {
+  /** Tinggi dinding & kolom dari muka tanah (m). Kosong = 2. */
+  h?: number;
+  /** Kolom induk di sudut dan tiap jarak `gap`; kolom anak (praktis) di tengah dua kolom induk. */
+  kolom?: boolean;
+  kolom_anak?: boolean;
+  /** Jarak terjauh antar kolom induk (m). Kosong = 3. */
+  gap?: number;
+  sloof?: boolean;
+  /** Pondasi batu kali menerus di bawah sisi tanah. */
+  pondasi?: boolean;
+  /** Balok induk di puncak dinding; balok anak di tengah tinggi dinding. */
+  induk?: boolean;
+  anak?: boolean;
+  /** Sambungan dari tiap kolom induk tanah ke dinding bangunan terdekat yang tegak lurus sisinya. */
+  link_sloof?: boolean;
+  link_balok?: boolean;
+  /** Jarak sambungan terjauh (m). Kosong = 4. */
+  link_max?: number;
+  /** Cat muka dalam & luar untuk semua sisi. */
+  in?: RabPlotPaint;
+  out?: RabPlotPaint;
+  /** Setelan per sisi, kunci = nomor sisi (0 = A-B). */
+  sides?: Record<string, RabPlotSide>;
+}
+/** IN = warna cat interior bangunan, OUT = warna cat eksterior bangunan; `color` = warna sendiri. */
+export interface RabPlotPaint {
+  use: 'IN' | 'OUT';
+  color?: string;
+}
+export interface RabPlotSide {
+  /** Penempatan dinding. Kosong = tanpa dinding. */
+  wall?: Exclude<WallSide, 'TERBUKA'>;
+  h?: number;
+  /** Bagian terbuka untuk gerbang: mulai dari titik awal sisi & lebarnya (m). */
+  gate?: { at: number; w: number };
+  /** Sisi ini tanpa kolom, sloof, pondasi & balok. */
+  off?: boolean;
+  in?: RabPlotPaint;
+  out?: RabPlotPaint;
+}
+
+/** Satu bidang tanah di denah, tampil di bawah ruangan. */
+export interface RabPlot {
+  id: string;
+  name: string;
+  /** Titik sudut di denah (m), berurutan A, B, C, ... Minimal 3. */
+  pts: [number, number][];
+  /** Warna (hex). Kosong = hijau tanah. */
+  color?: string;
+  /** Pekat isi 0..100 %. Kosong = 14. */
+  fill?: number;
+  /** Garis batas utuh. Kosong = putus-putus. */
+  solid?: boolean;
+  /** Tebal garis batas (pengali). Kosong = 2. */
+  line?: number;
+  /** Yang disembunyikan di gambar. */
+  hide?: ('NAME' | 'AREA' | 'DIM' | 'DOTS')[];
+  /** Tidak tampil di denah, 3D & ekspor. */
+  view_hidden?: boolean;
+  /** Tampil di lantai paling bawah saja. Kosong = semua lantai. */
+  low_only?: boolean;
+  /** Terkunci: tidak bisa digeser di denah. */
+  lock?: boolean;
+  /** Ruangan tidak menempel ke sisi bidang ini. */
+  no_snap?: boolean;
+  /** Digambar di atas denah. Kosong = di bawah bangunan. */
+  front?: boolean;
+  /** Dinding & struktur di sisi-sisinya (lihat rabPlotFrame.ts). */
+  frame?: RabPlotFrame;
+}
+
+/** Ruangan yang digeser & diputar bersama lewat satu anchor (lihat rabGroup.ts). Satu ruangan paling banyak di satu grup. */
+export interface RabRoomGroup {
+  id: string;
+  name: string;
+  room_ids: string[];
+  /** Titik putar (m, koordinat denah). Kosong = tengah kotak pembatas grup. */
+  anchor?: [number, number];
+  /** Putaran grup sejak dibuat (derajat, searah jarum jam), untuk isian sudut. */
+  rot?: number;
+  /** Geseran halus (m, beberapa mm) supaya dinding segaris tetap terbaca segaris; dilepas lagi sebelum putaran berikutnya. */
+  off?: [number, number];
+  /** Setelan bersama per jenis (kunci: lihat rabGroupSet.ts). Nilainya juga ditulis ke tiap ruangan yang tersambung. */
+  set?: Record<string, number | string>;
+  /** Ruangan yang diputus, per jenis setelan. */
+  free?: Record<string, string[]>;
+}
 export interface RabSiteModel {
+  /** 27 Des: arah utara di denah (derajat searah jarum jam dari atas). Kosong = atas. Denahnya sendiri tidak berputar. */
+  north?: number;
+  /** 27 Des: seluruh denah + tanah sudah diputar sekian derajat (searah jarum jam); `off` = geseran halus seperti di RabRoomGroup. */
+  turned?: { deg: number; at: [number, number]; off?: [number, number] };
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
   /** Batch 24: cat dinding kuda-kuda & ampig. faces = jumlah muka yang dicat (kosong = 1, muka luar; 0 = tidak dicat); color kosong = ikut cat luar. */
@@ -1561,6 +1657,8 @@ export interface RabSiteModel {
   dxf_imports?: RabDxfImport[];
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
   calc_area_rooms?: RabRoom[];
+  /** Hanya pandangan hitungan: dinding tanah sudah masuk `walls`. */
+  calc_land?: true;
   /** Revisi 10 Des malam: furnitur & meja beton. */
   furniture?: RabFurniture[];
   /**
@@ -1610,6 +1708,10 @@ export interface RabSiteModel {
   mezz?: RabMezz[];
   /** Taman & kolam. */
   land?: RabLand[];
+  /** 26 Des: bidang tanah (tab Luas Tanah). Hanya gambaran & acuan tempel; tidak ikut hitungan RAB dan tidak mengurangi luas bangunan. */
+  plots?: RabPlot[];
+  /** 27 Des: grup ruangan. */
+  room_groups?: RabRoomGroup[];
   /** Cek Denah: id peringatan yang sengaja diabaikan (lihat rabCheck.ts). */
   check_skip?: string[];
   stairs?: RabStair[];

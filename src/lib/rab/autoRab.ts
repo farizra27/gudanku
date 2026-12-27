@@ -237,7 +237,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const lived = site.rooms.filter((r) => !(r.slab === false && kudaVoid(r)));
   const wet = site.rooms.filter((r) => isWet(r.name));
   const dryRooms = lived.filter((r) => !isWet(r.name));
-  const sloofLen = SS.qty.SLOOF.m || 0;
+  // Panjang pondasi menerus = panjang sloof, kecuali sisi tanah yang hanya memakai salah satunya.
+  const sloofLen = r2(Math.max(0, (SS.qty.SLOOF.m || 0) + (SS.land_stone ?? 0)));
 
   const LP = lispTotals(site);
   const KT = cantTotals(site);
@@ -288,7 +289,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     rule(B, 'Galian tanah ruangan rendah (beda peil)', 'm3', gal.reduce((a, r) => a + peilGalian(r, flat(r), e0), 0), gal.map((r) => `${r.name}: ${f(flat(r))} m² × ${f(Math.max(0, avgDepth(r) - Math.max(0, e0)))} m`).join(' + '));
     const rows = low.flatMap((r) => retainRows(r, st).map((x) => ({ r, x })));
     const byKind = (k: 'SLOOF' | 'BETON' | 'BATU_KALI') => rows.filter((q) => q.x.kind === k);
-    const why = (list: typeof rows) => list.map(({ r, x }) => `${r.name} ${peilSideName(r, x.side)}: ${f(x.len)} m × ${f(x.w)} × ${f(x.h)} m`).join(' + ');
+    const why = (list: typeof rows) => list.map(({ r, x }) => `${r.name} ${peilSideName(site, r, x.side)}: ${f(x.len)} m × ${f(x.w)} × ${f(x.h)} m`).join(' + ');
     const sum = (list: typeof rows) => list.reduce((a, q) => a + q.x.m3, 0);
     rule(B, `${RETAIN_LABEL.SLOOF} penahan tanah (beda peil)`, 'm3', sum(byKind('SLOOF')), why(byKind('SLOOF')));
     rule(B, `${RETAIN_LABEL.BETON} penahan tanah (beda peil)`, 'm3', sum(byKind('BETON')), why(byKind('BETON')));

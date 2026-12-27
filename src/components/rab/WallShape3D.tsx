@@ -160,7 +160,7 @@ export const WallShape3D = React.forwardRef<WallShapeHandle, { site: RabSiteMode
   const R = mobile ? 13 : 10;
   const scr = pts.map((p) => px(p as Pt));
   const okScr = scr.every(Boolean);
-  const labels = roomSideLabels(room);
+  const labels = roomSideLabels(room, site);
   const btn = 'min-h-[34px] rounded-control border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
   const inp = 'h-8 w-16 rounded-control border border-slate-200 bg-white px-1.5 text-right text-xs font-semibold';
   const sel = dot != null && dot < saved.length ? dot : null;
