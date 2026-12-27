@@ -16,6 +16,8 @@ import { mergeIntervals, roomOpenIntervals, subtractIntervals } from './rabRooms
 import { anyBeamOff, areaHasDak, areaWallBeams, autoBeamSegs, columnDims, columnsOf, footCenter, parapetSkip, slabBeamSpans, sloofSegments, structureOf } from './rabStructure';
 import { frameLines } from './rabPlan';
 import { headHeight, KUSEN, openingZ } from './rabOpeningSize';
+import { isCustom, MULLION, paneLayout } from './rabWindowPanes';
+import { CANOPY_OUT, isGarage, isTrack, panelCells, sectionsOf, slatsOf, TRACK_R } from './rabGarage';
 
 export { openingZ };
 import { hasInnerSlab } from './rabRoomExtras';
@@ -239,7 +241,16 @@ export type DoorAnim =
   /** 27 Des: daun kedua pintu lipat: ujung dalamnya ikut daun pertama yang berputar `ang` di engsel (px, py), ujung luarnya tetap di rel. (qx, qy) = sambungan kedua daun. */
   | { mode: 'FOLD'; px: number; py: number; ang: number; qx: number; qy: number }
   /** QA 18 Des: putar di sumbu mendatar (ax, ay) melalui (px, py, pz) — jendela top-hung. ang rad (aturan tangan kanan di koordinat denah). */
-  | { mode: 'AXIS'; px: number; py: number; pz: number; ax: number; ay: number; ang: number };
+  | { mode: 'AXIS'; px: number; py: number; pz: number; ax: number; ay: number; ang: number }
+  /**
+   * 28 Des (pintu garasi): panel berpusat (px, py, pz) berjalan di rel sejauh `d` m ke arah satuan (dx, dy, dz); setelah `k` m rel
+   * membelok berjari-jari `r` ke arah satuan mendatar (nx, ny).
+   */
+  | { mode: 'TRACK'; px: number; py: number; pz: number; dx: number; dy: number; dz: number; nx: number; ny: number; k: number; r: number; d: number }
+  /** Bilah rolling door: naik sejauh `d` m dan hilang ke dalam gulungan setelah `k` m. */
+  | { mode: 'ROLL'; px: number; py: number; pz: number; k: number; d: number }
+  /** Tilt-up: satu daun setinggi `h`, tepi atasnya masuk ke arah (nx, ny), tepi bawahnya terangkat; `out` = bagian yang tetap di luar (m). */
+  | { mode: 'TILT'; px: number; py: number; pz: number; nx: number; ny: number; h: number; out: number };
 
 /** Revisi 3D 17 Des: filter Tampilan 2D yang ikut berlaku di 3D (saat Tampilkan Struktur mati). */
 export interface Show3 {
@@ -1999,6 +2010,8 @@ interface DoorInfo {
   low: boolean;
   /** Sisi daun membuka: +1 = arah offset positif garis dinding, −1 = sebaliknya. */
   side: 1 | -1;
+  /** Sisi ruangan pemilik bukaan. */
+  into: 1 | -1;
 }
 
 /** Engsel & sisi bukaan seperti gambar denah: Kiri = engsel di ujung awal sisi; Dalam = ke arah ruangan pemilik bukaan. */
@@ -2016,7 +2029,7 @@ function doorInfo(o: PlacedOpening, P: (s: number, off?: number) => Pt, poly: Pt
   const q = P(mid, t2 + 0.15);
   const q2 = P(mid, -(t2 + 0.15));
   const into: 1 | -1 = poly ? (pointInPoly(poly, q[0], q[1]) ? 1 : pointInPoly(poly, q2[0], q2[1]) ? -1 : 1) : 1;
-  return { key, low, side: o.dir === 'OUT' ? (-into as 1 | -1) : into };
+  return { key, low, side: o.dir === 'OUT' ? (-into as 1 | -1) : into, into };
 }
 
 /** Kusen + daun pintu/jendela, pagar & roster di bolongan dinding. P(s, off) = titik di garis dinding. */
@@ -2040,6 +2053,10 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     });
   // Revisi 20 Des: daun pintu — kayu = panel pejal (boleh foto desain); aluminium = rangka + kaca di tengah seperti jendela.
   const doorLeaf = (s0: number, s1: number, za: number, zb2: number, th: number, off = 0, anim?: DoorAnim) => {
+    if (isGarage(o.type)) {
+      garagePanel(s0, s1, za, zb2, off, anim, true);
+      return;
+    }
     if (look.mat !== 'ALUMINIUM') {
       box('LEAF', s0, s1, za, zb2, th, off, anim, o.type.design_id || undefined);
       return;
@@ -2052,6 +2069,84 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     box('LEAF', s0 + bw, s1 - bw, za, za + kick, th, off, anim);
     box('GLASS', s0 + bw, s1 - bw, za + kick, zb2 - bw, 0.008, off, anim);
   };
+  /** 28 Des: panel pintu garasi menurut tampilannya (polos, garis, kotak, kaca, papan). */
+  const garagePanel = (s0: number, s1: number, za: number, zb2: number, off: number, anim: DoorAnim | undefined, top: boolean, rows?: number) => {
+    for (const c of panelCells(o.type.garage ?? 'GARIS', s1 - s0, zb2 - za, top, rows)) {
+      const th = c.k === 'GLASS' ? 0.008 : c.k === 'BASE' ? (o.type.garage === 'POLOS' ? 0.04 : 0.028) : 0.044;
+      box(c.k === 'GLASS' ? 'GLASS' : 'LEAF', s0 + c.x0, s0 + c.x1, za + c.z0, za + c.z1, th, off, anim);
+    }
+  };
+  const garageTrack = (v: string) => {
+    const [la, lb, zTop] = [a + KUSEN, b - KUSEN, zt - KUSEN];
+    const [cx, W] = [(la + lb) / 2, lb - la];
+    const unit = (A: Pt, B: Pt): Pt => {
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      return [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+    };
+    const n = unit(P(cx), P(cx, sd));
+    const w = unit(P(la), P(lb));
+    const steel = (p0: Pt, p1: Pt, th: number, z1: number, z2: number) => add({ kind: 'FRAME', floor: f, wallKey: wk, low: false, op, color: '#94a3b8', solid: { type: 'box', p0, p1, t: th, z0: z0 + z1, z1: z0 + z2 } });
+    if (v === 'TILT' || v === 'CANOPY') {
+      const off = sd * (Math.min(t, 0.12) / 2 - 0.025);
+      const h = zTop - zb;
+      const c = P(cx, off);
+      const out = v === 'CANOPY' ? h * CANOPY_OUT : 0;
+      garagePanel(la + 0.004, lb - 0.004, zb + 0.005, zTop - 0.004, off, { mode: 'TILT', px: c[0], py: c[1], pz: z0 + (zb + zTop) / 2, nx: n[0], ny: n[1], h, out }, true);
+      // Rel mendatar di kedua tepi, setinggi ambang atas.
+      for (const s of [la - 0.03, lb + 0.03]) steel(P(s, sd * (t / 2)), P(s, sd * (t / 2 + h - out)), 0.03, zTop - 0.02, zTop + 0.03);
+      return;
+    }
+    const off = sd * (t / 2 + 0.035);
+    const [s0, s1] = [la - 0.035, lb + 0.035];
+    const zMax = zTop + 0.035;
+    const h = zMax - zb;
+    if (v === 'ROLLING') {
+      const m = slatsOf(h);
+      const c = P(cx, off);
+      for (let i = 0; i < m; i++) {
+        const [za, zc] = [zb + (h * i) / m, zb + (h * (i + 1)) / m];
+        const mid = (za + zc) / 2;
+        box('LEAF', s0, s1, za + 0.003, zc - 0.003, i % 2 ? 0.02 : 0.026, off, { mode: 'ROLL', px: c[0], py: c[1], pz: z0 + mid, k: Math.max(0.02, zMax + 0.1 - mid), d: h });
+      }
+      box('FRAME', s0 - 0.05, s1 + 0.05, zMax, zMax + 0.32, 0.32, sd * (t / 2 + 0.165));
+      for (const s of [s0 - 0.02, s1 + 0.02]) steel(P(s - 0.02, off), P(s + 0.02, off), 0.05, zb, zMax);
+      return;
+    }
+    const R = TRACK_R;
+    if (v === 'SECT_SIDE') {
+      const k = dv?.low ?? true ? -1 : 1;
+      const m = sectionsOf(s1 - s0);
+      const pw = (s1 - s0) / m;
+      const end = k < 0 ? s0 : s1;
+      for (let i = 0; i < m; i++) {
+        const [p0, p1] = [s0 + pw * i, s0 + pw * (i + 1)];
+        const c = P((p0 + p1) / 2, off);
+        garagePanel(p0 + 0.002, p1 - 0.002, zb + 0.01, zMax, off, { mode: 'TRACK', px: c[0], py: c[1], pz: z0 + (zb + zMax) / 2, dx: w[0] * k, dy: w[1] * k, dz: 0, nx: n[0], ny: n[1], k: Math.abs(end - (p0 + p1) / 2), r: R, d: s1 - s0 + 0.05 }, true);
+      }
+      steel(P(s0, off), P(s1, off), 0.05, zMax, zMax + 0.05);
+      const e = end + k * R;
+      for (const [q0, q1] of [[0, 45], [45, 90]].map((x) => x.map((g) => (g * Math.PI) / 180)))
+        steel(P(end + k * R * Math.sin(q0), off + sd * R * (1 - Math.cos(q0))), P(end + k * R * Math.sin(q1), off + sd * R * (1 - Math.cos(q1))), 0.05, zMax, zMax + 0.05);
+      steel(P(e, off + sd * R), P(e, off + sd * (W + 0.05)), 0.05, zMax, zMax + 0.05);
+      return;
+    }
+    const m = sectionsOf(h);
+    for (let i = 0; i < m; i++) {
+      const [za, zc] = [zb + (h * i) / m, zb + (h * (i + 1)) / m];
+      const mid = (za + zc) / 2;
+      const c = P(cx, off);
+      garagePanel(s0, s1, za + 0.002, zc - 0.002, off, { mode: 'TRACK', px: c[0], py: c[1], pz: z0 + mid, dx: 0, dy: 0, dz: 1, nx: n[0], ny: n[1], k: Math.max(0, zMax - mid), r: R, d: h + 0.08 }, i === m - 1, 1);
+    }
+    for (const s of [s0 - 0.025, s1 + 0.025]) {
+      steel(P(s - 0.02, off), P(s + 0.02, off), 0.05, zb, zMax);
+      // Belokan rel didekati empat potong tegak kecil.
+      for (let i = 0; i < 4; i++) {
+        const [q0, q1] = [(i * Math.PI) / 8, ((i + 1) * Math.PI) / 8];
+        steel(P(s, off + sd * R * (1 - Math.cos(q0))), P(s, off + sd * R * (1 - Math.cos(q1)) + sd * 0.02), 0.03, zMax + R * Math.sin(q0), zMax + R * Math.sin(q1) + 0.02);
+      }
+      steel(P(s, off + sd * R), P(s, off + sd * (R + h)), 0.03, zMax + R - 0.02, zMax + R + 0.02);
+    }
+  };
   // Revisi 3D 17 Des: animasi buka pintu — putar 90° di engsel ke sisi bukaan, atau geser sejajar dinding.
   const sd = dv?.side ?? 1;
   const u = ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1));
@@ -2062,8 +2157,8 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     return { mode: 'ROT', px: H[0], py: H[1], ang: (v[0] * n[1] - v[1] * n[0] >= 0 ? 1 : -1) * angAbs };
   };
   /** Sepasang daun lipat: engsel di hs, sambungan di ms, ujung rel di es. */
-  const fold = (hs: number, ms: number, off: number): [DoorAnim, DoorAnim] => {
-    const r1 = rot(hs, ms, off, sd, (80 * Math.PI) / 180) as Extract<DoorAnim, { mode: 'ROT' }>;
+  const fold = (hs: number, ms: number, off: number, side: number = sd): [DoorAnim, DoorAnim] => {
+    const r1 = rot(hs, ms, off, side, (80 * Math.PI) / 180) as Extract<DoorAnim, { mode: 'ROT' }>;
     const q = P(ms, off);
     return [r1, { mode: 'FOLD', px: r1.px, py: r1.py, ang: r1.ang, qx: q[0], qy: q[1] }];
   };
@@ -2125,8 +2220,12 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const lz0 = win ? zb + K : zb;
   const lz1 = zt - K;
   if (!win) {
-    const v = o.type.door_variant || 'SWING';
+    const v = o.type.door_variant || (o.type.garage ? 'SECTIONAL' : 'SWING');
     const th = 0.04;
+    if (isGarage(o.type) && isTrack(v)) {
+      garageTrack(v);
+      return;
+    }
     // Daun ayun rata dengan muka kusen di sisi bukaan; engsel di muka itu.
     const fo = sd * (fd / 2 - th / 2);
     const ho = sd * (fd / 2);
@@ -2157,6 +2256,69 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const d = lb - la + 0.1;
       doorLeaf(la - 0.05, lb + 0.05, lz0, lz1 + 0.03, th, sd * (t / 2 + 0.03), slide(lowS ? -d : d));
     } else doorLeaf(la, lb, lz0, lz1, th, fo, lowS ? rot(la, lb, ho) : rot(lb, la, ho));
+    return;
+  }
+  const axis = (s: number, off: number, z: number, side: number, below: boolean, deg: number): DoorAnim => {
+    const H = P(s, off);
+    const L = Math.hypot(u[0], u[1]) || 1;
+    const [ax, ay] = [u[0] / L, u[1] / L];
+    const nOut = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * side, (B[1] - A[1]) * side])(P(0), P(0, 1));
+    // putar +θ di sumbu a: titik di bawah engsel bergerak ke arah a × (0,0,−1) = (−ay, ax); di atas engsel sebaliknya
+    const sg = (-ay * nOut[0] + ax * nOut[1] >= 0 ? 1 : -1) * (below ? 1 : -1);
+    return { mode: 'AXIS', px: H[0], py: H[1], pz: z0 + z, ax, ay, ang: (sg * deg * Math.PI) / 180 };
+  };
+  if (isCustom(o.type)) {
+    // 28 Des: jendela kustom; susunan kacanya dibaca dari dalam ruangan (kiri = kiri orang di dalam).
+    const into = dv?.into ?? 1;
+    const nIn = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * into, (B[1] - A[1]) * into])(P(0), P(0, 1));
+    const mir = o.hand !== (o.type.swing_hand ?? 'LEFT');
+    const aLeft = u[0] * -nIn[1] + u[1] * nIn[0] < 0 !== mir;
+    const S = (x: number) => (aLeft ? la + x : lb - x);
+    const { rects, joints } = paneLayout(o.type, lb - la, lz1 - lz0);
+    const M = MULLION;
+    for (const j of joints)
+      if (j.d === 'X') box('FRAME', S(j.at) - M, S(j.at) + M, lz0 + j.from, lz0 + j.to, fd - 0.004);
+      else box('FRAME', Math.min(S(j.from), S(j.to)), Math.max(S(j.from), S(j.to)), lz0 + j.at - M, lz0 + j.at + M, fd - 0.002);
+    const sash = (s0: number, s1: number, za: number, zc: number, off: number, an?: DoorAnim, bw = 0.04) => {
+      const b1 = Math.min(bw, (s1 - s0) / 4, (zc - za) / 4);
+      if (b1 > 0.004) {
+        box('LEAF', s0, s0 + b1, za, zc, 0.03, off, an);
+        box('LEAF', s1 - b1, s1, za, zc, 0.03, off, an);
+        box('LEAF', s0 + b1, s1 - b1, za, za + b1, 0.03, off, an);
+        box('LEAF', s0 + b1, s1 - b1, zc - b1, zc, 0.03, off, an);
+      }
+      box('GLASS', s0 + b1, s1 - b1, za + b1, zc - b1, 0.008, off, an);
+    };
+    for (const q of rects) {
+      const [e0, e1] = [S(q.x0 + q.in[0]), S(q.x1 - q.in[1])];
+      let [s0, s1] = [Math.min(e0, e1), Math.max(e0, e1)];
+      const [za, zc] = [lz0 + q.z0 + q.in[2], lz0 + q.z1 - q.in[3]];
+      const side = q.p.dir === 'IN' ? into : -into;
+      const low = (q.p.hand !== 'RIGHT') === aLeft;
+      const h = side * (fd / 2);
+      const m = (s0 + s1) / 2;
+      if (q.v === 'MATI' && q.rail == null) sash(s0, s1, za, zc, 0, undefined, 0.012);
+      else if (q.v === 'GESER' || q.rail != null) {
+        const off = into * (q.rail ? 0.022 : -0.022);
+        // Daun geser menumpang 3 cm ke kaca sebelahnya supaya tertutup rapat.
+        if (q.v === 'GESER') {
+          if (low ? s0 > la + 0.01 : false) s0 -= 0.03;
+          if (!low && s1 < lb - 0.01) s1 += 0.03;
+        }
+        const d = (q.run ?? 0) * (low ? -1 : 1);
+        sash(s0, s1, za, zc, off, q.v === 'GESER' && d ? slide(d) : undefined);
+      } else if (q.v === 'SWING') sash(s0, s1, za, zc, 0, low ? rot(s0, s1, h, side, (80 * Math.PI) / 180) : rot(s1, s0, h, side, (80 * Math.PI) / 180));
+      else if (q.v === 'ATAS') sash(s0, s1, za, zc, 0, axis(m, h, zc, side, true, 35));
+      else if (q.v === 'BAWAH') sash(s0, s1, za, zc, 0, axis(m, h, za, side, false, 30));
+      else if (q.v === 'POROS_V') sash(s0, s1, za, zc, 0, rot(m, s1, 0, side, (75 * Math.PI) / 180));
+      else if (q.v === 'POROS_H') sash(s0, s1, za, zc, 0, axis(m, 0, (za + zc) / 2, side, true, 50));
+      else {
+        const [hs, es] = low ? [s0, s1] : [s1, s0];
+        const [a1, a2] = fold(hs, m, 0, side);
+        sash(Math.min(hs, m), Math.max(hs, m), za, zc, 0, a1);
+        sash(Math.min(m, es), Math.max(m, es), za, zc, 0, a2);
+      }
+    }
     return;
   }
   // Jendela: daun (rangka + kaca) sebanyak jumlah daun.

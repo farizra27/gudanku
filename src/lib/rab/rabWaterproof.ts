@@ -12,6 +12,7 @@ import { archFieldArea } from './rabArch';
 import { cornerGlassArea } from './rabCornerGlass';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
+import { sharedHoleArea } from './rabWindowGroup';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { innerArea, roomClosedLength, roomOpenIntervals, sideLen, roomOpenings, unitCount } from './rabRooms';
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
@@ -105,7 +106,7 @@ export function waterproofSummary(site: RabSiteModel): WaterproofSummary {
     (r.openings || []).filter((o) => (o.side ?? 0) === side).reduce((a, o) => {
       const t = roomOpenings({ ...r, openings: [o] }, site)[0];
       return a + (t ? t.count * holeArea(t.type) : 0);
-    }, 0) + cornerGlassArea(r, side);
+    }, 0) - sharedHoleArea(r, site, side) + cornerGlassArea(r, side);
   const wallOut = new Map<string, number>();
   /** Normal keluar sisi i searah fasad (± 45°)? */
   const isFacade = (poly: Pt[], i: number): boolean => {

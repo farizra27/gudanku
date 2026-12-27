@@ -35,7 +35,7 @@ export const holeArea = (t: Pick<RabOpeningType, 'kind' | 'width' | 'height'>) =
  * = bolongan pintu tertinggi di daftar tipe proyek; tanpa tipe pintu = 2,15 m (pintu 2,10 + kusen).
  */
 export function headHeight(site: Pick<RabSiteModel, 'opening_types'>): number {
-  const doors = (site.opening_types || []).filter((t) => t.kind === 'PINTU');
+  const doors = (site.opening_types || []).filter((t) => t.kind === 'PINTU' && !t.garage);
   return doors.length ? Math.max(...doors.map(holeH)) : 2.1 + KUSEN;
 }
 

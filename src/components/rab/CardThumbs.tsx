@@ -1,8 +1,11 @@
 /** Gambar kecil di kartu Editor DWG: simbol denah pintu/jendela, bentuk tangga, dan penampang komponen struktur. */
 import React from 'react';
 import { WALL_T, openingPrims, type PlacedOpening, type Prim } from '@/lib/rab/rabPlan';
+import { isGarage } from '@/lib/rab/rabGarage';
 import { stairPrims } from '@/lib/rab/rabStairs';
+import { isCustom } from '@/lib/rab/rabWindowPanes';
 import type { RabOpeningType, RabStair } from '@/types/rab';
+import { GarageFace, PaneFace } from './PaneFace';
 
 const INK = '#27272a';
 type P = [number, number];
@@ -38,8 +41,21 @@ function Paper({ size, children, warm }: { size: string; children: React.ReactNo
   );
 }
 
-/** Pintu, jendela, pagar & roster: potongan dinding + simbol denahnya, sama seperti di kanvas. */
+/** Pintu, jendela, pagar & roster: simbol denahnya. Jendela kustom & pintu garasi: tampak depannya, karena bedanya ada di sana. */
 export function OpeningThumb({ t }: { t: RabOpeningType }) {
+  if (isCustom(t) || isGarage(t))
+    return (
+      <Paper size="h-14 w-14">
+        <span className="relative grid h-full w-full place-items-center p-1" data-testid="opening-thumb">
+          {isGarage(t) ? <GarageFace t={t} className="max-h-full max-w-full" /> : <PaneFace t={t} className="max-h-full max-w-full" />}
+        </span>
+      </Paper>
+    );
+  return <PlanThumb t={t} />;
+}
+
+/** Potongan dinding + simbol denah, sama seperti di kanvas. */
+function PlanThumb({ t }: { t: RabOpeningType }) {
   const { prims, wall, box, up } = React.useMemo(() => {
     const w = Math.max(0.3, Number(t.width) || 1);
     const stub = w * 0.3;

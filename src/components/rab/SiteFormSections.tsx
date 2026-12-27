@@ -9,6 +9,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, DraftingCompass, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
 import { OpeningThumb } from './CardThumbs';
+import { WindowPaneEditor } from './WindowPaneEditor';
+import { isCustom, panesFrom } from '@/lib/rab/rabWindowPanes';
+import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead } from '@/lib/rab/rabGarage';
+import { modelLabel, swingParts } from '@/lib/rab/rabOpeningTable';
+import { ALU_WHITE } from '@/lib/rab/rab3d';
 import { rabUid } from '@/lib/rab/rabStore';
 import {
   fmt,
@@ -27,6 +32,7 @@ import { areaHasDak, hasSlab } from '@/lib/rab/rabStructure';
 import type {
   RabAreaKind,
   DoorVariant,
+  GaragePanel,
   OpeningKind,
   RabOpeningType,
   RabRoom,
@@ -115,6 +121,10 @@ export const OPENING_KIND_META: Record<OpeningKind, { label: string; prefix: str
   ROSTER: { label: 'Roster', prefix: 'R', w: 1, h: 0.6 },
 };
 
+/** 28 Des: Pintu Garasi Indoor = bukaan PINTU dengan tampilan panel garasi. */
+export const GARAGE_META = { label: 'Pintu Garasi Indoor', prefix: 'PGR', w: 2.5, h: 2.2 };
+const GARAGE_NEW = { door_variant: 'SECTIONAL', garage: 'GARIS', mat: 'ALUMINIUM', color: ALU_WHITE } as const;
+
 /** 27 Des: tipe bukaan dari lebar terkecil; lebar sama = dari yang paling rendah, lalu menurut kode. */
 export const byWidth = (list: RabOpeningType[]) => [...list].sort((a, b) => a.width - b.width || a.height - b.height || a.code.localeCompare(b.code, 'id', { numeric: true }));
 
@@ -124,6 +134,7 @@ export function OpeningTypesSection({
   onSave,
   compact = false,
   kinds,
+  garage = false,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -131,24 +142,29 @@ export function OpeningTypesSection({
   compact?: boolean;
   /** Notulen 02 (B): hanya tampilkan jenis ini (sub-menu Pintu / Jendela / Pagar / Roster). Kosong = semua. */
   kinds?: OpeningKind[];
+  /** 28 Des: sub-menu Pintu Garasi Indoor (kinds = PINTU). */
+  garage?: boolean;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
-  const types = openingTypes(site).filter((t) => !kinds || kinds.includes(t.kind));
+  const types = openingTypes(site).filter((t) => !kinds || (kinds.includes(t.kind) && isGarage(t) === garage));
+  const metaOf = (k: OpeningKind) => (garage ? GARAGE_META : OPENING_KIND_META[k]);
+  const title = garage ? GARAGE_META.label : kinds?.length === 1 ? OPENING_KIND_META[kinds[0]].label : '';
   const addKinds: OpeningKind[] = kinds ?? ['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'];
   const withTypes = (s: RabSiteModel): RabSiteModel => (s.opening_types && s.opening_types.length ? s : { ...s, opening_types: openingTypes(s) });
 
   const addType = (kind: OpeningKind) => {
     const s = withTypes(cur());
-    const prefix = OPENING_KIND_META[kind].prefix;
+    const { prefix, label, w, h } = metaOf(kind);
     let k = 1;
     while (s.opening_types!.some((t) => t.code === `${prefix}${k}`)) k++;
     const t: RabOpeningType = {
       id: rabUid(),
       code: `${prefix}${k}`,
       kind,
-      name: OPENING_KIND_META[kind].label,
-      width: OPENING_KIND_META[kind].w,
-      height: OPENING_KIND_META[kind].h,
+      name: label,
+      width: w,
+      height: h,
+      ...(garage ? GARAGE_NEW : {}),
       ...(kind === 'PAGAR' ? { door_variant: 'SLIDING' as DoorVariant } : {}),
     };
     commit({ ...s, opening_types: [...s.opening_types!, t] });
@@ -188,7 +204,7 @@ export function OpeningTypesSection({
     flushRef.current = flush;
   });
   // Pindah jenis (Pintu ke Jendela, dst.) atau panel ditutup.
-  const kindKey = kinds?.join() ?? '';
+  const kindKey = `${kinds?.join() ?? ''}${garage}`;
   React.useEffect(
     () => () => {
       flushRef.current();
@@ -223,6 +239,43 @@ export function OpeningTypesSection({
     const hand: SwingHand = t.swing_hand || 'LEFT';
     const dir: SwingDir = t.swing_dir || 'IN';
     if (t.kind === 'ROSTER') return null;
+    if (isGarage(t)) {
+      const v: DoorVariant = t.door_variant || 'SECTIONAL';
+      const p = swingParts(t);
+      const cls = 'h-8 min-w-0 max-w-full rounded-control border border-slate-200 bg-white px-2 text-xs text-slate-700';
+      return (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="garage-controls">
+          <select aria-label={`Model ${t.code}`} disabled={readOnly} value={v} onChange={(e) => put({ door_variant: e.target.value as DoorVariant })} className={`${cls} font-medium text-slate-800`} data-testid="garage-variant">
+            {Object.entries(GARAGE_MODEL).map(([k, s]) => (
+              <option key={k} value={k}>
+                {s}
+              </option>
+            ))}
+          </select>
+          {v !== 'ROLLING' && (
+            <select aria-label={`Tampilan panel ${t.code}`} disabled={readOnly} value={t.garage} onChange={(e) => put({ garage: e.target.value as GaragePanel })} className={cls} data-testid="garage-panel">
+              {Object.entries(GARAGE_PANEL).map(([k, s]) => (
+                <option key={k} value={k}>
+                  Panel: {s}
+                </option>
+              ))}
+            </select>
+          )}
+          {p.hand && (
+            <select aria-label={`Arah ${t.code}`} disabled={readOnly} value={hand} onChange={(e) => put({ swing_hand: e.target.value as SwingHand })} className={cls} data-testid="garage-hand">
+              <option value="LEFT">Geser Kiri</option>
+              <option value="RIGHT">Geser Kanan</option>
+            </select>
+          )}
+          {p.dir && (
+            <select aria-label={`Buka ${t.code}`} disabled={readOnly} value={dir} onChange={(e) => put({ swing_dir: e.target.value as SwingDir })} className={cls} data-testid="garage-dir">
+              <option value="IN">{p.slide || isOverhead(v) ? 'Rel di Dalam Ruangan' : 'Ke Dalam'}</option>
+              <option value="OUT">{p.slide || isOverhead(v) ? 'Rel di Luar Ruangan' : 'Ke Luar'}</option>
+            </select>
+          )}
+        </div>
+      );
+    }
     if (t.kind === 'PINTU' || t.kind === 'PAGAR') {
       // Revisi 14 Des: pagar memakai pilihan tampilan yang sama dengan pintu (warna berbeda di denah).
       const isGate = t.kind === 'PAGAR';
@@ -300,13 +353,14 @@ export function OpeningTypesSection({
           aria-label={`Model ${t.code}`}
           disabled={readOnly}
           value={wv}
-          onChange={(e) => put({ window_variant: e.target.value as WindowVariant })}
+          onChange={(e) => put({ window_variant: e.target.value as WindowVariant, ...(e.target.value === 'CUSTOM' && !t.panes ? { panes: panesFrom(t) } : {}) })}
           className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
         >
           <option value="STANDARD">Standar (3 Garis)</option>
           <option value="SWING_H">Swing Horizontal</option>
           <option value="SWING_V">Swing Vertikal (Top-Hung)</option>
           <option value="DOUBLE_SWING">Double Swing (Engsel Samping)</option>
+          <option value="CUSTOM">Kustom (atur per kaca)</option>
         </select>
         {wv === 'SWING_H' && (
           <>
@@ -332,7 +386,7 @@ export function OpeningTypesSection({
             </select>
           </>
         )}
-        {wv !== 'STANDARD' && (
+        {wv !== 'STANDARD' && wv !== 'CUSTOM' && (
           <select
             aria-label={`Buka ${t.code}`}
             disabled={readOnly}
@@ -395,13 +449,13 @@ export function OpeningTypesSection({
     <section className="flex flex-col gap-3 rounded-card border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <DoorOpen className="h-4 w-4" /> {kinds && kinds.length === 1 ? `Tipe ${OPENING_KIND_META[kinds[0]].label}` : 'Bukaan & Pagar'}
+          <DoorOpen className="h-4 w-4" /> {title ? `Tipe ${title}` : 'Bukaan & Pagar'}
         </h3>
         {!readOnly && (
           <div className="flex flex-wrap gap-2">
             {addKinds.map((k) => (
               <button key={k} type="button" className={btnSecondary} onClick={() => addType(k)} data-testid={`add-type-${k}`}>
-                <Plus /> {OPENING_KIND_META[k].label}
+                <Plus /> {metaOf(k).label}
               </button>
             ))}
           </div>
@@ -415,7 +469,7 @@ export function OpeningTypesSection({
           <span className="text-xs text-slate-500">Luas pintu, jendela, pagar dan roster dipotong dari volume bata, plester, acian dan cat dinding.</span>
         </span>
       </div>
-      {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {kinds?.length === 1 ? OPENING_KIND_META[kinds[0]].label.toLowerCase() : 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
+      {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {title.toLowerCase() || 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
       {compact ? (
         <div className="flex flex-col gap-2" data-testid="opening-cards">
           {types.map((t) => {
@@ -453,6 +507,7 @@ export function OpeningTypesSection({
                       </div>
                     </div>
                   )}
+                  {isCustom(d) && <WindowPaneEditor t={d} put={putDraft} readOnly={readOnly} />}
                   <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />
                   <div className="flex justify-end gap-2">
                     <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
@@ -478,6 +533,7 @@ export function OpeningTypesSection({
                       <span className="line-clamp-2 text-sm font-semibold text-slate-900">
                         <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
                       </span>
+                      {(isGarage(t) || isCustom(t)) && <span className="block text-xs text-slate-600">{modelLabel(t)}</span>}
                       <span className="block text-xs text-slate-500">
                         Dipakai {typeUsed(t.id)} bh · <span className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 group-hover:decoration-slate-700">Lihat proyek</span>
                       </span>
@@ -522,13 +578,14 @@ export function OpeningTypesSection({
               <div className="flex flex-col gap-1.5 pl-[72px]">
                 <OpeningSizeNote t={t} />
                 {renderVariantControls(t)}
+                {isCustom(t) && <WindowPaneEditor t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
                 <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />
               </div>
             </div>
           ))}
         </div>
       )}
-      {usedType && <OpeningProjects t={usedType} label={OPENING_KIND_META[usedType.kind].label} onClose={() => setUseOf(null)} />}
+      {usedType && <OpeningProjects t={usedType} label={title || OPENING_KIND_META[usedType.kind].label} onClose={() => setUseOf(null)} />}
       <p className="text-xs text-slate-500">Pintu antar-ruangan cukup diisi di salah satu ruangan. Posisi & arah unit bukaan bisa digeser/di-mirror langsung di Editor DWG.</p>
     </section>
   );
@@ -777,7 +834,7 @@ export function RoomsListSection({
   const addRoom = (floorOverride?: number | null) => {
     const s = withTypes(cur());
     const last = floorOverride !== undefined ? s.rooms.filter((r) => (r.floor ?? 1) === (floorOverride ?? 1)).pop() ?? s.rooms[s.rooms.length - 1] : s.rooms[s.rooms.length - 1];
-    const door = s.opening_types!.find((t) => t.kind === 'PINTU');
+    const door = s.opening_types!.find((t) => t.kind === 'PINTU' && !t.garage);
     const win = s.opening_types!.find((t) => t.kind === 'JENDELA');
     const id = rabUid();
     commit({
@@ -1393,11 +1450,11 @@ export function RoomsListSection({
             })}
             {!readOnly && (
               <div className="grid grid-cols-2 gap-2" data-testid="opening-add">
-                {(['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'] as const).map((k) => {
+                {(['PINTU', 'JENDELA', 'GARASI', 'PAGAR', 'ROSTER'] as const).map((k) => {
                   // 27 Des: satu daftar per jenis, dari yang paling sempit.
-                  const list = byWidth(types.filter((t) => t.kind === k));
+                  const list = byWidth(types.filter((t) => (k === 'GARASI' ? isGarage(t) : t.kind === k && !isGarage(t))));
                   if (!list.length) return null;
-                  const nm = OPENING_KIND_META[k].label;
+                  const nm = k === 'GARASI' ? GARAGE_META.label : OPENING_KIND_META[k].label;
                   return (
                     <select
                       key={k}

@@ -408,8 +408,26 @@ export interface RabRetainSide {
 
 export type SwingHand = 'LEFT' | 'RIGHT';
 export type SwingDir = 'IN' | 'OUT';
-export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT' | 'BIFOLD';
-export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V' | 'DOUBLE_SWING';
+export type DoorVariant = 'SWING' | 'SLIDING' | 'BARN' | 'DOUBLE_SWING' | 'PIVOT' | 'BIFOLD' | 'SECTIONAL' | 'SECT_SIDE' | 'ROLLING' | 'TILT' | 'CANOPY';
+/** 28 Des: tampilan panel Pintu Garasi Indoor. */
+export type GaragePanel = 'POLOS' | 'GARIS' | 'KOTAK' | 'KOTAK_JENDELA' | 'KACA' | 'PAPAN';
+export type WindowVariant = 'STANDARD' | 'SWING_H' | 'SWING_V' | 'DOUBLE_SWING' | 'CUSTOM';
+
+/** 28 Des (jendela kustom): jenis satu kotak kaca. */
+export type PaneKind = 'MATI' | 'SWING' | 'ATAS' | 'BAWAH' | 'POROS_V' | 'POROS_H' | 'LIPAT' | 'GESER';
+/**
+ * Susunan kaca jendela kustom, dilihat dari DALAM ruangan. Ber-`k` = dibagi (X = kiri ke kanan, Z = atas ke bawah);
+ * tanpa `k` = satu kaca. `s` = ukuran searah pembagian induknya (m); bila jumlahnya beda dari ukuran tipe, dipakai sebagai perbandingan.
+ */
+export interface RabPane {
+  s?: number;
+  d?: 'X' | 'Z';
+  k?: readonly RabPane[];
+  v?: PaneKind;
+  /** Sisi engsel (SWING, LIPAT) atau arah geser (GESER). */
+  hand?: SwingHand;
+  dir?: SwingDir;
+}
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
 export interface RabOpeningPlacement {
@@ -423,6 +441,9 @@ export interface RabOpeningPlacement {
   topian?: RabTopian;
   /** Revisi 17 Des: elevasi sisi bawah jendela ini dari lantai jadi (m). Kosong = ikut tipe jendela. */
   sill?: number;
+  /** 28 Des: grup jendela di dinding ini. Letaknya berurutan mulai dari anggota pertama, berjarak `gap` (m, −0,05 = satu kusen bersama). */
+  group?: string;
+  gap?: number;
   /** Revisi 22 Des #2 (pagar): elevasi kaki pagar dari ±0,00 lantainya (m). Kosong = otomatis rata lantai miring. */
   elev?: number;
 }
@@ -524,8 +545,15 @@ export interface RabOpeningType {
    * BIFOLD (27 Des: dua pasang daun lipat, masing-masing melipat ke kusennya).
    */
   door_variant?: DoorVariant;
+  /**
+   * 28 Des: terisi = Pintu Garasi Indoor (kind tetap PINTU), isinya tampilan panel. door_variant tambahannya: SECTIONAL (naik lalu
+   * masuk ke rel plafon), SECT_SIDE (membelok ke samping), ROLLING (menggulung), TILT / CANOPY (satu daun terangkat).
+   */
+  garage?: GaragePanel;
   /** Varian jendela: STANDARD (3 garis), SWING_H (swing horizontal stackable), SWING_V (top-hung), DOUBLE_SWING (dua daun, engsel di sisi samping; T4). */
   window_variant?: WindowVariant;
+  /** 28 Des: susunan kaca untuk window_variant CUSTOM. */
+  panes?: RabPane;
   /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */
   leaf_count?: number;
   /** Arah default swing/mirror untuk tipe ini. */

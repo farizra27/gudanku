@@ -77,6 +77,27 @@ function doorMatrix(a: DoorAnim, e: number, out: THREE.Matrix4): THREE.Matrix4 {
     const r = new THREE.Matrix4().makeRotationAxis(ax, -a.ang * e);
     return out.makeTranslation(a.px, a.pz, a.py).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, -a.pz, -a.py));
   }
+  if (a.mode === 'ROLL') {
+    const s = Math.min(a.d * e, a.k);
+    // Bilah yang sudah masuk gulungan disusutkan di dalam rumah gulungannya.
+    return s < a.k ? out.makeTranslation(0, s, 0) : out.makeTranslation(a.px, a.pz + s, a.py).multiply(new THREE.Matrix4().makeScale(0.001, 0.001, 0.001)).multiply(new THREE.Matrix4().makeTranslation(-a.px, -a.pz, -a.py));
+  }
+  if (a.mode === 'TRACK' || a.mode === 'TILT') {
+    const n = new THREE.Vector3(a.nx, 0, a.ny);
+    const dir = a.mode === 'TILT' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(a.dx, a.dz, a.dy);
+    const pos = new THREE.Vector3(a.px, a.pz, a.py);
+    let q: number;
+    if (a.mode === 'TILT') {
+      q = (Math.PI / 2) * e;
+      pos.addScaledVector(dir, (a.h / 2) * (1 - Math.cos(q))).addScaledVector(n, (a.h / 2 - a.out) * Math.sin(q));
+    } else {
+      const s = a.d * e;
+      q = Math.min(Math.max(0, (s - a.k) / a.r), Math.PI / 2);
+      pos.addScaledVector(dir, Math.min(s, a.k) + a.r * Math.sin(q)).addScaledVector(n, a.r * (1 - Math.cos(q)) + Math.max(0, s - a.k - (a.r * Math.PI) / 2));
+    }
+    const r = new THREE.Matrix4().makeRotationAxis(new THREE.Vector3().crossVectors(dir, n).normalize(), q);
+    return out.makeTranslation(pos.x, pos.y, pos.z).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, -a.pz, -a.py));
+  }
   // Putar berlawanan jarum jam di denah = putar −sudut terhadap sumbu Y three.js.
   const r = new THREE.Matrix4().makeRotationY(-a.ang * e);
   return out.makeTranslation(a.px, 0, a.py).multiply(r).multiply(new THREE.Matrix4().makeTranslation(-a.px, 0, -a.py));
@@ -235,6 +256,7 @@ export function Dwg3DView({
   mobile,
   show,
   selectedOpKey,
+  hotOps,
   onPickOpening,
   onEditRoom,
   renderRoomInfo,
@@ -326,6 +348,8 @@ export function Dwg3DView({
   show?: Show3;
   /** Revisi 3D 17 Des: bukaan terpilih (disorot) & klik kusen/daun = Edit Pintu/Jendela. */
   selectedOpKey?: string | null;
+  /** 28 Des: jendela lain yang ikut disorot (pilih banyak / segrup). */
+  hotOps?: string[];
   onPickOpening?: (key: string, floor: number, multi?: boolean, at?: [number, number, number]) => void;
   /** Revisi 20 Des: klik ruangan di 3D hanya memilih + memunculkan tombol Edit Ruangan & Informasi. */
   onEditRoom?: (roomId: string) => void;
@@ -493,6 +517,7 @@ export function Dwg3DView({
   }, [switches, swFlip, mainOff, day, model]);
 
   // Objek three.js yang hidup selama komponen terpasang.
+  const hotKey = hotOps?.join() ?? '';
   const ctx = useRef<{
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
@@ -1365,7 +1390,7 @@ export function Dwg3DView({
     const union = paint && !kit ? makeUnionEdges(items) : null;
     for (const it of items) {
       if (kit?.skip(it)) continue;
-      const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && it.op === selectedOpKey);
+      const sel = (it.kind === 'FLOOR' && it.roomId === selectedRoomId) || (!!it.op && (it.op === selectedOpKey || !!hotOps?.includes(it.op)));
       const painted = !!paint && paint.painted(it) && !sel;
       const g = painted ? paint!.paintGeom(geomOf(it, 0.1), !kit, it) : geomOf(it, 0, !!kit);
       if (painted) seams?.(it, g);
@@ -1541,7 +1566,7 @@ export function Dwg3DView({
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk, finish]);
+  }, [model, render, floor, level, selectedRoomId, selectedOpKey, hotKey, roofMode, photoOk, paintMode, superOk, finish]);
 
   useEffect(() => {
     const c = ctx.current;
@@ -1634,7 +1659,7 @@ export function Dwg3DView({
     for (const p of c.built.parts) if (p.it.lever) for (const o of [p.mesh, p.edges]) o.position.y = mainOff.has(p.it.elec!) ? -p.it.lever : 0;
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, roofMode, photoOk, paintMode, superOk, finish]);
+  }, [lampOff, mainOff, model, render, floor, level, selectedRoomId, selectedOpKey, hotKey, roofMode, photoOk, paintMode, superOk, finish]);
   useEffect(() => {
     if (ctx.current) ctx.current.dirty = true;
   }, [swPop]);

@@ -163,7 +163,8 @@ export function DraftNumber({
   className,
   ...rest
 }: {
-  value: number;
+  /** '' = kotak kosong (mis. nilainya berbeda-beda; pakai placeholder). */
+  value: number | '';
   onCommit: (v: number) => void;
   decimals?: number;
   className?: string;
