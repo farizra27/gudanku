@@ -13,6 +13,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { flushSync } from 'react-dom';
 import {
   Box, ArrowLeftRight,
+  Camera,
   ChevronDown,
   Compass,
   Download,
@@ -35,6 +36,7 @@ import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPa
 import { rabUid } from '@/lib/rab/rabStore';
 import { isCustom } from '@/lib/rab/rabWindowPanes';
 import { WindowGroupCard } from './WindowGroupCard';
+import { ShotExit } from './ShotExit';
 import { useAppData } from '@/context/AppDataContext';
 import { SizeClipFloat } from './SizeClipBtns';
 import { useDakMenuOpen, useSideFocus } from '@/lib/rab/sideFocus';
@@ -758,13 +760,16 @@ export function PlanFullscreenEditor({
   live?: { projectId: string; projectName: string; rabId: string };
 }) {
   // Revisi 22 Des #2: Lock Edit — denah 2D & 3D hanya bisa digeser, diputar, dan dijelajahi (disimpan per perangkat).
-  const [editLock, setEditLockRaw] = useState(() => {
+  const [lockOnDevice, setEditLockRaw] = useState(() => {
     try {
       return !viewOnly && localStorage.getItem('rabku.dwg.lockEdit') === '1';
     } catch {
       return false;
     }
   });
+  /** 28 Des (Fariz): Mode Screenshot. Semua alat & bar disembunyikan; denah tetap bisa digeser, tidak bisa diedit. */
+  const [shot, setShot] = useState(false);
+  const editLock = lockOnDevice || shot;
   const readOnly = viewOnly || editLock;
   // Import DXF: jiplakan garis DXF asli (bisa dinyalakan/dimatikan).
   const [showUnderlay, setShowUnderlay] = useState(true);
@@ -2449,7 +2454,15 @@ export function PlanFullscreenEditor({
     } catch {
       /* abaikan */
     }
-    if (!v) return;
+    if (v) dropTools();
+  };
+  const startShot = () => {
+    setKebabOpen(false);
+    dropTools();
+    setShot(true);
+  };
+  /** Lepas semua pilihan & alat yang sedang aktif (Lock Edit, Mode Screenshot). */
+  const dropTools = () => {
     clearSelection();
     setMultiRoomIds([]);
     setStructTool(null);
@@ -3994,7 +4007,8 @@ export function PlanFullscreenEditor({
   ) : null;
 
   return (
-    <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor">
+    <div className="fixed inset-0 z-[65] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Editor DWG Fullscreen" data-testid="plan-fullscreen-editor" data-shot={shot ? '' : undefined}>
+      {shot && <ShotExit onExit={() => setShot(false)} />}
       {selRoofLine &&
         !readOnly &&
         site.rooftop?.floor === floor &&
@@ -4103,6 +4117,9 @@ export function PlanFullscreenEditor({
                     <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-3d" onClick={() => { setKebabOpen(false); setExp3dOpen(true); }}>
                       <Box /> Unduh 3D (SketchUp, Blender)
                     </button>
+                    <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" data-testid="download-shot" onClick={startShot}>
+                      <Camera /> Mode Screenshot
+                    </button>
                     {mobile && (
                       <button type="button" role="menuitem" className="flex min-h-[36px] items-center gap-2 rounded-control px-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 [&_svg]:h-4 [&_svg]:w-4" onClick={() => { setKebabOpen(false); setNotifOpen('help'); }} data-testid="kebab-help">
                         <GraduationCap /> Cara memakai editor
@@ -4195,6 +4212,7 @@ export function PlanFullscreenEditor({
               { label: 'Unduh PDF', hint: 'pilih layer', on: false, testId: 'download-pdf', icon: <FileDown />, onClick: () => setPdfOpen(true) },
               { label: 'Gambar Kerja', hint: 'berkop & skala', on: false, testId: 'download-work', icon: <FileText />, onClick: () => setWorkOpen(true) },
               { label: 'Unduh 3D', hint: 'SketchUp · Blender', on: false, testId: 'download-3d', icon: <Box />, onClick: () => setExp3dOpen(true) },
+              { label: 'Mode Screenshot', hint: 'layar bersih', on: false, testId: 'download-shot', icon: <Camera />, onClick: startShot },
               ...(rabId && !viewOnly ? [{ label: 'Tautan 3D klien', hint: 'hanya lihat', on: false, testId: 'client-link', icon: <Link2 />, onClick: () => setLinkOpen(true) }] : []),
             ]}
           />
@@ -4303,7 +4321,7 @@ export function PlanFullscreenEditor({
       )}
 
       {/* Body: Panel Kiri + Kanvas DWG */}
-      <div ref={bodyRef} className={`relative flex min-h-0 flex-1 overflow-hidden ${mobile ? 'flex-col' : ''}`}>
+      <div ref={bodyRef} data-shot-path="" className={`relative flex min-h-0 flex-1 overflow-hidden ${mobile ? 'flex-col' : ''}`}>
         {/* Sidebar (Notulen 02): rail tab vertikal ber-ikon; klik ikon = panel isi melebar ke kanan */}
         {/* Revisi 16 Des (HP): rail pindah ke bawah layar jadi bar tab mendatar; bisa digeser bila ikon melebihi layar. */}
         <nav
@@ -4656,6 +4674,7 @@ export function PlanFullscreenEditor({
         {/* Kanvas Utama */}
         <div
           ref={canvasBoxRef}
+          data-shot-path=""
           onContextMenu={(e) => {
             if (e.ctrlKey || drag?.kind === 'rotate' || xHeldRef.current || e.shiftKey || canvasMode) e.preventDefault();
           }}
@@ -5642,6 +5661,7 @@ export function PlanFullscreenEditor({
 
           <svg
             ref={svgRef}
+            data-shot-keep=""
             viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
             className="block h-full w-full touch-none select-none"
             data-lock={lockOn && !canvasMode ? '' : undefined}
