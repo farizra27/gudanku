@@ -130,7 +130,7 @@ export function RoomElectricSection({ site, room: r, readOnly, onSite }: { site:
   const h0 = model?.height.get(floor) ?? 3;
   const R = Math.max(vb.w, vb.h, h0);
   const view = { from: [mid[0] + R * 0.4, mid[1] + R * 0.95, z0 + h0 * 0.12] as P3, to: [mid[0], mid[1], z0 + h0 * 0.68] as P3 };
-  const sides = roomSideLabels(r);
+  const sides = roomSideLabels(r, site);
 
   return (
     <div className="flex flex-col gap-2" data-testid="room-electric">

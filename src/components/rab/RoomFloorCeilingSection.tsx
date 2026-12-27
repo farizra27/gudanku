@@ -47,7 +47,7 @@ export function RoomFloorCeilingSection({
     setRoom({ floor_finish: Object.keys(next).length ? next : undefined });
   };
   const setTypes = (list: RabFloorFinishType[]) => onSite({ ...site, floor_finish_types: list });
-  const sides = roomSideLabels(r);
+  const sides = roomSideLabels(r, site);
 
   // Update 23 Des: balok bisa dimatikan per sisi.
   const beams = roomSideBeams(site, r);

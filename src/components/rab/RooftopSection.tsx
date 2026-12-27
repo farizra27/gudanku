@@ -5,6 +5,7 @@
  * Revisi 15 Des: dipecah menjadi isi tab (Rooftop · Void Kuda-kuda · Manhole), mendukung beberapa rooftop dalam satu
  * lantai, atap pelana satu sisi / gabungan, sembunyikan kuda-kuda, dan pintu/parapet/tangga monyet manhole.
  */
+import { facadeOf, sideName, trueName } from '@/lib/rab/rabFacing';
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ManholeDoor, RabRoof, RabRoom, RabSiteModel, RabVoid, RoofKind, RoofLineKind, TopRoofMaterial } from '@/types/rab';
@@ -92,10 +93,11 @@ export function RooftopRoofTab(props: P) {
             <label className={lbl}>
               Sisi tinggi
               <select className={field} disabled={readOnly} value={roof.high || 'U'} onChange={(e) => set({ high: e.target.value as RabRoof['high'] })} data-testid="roof-high">
-                <option value="U">Utara (belakang)</option>
-                <option value="S">Selatan (depan)</option>
-                <option value="T">Timur (kanan)</option>
-                <option value="B">Barat (kiri)</option>
+                {(['U', 'S', 'T', 'B'] as const).map((c) => (
+                  <option key={c} value={c}>
+                    {trueName(site, c)} ({sideName(facadeOf(site), c).toLowerCase()})
+                  </option>
+                ))}
               </select>
             </label>
             <label className={lbl}>

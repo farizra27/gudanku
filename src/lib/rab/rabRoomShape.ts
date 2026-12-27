@@ -256,13 +256,13 @@ export function resetToBox(r: RabRoom): Partial<RabRoom> {
 const COMPASS8 = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'] as const;
 
 /**
- * Notulen 02 (A.5): nama tiap sisi ruangan. 4 sisi → mata angin (Utara di atas denah; Depan = Selatan,
+ * Notulen 02 (A.5): nama tiap sisi ruangan. 4 sisi → mata angin (Utara di atas denah atau menurut `site.north`; Depan = Selatan,
  * Kanan = Timur, Belakang = Utara, Kiri = Barat; ikut putaran ruangan per 45°). Banyak sisi → "A-B", "B-C", ...
  */
-export function roomSideLabels(r: Pick<RabRoom, 'poly' | 'rot'>): string[] {
+export function roomSideLabels(r: Pick<RabRoom, 'poly' | 'rot'>, site: { north?: number }): string[] {
   const N = sideCount(r);
   if (N !== 4) return Array.from({ length: N }, (_, i) => sideName(i, N));
-  const k = Math.round(normRot(r.rot) / 45);
+  const k = Math.round(normRot(normRot(r.rot) - (site.north ?? 0)) / 45);
   return [4, 2, 0, 6].map((base) => COMPASS8[(((base + k) % 8) + 8) % 8]);
 }
 

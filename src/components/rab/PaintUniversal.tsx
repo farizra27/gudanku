@@ -23,7 +23,7 @@ type Save = (s: RabSiteModel) => void;
 export function faceName(site: RabSiteModel, f: PaintFace): string {
   const r = site.rooms.find((x) => x.id === f.roomId);
   if (f.part === 'UNDER') return 'Bawah dak';
-  const side = `sisi ${r ? roomSideLabels(r)[f.side] : f.side + 1}`;
+  const side = `sisi ${r ? roomSideLabels(r, site)[f.side] : f.side + 1}`;
   if (f.part === 'SLAB') return `Tepi dak ${side}`;
   // Area punya dua muka yang sama-sama tampak dari luar.
   const face = f.inner && f.group === 'OUT' ? ' (muka dalam)' : '';

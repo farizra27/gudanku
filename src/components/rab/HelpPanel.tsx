@@ -25,7 +25,7 @@ const plan = (stepCm: number): Group[] => [
     tips: [
       { icon: <Hand />, title: 'Geser denah', text: 'Pindahkan pandangan tanpa mengubah denah.', pc: ['Scroll'], hp: ['Seret 1 jari'] },
       { icon: <ZoomIn />, title: 'Perbesar dan perkecil', text: 'Denah membesar ke arah yang ditunjuk.', pc: ['Ctrl', 'Scroll'], hp: ['Cubit 2 jari'] },
-      { icon: <RotateCw />, title: 'Putar denah', text: 'Bebas 360°. Klik kompas untuk kembali ke arah utara.', pc: ['Ctrl', 'Seret'], hp: ['Isi derajat di kompas'] },
+      { icon: <RotateCw />, title: 'Putar denah', text: 'Bebas 360°. Klik kompas untuk kembali ke 0°.', pc: ['Ctrl', 'Seret'], hp: ['Isi derajat di kompas'] },
       { icon: <Eye />, title: 'Tampilan Normal', text: 'Matikan semua filter dan layer sekaligus.', pc: ['N'], hp: ['Ikon mata'] },
     ],
   },
@@ -62,7 +62,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <Scissors />, title: 'Potong ruangan dengan garis', text: 'Edit Struktur, Ruangan, Potong Garis. Tarik garis miring melewati ruangan, pilih bagian yang disimpan, lalu Potong.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <LandPlot />, title: 'Ikuti batas tanah', text: 'Selama Potong Garis aktif, klik satu sisi tanah untuk memotong bangunan sejajar sisi itu.', pc: ['Klik sisi tanah'], hp: ['Ketuk sisi tanah'] },
       { icon: <RefreshCw />, title: 'Garis miring yang tepat', text: 'Sudut garis terkunci di kelipatan 15°.', pc: ['Shift', 'Seret'] },
-      { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap: seluruh denah semua lantai dan tanahnya berputar ke arah yang dipilih. Kompas di denah hanya memutar tampilan.' },
+      { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap. Putar kompas: denah tetap, hanya arah utaranya yang berubah. Putar denah: semua lantai dan tanahnya ikut berputar.' },
       { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Tab Luas Tanah, Tampilan: Bring to Top atau Bring Backward.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
     ],

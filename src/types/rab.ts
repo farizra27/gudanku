@@ -1572,6 +1572,8 @@ export interface RabRoomGroup {
   free?: Record<string, string[]>;
 }
 export interface RabSiteModel {
+  /** 27 Des: arah utara di denah (derajat searah jarum jam dari atas). Kosong = atas. Denahnya sendiri tidak berputar. */
+  north?: number;
   /** 27 Des: seluruh denah + tanah sudah diputar sekian derajat (searah jarum jam); `off` = geseran halus seperti di RabRoomGroup. */
   turned?: { deg: number; at: [number, number]; off?: [number, number] };
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */

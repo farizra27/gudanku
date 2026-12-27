@@ -74,7 +74,7 @@ export function DeviceCard({
 }) {
   const { d, room: r } = p;
   const put = (q: Partial<RabElecDevice> | null) => onSite(patchDevice(site, d.id, q));
-  const names = roomSideLabels(r);
+  const names = roomSideLabels(r, site);
   const [z0, z1] = zRange(site, r, d);
   const zKind = elecZKind(d);
   const zLinked = parentElecZ(site, d) != null;

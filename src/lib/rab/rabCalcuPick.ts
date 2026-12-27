@@ -64,7 +64,7 @@ export function pickTargets(site: RabSiteModel, floor: number, hidden: Set<strin
     if (!rc) continue;
     const poly = roomPolyOf(r, rc);
     areas.push({ id: r.id, name: r.name, poly, plot: false });
-    const sides = roomSideLabels(r);
+    const sides = roomSideLabels(r, site);
     ring(r.id, r.name, poly, (i) => sides[i] ?? sideName(i, poly.length));
     extraWallSegs(r, poly).forEach((s) => lines.push({ id: `${r.id}|${s.w.id}|${s.i}`, own: `${r.id}|${s.w.id}`, i: s.i, poly: null, name: `${r.name} dinding tambahan`, a: s.A, b: s.B }));
   }

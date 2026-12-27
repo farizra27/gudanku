@@ -1101,7 +1101,7 @@ export function RoomsListSection({
             </div>
           )}
           <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
-            {roomSideLabels(r).map((label, i) => {
+            {roomSideLabels(r, site).map((label, i) => {
               const nm = SIDE_NAMES[i] ?? label;
               const side = i as number;
               const sLen = sideLen(r, i);
@@ -1306,7 +1306,7 @@ export function RoomsListSection({
                     className="gk-xs min-w-0 flex-1 rounded-control border border-slate-200 bg-white px-2 sm:flex-none"
                     title="Posisi dinding tempat pintu/jendela"
                   >
-                    {roomSideLabels(r).map((nm, i) => (
+                    {roomSideLabels(r, site).map((nm, i) => (
                       <option key={i} value={i} disabled={r.sides[i] === 'TERBUKA' && t.kind !== 'PAGAR'}>
                         {nm}
                       </option>
@@ -1423,7 +1423,7 @@ export function RoomsListSection({
                 dindingTab,
                 radiusTab,
                 ...(floorKey(r) === floorsOf(site)[0]
-                  ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
+                  ? [{ id: 'peil', title: 'Beda Peil / Lantai Miring', icon: <TrendingDown />, content: <RoomPeilSection site={site} room={r} readOnly={readOnly} sloofW={site.structure?.sloof_w} onPatch={setRoom} /> }]
                   : []),
                 bentukTab,
               ];

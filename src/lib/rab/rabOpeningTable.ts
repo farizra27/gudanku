@@ -86,7 +86,7 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
         opening_idx: o.opening_idx,
         unit_idx: o.unit_idx,
         floor: floorKey(r),
-        side: roomSideLabels(r)[o.side] ?? '',
+        side: roomSideLabels(r, site)[o.side] ?? '',
         through: o.through,
         hand: swap ? other(o.hand) : o.hand,
         swap,

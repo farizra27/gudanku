@@ -171,7 +171,7 @@ import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
 import { groupById, groupOfRoom, groupPolys, groupsOf, makeGroup, moveGroup, patchGroup, rotateGroup, snapGroup, ungroup } from '@/lib/rab/rabGroup';
 import { carryGroups, changeRooms } from '@/lib/rab/rabGroupSet';
-import { COMPASS_NAME, facadeOf } from '@/lib/rab/rabFacing';
+import { facadeOf, trueName } from '@/lib/rab/rabFacing';
 import { dropPick, PICK_ID, pickGroup, pickSig, withPick, type PickPose } from '@/lib/rab/rabPick';
 import { CutBar, CutLayer, useCutTool } from './CutTool';
 import { HelpPanel } from './HelpPanel';
@@ -4720,25 +4720,25 @@ export function PlanFullscreenEditor({
             <button
               type="button"
               onClick={() => setAngle(0)}
-              title="Klik untuk reset arah Utara ke atas (0°)"
+              title="Klik untuk mengembalikan tampilan denah ke 0°"
               className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100"
               aria-label="Kompas arah mata angin"
             >
               <svg viewBox="-22 -22 44 44" className="h-10 w-10">
-                <g transform={`rotate(${angle})`}>
+                <g transform={`rotate(${angle + (site.north ?? 0)})`}>
                   <circle cx={0} cy={0} r={19} fill="none" stroke="#cbd5e1" strokeWidth={1} />
                   <polygon points="0,-16 4,-2 0,-5 -4,-2" fill="#ef4444" />
                   <polygon points="0,16 4,2 0,5 -4,2" fill="#94a3b8" />
-                  <text x={0} y={-9.5} fontSize={6} fontWeight={700} textAnchor="middle" fill="#b91c1c">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 0 -11.5)`} x={0} y={-9.5} fontSize={6} fontWeight={700} textAnchor="middle" fill="#b91c1c">
                     U
                   </text>
-                  <text x={14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 14 0.0)`} x={14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     T
                   </text>
-                  <text x={0} y={14.5} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} 0 12.5)`} x={0} y={14.5} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     S
                   </text>
-                  <text x={-14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
+                  <text transform={`rotate(${-angle - (site.north ?? 0)} -14 0.0)`} x={-14} y={2} fontSize={5} fontWeight={600} textAnchor="middle" fill="#64748b">
                     B
                   </text>
                 </g>
@@ -4766,8 +4766,8 @@ export function PlanFullscreenEditor({
                 <span className="text-xs font-bold text-slate-600">°</span>
               </div>
               {!mobile && !readOnly && site.rooms.length > 0 && (
-                <button type="button" className="rounded text-left text-[0.6875rem] font-semibold text-sky-800 underline-offset-2 hover:underline" title="Putar seluruh denah dan tanah sampai fasadnya menghadap arah yang benar" onClick={() => { setSidebarTab('plot'); setSidebarOpen(true); }} data-testid="facing-open">
-                  Fasad: {COMPASS_NAME[facadeOf(site)]}
+                <button type="button" className="rounded text-left text-[0.6875rem] font-semibold text-sky-800 underline-offset-2 hover:underline" title="Atur arah asli fasad: putar kompasnya saja atau seluruh denahnya" onClick={() => { setSidebarTab('plot'); setSidebarOpen(true); }} data-testid="facing-open">
+                  Fasad: {trueName(site, facadeOf(site))}
                 </button>
               )}
             </div>
@@ -4924,7 +4924,7 @@ export function PlanFullscreenEditor({
                       {selectedOp.type.code} · {selectedOp.type.name}
                     </span>
                     <span className="ml-1.5 text-slate-500">
-                      ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
+                      ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro, site)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
                     </span>
                   </div>
                   <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
@@ -5029,7 +5029,7 @@ export function PlanFullscreenEditor({
                               }}
                               className="h-8 rounded-control border border-slate-200 bg-white px-1.5 text-xs font-medium text-slate-700"
                             >
-                              {roomSideLabels(roomObj).map((nm, i) => (
+                              {roomSideLabels(roomObj, site).map((nm, i) => (
                                 <option key={i} value={i} disabled={roomObj.sides[i] === 'TERBUKA' && selectedOp.type.kind !== 'PAGAR'}>
                                   {nm}
                                 </option>

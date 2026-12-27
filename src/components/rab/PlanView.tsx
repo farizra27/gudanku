@@ -164,7 +164,7 @@ export function PlanView({
   // Notulen 02: ruangan banyak sisi punya indeks sisi > 3 (SIDE_NAMES hanya 4) → pakai label sisi per ruangan.
   const sideLabel = (roomId: string, side: number) => {
     const r = site.rooms.find((x) => x.id === roomId);
-    return ((r ? roomSideLabels(r)[side] : undefined) ?? SIDE_NAMES[side] ?? `sisi ${side + 1}`).toLowerCase();
+    return ((r ? roomSideLabels(r, site)[side] : undefined) ?? SIDE_NAMES[side] ?? `sisi ${side + 1}`).toLowerCase();
   };
   const rooms = site.rooms.filter((r) => floorKey(r) === floor);
   const notes = useMemo(() => (site.notes || []).filter((n) => (n.floor ?? 1) === floor), [site.notes, floor]);

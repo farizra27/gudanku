@@ -261,7 +261,7 @@ export function ElecSection({ site, readOnly, onSave }: { site: RabSiteModel; re
                 <div key={d.id} className="flex items-center gap-2 rounded-control border border-slate-200 bg-white px-2 py-1.5 text-xs" data-testid="uni-elec-row">
                   <span className="min-w-0 flex-1 leading-tight">
                     <b className="block truncate text-slate-900">{byFloor(site, room)}</b>
-                    <span className={cut ? 'font-semibold text-amber-800' : 'text-slate-500'}>{cut ? 'Dibatasi tinggi dinding' : `${deviceLabel(d)} · ${roomSideLabels(room)[d.side] ?? 'dinding'}${d.out ? ', luar' : ''}`}</span>
+                    <span className={cut ? 'font-semibold text-amber-800' : 'text-slate-500'}>{cut ? 'Dibatasi tinggi dinding' : `${deviceLabel(d)} · ${roomSideLabels(room, site)[d.side] ?? 'dinding'}${d.out ? ', luar' : ''}`}</span>
                   </span>
                   <DraftNumber value={toCm(d.z)} decimals={1} disabled={readOnly || linked} onCommit={(v) => onSave(patchDevice(site, d.id, { z: Math.max(z0, Math.min(z1, v / 100)) }))} className={`${small} w-16`} aria-label={`Elevasi ${name} (cm)`} data-testid="uni-elec-row-cm" />
                   <span className="text-slate-500">cm</span>

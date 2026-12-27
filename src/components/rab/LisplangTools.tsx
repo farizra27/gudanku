@@ -232,7 +232,7 @@ export function LisplangPanel({ site, floor, floorLabel, upper, onFloor, runs, s
         <div className="min-w-0">
           <b className="text-sm text-slate-900">Lisplang Beton · {floorLabel}</b>
           <div className="truncate text-slate-500" data-testid="lisplang-info">
-            {sel ? `${sel.name} · sisi ${(room && roomSideLabels(room)[sel.side]) || sel.side + 1}` : runs.length ? `${on.length} dari ${runs.length} sisi · ${f2(total)} m` : 'Tidak ada tepi dak yang tampak luar.'}
+            {sel ? `${sel.name} · sisi ${(room && roomSideLabels(room, site)[sel.side]) || sel.side + 1}` : runs.length ? `${on.length} dari ${runs.length} sisi · ${f2(total)} m` : 'Tidak ada tepi dak yang tampak luar.'}
           </div>
         </div>
         <button type="button" aria-label="Tutup panel lisplang" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={onClose} data-testid="lisplang-close">

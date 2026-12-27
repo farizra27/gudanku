@@ -115,7 +115,7 @@ export function ColorField({
 
 export function RoomPaintSection({ site, room: r, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const p = r.paint || {};
-  const sides = roomSideLabels(r);
+  const sides = roomSideLabels(r, site);
   const parapets = [
     ...roomParapets(site, r).map((e) => ({ key: parapetPaintKey(e.ref), name: e.label.split(' · ').slice(1).join(' · ').replace('Sisi Terbuka', 'Sisi') })),
     ...(r.voids || []).filter((v) => v.kind === 'MANHOLE' && v.parapet?.on).map((v, i) => ({ key: manholePaintKey(v.id), name: `Manhole ${i + 1}` })),

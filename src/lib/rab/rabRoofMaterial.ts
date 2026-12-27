@@ -12,6 +12,7 @@
  * - Aksesori: reng (genteng) = luas miring ÷ jarak reng (= P efektif).
  * - Gambar: pola baris/lembar di denah (layer ATAP) dan Tampak U/S/T/B (roofElevation).
  */
+import { trueCompass } from './rabFacing';
 import type { MasterMaterialSpec, MaterialSpecVersion, RabRoof, RabRoom, RabSiteModel, RoofMatRef } from '@/types/rab';
 import { layoutSite, type Prim } from './rabPlan';
 import { roofBox, rooftopRooms } from './rabRooftop';
@@ -32,7 +33,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 export type PlaneId = 'S' | 'U' | 'T' | 'B' | 'S1' | 'S2' | 'D' | 'M';
-export const PLANE_LABEL: Record<PlaneId, string> = {
+const PLANE_LABEL: Record<PlaneId, string> = {
   S: 'Bidang Selatan',
   U: 'Bidang Utara',
   T: 'Bidang Timur',
@@ -42,6 +43,8 @@ export const PLANE_LABEL: Record<PlaneId, string> = {
   D: 'Atap datar',
   M: 'Atap (garis manual)',
 };
+/** Nama bidang atap; mata anginnya mengikuti arah utara proyek. */
+export const planeLabel = (id: PlaneId, site: { north?: number }): string => (id === 'S' || id === 'U' || id === 'T' || id === 'B' ? PLANE_LABEL[trueCompass(site, id)] : PLANE_LABEL[id]);
 
 /** Bidang atap: trapesium simetris (segitiga bila top = 0) di denah. */
 export interface RoofPlane {
@@ -259,7 +262,7 @@ export function roofMaterialQty(site: RabSiteModel, specs?: MasterMaterialSpec[]
     t.qty += q.qty;
     t.reng += q.reng;
     t.area += q.plane.area;
-    t.parts.push(`${PLANE_LABEL[q.plane.id]} ${f2(q.qty)} ${q.unit} (${q.detail})`);
+    t.parts.push(`${planeLabel(q.plane.id, site)} ${f2(q.qty)} ${q.unit} (${q.detail})`);
     by.set(key, t);
   }
   return { planes, totals: [...by.values()] };

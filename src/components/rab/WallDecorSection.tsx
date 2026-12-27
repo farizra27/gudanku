@@ -45,7 +45,7 @@ export function WallDecorSection({ site, room: r, readOnly, onSite }: { site: Ra
 function DecorCard({ site, room: r, pos, decor: d, readOnly, onSite }: { site: RabSiteModel; room: RabRoom; pos: Map<string, Rect>; decor: RabWallDecor; readOnly?: boolean; onSite: (s: RabSiteModel) => void }) {
   const p = decorsOf(site).find((x) => x.d.id === d.id && x.room.id === r.id);
   const put = (q: Partial<RabWallDecor>) => onSite(patchDecor(site, r.id, d.id, q));
-  const names = roomSideLabels(r);
+  const names = roomSideLabels(r, site);
   const slat = d.kind === 'SLAT';
   const led = decorLeds(r).find((l) => l.id === d.id);
   const ledLen = led ? (ledsOf(site).find((x) => x.led.id === d.id && x.room.id === r.id)?.len ?? 0) : 0;

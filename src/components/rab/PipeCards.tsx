@@ -509,7 +509,7 @@ function ValveFields({ site, f, pos, readOnly, onSite, onError, onClose }: { sit
             }}
             data-testid="valve-side"
           >
-            {roomSideLabels(r).map((nm, i) => (
+            {roomSideLabels(r, site).map((nm, i) => (
               <option key={i} value={i} disabled={r.sides[i] === 'TERBUKA'}>
                 {nm}
               </option>
