@@ -7,7 +7,7 @@
  * - Tangga putar: tinggi, lebar & diameter → jumlah anak tangga otomatis.
  */
 import React from 'react';
-import { ClipboardPaste, Copy, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpDown, ClipboardPaste, Copy, Plus, Trash2 } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 import { structureOf } from '@/lib/rab/rabStructure';
@@ -23,6 +23,7 @@ import {
   TRAP_MAX_STEPS,
   TRAP_MIN_H,
   trapSegment,
+  flipStair,
   stairGeometry,
   stairSloofLen,
   type StairPreset,
@@ -582,6 +583,20 @@ export function StairsSection({
                     Y (m)
                     <DraftNumber value={st.y} decimals={2} disabled={readOnly} onCommit={(v) => patch(st.id, { y: v })} className={`${field} text-right`} aria-label="Posisi Y tangga" />
                   </label>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="col-span-2 flex items-center gap-2.5 rounded-control border-[1.5px] border-slate-200 bg-white px-3 py-2 text-left hover:border-primary hover:bg-primary/10"
+                      onClick={() => patch(st.id, flipStair(st))}
+                      data-testid="stair-flip"
+                    >
+                      <ArrowUpDown className="h-4 w-4 shrink-0 text-slate-700" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="text-sm font-semibold text-slate-900">Balik arah naik</span>
+                        <span className="text-xs text-slate-500">Ujung bawah dan atas bertukar, bentuk dan letaknya tetap</span>
+                      </span>
+                    </button>
+                  )}
                   {!readOnly && (
                     <div className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="stair-xy-clip">
                       <button type="button" className={btnGhostSm} onClick={() => setXyClip({ x: Number(st.x) || 0, y: Number(st.y) || 0 })} data-testid="stair-xy-copy">

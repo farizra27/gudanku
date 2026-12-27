@@ -33,6 +33,8 @@ export interface StairGeometry {
   pieces: StairPiece[];
   /** Garis jalan (tengah) dari titik naik ke atas. */
   walk: Pt[];
+  /** LURUS & TRAP: ujung atas tangga dan arah naiknya di sana (°). */
+  end?: { p: Pt; h: number };
   /** Jumlah injakan yang naik (anak tangga + winder + bordes yang tidak datar) dan optrede. */
   treads: number;
   risers: number;
@@ -80,6 +82,57 @@ export function moveRun(segs: RabStairSegment[], from: number, to: number): RabS
   const list = [...segs];
   list.splice(to, 0, ...list.splice(from, 1));
   return list.map((s, i) => ({ ...s, turn: turns[i], ...(i === 0 && s.flat ? { flat: undefined } : {}) }));
+}
+
+const SPLIT = '~b';
+
+/**
+ * 28 Des: balik arah naik. Bentuk dan letak tapaknya tetap; ujung atas menjadi titik naik dan sebaliknya.
+ * Susunan dibaca dari ujung lain, belokan berganti sisi, dan bordes datar tetap serata dengan bordes di sebelahnya.
+ */
+export function flipStair(st: RabStair): Partial<RabStair> {
+  const g = stairGeometry(st);
+  const railings = st.railings?.map((r) => ({ ...r, side: r.side === 'KIRI' ? ('KANAN' as const) : ('KIRI' as const), posts: [...r.posts].reverse() }));
+  const more = railings ? { railings } : {};
+  if (g.spiral) return { spin: g.spiral.dir === 1 ? 'CCW' : 'CW', rot: r3(normRot(g.spiral.a0 + g.spiral.dir * g.spiral.sweep)), ...more };
+  if (!g.end) return {};
+  const at = { x: g.end.p[0], y: g.end.p[1], rot: r3(normRot(g.end.h + 180)), ...more };
+  if (st.kind === 'TRAP') return at;
+  const W = pos(st.width, 1);
+  // Bordes panjang yang berbelok: potongan sudutnya dipisah supaya jalan baliknya masuk tepat di sudut itu.
+  const list = (st.segments?.length ? st.segments : autoSegments(st.height, W, 'LURUS')).flatMap((s): RabStairSegment[] => {
+    const w = pos(s.width, W);
+    const L = pos(s.length, w);
+    const t = Math.abs(Number(s.turn) || 0);
+    if (s.kind !== 'BORDES' || !t || t > 150 || L <= w + 0.01) return [s];
+    return [
+      { ...s, length: r3(L - w), turn: undefined },
+      { ...s, id: s.id + SPLIT, length: r3(w), flat: true },
+    ];
+  });
+  const n = list.length;
+  const out = list.map((_, k): RabStairSegment => {
+    const i = n - 1 - k;
+    // Belokan di bordes tetap di bordes itu; belokan antar anak tangga (winder) milik sela di antaranya.
+    const turn = (list[i].kind === 'BORDES' ? Number(list[i].turn) || 0 : 0) + (list[i - 1]?.kind === 'FLIGHT' ? Number(list[i - 1].turn) || 0 : 0);
+    const s = { ...list[i], turn: -turn || undefined };
+    if (s.kind !== 'BORDES') return s;
+    // Rata atau naiknya bordes milik batas antar bordes; bordes pertama deretan memakai milik bordes terbawah semula.
+    let from = i + 1;
+    if (list[i + 1]?.kind !== 'BORDES') {
+      from = i;
+      while (list[from - 1]?.kind === 'BORDES') from--;
+    }
+    return { ...s, flat: (k > 0 && list[from].flat) || undefined };
+  });
+  const segments: RabStairSegment[] = [];
+  for (const s of out) {
+    const p = segments[segments.length - 1];
+    // Dibalik dua kali: potongan bordes tadi disatukan lagi.
+    if (p && s.id === p.id + SPLIT && !p.turn && s.flat) segments[segments.length - 1] = { ...p, length: r3(pos(p.length, W) + pos(s.length, W)), turn: s.turn };
+    else segments.push(s);
+  }
+  return { ...at, segments };
 }
 
 /** Bentuk siap pakai yang sedang dipakai (null = susunan sendiri). */
@@ -277,6 +330,7 @@ function straightGeometry(st: RabStair): StairGeometry {
   return {
     pieces,
     walk,
+    end: { p: rnd(S), h },
     treads,
     risers,
     riser,
