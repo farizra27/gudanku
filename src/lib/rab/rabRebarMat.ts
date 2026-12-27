@@ -137,11 +137,9 @@ export function stairBars(st: RabStair, rise: number, spec: RabRebarSpec, beam: 
   };
   let run: Run = [];
   const beams: Run[] = [];
-  let k = 0;
   for (const p of g.pieces) {
     if (p.poly.length < 3) continue;
-    k++;
-    const zt = Math.min(rise - R, k * R);
+    const zt = Math.min(rise - R, p.lv * R);
     const zf = zt - R;
     if (p.kind === 'STEP' && p.poly.length === 4) {
       const [FL, BL, BR, FR] = p.poly;
