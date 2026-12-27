@@ -10,6 +10,8 @@ import { floorName } from './rabFloors';
 import { linePoint, pointInPoly } from './rabGeom';
 import { floorKey, layoutSite, patchOpeningPlacement, placeOpenings, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { holeH, holeW, windowSill } from './rabOpeningSize';
+import { isCustom, jointLen, paneRects, paneSummary } from './rabWindowPanes';
+import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead, isTrack } from './rabGarage';
 import { roomSideLabels } from './rabRoomShape';
 import { openingTypes, unitCount } from './rabRooms';
 import { buildXlsx, type XCell, type XRow } from './xlsxWriter';
@@ -102,24 +104,25 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
     .map((type) => {
       const units = (by.get(type.id) || []).sort((a, b) => a.floor - b.floor || a.room.name.localeCompare(b.room.name, 'id'));
       const [fw, fh] = [r3(holeW(type)), r3(holeH(type))];
-      return { type, units, n: units.reduce((a, u) => a + u.n, 0), fw, fh, sill: type.kind === 'JENDELA' ? windowSill(site, type) : null, frame: r3(type.kind === 'PINTU' ? 2 * fh + fw : 2 * (fh + fw)) };
+      return { type, units, n: units.reduce((a, u) => a + u.n, 0), fw, fh, sill: type.kind === 'JENDELA' ? windowSill(site, type) : null, frame: r3((type.kind === 'PINTU' ? 2 * fh + fw : 2 * (fh + fw)) + jointLen(type)) };
     })
     .sort((a, b) => (a.type.kind === b.type.kind ? a.type.code.localeCompare(b.type.code, 'id', { numeric: true }) : a.type.kind === 'PINTU' ? -1 : 1));
 }
 
 export const DOOR_MODEL = { SWING: 'Swing', SLIDING: 'Geser', BARN: 'Geser gantung (barn)', DOUBLE_SWING: 'Double swing', PIVOT: 'Pivot', BIFOLD: 'Double bifold (lipat)' } as const;
-export const WINDOW_MODEL = { STANDARD: 'Standar', SWING_H: 'Swing samping', SWING_V: 'Top-hung', DOUBLE_SWING: 'Double swing' } as const;
+export const WINDOW_MODEL = { STANDARD: 'Standar', SWING_H: 'Swing samping', SWING_V: 'Top-hung', DOUBLE_SWING: 'Double swing', CUSTOM: 'Kustom' } as const;
 export const modelLabel = (t: RabOpeningType) =>
-  t.kind === 'PINTU' ? DOOR_MODEL[t.door_variant || 'SWING'] : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
+  isGarage(t) ? `${GARAGE_MODEL[t.door_variant || 'SECTIONAL'] ?? DOOR_MODEL[t.door_variant as 'SWING']}${t.door_variant === 'ROLLING' ? '' : `, ${GARAGE_PANEL[t.garage!].toLowerCase()}`}` : t.kind === 'PINTU' ? DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL] : isCustom(t) ? `Kustom ${paneRects(t).length} kaca` : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
 export const matLabel = (t: RabOpeningType) => (t.mat === 'ALUMINIUM' ? `Aluminium ${t.color === ALU_WHITE ? 'putih' : 'hitam'}` : 'Kayu');
 
 /** Pilihan arah yang berlaku untuk model ini. */
 export function swingParts(t: RabOpeningType): { hand: boolean; dir: boolean; slide: boolean } {
   if (t.kind === 'PINTU') {
     const v = t.door_variant || 'SWING';
-    return { hand: v !== 'DOUBLE_SWING' && v !== 'BIFOLD', dir: v !== 'SLIDING', slide: v === 'SLIDING' || v === 'BARN' };
+    return { hand: v !== 'DOUBLE_SWING' && v !== 'BIFOLD' && !isOverhead(v), dir: v !== 'SLIDING', slide: v === 'SLIDING' || v === 'BARN' || isTrack(v) };
   }
   const v = t.window_variant || 'STANDARD';
+  if (v === 'CUSTOM') return { hand: false, dir: false, slide: false };
   return { hand: v === 'SWING_H', dir: v !== 'STANDARD', slide: false };
 }
 export function swingLabel(t: RabOpeningType, hand: SwingHand, dir: SwingDir): string {
@@ -218,7 +221,7 @@ export function openingXlsx(site: RabSiteModel, project: string): Blob {
       rows: [
         ...top('Tabel Pintu & Jendela'),
         head(['Kode', 'Nama', 'Model', 'Lebar daun', 'Tinggi daun', 'Lebar kusen', 'Tinggi kusen', 'Ambang bawah', 'Bahan', 'Arah bukaan', 'Jumlah', "Kusen/unit (m')", "Total kusen (m')", 'Letak']),
-        ...rows.map((q): XRow => [c(q.type.code, 'bold'), c(q.type.name), c(modelLabel(q.type)), cm(q.type.width), cm(q.type.height), cm(q.fw), cm(q.fh), q.sill == null ? c('-') : sillSummary(q).includes('/') ? c(sillSummary(q)) : cm(q.units[0]?.sill ?? q.sill), c(matLabel(q.type)), c(swingSummary(q)), num(q.n), num(q.frame), num(q.frame * q.n), c(placeSummary(site, q))]),
+        ...rows.map((q): XRow => [c(q.type.code, 'bold'), c(q.type.name), c(isCustom(q.type) ? `${modelLabel(q.type)}: ${paneSummary(q.type)}` : modelLabel(q.type)), cm(q.type.width), cm(q.type.height), cm(q.fw), cm(q.fh), q.sill == null ? c('-') : sillSummary(q).includes('/') ? c(sillSummary(q)) : cm(q.units[0]?.sill ?? q.sill), c(matLabel(q.type)), c(swingSummary(q)), num(q.n), num(q.frame), num(q.frame * q.n), c(placeSummary(site, q))]),
         [c('Jumlah', 'bold'), ...Array.from({ length: 9 }, () => c('')), num(rows.reduce((a, q) => a + q.n, 0)), c(''), num(total)],
         ...(corner.length ? [[], [c('Kaca sudut', 'bold')], head(['Kode', 'Uraian', '', '', '', '', '', '', 'Bahan', '', 'Jumlah', "Aluminium/unit (m')", "Total (m')", 'Letak']), ...corner.map((q): XRow => [c(q.code, 'bold'), c(q.name), ...Array.from({ length: 6 }, () => c('')), c(`Aluminium ${q.white ? 'putih' : 'hitam'}`), c(''), num(q.n), num(q.alu), num(q.alu * q.n), c(q.parts.join('; '))])] : []),
       ],

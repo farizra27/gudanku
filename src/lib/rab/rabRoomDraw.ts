@@ -69,7 +69,7 @@ export function addDrawnRoom(site: RabSiteModel, floor: number, id: string, b: B
   const names = new Set(site.rooms.map((r) => r.name));
   let n = site.rooms.length + 1;
   while (names.has(`Ruang ${n}`)) n++;
-  const first = (kind: 'PINTU' | 'JENDELA') => types.filter((t) => t.kind === kind).slice(0, 1).map((t) => ({ type_id: t.id, count: 1 }));
+  const first = (kind: 'PINTU' | 'JENDELA') => types.filter((t) => t.kind === kind && !t.garage).slice(0, 1).map((t) => ({ type_id: t.id, count: 1 }));
   const room: RabRoom = {
     id,
     name: `Ruang ${n}`,

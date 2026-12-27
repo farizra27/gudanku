@@ -2,17 +2,18 @@
 import type { RabHeader, RabOpeningType, RabSiteModel } from '@/types/rab';
 import { floorKey } from './rabPlan';
 import { openingTypes, roomOpenings } from './rabRooms';
+import { isCustom, paneSummary } from './rabWindowPanes';
 import { DOOR_MODEL, matLabel, modelLabel } from './rabOpeningTable';
 
 /** Model & bahan yang dibaca user; pagar tanpa model = teralis, pagar tanpa bahan = besi. */
 export function specLabel(t: RabOpeningType): string {
   if (t.kind === 'ROSTER') return '';
-  const model = t.kind === 'PAGAR' ? (t.door_variant ? DOOR_MODEL[t.door_variant] : 'Teralis tanpa daun') : modelLabel(t);
+  const model = t.kind === 'PAGAR' ? (t.door_variant ? DOOR_MODEL[t.door_variant as keyof typeof DOOR_MODEL] : 'Teralis tanpa daun') : isCustom(t) ? `${modelLabel(t)} (${paneSummary(t)})` : modelLabel(t);
   return `${model} · ${t.kind === 'PAGAR' && !t.mat ? 'Besi' : matLabel(t)}`;
 }
 
 const near = (a: number, b: number) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.0051;
-export const sameSize = (a: RabOpeningType, b: RabOpeningType) => a.kind === b.kind && near(a.width, b.width) && near(a.height, b.height);
+export const sameSize = (a: RabOpeningType, b: RabOpeningType) => a.kind === b.kind && !a.garage === !b.garage && near(a.width, b.width) && near(a.height, b.height);
 export const sameSpec = (a: RabOpeningType, b: RabOpeningType) => sameSize(a, b) && specLabel(a) === specLabel(b);
 
 export interface OpeningUse {

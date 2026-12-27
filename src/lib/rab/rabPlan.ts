@@ -8,6 +8,9 @@
 import { plotPrims } from './rabPlot';
 import { landWallPrims } from './rabPlotFrame';
 import { holeW, KUSEN } from './rabOpeningSize';
+import { isCustom, paneLayout } from './rabWindowPanes';
+import { CANOPY_OUT, isTrack, TRACK_R } from './rabGarage';
+import { clampGap, lineUpGroups, patchPlacements, type GroupSlot } from './rabWindowGroup';
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import {
@@ -518,6 +521,9 @@ export interface PlacedOpening {
   sill?: number;
   /** Setengah kaca sudut (bukaan semu, opening_idx negatif). end = ujung rentang yang berada di titik sudut: -1 = a, 1 = b. */
   corner?: { id: string; on: 'A' | 'B'; end: 1 | -1 };
+  /** 28 Des: grup jendela (kunci grup di sisi ini) & jarak antar jendelanya (m). */
+  group?: string;
+  gap?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -542,7 +548,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
     const list: RabRoomOpening[] =
       r.openings ??
       [
-        ...(r.doors > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'PINTU') || { id: '' }).id, count: r.doors }] : []),
+        ...(r.doors > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'PINTU' && !t.garage) || { id: '' }).id, count: r.doors }] : []),
         ...(r.windows > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'JENDELA') || { id: '' }).id, count: r.windows }] : []),
       ];
     type Slot = { opening_idx: number; unit_idx: number; type: RabOpeningType; side: number; placement?: RabOpeningPlacement };
@@ -566,6 +572,10 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
       const len = e.b - e.a;
       const autoItems = items.filter((it) => !(it.placement?.offset != null && Number.isFinite(it.placement.offset)));
       let autoCursor = 0;
+      // Jendela segrup: letak anggota kedua dst. diturunkan dari anggota pertama + lebar + jarak.
+      const lined = new Map<Slot, GroupSlot>();
+      for (const it of items) if (it.placement?.group && it.placement.offset != null) lined.set(it, { off: Number(it.placement.offset), w: Math.min(holeW(it.type), Math.max(0.2, len)), placement: it.placement });
+      if (lined.size) lineUpGroups([...lined.values()], len);
 
       items.forEach((it) => {
         const hasManual = it.placement?.offset != null && Number.isFinite(it.placement.offset);
@@ -574,7 +584,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         let a: number;
         let b: number;
         if (hasManual) {
-          const off = clamp(Number(it.placement!.offset), 0, Math.max(0, len - w));
+          const off = clamp(lined.get(it)?.off ?? Number(it.placement!.offset), 0, Math.max(0, len - w));
           a = e.rev ? r3(e.b - off - w) : r3(e.a + off);
           b = r3(a + w);
         } else {
@@ -605,6 +615,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           through: c ? names.get(c.a === r.id ? c.b : c.a) || null : null,
           ...(it.type.kind === 'JENDELA' && it.placement?.sill != null && Number(it.placement.sill) >= 0 ? { sill: Number(it.placement.sill) } : {}),
           ...(it.placement?.topian && r.sides[s] === 'LUAR' && Number(it.placement.topian.depth) > 0 ? { topian: it.placement.topian } : {}),
+          ...(lined.has(it) ? { group: it.placement!.group, gap: Number(it.placement!.gap) || 0 } : {}),
           ...(free ? { ang: e.ang, rev: e.rev, dside: drawSideOf(e, poly) } : {}),
         });
       });
@@ -612,6 +623,71 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
   }
   if (hasCorner(site)) out.push(...cornerOpenings(site, pos));
   return out;
+}
+
+/** Jarak tepi kusen dari titik awal sisinya (m). */
+export const offsetFromStart = (o: PlacedOpening) => r3(o.rev ? o.wall_b - o.b : o.a - o.wall_a);
+const unitKey = (o: PlacedOpening) => `${o.opening_idx}:${o.unit_idx}`;
+/** Anggota grup jendela tempat `o` berada, urut dari awal sisi. Kurang dari 2 = bukan grup. */
+export function windowGroupOf(ops: PlacedOpening[], o: PlacedOpening | null | undefined): PlacedOpening[] {
+  if (!o?.group) return [];
+  const g = ops.filter((x) => x.room_id === o.room_id && x.side === o.side && x.group === o.group);
+  return g.length < 2 ? [] : g.sort((a, b) => offsetFromStart(a) - offsetFromStart(b));
+}
+
+/** Pindahkan grup supaya unit ini berada di `offset` (null = grup di tengah sisi). Null bila unit ini tidak bergrup. */
+function moveWindowGroup(site: RabSiteModel, roomId: string, openingIdx: number, unitIdx: number, offset: number | null): RabSiteModel | null {
+  if (!site.rooms.find((r) => r.id === roomId)?.openings?.[openingIdx]?.placements?.[unitIdx]?.group) return null;
+  const ops = placeOpenings(site).filter((o) => o.room_id === roomId);
+  const me = ops.find((o) => o.opening_idx === openingIdx && o.unit_idx === unitIdx);
+  const g = windowGroupOf(ops, me);
+  if (!me || !g.length) return null;
+  const len = me.wall_b - me.wall_a;
+  const last = g[g.length - 1];
+  const [lo, hi] = [offsetFromStart(g[0]), offsetFromStart(last) + last.b - last.a];
+  const d = clamp(offset == null ? (len - (hi - lo)) / 2 - lo : offset - offsetFromStart(me), -lo, Math.max(-lo, len - hi));
+  return patchPlacements(site, roomId, new Map(g.map((o) => [unitKey(o), { offset: r3(offsetFromStart(o) + d) }])));
+}
+
+/** Kenapa pilihan ini belum bisa dijadikan grup; kosong = bisa. */
+export function windowGroupError(ops: PlacedOpening[]): string {
+  if (ops.length < 2) return 'Pilih minimal 2 jendela.';
+  const [f] = ops;
+  if (ops.some((o) => o.type.kind !== 'JENDELA' || o.opening_idx < 0)) return 'Grup hanya untuk jendela.';
+  if (ops.some((o) => o.room_id !== f.room_id || o.side !== f.side)) return 'Pilih jendela di sisi dinding dan ruangan yang sama.';
+  if (ops.reduce((a, o) => a + o.b - o.a, 0) > f.wall_b - f.wall_a + 0.001) return 'Jumlah lebar jendelanya melebihi panjang dinding.';
+  return '';
+}
+
+/** Jadikan grup / ganti jarak antar jendelanya (m). Titik tengah deretannya dipertahankan sejauh dindingnya cukup. */
+export function groupWindows(site0: RabSiteModel, picked: PlacedOpening[], gap0: number, id: string): RabSiteModel {
+  if (windowGroupError(picked)) return site0;
+  const [f] = picked;
+  // Data lama (jumlah pintu/jendela) dinormalkan dulu; indeksnya tetap.
+  const site = site0.rooms.find((r) => r.id === f.room_id)?.openings && site0.opening_types?.length ? site0 : patchOpeningPlacement(site0, f.room_id, f.opening_idx, f.unit_idx, {});
+  const all = placeOpenings(site).filter((o) => o.room_id === f.room_id && o.side === f.side && o.opening_idx >= 0);
+  const g = [...picked].sort((a, b) => offsetFromStart(a) - offsetFromStart(b));
+  const len = f.wall_b - f.wall_a;
+  const sum = g.reduce((a, o) => a + o.b - o.a, 0);
+  const gap = r3(Math.min(clampGap(gap0), (len - sum) / (g.length - 1)));
+  const total = sum + gap * (g.length - 1);
+  const last = g[g.length - 1];
+  const mid = (offsetFromStart(g[0]) + offsetFromStart(last) + last.b - last.a) / 2;
+  let at = clamp(mid - total / 2, 0, Math.max(0, len - total));
+  const patch = new Map<string, Partial<RabOpeningPlacement>>();
+  // Bukaan lain yang letaknya otomatis dikunci di tempatnya supaya tidak ikut bergeser.
+  for (const o of all) if (o.is_auto) patch.set(unitKey(o), { offset: offsetFromStart(o) });
+  for (const o of g) {
+    patch.set(unitKey(o), { offset: r3(at), group: id, gap });
+    at += o.b - o.a + gap;
+  }
+  return patchPlacements(site, f.room_id, patch);
+}
+
+/** Lepas grup; jendelanya tetap di tempat. */
+export function ungroupWindows(site: RabSiteModel, g: PlacedOpening[]): RabSiteModel {
+  if (!g.length) return site;
+  return patchPlacements(site, g[0].room_id, new Map(g.map((o) => [unitKey(o), { offset: offsetFromStart(o), group: undefined, gap: undefined }])));
 }
 
 /** Ubah offset/hand/dir untuk satu unit pintu atau jendela di ruangan tertentu. */
@@ -622,6 +698,12 @@ export function patchOpeningPlacement(
   unitIdx: number,
   patch: Partial<RabOpeningPlacement> & { resetOffset?: boolean }
 ): RabSiteModel {
+  // Jendela segrup selalu pindah bersama.
+  if (patch.resetOffset || patch.offset !== undefined) {
+    const { offset, resetOffset, ...rest } = patch;
+    const moved = moveWindowGroup(site, roomId, openingIdx, unitIdx, resetOffset ? null : offset!);
+    if (moved) return Object.keys(rest).length ? patchOpeningPlacement(moved, roomId, openingIdx, unitIdx, rest) : moved;
+  }
   const typesList = openingTypes(site);
   const withTypes = site.opening_types && site.opening_types.length ? site : { ...site, opening_types: typesList };
   return {
@@ -630,7 +712,7 @@ export function patchOpeningPlacement(
       if (r.id !== roomId) return r;
       const list: RabRoomOpening[] = (
         r.openings ?? [
-          ...(r.doors > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'PINTU') || { id: '' }).id, count: r.doors }] : []),
+          ...(r.doors > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'PINTU' && !t.garage) || { id: '' }).id, count: r.doors }] : []),
           ...(r.windows > 0 ? [{ type_id: (typesList.find((t) => t.kind === 'JENDELA') || { id: '' }).id, count: r.windows }] : []),
         ]
       ).map((o) => ({ ...o, placements: o.placements ? o.placements.map((p) => ({ ...p })) : undefined }));
@@ -685,10 +767,10 @@ export function moveOpeningToSide(
       if (!chip) return r;
       const cnt = Math.max(1, Math.round(Number(chip.count) || 1));
       if (cnt === 1) {
-        const placements = chip.placements ? [{ ...chip.placements[0], offset: undefined }] : undefined;
+        const placements = chip.placements ? [{ ...chip.placements[0], offset: undefined, group: undefined, gap: undefined }] : undefined;
         list[openingIdx] = { ...chip, side: newSide, placements };
       } else {
-        const p = chip.placements?.[unitIdx] ? { ...chip.placements[unitIdx], offset: undefined } : undefined;
+        const p = chip.placements?.[unitIdx] ? { ...chip.placements[unitIdx], offset: undefined, group: undefined, gap: undefined } : undefined;
         const restPlacements = chip.placements ? chip.placements.filter((_, i) => i !== unitIdx) : undefined;
         list[openingIdx] = { ...chip, count: cnt - 1, placements: restPlacements };
         list.push({ type_id: chip.type_id, count: 1, side: newSide, ...(p ? { placements: [p] } : {}) });
@@ -954,7 +1036,9 @@ function arrowHead(layer: Layer, tipX: number, tipY: number, dirX: number, dirY:
   ];
 }
 
-export function openingPrims(op: PlacedOpening, t2: number): Prim[] {
+export function openingPrims(op0: PlacedOpening, t2: number): Prim[] {
+  // Jendela kustom dicerminkan bila arah unit ini berbeda dari bawaan tipenya.
+  const op = isCustom(op0.type) ? { ...op0, mir: op0.hand !== (op0.type.swing_hand ?? 'LEFT') } : op0;
   if (op.dside == null) return openingPrimsHV(op as PlacedOpening & { o: 'H' | 'V' }, t2);
   // Tahap 3: ruangan diputar / bersisi miring → arah dalam dari geometri, ayun kiri/kanan dihitung dari titik awal sisi.
   const hand: SwingHand = op.rev ? (op.hand === 'LEFT' ? 'RIGHT' : 'LEFT') : op.hand;
@@ -967,6 +1051,61 @@ export function openingPrims(op: PlacedOpening, t2: number): Prim[] {
 
 /** Sudut daun bifold terhadap dinding di gambar denah. */
 const BIFOLD_ANG = (58 * Math.PI) / 180;
+
+/** 28 Des: pintu garasi ber-rel. Garis pejal = daun tertutup; garis putus = letak daun saat terbuka (di atas kepala / di rel samping). */
+function garagePrims(op: PlacedOpening & { o: 'H' | 'V' }, layer: Layer, t2: number): Prim[] {
+  const out: Prim[] = [];
+  const v = op.type.door_variant;
+  const sign = (op.side === 0 || op.side === 1 ? -1 : 1) * (op.dir === 'IN' ? 1 : -1);
+  const at = (s: number, off: number): [number, number] => (op.o === 'H' ? [r3(s), r3(op.c + sign * off)] : [r3(op.c + sign * off), r3(s)]);
+  const seg = (s1: number, f1: number, s2: number, f2: number) => {
+    const [[x1, y1], [x2, y2]] = [at(s1, f1), at(s2, f2)];
+    out.push({ k: 'L', layer, x1, y1, x2, y2 });
+  };
+  const dash = (s1: number, f1: number, s2: number, f2: number) => {
+    const n = Math.max(1, Math.round(Math.hypot(s2 - s1, f2 - f1) / 0.2));
+    for (let i = 0; i < n; i++) {
+      const g = (k: number) => [s1 + ((s2 - s1) * k) / n, f1 + ((f2 - f1) * k) / n];
+      const [p, q] = [g(i), g(i + 0.6)];
+      seg(p[0], p[1], q[0], q[1]);
+    }
+  };
+  const head = (s: number, f: number, ds: number, df: number) => {
+    const [x, y] = at(s, f);
+    out.push(...(op.o === 'H' ? arrowHead(layer, x, y, ds, df * sign) : arrowHead(layer, x, y, df * sign, ds)));
+  };
+  const { a, b } = op;
+  const H = Math.max(0.5, Number(op.type.height) || 2.2);
+  const tilt = v === 'TILT' || v === 'CANOPY';
+  const f0 = tilt ? 0 : t2 + 0.035;
+  seg(a, f0 - 0.018, b, f0 - 0.018);
+  seg(a, f0 + 0.018, b, f0 + 0.018);
+  const m = (a + b) / 2;
+  if (v === 'SECT_SIDE') {
+    const [e, k] = op.hand === 'LEFT' ? [a, -1] : [b, 1];
+    const [x, L] = [e + k * TRACK_R, b - a];
+    dash(e, f0, e + k * TRACK_R * 0.7, f0 + TRACK_R * 0.3);
+    dash(e + k * TRACK_R * 0.7, f0 + TRACK_R * 0.3, x, f0 + TRACK_R);
+    dash(x, f0 + TRACK_R, x, f0 + L);
+    head(x, f0 + L, 0, 1);
+    return out;
+  }
+  if (v === 'ROLLING') {
+    // Rumah gulungan di atas pintu.
+    dash(a - 0.05, t2, a - 0.05, t2 + 0.32);
+    dash(a - 0.05, t2 + 0.32, b + 0.05, t2 + 0.32);
+    dash(b + 0.05, t2 + 0.32, b + 0.05, t2);
+    return out;
+  }
+  const near = v === 'CANOPY' ? -H * CANOPY_OUT : tilt ? 0 : f0 + TRACK_R;
+  const far = v === 'CANOPY' ? H * (1 - CANOPY_OUT) : near + H;
+  for (const s of [a, b]) dash(s, tilt ? near : f0, s, far);
+  dash(a, far, b, far);
+  if (v === 'CANOPY') dash(a, near, b, near);
+  dash(m, Math.max(near, f0 + 0.1), m, far - 0.25);
+  head(m, far - 0.25, 0, 1);
+  return out;
+}
 
 function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
   const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER' ? 'PAGAR' : 'JENDELA';
@@ -984,7 +1123,8 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
 
   if (op.type.kind === 'PINTU' || gate) {
     const variant = op.type.door_variant || 'SWING';
-    if (variant === 'SLIDING') {
+    if (isTrack(variant)) out.push(...garagePrims(op, layer, t2));
+    else if (variant === 'SLIDING') {
       const mid = (op.a + op.b) / 2;
       const overlap = Math.min(0.06, (op.b - op.a) * 0.1);
       const off = t2 * 0.38;
@@ -1064,7 +1204,8 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
     }
   } else {
     const variant = op.type.window_variant || 'STANDARD';
-    if (variant === 'SWING_H') {
+    if (isCustom(op.type)) out.push(...panePrims(op, layer, t2));
+    else if (variant === 'SWING_H') {
       const count = Math.max(1, Math.min(6, Math.round(op.type.leaf_count || 1)));
       const totalW = op.b - op.a;
       const lw = totalW / count;
@@ -1107,6 +1248,66 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
   }
 
   out.push(...openingLabel(op));
+  return out;
+}
+
+/** Jendela kustom di denah: kaca yang terpotong bidang setengah tinggi jendela. */
+function panePrims(op: PlacedOpening & { o: 'H' | 'V'; mir?: boolean }, layer: Layer, t2: number): Prim[] {
+  const out: Prim[] = [];
+  const W = op.b - op.a;
+  const inward = op.side === 0 || op.side === 1 ? -1 : 1;
+  // Berdiri di dalam menghadap jendela: ujung a di kiri untuk sisi 1 & 2 (sumbu y ke bawah).
+  const aLeft = (op.side === 1 || op.side === 2) !== !!op.mir;
+  const H = Number(op.type.height) || 1;
+  const { rects, joints } = paneLayout(op.type, W, H);
+  const cutZ = H / 2 + 0.001;
+  const S = (x: number) => r3(aLeft ? op.a + x : op.b - x);
+  const across = (p: number, c0: number, c1: number) => (op.o === 'H' ? line(layer, 'V', p, r3(c0), r3(c1)) : line(layer, 'H', p, r3(c0), r3(c1)));
+  const seg = (s0: number, c0: number, s1: number, c1: number): Prim =>
+    op.o === 'H' ? { k: 'L', layer, x1: r3(s0), y1: r3(c0), x2: r3(s1), y2: r3(c1) } : { k: 'L', layer, x1: r3(c0), y1: r3(s0), x2: r3(c1), y2: r3(s1) };
+  for (const j of joints) if (j.d === 'X' && j.from < cutZ && cutZ < j.to) for (const e of [-0.02, 0.02]) out.push(across(r3(S(j.at) + e), op.c - t2, op.c + t2));
+  for (const q of rects) {
+    if (!(q.z0 < cutZ && cutZ <= q.z1)) continue;
+    const [la, lb] = [Math.min(S(q.x0), S(q.x1)), Math.max(S(q.x0), S(q.x1))];
+    const w = lb - la;
+    const sign = q.p.dir === 'IN' ? inward : -inward;
+    // Engsel/arah kiri menurut orang di dalam ruangan (dibalik bila jendelanya dicerminkan).
+    const low = (q.p.hand !== 'RIGHT') === aLeft;
+    if (q.v === 'GESER' || q.rail != null) {
+      const off = (q.rail ? 1 : -1) * t2 * 0.38;
+      out.push(line(layer, op.o, r3(op.c + off), Math.max(op.a, r3(la - (q.v === 'GESER' ? 0.03 : 0))), Math.min(op.b, r3(lb + (q.v === 'GESER' ? 0.03 : 0)))));
+      if (q.v === 'GESER') {
+        const L = Math.min(0.32, w * 0.5);
+        const k = low ? -1 : 1;
+        const m = (la + lb) / 2;
+        const c = op.c - inward * (t2 + 0.1);
+        out.push(seg(m - (k * L) / 2, c, m + (k * L) / 2, c));
+        out.push(...(op.o === 'H' ? arrowHead(layer, m + (k * L) / 2, c, k, 0) : arrowHead(layer, c, m + (k * L) / 2, 0, k)));
+      }
+      continue;
+    }
+    if (q.v === 'SWING') out.push(line(layer, op.o, op.c, la, lb), ...swingPrims(layer, op.o, op.c, la, lb, op.side, low ? 'LEFT' : 'RIGHT', q.p.dir === 'IN' ? 'IN' : 'OUT', t2, 55));
+    else if (q.v === 'POROS_V') {
+      const [dx, dy] = [Math.cos((55 * Math.PI) / 180) * (w / 2), Math.sin((55 * Math.PI) / 180) * (w / 2) * sign];
+      const m = (la + lb) / 2;
+      out.push(line(layer, op.o, op.c, la, lb), seg(m - dx, op.c - dy, m + dx, op.c + dy));
+      const [cx, cy] = op.o === 'H' ? [m, op.c] : [op.c, m];
+      out.push({ k: 'A', layer, cx: r3(cx), cy: r3(cy), r: 0.03, a0: 0, a1: 359.9 });
+    } else if (q.v === 'LIPAT') {
+      const [dx, dy] = [(w / 2) * Math.cos(BIFOLD_ANG), (w / 2) * Math.sin(BIFOLD_ANG) * sign];
+      const [h, k] = low ? [la, 1] : [lb, -1];
+      out.push(line(layer, op.o, op.c, la, lb), seg(h, op.c, h + k * dx, op.c + dy), seg(h + k * dx, op.c + dy, h + k * 2 * dx, op.c));
+    } else {
+      for (const c of [op.c - t2, op.c, op.c + t2]) out.push(line(layer, op.o, r3(c), la, lb));
+      if (q.v !== 'MATI') {
+        const m = (la + lb) / 2;
+        for (const s of q.v === 'POROS_H' ? [1, -1] : [sign]) {
+          const [p0, p1] = [op.c + s * t2, op.c + s * (t2 + 0.2)];
+          out.push(seg(m, p0, m, p1), ...(op.o === 'H' ? arrowHead(layer, m, p1, 0, s, 0.07) : arrowHead(layer, p1, m, s, 0, 0.07)));
+        }
+      }
+    }
+  }
   return out;
 }
 

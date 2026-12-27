@@ -17,7 +17,7 @@ export function OpeningLookControls({ t, put, readOnly }: { t: RabOpeningType; p
   const { rows } = useFinishAssets();
   if (t.kind === 'ROSTER') return null;
   const gate = t.kind === 'PAGAR';
-  const door = t.kind === 'PINTU';
+  const door = t.kind === 'PINTU' && !t.garage;
   const mat = t.mat || (gate ? 'BESI' : 'KAYU');
   const designs = rows.filter((r) => r.target === DOOR_DESIGN_TARGET);
   const alu = mat === 'ALUMINIUM';

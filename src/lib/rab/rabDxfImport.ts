@@ -1017,7 +1017,7 @@ export function buildImportSite(main: RabSiteModel, det: Detection, o: BuildOpts
       const c = types.find((t) => t.code.toUpperCase() === code.toUpperCase() && Math.abs(t.width - w) <= 0.05);
       if (c) return c;
     }
-    const m = types.find((t) => t.kind === kind && Math.abs(t.width - w) <= 0.025);
+    const m = types.find((t) => t.kind === kind && !t.garage && Math.abs(t.width - w) <= 0.025);
     if (m) return m;
     const prefix = kind === 'PINTU' ? 'P' : 'J';
     let n = 1;

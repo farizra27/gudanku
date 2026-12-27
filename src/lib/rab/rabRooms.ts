@@ -15,6 +15,7 @@ import { faceFactor, wallShare } from './rabWallShare';
 import { headQty } from './rabOpenHead';
 import { wallShapeArea, wallShapeOf } from './rabWallShape';
 import { holeArea } from './rabOpeningSize';
+import { sharedHoleArea } from './rabWindowGroup';
 import type { RabFreeWall, RabOpeningType, RabRoom, RabSiteModel, RabUnitType, RabWorkItem, WallSide } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { paintStepOf } from './rabPaintCoats';
@@ -118,7 +119,7 @@ export function roomOpenings(room: RabRoom, site: RabSiteModel): { type: RabOpen
   const types = openingTypes(site);
   const byId = new Map(types.map((t) => [t.id, t]));
   if (room.openings) return room.openings.map((o) => ({ type: byId.get(o.type_id)!, count: Number(o.count) || 0 })).filter((o) => o.type && o.count > 0);
-  const p = types.find((t) => t.kind === 'PINTU');
+  const p = types.find((t) => t.kind === 'PINTU' && !t.garage);
   const j = types.find((t) => t.kind === 'JENDELA');
   const out: { type: RabOpeningType; count: number }[] = [];
   if (p && room.doors > 0) out.push({ type: p, count: Number(room.doors) });
@@ -257,7 +258,7 @@ export function roomQty(room: RabRoom, site: RabSiteModel): Record<QtyKind, numb
     faces += ex.face;
   }
   const ops = roomOpenings(room, site);
-  const opening = site.deduct_openings ? wallOpenings(room, site).reduce((a, o) => a + o.count * holeArea(o.type), 0) + rosterWallArea(room) + cornerGlassArea(room) : 0;
+  const opening = site.deduct_openings ? wallOpenings(room, site).reduce((a, o) => a + o.count * holeArea(o.type), 0) - sharedHoleArea(room, site) + rosterWallArea(room) + cornerGlassArea(room) : 0;
   // Bukaan tanpa pintu yang diberi tinggi: pasangan & muka dinding di atas balok gantungnya.
   const above = headQty(site, room.id);
   const bataNet = Math.max(0, bata - opening) + above.bata;
@@ -360,7 +361,7 @@ function wallFormulaPart(r: RabRoom, site: RabSiteModel, kind: QtyKind, value: n
     const mult = kind === 'BATA' ? 1 : 2;
     const ops = wallOpenings(r, site);
     for (const k of ['PINTU', 'JENDELA'] as const) {
-      const a = ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * holeArea(o.type), 0) * mult;
+      const a = (ops.filter((o) => o.type.kind === k).reduce((acc, o) => acc + o.count * holeArea(o.type), 0) - (k === 'JENDELA' ? sharedHoleArea(r, site) : 0)) * mult;
       if (a > 0) txt += ` − ${k === 'PINTU' ? 'Pintu' : 'Jendela'} ${fmt(r2(a))} m²`;
     }
     const ra = rosterWallArea(r) * mult;

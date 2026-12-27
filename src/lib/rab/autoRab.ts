@@ -14,7 +14,7 @@ import { archTotals } from './rabArch';
 import { wallBeamTotals } from './rabWallBeam';
 import { baseArea, baseOn, exposedBase } from './rabBaseFace';
 import { kudaVoid, rooftopQty, TOP_ROOF_LABEL } from './rabRooftop';
-import type { MasterMaterialSpec, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
+import type { MasterMaterialSpec, RabOpeningType, RabRowType, RabSiteModel, RabWorkItem, RabWorkMaster } from '@/types/rab';
 import { normalizeWorkName } from './rabCalc';
 import { normUnit } from './rabCoefficients';
 import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
@@ -28,6 +28,7 @@ import { allPlumbingRows, cleanPipeRows } from './rabPipeRab';
 import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
+import { isGarage, isPlainDoor } from './rabGarage';
 import { ceilTotals } from './rabCeilLevels';
 import { cantTotals } from './rabCantilever';
 import { lispTotals } from './rabLisplang';
@@ -442,14 +443,17 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
       rule(E, `${t.kind === 'PAGAR' ? 'Pagar besi' : 'Pasang roster'} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'm2', m2, `${n} buah × ${f(t.width)} × ${f(t.height)} m`);
       continue;
     }
-    const label = t.kind === 'PINTU' ? 'Kusen & daun' : 'Kusen, daun & kaca';
+    const label = isGarage(t) ? 'Kusen, daun & rel garasi' : t.kind === 'PINTU' ? 'Kusen & daun' : 'Kusen, daun & kaca';
     // Uraian sengaja tanpa kata 'pintu'/'jendela' agar tidak tertimpa jumlah total semua tipe.
     rule(E, `${label} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan`);
   }
   for (const c of cornerRows(site)) rule(E, c.name, 'unit', c.n, `${c.n} buah di ${c.parts.join(', ')} · per unit: aluminium ${f(c.alu)} m, kaca 8 mm ${f(c.glass)} m²`);
   if ((counts.size && [...counts.values()].some((v) => v > 0))) {
-    const nDoor = openingTypes(site).filter((t) => t.kind === 'PINTU').reduce((a, t) => a + (counts.get(t.id) || 0), 0);
-    rule(E, 'Kunci & engsel pintu', 'set', nDoor, `${nDoor} pintu`);
+    const sum = (f: (t: RabOpeningType) => boolean) => openingTypes(site).filter(f).reduce((a, t) => a + (counts.get(t.id) || 0), 0);
+    const nDoor = sum(isPlainDoor);
+    const nGar = sum(isGarage);
+    if (nDoor || !nGar) rule(E, 'Kunci & engsel pintu', 'set', nDoor, `${nDoor} pintu`);
+    if (nGar) rule(E, 'Kunci, per & aksesoris rel garasi', 'set', nGar, `${nGar} pintu garasi`);
   }
 
   // F. Atap

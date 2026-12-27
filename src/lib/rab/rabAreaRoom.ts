@@ -7,6 +7,7 @@
 import { extraTop, extraWallParts } from './rabExtraWall';
 import { faceFactor, wallShare } from './rabWallShare';
 import { holeArea } from './rabOpeningSize';
+import { sharedHoleArea } from './rabWindowGroup';
 import type { RabArea, RabFreeWall, RabRoom, RabSiteModel, WallSide } from '@/types/rab';
 import { isAttachedBalkon } from './rabBalkon';
 import { boxCorner, mapKolomOff } from './rabAreaCol';
@@ -108,6 +109,7 @@ function areaSideWalls(r: RabRoom, site: RabSiteModel): RabFreeWall[] {
       if (side < 0) continue;
       deduct.set(side, (deduct.get(side) || 0) + t.count * holeArea(t.type));
     }
+  for (const [i, v] of deduct) deduct.set(i, v - sharedHoleArea(r, site, i));
   r.sides.forEach((s, i) => {
     if (!walled[i]) return;
     const share = wallShare(site, r, i);

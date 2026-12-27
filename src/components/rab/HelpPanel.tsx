@@ -39,6 +39,8 @@ const plan = (stepCm: number): Group[] => [
       { icon: <Plus />, title: 'Tambah titik sudut', text: 'Pilih ruangannya dulu, lalu klik di dindingnya. Di HP lewat Edit Ruangan, Tambah Dots.', pc: ['X', 'Klik dinding'], hp: ['Tambah Dots'] },
       { icon: <Trash2 />, title: 'Hapus titik sudut', text: 'Klik titiknya. Ruangan tetap punya paling sedikit 3 titik.', pc: ['X', 'Klik titik'], hp: ['Hapus Dots'] },
       { icon: <Move3d />, title: 'Geser banyak dots bersama', text: 'Pilih dots ruangan, tanah, atau dinding, lalu tarik salah satunya. Di HP: Edit Struktur, Ruangan, Pilih Dots.', pc: ['Shift', 'Klik dots'], hp: ['Pilih Dots'] },
+      { icon: <MousePointerClick />, title: 'Grup jendela', text: 'Pilih beberapa jendela di dinding yang sama, tekan Jadikan grup, lalu isi jarak antar jendela (cm, boleh minus).', pc: ['Shift', 'Klik jendela'], hp: ['Pilih banyak jendela'] },
+      { icon: <SquareSplitHorizontal />, title: 'Jendela kustom', text: 'Bukaan & Pagar, Jendela, Edit, Model: Kustom. Klik satu kaca untuk mengatur ukuran dan jenis bukaannya.' },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
       { icon: <Move3d />, title: 'Tukar urutan tangga', text: 'Tab Tangga: seret pegangan di kiri baris untuk memindahkan anak tangga atau bordes. Bordes bisa datar atau naik.', pc: ['Seret'], hp: ['Seret'] },
@@ -68,7 +70,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap. Putar kompas: denah tetap, hanya arah utaranya yang berubah. Putar denah: semua lantai dan tanahnya ikut berputar.' },
       { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Klik ruangan atau tanah, lalu tekan tombol melayang Bring to Top atau Bring Backward di sampingnya. Ada juga di tab Luas Tanah, Tampilan.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
-      { icon: <LandPlot />, title: 'Dinding dan struktur tanah', text: 'Tab Luas Tanah: Penempatan dinding tanah, Struktur tanah, Hubungkan ke ruangan, dan Cat dinding tanah.', pc: ['Tab Luas Tanah'], hp: ['Tab Luas Tanah'] },
+      { icon: <LandPlot />, title: 'Dinding dan struktur tanah', text: 'Tab Luas Tanah: Penempatan dan tinggi dinding tanah, Struktur tanah, Hubungkan ke ruangan, dan Cat dinding tanah.', pc: ['Tab Luas Tanah'], hp: ['Tab Luas Tanah'] },
     ],
   },
   {

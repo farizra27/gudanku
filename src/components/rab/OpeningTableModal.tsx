@@ -11,6 +11,8 @@ import type { DoorVariant, RabOpeningType, RabSiteModel, SwingDir, SwingHand, Wi
 import { ALU_BLACK, ALU_WHITE } from '@/lib/rab/rab3d';
 import { cornerRows } from '@/lib/rab/rabCornerGlass';
 import { floorName } from '@/lib/rab/rabFloors';
+import { GARAGE_MODEL, isGarage } from '@/lib/rab/rabGarage';
+import { panesFrom } from '@/lib/rab/rabWindowPanes';
 import { cmOf, codeTaken, DOOR_MODEL, HAND_NOTE, mirrorNote, openingRows, openingXlsx, patchType, placeSummary, setTypeSwing, setUnitSwing, setUnitType, sillSummary, swingLabel, swingParts, WINDOW_MODEL, type OpeningRow, type OpeningUnit } from '@/lib/rab/rabOpeningTable';
 import { downloadBlob } from '@/lib/rab/xlsxWriter';
 import { btnGhostSm, btnSecondary, DraftNumber, DraftText } from './RabUi';
@@ -112,8 +114,8 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
                   <DraftText className={cell} value={t.name} disabled={readOnly} onCommit={(v) => put(t.id, { name: v.trim() || t.name })} aria-label={`Nama ${t.code}`} />
                 </td>
                 <td className={`${td} min-w-[11.5rem]`}>
-                  <select className={cell} disabled={readOnly} value={door ? t.door_variant || 'SWING' : t.window_variant || 'STANDARD'} aria-label={`Model ${t.code}`} data-testid="ot-model" onChange={(e) => put(t.id, door ? { door_variant: e.target.value as DoorVariant } : { window_variant: e.target.value as WindowVariant })}>
-                    {Object.entries(door ? DOOR_MODEL : WINDOW_MODEL).map(([k, s]) => (
+                  <select className={cell} disabled={readOnly} value={isGarage(t) ? t.door_variant || 'SECTIONAL' : door ? t.door_variant || 'SWING' : t.window_variant || 'STANDARD'} aria-label={`Model ${t.code}`} data-testid="ot-model" onChange={(e) => put(t.id, door ? { door_variant: e.target.value as DoorVariant } : { window_variant: e.target.value as WindowVariant, ...(e.target.value === 'CUSTOM' && !t.panes ? { panes: panesFrom(t) } : {}) })}>
+                    {Object.entries(isGarage(t) ? GARAGE_MODEL : door ? DOOR_MODEL : WINDOW_MODEL).map(([k, s]) => (
                       <option key={k} value={k}>
                         {s}
                       </option>

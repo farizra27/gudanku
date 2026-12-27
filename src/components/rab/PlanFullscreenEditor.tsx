@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
+import { isCustom } from '@/lib/rab/rabWindowPanes';
+import { WindowGroupCard } from './WindowGroupCard';
 import { useAppData } from '@/context/AppDataContext';
 import { SizeClipFloat } from './SizeClipBtns';
 import { useDakMenuOpen, useSideFocus } from '@/lib/rab/sideFocus';
@@ -53,7 +55,10 @@ import {
   floorsOf,
   layoutFloor,
   moveOpeningToSide,
+  groupWindows,
   patchOpeningPlacement,
+  ungroupWindows,
+  windowGroupOf,
   roomPolyOf,
   sideFixes,
   roomSideAtSegment,
@@ -1043,6 +1048,9 @@ export function PlanFullscreenEditor({
   const [editingNote, setEditingNote] = useState<RabPlanNote | null>(null);
   const [noteText, setNoteText] = useState('');
   const [selectedOpKey, setSelectedOpKey] = useState<string | null>(null);
+  /** 28 Des: pilih banyak jendela (Shift + klik, atau tombol Pilih banyak untuk HP). */
+  const [multiOps, setMultiOps] = useState<string[]>([]);
+  const [opMulti, setOpMulti] = useState(false);
   // Revisi 17 Des: Shift + klik bukaan bertumpuk → pilih salah satu.
   const [opPick, setOpPick] = useState<{ left: number; top: number; keys: string[] } | null>(null);
   /** QA 18 Des: menu Shift + klik kanan — mode tumpuan balok induk/anak/ring baru. */
@@ -1322,6 +1330,25 @@ export function PlanFullscreenEditor({
 
   const wallSegments = useMemo(() => wallClickableSegments(site, floor, d.pos), [site, floor, d.pos]);
   const selectedOp = useMemo(() => (selectedOpKey ? d.openings.find((o) => opKey(o) === selectedOpKey) || null : null), [d.openings, selectedOpKey]);
+  // 28 Des: jendela yang dipilih bersama. Hanya berlaku selama bukaan terpilih ada di dalamnya, jadi pilihan lain otomatis membatalkannya.
+  const pickedOps = useMemo(() => (selectedOpKey && multiOps.includes(selectedOpKey) ? d.openings.filter((o) => multiOps.includes(opKey(o))) : []), [d.openings, multiOps, selectedOpKey]);
+  const opGroup = useMemo(() => windowGroupOf(d.openings, selectedOp), [d.openings, selectedOp]);
+  const hotOps = useMemo(() => [...new Set([...pickedOps, ...opGroup].map(opKey))], [pickedOps, opGroup]);
+  useEffect(() => {
+    if (selectedOpKey) return;
+    setOpMulti(false);
+    setMultiOps([]);
+  }, [selectedOpKey]);
+  /** Tambah/lepas satu jendela dari pilihan; jendela segrup ikut semuanya. */
+  const toggleOp = (o: PlacedOpening) => {
+    const k = opKey(o);
+    const base = pickedOps.length ? pickedOps.map(opKey) : selectedOp?.type.kind === 'JENDELA' ? (opGroup.length ? opGroup.map(opKey) : [opKey(selectedOp)]) : [];
+    const mine = [k, ...windowGroupOf(d.openings, o).map(opKey)];
+    const next = base.includes(k) ? base.filter((x) => !mine.includes(x)) : [...new Set([...base, ...mine])];
+    setOpPick(null);
+    setMultiOps(next);
+    setSelectedOpKey(next.includes(k) ? k : (next[next.length - 1] ?? null));
+  };
   const stairsHere = useMemo(() => stairsOn(site.stairs, floor), [site.stairs, floor]);
   const stairGeos = useMemo(() => new Map(stairsHere.map((st) => [st.id, stairGeometry(st)])), [stairsHere]);
   // T6: View Tangga → ruangan yang tertutup penuh tangga disembunyikan; View Ruangan → tangga disembunyikan.
@@ -2938,6 +2965,18 @@ export function PlanFullscreenEditor({
   const beginOpeningDown = (e: React.PointerEvent, op: PlacedOpening) => {
     if (e.ctrlKey || e.metaKey || canvasMode) return;
     e.stopPropagation();
+    // 28 Des: Shift + klik jendela = pilih banyak; yang benar-benar bertumpuk di titik ini tetap lewat daftar.
+    if (op.type.kind === 'JENDELA' && op.opening_idx >= 0 && !readOnly && (opMulti || e.shiftKey)) {
+      const p = toWorld(e.clientX, e.clientY);
+      const ang = op.ang ?? (op.o === 'V' ? 90 : 0);
+      const t = lineParam(op.o, op.c, p.x, p.y, ang).t;
+      const over = d.openings.some((x) => x !== op && x.o === op.o && Math.abs(x.c - op.c) < 0.02 && (x.o !== 'D' || Math.abs((x.ang ?? 0) - ang) < 0.5) && Math.min(x.b, op.b) - Math.max(x.a, op.a) > 0.06 && x.a <= t && t <= x.b);
+      if (!over || !e.shiftKey) {
+        e.preventDefault();
+        toggleOp(op);
+        return;
+      }
+    }
     // Revisi 17 Des: Shift + klik = daftar semua bukaan yang bertumpuk di titik ini (beda elevasi), pilih satu.
     if (e.shiftKey) {
       e.preventDefault();
@@ -2990,7 +3029,7 @@ export function PlanFullscreenEditor({
         // QA 18 Des: tutorial singkat per objek saat hover.
         text = x ? 'Klik kiri: tambah titik di dinding ini' : 'Tahan X + klik: tambah titik/sudut · Tahan Shift + klik: ganti Penempatan Dinding';
       } else if (tid === 'plan-opening-hit') {
-        text = 'Klik: Edit Pintu/Jendela · Drag: geser sepanjang dinding · Shift + klik: pilih bukaan bertumpuk (beda elevasi)';
+        text = 'Klik: Edit Pintu/Jendela · Drag: geser sepanjang dinding · Shift + klik: pilih banyak jendela, atau pilih dari bukaan yang bertumpuk';
       } else if (tid === 'plan-column') {
         text = 'Klik: Edit Kolom · Drag: geser kolom praktis di sepanjang dinding';
       } else if (tid === 'plan-stair') {
@@ -3309,7 +3348,11 @@ export function PlanFullscreenEditor({
       const wallLen = drag.op.wall_b - drag.op.wall_a;
       const raw = coord - drag.grabDelta - drag.op.wall_a;
       const snapped = Math.round(raw / stepM) * stepM;
-      let curOffset = Math.max(0, Math.min(Math.max(0, wallLen - w), Math.round(snapped * 1000) / 1000));
+      // Jendela segrup bergeser bersama: batasnya tepi deretan, bukan tepi jendela yang dipegang.
+      const mates = windowGroupOf(d.openings, drag.op);
+      const lo = mates.length ? drag.op.a - Math.min(...mates.map((o) => o.a)) : 0;
+      const hi = mates.length ? wallLen - (Math.max(...mates.map((o) => o.b)) - drag.op.a) : Math.max(0, wallLen - w);
+      let curOffset = Math.max(lo, Math.min(Math.max(lo, hi), Math.round(snapped * 1000) / 1000));
       // T6c: pusat bukaan sejajar dengan kolom (lantai ini / proyeksi lantai bawah) → snap magnetik + garis bantu.
       let g: { x?: number; y?: number } | null = null;
       if (drag.op.o === 'H' || drag.op.o === 'V') {
@@ -3319,7 +3362,7 @@ export function PlanFullscreenEditor({
           const center = drag.op.wall_a + curOffset + w / 2;
           if (Math.abs(cv - center) < bd) {
             const off = cv - w / 2 - drag.op.wall_a;
-            if (off >= 0 && off <= Math.max(0, wallLen - w)) {
+            if (off >= lo && off <= Math.max(lo, hi)) {
               bd = Math.abs(cv - center);
               curOffset = Math.round(off * 1000) / 1000;
               g = drag.op.o === 'H' ? { x: cv } : { y: cv };
@@ -3767,6 +3810,12 @@ export function PlanFullscreenEditor({
       return;
     }
     if (lockOn && !extraShow.includes('GANTUNG')) return;
+    const win = (multi || opMulti) && f === floor && !readOnly ? d.openings.find((o) => opKey(o) === key) : undefined;
+    if (win?.type.kind === 'JENDELA' && win.opening_idx >= 0) {
+      setSelectedRoomId(null);
+      toggleOp(win);
+      return;
+    }
     if (f !== floor) onFloorChange(f);
     setSelectedRoomId(null);
     setSelectedOpKey(key);
@@ -4659,6 +4708,7 @@ export function PlanFullscreenEditor({
               show={show3}
               dotsRoomId={sidebarOpen && sidebarTab === 'rooms' ? selectedRoomId : null}
               selectedOpKey={selectedOpKey}
+              hotOps={hotOps}
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
               locked={editLock}
@@ -4989,6 +5039,25 @@ export function PlanFullscreenEditor({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
+                {!readOnly && selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (
+                  <WindowGroupCard
+                    picked={pickedOps.length ? pickedOps : [selectedOp]}
+                    group={opGroup}
+                    multi={opMulti}
+                    mobile={mobile}
+                    onMulti={(on) => {
+                      setOpMulti(on);
+                      setMultiOps(on ? (opGroup.length ? opGroup : [selectedOp]).map(opKey) : []);
+                    }}
+                    onGroup={() => {
+                      onChange(groupWindows(site, pickedOps, 0, rabUid()));
+                      setOpMulti(false);
+                      setMultiOps([]);
+                    }}
+                    onGap={(m) => onChange(groupWindows(site, opGroup, m, selectedOp.group!))}
+                    onUngroup={() => onChange(ungroupWindows(site, opGroup))}
+                  />
+                )}
                 {extraShow.includes('GANTUNG') && <RebarMore site={site} e={lintelEl(site, floor, selectedOp)} readOnly={!!readOnly} onSite={onChange} />}
 
                 {(() => {
@@ -5061,8 +5130,9 @@ export function PlanFullscreenEditor({
                               )
                             }
                           >
-                            <FlipHorizontal2 /> {selectedOp.hand === 'LEFT' ? 'Kiri' : 'Kanan'}
+                            <FlipHorizontal2 /> {isCustom(selectedOp.type) ? 'Cermin' : selectedOp.hand === 'LEFT' ? 'Kiri' : 'Kanan'}
                           </button>
+                          {!isCustom(selectedOp.type) && (
                           <button
                             type="button"
                             className={btnGhostSm}
@@ -5076,6 +5146,7 @@ export function PlanFullscreenEditor({
                           >
                             <ArrowLeftRight /> {selectedOp.dir === 'IN' ? 'Ke Dalam' : 'Ke Luar'}
                           </button>
+                          )}
                           {roomObj && selectedOp.opening_idx >= 0 && (
                             <select
                               aria-label="Pindah sisi dinding bukaan"
@@ -5977,10 +6048,10 @@ export function PlanFullscreenEditor({
               {/* Hitbox interaktif pintu & jendela (geser sepanjang dinding & klik untuk edit jarak/swing) */}
               {d.openings.map((op) => {
                 const k = opKey(op);
-                const isDragging = drag?.kind === 'opening' && opKey(drag.op) === k;
-                const isSelected = selectedOpKey === k;
+                const isDragging = drag?.kind === 'opening' && (opKey(drag.op) === k || (!!op.group && op.group === drag.op.group && op.room_id === drag.op.room_id && op.side === drag.op.side));
+                const isSelected = selectedOpKey === k || hotOps.includes(k);
                 const w = op.b - op.a;
-                const curA = isDragging ? op.wall_a + drag.curOffset : op.a;
+                const curA = isDragging ? op.a + drag.op.wall_a + drag.curOffset - drag.op.a : op.a;
                 const curB = curA + w;
                 const padHit = 0.16;
                 const hx = op.o === 'H' ? curA : op.c - padHit;
@@ -6002,7 +6073,7 @@ export function PlanFullscreenEditor({
                 const labelPt: Pt =
                   op.o === 'D' ? linePoint('D', op.c, (curA + curB) / 2, angOp, -0.28) : op.o === 'H' ? [(curA + curB) / 2, op.c - 0.28] : [op.c + 0.34, (curA + curB) / 2];
                 // Revisi 17 Des: bukaan bertumpuk (beda elevasi) di dinding yang sama → lencana jumlah, Shift + klik untuk memilih.
-                const stack = d.openings.filter((x) => x.o === op.o && Math.abs(x.c - op.c) < 0.02 && (x.o !== 'D' || Math.abs((x.ang ?? 0) - angOp) < 0.5) && x.a < op.b - 0.01 && x.b > op.a + 0.01);
+                const stack = d.openings.filter((x) => x.o === op.o && Math.abs(x.c - op.c) < 0.02 && (x.o !== 'D' || Math.abs((x.ang ?? 0) - angOp) < 0.5) && x.a < op.b - 0.06 && x.b > op.a + 0.06);
                 const stackLead = stack.length > 1 && opKey(stack[0]) === k;
                 const badgePt: Pt =
                   op.o === 'D' ? linePoint('D', op.c, (curA + curB) / 2, angOp, 0.3) : op.o === 'H' ? [(curA + curB) / 2, op.c + 0.3] : [op.c - 0.36, (curA + curB) / 2];
@@ -6034,7 +6105,7 @@ export function PlanFullscreenEditor({
                         strokeWidth={0.025}
                       />
                     )}
-                    {(isDragging || isSelected) && (
+                    {(isDragging ? opKey(drag.op) === k : selectedOpKey === k) && (
                       <text
                         x={labelPt[0]}
                         y={labelPt[1]}
@@ -6754,6 +6825,22 @@ export function PlanFullscreenEditor({
                   );
                 })}
 
+              {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus). 28 Des: digambar sebelum titik dak & titik void, supaya titiknya di atas garis */}
+              <g data-testid="plan-dots">
+                {dakEdit && rooms
+                  .filter((r) => dakShown(r) && !r.view_hidden)
+                  .map((r) => {
+                    const rc = d.pos.get(r.id);
+                    if (!rc) return null;
+                    const pts = innerSlabWorld(r, rc).map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
+                    return (
+                      <g key={`in-${r.id}`}>
+                        <polygon pointerEvents="none" data-testid="dak-line" points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke={DAK_COLOR} strokeWidth={selectedRoomId === r.id ? 0.05 : 0.035} strokeDasharray="0.16 0.08" />
+                      </g>
+                    );
+                  })}
+              </g>
+
               {/* T6d: titik dak dalam ruangan terpilih bisa digeser; klik sisi menambah titik */}
               {selectedRoom && selectedRc && !readOnly && !canvasMode && dakEdit && dakShown(selectedRoom) && (() => {
                 const base = innerSlabWorld(selectedRoom, selectedRc);
@@ -7190,22 +7277,6 @@ export function PlanFullscreenEditor({
                 </g>
               )}
 
-              {/* DWG Notulen 01 T3: Dak Ruangan Dalam (garis putus hijau) + label titik A, B, C ... ruangan terpilih */}
-              <g data-testid="plan-dots">
-                {dakEdit && rooms
-                  .filter((r) => dakShown(r) && !r.view_hidden)
-                  .map((r) => {
-                    const rc = d.pos.get(r.id);
-                    if (!rc) return null;
-                    const pts = innerSlabWorld(r, rc).map((q, i) => (drag?.kind === 'innerDot' && drag.id === r.id && !drag.vid && drag.idx === i ? { ...q, x: drag.x, y: drag.y } : q));
-                    return (
-                      <g key={`in-${r.id}`}>
-                        <polygon pointerEvents="none" data-testid="dak-line" points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke={DAK_COLOR} strokeWidth={selectedRoomId === r.id ? 0.05 : 0.035} strokeDasharray="0.16 0.08" />
-                      </g>
-                    );
-                  })}
-
-              </g>
               {/* Selama memilih ruangan atau grupnya terpilih, klik di atas lampu, perabot & dinding tetap mengenai ruangannya. */}
               {!readOnly && !canvasMode && !structTool && !lockKey && (groupPick || multiRoomIds.length > 0 || (groupOn && !groupIn)) &&
                 rooms.map((r) => {

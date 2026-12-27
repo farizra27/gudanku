@@ -60,15 +60,38 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
   const focus = (i: number) => ({ onFocus: () => emitSideFocus({ roomId: p.id, side: i }), onBlur: () => emitSideFocus(null) });
   const wallSelect = (value: string, label: string, onPick: (v: RabPlotSide['wall']) => void, id: string) => (
     <select className={`${field} !h-9 min-w-0 flex-1 !px-1.5 !text-xs`} value={value} disabled={readOnly} aria-label={label} onChange={(e) => onPick((e.target.value || undefined) as RabPlotSide['wall'])} data-testid={id}>
-      {value === 'MIX' && <option value="MIX" disabled>Berbeda tiap sisi</option>}
+      {value === 'MIX' && <option value="MIX" disabled>Berbeda</option>}
       <option value="">Tanpa dinding</option>
       {WALLS.map((w) => <option key={w} value={w}>{SIDE_LABEL[w]}</option>)}
     </select>
   );
+  // 28 Des: tinggi dinding tampil langsung di sebelah penempatannya, untuk semua sisi atau per sisi.
+  const sameH = sides.every((_, i) => sideHeight(f, i) === sideHeight(f, 0));
+  const setAllH = (h: number) => {
+    let next: RabPlotFrame = { ...f, h };
+    sides.forEach((_, i) => (next = patchSide(next, i, { h: undefined })));
+    onFrame(next);
+  };
+  const heightInput = (value: number | null, label: string, onSet: (h: number) => void, id: string) => (
+    <DraftNumber
+      value={value ?? ''}
+      decimals={2}
+      disabled={readOnly}
+      placeholder="Beda"
+      aria-label={label}
+      className={`${field} !h-9 !w-16 shrink-0 !px-1.5 text-right tabular-nums`}
+      onCommit={(h) => h > 0 && onSet(Math.max(0.3, Math.min(12, h)))}
+      data-testid={id}
+    />
+  );
   return (
     <div className="flex flex-col gap-4 rounded-control border border-slate-200 bg-slate-50/60 p-2.5" data-testid="plot-frame">
       <div className="flex flex-col gap-1.5">
-        <h4 className={h4}>Penempatan dinding tanah</h4>
+        <div className="flex items-end gap-2">
+          <h4 className={`${h4} min-w-0 flex-1`}>Penempatan dinding tanah</h4>
+          <span className="w-16 shrink-0 text-right text-xs font-semibold text-slate-600">Tinggi (m)</span>
+          <span className="w-8 shrink-0" aria-hidden />
+        </div>
         <div className="flex items-center gap-2">
           <span className="w-16 shrink-0 text-xs font-semibold text-slate-600">Semua sisi</span>
           {wallSelect(allWall, 'Dinding semua sisi tanah', (v) => {
@@ -76,6 +99,7 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
             sides.forEach((_, i) => (next = patchSide(next, i, { wall: v })));
             onFrame(next);
           }, 'plot-wall-all')}
+          {heightInput(sameH ? sideHeight(f, 0) : null, 'Tinggi dinding semua sisi tanah (m)', setAllH, 'plot-frame-h')}
           <span className="w-8" aria-hidden />
         </div>
         <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200 bg-white">
@@ -87,16 +111,13 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
                 <div className="flex items-center gap-2">
                   <span className="w-14 shrink-0 text-xs font-bold text-slate-900">{s.name}<span className="block font-normal tabular-nums text-slate-500">{n2.format(s.len)} m</span></span>
                   {wallSelect(v.wall ?? '', `Dinding sisi ${s.name}`, (w) => setSide(i, { wall: w }), `plot-wall-${i}`)}
-                  <button type="button" className="grid h-9 w-8 shrink-0 place-items-center rounded-control text-slate-600 hover:bg-slate-100" aria-expanded={on} aria-label={`Setelan sisi ${s.name}`} title="Tinggi, gerbang, dan struktur sisi ini" onClick={() => setOpen(on ? null : i)} data-testid={`plot-wall-more-${i}`}>
+                  {v.wall || f.kolom ? heightInput(sideHeight(f, i), `Tinggi dinding sisi ${s.name} (m)`, (h) => setSide(i, { h: h === (f.h ?? FRAME_H) ? undefined : h }), `plot-h-${i}`) : <span className="w-16 shrink-0 text-center text-xs text-slate-400" aria-hidden>-</span>}
+                  <button type="button" className="grid h-9 w-8 shrink-0 place-items-center rounded-control text-slate-600 hover:bg-slate-100" aria-expanded={on} aria-label={`Setelan sisi ${s.name}`} title="Gerbang dan struktur sisi ini" onClick={() => setOpen(on ? null : i)} data-testid={`plot-wall-more-${i}`}>
                     <ChevronDown className={`h-4 w-4 transition-transform ${on ? 'rotate-180' : ''}`} />
                   </button>
                 </div>
                 {on && (
-                  <div className="grid grid-cols-3 gap-2 pb-2 pt-1.5" data-testid="plot-wall-detail">
-                    <label className={lbl}>
-                      Tinggi (m)
-                      <DraftNumber value={sideHeight(f, i)} decimals={2} disabled={readOnly} aria-label={`Tinggi sisi ${s.name}`} className={`${field} !h-9 text-right tabular-nums`} onCommit={(h) => setSide(i, { h: h > 0 && h !== (f.h ?? FRAME_H) ? Math.min(12, h) : undefined })} data-testid={`plot-wall-h-${i}`} />
-                    </label>
+                  <div className="grid grid-cols-2 gap-2 pb-2 pt-1.5" data-testid="plot-wall-detail">
                     <label className={lbl}>
                       Lebar gerbang
                       <DraftNumber value={v.gate?.w ?? 0} decimals={2} disabled={readOnly} aria-label={`Lebar gerbang sisi ${s.name}`} className={`${field} !h-9 text-right tabular-nums`} onCommit={(w) => setSide(i, { gate: w > 0.05 ? { at: Math.max(0, Math.min(v.gate?.at ?? (s.len - w) / 2, s.len - w)), w: Math.min(w, s.len) } : undefined })} data-testid={`plot-gate-w-${i}`} />
@@ -105,7 +126,7 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
                       Jarak dari {s.name.split('-')[0]}
                       <DraftNumber value={v.gate ? Math.round(v.gate.at * 100) / 100 : 0} decimals={2} disabled={readOnly || !v.gate} aria-label={`Jarak gerbang dari titik awal sisi ${s.name}`} className={`${field} !h-9 text-right tabular-nums`} onCommit={(at) => v.gate && setSide(i, { gate: { ...v.gate, at: Math.max(0, Math.min(at, s.len - v.gate.w)) } })} data-testid={`plot-gate-at-${i}`} />
                     </label>
-                    <div className="col-span-3 flex items-center justify-between gap-3 text-[0.8125rem] text-slate-800">
+                    <div className="col-span-2 flex items-center justify-between gap-3 text-[0.8125rem] text-slate-800">
                       Struktur di sisi ini
                       <Toggle checked={!v.off} disabled={readOnly} label={`Struktur di sisi ${s.name}`} onChange={(x) => setSide(i, { off: x ? undefined : true })} />
                     </div>
@@ -115,6 +136,7 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
             );
           })}
         </ul>
+        <p className="text-xs text-slate-600">Diukur dari muka tanah. Kolom di sisi itu ikut setinggi dindingnya.</p>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -127,11 +149,7 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <label className={lbl}>
-            Tinggi dinding & kolom (m)
-            <DraftNumber value={f.h ?? FRAME_H} decimals={2} disabled={readOnly} aria-label="Tinggi dinding dan kolom tanah" className={`${field} text-right tabular-nums`} onCommit={(v) => set({ h: v > 0 ? Math.min(12, v) : undefined })} data-testid="plot-frame-h" />
-          </label>
+        <div className="grid grid-cols-1 gap-2">
           <label className={lbl}>
             Jarak kolom induk (m)
             <DraftNumber value={f.gap ?? FRAME_GAP} decimals={2} disabled={readOnly} aria-label="Jarak terjauh antar kolom induk" className={`${field} text-right tabular-nums`} onCommit={(v) => set({ gap: v >= 0.5 ? v : undefined })} data-testid="plot-frame-gap" />
