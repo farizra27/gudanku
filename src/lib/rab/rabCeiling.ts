@@ -9,6 +9,7 @@ import { distToSeg, pointInPoly, type Pt } from './rabGeom';
 import { hasInnerSlab } from './rabRoomExtras';
 import { isRooftopRoom } from './rabRooftopIds';
 import { stairGeometry, stairsOn } from './rabStairs';
+import { parentCeiling } from './rabUniversal';
 
 const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const signed = (p: Pt[]) => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * q[1], 0) / 2;
@@ -133,6 +134,32 @@ export function upperVoids(site: RabSiteModel, upper: RabRoom[], pos: Map<string
       out.push(...subtractPolys(roomPolyOf(r, rc), [r.inner_slab_polygon!.map((d) => [rc.x + d.x, rc.y + d.y] as Pt)]));
     }
   return out;
+}
+
+/**
+ * Bagian ruangan terbuka (mis. teras yang digambar sebagai Ruangan) yang di atasnya tidak ada lantai: plafon dari Ceiling
+ * Clearance universal tidak punya dak untuk digantungi, jadi tidak digambar di sana. Ruangan terbuka = punya sisi tanpa
+ * dinding yang menghadap ke luar. Ruangan yang diputus dari induk atau diberi lampu/level plafon sendiri tetap berplafon.
+ * `same` = ruangan selantai, `upper` = denah lantai tepat di atasnya; keduanya termasuk ruangan yang disembunyikan.
+ */
+export function bareCeilings(site: RabSiteModel, r: RabRoom, poly: Pt[], same: Pt[][], upper: Pt[][]): Pt[][] {
+  if (!site.dak_lantai || !upper.length || parentCeiling(site, r) == null || r.ceil_levels?.length || r.lamps?.length || r.leds?.length) return [];
+  const toOutside = poly.some((A, i) => {
+    if (r.sides[i] !== 'TERBUKA') return false;
+    const B = poly[(i + 1) % poly.length];
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    if (L < 0.3) return false;
+    const m: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    const n: Pt = [(-(B[1] - A[1]) / L) * 0.2, ((B[0] - A[0]) / L) * 0.2];
+    return ![1, -1].every((k) => same.some((q) => pointInPoly(q, m[0] + n[0] * k, m[1] + n[1] * k)));
+  });
+  if (!toOutside) return [];
+  // Sisa sempit di tepi dak (selisih as/muka dinding) bukan bagian tanpa dak.
+  const bare = subtractPolys(poly, upper);
+  const area = bare.reduce((s, p) => s + Math.abs(signed(p)), 0);
+  const full = Math.abs(signed(poly));
+  if (area < Math.max(0.3, full * 0.05)) return [];
+  return full - area < Math.max(0.3, full * 0.05) ? [poly] : bare;
 }
 
 /**
