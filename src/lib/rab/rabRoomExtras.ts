@@ -80,14 +80,21 @@ export interface InnerDot {
   y: number;
 }
 
-/** Poligon dak dalam bawaan = kotak ruangan (A–D), dalam meter relatif x/y ruangan. */
+/** Poligon dak dalam bawaan = bentuk ruangan (huruf titiknya sama), dalam meter relatif x/y ruangan. */
 export function defaultInnerPolygon(r: RabRoom, rc: Rect): InnerDot[] {
-  return [
-    { k: 'A', x: 0, y: r3(rc.h) },
-    { k: 'B', x: r3(rc.w), y: r3(rc.h) },
-    { k: 'C', x: r3(rc.w), y: 0 },
-    { k: 'D', x: 0, y: 0 },
-  ];
+  return roomCornerDots(r, rc).map((q) => ({ k: q.label, x: r3(q.x - rc.x), y: r3(q.y - rc.y) }));
+}
+
+/** Dak ruangan ini sama persis dengan bentuk ruangannya (tanpa void)? */
+export function innerIsRoom(r: RabRoom, rc: Rect): boolean {
+  const a = r.inner_slab_polygon || [];
+  const b = defaultInnerPolygon(r, rc);
+  return a.length === b.length && b.every((p) => a.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.005));
+}
+
+/** Titik dak untuk diedit: bentuk yang tersimpan, atau bentuk ruangan bila belum pernah diubah. */
+export function dakDots(r: RabRoom, rc: Rect): InnerDot[] {
+  return hasInnerSlab(r) ? r.inner_slab_polygon! : defaultInnerPolygon(r, rc);
 }
 
 export function hasInnerSlab(r: Pick<RabRoom, 'inner_slab_polygon'>): boolean {
@@ -111,7 +118,7 @@ export function insertInnerDot(poly: InnerDot[], i: number): InnerDot[] {
 
 /** Titik inner dak di dunia (translasi x/y ruangan). */
 export function innerSlabWorld(r: RabRoom, rc: Rect): LabeledPt[] {
-  return (r.inner_slab_polygon || []).map((d) => ({ label: d.k, x: r3(rc.x + d.x), y: r3(rc.y + d.y) }));
+  return dakDots(r, rc).map((d) => ({ label: d.k, x: r3(rc.x + d.x), y: r3(rc.y + d.y) }));
 }
 
 // ---------- Merge Ruang Ekstra ----------

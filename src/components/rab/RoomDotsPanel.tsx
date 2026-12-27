@@ -9,6 +9,7 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
+import { useAnnounceDakMenu } from '@/lib/rab/sideFocus';
 import { floorKey, layoutSite } from '@/lib/rab/rabPlan';
 import { fmt } from '@/lib/rab/rabRooms';
 import { areaHasDak, hasSlab } from '@/lib/rab/rabStructure';
@@ -16,6 +17,7 @@ import { previewDakLantai, type DakLantaiPreview } from '@/lib/rab/rabDakLantai'
 import { roomArea } from '@/lib/rab/rabGeom';
 import {
   defaultInnerPolygon,
+  innerIsRoom,
   hasInnerSlab,
   innerSlabArea,
   insertInnerDot,
@@ -44,6 +46,7 @@ export function RoomDotsPanel({
   onSite?: (next: RabSiteModel) => void;
 }) {
   const [dakPrev, setDakPrev] = React.useState<DakLantaiPreview | null>(null);
+  useAnnounceDakMenu();
   const legacy = !site.dak_lantai;
   // Revisi 10 Des malam: lantai paling bawah (urutan Kelola Lantai) tidak punya lantai di bawahnya → tanpa dak lantai/void.
   const lowest = !legacy && floorKey(r) === Math.min(...site.rooms.map(floorKey));
@@ -170,7 +173,7 @@ export function RoomDotsPanel({
             <span className={chip} data-testid="slab-total">
               Luas dak {fmt(Math.max(0, (inner ? innerSlabArea(r) : roomArea(r)) - roomVoidArea(r)))} m²
             </span>
-            <span className="text-slate-500">= garis luar dak (kuning); sisa ruangan otomatis void (abu-abu)</span>
+            <span className="text-slate-500">= garis luar dak (ungu); sisa ruangan otomatis void (abu-abu)</span>
           </div>
         <div className="flex flex-col gap-1.5" data-testid="inner-slab">
           <div className="flex flex-wrap items-center gap-2">
@@ -178,6 +181,11 @@ export function RoomDotsPanel({
             {inner ? (
               <>
                 <span className={chip}>Luas dak {fmt(innerSlabArea(r))} m² (ruangan {fmt(roomArea(r))} m²)</span>
+                {!readOnly && !innerIsRoom(r, rc) && (
+                  <button type="button" className="min-h-[32px] rounded-full border border-violet-300 bg-white px-3 py-1 font-semibold text-violet-800 hover:bg-violet-50" onClick={() => setInner(defaultInnerPolygon(r, rc))} data-testid="dak-as-room" title="Kembalikan garis dak ke bentuk ruangan">
+                    Samakan dengan bentuk ruangan
+                  </button>
+                )}
               </>
             ) : (
               <span className="text-slate-500">ikut bentuk ruangan (nyalakan &quot;Buat Void di Ruangan Ini&quot; untuk mengubah)</span>
@@ -218,7 +226,7 @@ export function RoomDotsPanel({
               )}
             </div>
           )}
-          <p className="text-slate-500">Dak bawaan = seluas ruangan (P × L; dengan Ukuran gross sudah termasuk dinding), jadi tidak ada void. Nyalakan &quot;Buat Void di Ruangan Ini&quot; lalu geser titik dak di denah (X + klik kiri titik = hapus titik); sisa ruangan yang tidak tertutup otomatis jadi void.</p>
+          <p className="text-slate-500">Dak bawaan = bentuk ruangan (juga yang bersisi banyak atau miring), jadi tidak ada void. Nyalakan &quot;Buat Void di Ruangan Ini&quot; lalu geser dots ungu di denah (X + klik kiri dots = hapus dots); dots menempel ke sudut ruangan, dan sisa ruangan yang tidak tertutup otomatis jadi void. Dots dak hanya bisa diedit saat menu ini terbuka atau saat Dak Lantai aktif di Tampilan Elemen (Layer).</p>
         </div>
         </div>
       )}

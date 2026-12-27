@@ -59,7 +59,7 @@ import { isBathRoom } from '@/lib/rab/rabBath';
 import { BathSection } from './BathTools';
 import { carryLeds } from '@/lib/rab/rabLed';
 import { carryElec } from '@/lib/rab/rabElecEdit';
-import { carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
+import { carryDak, carryExtraWalls } from '@/lib/rab/rabExtraWallEdit';
 import { RoomExtraWallSection } from './RoomExtraWallSection';
 import { RooftopKudaTab, RooftopManholeTab, RooftopRoofTab, TopRoofSettings } from './RooftopSection';
 import { hangW } from '@/lib/rab/rabWallMat';
@@ -98,7 +98,7 @@ function useLatestSite(site: RabSiteModel, onSave: (next: RabSiteModel) => void)
   }, [site]);
   const commit = (raw: RabSiteModel) => {
     // Update 22 Des: Dinding Tambahan ber-dots menyesuaikan ruangan yang diubah bentuk/diputar.
-    const next = carryLeds(ref.current, carryCeil(ref.current, carryElec(ref.current, carryExtraWalls(ref.current, raw))));
+    const next = carryLeds(ref.current, carryCeil(ref.current, carryElec(ref.current, carryDak(ref.current, carryExtraWalls(ref.current, raw)))));
     ref.current = next;
     onSave(next);
   };
