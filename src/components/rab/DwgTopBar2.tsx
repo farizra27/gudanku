@@ -263,6 +263,8 @@ export interface TopBar2Props {
   onNote: () => void;
   onRelayout: () => void;
   overlay: React.ReactNode;
+  /** Overlay lantai lain sedang menyala (kartunya butuh tempat lebih lebar). */
+  overlayOn?: boolean;
   /** Notulen 02 revisi: kontrol Dimensi (dipindah dari top bar 1). */
   dims: React.ReactNode;
   /** Dimensi sedang tampil (pilihannya terbuka, jadi kartunya perlu lebih lebar). */
@@ -588,13 +590,15 @@ export function DwgTopBar2(p: TopBar2Props) {
     { id: 'bar-dimensi', basis: p.dimsOn ? 28 : 14, grow: p.dimsOn ? 1.3 : 1, title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
     {
       id: 'bar-alat',
+      basis: p.overlayOn ? 29 : 19,
+      grow: p.overlayOn ? 1.2 : 1,
       title: 'Overlay',
       icon: <SlidersHorizontal />,
       body: (
         <Card title="Alat & Overlay">
-          <div className={ROW}>
+          <div className="flex flex-col gap-2 group-data-[flat=true]/bar:flex-row group-data-[flat=true]/bar:flex-wrap group-data-[flat=true]/bar:items-start group-data-[flat=true]/bar:gap-x-3">
           {!p.readOnly && (
-            <div className="grid grid-cols-2 gap-1.5 group-data-[flat=true]/bar:flex group-data-[flat=true]/bar:[&>*]:flex-auto group-data-[flat=true]/bar:[&>*]:whitespace-nowrap">
+            <div className="grid grid-cols-2 gap-1.5 group-data-[flat=true]/bar:flex-[1_1_9.5rem] group-data-[flat=true]/bar:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] group-data-[flat=true]/bar:[&>*]:whitespace-nowrap">
               <button type="button" className={modeBtn(p.placingNote)} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
                 <MessageSquarePlus className="h-3.5 w-3.5" /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
               </button>
@@ -603,7 +607,7 @@ export function DwgTopBar2(p: TopBar2Props) {
               </button>
             </div>
           )}
-          <div className="flex min-w-0 flex-col gap-2">{p.overlay}</div>
+          <div className="min-w-0 group-data-[flat=true]/bar:flex-[100_1_16.5rem]">{p.overlay}</div>
           </div>
         </Card>
       ),
