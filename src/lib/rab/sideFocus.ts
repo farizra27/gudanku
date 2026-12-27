@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 
-export type SideFocus = { roomId: string; side: number } | null;
+export type SideFocus = { /** Id ruangan atau bidang tanah. */ roomId: string; side: number; /** Bidang tanah: titik yang akan bergeser. */ dot?: number } | null;
 const EV = 'rabku:side-focus';
 
 export function emitSideFocus(f: SideFocus): void {

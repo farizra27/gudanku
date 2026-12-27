@@ -7,6 +7,7 @@ import { rabUid } from '@/lib/rab/rabId';
 import { bboxOf, type Pt } from '@/lib/rab/rabGeom';
 import { floorName } from '@/lib/rab/rabFloors';
 import { dotLabel } from '@/lib/rab/rabRoomExtras';
+import { emitSideFocus } from '@/lib/rab/sideFocus';
 import { addPlot, addPlotDot, delPlotDot, movePlot, newPlot, plotAngle, plotArea, plotColor, plotSides, plotUse, PLOT_FILL, PLOT_LINE, removePlot, setPlot, setPlotSide, trapezoid, turnPlot } from '@/lib/rab/rabPlot';
 import { DraftNumber, DraftText, Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
@@ -134,6 +135,12 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
   const ro = readOnly || !!p.lock;
   const scale = (w: number, l: number) => patch({ pts: p.pts.map(([x, y]) => [Math.round((b.x0 + ((x - b.x0) * w) / (b.x1 - b.x0)) * 1000) / 1000, Math.round((b.y0 + ((y - b.y0) * l) / (b.y1 - b.y0)) * 1000) / 1000]) });
   const [turn, setTurn] = React.useState(15);
+  // Titik yang bergeser saat panjang sisi diubah (bawaan = titik akhir). Kuncinya memuat jumlah titik: huruf berubah bila titik ditambah/dihapus.
+  const N = p.pts.length;
+  const [move, setMove] = React.useState<Record<string, boolean>>({});
+  const movStart = (i: number) => !!move[`${N}:${i}`];
+  const point = (i: number, start: boolean) => emitSideFocus({ roomId: p.id, side: i, dot: start ? i : (i + 1) % N });
+  React.useEffect(() => (open ? () => emitSideFocus(null) : undefined), [open]);
   const row = (label: string, on: boolean, set: (v: boolean) => void, id: string, note?: string) => (
     <div className="flex min-h-[36px] items-center justify-between gap-3 text-[0.8125rem] text-slate-800" data-testid={id}>
       <span>{label}{note && <span className="block text-xs text-slate-500">{note}</span>}</span>
@@ -180,11 +187,40 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
 
           <div className="flex flex-col gap-1.5">
             <h4 className={h4}>Panjang sisi dan sudut</h4>
+            {!ro && <p className="text-xs text-slate-600">Huruf yang disorot adalah sudut yang bergeser saat panjang sisinya diubah.</p>}
             <ul className="flex flex-col divide-y divide-slate-100 rounded-control border border-slate-200" data-testid="plot-sides">
               {plotSides(p.pts).map((s, i) => (
-                <li key={i} className="flex items-center gap-2 px-2 py-1">
-                  <span className="w-9 shrink-0 text-xs font-bold text-slate-900">{s.name}</span>
-                  <DraftNumber value={r2(s.len)} decimals={2} disabled={ro} aria-label={`Panjang sisi ${s.name}`} className={`${field} !h-9 text-right tabular-nums`} onCommit={(v) => patch({ pts: setPlotSide(p.pts, i, v) })} data-testid={`plot-side-${i}`} />
+                <li key={i} className="flex items-center gap-2 px-2 py-1" onFocus={() => !ro && point(i, movStart(i))} onBlur={() => emitSideFocus(null)}>
+                  {ro ? (
+                    <span className="w-9 shrink-0 text-xs font-bold text-slate-900">{s.name}</span>
+                  ) : (
+                    <span className="inline-flex shrink-0 overflow-hidden rounded-control border border-slate-200 text-xs" role="radiogroup" aria-label={`Sudut yang bergeser saat ${s.name} diubah`} data-testid={`plot-move-${i}`}>
+                      {[true, false].map((start) => {
+                        const on = movStart(i) === start;
+                        const dl = dotLabel(start ? i : (i + 1) % N);
+                        return (
+                          <button
+                            key={dl}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            title={`Sudut ${dl} yang bergeser`}
+                            className={`h-9 w-7 font-bold ${on ? 'bg-primary text-primary-fg' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                            // Angka yang sedang diketik jangan tersimpan dulu dengan sudut yang lama.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => {
+                              setMove((m) => ({ ...m, [`${N}:${i}`]: start }));
+                              if (!e.currentTarget.closest('li')?.contains(document.activeElement)) e.currentTarget.focus();
+                              point(i, start);
+                            }}
+                          >
+                            {dl}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  )}
+                  <DraftNumber value={r2(s.len)} decimals={2} disabled={ro} aria-label={`Panjang sisi ${s.name}`} className={`${field} !h-9 text-right tabular-nums`} onCommit={(v) => patch({ pts: setPlotSide(p.pts, i, v, movStart(i)) })} data-testid={`plot-side-${i}`} />
                   <span className="text-xs text-slate-500">m</span>
                   <span className="w-[4.5rem] shrink-0 text-right text-xs tabular-nums text-slate-600">{dotLabel(i)} = {m2.format(plotAngle(p.pts, i))}°</span>
                   <button type="button" className={`${icon} !h-8 !w-8`} disabled={ro} title={`Tambah titik di sisi ${s.name}`} aria-label={`Tambah titik di sisi ${s.name}`} onClick={() => patch({ pts: addPlotDot(p.pts, i) })} data-testid={`plot-dot-add-${i}`}><Plus /></button>

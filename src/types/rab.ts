@@ -1553,6 +1553,22 @@ export interface RabPlot {
   no_snap?: boolean;
 }
 
+/** Ruangan yang digeser & diputar bersama lewat satu anchor (lihat rabGroup.ts). Satu ruangan paling banyak di satu grup. */
+export interface RabRoomGroup {
+  id: string;
+  name: string;
+  room_ids: string[];
+  /** Titik putar (m, koordinat denah). Kosong = tengah kotak pembatas grup. */
+  anchor?: [number, number];
+  /** Putaran grup sejak dibuat (derajat, searah jarum jam), untuk isian sudut. */
+  rot?: number;
+  /** Geseran halus (m, beberapa mm) supaya dinding segaris tetap terbaca segaris; dilepas lagi sebelum putaran berikutnya. */
+  off?: [number, number];
+  /** Setelan bersama per jenis (kunci: lihat rabGroupSet.ts). Nilainya juga ditulis ke tiap ruangan yang tersambung. */
+  set?: Record<string, number | string>;
+  /** Ruangan yang diputus, per jenis setelan. */
+  free?: Record<string, string[]>;
+}
 export interface RabSiteModel {
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
@@ -1638,6 +1654,8 @@ export interface RabSiteModel {
   land?: RabLand[];
   /** 26 Des: bidang tanah (tab Luas Tanah). Hanya gambaran & acuan tempel; tidak ikut hitungan RAB dan tidak mengurangi luas bangunan. */
   plots?: RabPlot[];
+  /** 27 Des: grup ruangan. */
+  room_groups?: RabRoomGroup[];
   /** Cek Denah: id peringatan yang sengaja diabaikan (lihat rabCheck.ts). */
   check_skip?: string[];
   stairs?: RabStair[];

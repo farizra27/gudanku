@@ -849,7 +849,8 @@ export function wallLines(site: RabSiteModel, floor: number, pos = layoutSite(si
   const out: WallLine[] = [];
   for (const L of Array.from(lines.values())) {
     for (const [a, b] of subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open)))
-      out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b), ...(L.o === 'D' ? { ang: L.ang } : {}) });
+      // Dinding miring: sisa pembulatan beberapa mm bukan dinding (dulu bisa memunculkan kolom).
+      if (L.o !== 'D' || b - a > 0.005) out.push({ o: L.o, c: L.c, a: r3(a), b: r3(b), ...(L.o === 'D' ? { ang: L.ang } : {}) });
   }
   return out;
 }

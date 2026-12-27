@@ -90,7 +90,7 @@ const modeBtn = (on: boolean) =>
 /** Kartu di dalam isi tab: judul, keterangan kanan, isi, lalu baris saklar di kakinya. */
 function Card({ title, info, children, foot }: { title: string; info?: string; children?: React.ReactNode; foot?: React.ReactNode }) {
   return (
-    <section className="rounded-card border border-slate-200 bg-white shadow-sm" aria-label={title}>
+    <section className="flex flex-col rounded-card border border-slate-200 bg-white shadow-sm" aria-label={title}>
       <div className="flex flex-col gap-2 p-3">
         <div className="flex items-baseline justify-between gap-2">
           <h4 className="text-[0.6875rem] font-bold uppercase tracking-wide text-slate-600">{title}</h4>
@@ -98,10 +98,13 @@ function Card({ title, info, children, foot }: { title: string; info?: string; c
         </div>
         {children}
       </div>
-      {foot && <div className="rounded-b-card border-t border-slate-100 bg-slate-50 px-3 py-0.5">{foot}</div>}
+      {foot && <div className="mt-auto rounded-b-card border-t border-slate-100 bg-slate-50 px-3 py-0.5">{foot}</div>}
     </section>
   );
 }
+
+/** Isi kartu bertumpuk; saat semua tab terbuka berjajar ke samping selama kartunya cukup lebar. */
+const ROW = 'flex flex-col gap-2 group-data-[flat=true]/bar:flex-row group-data-[flat=true]/bar:flex-wrap group-data-[flat=true]/bar:gap-x-5 group-data-[flat=true]/bar:[&>*]:min-w-0 group-data-[flat=true]/bar:[&>*]:flex-[1_1_15rem]';
 
 interface BarTab {
   id: string;
@@ -110,9 +113,12 @@ interface BarTab {
   body: React.ReactNode;
   /** Isi berisi menu yang membuka daftar sendiri, jadi panelnya tidak boleh memotong. */
   free?: boolean;
-  /** Lebar kolom saat semua tab terbuka (fr). */
-  fr?: number;
-  /** Lebar kolom paling besar (rem), supaya kartunya tidak lebih panjang dari isinya. */
+  /**
+   * Semua tab terbuka berdampingan: lebar awal (rem), bagian dari sisa lebar layar, dan lebar terbesar (rem) — hanya untuk
+   * kartu yang isinya habis di satu baris, supaya sisa lebarnya dipakai kartu lain.
+   */
+  basis?: number;
+  grow?: number;
   max?: number;
 }
 
@@ -163,9 +169,9 @@ function BarTabs({ tabs, shut, wide, children }: { tabs: BarTab[]; wide: boolean
   if (wide && flat)
     return (
       <div className="flex min-w-0 flex-1 items-start gap-2" data-testid="bar2-all">
-        <div className="flex min-w-0 flex-1 flex-wrap items-stretch gap-2">
+        <div className="flex min-w-0 flex-1 items-stretch gap-2">
           {tabs.map((t) => (
-            <section key={t.id} className={`group/bar flex min-w-[15rem] items-stretch gap-2 [&>*]:min-w-0 [&>*]:flex-1 ${t.id === 'bar-mode' ? '[&>*:first-child]:!flex-[0_0_20rem]' : ''}`} data-flat="true" style={{ flex: `${t.fr ?? 1} 1 0`, maxWidth: `${t.max ?? 17}rem` }} aria-label={t.title} data-testid={t.id}>
+            <section key={t.id} className={`group/bar flex min-w-0 items-stretch gap-2 [&>*]:min-w-0 [&>*]:flex-1 ${t.id === 'bar-mode' ? '[&>*:first-child]:!flex-[0_0_21rem]' : ''}`} data-flat="true" style={{ flex: `${t.grow ?? 1} 1 ${t.basis ?? 17}rem`, maxWidth: t.max ? `${t.max}rem` : undefined }} aria-label={t.title} data-testid={t.id}>
               {t.body}
             </section>
           ))}
@@ -262,6 +268,8 @@ export interface TopBar2Props {
   onOverlayOff?: () => void;
   /** Notulen 02 revisi: kontrol Dimensi (dipindah dari top bar 1). */
   dims: React.ReactNode;
+  /** Dimensi sedang tampil (pilihannya terbuka, jadi kartunya perlu lebih lebar). */
+  dimsOn?: boolean;
   fontRoom: number;
   onFontRoom: (v: number) => void;
   fontDot: number;
@@ -486,14 +494,15 @@ export function DwgTopBar2(p: TopBar2Props) {
       : []),
     {
       id: 'bar-mode',
-      fr: 3.6,
-      max: 55.5,
+      basis: 55,
+      grow: 4,
+      max: 97,
       title: 'Mode & Layer',
       icon: <Layers />,
       body: (
         <>
           <Card title="Mode Tampilan" foot={<Switch row on={p.viewRoom} label="Hanya Tampilkan Ruangan" testId="view-room" onChange={p.onViewRoom} title="Sembunyikan elemen di atas ruangan, termasuk tangga" />}>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5 group-data-[flat=true]/bar:flex group-data-[flat=true]/bar:[&>*]:flex-auto group-data-[flat=true]/bar:[&>*]:whitespace-nowrap">
               <button
                 type="button"
                 className={modeBtn(normal)}
@@ -573,15 +582,16 @@ export function DwgTopBar2(p: TopBar2Props) {
         </>
       ),
     },
-    { id: 'bar-dimensi', fr: 1.5, max: 24, title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
+    { id: 'bar-dimensi', basis: p.dimsOn ? 28 : 14, grow: p.dimsOn ? 1.3 : 1, title: 'Dimensi', icon: <Ruler />, body: <Card title="Dimensi">{p.dims}</Card> },
     {
       id: 'bar-alat',
       title: 'Overlay',
       icon: <SlidersHorizontal />,
       body: (
         <Card title="Alat & Overlay">
+          <div className={ROW}>
           {!p.readOnly && (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 group-data-[flat=true]/bar:flex group-data-[flat=true]/bar:[&>*]:flex-auto group-data-[flat=true]/bar:[&>*]:whitespace-nowrap">
               <button type="button" className={modeBtn(p.placingNote)} onClick={p.onNote} title="Klik lalu tap di kanvas untuk menaruh kotak catatan" data-testid="tool-note">
                 <MessageSquarePlus className="h-3.5 w-3.5" /> {p.placingNote ? 'Klik di Denah…' : 'Tambah Catatan'}
               </button>
@@ -590,18 +600,22 @@ export function DwgTopBar2(p: TopBar2Props) {
               </button>
             </div>
           )}
-          {p.overlay}
+          <div className="flex min-w-0 flex-col gap-2">{p.overlay}</div>
+          </div>
         </Card>
       ),
     },
     {
       id: 'bar-settings',
+      basis: 16,
       title: 'Teks & Dots',
       icon: <Settings2 />,
       body: (
         <Card title="Settings & Ukuran Teks">
-          <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
-          <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+          <div className={ROW}>
+            <FontSlider label="Font ruangan" value={p.fontRoom} onChange={p.onFontRoom} testId="font-room" />
+            <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
+          </div>
           {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
         </Card>
       ),
@@ -670,8 +684,8 @@ function ScaleChoice({ label, value, onChange, testId }: { label: string; value:
 function FontSlider({ label, value, onChange, testId }: { label: string; value: number; onChange: (v: number) => void; testId: string }) {
   return (
     <label className="flex min-h-[28px] items-center gap-2 whitespace-nowrap text-xs font-semibold text-slate-700">
-      <span className="w-[5.5rem] shrink-0">{label}</span>
-      <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-primary" aria-label={label} data-testid={testId} />
+      <span className="w-[5.5rem] shrink-0 group-data-[flat=true]/bar:w-[4.75rem]">{label}</span>
+      <input type="range" min={50} max={150} step={5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-0 min-w-0 flex-1 accent-primary" aria-label={label} data-testid={testId} />
       <span className="w-9 shrink-0 text-right font-semibold tabular-nums text-slate-900">{value}%</span>
       {value !== 100 && (
         <button type="button" className="text-[0.6875rem] font-semibold text-primary underline" onClick={() => onChange(100)}>
