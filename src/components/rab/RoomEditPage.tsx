@@ -14,7 +14,7 @@
  *   Kedua tombol dots pindah ke satu baris di bawah banner supaya tidak menutupi denah.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
+import { Calculator, Check, ChevronLeft, CirclePlus, Layers, Maximize2, Menu, Minus, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import type { RabRoom, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorKey, floorsOf, layoutFloor, roomPolyOf, viewSite } from '@/lib/rab/rabPlan';
 import { deleteRoomDot, dotName, insertRoomDot, settleAfterDelete } from '@/lib/rab/rabRoomShape';
@@ -50,7 +50,10 @@ export function RoomEditPage({
   savedAt,
   canUndo = false,
   canRedo = false,
+  onCalc,
 }: {
+  /** 27 Des: buka Kalkulator di atas halaman ini. */
+  onCalc?: () => void;
   /** Undo/Redo riwayat editor DWG (sama dengan tombol di top bar editor). */
   onUndo?: () => void;
   onRedo?: () => void;
@@ -308,6 +311,11 @@ export function RoomEditPage({
             <ChevronLeft className="h-5 w-5" />
           </button>
           <h2 className="min-w-0 flex-1 truncate text-base font-bold text-slate-900">{title}</h2>
+          {onCalc && (
+            <button type="button" onClick={onCalc} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-slate-800 shadow-md" aria-label="Kalkulator" title="Kalkulator" data-testid="room-page-calc">
+              <Calculator className="h-5 w-5" />
+            </button>
+          )}
           {!readOnly && onUndo && (
             <div className="flex items-center rounded-full bg-white shadow-md" data-testid="room-page-history">
               <button type="button" onClick={onUndo} disabled={!canUndo} className="grid h-10 w-10 place-items-center rounded-l-full text-slate-800 disabled:text-slate-300" aria-label="Undo" title="Undo" data-testid="room-page-undo">

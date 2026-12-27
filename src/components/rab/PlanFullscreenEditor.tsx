@@ -30,7 +30,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { useAppData } from '@/context/AppDataContext';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -175,6 +175,10 @@ import { HelpPanel } from './HelpPanel';
 import { plotsOn, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
 import { dotHits, dotObjs, moveDots, pickedDots, type DotHit } from '@/lib/rab/rabDots';
 import { DotPickBar, DotPickLayer } from './DotPick';
+import { CalcPanel } from './CalcPanel';
+import { CalcLayer } from './CalcLayer';
+import { useCalcField } from '@/lib/rab/rabCalcuStore';
+import type { PickMode } from '@/lib/rab/rabCalcuPick';
 import { tankById } from '@/lib/rab/rabTank';
 import { BathCanvas, BathPalette, BathPanel, bathAlive, dropBath, type BathPick } from './BathTools';
 import { ArchCanvas, ArchPalette, ArchPanel, dropArch } from './ArchTools';
@@ -922,6 +926,14 @@ export function PlanFullscreenEditor({
     const t = window.setTimeout(() => setWallCycleMsg(''), wallCycleMsg.length > 45 ? 3500 : 1800);
     return () => window.clearTimeout(t);
   }, [wallCycleMsg]);
+  /** 27 Des: Kalkulator mengambang & angka yang sedang diambil dari denah. */
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [calcPick, setCalcPick] = useState<PickMode | null>(null);
+  useCalcField();
+  const closeCalc = () => {
+    setCalcOpen(false);
+    setCalcPick(null);
+  };
   const sideFocus = useSideFocus();
   const [hoverBeamId, setHoverBeamId] = useState<string | null>(null);
   const [hoverPlintKey, setHoverPlintKey] = useState<string | null>(null);
@@ -1751,7 +1763,8 @@ export function PlanFullscreenEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (tplPlace) setTplPlace(null);
+      if (calcPick) setCalcPick(null);
+      else if (tplPlace) setTplPlace(null);
       else if (exp3dOpen) setExp3dOpen(false);
       else if (pdfOpen) setPdfOpen(false);
       else if (workOpen) setWorkOpen(false);
@@ -1776,7 +1789,8 @@ export function PlanFullscreenEditor({
       else if (groupSel && groupIn) {
         setGroupIn(null);
         setSelectedRoomId(null);
-      } else if (groupSel) setGroupSel(null);
+      } else if (calcOpen) closeCalc();
+      else if (groupSel) setGroupSel(null);
       else if (multiRoomIds.length || groupPick) {
         setMultiRoomIds([]);
         setGroupPick(false);
@@ -1784,7 +1798,21 @@ export function PlanFullscreenEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, onClose]);
+  }, [exp3dOpen, pdfOpen, workOpen, linkOpen, editingNote, placingNote, stairPick, railPick, pipeAdd, structTool, opPick, attachMenu, rosterPick, cantPick, cgPick, archPick, bathPick, mezzPick, landPick, tplPlace, cut, groupSel, groupIn, groupPick, multiRoomIds, dotRefs, dotTool, calcOpen, calcPick, onClose]);
+
+  // K = buka / tutup Kalkulator.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      e.preventDefault();
+      setCalcPick(null);
+      setCalcOpen((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Revisi 10 Des malam: geser denah dari scroll (piksel layar → meter, ikut zoom & rotasi).
   const panByScreenRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1985,7 +2013,7 @@ export function PlanFullscreenEditor({
   };
   /** Tahap 5: mode yang memakai klik kanvas (klik ruangan/tangga/bukaan diteruskan ke kanvas). */
   const canvasMode =
-    placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
+    calcPick != null || placingNote || (!readOnly && (rosterPick != null || cantPick != null || cgPick != null || archPick != null || bathPick != null || mezzPick != null || landPick != null)) || (!readOnly && stairPick != null) || (!readOnly && railPick != null) || (!readOnly && (plumbTool != null || pipeAdd != null)) || (!readOnly && (structTool === 'addRoom' || structTool === 'cut' || structTool === 'lisplang' || structTool === 'addKP' || structTool === 'addSloof' || structTool === 'addBeamInduk' || structTool === 'addBeamAnak' || structTool === 'addRing' || structTool === 'delBeam' || structTool === 'addPlint' || structTool === 'addWallAnak' || structTool === 'addWallGantung')) || (ovFloor != null && !readOnly && (overlay.anchor != null || overlay.moving));
   const dotsOk = !readOnly && !canvasMode && !lockOn && !structTool && !placingNote && canvasView === '2D' && !ground2d;
   const dotsOn = dotsOk && (dotTool || dotRefs.length > 0);
   const dotAll = useMemo(() => (dotsOn ? dotHits(dotObjs(site, floor, beamEdit.list, d.pos)) : []), [dotsOn, site, floor, beamEdit.list, d.pos]);
@@ -2441,7 +2469,8 @@ export function PlanFullscreenEditor({
       return;
     }
     if (handleStructClick(e)) return;
-    clearSelection();
+    // Mengambil angka untuk kalkulator tidak menutup isian yang sedang dibuka.
+    if (!calcPick) clearSelection();
     // Revisi 10 Des malam: klik kiri/kanan mouse tidak lagi menggeser denah (pakai klik roda atau scroll 2 jari).
     if (e.pointerType === 'mouse' && !(editLock && e.button === 0)) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -4566,6 +4595,20 @@ export function PlanFullscreenEditor({
               </div>
             </div>
           </div>
+          {mobile && !calcOpen && notifOpen !== 'help' && (
+                <button
+                  type="button"
+                  onClick={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
+                  className={`grid h-10 w-10 place-items-center rounded-full border shadow-md ${calcOpen ? 'border-[#141414] bg-[#141414] text-primary' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+                  title="Kalkulator (K)"
+                  aria-label="Kalkulator"
+                  aria-expanded={calcOpen}
+                  data-sheet-keep=""
+                  data-testid="calc-btn"
+                >
+                  <Calculator className="h-5 w-5" />
+                </button>
+          )}
           {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />}
           {!mobile && (
             <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
@@ -4615,6 +4658,18 @@ export function PlanFullscreenEditor({
                   <GraduationCap className="h-5 w-5" />
                 </button>
               </div>
+              <button
+                  type="button"
+                  onClick={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
+                  className={`grid h-10 w-10 place-items-center rounded-full border shadow-md ${calcOpen ? 'border-[#141414] bg-[#141414] text-primary' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+                  title="Kalkulator (K)"
+                  aria-label="Kalkulator"
+                  aria-expanded={calcOpen}
+                  data-sheet-keep=""
+                  data-testid="calc-btn"
+                >
+                  <Calculator className="h-5 w-5" />
+                </button>
             </div>
           )}
           </div>
@@ -6947,6 +7002,7 @@ export function PlanFullscreenEditor({
                   onMove={(q) => onChange(moveDots(site, dotMove, q, beamEdit.list))}
                 />
               )}
+              {calcPick && !view3d && <CalcLayer site={site} floor={floor} mode={calcPick} hidden={hiddenRoomIds} toWorld={toWorld} k={fontDot / 100} angle={angle} />}
               {tplPlace && !readOnly && <TemplateFrame2D place={tplPlace} floor={floor} onPose={(p) => putTemplate(tplPlace.t, tplPlace.base, tplPlace.floor, p)} toWorld={toWorld} renderPrim={renderPrim} />}
               {checkMark?.floor === floor && (
                 <g key={checkMark.id} className="pointer-events-none" data-testid="check-mark">
@@ -7180,6 +7236,29 @@ export function PlanFullscreenEditor({
         </div>
       </div>
 
+      {calcOpen && (
+        <CalcPanel
+          site={site}
+          mobile={mobile}
+          pick={calcPick}
+          onPick={(m) => {
+            if (m) {
+              // Angka diambil dari denah 2D, dan alat lain berhenti dulu supaya kliknya tidak berebut.
+              if (canvasView !== '2D') setCanvasView('2D');
+              setStructTool(null);
+              setPlacingNote(false);
+              setPlumbTool(null);
+              setPipeAdd(null);
+              setStairPick(null);
+              setRailPick(null);
+              closeDots();
+              setRoomPage(null);
+            }
+            setCalcPick(m);
+          }}
+          onClose={closeCalc}
+        />
+      )}
       {mobile && roomPage && site.rooms.some((r) => r.id === roomPage) && (
         <RoomEditPage
           site={site}
@@ -7194,6 +7273,7 @@ export function PlanFullscreenEditor({
           savedAt={savedAt}
           canUndo={pastRef.current.length > 0}
           canRedo={futureRef.current.length > 0}
+          onCalc={() => (calcOpen ? closeCalc() : setCalcOpen(true))}
           onClose={() => {
             // Kembali ke kanvas: buka lantai ruangan terakhir yang diedit dan tetap pilih ruangan itu.
             const r = site.rooms.find((x) => x.id === roomPage);

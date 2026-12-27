@@ -1,7 +1,7 @@
 'use client';
 /** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
 import React from 'react';
-import { BoxSelect, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+import { BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
 
 /** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
 interface Tip {
@@ -17,7 +17,7 @@ interface Group {
   tips: Tip[];
 }
 
-const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'Esc']);
+const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'K', 'Esc']);
 
 const plan = (stepCm: number): Group[] => [
   {
@@ -70,6 +70,14 @@ const plan = (stepCm: number): Group[] => [
       { icon: <ClipboardPaste />, title: 'Tempel', text: 'Hasilnya muncul di posisi kursor.', pc: ['Ctrl', 'V'], hp: ['Tahan di kanvas'] },
       { icon: <Undo2 />, title: 'Batalkan', text: 'Kembali satu langkah. Ctrl + Y untuk mengulanginya.', pc: ['Ctrl', 'Z'] },
       { icon: <X />, title: 'Keluar dari alat', text: 'Menutup alat yang sedang aktif.', pc: ['Esc'] },
+    ],
+  },
+  {
+    name: 'Kalkulator',
+    tips: [
+      { icon: <Calculator />, title: 'Buka kalkulator', text: 'Ketik rumus dengan satuan, misalnya 3,5 m × 4 + 120 cm atau 12% dari 293 m².', pc: ['K'], hp: ['Ikon kalkulator'] },
+      { icon: <MousePointerClick />, title: 'Ambil angka dari denah', text: 'Pilih Luas, Keliling, atau Panjang sisi di kalkulator, lalu klik objeknya. Beberapa objek langsung dijumlah.', pc: ['Klik objek'], hp: ['Ketuk objek'] },
+      { icon: <ClipboardPaste />, title: 'Isi hasil ke isian', text: 'Klik isian angkanya dulu, lalu tombol Isi di kalkulator. Satuannya disesuaikan sendiri.', pc: ['Tombol Isi'], hp: ['Tombol Isi'] },
     ],
   },
   {
