@@ -38,6 +38,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <BoxSelect />, title: 'Pilih beberapa ruangan', text: 'Atur elevasi banyak ruangan sekaligus.', pc: ['Shift', 'Klik ruangan'] },
       { icon: <Plus />, title: 'Tambah titik sudut', text: 'Pilih ruangannya dulu, lalu klik di dindingnya. Di HP lewat Edit Ruangan, Tambah Dots.', pc: ['X', 'Klik dinding'], hp: ['Tambah Dots'] },
       { icon: <Trash2 />, title: 'Hapus titik sudut', text: 'Klik titiknya. Ruangan tetap punya paling sedikit 3 titik.', pc: ['X', 'Klik titik'], hp: ['Hapus Dots'] },
+      { icon: <Move3d />, title: 'Geser banyak dots bersama', text: 'Pilih dots ruangan, tanah, atau dinding, lalu tarik salah satunya. Di HP: Edit Struktur, Ruangan, Pilih Dots.', pc: ['Shift', 'Klik dots'], hp: ['Pilih Dots'] },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
       { icon: <Footprints />, title: 'Pasang tangga', text: 'Buka tab Tangga, pilih bentuknya, lalu klik letaknya di denah.' },

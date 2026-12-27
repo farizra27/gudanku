@@ -316,12 +316,13 @@ export function structMenus(p: StructMenuProps): StructMenu[] {
       label: 'Ruangan',
       icon: <SquareDashedMousePointer />,
       glyph: 'ruangan',
-      active: tool === 'addRoom' || tool === 'cut',
+      active: tool === 'addRoom' || tool === 'cut' || tool === 'dots',
       testId: 'menu-ruangan',
       items: [
         { act: 'add', label: 'Tambah Ruangan', hint: 'Klik, tarik, lepas', on: tool === 'addRoom', testId: 'tool-add-room', onClick: () => toggleTool('addRoom') },
         { act: 'edit', label: 'Edit Ruangan', hint: 'Klik ruangan di denah', on: false, testId: 'tool-edit-room', onClick: hint('Klik ruangan di denah untuk mengubahnya') },
         { act: 'edit', glyph: 'potong', label: 'Potong Garis', hint: 'Tarik garis melewati ruangan', on: tool === 'cut', testId: 'tool-cut', onClick: () => toggleTool('cut') },
+        { act: 'edit', glyph: 'dots', label: 'Pilih Dots', hint: 'Geser banyak dots bersama', on: tool === 'dots', testId: 'tool-dots', onClick: () => p.onTool('dots') },
       ],
     },
     p.lowest && {
@@ -624,7 +625,7 @@ export function DwgTopBar2(p: TopBar2Props) {
 
   return (
     <div className={`flex items-center gap-1 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'px-2 py-1' : 'px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      <BarTabs tabs={tabs} shut={p.tool === 'addRoom' || p.tool === 'cut'} wide={!!p.structBelow}>
+      <BarTabs tabs={tabs} shut={p.tool === 'addRoom' || p.tool === 'cut' || p.tool === 'dots'} wide={!!p.structBelow}>
         {p.overlayOn && (
           <button
             type="button"

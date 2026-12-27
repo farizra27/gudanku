@@ -149,7 +149,7 @@ export function PlotHandles({ site, floor, plot, k, angle, toWorld, xHeld, onSit
   const hotDot = hot ? sf?.dot : undefined;
   return (
     <g data-testid="plot-handles">
-      <polygon points={str(pts)} fill="none" stroke={c} strokeWidth={0.035 * k} strokeDasharray={dg ? undefined : `${0.12 * k} ${0.08 * k}`} pointerEvents="none" />
+      {dg && <polygon points={str(pts)} fill="none" stroke={c} strokeWidth={0.035 * k} pointerEvents="none" />}
       {hot && <line x1={hot.a[0]} y1={hot.a[1]} x2={hot.b[0]} y2={hot.b[1]} stroke={c} strokeWidth={0.09 * k} strokeLinecap="round" pointerEvents="none" data-testid="plot-hot-side" />}
       {dg &&
         [sides[(dg.i + N - 1) % N], sides[dg.i]].map((s, j) => {
