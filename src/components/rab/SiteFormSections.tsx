@@ -176,7 +176,29 @@ export function OpeningTypesSection({
   const usedType = useOf ? types.find((t) => t.id === useOf) : undefined;
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<RabOpeningType | null>(null);
+  // 28 Des: isian yang belum disimpan tidak hilang saat pindah kartu, pindah tab, atau panel ditutup (kecuali lewat Batal).
+  const flush = () => {
+    if (!draft) return;
+    const old = cur().opening_types?.find((t) => t.id === draft.id);
+    const { id, ...rest } = draft;
+    if (old && JSON.stringify({ ...old, id: undefined }) !== JSON.stringify({ ...draft, id: undefined })) setType(id, rest);
+  };
+  const flushRef = React.useRef(flush);
+  React.useEffect(() => {
+    flushRef.current = flush;
+  });
+  // Pindah jenis (Pintu ke Jendela, dst.) atau panel ditutup.
+  const kindKey = kinds?.join() ?? '';
+  React.useEffect(
+    () => () => {
+      flushRef.current();
+      setEditId(null);
+      setDraft(null);
+    },
+    [kindKey],
+  );
   const startEdit = (t: RabOpeningType) => {
+    flush();
     setEditId(t.id);
     setDraft({ ...t });
   };
@@ -422,7 +444,15 @@ export function OpeningTypesSection({
                     </label>
                   </div>
                   <OpeningSizeNote t={d} />
-                  {renderVariantControls(d, putDraft)}
+                  {d.kind !== 'ROSTER' && (
+                    <div className="flex items-center gap-2.5" data-testid="opening-model">
+                      <OpeningThumb t={d} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="text-xs font-semibold text-slate-600">Model</span>
+                        {renderVariantControls(d, putDraft)}
+                      </div>
+                    </div>
+                  )}
                   <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />
                   <div className="flex justify-end gap-2">
                     <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
