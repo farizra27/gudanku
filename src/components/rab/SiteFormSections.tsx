@@ -113,6 +113,9 @@ export const OPENING_KIND_META: Record<OpeningKind, { label: string; prefix: str
   ROSTER: { label: 'Roster', prefix: 'R', w: 1, h: 0.6 },
 };
 
+/** 27 Des: tipe bukaan dari lebar terkecil; lebar sama = dari yang paling rendah, lalu menurut kode. */
+export const byWidth = (list: RabOpeningType[]) => [...list].sort((a, b) => a.width - b.width || a.height - b.height || a.code.localeCompare(b.code, 'id', { numeric: true }));
+
 export function OpeningTypesSection({
   site,
   readOnly,
@@ -1345,24 +1348,36 @@ export function RoomsListSection({
               );
             })}
             {!readOnly && (
-              <select
-                aria-label="Tambah pintu/jendela"
-                className="w-full rounded-control border border-dashed border-slate-300 bg-white px-3 text-sm"
-                value=""
-                onChange={(e) => {
-                  const id = e.target.value;
-                  if (!id) return;
-                  // Notulen 02 (A.6): tiap pintu/jendela = 1 baris; tipe sama ditambah lagi sebagai baris baru.
-                  setOpenings(r, [...currentOpenings(r), { type_id: id, count: 1 }]);
-                }}
-              >
-                <option value="">+ pintu / jendela</option>
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code} · {t.name} {fmt(t.width)}×{fmt(t.height)}
-                  </option>
-                ))}
-              </select>
+              <div className="grid grid-cols-2 gap-2" data-testid="opening-add">
+                {(['PINTU', 'JENDELA', 'PAGAR', 'ROSTER'] as const).map((k) => {
+                  // 27 Des: satu daftar per jenis, dari yang paling sempit.
+                  const list = byWidth(types.filter((t) => t.kind === k));
+                  if (!list.length) return null;
+                  const nm = OPENING_KIND_META[k].label;
+                  return (
+                    <select
+                      key={k}
+                      aria-label={`Tambah ${nm.toLowerCase()}`}
+                      data-testid={`opening-add-${k}`}
+                      className="w-full min-w-0 rounded-control border border-dashed border-slate-300 bg-white px-3 text-sm"
+                      value=""
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (!id) return;
+                        // Notulen 02 (A.6): tiap pintu/jendela = 1 baris; tipe sama ditambah lagi sebagai baris baru.
+                        setOpenings(r, [...currentOpenings(r), { type_id: id, count: 1 }]);
+                      }}
+                    >
+                      <option value="">+ {nm}</option>
+                      {list.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {fmt(t.width)} × {fmt(t.height)} m · {t.code} · {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

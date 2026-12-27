@@ -2,7 +2,7 @@
 /** 26 Des: bidang tanah di kanvas 2D. `PlotFills` di bawah ruangan (warna, klik, geser), `PlotHandles` di atas ruangan (dots). */
 import React from 'react';
 import type { RabPlot, RabSiteModel } from '@/types/rab';
-import type { Pt } from '@/lib/rab/rabGeom';
+import { interArea, type Pt } from '@/lib/rab/rabGeom';
 import { floorKey, layoutSite, roomPolyOf } from '@/lib/rab/rabPlan';
 import { dotLabel } from '@/lib/rab/rabRoomExtras';
 import { useSideFocus } from '@/lib/rab/sideFocus';
@@ -13,6 +13,39 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const grid = (v: number) => Math.round(v * 20) / 20;
 const num = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const str = (pts: Pt[]) => pts.map((p) => p.join(',')).join(' ');
+
+/** Bagi bentuk-bentuk menjadi kelompok yang isinya tidak saling menindih. */
+export function holeGroups(polys: Pt[][]): Pt[][][] {
+  const out: Pt[][][] = [];
+  for (const p of polys) {
+    const g = out.find((q) => q.every((x) => interArea(x, p) < 1e-5));
+    if (g) g.push(p);
+    else out.push([p]);
+  }
+  return out;
+}
+
+const cw = (p: Pt[]) => (p.reduce((s, a, i) => s + a[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * a[1], 0) > 0 ? p : [...p].reverse());
+
+/**
+ * Isi yang dilubangi bentuk bangunan. Sengaja clip-path dan bukan <mask>: dengan mask, browser memecah denah menjadi puluhan
+ * lapisan sebesar denah yang diperbesar, sampai memori kartu grafis habis dan layar rusak saat denah digeser.
+ * Kotak luar dan lubangnya berlawanan arah, jadi putarannya saling meniadakan; bentuk yang bertindihan ada di kelompok lain.
+ */
+export function PlotClip({ holes, box, children }: { holes: Pt[][][]; box: { x: number; y: number; w: number; h: number }; children: React.ReactNode }) {
+  const id = React.useId().replace(/:/g, '');
+  const { x, y, w, h } = box;
+  return (
+    <>
+      {holes.map((g, i) => (
+        <clipPath key={i} id={`${id}-${i}`} clipPathUnits="userSpaceOnUse">
+          <path d={`M${x - 500},${y - 500} V${y + h + 500} H${x + w + 500} V${y - 500} Z ${g.map((p) => `M${cw(p).map((q) => q.join(',')).join(' L')} Z`).join(' ')}`} />
+        </clipPath>
+      ))}
+      {holes.reduce<React.ReactNode>((c, _, i) => <g clipPath={`url(#${id}-${i})`}>{c}</g>, children)}
+    </>
+  );
+}
 
 /** Poligon ruangan lantai ini (untuk tempel). */
 function usePolys(site: RabSiteModel, floor: number): Pt[][] {

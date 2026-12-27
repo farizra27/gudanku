@@ -92,7 +92,7 @@ import { BURIED_KINDS, nearestSnap, PIPE_COLOR, plumbSnapPts, POINT_LABEL as PLU
 import type { RabPipeKind } from '@/types/rab';
 import { hasInnerSlab, hasVoids, voidWorld, innerSlabWorld, insertInnerDot, roomCornerDots } from '@/lib/rab/rabRoomExtras';
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
-import { kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
+import { kudaGaps, kudaVoid, moveKuda, patchRoofLine, removeRoofPoint, ROOF_LINE_LABEL, roofOf, rooftopRooms, roofSnapPts, roofSnapSegs, snapRoofPt, splitRoofLine, voidBox } from '@/lib/rab/rabRooftop';
 import { SlopeAnchorEdit } from './SlopeAnchorEdit';
 import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
@@ -165,7 +165,7 @@ import { MezzCanvas, MezzSection, placeMezz, type MezzPick } from './MezzTools';
 import { mezzById } from '@/lib/rab/rabMezz';
 import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
-import { PlotFills, PlotHandles } from './PlotCanvas';
+import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
 import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
@@ -2034,6 +2034,11 @@ export function PlanFullscreenEditor({
   const keyFns = useRef({ keyTarget, saveKeyMove, angle });
   keyFns.current = { keyTarget, saveKeyMove, angle };
 
+  // Bentuk bangunan yang dilubangi dari tanah; di tab Ground tanah tampil utuh.
+  const plotHoles = useMemo(
+    () => (!plots2d.length || ground2d ? [] : holeGroups([...rooms.flatMap((r) => { const rc = hiddenRoomIds.has(r.id) || r.view_hidden ? undefined : d.pos.get(r.id); return rc ? [roomPolyOf(r, rc)] : []; }), ...(d.bands || [])])),
+    [plots2d.length, ground2d, rooms, hiddenRoomIds, d.pos, d.bands],
+  );
   /** Isi warna tanah di bawah (false) atau di atas (true) denah. */
   const plotFills = (front: boolean) =>
     !ground2d && (
@@ -4123,8 +4128,6 @@ export function PlanFullscreenEditor({
             }}
           />
         }
-        overlayOn={ovFloor != null ? floorName(site, ovFloor) : undefined}
-        onOverlayOff={() => setOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
         dimsOn={showDims}
         dims={
           <>
@@ -4732,7 +4735,7 @@ export function PlanFullscreenEditor({
           })()}
           {/* Kompas arah mata angin + input derajat; Revisi 14 Des: tombol ikon notifikasi & tutorial di bawahnya */}
           <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md backdrop-blur">
+          <div className="flex items-center gap-2 rounded-card border border-slate-200 bg-white/95 px-2.5 py-2 shadow-md">
             <button
               type="button"
               onClick={() => setAngle(0)}
@@ -4896,7 +4899,7 @@ export function PlanFullscreenEditor({
           {structBelow && !readOnly && !view3d && <StructBottomBar menus={structMenus(structProps)} panelRef={leftPanelRef} />}
           {/* Kontrol Zoom */}
           {mobile ? (
-            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur" data-testid="zoom-card">
+            <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md" data-testid="zoom-card">
               {/* Revisi 11 Des: zoom mobile kembali horizontal */}
               <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out" aria-label="Zoom Out">
                 <ZoomOut />
@@ -4910,7 +4913,7 @@ export function PlanFullscreenEditor({
               </button>
             </div>
           ) : (
-          <div data-testid="zoom-card" className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
+          <div data-testid="zoom-card" className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-card border border-slate-200 bg-white/95 p-1 shadow-md">
               <button type="button" className={btnGhostSm} onClick={() => setZoom((z) => Math.max(0.25, Math.round((z / 1.2) * 100) / 100))} title="Zoom Out">
                 <ZoomOut />
               </button>
@@ -4931,7 +4934,7 @@ export function PlanFullscreenEditor({
           <div ref={leftPanelRef} hidden={elevView && !elevDetail} style={elevView && !elevDetail ? { display: 'none' } : undefined} className={mobile && selectedColumn ? 'pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1.5' : mobile && selectedOp ? `pointer-events-none absolute inset-x-0 bottom-0 ${view3d ? 'z-40' : 'z-30'} flex max-h-[60%] flex-col gap-1.5` : `pointer-events-none absolute bottom-3 left-3 ${view3d ? 'z-40' : 'z-10'} flex max-w-[calc(100%-13rem)] ${selectedOp ? 'max-h-[calc(100%-1.5rem)]' : ''} flex-col gap-1.5`}>
             {selectedOp && (
               <div
-                className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}
+                className={`pointer-events-auto flex min-h-0 w-full flex-col gap-2 overflow-y-auto overscroll-contain border border-sky-200 bg-white/95 p-3 text-xs shadow-lg ${mobile ? 'rounded-t-card' : 'max-w-md rounded-card'}`}
                 data-testid="opening-inspector"
               >
                 <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex shrink-0 items-center justify-between gap-2 bg-white px-3 pb-1 pt-3">
@@ -5272,7 +5275,7 @@ export function PlanFullscreenEditor({
               />
             )}
             {xwRoom && xwWall && (
-              <div className="pointer-events-auto max-h-[42dvh] w-[min(26rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="extra-wall-inspector">
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(26rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="extra-wall-inspector">
                 <ExtraWallCard
                   room={xwRoom}
                   wall={xwWall}
@@ -5297,7 +5300,7 @@ export function PlanFullscreenEditor({
                 const lop = selLamp.op ? d.openings.find((o) => topianLampKey(o) === selLamp.op) : null;
                 if (!lr || !lrc || (!lg && !lop)) return null;
                 return (
-                  <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="lamp-inspector">
+                  <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="lamp-inspector">
                     {lg ? (
                       <LampGroupCard site={site} room={lr} rc={lrc} group={lg} title={`${LAMP_META[lg.type].label} · ${lr.name}`} readOnly={readOnly} onSite={onChange} onClose={() => setLampSel(null)} />
                     ) : (
@@ -5312,27 +5315,27 @@ export function PlanFullscreenEditor({
                 );
               })()}
             {selElec && (
-              <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="elec-inspector">
+              <div className="pointer-events-auto max-h-[42dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="elec-inspector">
                 <DeviceCard key={selElec.d.id} site={site} p={selElec} pos={d.pos} readOnly={readOnly} onSite={onChange} onClose={() => setElecSel(null)} onOpenPanel={setPanelPage} />
               </div>
             )}
             {pipeAcc && pipeAcc.q?.kind !== 'GROUND_TANK' && !pipeNetSel && (
-              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur" data-testid="pipe-acc-inspector">
+              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg" data-testid="pipe-acc-inspector">
                 <PipeAccCard key={pipeFixSel} site={site} acc={pipeAcc} pos={d.pos} readOnly={!!readOnly} onSite={onChange} onSelect={setPipeFixSel} onClose={() => setPipeFixSel(null)} />
               </div>
             )}
             {pipeNetSel && (
-              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur empty:hidden" data-testid="pipe-net-inspector">
+              <div className="pointer-events-auto max-h-[52dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg empty:hidden" data-testid="pipe-net-inspector">
                 <PipeNetCard key={pipeNetSel} site={site} sel={pipeNetSel} pos={d.pos} paths={pipePaths} path={pipePath} onPath={setPipeRoute} readOnly={!!readOnly} more={pipeMore} multi={pipeMulti} onMulti={setPipeMulti} onMore={setPipeMore} error={pipeNetErr} note={pipeNote} onError={(t) => (setPipeNetErr(t), setPipeNote(''))} onRemove={() => removePipe(pipeNetSel, pipeAt)} onBranch={() => startPipeAdd(pipeNetSel, view3d ? null : pipeAt)} onDrop={(id) => (onChange(removeAdded(site, id)), setPipeNetSel(null))} onSite={onChange} onSelect={(k) => (setPipeNetSel(k), setPipeNote(''), setPipeMore([]), setPipeMulti(false))} onClose={() => (setPipeNetSel(null), setPipeNetErr(''))} />
               </div>
             )}
             {cabOn && cableSel(site, cabOn.sel) && (
-              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="cable-card">
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg`} data-testid="cable-card">
                 <CableCard site={site} sel={cabOn.sel} near={cabOn.keys} paths={cabPaths} path={cabPath} onPath={setCabTo} onSel={(k) => setCabPick({ ...cabOn, sel: k })} onClose={() => setCabPick(null)} />
               </div>
             )}
             {rebarSel && rebarPick && (
-              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur`} data-testid="rebar-info-card">
+              <div className={`pointer-events-auto ${mobile ? 'max-h-[48dvh]' : 'max-h-[70dvh]'} w-[min(23rem,calc(100vw-1.5rem))] overflow-y-auto rounded-card border border-slate-200 bg-white/95 p-1.5 shadow-lg`} data-testid="rebar-info-card">
                 <RebarInfoCard
                   site={site}
                   keys={rebarPick.keys}
@@ -5361,7 +5364,7 @@ export function PlanFullscreenEditor({
               </div>
             )}
             {ghostBeam && !readOnly && (
-              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-ghost-panel">
+              <div className="pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-2 rounded-card border border-slate-200 bg-white/95 p-3 text-xs shadow-lg" data-testid="beam-ghost-panel">
                 <span className="flex-1 font-semibold text-slate-700">{ghostBeam.kind === 'SLOOF' ? 'Sloof' : ghostBeam.layer === 'RING' ? 'Ring Balok' : 'Balok Induk'} asli ini sudah dihapus.</span>
                 <button
                   type="button"
@@ -5612,19 +5615,10 @@ export function PlanFullscreenEditor({
               {/* 27 Des: tanah paling bawah. Bentuk bangunan dilubangi dari tanah, jadi warna ruangan tetap sama & garis batasnya tidak menimpa bangunan. */}
               {plots2d.length > 0 && (
                 <>
-                  <mask id="tanah-tanpa-bangunan" maskUnits="userSpaceOnUse" x={vb.x - 500} y={vb.y - 500} width={vb.w + 1000} height={vb.h + 1000}>
-                    <rect x={vb.x - 500} y={vb.y - 500} width={vb.w + 1000} height={vb.h + 1000} fill="#fff" />
-                    {!ground2d &&
-                      rooms.map((r) => {
-                        const rc = hiddenRoomIds.has(r.id) || r.view_hidden ? undefined : d.pos.get(r.id);
-                        return rc ? <polygon key={r.id} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="#000" /> : null;
-                      })}
-                    {!ground2d && d.bands?.map((b, i) => <polygon key={`d${i}`} points={b.map((p) => p.join(',')).join(' ')} fill="#000" />)}
-                  </mask>
-                  <g mask="url(#tanah-tanpa-bangunan)">
+                  <PlotClip holes={plotHoles} box={vb}>
                     {plotFills(false)}
                     <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1} data-testid="plot-lines">{drawPrims('tanah', (p) => p.layer === 'TANAH' && !p.fr)}</g>
-                  </g>
+                  </PlotClip>
                 </>
               )}
               {rooms.map((r) => {
@@ -6779,12 +6773,8 @@ export function PlanFullscreenEditor({
                     const mid = `autovoid-${r.id}`;
                     return (
                       <g key={mid} data-testid="auto-void-shape">
-                        <mask id={mid} maskUnits="userSpaceOnUse" x={rc.x - 50} y={rc.y - 50} width={rc.w + 100} height={rc.h + 100}>
-                          <polygon points={room.map((q) => q.join(',')).join(' ')} fill="#ffffff" />
-                          <polygon points={dak.map((q) => q.join(',')).join(' ')} fill="#000000" />
-                        </mask>
                         {/* Notulen 02 (A.1): void transparan; tangga di bawahnya tidak digambar */}
-                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="transparent" fillOpacity={0} mask={`url(#${mid})`} data-below-stairs={below.length} />
+                        <polygon points={room.map((q) => q.join(',')).join(' ')} fill="transparent" fillOpacity={0} data-below-stairs={below.length} />
                       </g>
                     );
                   })}
@@ -7110,24 +7100,19 @@ export function PlanFullscreenEditor({
                     const y1 = y0 + b.l;
                     const k = fontDot / 100;
                     const f2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
-                    const cy = (y0 + y1) / 2;
-                    const cx = (x0 + x1) / 2;
-                    const segs: [Pt, Pt, string][] = [
-                      [[rc.x, cy], [x0, cy], f2(x0 - rc.x)],
-                      [[x1, cy], [rc.x + rc.w, cy], f2(rc.x + rc.w - x1)],
-                      [[cx, rc.y], [cx, y0], f2(y0 - rc.y)],
-                      [[cx, y1], [cx, rc.y + rc.h], f2(rc.y + rc.h - y1)],
-                    ];
                     return (
                       <g key={rr.id} data-testid="kuda-margin-info" pointerEvents="none">
-                        {segs.map(([a, c, t], i) => (
-                          <g key={i}>
-                            <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#0891b2" strokeWidth={0.02} strokeDasharray="0.06 0.04" />
-                            <text x={(a[0] + c[0]) / 2 + (i > 1 ? 0.08 : 0)} y={(a[1] + c[1]) / 2 - (i < 2 ? 0.06 : 0)} fontSize={0.12 * k} fontWeight={700} textAnchor={i > 1 ? 'start' : 'middle'} fill="#0e7490">
-                              {t} m
-                            </text>
-                          </g>
-                        ))}
+                        {kudaGaps(roomPolyOf(rr, rc), x0, y0, x1, y1).map(({ dir, a, b: c, len }) => {
+                          const tall = dir === 'ATAS' || dir === 'BAWAH';
+                          return (
+                            <g key={dir} data-testid={`kuda-gap-${dir}`} data-len={len}>
+                              <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#0891b2" strokeWidth={0.02} strokeDasharray="0.06 0.04" />
+                              <text x={(a[0] + c[0]) / 2 + (tall ? 0.08 : 0)} y={(a[1] + c[1]) / 2 - (tall ? 0 : 0.06)} fontSize={0.12 * k} fontWeight={700} textAnchor={tall ? 'start' : 'middle'} fill="#0e7490">
+                                {f2(len)} m
+                              </text>
+                            </g>
+                          );
+                        })}
                       </g>
                     );
                   })}

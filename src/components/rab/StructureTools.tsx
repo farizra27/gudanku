@@ -73,6 +73,18 @@ export function OverlayControls({
     <>
       {others.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="overlay-controls">
+          {overlay.floor != null && (
+            <button
+              type="button"
+              className="inline-flex h-[34px] max-w-full items-center gap-1.5 self-start whitespace-nowrap rounded-full border-[1.5px] border-primary bg-primary/15 px-2.5 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0"
+              onClick={() => onOverlay({ ...OVERLAY_INIT, opacity: overlay.opacity })}
+              title="Matikan overlay"
+              aria-label={`Matikan overlay ${nameOf(overlay.floor)}`}
+              data-testid="overlay-off"
+            >
+              <Layers /> <span className="truncate">Overlay {nameOf(overlay.floor)}</span> <X />
+            </button>
+          )}
           <div className="flex items-center gap-2">
             <select
               aria-label="Overlay lantai lain"

@@ -692,14 +692,57 @@ export function snapRoofPt(p: Pt, pts: Pt[], segs: [Pt, Pt][]): { p: Pt; hint: s
   return { p: [r3(x), r3(y)], hint: gx != null || gy != null ? 'Sejajar titik atap' : '', gx, gy };
 }
 
-/** Jarak void kuda-kuda ke tepi dak (ruangan rooftop), m. Tritisan = jarak − overstek. */
+export interface KudaGap {
+  dir: 'KIRI' | 'KANAN' | 'ATAS' | 'BAWAH';
+  /** Dari tepi void ke sisi dak. */
+  a: Pt;
+  b: Pt;
+  len: number;
+}
+
+/**
+ * 27 Des: jarak tiap tepi kotak void ke sisi dak TERDEKAT di arah itu, mengikuti bentuk dak yang sebenarnya
+ * (bukan sisi terluarnya). Sisi miring diukur di titik paling dekat. Koordinat dunia.
+ */
+export function kudaGaps(poly: Pt[], x0: number, y0: number, x1: number, y1: number): KudaGap[] {
+  const mid: Pt = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const xs = poly.map((q) => q[0]);
+  const ys = poly.map((q) => q[1]);
+  const E = 1e-6;
+  return (['KIRI', 'KANAN', 'ATAS', 'BAWAH'] as const).map((dir) => {
+    const hz = dir === 'KIRI' || dir === 'KANAN';
+    const s = dir === 'KANAN' || dir === 'BAWAH' ? 1 : -1;
+    const [u, v] = hz ? [0, 1] : [1, 0];
+    const from = dir === 'KIRI' ? x0 : dir === 'KANAN' ? x1 : dir === 'ATAS' ? y0 : y1;
+    const [lo, hi] = hz ? [y0, y1] : [x0, x1];
+    let best: { d: number; t: number } | null = null;
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const [t0, t1] = [Math.max(lo, Math.min(p[v], q[v])), Math.min(hi, Math.max(p[v], q[v]))];
+      if (t1 - t0 < 1e-3) return;
+      const at = (t: number) => p[u] + ((q[u] - p[u]) * (t - p[v])) / (q[v] - p[v]);
+      // Sisi tegak lurus arah ukur: di tengah void bila bisa. Sisi miring: ujung yang paling dekat.
+      for (const t of [Math.max(t0, Math.min(t1, mid[v])), t0, t1]) {
+        const d = (at(t) - from) * s;
+        if (d > -E && (!best || d < best.d - E)) best = { d: Math.max(0, d), t };
+      }
+    });
+    // Void yang keluar dari dak: jarak minus ke sisi terluar, seperti semula.
+    const hit: { d: number; t: number } = best ?? { d: ((hz ? (s > 0 ? Math.max(...xs) : Math.min(...xs)) : s > 0 ? Math.max(...ys) : Math.min(...ys)) - from) * s, t: mid[v] };
+    const pt = (k: number): Pt => (hz ? [r3(k), r3(hit.t)] : [r3(hit.t), r3(k)]);
+    return { dir, a: pt(from), b: pt(from + hit.d * s), len: r3(hit.d) };
+  });
+}
+
+/** Jarak void kuda-kuda ke sisi dak terdekat (ruangan rooftop), m. Tritisan = jarak − overstek. */
 export function kudaMargins(site: RabSiteModel, r: RabRoom, pos = layoutSite(site)): { kiri: number; kanan: number; atas: number; bawah: number; overhang: number } | null {
   const kv = kudaVoid(r);
   const rc = pos.get(r.id);
   const roof = roofOf(site, r);
   if (!kv || !rc) return null;
   const b = voidBox(kv);
-  return { kiri: r3(b.x), kanan: r3(rc.w - b.x - b.w), atas: r3(b.y), bawah: r3(rc.h - b.y - b.l), overhang: num(roof?.overhang) };
+  const [kiri, kanan, atas, bawah] = kudaGaps(roomPolyOf(r, rc), rc.x + b.x, rc.y + b.y, rc.x + b.x + b.w, rc.y + b.y + b.l).map((g) => g.len);
+  return { kiri, kanan, atas, bawah, overhang: num(roof?.overhang) };
 }
 
 export type KudaAlign = 'KIRI' | 'TENGAH_H' | 'KANAN' | 'ATAS' | 'TENGAH_V' | 'BAWAH';
@@ -710,17 +753,11 @@ export function alignKuda(site: RabSiteModel, roomId: string, a: KudaAlign, marg
   const kv = kudaVoid(r);
   const rc = pos.get(roomId);
   if (!r || !kv || !rc) return site;
-  const b = voidBox(kv);
-  let x = b.x;
-  let y = b.y;
-  if (a === 'KIRI') x = margin;
-  else if (a === 'KANAN') x = rc.w - b.w - margin;
-  else if (a === 'TENGAH_H') x = (rc.w - b.w) / 2;
-  else if (a === 'ATAS') y = margin;
-  else if (a === 'BAWAH') y = rc.h - b.l - margin;
-  else y = (rc.h - b.l) / 2;
-  const dx = x - b.x;
-  const dy = y - b.y;
+  const m = kudaMargins(site, r, pos);
+  if (!m) return site;
+  // Diukur dari sisi dak terdekat, sama dengan angka yang tampil di denah.
+  const dx = a === 'KIRI' ? margin - m.kiri : a === 'KANAN' ? m.kanan - margin : a === 'TENGAH_H' ? (m.kanan - m.kiri) / 2 : 0;
+  const dy = a === 'ATAS' ? margin - m.atas : a === 'BAWAH' ? m.bawah - margin : a === 'TENGAH_V' ? (m.bawah - m.atas) / 2 : 0;
   return moveKuda(site, roomId, dx, dy);
 }
 
