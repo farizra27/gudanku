@@ -14,6 +14,7 @@ import { extraWallSegs } from './rabExtraWall';
 import { isRooftopRoom } from './rabRooftopIds';
 import { voidBox } from './rabRooftop';
 import { pointInPoly, sideFromTo, type Pt } from './rabGeom';
+import { landPainter } from './rabPlotFrame';
 
 /** Cat bawaan dinding dalam (putih tulang) & luar. */
 export const PAINT_IN_DEFAULT = '#f4f1ea';
@@ -53,7 +54,7 @@ export function innerPaint(site: RabSiteModel, r: RabRoom, side: number): string
 }
 
 /** Batch 23: bagian yang dicat: balok, atau dak (tepi / bawah) milik ruangan di atasnya, atau dinding kuda-kuda & ampig (Batch 24). Kosong = dinding & struktur lain. */
-export type PaintPart = 'BEAM' | 'GABLE' | { slab: string; under?: boolean };
+export type PaintPart = 'BEAM' | 'GABLE' | 'LAND' | { slab: string; under?: boolean };
 
 /** Ruangan yang punya warna cat (untuk menu "Copy Warna dari Ruangan"). */
 export function paintedRooms(site: RabSiteModel, exceptId?: string): RabRoom[] {
@@ -284,6 +285,8 @@ export function makePainter(site: RabSiteModel): Painter {
     }
     return best;
   };
+  // Dinding tanah: tiap mukanya memakai cat interior, eksterior, atau warnanya sendiri.
+  const landAt = landPainter(site, (p) => normHex(p.color) ?? (p.use === 'IN' ? (normHex(site.universal?.paint_in) ?? PAINT_IN_DEFAULT) : ext0));
   const wall: Painter = (x, y, z) => {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
     if (!hit) return extAt(x, y, z);
@@ -300,7 +303,7 @@ export function makePainter(site: RabSiteModel): Painter {
     const hit = rooms.find((o) => z >= o.z0 && z <= o.z1 && pointInPoly(o.pl, x, y));
     return (hit && sidePaint(hit.r, nearestSide(hit.pl, x, y))) ?? extAt(x, y, z);
   };
-  const partAt = (x: number, y: number, z: number, part: Exclude<PaintPart, 'GABLE'>): string => {
+  const partAt = (x: number, y: number, z: number, part: Exclude<PaintPart, 'GABLE' | 'LAND'>): string => {
     if (part !== 'BEAM') {
       const o = byId.get(part.slab);
       return (part.under ? normHex(o?.r.paint?.slab_under) : o ? normHex(o.r.paint?.slab?.[String(nearestSide(o.pl, x, y))]) : null) ?? ext0;
@@ -382,6 +385,7 @@ export function makePainter(site: RabSiteModel): Painter {
     }
   return (x, y, z, part) => {
     if (part === 'GABLE') return gableAt(x, y, z);
+    if (part === 'LAND') return landAt(x, y, z) ?? wall(x, y, z);
     if (part && locate) return partAt(x, y, z, part);
     if (!paras.length) return wall(x, y, z);
     let hit: (typeof paras)[number] | null = null;

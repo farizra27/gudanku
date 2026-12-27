@@ -27,6 +27,7 @@ const KLIEN: Record<keyof RabSiteModel, boolean> = {
   mat_pick: false,
   dxf_imports: false,
   calc_area_rooms: false,
+  calc_land: false,
   furniture: true,
   dak_lantai: true,
   floor_names: true,

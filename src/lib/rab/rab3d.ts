@@ -52,6 +52,7 @@ import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { calcView } from './rabAreaRoom';
 import { areaColumnPoints } from './rabAreaStruct';
+import { bandQuad, landFrame, landWalls } from './rabPlotFrame';
 import { voidEdgeBeams } from './rabVoidBeam';
 import { ceilSteps, ceilZones, cutZones, hasCeilLevels } from './rabCeilLevels';
 import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp } from './rabLamp';
@@ -163,6 +164,8 @@ export interface Item3 {
   roomId?: string;
   /** Batch 24: dinding kuda-kuda / ampig beserta ring & kolom praktisnya (cat sendiri, lihat RabSiteModel.paint_gable). */
   gable?: true;
+  /** Dinding, kolom & balok milik tanah (cat sendiri, lihat RabPlot.frame). */
+  plotPart?: true;
   /** Dinding: kunci garis as (kelompok untuk filter Potong). */
   wallKey?: string;
   /** Dinding: varian tinggi penuh atau rendah (filter Dinding Rendah / Potong). */
@@ -1626,6 +1629,33 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         ];
         addG({ kind: 'FOOT', floor: GROUND, gsub: 'SLOOF', color: '#d6d3d1', solid: { type: 'hexa', bot: quad(0.3, zb), top: quad(0.15, z0 - sh - da, z0 - sh - db) } }, Math.max(groundAt(site, sg.x1, sg.y1, gc), groundAt(site, sg.x2, sg.y2, gc)));
       }
+    }
+    // Dinding & struktur milik tanah: berdiri di muka tanah, ikut kelandaiannya.
+    {
+      const LF = landFrame(site);
+      const seen = (p: { view_hidden?: boolean }) => !p.view_hidden;
+      const gzAt = (p: Pt) => groundAt(site, p[0], p[1], gc);
+      const lift = (q: Pt[], z: number): SP3[] => q.map((p) => [p[0], p[1], gzAt(p) + z] as SP3);
+      const block = (q: Pt[], a: number, b: number): Solid3 => ({ type: 'hexa', bot: lift(q, a), top: lift(q, b) });
+      landWalls(site, tw).filter((w) => seen(w.plot)).forEach((w, k) => {
+        const wk = `${lowest}|tanah|${w.plot.id}|${w.side}|${k}`;
+        for (const low of [false, true]) add({ kind: 'WALL', plotPart: true, floor: lowest, wallKey: wk, low, solid: block(w.quad, 0, low ? Math.min(w.brick, LOW_WALL_H) : w.brick) });
+        face(lowest, w.a, w.b, f2);
+        walls.push({ key: wk, floor: lowest, a: w.a, b: w.b, out: w.out });
+      });
+      // Kolom berdiri sendiri (tanpa dinding) selalu tampak; di dalam dinding mengikuti filter Kolom.
+      for (const c of LF.cols.filter((x) => seen(x.plot) && (showCol || x.bare))) {
+          const z = gzAt(c.p);
+          add({ kind: 'COLUMN', plotPart: true, floor: lowest, solid: { type: 'obox', ...colBox(lowest, c.p[0], c.p[1], c.w, c.l, c.rot), z0: z, z1: z + c.h } });
+        }
+      const multi = floors.length > 1 && site.rooftop?.floor !== [...floors].sort((a, b) => a - b)[1];
+      const [bSub, bOn] = multi ? (['BALOK', showBalok] as const) : (['RING', showRing] as const);
+      for (const b of LF.beams.filter((x) => seen(x.plot))) {
+        if (b.kind === 'SLOOF') add({ kind: 'SLOOF', floor: GROUND, gsub: 'SLOOF', solid: block(bandQuad(b), -b.h, 0) });
+        // Balok anak di dalam dinding: tanpa plester sedikit lebih tebal dari dindingnya supaya terlihat.
+        else if (bOn || b.kind === 'INDUK') add({ kind: 'BEAM', plotPart: true, floor: lowest, sub: bSub, ...(b.kind === 'ANAK' ? { color: '#0d9488' } : {}), solid: block(bandQuad({ ...b, w: b.kind === 'ANAK' ? (skin ? tw - 0.004 : Math.max(b.w, t) + 0.012) : flush(b.w) }), b.top - b.h, b.top) });
+      }
+      for (const s of LF.stone.filter((x) => seen(x.plot))) add({ kind: 'FOOT', floor: GROUND, gsub: 'SLOOF', color: '#d6d3d1', solid: { type: 'hexa', bot: lift(bandQuad({ ...s, w: 0.6 }), -0.75), top: lift(bandQuad({ ...s, w: 0.3 }), -sh) } });
     }
     // Sloof tangga: satu balok di bawah optrede terbawah.
     for (const t of stairs3(lowest)) {

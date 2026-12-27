@@ -9,6 +9,7 @@
  * - Dak = luas ruangan berdak (lantai di atasnya ada; balkon default tanpa dak).
  */
 import { hangW } from './rabWallMat';
+import { landBeamPrims, landColumnPrims, landTotals } from './rabPlotFrame';
 import { areaBeamEdges, areaBeamPrims, areaColumnPrims, areaStructTotals } from './rabAreaStruct';
 import { hasInnerSlab, innerSlabArea, roomVoidArea, voidContains } from './rabRoomExtras';
 import type { RabBeamAdded, RabRoom, RabSiteModel, RabStructure } from '@/types/rab';
@@ -623,6 +624,8 @@ export interface StructureSummary {
   qty: Record<StructKind, { n?: number; m?: number; m2?: number; m3: number }>;
   /** Notulen 02 (F): jumlah kolom praktis otomatis di tengah dinding yang tidak dihitung karena dimatikan. */
   kp_off: number;
+  /** Selisih panjang pondasi batu kali terhadap panjang sloof (m'), dari tanah yang pondasi & sloofnya tidak sama panjang. */
+  land_stone?: number;
 }
 
 /**
@@ -715,6 +718,8 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   const sloofLen = (base ? (edited ? r2(sloofSegments(site, pos).reduce((a, g) => a + g.len, 0)) : base.wall_len) : 0) + r2(stairSloof);
   // Update 22 Des: selisih volume sloof yang ukurannya diubah user.
   const sloofExtraM3 = base ? (site.sloof_added || []).reduce((a, m) => a + Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * ((Number(m.w) > 0 ? Number(m.w) : st.sloof_w) * (Number(m.h) > 0 ? Number(m.h) : st.sloof_h) - st.sloof_w * st.sloof_h), 0) : 0;
+  // Kolom, sloof & balok milik tanah, dihitung bersama lantai terbawah.
+  const LT = floors.includes(lowest) ? landTotals(full) : null;
   const AT = areaStructTotals(site); // Area dengan pilihan struktur (balkon menempel: induk + dak); nol bila tidak ada
   const k1Len = fs.reduce((a, f) => a + f.k1_len, 0);
   const kpLen = fs.reduce((a, f) => a + f.kp_len, 0);
@@ -743,6 +748,7 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
   }
   return {
     kp_off: kpOff,
+    ...(LT && (LT.sloof.m > 0 || LT.stone > 0) ? { land_stone: r2(LT.stone - LT.sloof.m) } : {}),
     floors: fs,
     foot_count: foot,
     beams: {
@@ -751,12 +757,12 @@ export function structureSummary(site: RabSiteModel, onlyFloor?: number | null):
     },
     qty: {
       FOOTPLAT: { n: foot, m3: r2(foot * st.foot_size * st.foot_size * st.foot_t) },
-      KOLOM: { n: k1Count + AT.kolomN, m: r2(k1Len + AT.kolomM), m3: r2(colM3('K1') + AT.kolomM * st.col_size * (Number(st.col_l) || st.col_size)) },
-      KOLOM_PRAKTIS: { n: kpCount, m: r2(kpLen), m3: r2(colM3('KP')) },
-      SLOOF: { m: r2(sloofLen + AT.sloofM), m3: r2((sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + sloofExtraM3 + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
+      KOLOM: { n: k1Count + AT.kolomN + (LT?.k1.n ?? 0), m: r2(k1Len + AT.kolomM + (LT?.k1.m ?? 0)), m3: r2(colM3('K1') + AT.kolomM * st.col_size * (Number(st.col_l) || st.col_size) + (LT?.k1.m3 ?? 0)) },
+      KOLOM_PRAKTIS: { n: kpCount + (LT?.kp.n ?? 0), m: r2(kpLen + (LT?.kp.m ?? 0)), m3: r2(colM3('KP') + (LT?.kp.m3 ?? 0)) },
+      SLOOF: { m: r2(sloofLen + AT.sloofM + (LT?.sloof.m ?? 0)), m3: r2((LT?.sloof.m3 ?? 0) + (sloofLen - r2(stairSloof)) * st.sloof_w * st.sloof_h + sloofExtraM3 + stairSloofM3 + AT.sloofM * st.sloof_w * st.sloof_h) },
       RING_BALOK: {
-        m: r2(ringLen + awLen(true) + awLen(false) + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM),
-        m3: r2(topBeamM3 + AW.reduce((a, b) => a + b.len * b.w * b.h, 0) + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
+        m: r2(ringLen + awLen(true) + awLen(false) + beamAddLen(site) + AT.indukM + AT.ringM + AT.anakM + (LT?.balok.m ?? 0)),
+        m3: r2((LT?.balok.m3 ?? 0) + topBeamM3 + AW.reduce((a, b) => a + b.len * b.w * b.h, 0) + beamAddM3(site) + AT.indukM * st.beam_w * st.beam_h + AT.ringM * RD.w * RD.h + AT.anakM * Number(st.anak_w ?? 0.12) * Number(st.anak_h ?? 0.2)),
       },
       DAK: { m2: r2(slabA + AT.dakM2), m3: r2((slabA + AT.dakM2) * st.slab_t) },
     },
@@ -1127,6 +1133,7 @@ function square(layer: Prim['layer'], x: number, y: number, size: number, cross:
 
 /** Gambar kolom (K1 bersilang, KP kotak) dan cakar ayam (lantai terbawah) untuk denah & DXF. */
 export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
+  const raw = rawView(site);
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   const cols = columnsOf(site, floor);
@@ -1141,7 +1148,7 @@ export function structurePrims(site: RabSiteModel, floor: number): Prim[] {
     const { w, l } = columnDims(st, c);
     out.push(...(w === l && !c.rot ? square('KOLOM', c.x, c.y, w, c.kind === 'K1') : rectRot('KOLOM', c.x, c.y, w, l, c.rot || 0, c.kind === 'K1')));
   }
-  out.push(...areaColumnPrims(site, floor, st.col_size));
+  out.push(...areaColumnPrims(site, floor, st.col_size), ...landColumnPrims(raw, floor));
   // Revisi 20 Des: semua Dinding Parapet punya kolom — KP parapet (termasuk Rooftop) ikut tampil di denah; di Rooftop,
   // kolom lantai bawah yang diteruskan ke dalam parapet juga digambar.
   const fr = parapetFrames(site, pos, parapetSkip(site, pos)).find((x) => x.floor === floor);
@@ -1245,7 +1252,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   site = calcView(site); // Revisi 10 Des malam: Area berformat Ruangan dihitung sebagai Area
   const st = structureOf(site);
   if (!beamFiltersFor(site, floor).includes(kind)) return [];
-  if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, g.w ?? st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w)];
+  if (kind === 'SLOOF') return [...sloofSegments(site, pos).flatMap((g) => bandPrims('SLOOF', g.x1, g.y1, g.x2, g.y2, g.w ?? st.sloof_w)), ...areaBeamPrims(site, floor, 'SLOOF', st.sloof_w), ...landBeamPrims(full, floor, 'SLOOF')];
   const src = kind === 'BALOK' ? floor - 1 : floor;
   const auto = frameLines(site, src, pos).flatMap((w) => {
     const ang = w.ang ?? (w.o === 'V' ? 90 : 0);
@@ -1267,7 +1274,7 @@ export function beamPrims(site: RabSiteModel, floor: number, kind: BeamFilter, p
   const rf = kind === 'RING' ? belowRooftop(site, floor) : null;
   const roofBeams = rf != null ? manualBeamPrims(site, rf).filter((p) => p.layer === 'BALOK').map((p) => ({ ...p, layer: 'RING' as const })) : [];
   const areaWalls = areaWallBeams(full, src).flatMap((b) => bandPrims(kind, b.a[0], b.a[1], b.b[0], b.b[1], b.w));
-  return [...auto, ...areaWalls, ...voids, ...extra, ...roofBeams];
+  return [...auto, ...areaWalls, ...voids, ...extra, ...roofBeams, ...landBeamPrims(full, src, kind)];
 }
 
 /** T6d: filter tempat balok manual lantai ini ditampilkan (BALOK bila ada, selain itu RING). */
