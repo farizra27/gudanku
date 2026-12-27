@@ -263,9 +263,6 @@ export interface TopBar2Props {
   onNote: () => void;
   onRelayout: () => void;
   overlay: React.ReactNode;
-  /** Nama lantai yang sedang jadi overlay (kosong = overlay mati) dan cara mematikannya tanpa membuka dropdown. */
-  overlayOn?: string;
-  onOverlayOff?: () => void;
   /** Notulen 02 revisi: kontrol Dimensi (dipindah dari top bar 1). */
   dims: React.ReactNode;
   /** Dimensi sedang tampil (pilihannya terbuka, jadi kartunya perlu lebih lebar). */
@@ -625,21 +622,7 @@ export function DwgTopBar2(p: TopBar2Props) {
 
   return (
     <div className={`flex items-center gap-1 border-b border-slate-200 bg-slate-50/95 ${mobile ? 'px-2 py-1' : 'px-3 py-1.5'}`} style={p.style} data-testid="struct-toolbar">
-      <BarTabs tabs={tabs} shut={p.tool === 'addRoom' || p.tool === 'cut' || p.tool === 'dots'} wide={!!p.structBelow}>
-        {p.overlayOn && (
-          <button
-            type="button"
-            className={`inline-flex items-center gap-1.5 self-center whitespace-nowrap shrink-0 rounded-full border-[1.5px] border-primary bg-primary/15 text-xs font-semibold text-slate-900 hover:bg-primary/25 [&_svg]:h-3.5 [&_svg]:w-3.5 ${mobile ? 'h-8 px-2' : 'h-[34px] px-2.5'}`}
-            onClick={p.onOverlayOff}
-            title="Matikan overlay"
-            aria-label={`Matikan overlay ${p.overlayOn}`}
-            data-testid="overlay-off"
-          >
-            {!mobile && <Layers />} {!mobile && 'Overlay '}
-            {p.overlayOn} <X />
-          </button>
-        )}
-      </BarTabs>
+      <BarTabs tabs={tabs} shut={p.tool === 'addRoom' || p.tool === 'cut' || p.tool === 'dots'} wide={!!p.structBelow} />
       {mobile && (
         <button type="button" className="grid h-9 w-7 shrink-0 place-items-center rounded-control text-slate-700 hover:bg-slate-200" aria-label="Gulung top bar 2" title="Gulung" onClick={() => setRolled(true)} data-testid="bar2-roll">
           <ChevronUp className="h-4 w-4" />
