@@ -1849,8 +1849,8 @@ export function Dwg3DView({
   const topFloor = level === 'ALL' ? Math.max(...model.base.keys()) : level === 'GROUND' ? GROUND : floor;
 
   return (
-    <div className="absolute inset-0 z-[35] bg-slate-50" data-testid="dwg3d">
-      <div ref={boxRef} className="absolute inset-0" />
+    <div className="absolute inset-0 z-[35] bg-slate-50" data-testid="dwg3d" data-shot-path="">
+      <div ref={boxRef} data-shot-keep="" className="absolute inset-0" />
       {glError && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-slate-600">
           Perangkat/browser ini tidak mendukung WebGL, jadi tampilan 3D tidak bisa dibuka.

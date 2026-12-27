@@ -599,7 +599,7 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
         );
 
   return (
-    <div className="absolute inset-0 z-[35] flex select-none flex-col bg-white" data-testid="elevation-editor" data-busy={busy ? '' : undefined}>
+    <div className="absolute inset-0 z-[35] flex select-none flex-col bg-white" data-testid="elevation-editor" data-shot-path="" data-busy={busy ? '' : undefined}>
       <div className={`flex shrink-0 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-1.5 ${locked ? 'pt-14' : ''}`}>
         <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-100 p-0.5" role="group" aria-label="Arah tampak">
           {modesOf(site).map((m) => (
@@ -618,12 +618,12 @@ export function ElevationEditor({ site, floor, mobile, readOnly, locked, selecte
           {busy ? 'Menggambar ulang…' : readOnly ? 'Hanya lihat' : mobile || scope ? '' : 'Seret bukaan, topian, lisplang, atau garis lantai. Tahan Shift untuk geser bebas.'}
         </span>
       </div>
-      <div ref={boxRef} className={`relative min-h-0 flex-1 touch-none overflow-hidden ${drag?.k === 'pan' && drag.moved ? 'cursor-grabbing' : 'cursor-grab'}`} style={{ background: '#fff' }} onPointerDown={startPan} data-testid="elev-stage">
+      <div ref={boxRef} className={`relative min-h-0 flex-1 touch-none overflow-hidden ${drag?.k === 'pan' && drag.moved ? 'cursor-grabbing' : 'cursor-grab'}`} style={{ background: '#fff' }} onPointerDown={startPan} data-testid="elev-stage" data-shot-path="">
         {art && vp && (
-          <canvas ref={paintRef} className="pointer-events-none absolute origin-top-left" style={{ left: 0, top: 0, width: art.r.img.w, height: art.r.img.h, transform: `translate(${X(art.r.h0)}px, ${Y(art.r.z0 + art.r.img.h * 0.01)}px) scale(${vp.k * 0.01})` }} />
+          <canvas ref={paintRef} data-shot-keep="" className="pointer-events-none absolute origin-top-left" style={{ left: 0, top: 0, width: art.r.img.w, height: art.r.img.h, transform: `translate(${X(art.r.h0)}px, ${Y(art.r.z0 + art.r.img.h * 0.01)}px) scale(${vp.k * 0.01})` }} />
         )}
         {art && vp && paths && (
-          <svg className="pointer-events-none absolute inset-0 h-full w-full" data-testid="elev-lines">
+          <svg className="pointer-events-none absolute inset-0 h-full w-full" data-testid="elev-lines" data-shot-keep="">
             <defs>
               <pattern id="elev-hatch" width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <rect width={7} height={7} fill="#fff" />

@@ -670,3 +670,10 @@ html[data-ui-scale] .max-h-\[96vh\] { max-height: calc(96vh / var(--gk-ui-zoom, 
     zoom: 1;
   }
 }
+
+/* Editor DWG, Mode Screenshot: hanya kanvas (data-shot-keep) dan wadahnya (data-shot-path) yang tampil. */
+[data-shot] > :not([data-shot-path]):not([data-shot-keep]),
+[data-shot] [data-shot-path] > :not([data-shot-path]):not([data-shot-keep]),
+body:has([data-shot]) .gk-feedback-stack {
+  display: none !important;
+}
