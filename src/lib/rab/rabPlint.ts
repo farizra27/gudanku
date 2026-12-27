@@ -76,7 +76,8 @@ export function innerPoly(poly: Pt[], d: number): Pt[] {
     const l1 = lines[(i - 1 + N) % N];
     const l2 = lines[i];
     const den = l1.u[0] * l2.u[1] - l1.u[1] * l2.u[0];
-    if (Math.abs(den) < 1e-9) return l2.p;
+    // Titik di tengah dinding lurus: setelah diputar arahnya beda sepersekian mm, jadi tetap dianggap lurus.
+    if (Math.abs(den) < 2e-3) return l2.p;
     const t = ((l2.p[0] - l1.p[0]) * l2.u[1] - (l2.p[1] - l1.p[1]) * l2.u[0]) / den;
     return [l1.p[0] + l1.u[0] * t, l1.p[1] + l1.u[1] * t] as Pt;
   });

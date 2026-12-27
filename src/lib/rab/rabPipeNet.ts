@@ -1111,7 +1111,7 @@ function pathsOf(site: RabSiteModel, legs: Leg[], pos: House['pos']): NetPath[] 
 
 /** Elevasi ball valve bawaan (m dari lantai). */
 export const VALVE_Z = 1;
-const valveZ = (site: RabSiteModel, v?: RabPipeValve) => {
+export const valveZ = (site: RabSiteModel, v?: RabPipeValve) => {
   const uni = site.universal?.valve_z;
   return uni != null && uni > 0 && !v?.z_free ? uni : v?.z != null && v.z > 0 ? v.z : VALVE_Z;
 };

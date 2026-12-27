@@ -4,12 +4,12 @@ import React from 'react';
 import { Link2, Link2Off } from 'lucide-react';
 import type { RabLampGroup, RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
 import { floorName } from '@/lib/rab/rabFloors';
-import { floorKey, patchOpeningPlacement } from '@/lib/rab/rabPlan';
+import { floorKey } from '@/lib/rab/rabPlan';
 import { roomHeights } from '@/lib/rab/rabFloorFinish';
 import { kelvinHex, KELVIN_MAX, KELVIN_MIN, LAMP_META, LAMP_TYPES, lampCount, lampKelvin, lampWatt, WATT_MAX } from '@/lib/rab/rabLamp';
-import { patchLampGroup } from '@/lib/rab/rabLampEdit';
 import { ceilingCanFollow, ceilingCm, elecZKind, linkCeiling, mostCommon, parentCeiling, parentElecZ, parentKelvin, parentWatt, setUniversal, type ElecZKind } from '@/lib/rab/rabUniversal';
-import { LED_WATT, ledColor, ledKelvin, ledName, ledsOf, ledWatt, patchLed, roomLedName, roomLeds } from '@/lib/rab/rabLed';
+import { LED_WATT, ledColor, ledsOf, roomLedName } from '@/lib/rab/rabLed';
+import { roomLights } from '@/lib/rab/rabLights';
 import { KelvinControl } from './LampLightControls';
 import { AC_Z, deviceLabel, ELEC_META, withElecZ, zRange } from '@/lib/rab/rabElec';
 import { patchDevice } from '@/lib/rab/rabElecEdit';
@@ -41,14 +41,14 @@ export function LinkRow({ linked, readOnly, text, onChange, testId }: { linked: 
   );
 }
 
-export function LinkIcon({ linked, disabled, name, onChange, testId = 'uni-link' }: { testId?: string; linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
+export function LinkIcon({ linked, disabled, name, onChange, group, testId = 'uni-link' }: { /** Tersambung ke grup ruangan, bukan ke nilai universal proyek. */ group?: boolean; testId?: string; linked: boolean; disabled?: boolean; name: string; onChange: (v: boolean) => void }) {
   const label = `${linked ? 'Putuskan' : 'Sambungkan'} ${name}`;
   return (
     <button
       type="button"
       disabled={disabled}
       aria-label={label}
-      title={linked ? 'Ikut universal. Klik untuk memutuskan.' : 'Diatur sendiri. Klik untuk menyambungkan lagi.'}
+      title={linked ? `Ikut ${group ? 'grup' : 'universal'}. Klik untuk memutuskan.` : 'Diatur sendiri. Klik untuk menyambungkan lagi.'}
       className={`grid h-9 w-9 shrink-0 place-items-center rounded-control border disabled:opacity-60 ${linked ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}
       onClick={() => onChange(!linked)}
       data-testid={testId}
@@ -92,7 +92,7 @@ export function ListHead({ title, free, total, on, readOnly, onAll }: { title: s
 type Light = Pick<RabLampGroup, 'n' | 'kelvin' | 'kelvin_free' | 'watt' | 'watt_free'>;
 type WattKey = RabLampType | 'LED';
 const WATT_KEYS: WattKey[] = [...LAMP_TYPES, 'LED'];
-const wattLabel = (k: WattKey) => (k === 'LED' ? 'LED strip (per meter)' : LAMP_META[k].label);
+export const wattLabel = (k: WattKey) => (k === 'LED' ? 'LED strip (per meter)' : LAMP_META[k].label);
 interface LampRow {
   key: string;
   room: RabRoom;
@@ -106,23 +106,13 @@ interface LampRow {
 
 /** Semua kelompok lampu proyek: ruangan & topian. */
 function lampRows(site: RabSiteModel): LampRow[] {
-  return site.rooms.flatMap((room) => [
-    ...(room.lamps || []).map((g): LampRow => ({ key: `${room.id}|${g.id}`, room, type: g.type, g, topian: false, put: (s, p) => patchLampGroup(s, room.id, g.id, p) })),
-    ...roomLeds(room).map((l): LampRow => ({ key: `${room.id}|${l.id}`, room, type: 'TL_LED', g: { n: 1, kelvin: ledKelvin(l, {}), kelvin_free: l.kelvin_free, watt: ledWatt(l, {}), watt_free: l.watt_free }, topian: false, led: { name: roomLedName(room, l), rgb: !!l.rgb, color: ledColor(l, site), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 }, put: (s, p) => patchLed(s, room.id, l.id, p) })),
-    ...(room.openings || []).flatMap((o, oi) =>
-      (o.placements || []).slice(0, o.count).flatMap((pl, ui): LampRow[] => {
-        const t = pl?.topian;
-        const L = t?.lamp;
-        if (!t || !L || !(Number(t.depth) > 0) || room.sides[o.side ?? 0] !== 'LUAR') return [];
-        const put: LampRow['put'] = (s, p) => {
-          const lamp = { ...L, ...p };
-          (Object.keys(lamp) as (keyof typeof lamp)[]).forEach((k) => lamp[k] === undefined && delete lamp[k]);
-          return patchOpeningPlacement(s, room.id, oi, ui, { topian: { ...t, lamp } });
-        };
-        return [{ key: `${room.id}|${oi}|${ui}`, room, type: 'DOWNLIGHT_TEMPEL', g: L, topian: true, put }];
-      }),
-    ),
-  ]);
+  return site.rooms.flatMap((room) =>
+    roomLights(room).map(({ led: l, ...x }): LampRow => ({
+      ...x,
+      room,
+      ...(l ? { led: { name: roomLedName(room, l), rgb: !!l.rgb, color: ledColor(l, site), len: ledsOf(site).find((p) => p.led.id === l.id && p.room.id === room.id)?.len ?? 0 } } : {}),
+    }))
+  );
 }
 
 const byFloor = (site: RabSiteModel, r: RabRoom) => `${r.name} · ${floorName(site, floorKey(r))}`;

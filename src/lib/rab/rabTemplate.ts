@@ -5,15 +5,16 @@
  * Tipe bukaan, railing, dan pasangan lantai yang dipakai ikut tersimpan, supaya bisa ditempel ke proyek mana pun.
  * Menempel = denah kecil itu dicerminkan / diputar / digeser, diberi id baru, lalu digabung ke denah proyek.
  */
-import type { RabEdgeFinish, RabOpeningType, RabRoof, RabRoom, RabSiteModel, RabStair, RabTemplate, RabTemplateKind } from '@/types/rab';
+import type { RabArea, RabEdgeFinish, RabFreeWall, RabOpeningType, RabRoof, RabRoom, RabSiteModel, RabStair, RabTemplate, RabTemplateKind } from '@/types/rab';
 import { uniqueName, roomClip } from './rabClipboard';
 import { cloneElec } from './rabElecEdit';
 import { nextTypeCode } from './rabElevEdit';
 import { railingTypes } from './rabFinishing';
 import { finishTypes } from './rabFloorFinish';
 import { floorList, floorName, remapFloors } from './rabFloors';
-import { pointInPoly, roomArea, type Pt } from './rabGeom';
-import { drawFloor, floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
+import { bboxOf, normRot, pointInPoly, roomArea, type Pt } from './rabGeom';
+import { drawFloor, drawWallT, floorKey, floorsOf, layoutSite, roomPolyOf, type Rect } from './rabPlan';
+import { lampFrame } from './rabLamp';
 import { openingTypes, roomOpenings } from './rabRooms';
 import { beamKey, parseBeamKey } from './rabStructure';
 import { rabUid } from './rabId';
@@ -76,7 +77,7 @@ export const mainFloor = (site: RabSiteModel): number => {
 // ---------------------------------------------------------------------------
 
 /** Posisi otomatis dijadikan tetap supaya tidak bergeser saat ruangan lain ditambahkan. */
-function lockPos(site: RabSiteModel): RabSiteModel {
+export function lockPos(site: RabSiteModel): RabSiteModel {
   if (site.rooms.every((r) => r.x != null && r.y != null)) return site;
   const pos = layoutSite(site);
   return { ...site, rooms: site.rooms.map((r) => (r.x == null || r.y == null ? { ...r, x: r3(pos.get(r.id)?.x ?? 0), y: r3(pos.get(r.id)?.y ?? 0) } : r)) };
@@ -87,6 +88,7 @@ const bare = (site: RabSiteModel): RabSiteModel => {
   delete out.dxf_imports;
   delete out.calc_area_rooms;
   delete out.work_sheet;
+  delete out.room_groups;
   return out;
 };
 
@@ -221,19 +223,56 @@ function freeCode(all: RabOpeningType[], t: RabOpeningType): string {
 
 type Map2 = (f: number | null | undefined, x: number, y: number) => Pt;
 
-/** Pindahkan semua isi denah lewat `q`; ang = putaran (derajat) untuk benda yang punya arah. */
-function mapSite(site: RabSiteModel, q0: Map2, ang = 0): RabSiteModel {
+const COMPASS = ['U', 'T', 'S', 'B'];
+/** Mata angin setelah diputar q × 90° searah jarum jam; kunci lain tetap. */
+export const turnCompass = (k: string, q: number): string => (COMPASS.includes(k) ? COMPASS[(COMPASS.indexOf(k) + q) % 4] : k);
+
+/** Isi ruangan yang disimpan dalam koordinat denah tegak (tidak ikut `rot`): void, dak dalam, lampu hasil seret, plafon bebas. */
+function turnInside(site: RabSiteModel, r: RabRoom, rc: Rect, next: RabRoom, q0: Map2, ang: number, rd: (v: number) => number): RabRoom {
+  const f = floorKey(r);
+  const rc2 = { ...rc, x: next.x!, y: next.y! };
+  const box = (p: { k: string; x: number; y: number }) => {
+    const [x, y] = q0(f, rc.x + p.x, rc.y + p.y);
+    return { ...p, x: rd(x - rc2.x), y: rd(y - rc2.y) };
+  };
+  const [P, Q] = [roomPolyOf(r, rc), roomPolyOf(next, rc2)];
+  const [o, n] = [bboxOf(P), bboxOf(Q)];
+  const corner = ([x, y]: Pt): Pt => {
+    const w = q0(f, o.x0 + x, o.y0 + y);
+    return [rd(w[0] - n.x0), rd(w[1] - n.y0)];
+  };
+  // Arah baris lampu mengikuti bingkai ruangan; bila bingkainya berganti sumbu, arah barisnya ikut ditukar.
+  const swap = () => {
+    const t = drawWallT(site);
+    const d = lampFrame(r, P, t).ang + (ang * Math.PI) / 180 - lampFrame(next, Q, t).ang;
+    return Math.abs(Math.sin(d)) > 0.7;
+  };
+  const swapped = !!r.lamps?.some((g) => g.axis) && swap();
+  return {
+    ...next,
+    ...(r.voids ? { voids: r.voids.map((v) => ({ ...v, pts: v.pts.map(box) })) } : {}),
+    ...(r.inner_slab_polygon ? { inner_slab_polygon: r.inner_slab_polygon.map(box) } : {}),
+    ...(r.lamps ? { lamps: r.lamps.map((g) => ({ ...g, ...(g.pts ? { pts: g.pts.map(corner) } : {}), ...(g.axis && swapped ? { axis: g.axis === 'X' ? ('Y' as const) : ('X' as const) } : {}) })) } : {}),
+    ...(r.ceil_levels ? { ceil_levels: r.ceil_levels.map((l) => (l.pts ? { ...l, pts: l.pts.map(corner) } : l)) } : {}),
+  };
+}
+
+/** Pindahkan semua isi denah lewat `q`; ang = putaran (derajat) untuk benda yang punya arah. dp = angka di belakang koma. */
+export function mapSite(site: RabSiteModel, q0: Map2, ang = 0, { dp = 3, low = floorsOf(site)[0] ?? 1 }: { dp?: number; low?: number } = {}): RabSiteModel {
+  const m = 10 ** dp;
+  const rd = (v: number) => Math.round(v * m) / m;
   const q: Map2 = (f, x, y) => {
     const p = q0(f, x, y);
-    return [r3(p[0]), r3(p[1])];
+    return [rd(p[0]), rd(p[1])];
   };
+  // Kelipatan 90° (0..3) atau null untuk sudut bebas.
+  const quarter = normRot(ang) % 90 === 0 ? normRot(ang) / 90 : null;
   const pos = layoutSite(site);
-  const low = floorsOf(site)[0] ?? 1;
   const pt = <T extends { x: number; y: number }>(o: T, f: number | null | undefined): T => {
     const [x, y] = q(f, o.x, o.y);
     return { ...o, x, y };
   };
-  const turn = <T extends { rot?: number }>(o: T): T => (ang ? { ...o, rot: ((Number(o.rot) || 0) + ang) % 360 } : o);
+  const turn = <T extends { rot?: number }>(o: T): T => (ang ? { ...o, rot: normRot((Number(o.rot) || 0) + ang) } : o);
   const seg = <T extends { x1: number; y1: number; x2: number; y2: number }>(o: T, f: number | null | undefined): T => {
     const [x1, y1] = q(f, o.x1, o.y1);
     const [x2, y2] = q(f, o.x2, o.y2);
@@ -258,25 +297,48 @@ function mapSite(site: RabSiteModel, q0: Map2, ang = 0): RabSiteModel {
     const m = /^(-?\d+):(.+)$/.exec(k);
     return m ? `${m[1]}:${sloofKey(m[2], Number(m[1]))}` : sloofKey(k, low);
   };
-  const roof = (o: RabRoof, f: number | null | undefined): RabRoof => (o.lines ? { ...o, lines: o.lines.map((l) => seg(l, f)) } : o);
+  const roof = (o: RabRoof, f: number | null | undefined): RabRoof => ({
+    ...o,
+    ...(o.lines ? { lines: o.lines.map((l) => seg(l, f)) } : {}),
+    ...(quarter && (o.high || o.kind === 'PELANA_1') ? { high: turnCompass(o.high ?? 'U', quarter) as RabRoof['high'] } : {}),
+    ...(quarter && o.plane_mat ? { plane_mat: Object.fromEntries(Object.entries(o.plane_mat).map(([k, v]) => [turnCompass(k, quarter), v])) } : {}),
+  });
+  const wall = (w: RabFreeWall): RabFreeWall => {
+    if (w.x == null || w.y == null) return w;
+    const at = pt(w as RabFreeWall & { x: number; y: number }, w.floor);
+    if (!quarter) return at;
+    const V = w.dir === 'V';
+    const end = q(w.floor, w.x + (V ? 0 : Number(w.length) || 0), w.y + (V ? Number(w.length) || 0 : 0));
+    const dir = quarter % 2 ? (V ? 'H' : 'V') : (w.dir ?? 'H');
+    // Titik awal pagar selalu ujung kiri / atas.
+    return end[0] < at.x! - 1e-6 || end[1] < at.y! - 1e-6 ? { ...at, x: end[0], y: end[1], dir, elev: w.elev2, elev2: w.elev } : { ...at, dir };
+  };
+  const area = (a: RabArea): RabArea => {
+    if (!ang || a.attach) return pt(a, a.floor);
+    const shape = a.pts?.length ? a.pts : quarter != null ? null : [{ x: 0, y: 0 }, { x: a.w, y: 0 }, { x: a.w, y: a.h }, { x: 0, y: a.h }];
+    const P = (shape ?? [{ x: 0, y: 0 }, { x: a.w, y: a.h }]).map((p) => q(a.floor, a.x + p.x, a.y + p.y));
+    const b = bboxOf(P);
+    return { ...a, x: b.x0, y: b.y0, w: rd(b.x1 - b.x0), h: rd(b.y1 - b.y0), ...(shape ? { pts: P.map(([x, y]) => ({ x: rd(x - b.x0), y: rd(y - b.y0) })) } : {}) };
+  };
   return {
     ...site,
     rooms: site.rooms.map((r) => {
       const rc = pos.get(r.id);
       if (!rc) return r;
       const c = q0(floorKey(r), rc.x + rc.w / 2, rc.y + rc.h / 2);
-      return turn({ ...r, x: r3(c[0] - rc.w / 2), y: r3(c[1] - rc.h / 2), ...(r.roof ? { roof: roof(r.roof, r.floor) } : {}) });
+      const next = turn({ ...r, x: rd(c[0] - rc.w / 2), y: rd(c[1] - rc.h / 2), ...(r.roof ? { roof: roof(r.roof, r.floor) } : {}) });
+      return ang ? turnInside(site, r, rc, next, q0, ang, rd) : next;
     }),
-    walls: site.walls.map((w) => (w.x != null && w.y != null ? pt(w as typeof w & { x: number; y: number }, w.floor) : w)),
+    walls: site.walls.map(wall),
     ...(site.stairs ? { stairs: site.stairs.map((s) => turn({ ...pt(s, s.floor), ...(s.railings ? { railings: s.railings.map((g) => ({ ...g, posts: g.posts.map(([x, y]) => q(s.floor, x, y)) })) } : {}) })) } : {}),
     ...(site.mezz ? { mezz: site.mezz.map((m) => turn(pt(m, m.floor))) } : {}),
     ...(site.land ? { land: site.land.map((e) => turn(pt(e, e.floor))) } : {}),
-    ...(site.areas ? { areas: site.areas.map((a) => pt(a, a.floor)) } : {}),
+    ...(site.areas ? { areas: site.areas.map(area) } : {}),
     ...(site.objects ? { objects: site.objects.map((o) => pt(o, o.floor)) } : {}),
     ...(site.notes ? { notes: site.notes.map((o) => pt(o, o.floor)) } : {}),
     ...(site.furniture ? { furniture: site.furniture.map((o) => turn(pt(o, o.floor))) } : {}),
     ...(site.manual_columns ? { manual_columns: site.manual_columns.map((o) => turn(pt(o, o.floor))) } : {}),
-    ...(site.column_overrides ? { column_overrides: site.column_overrides.map((o) => ({ ...pt(o, o.floor), ...(o.to ? { to: pt(o.to, o.floor) } : {}) })) } : {}),
+    ...(site.column_overrides ? { column_overrides: site.column_overrides.map((o) => ({ ...(o.rot || o.w || o.l ? turn(pt(o, o.floor)) : pt(o, o.floor)), ...(o.to ? { to: pt(o.to, o.floor) } : {}) })) } : {}),
     ...(site.sloof_added ? { sloof_added: site.sloof_added.map((g) => ({ ...seg(g, low), ...(g.auto_key ? { auto_key: sloofKey(g.auto_key, low) } : {}) })) } : {}),
     ...(site.sloof_removed ? { sloof_removed: site.sloof_removed.map((k) => sloofKey(k, low)) } : {}),
     ...(site.beams_added ? { beams_added: site.beams_added.map((g) => ({ ...seg(g, g.floor), ...(g.auto_key ? { auto_key: bKey(g.auto_key) } : {}) })) } : {}),

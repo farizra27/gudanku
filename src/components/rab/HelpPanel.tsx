@@ -1,7 +1,7 @@
 'use client';
 /** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
 import React from 'react';
-import { BoxSelect, ClipboardPaste, Copy, DoorOpen, Eye, Footprints, GraduationCap, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+import { BoxSelect, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
 
 /** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
 interface Tip {
@@ -17,7 +17,7 @@ interface Group {
   tips: Tip[];
 }
 
-const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'Esc']);
+const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'Esc']);
 
 const plan = (stepCm: number): Group[] => [
   {
@@ -41,6 +41,16 @@ const plan = (stepCm: number): Group[] => [
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
       { icon: <Footprints />, title: 'Pasang tangga', text: 'Buka tab Tangga, pilih bentuknya, lalu klik letaknya di denah.' },
+    ],
+  },
+  {
+    name: 'Grup ruangan',
+    tips: [
+      { icon: <GroupIcon />, title: 'Jadikan grup', text: 'Pilih beberapa ruangan dengan Shift + klik, lalu gabungkan. Di HP lewat tab Grup Ruangan, Pilih di denah.', pc: ['Ctrl', 'G'], hp: ['Tab Grup'] },
+      { icon: <Move3d />, title: 'Geser seluruh grup', text: 'Tarik salah satu ruangannya. Isi ruangan dan strukturnya ikut.', pc: ['Seret'], hp: ['Tahan', 'Seret'] },
+      { icon: <RotateCw />, title: 'Putar seluruh grup', text: 'Tarik lingkaran putar di atas grup, atau ketik sudutnya. Shift untuk kelipatan 15°.', pc: ['Seret'], hp: ['Seret'] },
+      { icon: <Crosshair />, title: 'Pindahkan anchor', text: 'Anchor adalah titik putar grup. Klik dua kali untuk kembali ke tengah.', pc: ['Seret anchor'], hp: ['Seret anchor'] },
+      { icon: <MousePointerClick />, title: 'Ubah satu ruangan di dalam grup', text: 'Grupnya tetap ada; setelan yang diubah sendiri diputus dari grup.', pc: ['Klik dua kali'], hp: ['Ketuk dua kali'] },
     ],
   },
   {

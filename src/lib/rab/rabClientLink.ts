@@ -51,6 +51,7 @@ const KLIEN: Record<keyof RabSiteModel, boolean> = {
   mezz: true,
   land: true,
   plots: true,
+  room_groups: false,
   check_skip: false,
   stairs: true,
   unit_layout: true,
