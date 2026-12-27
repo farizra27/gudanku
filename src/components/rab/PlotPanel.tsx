@@ -1,5 +1,5 @@
 'use client';
-/** 26 Des: tab Luas Tanah. Bidang tanah hanya gambaran: tidak menambah atau mengurangi luas bangunan dan tidak masuk RAB. */
+/** 26 Des: tab Luas Tanah. Bidangnya tidak menambah luas bangunan dan tidak masuk RAB; dinding & strukturnya (bila diberi) masuk RAB. */
 import React from 'react';
 import { ArrowUpToLine, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Plus, RotateCcw, RotateCw, Scissors, ArrowDownToLine, Trash2 } from 'lucide-react';
 import type { RabPlot, RabSiteModel } from '@/types/rab';
@@ -11,6 +11,7 @@ import { emitSideFocus } from '@/lib/rab/sideFocus';
 import { COMPASS_NAME, degToFace, faceByCompass, facadeOf, setNorth, trueCompass, type Compass } from '@/lib/rab/rabFacing';
 import { groupHasRoof, turnSite } from '@/lib/rab/rabGroup';
 import { addPlot, addPlotDot, delPlotDot, movePlot, newPlot, plotAngle, plotArea, plotColor, plotSides, plotUse, PLOT_FILL, PLOT_LINE, removePlot, setPlot, setPlotSide, trapezoid, turnPlot } from '@/lib/rab/rabPlot';
+import { PlotFrameSection } from './PlotFrameSection';
 import { DraftNumber, DraftText, Toggle, btnGhostSm, btnPrimary, btnSecondary } from './RabUi';
 
 const m2 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
@@ -286,6 +287,8 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
               ))}
             </ul>
           </div>
+
+          <PlotFrameSection site={site} floor={floor} p={p} readOnly={readOnly} onFrame={(f) => patch({ frame: Object.values(f).some((v) => v !== undefined) ? f : undefined })} />
 
           <div className="flex items-center gap-2">
             <span className="flex-1 text-[0.8125rem] text-slate-800">Putar (°)</span>

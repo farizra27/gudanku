@@ -1530,6 +1530,49 @@ export interface RabRoad {
   elev_cm?: number;
 }
 
+/** Dinding & struktur di sisi-sisi tanah (pagar keliling yang menyatu dengan struktur bangunan). Kosong = hanya gambar tanah. */
+export interface RabPlotFrame {
+  /** Tinggi dinding & kolom dari muka tanah (m). Kosong = 2. */
+  h?: number;
+  /** Kolom induk di sudut dan tiap jarak `gap`; kolom anak (praktis) di tengah dua kolom induk. */
+  kolom?: boolean;
+  kolom_anak?: boolean;
+  /** Jarak terjauh antar kolom induk (m). Kosong = 3. */
+  gap?: number;
+  sloof?: boolean;
+  /** Pondasi batu kali menerus di bawah sisi tanah. */
+  pondasi?: boolean;
+  /** Balok induk di puncak dinding; balok anak di tengah tinggi dinding. */
+  induk?: boolean;
+  anak?: boolean;
+  /** Sambungan dari tiap kolom induk tanah ke dinding bangunan terdekat yang tegak lurus sisinya. */
+  link_sloof?: boolean;
+  link_balok?: boolean;
+  /** Jarak sambungan terjauh (m). Kosong = 4. */
+  link_max?: number;
+  /** Cat muka dalam & luar untuk semua sisi. */
+  in?: RabPlotPaint;
+  out?: RabPlotPaint;
+  /** Setelan per sisi, kunci = nomor sisi (0 = A-B). */
+  sides?: Record<string, RabPlotSide>;
+}
+/** IN = warna cat interior bangunan, OUT = warna cat eksterior bangunan; `color` = warna sendiri. */
+export interface RabPlotPaint {
+  use: 'IN' | 'OUT';
+  color?: string;
+}
+export interface RabPlotSide {
+  /** Penempatan dinding. Kosong = tanpa dinding. */
+  wall?: Exclude<WallSide, 'TERBUKA'>;
+  h?: number;
+  /** Bagian terbuka untuk gerbang: mulai dari titik awal sisi & lebarnya (m). */
+  gate?: { at: number; w: number };
+  /** Sisi ini tanpa kolom, sloof, pondasi & balok. */
+  off?: boolean;
+  in?: RabPlotPaint;
+  out?: RabPlotPaint;
+}
+
 /** Satu bidang tanah di denah, tampil di bawah ruangan. */
 export interface RabPlot {
   id: string;
@@ -1556,6 +1599,8 @@ export interface RabPlot {
   no_snap?: boolean;
   /** Digambar di atas denah. Kosong = di bawah bangunan. */
   front?: boolean;
+  /** Dinding & struktur di sisi-sisinya (lihat rabPlotFrame.ts). */
+  frame?: RabPlotFrame;
 }
 
 /** Ruangan yang digeser & diputar bersama lewat satu anchor (lihat rabGroup.ts). Satu ruangan paling banyak di satu grup. */
@@ -1612,6 +1657,8 @@ export interface RabSiteModel {
   dxf_imports?: RabDxfImport[];
   /** Revisi 10 Des malam (hanya pandangan hitungan `calcView`, tidak disimpan): ruangan ber-area, untuk bukaan & beda peil Area. */
   calc_area_rooms?: RabRoom[];
+  /** Hanya pandangan hitungan: dinding tanah sudah masuk `walls`. */
+  calc_land?: true;
   /** Revisi 10 Des malam: furnitur & meja beton. */
   furniture?: RabFurniture[];
   /**

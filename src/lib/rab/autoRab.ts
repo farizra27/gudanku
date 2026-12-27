@@ -237,7 +237,8 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   const lived = site.rooms.filter((r) => !(r.slab === false && kudaVoid(r)));
   const wet = site.rooms.filter((r) => isWet(r.name));
   const dryRooms = lived.filter((r) => !isWet(r.name));
-  const sloofLen = SS.qty.SLOOF.m || 0;
+  // Panjang pondasi menerus = panjang sloof, kecuali sisi tanah yang hanya memakai salah satunya.
+  const sloofLen = r2(Math.max(0, (SS.qty.SLOOF.m || 0) + (SS.land_stone ?? 0)));
 
   const LP = lispTotals(site);
   const KT = cantTotals(site);

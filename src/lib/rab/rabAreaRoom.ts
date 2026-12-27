@@ -15,6 +15,7 @@ import { bboxOf, sideFromTo, type Pt } from './rabGeom';
 import { wallOpenings } from './rabRooms';
 import { peilWallExtra } from './rabPeil';
 import { areaHasDak } from './rabStructure';
+import { landFreeWalls } from './rabPlotFrame';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -145,7 +146,8 @@ export const rawView = (site: RabSiteModel): RabSiteModel => rawOf.get(site) ?? 
  * Tanpa ruangan ber-area → objek yang sama (hitungan lama identik).
  */
 export function calcView(site: RabSiteModel): RabSiteModel {
-  if (!site.rooms.some(isAreaRoom)) return site;
+  const land = site.calc_land || !site.plots?.length ? [] : landFreeWalls(site);
+  if (!land.length && !site.rooms.some(isAreaRoom)) return site;
   const hit = cache.get(site);
   if (hit) return hit;
   const ar = site.rooms.filter(isAreaRoom);
@@ -157,8 +159,9 @@ export function calcView(site: RabSiteModel): RabSiteModel {
     rooms: site.rooms.filter((r) => !isAreaRoom(r)),
     // Dak Area di Dak Lantai dihitung bersama dak ruangan (structureSummary: void & sisi luar dinding ikut), jadi tidak dua kali.
     areas: [...(site.areas || []), ...ar.map((r) => (site.dak_lantai && r.area?.opts?.dak && areaHasDak(site, r) ? roomToArea({ ...r, area: { ...r.area, opts: { ...r.area.opts, dak: false } } }) : roomToArea(r))).map(sideWalled)],
-    walls: [...site.walls, ...ar.flatMap((r) => areaSideWalls(r, site))],
-    calc_area_rooms: ar,
+    walls: [...site.walls, ...ar.flatMap((r) => areaSideWalls(r, site)), ...land],
+    ...(land.length ? { calc_land: true as const } : {}),
+    calc_area_rooms: ar.length ? ar : site.calc_area_rooms,
   };
   cache.set(site, out);
   rawOf.set(out, site);

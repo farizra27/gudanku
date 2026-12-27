@@ -67,6 +67,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap. Putar kompas: denah tetap, hanya arah utaranya yang berubah. Putar denah: semua lantai dan tanahnya ikut berputar.' },
       { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Klik ruangan atau tanah, lalu tekan tombol melayang Bring to Top atau Bring Backward di sampingnya. Ada juga di tab Luas Tanah, Tampilan.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
+      { icon: <LandPlot />, title: 'Dinding dan struktur tanah', text: 'Tab Luas Tanah: Penempatan dinding tanah, Struktur tanah, Hubungkan ke ruangan, dan Cat dinding tanah.', pc: ['Tab Luas Tanah'], hp: ['Tab Luas Tanah'] },
     ],
   },
   {

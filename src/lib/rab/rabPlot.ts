@@ -1,8 +1,8 @@
 /**
  * 26 Des: bidang tanah (tab Luas Tanah). Digambar di bawah ruangan sebagai gambaran luas tanah; sisi-sisinya bisa ditempeli
- * ruangan dan dipakai sebagai garis potong. Tidak menambah atau mengurangi luas bangunan, dan tidak masuk RAB.
+ * ruangan dan dipakai sebagai garis potong. Tidak menambah atau mengurangi luas bangunan. Dinding & strukturnya ada di rabPlotFrame.ts.
  */
-import type { RabPlot, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabPlot, RabPlotFrame, RabRoom, RabSiteModel } from '@/types/rab';
 import { bboxOf, centroidOf, interArea, pointInPoly, polyArea, rotatePt, type Pt } from './rabGeom';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from './rabPlan';
 import { dotLabel } from './rabRoomExtras';
@@ -50,7 +50,26 @@ export function newPlot(site: RabSiteModel, id: string, w?: number, l?: number):
   return { id, name: n ? `Tanah ${n + 1}` : 'Tanah', pts: [[x, r3(y + L)], [r3(x + W), r3(y + L)], [r3(x + W), y], [x, y]] };
 }
 
-export const setPlot = (site: RabSiteModel, id: string, patch: Partial<RabPlot>): RabSiteModel => ({ ...site, plots: (site.plots || []).map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+export const setPlot = (site: RabSiteModel, id: string, patch: Partial<RabPlot>): RabSiteModel => ({ ...site, plots: (site.plots || []).map((p) => (p.id === id ? { ...p, ...patch, ...(patch.pts && !patch.frame ? carryFrame(p, patch.pts) : {}) } : p)) });
+
+/** Titik ditambah / dihapus: setelan dinding & struktur tiap sisi ikut sisinya. Sisi yang dibelah menurunkan setelannya ke kedua bagian. */
+function carryFrame(p: RabPlot, pts: Pt[]): Partial<RabPlot> {
+  const [N, d] = [p.pts.length, pts.length - p.pts.length];
+  if (!p.frame?.sides || Math.abs(d) !== 1) return {};
+  const long = d > 0 ? pts : p.pts;
+  const short = d > 0 ? p.pts : pts;
+  let k = short.findIndex((q, i) => q[0] !== long[i][0] || q[1] !== long[i][1]);
+  if (k < 0) k = short.length;
+  const from = (i: number) => (d > 0 ? (i < k ? i : i - 1) : i < k ? i : i + 1);
+  const sides: NonNullable<RabPlotFrame['sides']> = {};
+  pts.forEach((_, i) => {
+    // Titik k hilang: sisi sebelumnya (k − 1) menyambung sampai titik berikutnya.
+    const s = p.frame!.sides![String((from(i) + N) % N)];
+    // Gerbang di sisi yang dibelah hanya ikut bagian pertamanya.
+    if (s) sides[String(i)] = d > 0 && i === k ? { ...s, gate: undefined } : s;
+  });
+  return { frame: { ...p.frame, sides } };
+}
 export const addPlot = (site: RabSiteModel, p: RabPlot): RabSiteModel => ({ ...site, plots: [...(site.plots || []), p] });
 export function removePlot(site: RabSiteModel, id: string): RabSiteModel {
   const rest = (site.plots || []).filter((p) => p.id !== id);

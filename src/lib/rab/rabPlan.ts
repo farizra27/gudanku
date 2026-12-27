@@ -6,6 +6,7 @@
  * Satu geometri (garis, busur, teks) dipakai untuk gambar di layar dan ekspor DXF.
  */
 import { plotPrims } from './rabPlot';
+import { landWallPrims } from './rabPlotFrame';
 import { holeW, KUSEN } from './rabOpeningSize';
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
@@ -1416,6 +1417,9 @@ export function drawFloor(site: RabSiteModel, floor: number, opts: { nameScale?:
     }
   }
 
+  const landW = landWallPrims(site, floor);
+  prims.push(...landW.prims);
+  bands.push(...landW.bands);
   for (const o of ops) if (!o.corner) prims.push(...openingPrims(o, t2));
   for (const c of cornersOf(site, pos, floor)) prims.push(...cornerPrims(site, c, t2));
   // Revisi 14 Des: rooftop (atap + garis atap, dinding kuda-kuda, manhole).

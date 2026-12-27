@@ -170,6 +170,8 @@ import { LandCanvas, LandSection, placeLand, type LandPick } from './LandTools';
 import { landById } from '@/lib/rab/rabLand';
 import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
+import { PlotFrameLayer } from './PlotFrameSection';
+import { landFrame } from '@/lib/rab/rabPlotFrame';
 import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
 import { groupById, groupOfRoom, groupPolys, groupsOf, makeGroup, moveGroup, patchGroup, rotateGroup, snapGroup, ungroup } from '@/lib/rab/rabGroup';
@@ -2466,7 +2468,7 @@ export function PlanFullscreenEditor({
       return true;
     }
     if (structTool === 'addSloof') {
-      const pts = cols.map((c) => [c.x, c.y] as Pt);
+      const pts = [...cols.map((c) => [c.x, c.y] as Pt), ...landCols(floor)];
       const c = nearestPoint(pts, p.x, p.y, 0.4);
       const w = c ? null : snapToWall(site, floor, p.x, p.y, 0.3);
       const q: Pt = c ? c : w ? [w.x, w.y] : [snap(p.x), snap(p.y)];
@@ -2577,10 +2579,14 @@ export function PlanFullscreenEditor({
     if (m === 'BELOW' && (tool === 'addRing' || !lowerCols.length)) return 'SAME';
     return m;
   }
+  /** Kolom milik tanah: sloof & balok buatan sendiri bisa bertumpu di sana. */
+  function landCols(f: number): Pt[] {
+    return f === lowestFloor ? landFrame(site).cols.map((c) => c.p) : [];
+  }
   /** Titik ujung balok sesuai mode tumpuan: kolom (lantai ini / bawah) → dinding → grid 5 cm; bebas → sesama balok → grid. */
   function beamSnapAt(p: Pt, mode: 'SAME' | 'BELOW' | 'FREE', excludeId?: string): Pt {
     if (mode === 'FREE') return beamFreeSnap(site, floor, p, excludeId);
-    const pts = (mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt);
+    const pts = [...(mode === 'BELOW' ? lowerCols : cols).map((c) => [c.x, c.y] as Pt), ...landCols(mode === 'BELOW' ? floor - 1 : floor)];
     const c = nearestPoint(pts, p[0], p[1], 0.4);
     if (c) return c;
     const w = snapToWall(site, floor, p[0], p[1], 0.3);
@@ -6600,6 +6606,7 @@ export function PlanFullscreenEditor({
               )}
 
               {structTool === 'addRoom' && !readOnly && <RoomDrawLayer site={site} floor={floor} toWorld={toWorld} k={fontDot / 100} angle={angle} onDraw={finishRoomDraw} onSmall={() => setStructHint('Kotak terlalu kecil. Tarik minimal 50 cm di kedua arah.')} />}
+              {plotOn?.frame && plots2d.includes(plotOn) && !ground2d && floor === lowestFloor && <PlotFrameLayer site={site} plot={plotOn} />}
               {plotOn && plots2d.includes(plotOn) && !readOnly && !plotOn.lock && !plotOn.hide?.includes('DOTS') && !canvasMode && !structTool && !ground2d && (
                 <PlotHandles site={site} floor={floor} plot={plotOn} k={fontDot / 100} angle={angle} toWorld={toWorld} xHeld={xHeld} onSite={onChange} />
               )}
