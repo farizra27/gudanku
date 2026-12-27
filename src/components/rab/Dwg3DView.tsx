@@ -7,6 +7,8 @@
  * Filter dinding ala Sims: Tegak / Potong / Rendah. Klik lantai ruangan = pilih ruangan (Edit Ruangan).
  */
 import type { LiveCam } from '@/components/live/LiveCanvasLayer';
+import type { OpeningSpot } from '@/lib/rab/rabOpeningDrop';
+import { drawWallT } from '@/lib/rab/rabPlan';
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { TemplateFrame3D, type TplPlace } from './TemplateTools';
 import type { TplPose } from '@/lib/rab/rabTemplate';
@@ -274,6 +276,9 @@ export function Dwg3DView({
   mezzId,
   landId,
   camRef,
+  wallHitRef,
+  dropSpot = null,
+  placing,
   liveCam,
   tplPlace,
   onTplPose,
@@ -303,6 +308,12 @@ export function Dwg3DView({
   pipeMore?: string[];
   onPipeSel?: (key: string) => void;
   onPipeError?: (text: string) => void;
+  /** Diisi di sini: titik dinding / lantai yang terlihat di bawah kursor, untuk Bukaan & Pagar yang diseret dari panel. */
+  wallHitRef?: React.MutableRefObject<((cx: number, cy: number) => { x: number; y: number; floor?: number } | null) | null>;
+  /** Pratinjau letak bukaan yang sedang diseret. */
+  dropSpot?: OpeningSpot | null;
+  /** Kartu bukaan yang menunggu klik dinding. */
+  placing?: { onAim: (p: { x: number; y: number; floor?: number } | null) => void; onPlace: (p: { x: number; y: number; floor?: number }) => void };
   /** Kamera terakhir, supaya panel bisa menjatuhkan benda ke lantai di 3D. */
   camRef?: React.MutableRefObject<WallCam | null>;
   /** Live: baca & atur posisi kamera (mode ikuti). */
@@ -377,6 +388,8 @@ export function Dwg3DView({
   const tplRef = useRef<WallShapeHandle>(null);
   const camOut = useRef(camRef);
   camOut.current = camRef;
+  const hitOut = useRef(wallHitRef);
+  hitOut.current = wallHitRef;
   const liveCamOut = useRef(liveCam);
   liveCamOut.current = liveCam;
   /** Update 22 Des malam: ruangan yang dindingnya sedang diubah lewat dots. */
@@ -541,8 +554,8 @@ export function Dwg3DView({
     lampDark: THREE.MeshBasicMaterial;
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
-  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
-  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
+  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
+  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
@@ -868,6 +881,20 @@ export function Dwg3DView({
       if (u.furn) return { op: `furn:${u.furn}`, floor: u.floor };
       return u.op ? { op: u.op, floor: u.floor } : u.roomId ? { room: u.roomId } : null;
     }
+    /** Dinding, bukaan, atau lantai terdekat yang terlihat di titik ini (atap & plafon ditembus). */
+    function wallHit(x: number, y: number): { x: number; y: number; floor?: number } | null {
+      const r = el.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const parts = (c.built?.parts || []).filter((p) => p.mesh.userData.shown && p.edges.visible && !p.it.plotPart && (p.it.kind === 'WALL' || p.it.kind === 'FLOOR' || !!p.it.op));
+      const hit = ray.intersectObjects(parts.map((p) => p.mesh), false)[0];
+      const f = hit && parts.find((p) => p.mesh === hit.object)?.it.floor;
+      if (!hit) return null;
+      // Sedikit ke arah kamera: dinding bersama menjadi milik ruangan yang sedang dilihat.
+      const q = hit.point.addScaledVector(ray.ray.direction, -0.01);
+      return { x: q.x, y: q.z, ...(f != null && live.current.model.base.has(f) ? { floor: f } : {}) };
+    }
+    if (hitOut.current) hitOut.current.current = wallHit;
     function floorHit(x: number, y: number): string | null {
       return hitAt(x, y)?.room ?? null;
     }
@@ -922,6 +949,11 @@ export function Dwg3DView({
     function pick(x: number, y: number, touch = false, multi = false) {
       if (tipRef.current) tipRef.current.style.display = 'none';
       if (live.current.locked) return;
+      if (live.current.placing) {
+        const w = wallHit(x, y);
+        if (w) live.current.placing.onPlace(w);
+        return;
+      }
       const sw = touch ? switchAt(x, y, true) : null;
       const h = sw ? { op: `elec:${sw.id}`, floor: sw.floor } : hitAt(x, y, touch);
       live.current.setSwPop(null);
@@ -965,6 +997,12 @@ export function Dwg3DView({
         hoverRaf = 0;
         const tip = tipRef.current;
         if (!tip) return;
+        if (live.current.placing && !live.current.locked) {
+          tip.style.display = 'none';
+          el.style.cursor = 'copy';
+          live.current.placing.onAim(wallHit(x, y));
+          return;
+        }
         const h = live.current.locked ? null : hitAt(x, y);
         const id = h?.room ?? null;
         const ob = h?.op ? live.current.model.openings?.find((o) => o.key === h.op) : null;
@@ -1611,6 +1649,34 @@ export function Dwg3DView({
       c.dirty = true;
     };
   }, [cablePath, model]);
+
+  // Bukaan yang sedang diseret: kotak hijau (bisa) atau merah (tidak bisa) di dinding yang dituju.
+  const spotBase = dropSpot ? (model.base.get(dropSpot.floor) ?? 0) : 0;
+  const spotKey = dropSpot ? JSON.stringify([dropSpot.A, dropSpot.B, dropSpot.z, !!dropSpot.error, spotBase, drawWallT(site)]) : '';
+  useEffect(() => {
+    const c = ctx.current;
+    if (!c || !spotKey) return;
+    const [A, B, z, bad, base, t] = JSON.parse(spotKey) as [[number, number], [number, number], [number, number], boolean, number, number];
+    const color = bad ? 0xdc2626 : 0x16a34a;
+    const fill = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false });
+    const line = new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true });
+    const geo = new THREE.BoxGeometry(Math.hypot(B[0] - A[0], B[1] - A[1]), z[1] - z[0], t + 0.04);
+    const edge = new THREE.EdgesGeometry(geo);
+    const g = new THREE.Group();
+    for (const o of [new THREE.Mesh(geo, fill), new THREE.LineSegments(edge, line)]) {
+      o.position.set((A[0] + B[0]) / 2, base + (z[0] + z[1]) / 2, (A[1] + B[1]) / 2);
+      o.rotation.y = -Math.atan2(B[1] - A[1], B[0] - A[0]);
+      o.renderOrder = 32;
+      g.add(o);
+    }
+    c.scene.add(g);
+    c.dirty = true;
+    return () => {
+      c.scene.remove(g);
+      for (const o of [geo, edge, fill, line]) o.dispose();
+      c.dirty = true;
+    };
+  }, [spotKey]);
 
   // Sorotan kolom / ruas balok terpilih, terlihat menembus benda lain.
   useEffect(() => {

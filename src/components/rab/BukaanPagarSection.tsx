@@ -14,12 +14,13 @@ import { OpeningTableModal } from './OpeningTableModal';
 import { btnSecondary } from './RabUi';
 import { isGarage } from '@/lib/rab/rabGarage';
 import { GARAGE_META, OPENING_KIND_META, OpeningTypesSection } from './SiteFormSections';
+import type { OpeningDrag } from './OpeningDrop';
 import { WallsExtraSection } from './ExteriorSections';
 
 type Sub = OpeningKind | 'GARASI' | 'KANTILEVER' | 'SUDUT' | 'ARCH' | 'KM';
 const SUBS: Sub[] = ['PINTU', 'GARASI', 'JENDELA', 'PAGAR', 'ROSTER', 'SUDUT', 'KANTILEVER', 'ARCH', 'KM'];
 
-export function BukaanPagarSection({ site, readOnly, onSave, floor, roster, cantilever, corner, arch, bath, projectName, onGoUnit }: { projectName?: string; /** Tabel Pintu & Jendela: tunjukkan satu unit di denah (hanya di Editor DWG). */ onGoUnit?: (u: OpeningUnit) => void; site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number; /** Palet roster berkeping (hanya di Editor DWG, karena dipasang di denah). */ roster?: React.ReactNode; /** Palet bentuk kantilever jendela (hanya di Editor DWG). */ cantilever?: React.ReactNode; /** Palet kaca mati sudut (hanya di Editor DWG). */ corner?: React.ReactNode; /** Palet ornamen arch (hanya di Editor DWG). */ arch?: React.ReactNode; /** Kamar mandi: shower screen, niche, kemiringan & waterproofing (hanya di Editor DWG). */ bath?: React.ReactNode }) {
+export function BukaanPagarSection({ drag, site, readOnly, onSave, floor, roster, cantilever, corner, arch, bath, projectName, onGoUnit }: { /** Seret kartu ke denah / 3D (hanya di Editor DWG). */ drag?: OpeningDrag; projectName?: string; /** Tabel Pintu & Jendela: tunjukkan satu unit di denah (hanya di Editor DWG). */ onGoUnit?: (u: OpeningUnit) => void; site: RabSiteModel; readOnly: boolean; onSave: (next: RabSiteModel) => void; floor?: number; /** Palet roster berkeping (hanya di Editor DWG, karena dipasang di denah). */ roster?: React.ReactNode; /** Palet bentuk kantilever jendela (hanya di Editor DWG). */ cantilever?: React.ReactNode; /** Palet kaca mati sudut (hanya di Editor DWG). */ corner?: React.ReactNode; /** Palet ornamen arch (hanya di Editor DWG). */ arch?: React.ReactNode; /** Kamar mandi: shower screen, niche, kemiringan & waterproofing (hanya di Editor DWG). */ bath?: React.ReactNode }) {
   const [sub, setSub] = React.useState<Sub>('PINTU');
   const [table, setTable] = React.useState(false);
   const types = openingTypes(site);
@@ -49,7 +50,7 @@ export function BukaanPagarSection({ site, readOnly, onSave, floor, roster, cant
         ))}
       </div>
       {sub === 'ROSTER' && roster}
-      {sub === 'KANTILEVER' ? cantilever : sub === 'SUDUT' ? corner : sub === 'ARCH' ? arch : sub === 'KM' ? bath : <OpeningTypesSection site={site} readOnly={readOnly} onSave={onSave} compact kinds={[sub === 'GARASI' ? 'PINTU' : sub]} garage={sub === 'GARASI'} />}
+      {sub === 'KANTILEVER' ? cantilever : sub === 'SUDUT' ? corner : sub === 'ARCH' ? arch : sub === 'KM' ? bath : <OpeningTypesSection site={site} readOnly={readOnly} onSave={onSave} compact kinds={[sub === 'GARASI' ? 'PINTU' : sub]} garage={sub === 'GARASI'} drag={drag} />}
       {sub === 'PAGAR' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_DINDING', 'PAGAR_BESI', 'NONE']} title="Pagar & dinding berdiri sendiri" />}
       {sub === 'ROSTER' && <WallsExtraSection site={site} readOnly={readOnly} onSave={onSave} floor={floor} kinds={['PAGAR_ROSTER']} title="Pagar roster berdiri sendiri" />}
     </div>

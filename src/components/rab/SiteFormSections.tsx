@@ -5,6 +5,7 @@
  */
 import { finishFromType, parapetMatOf, railingTypes, resolveFinish } from '@/lib/rab/rabFinishing';
 import { RoomRailingSection } from './FinishingPanel';
+import { OpeningDragBody, OpeningGrip, type OpeningDrag } from './OpeningDrop';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, BrickWall, Building2, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, DoorOpen, DraftingCompass, Eye, EyeOff, Fence, Home, Info, Layers, LibraryBig, ShowerHead, Lightbulb, PaintRoller, PanelTopDashed, SquareDashedBottom, Triangle, PencilLine, Plus, Spline, Trash2, TrendingDown, X } from 'lucide-react';
 import { RoomToolTabs } from './RoomToolTabs';
@@ -135,6 +136,7 @@ export function OpeningTypesSection({
   compact = false,
   kinds,
   garage = false,
+  drag,
 }: {
   site: RabSiteModel;
   readOnly: boolean;
@@ -144,6 +146,8 @@ export function OpeningTypesSection({
   kinds?: OpeningKind[];
   /** 28 Des: sub-menu Pintu Garasi Indoor (kinds = PINTU). */
   garage?: boolean;
+  /** Seret kartu ke dinding (hanya di Editor DWG). */
+  drag?: OpeningDrag;
 }) {
   const { cur, commit } = useLatestSite(site, onSave);
   const types = openingTypes(site).filter((t) => !kinds || (kinds.includes(t.kind) && isGarage(t) === garage));
@@ -470,6 +474,11 @@ export function OpeningTypesSection({
         </span>
       </div>
       {types.length === 0 && <p className="text-xs text-slate-500">Belum ada tipe {title.toLowerCase() || 'bukaan'}. Tipe yang dibuat bisa dipasang di dinding ruangan lewat Edit Ruangan.</p>}
+      {drag && !readOnly && types.length > 0 && (
+        <p className="text-xs text-slate-500" data-testid="opening-drag-hint">
+          {drag.disabled ? 'Buka kunci edit dan pakai tampilan 2D atau 3D untuk memasang dengan cara diseret.' : drag.pick && types.some((t) => t.id === drag.pick) ? 'Klik dinding di denah atau 3D untuk memasangnya.' : 'Seret titik-titik di kartu ke dinding di denah atau 3D, atau klik titik-titiknya lalu klik dindingnya.'}
+        </p>
+      )}
       {compact ? (
         <div className="flex flex-col gap-2" data-testid="opening-cards">
           {types.map((t) => {
@@ -527,7 +536,8 @@ export function OpeningTypesSection({
             return (
               <div key={t.id} className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white px-3 py-2 shadow-sm" data-testid="opening-card">
                 <div className="flex items-center gap-2.5">
-                  <button type="button" className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-control text-left" onClick={() => setUseOf(t.id)} title="Lihat proyek yang memakai spesifikasi ini" data-testid="opening-uses">
+                  {drag && !readOnly && <OpeningGrip t={t} drag={drag} />}
+                  <OpeningDragBody t={t} drag={readOnly ? undefined : drag} className="group flex min-w-0 flex-1 select-none items-center gap-2.5 rounded-control text-left" onClick={() => setUseOf(t.id)} title={drag && !readOnly ? 'Seret ke dinding untuk memasang, klik untuk melihat proyek yang memakainya' : 'Lihat proyek yang memakai spesifikasi ini'} data-testid="opening-uses">
                     <OpeningThumb t={t} />
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-sm font-semibold text-slate-900">
@@ -541,7 +551,7 @@ export function OpeningTypesSection({
                     <span className="shrink-0 text-right text-sm font-bold tabular-nums text-slate-900">
                       {fmt(t.width)} × {fmt(t.height)} m
                     </span>
-                  </button>
+                  </OpeningDragBody>
                   {!readOnly && !actionsBelow && <CardMenu actions={actions} title={t.code} />}
                 </div>
                 {!readOnly && actionsBelow && <CardActionRow actions={actions} />}
