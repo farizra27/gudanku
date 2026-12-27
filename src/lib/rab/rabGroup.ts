@@ -2,10 +2,11 @@
  * 27 Des: grup ruangan. Beberapa ruangan (boleh beda lantai) digeser & diputar sebagai satu benda dengan satu anchor.
  * Isi yang ikut: tangga, furnitur, struktur, pipa, dan benda lain yang berada di dalam ruangan grup.
  */
-import type { RabPipeMove, RabRoomGroup, RabSiteModel } from '@/types/rab';
+import type { RabGroundSlope, RabPipeMove, RabRoad, RabRoomGroup, RabSiteModel } from '@/types/rab';
 import { bboxOf, distToSeg, lineKey as wallKey, normRot, pointInPoly, rotatePt, type Pt } from './rabGeom';
 import { floorKey, floorsOf, layoutSite, roomEdges, roomPolyOf } from './rabPlan';
 import { plintSegments } from './rabPlint';
+import { facadeOf } from './rabFacing';
 import { plotsOn, stickToPlots } from './rabPlot';
 import { stairCenter, stairGeometry } from './rabStairs';
 import { autoBeamSegs, parseBeamKey, sloofSegments } from './rabStructure';
@@ -123,10 +124,13 @@ const allBeams = (s: RabSiteModel): Seg[] => floorsOf(s).flatMap((f) => [f, f + 
 const allPlint = (s: RabSiteModel): Seg[] => floorsOf(s).flatMap((f) => plintSegments(s, f));
 const plintFloor = (low: number) => (k: string) => (k.includes(':') ? Number(k.split(':')[0]) : low);
 
+/** Seluruh denah ikut, termasuk taman, pagar & benda di luar bangunan. */
+const EVERYTHING: ReturnType<typeof ownership> = { at: () => true, line: () => true, other: () => false, any: () => true };
+
 /** Petakan ruangan `ids` beserta isinya lewat rotasi `deg` di `c` lalu geser `d`. */
-function transform(site0: RabSiteModel, ids: Set<string>, c: Pt, deg: number, d: Pt): RabSiteModel {
+function transform(site0: RabSiteModel, ids: Set<string>, c: Pt, deg: number, d: Pt, whole = false): RabSiteModel {
   const site = lockPos(site0);
-  const own = ownership(site, ids);
+  const own = whole ? EVERYTHING : ownership(site, ids);
   const low = floorsOf(site)[0] ?? 1;
   const ang = normRot(deg);
   const free = ang % 90 !== 0;
@@ -208,7 +212,7 @@ function transform(site0: RabSiteModel, ids: Set<string>, c: Pt, deg: number, d:
   if (roofIn) next.rooftop = out.rooftop;
 
   const quarter = free ? null : ang / 90;
-  if (quarter && site.wp_facade && site.wp_facade !== 'NONE' && site.rooms.every((r) => ids.has(r.id))) next.wp_facade = turnCompass(site.wp_facade, quarter) as RabSiteModel['wp_facade'];
+  if (!whole && quarter && site.wp_facade && site.wp_facade !== 'NONE' && site.rooms.every((r) => ids.has(r.id))) next.wp_facade = turnCompass(site.wp_facade, quarter) as RabSiteModel['wp_facade'];
   next = movePipeEdits(next, own, move, quarter);
   next = autoMergeSides(next, [...ids]);
 
@@ -312,6 +316,22 @@ function nudge(site: RabSiteModel, ids: Set<string>, c: Pt, deg: number, d: Pt):
   return best.at;
 }
 
+/** Grup lain yang seluruh ruangannya ikut dipindahkan (pilihan sementara boleh memuat grup): anchor & sudutnya ikut. */
+function carryInner(site: RabSiteModel, id: string, ids: Set<string>, c: Pt, deg: number, d: Pt, t: Pt): RabSiteModel {
+  const inner = (g: RabRoomGroup) => g.id !== id && g.room_ids.every((x) => ids.has(x));
+  if (!groupsOf(site).some(inner)) return site;
+  return put(
+    site,
+    groupsOf(site).map((g) => {
+      if (!inner(g)) return g;
+      const a = g.anchor && rotatePt(g.anchor, deg, c);
+      const o = rotatePt(g.off ?? [0, 0], deg);
+      const off: Pt = [r4(o[0] + t[0]), r4(o[1] + t[1])];
+      return { ...g, anchor: a && [r3(a[0] + d[0]), r3(a[1] + d[1])], rot: normRot((g.rot || 0) + deg) || undefined, off: off[0] || off[1] ? off : undefined };
+    })
+  );
+}
+
 export function moveGroup(site: RabSiteModel, id: string, dx: number, dy: number): RabSiteModel {
   const g = groupById(site, id);
   if (!g || (Math.abs(dx) < 5e-4 && Math.abs(dy) < 5e-4)) return site;
@@ -319,7 +339,7 @@ export function moveGroup(site: RabSiteModel, id: string, dx: number, dy: number
   const d: Pt = [r3(dx), r3(dy)];
   // Selama tidak diputar, geseran sekian cm tidak mengubah garis dinding.
   const n: Pt = g.rot ? nudge(site, ids, [0, 0], 0, d) : [0, 0];
-  const next = transform(site, ids, [0, 0], 0, [d[0] + n[0], d[1] + n[1]]);
+  const next = carryInner(transform(site, ids, [0, 0], 0, [d[0] + n[0], d[1] + n[1]]), id, ids, [0, 0], 0, d, n);
   const off: Pt = [r3((g.off?.[0] ?? 0) + n[0]), r3((g.off?.[1] ?? 0) + n[1])];
   return patchGroup(next, id, { ...(g.anchor ? { anchor: [r3(g.anchor[0] + d[0]), r3(g.anchor[1] + d[1])] } : {}), off: off[0] || off[1] ? off : undefined });
 }
@@ -336,7 +356,59 @@ export function rotateGroup(site: RabSiteModel, id: string, deg: number): RabSit
   const o = g.off ? rotatePt([-g.off[0], -g.off[1]], deg) : [0, 0];
   const n: Pt = rot ? nudge(site, ids, c, deg, [o[0], o[1]]) : [0, 0];
   const off: Pt | undefined = n[0] || n[1] ? n : undefined;
-  return patchGroup(transform(site, ids, c, deg, [o[0] + n[0], o[1] + n[1]]), id, { anchor: c, rot: rot || undefined, off });
+  const t: Pt = [o[0] + n[0], o[1] + n[1]];
+  return patchGroup(carryInner(transform(site, ids, c, deg, t), id, ids, c, deg, [0, 0], t), id, { anchor: c, rot: rot || undefined, off });
+}
+
+const ROAD_SIDES: RabRoad['side'][] = ['BELAKANG', 'KANAN', 'DEPAN', 'KIRI'];
+const turnSide = <T extends RabGroundSlope['dir']>(s: T, q: number): T => ROAD_SIDES[(ROAD_SIDES.indexOf(s) + q) % 4] as T;
+/** Jalan diputar q × 90°. AWAL = ujung kiri / atas, jadi ujung tingginya bertukar setiap kali jalan tegak menjadi mendatar. */
+function turnRoad(r: RabRoad, q: number): RabRoad {
+  let o = r;
+  for (let i = 0; i < q; i++) {
+    const upright = o.side === 'KANAN' || o.side === 'KIRI';
+    o = { ...o, side: turnSide(o.side, 1), ...(o.up && upright ? { up: o.up === 'AWAL' ? ('AKHIR' as const) : ('AWAL' as const) } : {}) };
+  }
+  return o;
+}
+
+/** Putar seluruh denah semua lantai beserta tanah, taman, struktur & jalannya `deg` derajat searah jarum jam. */
+export function turnSite(site: RabSiteModel, deg: number): RabSiteModel {
+  if (!normRot(deg) || !site.rooms.length) return site;
+  const ids = new Set(site.rooms.map((r) => r.id));
+  const was = site.turned;
+  const now = normRot((was?.deg ?? 0) + deg);
+  // Titik putarnya dipatok sejak putaran pertama, supaya diputar balik kembali ke tempat semula.
+  const b = bboxOf([...groupPolys(site, [...ids]).flatMap((p) => p.poly), ...(site.plots || []).flatMap((p) => p.pts)]);
+  const c: Pt = was?.at ?? [Math.round((b.x0 + b.x1) * 10) / 20, Math.round((b.y0 + b.y1) * 10) / 20];
+  const o = was?.off ? rotatePt([-was.off[0], -was.off[1]], deg) : [0, 0];
+  const n: Pt = now ? nudge(site, ids, c, deg, [o[0], o[1]]) : [0, 0];
+  const t: Pt = [o[0] + n[0], o[1] + n[1]];
+  const move = (p: Pt): Pt => {
+    const q = rotatePt(p, deg, c);
+    return [q[0] + t[0], q[1] + t[1]];
+  };
+  let next = carryInner(transform(site, ids, c, deg, t, true), '', ids, c, deg, [0, 0], t);
+  const dp = normRot(deg) % 90 ? 1e5 : 1e4;
+  if (site.plots) next.plots = site.plots.map((p) => ({ ...p, pts: p.pts.map((q) => move(q).map((v) => Math.round(v * dp) / dp) as Pt) }));
+  // Jalan, kemiringan tanah & fasad hanya mengenal empat arah: ikut kelipatan 90° terdekat.
+  const q = (Math.round(now / 90) - Math.round((was?.deg ?? 0) / 90) + 4) % 4;
+  if (q) {
+    if (site.road) next.road = turnRoad(site.road, q);
+    if (site.ground) next.ground = { ...site.ground, dir: turnSide(site.ground.dir, q) };
+    if (site.wp_facade !== 'NONE') next.wp_facade = turnCompass(facadeOf(site), q) as RabSiteModel['wp_facade'];
+  }
+  // Jarak & diameter begel sendiri memakai letak kolom / balok sebagai kunci.
+  const rebar = site.structure?.rebar;
+  if (site.structure && rebar && (rebar.own || rebar.own_d)) {
+    const at = (s: string) => move(s.split(',').map((v) => Number(v) / 100) as Pt).map((v) => Math.round(v * 100) || 0).join(',');
+    const keys = (o2?: Record<string, number>) => o2 && Object.fromEntries(Object.entries(o2).map(([k, v]) => {
+      const [kind, f, p] = k.split('|');
+      return [p ? `${kind}|${f}|${p.split('_').map(at).sort().join('_')}` : k, v];
+    }));
+    next = { ...next, structure: { ...site.structure, rebar: { ...rebar, ...(rebar.own ? { own: keys(rebar.own) } : {}), ...(rebar.own_d ? { own_d: keys(rebar.own_d) } : {}) } } };
+  }
+  return { ...next, turned: now ? { deg: now, at: c, ...(n[0] || n[1] ? { off: n } : {}) } : undefined };
 }
 
 /** Atap otomatis hanya mengenal arah mata angin: benar pada kelipatan 90°. */

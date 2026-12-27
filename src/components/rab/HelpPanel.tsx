@@ -17,7 +17,7 @@ interface Group {
   tips: Tip[];
 }
 
-const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'K', 'Esc']);
+const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'K', 'Esc', '↑', '↓', '←', '→']);
 
 const plan = (stepCm: number): Group[] => [
   {
@@ -45,9 +45,11 @@ const plan = (stepCm: number): Group[] => [
     ],
   },
   {
-    name: 'Grup ruangan',
+    name: 'Pilihan dan grup ruangan',
     tips: [
-      { icon: <GroupIcon />, title: 'Jadikan grup', text: 'Pilih beberapa ruangan dengan Shift + klik, lalu gabungkan. Di HP lewat tab Grup Ruangan, Pilih di denah.', pc: ['Ctrl', 'G'], hp: ['Tab Grup'] },
+      { icon: <MousePointerClick />, title: 'Pilih beberapa ruangan', text: 'Geser, putar, dan atur bersama tanpa membuat grup: tarik salah satunya, tarik lingkaran putar, atau buka Setelan.', pc: ['Shift', 'Klik ruangan'], hp: ['Tab Grup', 'Pilih di denah'] },
+      { icon: <Move3d />, title: 'Geser dengan tombol panah', text: 'Untuk satu ruangan, beberapa ruangan, grup, dots terpilih, tangga, dan tanah. Sekali tekan 5 cm; dengan Shift 50 cm, dengan Ctrl 1 cm.', pc: ['↑', '↓', '←', '→'] },
+      { icon: <GroupIcon />, title: 'Jadikan grup', text: 'Supaya ruangan yang dipilih tetap menjadi satu kesatuan saat diklik lagi.', pc: ['Ctrl', 'G'], hp: ['Tab Grup'] },
       { icon: <Move3d />, title: 'Geser seluruh grup', text: 'Tarik salah satu ruangannya. Isi ruangan dan strukturnya ikut.', pc: ['Seret'], hp: ['Tahan', 'Seret'] },
       { icon: <RotateCw />, title: 'Putar seluruh grup', text: 'Tarik lingkaran putar di atas grup, atau ketik sudutnya. Shift untuk kelipatan 15°.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <Crosshair />, title: 'Pindahkan anchor', text: 'Anchor adalah titik putar grup. Klik dua kali untuk kembali ke tengah.', pc: ['Seret anchor'], hp: ['Seret anchor'] },
@@ -60,6 +62,8 @@ const plan = (stepCm: number): Group[] => [
       { icon: <Scissors />, title: 'Potong ruangan dengan garis', text: 'Edit Struktur, Ruangan, Potong Garis. Tarik garis miring melewati ruangan, pilih bagian yang disimpan, lalu Potong.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <LandPlot />, title: 'Ikuti batas tanah', text: 'Selama Potong Garis aktif, klik satu sisi tanah untuk memotong bangunan sejajar sisi itu.', pc: ['Klik sisi tanah'], hp: ['Ketuk sisi tanah'] },
       { icon: <RefreshCw />, title: 'Garis miring yang tepat', text: 'Sudut garis terkunci di kelipatan 15°.', pc: ['Shift', 'Seret'] },
+      { icon: <RotateCw />, title: 'Sesuaikan arah fasad', text: 'Tab Luas Tanah, Fasad menghadap: seluruh denah semua lantai dan tanahnya berputar ke arah yang dipilih. Kompas di denah hanya memutar tampilan.' },
+      { icon: <LandPlot />, title: 'Tanah di atas atau di bawah denah', text: 'Tab Luas Tanah, Tampilan: Bring to Top atau Bring Backward.' },
       { icon: <Magnet />, title: 'Tempelkan ruangan ke tanah', text: 'Seret ruangan atau titik sudutnya mendekati sisi tanah. Bisa dimatikan per bidang tanah.', pc: ['Seret'], hp: ['Seret'] },
     ],
   },

@@ -1551,6 +1551,8 @@ export interface RabPlot {
   lock?: boolean;
   /** Ruangan tidak menempel ke sisi bidang ini. */
   no_snap?: boolean;
+  /** Digambar di atas denah. Kosong = di bawah bangunan. */
+  front?: boolean;
 }
 
 /** Ruangan yang digeser & diputar bersama lewat satu anchor (lihat rabGroup.ts). Satu ruangan paling banyak di satu grup. */
@@ -1570,6 +1572,8 @@ export interface RabRoomGroup {
   free?: Record<string, string[]>;
 }
 export interface RabSiteModel {
+  /** 27 Des: seluruh denah + tanah sudah diputar sekian derajat (searah jarum jam); `off` = geseran halus seperti di RabRoomGroup. */
+  turned?: { deg: number; at: [number, number]; off?: [number, number] };
   /** Revisi 20 Des: warna cat muka luar bangunan (mode 3D Dicat). */
   paint_ext?: string;
   /** Batch 24: cat dinding kuda-kuda & ampig. faces = jumlah muka yang dicat (kosong = 1, muka luar; 0 = tidak dicat); color kosong = ikut cat luar. */

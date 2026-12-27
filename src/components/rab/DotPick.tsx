@@ -10,13 +10,15 @@ type XY = { x: number; y: number };
 const C = '#1d4ed8';
 const num = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function DotPickLayer({ all, picked, k, angle, tap, toWorld, onToggle, onMove }: { /** Semua titik di lantai ini. */ all: DotHit[]; /** Titik yang ikut bergeser. */ picked: DotHit[]; k: number; angle: number; /** Ketuk tanpa Shift = pilih / lepas. */ tap: boolean; toWorld: (cx: number, cy: number) => XY; onToggle: (ref: string) => void; onMove: (d: Pt) => void }) {
+export function DotPickLayer({ all, picked, k, angle, tap, toWorld, nudge, onToggle, onMove }: { /** Geseran tombol panah yang belum disimpan. */ nudge?: Pt | null; /** Semua titik di lantai ini. */ all: DotHit[]; /** Titik yang ikut bergeser. */ picked: DotHit[]; k: number; angle: number; /** Ketuk tanpa Shift = pilih / lepas. */ tap: boolean; toWorld: (cx: number, cy: number) => XY; onToggle: (ref: string) => void; onMove: (d: Pt) => void }) {
   const [dg, setDg] = React.useState<{ h: DotHit; from: XY; cx: number; cy: number; d: Pt; hint: string; finger: number; moved: boolean; shift: boolean } | null>(null);
   const on = React.useMemo(() => new Set(picked.map((h) => h.ref)), [picked]);
   const still = React.useMemo(() => all.filter((h) => !on.has(h.ref) && !picked.some((m) => Math.hypot(m.p[0] - h.p[0], m.p[1] - h.p[1]) < 0.02)), [all, on, picked]);
-  const live = dg?.moved ? movedObjs(picked, dg.d) : [];
-  const [dx, dy] = dg?.moved ? dg.d : [0, 0];
-  const g = dg?.moved ? ([dg.h.p[0] + dx, dg.h.p[1] + dy] as Pt) : null;
+  const by = dg?.moved ? dg.d : nudge;
+  const live = by ? movedObjs(picked, by) : [];
+  const [dx, dy] = by ?? [0, 0];
+  const lead = dg?.moved ? dg.h : nudge ? picked[0] : undefined;
+  const g = lead ? ([lead.p[0] + dx, lead.p[1] + dy] as Pt) : null;
   return (
     <g data-testid="dot-pick-layer">
       {still.map((h) => (

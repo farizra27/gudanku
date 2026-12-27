@@ -16,7 +16,7 @@ export const snapTurn = (deg: number, shift: boolean): number => {
   return normRot(shift || Math.abs(deg - n) < 3 ? n : Math.round(deg));
 };
 
-export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, inside, ghost, onTurn, onAnchor }: { site: RabSiteModel; floor: number; group: RabRoomGroup; k: number; angle: number; toWorld: (cx: number, cy: number) => XY; readOnly: boolean; /** Satu ruangan di dalam grup sedang diubah sendiri. */ inside: boolean; ghost: Pt | null; onTurn: (deg: number) => void; onAnchor: (p: Pt | undefined) => void }) {
+export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, inside, bare, ghost, onTurn, onAnchor }: { site: RabSiteModel; floor: number; group: RabRoomGroup; k: number; angle: number; toWorld: (cx: number, cy: number) => XY; readOnly: boolean; /** Satu ruangan di dalam grup sedang diubah sendiri. */ inside: boolean; /** Pilihan sementara: garis luarnya sudah digambar kanvas, cukup tampil saat bergerak. */ bare?: boolean; ghost: Pt | null; onTurn: (deg: number) => void; onAnchor: (p: Pt | undefined) => void }) {
   const polys = React.useMemo(() => groupPolys(site, group.room_ids, floor).map((p) => p.poly), [site, group, floor]);
   const home = React.useMemo(() => groupAnchor(site, group), [site, group]);
   const [turn, setTurn] = React.useState<{ a0: number; deg: number; finger: number } | null>(null);
@@ -40,7 +40,7 @@ export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, in
     const b = pts.length ? bboxOf(pts) : null;
     const list: [Pt, string][] = [
       ...pts.map((p): [Pt, string] => [p, 'Sudut ruangan']),
-      ...(b ? ([[[r3((b.x0 + b.x1) / 2), r3((b.y0 + b.y1) / 2)], 'Tengah grup']] as [Pt, string][]) : []),
+      ...(b ? ([[[r3((b.x0 + b.x1) / 2), r3((b.y0 + b.y1) / 2)], 'Titik tengah']] as [Pt, string][]) : []),
     ];
     const hit = list.map(([p, s]) => ({ p, s, d: Math.hypot(p[0] - q.x, p[1] - q.y) })).sort((x, y) => x.d - y.d)[0];
     if (hit && hit.d < 0.25) return { p: [r3(hit.p[0]), r3(hit.p[1])], hint: hit.s };
@@ -53,7 +53,7 @@ export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, in
   );
   return (
     <g data-testid="group-layer">
-      {live.map((p, i) => (
+      {(!bare || busy) && live.map((p, i) => (
         <polygon key={i} points={str(p)} fill={C} fillOpacity={busy ? 0.16 : inside ? 0 : 0.07} stroke={C} strokeWidth={(inside ? 0.03 : 0.05) * k} strokeDasharray={inside ? `${0.12 * k} ${0.08 * k}` : undefined} strokeLinejoin="round" pointerEvents="none" data-testid="group-outline" />
       ))}
       {!readOnly && !inside && polys.length > 0 && (
@@ -107,7 +107,7 @@ export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, in
             onPointerUp={(e) => {
               if (!pin || e.pointerId !== pin.finger) return;
               e.stopPropagation();
-              if (pin.moved) onAnchor(pin.hint === 'Tengah grup' ? undefined : pin.p);
+              if (pin.moved) onAnchor(pin.hint === 'Titik tengah' ? undefined : pin.p);
               setPin(null);
             }}
             onPointerCancel={() => setPin(null)}
@@ -116,7 +116,7 @@ export function GroupLayer({ site, floor, group, k, angle, toWorld, readOnly, in
               onAnchor(undefined);
             }}
           >
-            <title>Anchor grup: titik putar. Seret untuk memindahkan, klik dua kali untuk kembali ke tengah.</title>
+            <title>Anchor: titik putar. Seret untuk memindahkan, klik dua kali untuk kembali ke tengah.</title>
             <circle cx={c[0]} cy={c[1]} r={0.38 * k} fill="transparent" />
             <circle cx={c[0]} cy={c[1]} r={0.15 * k} fill="#fff" stroke={C} strokeWidth={0.045 * k} />
             <path d={`M${c[0] - 0.27 * k} ${c[1]}h${0.54 * k}M${c[0]} ${c[1] - 0.27 * k}v${0.54 * k}`} stroke={C} strokeWidth={0.035 * k} pointerEvents="none" />

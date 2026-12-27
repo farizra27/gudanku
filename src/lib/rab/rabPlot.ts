@@ -227,6 +227,7 @@ export function plotPrims(site: RabSiteModel, floor: number): { prims: Prim[]; p
     const has = (k: NonNullable<RabPlot['hide']>[number]) => !p.hide?.includes(k);
     const w = p.line ?? PLOT_LINE;
     const sides = plotSides(p.pts);
+    const from = prims.length;
     pts.push(...p.pts);
     sides.forEach((s) => {
       if (s.len < 1e-3) return;
@@ -260,6 +261,7 @@ export function plotPrims(site: RabSiteModel, floor: number): { prims: Prim[]; p
       prims.push({ k: 'T', layer: 'TANAH', x: r3((front.a[0] + front.b[0]) / 2), y: r3(b.y1 + 1.15), h: 0.26, text, c });
       pts.push([centroidOf(p.pts)[0], b.y1 + 1.4]);
     }
+    if (p.front) for (let i = from; i < prims.length; i++) prims[i].fr = 1;
   }
   return { prims, pts };
 }

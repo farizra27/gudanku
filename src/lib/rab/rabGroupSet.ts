@@ -199,7 +199,11 @@ export function setGroupValue(site: RabSiteModel, id: string, key: GroupKey, v: 
   if (!g) return site;
   const val = typeof v === 'number' ? groupLimit(key, v) : normHex(v);
   if (val == null) return site;
-  const next = write(site, g.room_ids.filter((x) => isLinked(g, key, x)), key, val);
+  const ids = g.room_ids.filter((x) => isLinked(g, key, x));
+  let next = write(site, ids, key, val);
+  // Pilihan sementara boleh memuat grup utuh: nilainya menjadi nilai grup itu juga, supaya sambungannya tidak putus.
+  for (const h of groupsOf(site))
+    if (h.id !== id && h.room_ids.every((x) => ids.includes(x))) next = patchGroup(next, h.id, { free: drop(h.free, key), ...(key.startsWith('elev|') ? {} : { set: { ...h.set, [key]: val } }) });
   // Elevasi tidak disimpan di grup: lantai atas ikut naik bersama lantai bawahnya, jadi nilainya dibaca dari ruangannya.
   return key.startsWith('elev|') ? next : patchGroup(next, id, { set: { ...g.set, [key]: val } });
 }

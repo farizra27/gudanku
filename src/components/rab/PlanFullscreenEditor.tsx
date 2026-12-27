@@ -10,6 +10,7 @@
  * - Tahap 3: klik ruangan → putar 360° per ruangan, drag titik sudut (snap) & input panjang sisi / sudut untuk sisi miring.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Box, ArrowLeftRight,
   ChevronDown,
@@ -143,7 +144,7 @@ import { StructBottomBar, useWideMonitor } from './StructBottomBar';
 import { RoomDrawLayer } from './RoomDrawLayer';
 import { addDrawnRoom, type Box as RoomBox } from '@/lib/rab/rabRoomDraw';
 import { DwgTopBar2, structMenus, Switch, type StructMenuProps, useDwgFontScale, useMaxWidth } from './DwgTopBar2';
-import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, type Pt } from '@/lib/rab/rabGeom';
+import { fromWorldPoly, hasPoly, isFreeRoom, lineParam, linePoint, normRot, polyArea, rotatePt, type Pt } from '@/lib/rab/rabGeom';
 import type { DimMode, RabPlanNote, RabPlumbPipe, RabRoom, RabRosterMotif, RabSiteModel, RabTemplate, RabTopian } from '@/types/rab';
 import { RoomsListSection } from './SiteFormSections';
 import { LampLayer } from './LampLayer';
@@ -170,9 +171,11 @@ import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
 import { groupById, groupOfRoom, groupPolys, groupsOf, makeGroup, moveGroup, patchGroup, rotateGroup, snapGroup, ungroup } from '@/lib/rab/rabGroup';
 import { carryGroups, changeRooms } from '@/lib/rab/rabGroupSet';
+import { COMPASS_NAME, facadeOf } from '@/lib/rab/rabFacing';
+import { dropPick, PICK_ID, pickGroup, pickSig, withPick, type PickPose } from '@/lib/rab/rabPick';
 import { CutBar, CutLayer, useCutTool } from './CutTool';
 import { HelpPanel } from './HelpPanel';
-import { plotsOn, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
+import { movePlot, plotsOn, setPlot, snapDotToPlots, stickToPlots } from '@/lib/rab/rabPlot';
 import { dotHits, dotObjs, moveDots, pickedDots, type DotHit } from '@/lib/rab/rabDots';
 import { DotPickBar, DotPickLayer } from './DotPick';
 import { CalcPanel } from './CalcPanel';
@@ -285,6 +288,13 @@ export function planArcPath(p: Extract<Prim, { k: 'A' }>): string {
   // Revisi 15 Des: busur > 180° (mis. lingkaran penuh 0–359,9°) perlu flag large-arc, kalau tidak hanya tergambar titik kecil.
   return `M ${x0} ${y0} A ${p.r} ${p.r} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
+
+/** Geseran tombol panah: jenis pilihan yang digeser & jaraknya (m). */
+interface KeyMove {
+  t: 'dots' | 'pick' | 'group' | 'room' | 'stair' | 'plot';
+  d: Pt;
+}
+const ARROWS: Record<string, Pt> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
 type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
@@ -467,7 +477,7 @@ function stick(rc: Rect, others: Rect[]): Rect {
 
 type DragState =
   | { kind: 'room'; id: string; dx: number; dy: number; rc: Rect }
-  | { kind: 'group'; id: string; sx: number; sy: number; d: Pt; mine: Pt[][]; rest: Pt[][] }
+  | { kind: 'group'; id: string; /** Ruangan yang diketuk di dalam pilihan sementara. */ tap?: string; sx: number; sy: number; d: Pt; mine: Pt[][]; rest: Pt[][] }
   | { kind: 'note'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
   | { kind: 'opening'; op: PlacedOpening; grabDelta: number; curOffset: number; moved: boolean }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
@@ -1020,6 +1030,8 @@ export function PlanFullscreenEditor({
   const [attachMenu, setAttachMenu] = useState<{ left: number; top: number } | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** 27 Des: geseran tombol panah yang belum disimpan. */
+  const [keyMove, setKeyMove] = useState<KeyMove | null>(null);
   /** Revisi 15 Des B4b: garis atap manual yang dipilih di kanvas. */
   const [selRoofLine, setSelRoofLine] = useState<{ rid: string; lid: string } | null>(null);
   useEffect(() => setSelRoofLine(null), [floor]);
@@ -1537,6 +1549,21 @@ export function PlanFullscreenEditor({
   };
   const groupTap = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const groupOn = groupById(site, groupSel) ?? null;
+  /** 27 Des: ruangan terpilih dipakai seperti grup (geser, putar, setelan) tanpa benar-benar dibuat. */
+  const pickPose = useRef(new Map<string, PickPose>());
+  const [pickFree, setPickFree] = useState<{ ids: string[]; free?: Record<string, string[]> } | null>(null);
+  const [, bumpPick] = useState(0);
+  const pickOn = !readOnly && multiRoomIds.length ? pickGroup(site, multiRoomIds, pickPose.current.get(pickSig(site, multiRoomIds)), pickFree?.ids === multiRoomIds ? pickFree.free : undefined) : null;
+  const commitPick = (raw: RabSiteModel) => {
+    const { site: next, group } = dropPick(site, raw);
+    if (group) {
+      pickPose.current.set(pickSig(next, multiRoomIds), { rot: group.rot, off: group.off, anchor: group.anchor });
+      setPickFree({ ids: multiRoomIds, free: group.free });
+    }
+    if (next !== site) onChange(next);
+    bumpPick((n) => n + 1);
+  };
+  const pickView = pickOn && { site: withPick(site, pickOn), group: pickOn, onSite: commitPick };
   // Selama mengumpulkan ruangan untuk grup, pilihan di lantai lain tetap diingat.
   useEffect(() => {
     if (!groupPick) setMultiRoomIds([]);
@@ -1759,6 +1786,68 @@ export function PlanFullscreenEditor({
     setAngleDraft(String(Math.round(angle * 10) / 10));
   }, [angle]);
 
+  // 27 Des: tombol panah = 5 cm, Shift = 50 cm, Ctrl = 1 cm.
+  useEffect(() => {
+    let cur: KeyMove | null = null;
+    let timer = 0;
+    const held = new Set<string>();
+    const flush = () => {
+      window.clearTimeout(timer);
+      const m = cur;
+      cur = null;
+      if (!m) return;
+      flushSync(() => {
+        setKeyMove(null);
+        keyFns.current.saveKeyMove(m);
+      });
+    };
+    const down = (e: KeyboardEvent) => {
+      const v = ARROWS[e.key];
+      if (!v) {
+        if (!['Shift', 'Control', 'Meta', 'Alt'].includes(e.key)) flush();
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.metaKey || (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable))) return;
+      const t = keyFns.current.keyTarget();
+      if (!t) return;
+      e.preventDefault();
+      window.clearTimeout(timer);
+      if (cur && cur.t !== t) flush();
+      held.add(e.key);
+      const step = e.shiftKey ? 0.5 : e.ctrlKey ? 0.01 : 0.05;
+      // Arah mengikuti layar: denah yang diputar memakai sumbu denah yang paling dekat.
+      const [ux, uy] = rotatePt(v, -Math.round(keyFns.current.angle / 90) * 90);
+      const c = cur?.d ?? [0, 0];
+      cur = { t, d: [Math.round((c[0] + ux * step) * 100) / 100, Math.round((c[1] + uy * step) * 100) / 100] };
+      setKeyMove(cur);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!ARROWS[e.key]) return;
+      held.delete(e.key);
+      if (cur && !held.size) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(flush, 350);
+      }
+    };
+    const leave = () => {
+      held.clear();
+      flush();
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('pointerdown', flush, true);
+    window.addEventListener('blur', leave);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('pointerdown', flush, true);
+      window.removeEventListener('blur', leave);
+      window.clearTimeout(timer);
+      if (cur) keyFns.current.saveKeyMove(cur);
+    };
+  }, []);
+
   // Esc untuk tutup modal catatan / keluar mode placing / keluar fullscreen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1880,6 +1969,74 @@ export function PlanFullscreenEditor({
     const pos = layoutFloor(s.rooms.filter((r) => floorKey(r) === floor));
     return { ...s, rooms: s.rooms.map((r) => (pos.has(r.id) ? { ...r, x: pos.get(r.id)!.x, y: pos.get(r.id)!.y } : r)) };
   };
+
+  const dropRoom = (id: string, rc: { x: number; y: number }) => {
+    const s = materialize(site);
+    const orig = d.pos.get(id);
+    if (!orig || (Math.abs(orig.x - rc.x) <= 1e-3 && Math.abs(orig.y - rc.y) <= 1e-3)) return;
+    // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
+    const s2 = moveBeamsWithRoom(s, id, rc.x - orig.x, rc.y - orig.y, d.pos);
+    onChange(autoMergeSides({ ...s2, rooms: s2.rooms.map((r) => (r.id === id ? { ...r, x: rc.x, y: rc.y } : r)) }, [id]));
+  };
+
+  /**
+   * 27 Des: geser pilihan dengan tombol panah. Selama tombol ditekan hanya bayangannya yang bergeser; denah disimpan sekali
+   * saat berhenti, jadi satu langkah Undo dan dinding yang cuma dilewati tidak ikut menjadi Dempet Ruang.
+   */
+  const keyTarget = (): KeyMove['t'] | null => {
+    if (readOnly || view3d || canvasView !== '2D' || ground2d || canvasMode || structTool || lockOn || placingNote || drag) return null;
+    if (tplPlace || exp3dOpen || pdfOpen || workOpen || linkOpen || editingNote) return null;
+    if (dotsOn && dotMove.length) return 'dots';
+    if (dotsOn) return null;
+    if (pickView) return 'pick';
+    if (groupOn && !groupIn) return 'group';
+    if (selectedRoomId && d.pos.has(selectedRoomId)) return 'room';
+    if (selectedStairId && site.stairs?.some((x) => x.id === selectedStairId)) return 'stair';
+    if (plotOn && plots2d.includes(plotOn) && !plotOn.lock) return 'plot';
+    return null;
+  };
+  const saveKeyMove = ({ t, d: [dx, dy] }: KeyMove) => {
+    if (!dx && !dy) return;
+    const r3v = (v: number) => Math.round(v * 1000) / 1000;
+    if (t === 'dots') onChange(moveDots(site, dotMove, [dx, dy], beamEdit.list));
+    else if (t === 'pick' && pickView) commitPick(moveGroup(pickView.site, PICK_ID, dx, dy));
+    else if (t === 'group' && groupOn) onChange(moveGroup(site, groupOn.id, dx, dy));
+    else if (t === 'room' && selectedRoomId) {
+      const rc = d.pos.get(selectedRoomId);
+      if (rc) dropRoom(selectedRoomId, { x: r3v(rc.x + dx), y: r3v(rc.y + dy) });
+    } else if (t === 'stair') onChange({ ...site, stairs: (site.stairs || []).map((x) => (x.id === selectedStairId ? { ...x, x: r3v(x.x + dx), y: r3v(x.y + dy) } : x)) });
+    else if (t === 'plot' && plotOn) onChange(setPlot(site, plotOn.id, { pts: movePlot(plotOn.pts, dx, dy) }));
+  };
+  /** Bayangan ruangan yang sedang digeser, dengan seretan atau tombol panah. */
+  const keyRc = keyMove?.t === 'room' && selectedRoomId ? d.pos.get(selectedRoomId) : undefined;
+  const ghostRoom = drag?.kind === 'room' ? drag : keyRc && keyMove ? { id: selectedRoomId!, rc: { ...keyRc, x: keyRc.x + keyMove.d[0], y: keyRc.y + keyMove.d[1] } } : null;
+  const keyGhost = ((): Pt[][] => {
+    if (keyMove?.t === 'plot' && plotOn) return [movePlot(plotOn.pts, ...keyMove.d)];
+    const st = keyMove?.t === 'stair' ? site.stairs?.find((x) => x.id === selectedStairId) : undefined;
+    return st && keyMove ? stairGeometry(st).footprint.map((p) => movePlot(p, ...keyMove.d)) : [];
+  })();
+  const keyFns = useRef({ keyTarget, saveKeyMove, angle });
+  keyFns.current = { keyTarget, saveKeyMove, angle };
+
+  /** Isi warna tanah di bawah (false) atau di atas (true) denah. */
+  const plotFills = (front: boolean) =>
+    !ground2d && (
+    <PlotFills
+      front={front}
+      site={site}
+      floor={floor}
+      selected={plotSel}
+      readOnly={readOnly}
+      disabled={canvasMode || lockOn || !!structTool || pipeDraw}
+      toWorld={toWorld}
+      onSelect={(id) => {
+        clearSelection();
+        setPlotSel(id);
+        setSidebarTab('plot');
+      }}
+      onSite={onChange}
+    />
+  );
 
   /** Update 22 Des: titik layar → denah untuk item yang diseret dari panel; null bila tidak di atas kanvas 2D. */
   const toPlan = (cx: number, cy: number) => {
@@ -2482,7 +2639,7 @@ export function PlanFullscreenEditor({
     if (trySplitEdge(e)) return;
     e.stopPropagation();
     // Revisi 17 Des: Shift + klik ruangan = pilih banyak ruangan (atur elevasi sekaligus).
-    if ((e.shiftKey || groupPick) && !readOnly) {
+    if ((e.shiftKey || (groupPick && !multiRoomIds.includes(r.id))) && !readOnly) {
       // Ruangan yang sudah bergrup dipilih bersama seluruh grupnya.
       const ids = groupOfRoom(site, r.id)?.room_ids ?? [r.id];
       if (groupSel) clearSelection();
@@ -2493,6 +2650,14 @@ export function PlanFullscreenEditor({
       });
       setSelectedRoomId(null);
       setSelectedOpKey(null);
+      return;
+    }
+    // Ruangan yang sudah terpilih: seret = geser semuanya; klik saja = pilih ruangan ini saja (diurus saat dilepas).
+    if (pickOn && multiRoomIds.includes(r.id)) {
+      const p = toWorld(e.clientX, e.clientY);
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      const rest = rooms.filter((x) => !multiRoomIds.includes(x.id)).map((x) => x.id);
+      setDrag({ kind: 'group', id: PICK_ID, tap: r.id, sx: p.x, sy: p.y, d: [0, 0], mine: groupPolys(site, multiRoomIds, floor, d.pos).map((x) => x.poly), rest: groupPolys(site, rest, floor, d.pos).map((x) => x.poly) });
       return;
     }
     if (multiRoomIds.length) setMultiRoomIds([]);
@@ -3177,15 +3342,20 @@ export function PlanFullscreenEditor({
     if (tap && e && Date.now() - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) setSidebarOpen(true);
     if (!drag) return;
     if (drag.kind === 'group') {
-      onChange(moveGroup(site, drag.id, drag.d[0], drag.d[1]));
-    } else if (drag.kind === 'room') {
-      const s = materialize(site);
-      const orig = d.pos.get(drag.id);
-      if (orig && (Math.abs(orig.x - drag.rc.x) > 1e-3 || Math.abs(orig.y - drag.rc.y) > 1e-3)) {
-        // Revisi 15 Des: ruangan yang ditempel ke ruangan lain → dinding sharing otomatis Dempet Ruang di keduanya.
-        const s2 = moveBeamsWithRoom(s, drag.id, drag.rc.x - orig.x, drag.rc.y - orig.y, d.pos);
-        onChange(autoMergeSides({ ...s2, rooms: s2.rooms.map((r) => (r.id === drag.id ? { ...r, x: drag.rc.x, y: drag.rc.y } : r)) }, [drag.id]));
+      const [dx, dy] = drag.d;
+      if (!drag.tap) onChange(moveGroup(site, drag.id, dx, dy));
+      else if (dx || dy) pickView && commitPick(moveGroup(pickView.site, PICK_ID, dx, dy));
+      else {
+        const ids = groupOfRoom(site, drag.tap)?.room_ids ?? [drag.tap];
+        if (groupPick) setMultiRoomIds(multiRoomIds.filter((x) => !ids.includes(x)));
+        else {
+          const g = groupOfRoom(site, drag.tap);
+          selectGroup(g?.id ?? null);
+          if (!g) setSelectedRoomId(drag.tap);
+        }
       }
+    } else if (drag.kind === 'room') {
+      dropRoom(drag.id, drag.rc);
     } else if (drag.kind === 'column') {
       if (drag.moved) {
         onChange(moveAttachedToColumn(patchColumn(site, floor, drag.col, { x: drag.x, y: drag.y }), floor, [drag.col.x, drag.col.y], [drag.x, drag.y]));
@@ -4153,6 +4323,7 @@ export function PlanFullscreenEditor({
                 <CheckPanel site={site} readOnly={readOnly} active={checkMark?.id} onGo={goIssue} onChange={onChange} />
               ) : sidebarTab === 'ground' ? (
                 <GroundRoadPanel
+                  front={facadeOf(site)}
                   elev0Cm={Math.round(elev0(site) * 100)}
                   ground={site.ground}
                   road={site.road}
@@ -4164,6 +4335,7 @@ export function PlanFullscreenEditor({
                 <TemplatePanel site={site} floor={floor} selectedRoomId={selectedRoomId} readOnly={readOnly} toPlan={toPlanAny} renderPrim={renderPrim} userId={activeUser?.user_id} onPlace={placeTemplate} onReplace={useAsPlan} />
               ) : sidebarTab === 'group' ? (
                 <GroupPanel
+                  pick={pickView}
                   site={site}
                   floor={floor}
                   readOnly={readOnly}
@@ -4593,6 +4765,11 @@ export function PlanFullscreenEditor({
                 />
                 <span className="text-xs font-bold text-slate-600">°</span>
               </div>
+              {!mobile && !readOnly && site.rooms.length > 0 && (
+                <button type="button" className="rounded text-left text-[0.6875rem] font-semibold text-sky-800 underline-offset-2 hover:underline" title="Putar seluruh denah dan tanah sampai fasadnya menghadap arah yang benar" onClick={() => { setSidebarTab('plot'); setSidebarOpen(true); }} data-testid="facing-open">
+                  Fasad: {COMPASS_NAME[facadeOf(site)]}
+                </button>
+              )}
             </div>
           </div>
           {mobile && !calcOpen && notifOpen !== 'help' && (
@@ -5429,23 +5606,8 @@ export function PlanFullscreenEditor({
                     {!ground2d && d.bands?.map((b, i) => <polygon key={`d${i}`} points={b.map((p) => p.join(',')).join(' ')} fill="#000" />)}
                   </mask>
                   <g mask="url(#tanah-tanpa-bangunan)">
-                    {!ground2d && (
-                      <PlotFills
-                        site={site}
-                        floor={floor}
-                        selected={plotSel}
-                        readOnly={readOnly}
-                        disabled={canvasMode || lockOn || !!structTool || pipeDraw}
-                        toWorld={toWorld}
-                        onSelect={(id) => {
-                          clearSelection();
-                          setPlotSel(id);
-                          setSidebarTab('plot');
-                        }}
-                        onSite={onChange}
-                      />
-                    )}
-                    <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1} data-testid="plot-lines">{drawPrims('tanah', (p) => p.layer === 'TANAH')}</g>
+                    {plotFills(false)}
+                    <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1} data-testid="plot-lines">{drawPrims('tanah', (p) => p.layer === 'TANAH' && !p.fr)}</g>
                   </g>
                 </>
               )}
@@ -5587,6 +5749,13 @@ export function PlanFullscreenEditor({
                   drawPrims('semua', (p) => p.layer !== 'TANAH')
                 )}
               </g>
+              {/* 27 Des: tanah yang dibawa ke depan (Bring to Top) digambar di atas denah. */}
+              {plots2d.some((p) => p.front) && (
+                <g data-testid="plot-front-layer">
+                  {plotFills(true)}
+                  <g pointerEvents="none" opacity={ground2d ? 0.3 : pipeDraw ? plumbFade : dimOthers ? 0.2 : 1}>{drawPrims('tanah-depan', (p) => p.layer === 'TANAH' && !!p.fr)}</g>
+                </g>
+              )}
 
               {(() => {
                 // Revisi 14 Des: sisi yang sedang diedit panjangnya di form → outline kuning + latar kuning transparan.
@@ -6041,13 +6210,13 @@ export function PlanFullscreenEditor({
                   {aimEdge && <line x1={aimEdge.A[0]} y1={aimEdge.A[1]} x2={aimEdge.B[0]} y2={aimEdge.B[1]} stroke="#16a34a" strokeOpacity={0.6} strokeWidth={0.25} strokeLinecap="round" pointerEvents="none" data-testid="rail-aim" />}
                 </g>
               )}
-              {drag?.kind === 'room' &&
+              {ghostRoom &&
                 (() => {
-                  const mr = rooms.find((r) => r.id === drag.id);
+                  const mr = rooms.find((r) => r.id === ghostRoom.id);
                   if (mr && isFreeRoom(mr))
                     return (
                       <polygon
-                        points={roomPolyOf(mr, drag.rc).map((q) => q.join(',')).join(' ')}
+                        points={roomPolyOf(mr, ghostRoom.rc).map((q) => q.join(',')).join(' ')}
                         fill="#facc15"
                         fillOpacity={0.35}
                         stroke="#ca8a04"
@@ -6055,14 +6224,16 @@ export function PlanFullscreenEditor({
                         pointerEvents="none"
                       />
                     );
-                  return <rect x={drag.rc.x} y={drag.rc.y} width={drag.rc.w} height={drag.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" />;
+                  return <rect x={ghostRoom.rc.x} y={ghostRoom.rc.y} width={ghostRoom.rc.w} height={ghostRoom.rc.h} fill="#facc15" fillOpacity={0.35} stroke="#ca8a04" strokeWidth={0.03} pointerEvents="none" data-testid="room-ghost" />;
                 })()}
+              {/* Tangga & tanah yang digeser dengan tombol panah. */}
+              {keyGhost.map((g, i) => <polygon key={`kg${i}`} points={g.map((p) => p.join(',')).join(' ')} fill="#facc15" fillOpacity={0.3} stroke="#ca8a04" strokeWidth={0.04} pointerEvents="none" data-testid="key-ghost" />)}
 
               {/* Update 22 Des: Dinding Tambahan — klik, seret, tambah/hapus dots */}
               <ExtraWallCanvas
                 items={rooms.flatMap((r) => {
                   const rc = d.pos.get(r.id);
-                  return rc && r.extra_walls?.length && !hiddenRoomIds.has(r.id) && !r.view_hidden ? [{ room: r, poly: roomPolyOf(r, drag?.kind === 'room' && drag.id === r.id ? drag.rc : rc) }] : [];
+                  return rc && r.extra_walls?.length && !hiddenRoomIds.has(r.id) && !r.view_hidden ? [{ room: r, poly: roomPolyOf(r, ghostRoom?.id === r.id ? ghostRoom.rc : rc) }] : [];
                 })}
                 sel={xwSel}
                 showDots={selectedRoomId}
@@ -6968,7 +7139,7 @@ export function PlanFullscreenEditor({
                 rooms.map((r) => {
                   const rc = d.pos.get(r.id);
                   if (!rc || r.view_hidden || (!groupPick && !multiRoomIds.length && !groupOn?.room_ids.includes(r.id))) return null;
-                  return <polygon key={`hit-${r.id}`} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="transparent" className={groupOn ? 'cursor-move' : 'cursor-pointer'} onPointerDown={(e) => beginRoomDown(e, r)} data-testid="room-hit" aria-label={r.name} />;
+                  return <polygon key={`hit-${r.id}`} points={roomPolyOf(r, rc).map((p) => p.join(',')).join(' ')} fill="transparent" className={groupOn || multiRoomIds.includes(r.id) ? 'cursor-move' : 'cursor-pointer'} onPointerDown={(e) => beginRoomDown(e, r)} data-testid="room-hit" aria-label={r.name} />;
                 })}
               {groupOn && !ground2d && !canvasMode && !structTool && (
                 <GroupLayer
@@ -6980,15 +7151,32 @@ export function PlanFullscreenEditor({
                   toWorld={toWorld}
                   readOnly={readOnly}
                   inside={!!groupIn}
-                  ghost={drag?.kind === 'group' ? drag.d : null}
+                  ghost={drag?.kind === 'group' ? drag.d : keyMove?.t === 'group' ? keyMove.d : null}
                   onTurn={(deg) => onChange(rotateGroup(site, groupOn.id, deg))}
                   onAnchor={(p) => onChange(patchGroup(site, groupOn.id, { anchor: p }))}
+                />
+              )}
+              {pickView && !ground2d && !canvasMode && !structTool && !lockKey && (
+                <GroupLayer
+                  site={pickView.site}
+                  floor={floor}
+                  group={pickView.group}
+                  k={fontDot / 100}
+                  angle={angle}
+                  toWorld={toWorld}
+                  readOnly={readOnly}
+                  inside={false}
+                  bare
+                  ghost={drag?.kind === 'group' && drag.tap ? drag.d : keyMove?.t === 'pick' ? keyMove.d : null}
+                  onTurn={(deg) => commitPick(rotateGroup(pickView.site, PICK_ID, deg))}
+                  onAnchor={(p) => commitPick(patchGroup(pickView.site, PICK_ID, { anchor: p }))}
                 />
               )}
               {dotsOn && (
                 <DotPickLayer
                   all={dotAll}
                   picked={dotMove}
+                  nudge={keyMove?.t === 'dots' ? keyMove.d : null}
                   k={fontDot / 100}
                   angle={angle}
                   tap={dotTool}
@@ -7100,6 +7288,12 @@ export function PlanFullscreenEditor({
               site={site}
               onApply={(cm) => onChange(setRoomsElevCm(site, multiRoomIds, cm))}
               onGroup={groupPicked}
+              pick={pickView}
+              mobile={mobile}
+              onSettings={() => {
+                setSidebarTab('group');
+                setSidebarOpen(true);
+              }}
               tap={groupPick}
               onClose={() => {
                 setMultiRoomIds([]);
@@ -7109,7 +7303,7 @@ export function PlanFullscreenEditor({
           )}
           {groupPick && !multiRoomIds.length && !readOnly && (
             <div className="absolute left-1/2 top-3 z-30 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-card border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md" role="status" data-testid="group-pick-hint">
-              {mobile ? 'Ketuk' : 'Klik'} ruangan yang ingin digabung
+              {mobile ? 'Ketuk' : 'Klik'} ruangan yang ingin dipilih
               <button type="button" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100" onClick={() => setGroupPick(false)} aria-label="Batal memilih ruangan">
                 <X className="h-4 w-4" />
               </button>

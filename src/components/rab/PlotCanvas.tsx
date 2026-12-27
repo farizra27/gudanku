@@ -35,10 +35,10 @@ function snapPlot(p: RabPlot, pts: Pt[], polys: Pt[][]): Pt[] {
   return best ? movePlot(pts, -best.dx, -best.dy) : pts;
 }
 
-export function PlotFills({ site, floor, selected, readOnly, disabled, toWorld, onSelect, onSite }: { site: RabSiteModel; floor: number; selected: string | null; readOnly: boolean; disabled: boolean; toWorld: (cx: number, cy: number) => XY; onSelect: (id: string) => void; onSite: (s: RabSiteModel) => void }) {
+export function PlotFills({ front, site, floor, selected, readOnly, disabled, toWorld, onSelect, onSite }: { /** Hanya bidang yang dibawa ke depan denah (true) atau yang di belakang (false). */ front: boolean; site: RabSiteModel; floor: number; selected: string | null; readOnly: boolean; disabled: boolean; toWorld: (cx: number, cy: number) => XY; onSelect: (id: string) => void; onSite: (s: RabSiteModel) => void }) {
   const [mv, setMv] = React.useState<{ id: string; from: XY; pts: Pt[]; now: Pt[]; finger: number } | null>(null);
   const polys = usePolys(site, floor);
-  const plots = plotsOn(site, floor);
+  const plots = plotsOn(site, floor).filter((p) => !!p.front === front);
   if (!plots.length) return null;
   return (
     <g data-testid="plot-layer">
@@ -54,11 +54,12 @@ export function PlotFills({ site, floor, selected, readOnly, disabled, toWorld, 
             fill={c}
             fillOpacity={(p.fill ?? PLOT_FILL) / 100}
             stroke={on ? c : 'none'}
-            strokeOpacity={0.45}
-            strokeWidth={0.09}
+            strokeOpacity={front ? 0.25 : 0.45}
+            // Di depan denah: hanya garis batasnya yang bisa diklik, supaya ruangan di bawahnya tetap bisa dipilih.
+            strokeWidth={front ? 0.3 : 0.09}
             strokeLinejoin="round"
             className={disabled ? '' : canMove ? 'cursor-move' : 'cursor-pointer'}
-            pointerEvents={disabled ? 'none' : 'all'}
+            pointerEvents={disabled ? 'none' : front ? 'stroke' : 'all'}
             data-testid="plot-fill"
             aria-label={p.name}
             onPointerDown={(e) => {
