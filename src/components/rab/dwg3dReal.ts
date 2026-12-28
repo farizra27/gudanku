@@ -824,6 +824,11 @@ export class RealKit {
     return this.std(key, { map: this.texOf('tile'), normalMap: this.tileNormal, normalScale: new THREE.Vector2(0.8, 0.8), roughness, metalness: 0 });
   }
 
+  private panelSpec(mat: Item3['mat'], color: string) {
+    if (mat === 'KAYU') return this.std(`panel-wood${color}`, { ...this.pbr('laminate', 'wood'), color: woodTint(color), roughness: 0.9 });
+    return this.std(`panel-${mat}${color}`, { color: new THREE.Color(color), roughness: 0.5, metalness: mat === 'ALUMINIUM' ? 0.5 : 0.25 });
+  }
+
   private specOf(it: Item3): { key: string; make: () => THREE.Material } {
     const col = (d: number) => (it.color ? new THREE.Color(it.color) : new THREE.Color(d));
     switch (it.kind) {
@@ -889,10 +894,7 @@ export class RealKit {
         return this.std(`arch${it.color ?? ''}`, { ...this.wallTex(), color: col(0xfafaf7) });
       case 'FENCE':
         // Desainer Panel: warna di 3D harus terbaca sama dengan warna yang dipilih (kayu disetel terhadap teksturnya, besi dicat, bukan logam polos).
-        if (it.sub === 'PANEL' && it.color) {
-          if (it.mat === 'KAYU') return this.std(`panel-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: woodTint(it.color), roughness: 0.9 });
-          return this.std(`panel-${it.mat}${it.color}`, { color: new THREE.Color(it.color), roughness: 0.5, metalness: it.mat === 'ALUMINIUM' ? 0.5 : 0.25 });
-        }
+        if (it.sub === 'PANEL' && it.color) return this.panelSpec(it.mat, it.color);
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
         if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
         if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });
@@ -917,6 +919,7 @@ export class RealKit {
         };
       case 'FRAME':
       case 'LEAF': {
+        if (it.kind === 'LEAF' && it.sub === 'PANEL' && it.color) return this.panelSpec(it.mat, it.color);
         // Revisi 20 Des: aluminium (hitam/putih, sedikit mengilap); kayu diwarnai warna pilihan; desain pintu = foto.
         // Update 22 Des: warna yang diinputkan tampil apa adanya (FFFFFF = putih, bukan silau): tanpa tekstur kayu berwarna,
         // tidak memantulkan langit seperti logam, dan sedikit diredupkan supaya tidak melewati batas terang (bloom).

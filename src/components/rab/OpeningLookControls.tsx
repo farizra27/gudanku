@@ -9,6 +9,7 @@ import React from 'react';
 import type { RabOpeningType } from '@/types/rab';
 import { ALU_BLACK, ALU_WHITE } from '@/lib/rab/rab3d';
 import { DOOR_DESIGN_TARGET, useFinishAssets } from '@/lib/rab/rabAssets';
+import { isPanel } from '@/lib/rab/rabPanel';
 import { ColorField } from './RoomPaintSection';
 
 const sel = 'h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 disabled:bg-slate-50';
@@ -17,7 +18,9 @@ export function OpeningLookControls({ t, put, readOnly }: { t: RabOpeningType; p
   const { rows } = useFinishAssets();
   if (t.kind === 'ROSTER') return null;
   const gate = t.kind === 'PAGAR';
-  const door = t.kind === 'PINTU' && !t.garage;
+  // Daun berdesain punya bahan & warna sendiri; yang tersisa di sini hanya kusennya.
+  const frameOnly = isPanel(t);
+  const door = t.kind === 'PINTU' && !t.garage && !frameOnly;
   const mat = t.mat || (gate ? 'BESI' : 'KAYU');
   const designs = rows.filter((r) => r.target === DOOR_DESIGN_TARGET);
   const alu = mat === 'ALUMINIUM';
@@ -26,7 +29,7 @@ export function OpeningLookControls({ t, put, readOnly }: { t: RabOpeningType; p
     <div className="flex flex-col gap-1.5 rounded-control border border-slate-100 bg-slate-50/70 p-2 text-xs" data-testid="opening-look">
       <div className="flex flex-wrap items-center gap-1.5">
         <label className="inline-flex items-center gap-1 font-semibold text-slate-600">
-          Material
+          {frameOnly ? 'Material kusen' : 'Material'}
           <select
             className={sel}
             disabled={readOnly}
@@ -76,7 +79,7 @@ export function OpeningLookControls({ t, put, readOnly }: { t: RabOpeningType; p
       </div>
       {!alu && (
         <ColorField
-          label={`Warna ${gate ? 'pagar' : 'kusen & daun'}`}
+          label={`Warna ${gate ? 'pagar' : frameOnly ? 'kusen' : 'kusen & daun'}`}
           value={t.color}
           placeholder={mat === 'KAYU' ? 'Warna kayu bawaan' : 'Warna bawaan'}
           disabled={readOnly}

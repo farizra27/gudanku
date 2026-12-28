@@ -12,7 +12,7 @@ import { RoomToolTabs } from './RoomToolTabs';
 import { OpeningThumb } from './CardThumbs';
 import { WindowPaneEditor } from './WindowPaneEditor';
 import { isCustom, panesFrom } from '@/lib/rab/rabWindowPanes';
-import { isPanel, panelText } from '@/lib/rab/rabPanel';
+import { canPanel, isPanel, panelText } from '@/lib/rab/rabPanel';
 import { PanelDesigner } from './PanelDesigner';
 import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead } from '@/lib/rab/rabGarage';
 import { modelLabel, swingParts } from '@/lib/rab/rabOpeningTable';
@@ -258,7 +258,7 @@ export function OpeningTypesSection({
               </option>
             ))}
           </select>
-          {v !== 'ROLLING' && (
+          {v !== 'ROLLING' && !isPanel(t) && (
             <select aria-label={`Tampilan panel ${t.code}`} disabled={readOnly} value={t.garage} onChange={(e) => put({ garage: e.target.value as GaragePanel })} className={cls} data-testid="garage-panel">
               {Object.entries(GARAGE_PANEL).map(([k, s]) => (
                 <option key={k} value={k}>
@@ -519,8 +519,8 @@ export function OpeningTypesSection({
                     </div>
                   )}
                   {isCustom(d) && <WindowPaneEditor t={d} put={putDraft} readOnly={readOnly} />}
-                  {d.kind === 'PAGAR' && <PanelDesigner t={d} put={putDraft} readOnly={readOnly} />}
-                  {!isPanel(d) && <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />}
+                  {canPanel(d) && <PanelDesigner t={d} put={putDraft} readOnly={readOnly} />}
+                  {(d.kind !== 'PAGAR' || !isPanel(d)) && <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />}
                   <div className="flex justify-end gap-2">
                     <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
                       Batal
@@ -546,7 +546,7 @@ export function OpeningTypesSection({
                       <span className="line-clamp-2 text-sm font-semibold text-slate-900">
                         <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
                       </span>
-                      {(isGarage(t) || isCustom(t) || isPanel(t)) && <span className="line-clamp-2 text-xs text-slate-600">{isPanel(t) ? panelText(t.panel) : modelLabel(t)}</span>}
+                      {(isGarage(t) || isCustom(t) || isPanel(t)) && <span className="line-clamp-2 text-xs text-slate-600">{isPanel(t) ? `${t.kind === 'PINTU' ? `${modelLabel(t)} · ` : ''}${panelText(t.panel)}` : modelLabel(t)}</span>}
                       <span className="block text-xs text-slate-500">
                         Dipakai {typeUsed(t.id)} bh · <span className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 group-hover:decoration-slate-700">Lihat proyek</span>
                       </span>
@@ -592,8 +592,8 @@ export function OpeningTypesSection({
                 <OpeningSizeNote t={t} />
                 {renderVariantControls(t)}
                 {isCustom(t) && <WindowPaneEditor t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
-                {t.kind === 'PAGAR' && <PanelDesigner t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
-                {!isPanel(t) && <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
+                {canPanel(t) && <PanelDesigner t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
+                {(t.kind !== 'PAGAR' || !isPanel(t)) && <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
               </div>
             </div>
           ))}

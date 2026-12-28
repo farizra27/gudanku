@@ -10,6 +10,7 @@ import { floorName } from './rabFloors';
 import { linePoint, pointInPoly } from './rabGeom';
 import { floorKey, layoutSite, patchOpeningPlacement, placeOpenings, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { holeH, holeW, windowSill } from './rabOpeningSize';
+import { isPanel } from './rabPanel';
 import { isCustom, jointLen, paneRects, paneSummary } from './rabWindowPanes';
 import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead, isTrack } from './rabGarage';
 import { roomSideLabels } from './rabRoomShape';
@@ -112,7 +113,7 @@ export function openingRows(site: RabSiteModel): OpeningRow[] {
 export const DOOR_MODEL = { SWING: 'Swing', SLIDING: 'Geser', BARN: 'Geser gantung (barn)', DOUBLE_SWING: 'Double swing', PIVOT: 'Pivot', BIFOLD: 'Double bifold (lipat)' } as const;
 export const WINDOW_MODEL = { STANDARD: 'Standar', SWING_H: 'Swing samping', SWING_V: 'Top-hung', DOUBLE_SWING: 'Double swing', CUSTOM: 'Kustom' } as const;
 export const modelLabel = (t: RabOpeningType) =>
-  isGarage(t) ? `${GARAGE_MODEL[t.door_variant || 'SECTIONAL'] ?? DOOR_MODEL[t.door_variant as 'SWING']}${t.door_variant === 'ROLLING' ? '' : `, ${GARAGE_PANEL[t.garage!].toLowerCase()}`}` : t.kind === 'PINTU' ? DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL] : isCustom(t) ? `Kustom ${paneRects(t).length} kaca` : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
+  t.kind === 'PINTU' && isPanel(t) ? `${(isGarage(t) ? GARAGE_MODEL[t.door_variant || 'SECTIONAL'] : undefined) ?? DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL]}, desain panel` : isGarage(t) ? `${GARAGE_MODEL[t.door_variant || 'SECTIONAL'] ?? DOOR_MODEL[t.door_variant as 'SWING']}${t.door_variant === 'ROLLING' ? '' : `, ${GARAGE_PANEL[t.garage!].toLowerCase()}`}` : t.kind === 'PINTU' ? DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL] : isCustom(t) ? `Kustom ${paneRects(t).length} kaca` : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
 export const matLabel = (t: RabOpeningType) => (t.mat === 'ALUMINIUM' ? `Aluminium ${t.color === ALU_WHITE ? 'putih' : 'hitam'}` : 'Kayu');
 
 /** Pilihan arah yang berlaku untuk model ini. */

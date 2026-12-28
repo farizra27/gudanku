@@ -1335,11 +1335,11 @@ export async function updateRabFromDwg(
   let changed = 0;
   // Batch 22: ukuran keramik yang tidak dipakai lagi jadi 0, ukuran baru disisipkan di bawah baris keramik yang ada.
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
-  // 28 Des: pagar yang berganti cara hitung (per m² ⇄ per bahan) tidak boleh terhitung dua kali.
+  // 28 Des: pagar & pintu yang berganti cara hitung (per m² ⇄ per bahan) tidak boleh terhitung dua kali.
   const gates = panelGone(rows.map((r) => r.dwg_source_ref), sections);
   for (const it of rows) {
     if (rowTypeOf(it) !== 'ITEM' || !it.dwg_source_ref) continue;
-    const d = draft.get(it.dwg_source_ref) ?? (gates.has(it.dwg_source_ref) ? { explain: 'Desain pagar ini berubah: bahannya dihitung di baris lain', volume: 0 } : tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
+    const d = draft.get(it.dwg_source_ref) ?? (gates.has(it.dwg_source_ref) ? { explain: 'Desain daunnya berubah: bahannya dihitung di baris lain', volume: 0 } : tiles.gone.has(it.dwg_source_ref) ? { explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', volume: 0 } : undefined);
     if (!d) continue;
     const vol = Math.round(d.volume * 100) / 100;
     const changedVol = Math.abs(vol - Number(it.volume)) >= 0.005;
