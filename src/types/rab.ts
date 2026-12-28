@@ -602,6 +602,8 @@ export interface RabOpeningType {
   mat?: 'KAYU' | 'ALUMINIUM' | 'BESI';
   /** Revisi 20 Des: warna kusen/daun (hex). Aluminium: '#1f2937' (hitam) atau '#f8fafc' (putih). Kosong = warna bawaan. */
   color?: string;
+  /** 28 Des: warna daun pintu/jendela bila berbeda dari kusennya (aturan warnanya sama dengan `color`). Kosong = ikut warna kusen. */
+  leaf_color?: string;
   /** Revisi 20 Des: desain pintu dari Master Data (Desain Pintu) — foto dipakai sebagai muka daun di 3D Realistis. */
   design_id?: string;
 }

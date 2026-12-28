@@ -43,6 +43,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <SquareSplitHorizontal />, title: 'Jendela kustom', text: 'Bukaan & Pagar, Jendela, Edit, Model: Kustom. Klik satu kaca untuk mengatur ukuran dan jenis bukaannya.' },
       { icon: <PanelsTopLeft />, title: 'Desainer Panel', text: 'Untuk pagar, pintu, dan pintu garasi: Bukaan & Pagar, Edit, Desain panel. Klik satu bagian untuk mengatur isian dan bahannya, seret bulatan putih untuk menggeser pembaginya.' },
       { icon: <DoorOpen />, title: 'Posisi pisah daun', text: 'Pintu geser, double swing, dan lipat: Bukaan & Pagar, Edit, lalu isi lebar daun kiri atau kanan. Daun lainnya menyesuaikan.' },
+      { icon: <DoorOpen />, title: 'Warna daun dan kusen', text: 'Pintu, pintu garasi, dan jendela: Bukaan & Pagar, Edit, lalu isi Warna kusen dan Warna daun. Warna daun yang kosong ikut warna kusen.' },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <Hand />, title: 'Pasang pintu, jendela, atau pagar', text: 'Bukaan & Pagar: seret kartunya ke dinding, di denah atau 3D. Kotak hijau menunjukkan letaknya.', pc: ['Seret kartu'], hp: ['Seret titik-titik di kartu'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },

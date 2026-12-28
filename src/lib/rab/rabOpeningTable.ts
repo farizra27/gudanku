@@ -115,7 +115,13 @@ export const DOOR_MODEL = { SWING: 'Swing', SLIDING: 'Geser', BARN: 'Geser gantu
 export const WINDOW_MODEL = { STANDARD: 'Standar', SWING_H: 'Swing samping', SWING_V: 'Top-hung', DOUBLE_SWING: 'Double swing', CUSTOM: 'Kustom' } as const;
 export const modelLabel = (t: RabOpeningType) =>
   t.kind === 'PINTU' && isPanel(t) ? `${(isGarage(t) ? GARAGE_MODEL[t.door_variant || 'SECTIONAL'] : undefined) ?? DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL]}${splitText(t)}, desain panel` : isGarage(t) ? `${GARAGE_MODEL[t.door_variant || 'SECTIONAL'] ?? DOOR_MODEL[t.door_variant as 'SWING']}${splitText(t)}${t.door_variant === 'ROLLING' ? '' : `, ${GARAGE_PANEL[t.garage!].toLowerCase()}`}` : t.kind === 'PINTU' ? `${DOOR_MODEL[(t.door_variant || 'SWING') as keyof typeof DOOR_MODEL]}${splitText(t)}` : isCustom(t) ? `Kustom ${paneRects(t).length} kaca` : `${WINDOW_MODEL[t.window_variant || 'STANDARD']}${t.window_variant === 'SWING_H' && (t.leaf_count || 1) > 1 ? ` ${t.leaf_count} daun` : ''}`;
-export const matLabel = (t: RabOpeningType) => (t.mat === 'ALUMINIUM' ? `Aluminium ${t.color === ALU_WHITE ? 'putih' : 'hitam'}` : 'Kayu');
+const aluName = (c?: string) => (c === ALU_WHITE ? 'putih' : 'hitam');
+export const matLabel = (t: RabOpeningType) => {
+  // 28 Des: warna daun hanya disebut bila berbeda dari kusennya.
+  const leaf = t.leaf_color && t.leaf_color !== t.color && !isPanel(t) && !t.design_id ? t.leaf_color : undefined;
+  if (t.mat === 'ALUMINIUM') return `Aluminium ${aluName(t.color)}${leaf && aluName(leaf) !== aluName(t.color) ? `, daun ${aluName(leaf)}` : ''}`;
+  return `Kayu${leaf ? `, daun ${leaf.toUpperCase()}` : ''}`;
+};
 
 /** Pilihan arah yang berlaku untuk model ini. */
 export function swingParts(t: RabOpeningType): { hand: boolean; dir: boolean; slide: boolean } {
