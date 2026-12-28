@@ -61,6 +61,7 @@ import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp
 import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
+import { isPanel, leafCount, panelParts } from './rabPanel';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -174,8 +175,8 @@ export interface Item3 {
   low?: boolean;
   /** Warna garis khusus (#rrggbb), mis. pipa. */
   color?: string;
-  /** Revisi 3D 17 Des: balok — Balok Struktur Lantai atau Ring Balok Atap (filter Tampilan 2D). */
-  sub?: 'BALOK' | 'RING' | 'PARAPET';
+  /** Revisi 3D 17 Des: balok — Balok Struktur Lantai atau Ring Balok Atap (filter Tampilan 2D). PANEL = isian Desainer Panel (warna dicat apa adanya). */
+  sub?: 'BALOK' | 'RING' | 'PARAPET' | 'PANEL';
   /** Update 22 Des malam: balok gantung di atas pintu/jendela — dicat di kedua muka seperti dinding. */
   hang?: boolean;
   /** Update 22 Des malam: warna cat muka atas, bawah & tepi (topian). */
@@ -2120,6 +2121,13 @@ function doorInfo(o: PlacedOpening, P: (s: number, off?: number) => Pt, poly: Pt
   return { key, low, side: o.dir === 'OUT' ? (-into as 1 | -1) : into, into };
 }
 
+/** Berdiri di dalam ruangan menghadap bukaan: apakah kirinya di ujung awal (s kecil) garis dinding? Dibalik bila unitnya dicerminkan. */
+function leftAtA(o: PlacedOpening, u: Pt, P: (s: number, off?: number) => Pt, into: 1 | -1): boolean {
+  const nIn = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * into, (B[1] - A[1]) * into])(P(0), P(0, 1));
+  const mir = o.hand !== (o.type.swing_hand ?? 'LEFT');
+  return u[0] * -nIn[1] + u[1] * nIn[0] < 0 !== mir;
+}
+
 /** Kusen + daun pintu/jendela, pagar & roster di bolongan dinding. P(s, off) = titik di garis dinding. */
 function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: number, off?: number) => Pt, z0: number, t: number, f: number, wk: string, add: Add, dv?: DoorInfo) {
   const kind = o.type.kind;
@@ -2252,12 +2260,62 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   };
   const slide = (d: number): DoorAnim => ({ mode: 'SLIDE', dx: u[0] * d, dy: u[1] * d });
   const { a, b } = o;
+  /** 28 Des: pagar/gerbang dari Desainer Panel (susunannya dilihat dari luar). */
+  const panelGate = (hz: number, lowS: boolean) => {
+    const v = o.type.door_variant;
+    const design = o.type.panel!;
+    const n = leafCount(o.type);
+    const into = dv?.into ?? 1;
+    const hung = v === 'SLIDING' || v === 'BARN';
+    // Daun geser berjalan di belakang dinding dan menumpang 5 cm di kedua tepi; di sisi tanpa dinding selebar bukaannya.
+    const lap = hung && !wk.includes('|gate|') ? 0.05 : 0;
+    const [ga, gb] = [a - lap, b + lap];
+    const W = gb - ga;
+    const fd = Number(design.frame.d) || 0.04;
+    const side = v === 'BARN' ? sd : into;
+    const off = hung ? side * (t / 2 + fd / 2 + 0.015) : 0;
+    const leftA = !leftAtA(o, u, P, into);
+    const S = (x: number) => (leftA ? ga + x : gb - x);
+    const [lift, top] = [Math.min(0.02, hz / 20), v === 'BARN' ? 0.05 : 0];
+    const H = hz - lift - top;
+    const put = (k: Kind3, p: { x0: number; x1: number; z0: number; z1: number; th: number }, extra: Partial<Item3>, anim?: DoorAnim) =>
+      add({ kind: k, floor: f, wallKey: wk, low: false, op, ...extra, ...(anim ? { anim } : {}), solid: { type: 'box', p0: P(Math.min(S(p.x0), S(p.x1)), off), p1: P(Math.max(S(p.x0), S(p.x1)), off), t: p.th, z0: z0 + lift + p.z0, z1: z0 + lift + p.z1 } });
+    for (let i = 0; i < n; i++) {
+      const [e0, e1] = [S((W * i) / n), S((W * (i + 1)) / n)];
+      const [s0, s1] = [Math.min(e0, e1), Math.max(e0, e1)];
+      const low = (s0 + s1) / 2 < (ga + gb) / 2;
+      let anim: DoorAnim | undefined;
+      if (hung) anim = slide((lowS ? -1 : 1) * W);
+      else if (v === 'SWING' || v === 'PIVOT') anim = lowS ? rot(a, b, 0) : rot(b, a, 0);
+      else if (v === 'DOUBLE_SWING') anim = low ? rot(s0, s1, 0) : rot(s1, s0, 0);
+      else if (v === 'BIFOLD') {
+        const w = (b - a) / 4;
+        const [a1, a2] = low ? fold(a, a + w, 0) : fold(b, b - w, 0);
+        anim = (low ? s0 - a : b - s1) < w / 2 ? a1 : a2;
+      }
+      for (const p of panelParts(design, W, H, i / n, (i + 1) / n)) {
+        // Celah 3 mm antar daun.
+        const q = { ...p, x0: p.x0 <= (W * i) / n + 1e-4 && i ? p.x0 + 0.003 : p.x0, x1: p.x1 >= (W * (i + 1)) / n - 1e-4 && i < n - 1 ? p.x1 - 0.003 : p.x1 };
+        if (p.k === 'GLASS') put('GLASS', q, p.frost ? { color: '#e3eaec' } : {}, anim);
+        else put('FENCE', q, { sub: 'PANEL', color: p.color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat }, anim);
+      }
+    }
+    if (!hung) return;
+    // Rel sepanjang bukaan + jalur gesernya. Tanpa `op` supaya tidak ikut ke detail gambar kerja pagarnya.
+    const [r0, r1] = lowS ? [ga - W, gb] : [ga, gb + W];
+    const [rz, rh] = v === 'BARN' ? [hz - 0.045, 0.045] : [0, 0.015];
+    add({ kind: 'FENCE', floor: f, wallKey: wk, low: false, color: '#8b9097', mat: 'BESI', solid: { type: 'box', p0: P(r0, off), p1: P(r1, off), t: 0.03, z0: z0 + rz, z1: z0 + rz + rh } });
+  };
   if (kind === 'PAGAR') {
     // QA 18 Des: pagar di bolongan dinding = pintu pagar beranimasi (default dua daun ayun; Geser / Swing bila dipilih).
     const hz = Math.min(zt, num(o.type.height, 1.2));
     const withAnim = (anim?: DoorAnim): Add => (it) => add({ ...it, op, ...(anim ? { anim } : {}) });
     const gv = o.type.door_variant || 'DOUBLE_SWING';
     const lowS = dv?.low ?? true;
+    if (isPanel(o.type)) {
+      panelGate(hz, lowS);
+      return;
+    }
     const fk = look.mat === 'KAYU' ? 'PAGAR_KAYU' : 'PAGAR_BESI';
     const wa = (anim?: DoorAnim): Add => {
       const w0 = withAnim(anim);
@@ -2358,9 +2416,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   if (isCustom(o.type)) {
     // 28 Des: jendela kustom; susunan kacanya dibaca dari dalam ruangan (kiri = kiri orang di dalam).
     const into = dv?.into ?? 1;
-    const nIn = ((A: Pt, B: Pt): Pt => [(B[0] - A[0]) * into, (B[1] - A[1]) * into])(P(0), P(0, 1));
-    const mir = o.hand !== (o.type.swing_hand ?? 'LEFT');
-    const aLeft = u[0] * -nIn[1] + u[1] * nIn[0] < 0 !== mir;
+    const aLeft = leftAtA(o, u, P, into);
     const S = (x: number) => (aLeft ? la + x : lb - x);
     const { rects, joints } = paneLayout(o.type, lb - la, lz1 - lz0);
     const M = MULLION;

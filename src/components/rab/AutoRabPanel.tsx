@@ -15,6 +15,7 @@ import { addMissingRows, addPaintPrep, appendDraftSections, applyAutoVolumes, mi
 import { syncCoats } from '@/lib/rab/rabPaintCoats';
 import { syncWallName } from '@/lib/rab/rabWallMat';
 import { missingRows } from '@/lib/rab/rabMissing';
+import { panelGone } from '@/lib/rab/rabPanel';
 import { tileSync } from '@/lib/rab/rabFloorTile';
 import { UpdateRabModal } from './UpdateRabModal';
 import { MaterialNeedsPanel } from './MaterialNeedsPanel';
@@ -52,7 +53,8 @@ export function AutoRabPanel({ header, rows, readOnly }: { header: RabHeader; ro
   const syncedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume)).length, 0);
   // Batch 22: ukuran keramik baru yang belum ada di lembar & ukuran lama yang tidak dipakai lagi.
   const tiles = tileSync(rows.map((r) => r.dwg_source_ref), sections);
-  const tileGone = rows.filter((r) => tiles.gone.has(r.dwg_source_ref || '') && Number(r.volume) > 0).length;
+  const gateGone = panelGone(rows.map((r) => r.dwg_source_ref), sections);
+  const tileGone = rows.filter((r) => (tiles.gone.has(r.dwg_source_ref || '') || gateGone.has(r.dwg_source_ref || '')) && Number(r.volume) > 0).length;
   const outdatedCount = sections.reduce((a, s) => a + s.rows.filter((r) => rowState(r.ref, r.volume, r.name)?.outdated).length, 0) + tiles.add.length + tileGone;
   // Pekerjaan denah yang belum ada di lembar; keramik ukuran baru sudah ditangani tileSync.
   const tileAdd = new Set(tiles.add.map((r) => r.ref));

@@ -29,6 +29,7 @@ import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
 import { isGarage, isPlainDoor } from './rabGarage';
+import { isPanel, panelRows } from './rabPanel';
 import { ceilTotals } from './rabCeilLevels';
 import { cantTotals } from './rabCantilever';
 import { lispTotals } from './rabLisplang';
@@ -437,6 +438,11 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   for (const t of openingTypes(site)) {
     const n = counts.get(t.id) || 0;
     if (!n) continue;
+    // 28 Des: pagar dari Desainer Panel dihitung per bahan, bukan satu baris per m².
+    if (isPanel(t)) {
+      for (const r of panelRows(t, n)) rule(E, r.name, r.unit, r.vol, r.why);
+      continue;
+    }
     if (t.kind === 'PAGAR' || t.kind === 'ROSTER') {
       // Notulen 02 (B): pagar besi & roster di dinding ruangan dihitung per m².
       const m2 = Math.round(n * (Number(t.width) || 0) * (Number(t.height) || 0) * 100) / 100;

@@ -3,11 +3,13 @@ import type { RabHeader, RabOpeningType, RabSiteModel } from '@/types/rab';
 import { floorKey } from './rabPlan';
 import { openingTypes, roomOpenings } from './rabRooms';
 import { isCustom, paneSummary } from './rabWindowPanes';
+import { isPanel, panelText } from './rabPanel';
 import { DOOR_MODEL, matLabel, modelLabel } from './rabOpeningTable';
 
 /** Model & bahan yang dibaca user; pagar tanpa model = teralis, pagar tanpa bahan = besi. */
 export function specLabel(t: RabOpeningType): string {
   if (t.kind === 'ROSTER') return '';
+  if (isPanel(t)) return `${t.door_variant ? DOOR_MODEL[t.door_variant as keyof typeof DOOR_MODEL] : 'Panel tetap'} · ${panelText(t.panel)}`;
   const model = t.kind === 'PAGAR' ? (t.door_variant ? DOOR_MODEL[t.door_variant as keyof typeof DOOR_MODEL] : 'Teralis tanpa daun') : isCustom(t) ? `${modelLabel(t)} (${paneSummary(t)})` : modelLabel(t);
   return `${model} · ${t.kind === 'PAGAR' && !t.mat ? 'Besi' : matLabel(t)}`;
 }

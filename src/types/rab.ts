@@ -427,6 +427,34 @@ export interface RabPane {
   /** Sisi engsel (SWING, LIPAT) atau arah geser (GESER). */
   hand?: SwingHand;
   dir?: SwingDir;
+  /** Desainer Panel: isian bagian ini (hanya di RabPanelDesign.root). */
+  f?: RabPanelFill;
+}
+
+export type PanelFillKind = 'BILAH' | 'PAPAN' | 'PLAT' | 'PERFORASI' | 'KACA' | 'KOSONG';
+export type PanelMat = 'BESI' | 'ALUMINIUM' | 'KAYU' | 'WPC';
+/** Isian satu bagian panel. Ukuran dalam meter; kosong = bawaan jenisnya (lihat rabPanel.ts). */
+export interface RabPanelFill {
+  k: PanelFillKind;
+  mat?: PanelMat;
+  color?: string;
+  /** Arah bilah/papan: H = mendatar, V = tegak. */
+  dir?: 'H' | 'V';
+  /** Lebar bilah/papan, atau ukuran lubang perforasi. */
+  w?: number;
+  /** Celah antar bilah, atau jarak antar lubang perforasi. */
+  gap?: number;
+  /** Kaca buram. */
+  frost?: boolean;
+}
+
+/** 28 Des: Desainer Panel. Rangka hollow yang dibagi bebas, tiap bagian punya isian sendiri. Dilihat dari LUAR. */
+export interface RabPanelDesign {
+  /** Desain disimpan tetapi tidak dipakai (kembali ke tampilan standar). */
+  off?: true;
+  root: RabPane;
+  /** Rangka: muka × dalam (m), tebal dinding hollow (mm). */
+  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM'; color: string };
 }
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
@@ -554,6 +582,8 @@ export interface RabOpeningType {
   window_variant?: WindowVariant;
   /** 28 Des: susunan kaca untuk window_variant CUSTOM. */
   panes?: RabPane;
+  /** 28 Des: Desainer Panel (pagar/gerbang). Ada & tidak `off` = daun digambar dan dihitung dari desain ini; mat & color tidak dipakai. */
+  panel?: RabPanelDesign;
   /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */
   leaf_count?: number;
   /** Arah default swing/mirror untuk tipe ini. */

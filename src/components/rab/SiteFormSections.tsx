@@ -12,6 +12,8 @@ import { RoomToolTabs } from './RoomToolTabs';
 import { OpeningThumb } from './CardThumbs';
 import { WindowPaneEditor } from './WindowPaneEditor';
 import { isCustom, panesFrom } from '@/lib/rab/rabWindowPanes';
+import { isPanel, panelText } from '@/lib/rab/rabPanel';
+import { PanelDesigner } from './PanelDesigner';
 import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead } from '@/lib/rab/rabGarage';
 import { modelLabel, swingParts } from '@/lib/rab/rabOpeningTable';
 import { ALU_WHITE } from '@/lib/rab/rab3d';
@@ -295,7 +297,7 @@ export function OpeningTypesSection({
               className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
               data-testid="gate-variant"
             >
-              <option value="">Pagar Teralis (tanpa daun)</option>
+              <option value="">{isPanel(t) ? 'Panel tetap (tanpa daun)' : 'Pagar Teralis (tanpa daun)'}</option>
               <option value="SWING">Pagar Swing</option>
               <option value="SLIDING">Pagar Geser</option>
               <option value="BARN">Pagar Geser Gantung</option>
@@ -315,7 +317,7 @@ export function OpeningTypesSection({
             className="h-8 rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
             data-testid={isGate ? 'gate-variant' : undefined}
           >
-            {isGate && <option value="">Pagar Teralis (tanpa daun)</option>}
+            {isGate && <option value="">{isPanel(t) ? 'Panel tetap (tanpa daun)' : 'Pagar Teralis (tanpa daun)'}</option>}
             <option value="SWING">{isGate ? 'Pagar' : 'Pintu'} Swing</option>
             <option value="SLIDING">{isGate ? 'Pagar' : 'Pintu'} Geser</option>
             <option value="BARN">{isGate ? 'Pagar Geser Gantung' : 'Barn Door (Sliding)'}</option>
@@ -517,7 +519,8 @@ export function OpeningTypesSection({
                     </div>
                   )}
                   {isCustom(d) && <WindowPaneEditor t={d} put={putDraft} readOnly={readOnly} />}
-                  <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />
+                  {d.kind === 'PAGAR' && <PanelDesigner t={d} put={putDraft} readOnly={readOnly} />}
+                  {!isPanel(d) && <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />}
                   <div className="flex justify-end gap-2">
                     <button type="button" className={btnSecondary} onClick={cancelDraft} data-testid="opening-cancel">
                       Batal
@@ -543,7 +546,7 @@ export function OpeningTypesSection({
                       <span className="line-clamp-2 text-sm font-semibold text-slate-900">
                         <span className="mr-0.5 inline-block rounded-control bg-[#fdf0c4] px-1.5 py-0.5 text-xs font-bold leading-tight text-[#7a5b00]" data-testid="opening-code">{t.code}</span> · {t.name}
                       </span>
-                      {(isGarage(t) || isCustom(t)) && <span className="block text-xs text-slate-600">{modelLabel(t)}</span>}
+                      {(isGarage(t) || isCustom(t) || isPanel(t)) && <span className="line-clamp-2 text-xs text-slate-600">{isPanel(t) ? panelText(t.panel) : modelLabel(t)}</span>}
                       <span className="block text-xs text-slate-500">
                         Dipakai {typeUsed(t.id)} bh · <span className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 group-hover:decoration-slate-700">Lihat proyek</span>
                       </span>
@@ -589,7 +592,8 @@ export function OpeningTypesSection({
                 <OpeningSizeNote t={t} />
                 {renderVariantControls(t)}
                 {isCustom(t) && <WindowPaneEditor t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
-                <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />
+                {t.kind === 'PAGAR' && <PanelDesigner t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
+                {!isPanel(t) && <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
               </div>
             </div>
           ))}

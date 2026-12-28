@@ -888,6 +888,11 @@ export class RealKit {
         if (it.mat === 'KERAMIK') return this.std(`niche${it.color ?? ''}`, { color: col(0xe7e5e4), roughness: 0.35, metalness: 0 });
         return this.std(`arch${it.color ?? ''}`, { ...this.wallTex(), color: col(0xfafaf7) });
       case 'FENCE':
+        // Desainer Panel: warna di 3D harus terbaca sama dengan warna yang dipilih (kayu disetel terhadap teksturnya, besi dicat, bukan logam polos).
+        if (it.sub === 'PANEL' && it.color) {
+          if (it.mat === 'KAYU') return this.std(`panel-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: woodTint(it.color), roughness: 0.9 });
+          return this.std(`panel-${it.mat}${it.color}`, { color: new THREE.Color(it.color), roughness: 0.5, metalness: it.mat === 'ALUMINIUM' ? 0.5 : 0.25 });
+        }
         // Revisi 20 Des: pagar bukaan — kayu (tekstur kayu diwarnai), aluminium, atau besi (warna sendiri).
         if (it.mat === 'KAYU') return this.std(`fence-wood${it.color}`, { ...this.pbr('laminate', 'wood'), color: col(0x8a6446), roughness: 1 });
         if (it.mat === 'ALUMINIUM') return this.std(`alu${it.color}`, { color: col(0x1f2937), roughness: 0.3, metalness: 0.7 });

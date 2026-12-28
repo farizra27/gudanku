@@ -1,0 +1,505 @@
+/**
+ * 28 Des: Desainer Panel. Daun pagar/gerbang dari rangka hollow yang dibagi bebas; tiap bagian punya isian sendiri
+ * (bilah, papan, plat, perforasi, kaca, kosong). Satu susunan untuk seluruh lebar bukaan; daun ganda memotong susunan itu.
+ * Gambar kartu, 3D, dan RAB membaca potongan yang sama (panelParts), jadi yang terlihat = yang dihitung.
+ * Modul ini murni (tanpa React/store).
+ */
+import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
+import { paneLayout, type PaneJoint, type PaneRect } from './rabWindowPanes';
+
+export const PANEL_MIN = 0.1;
+export const PANEL_MAX = 24;
+/** Batas bilah per bagian supaya 3D tetap ringan. */
+const BAR_MAX = 160;
+const PERF_MAX = 60;
+
+export const FILL_LABEL: Record<PanelFillKind, string> = {
+  BILAH: 'Bilah bercelah',
+  PAPAN: 'Papan rapat',
+  PLAT: 'Plat solid',
+  PERFORASI: 'Perforasi (berlubang)',
+  KACA: 'Kaca',
+  KOSONG: 'Kosong',
+};
+export const PANEL_MAT: Record<PanelMat, string> = { BESI: 'Besi', ALUMINIUM: 'Aluminium', KAYU: 'Kayu', WPC: 'WPC' };
+/** Bahan yang masuk akal per jenis isian; yang pertama = bawaan. */
+export const FILL_MATS: Record<PanelFillKind, PanelMat[]> = {
+  BILAH: ['BESI', 'ALUMINIUM', 'KAYU', 'WPC'],
+  PAPAN: ['WPC', 'KAYU'],
+  PLAT: ['BESI', 'ALUMINIUM'],
+  PERFORASI: ['BESI', 'ALUMINIUM'],
+  KACA: [],
+  KOSONG: [],
+};
+export const hasDir = (k: PanelFillKind) => k === 'BILAH' || k === 'PAPAN';
+export const hasGap = (k: PanelFillKind) => k === 'BILAH' || k === 'PERFORASI';
+export const hasWidth = (k: PanelFillKind) => k === 'BILAH' || k === 'PAPAN' || k === 'PERFORASI';
+const DEF_W: Partial<Record<PanelFillKind, number>> = { BILAH: 0.04, PAPAN: 0.1, PERFORASI: 0.03 };
+const DEF_GAP: Partial<Record<PanelFillKind, number>> = { BILAH: 0.04, PERFORASI: 0.03 };
+const MAT_COLOR: Record<PanelMat, string> = { BESI: '#3a3d42', ALUMINIUM: '#3a3d42', KAYU: '#9a5f35', WPC: '#8a5a3a' };
+
+/** Ukuran hollow yang umum dijual: muka × dalam (m). */
+export const FRAME_SIZES: { w: number; d: number }[] = [
+  { w: 0.03, d: 0.03 },
+  { w: 0.04, d: 0.04 },
+  { w: 0.05, d: 0.05 },
+  { w: 0.06, d: 0.04 },
+  { w: 0.08, d: 0.04 },
+  { w: 0.1, d: 0.05 },
+];
+export const FRAME_MM = [1.2, 1.4, 1.6, 2, 2.3];
+/** Tebal bilah hollow (dalam) & tebal dindingnya. */
+export const SLAT_D = 0.02;
+export const SLAT_MM = 1.2;
+export const PLATE_MM = 2;
+export const HOLLOW_BAR = 6;
+const DENSITY = { BESI: 7850, ALUMINIUM: 2700 } as const;
+
+export const isPanel = (t: Pick<RabOpeningType, 'kind' | 'panel'>): t is typeof t & { panel: RabPanelDesign } => t.kind === 'PAGAR' && !!t.panel?.root && !t.panel.off;
+
+export interface Fill {
+  k: PanelFillKind;
+  mat?: PanelMat;
+  color: string;
+  dir: 'H' | 'V';
+  w: number;
+  gap: number;
+  frost: boolean;
+}
+const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const hexOf = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+
+/** Isian dengan semua nilai bawaan terisi. */
+export function fillOf(f?: RabPanelFill): Fill {
+  const k = f?.k ?? 'BILAH';
+  const mats = FILL_MATS[k];
+  const mat = mats.length ? (f?.mat && mats.includes(f.mat) ? f.mat : mats[0]) : undefined;
+  return {
+    k,
+    mat,
+    color: hexOf(f?.color, mat ? MAT_COLOR[mat] : '#dbeafe'),
+    dir: f?.dir === 'V' ? 'V' : 'H',
+    w: clamp(pos(f?.w, DEF_W[k] ?? 0.04), 0.01, 0.5),
+    gap: clamp(f?.gap != null && Number(f.gap) >= 0 ? Number(f.gap) : (DEF_GAP[k] ?? 0), k === 'PERFORASI' ? 0.01 : 0, 0.5),
+    frost: !!f?.frost,
+  };
+}
+
+/** Jumlah daun menurut model geraknya (pagar geser = satu daun). */
+export function leafCount(t: Pick<RabOpeningType, 'door_variant'>): number {
+  return t.door_variant === 'DOUBLE_SWING' ? 2 : t.door_variant === 'BIFOLD' ? 4 : 1;
+}
+
+export interface PanelPart {
+  k: 'FRAME' | 'SLAT' | 'BOARD' | 'PLATE' | 'PERF' | 'GLASS';
+  /** x dari kiri (dilihat dari luar), z dari bawah (m). */
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** Tebal ke arah dalam (m). */
+  th: number;
+  mat?: PanelMat;
+  color: string;
+  /** Arah memanjang batang. */
+  ax?: 'X' | 'Z';
+  frost?: boolean;
+}
+
+/** Bilah selebar w bercelah ≈ gap di bentang L: jumlah bulat, celahnya dibagi rata (termasuk ke rangka). */
+export function slats(L: number, w: number, gap: number): [number, number][] {
+  if (L <= 0.005) return [];
+  if (w >= L) return [[0, L]];
+  const n = clamp(Math.round((L - gap) / (w + gap)), 1, Math.min(BAR_MAX, Math.floor(L / w + 1e-6)));
+  const g = (L - n * w) / (n + 1);
+  return Array.from({ length: n }, (_, i) => [g + i * (w + g), g + i * (w + g) + w]);
+}
+
+const EPS = 1e-4;
+type Box = Pick<PanelPart, 'x0' | 'x1' | 'z0' | 'z1'>;
+
+function fillParts(f: Fill, b: Box): PanelPart[] {
+  const [W, H] = [b.x1 - b.x0, b.z1 - b.z0];
+  if (f.k === 'KOSONG' || W < 0.005 || H < 0.005) return [];
+  const base = { mat: f.mat, color: f.color };
+  if (f.k === 'PLAT') return [{ k: 'PLATE', ...b, th: 0.006, ...base }];
+  if (f.k === 'KACA') return [{ k: 'GLASS', ...b, th: 0.008, color: f.color, ...(f.frost ? { frost: true } : {}) }];
+  if (f.k === 'PERFORASI') {
+    // Kisi jaringan antar lubang; jumlahnya dibatasi, jadi lubang sangat kecil di bidang besar digambar lebih besar.
+    const cells = (L: number) => clamp(Math.round((L - f.gap) / (f.w + f.gap)), 1, PERF_MAX);
+    const bars = (L: number) => {
+      const n = cells(L);
+      const web = Math.min((L * f.gap) / (n * f.w + (n + 1) * f.gap), L / 3);
+      const hole = (L - (n + 1) * web) / n;
+      return Array.from({ length: n + 1 }, (_, i): [number, number] => [i * (hole + web), i * (hole + web) + web]);
+    };
+    return [
+      ...bars(W).map(([p, q]): PanelPart => ({ k: 'PERF', x0: b.x0 + p, x1: b.x0 + q, z0: b.z0, z1: b.z1, th: 0.006, ax: 'Z', ...base })),
+      ...bars(H).map(([p, q]): PanelPart => ({ k: 'PERF', x0: b.x0, x1: b.x1, z0: b.z0 + p, z1: b.z0 + q, th: 0.005, ax: 'X', ...base })),
+    ];
+  }
+  const V = f.dir === 'V';
+  const L = V ? W : H;
+  let run: [number, number][];
+  if (f.k === 'PAPAN') {
+    const n = clamp(Math.round(L / f.w), 1, BAR_MAX);
+    run = Array.from({ length: n }, (_, i) => [(L * i) / n + (i ? 0.002 : 0), (L * (i + 1)) / n - (i < n - 1 ? 0.002 : 0)]);
+  } else run = slats(L, f.w, f.gap);
+  const k = f.k === 'PAPAN' ? 'BOARD' : 'SLAT';
+  return run.map(([p, q]): PanelPart => (V ? { k, x0: b.x0 + p, x1: b.x0 + q, z0: b.z0, z1: b.z1, th: SLAT_D, ax: 'Z', ...base } : { k, x0: b.x0, x1: b.x1, z0: b.z0 + p, z1: b.z0 + q, th: SLAT_D, ax: 'X', ...base }));
+}
+
+/**
+ * Potongan satu daun. Desain mencakup seluruh bukaan W × H; daun = rentang [u0, u1] (bagian 0..1) dan punya rangka keliling
+ * sendiri. x hasilnya tetap diukur dari tepi kiri bukaan.
+ */
+export function panelParts(p: RabPanelDesign, W: number, H: number, u0 = 0, u1 = 1): PanelPart[] {
+  const fw = Math.min(pos(p.frame.w, 0.04), W / 6, H / 6);
+  const fd = pos(p.frame.d, 0.04);
+  const [X0, X1] = [W * u0, W * u1];
+  const { rects, joints } = paneLayout({ panes: p.root }, W, H);
+  const bar = (b: Box, ax: 'X' | 'Z', th = fd): PanelPart => ({ k: 'FRAME', ...b, th, ax, mat: p.frame.mat, color: p.frame.color });
+  const out: PanelPart[] = [
+    bar({ x0: X0, x1: X0 + fw, z0: 0, z1: H }, 'Z'),
+    bar({ x0: X1 - fw, x1: X1, z0: 0, z1: H }, 'Z'),
+    bar({ x0: X0 + fw, x1: X1 - fw, z0: 0, z1: fw }, 'X'),
+    bar({ x0: X0 + fw, x1: X1 - fw, z0: H - fw, z1: H }, 'X'),
+  ];
+  const [ix0, ix1, iz0, iz1] = [X0 + fw, X1 - fw, fw, H - fw];
+  for (const j of joints) {
+    const b: Box =
+      j.d === 'X'
+        ? { x0: Math.max(ix0, j.at - fw / 2), x1: Math.min(ix1, j.at + fw / 2), z0: Math.max(iz0, j.from), z1: Math.min(iz1, j.to) }
+        : { x0: Math.max(ix0, j.from), x1: Math.min(ix1, j.to), z0: Math.max(iz0, j.at - fw / 2), z1: Math.min(iz1, j.at + fw / 2) };
+    // Tiang yang jatuh di batas daun sudah menjadi rangka daun itu.
+    const thin = j.d === 'X' ? b.x1 - b.x0 : b.z1 - b.z0;
+    if (thin > fw * 0.3 && b.x1 - b.x0 > EPS && b.z1 - b.z0 > EPS) out.push(bar(b, j.d === 'X' ? 'Z' : 'X', fd - 0.002));
+  }
+  for (const q of rects) {
+    if (q.x1 <= X0 + EPS || q.x0 >= X1 - EPS) continue;
+    const b: Box = {
+      x0: q.x0 <= X0 + EPS ? ix0 : Math.max(ix0, q.x0 + fw / 2),
+      x1: q.x1 >= X1 - EPS ? ix1 : Math.min(ix1, q.x1 - fw / 2),
+      z0: q.z0 <= EPS ? iz0 : q.z0 + fw / 2,
+      z1: q.z1 >= H - EPS ? iz1 : q.z1 - fw / 2,
+    };
+    if (b.x1 - b.x0 > EPS && b.z1 - b.z0 > EPS) out.push(...fillParts(fillOf(q.p.f), b));
+  }
+  return out;
+}
+
+/** Semua daun satu bukaan tertutup, dari kiri ke kanan dilihat dari luar. */
+export function panelLeaves(t: RabOpeningType, W = Number(t.width) || 1, H = Number(t.height) || 1): PanelPart[][] {
+  if (!t.panel) return [];
+  const n = leafCount(t);
+  return Array.from({ length: n }, (_, i) => panelParts(t.panel!, W, H, i / n, (i + 1) / n));
+}
+
+// ---- Mengubah susunan. Ukuran bukaan selalu tetap: bagian di sebelahnya yang menyesuaikan. ----
+
+type Node = Omit<RabPane, 'k'> & { k?: Node[] };
+type Dims = { width: number; height: number };
+const r4 = (v: number) => Math.round(v * 10000) / 10000;
+const sizeOf = (p: RabPane) => pos(p.s, 0.6);
+const axis = (p: RabPane) => (p.d === 'Z' ? 'Z' : 'X');
+const at = (root: Node, path: number[]): Node => path.reduce((p, i) => p.k![i], root);
+
+/** Salinan yang tiap `s`-nya = ukuran sebenarnya (m). */
+function real(root: RabPane, t: Dims): Node {
+  const walk = (p: RabPane, w: number, h: number): Node => {
+    const { k, ...me } = p;
+    if (!k?.length) return { ...me };
+    const X = axis(p) === 'X';
+    const sum = k.reduce((a, q) => a + sizeOf(q), 0);
+    return {
+      ...me,
+      k: k.map((q) => {
+        const s = r4(((X ? w : h) * sizeOf(q)) / sum);
+        return { ...walk(q, X ? s : w, X ? h : s), s };
+      }),
+    };
+  };
+  return walk(root, t.width, t.height);
+}
+
+export const panelLayout = (root: RabPane, t: Dims): { rects: PaneRect[]; joints: PaneJoint[] } => paneLayout({ panes: root }, t.width, t.height);
+
+/** Induk terdekat yang membagi ke arah `d`, dan urutan cabang bagian ini di sana. */
+function ownerOf(root: Node, path: number[], d: 'X' | 'Z'): { par: Node; i: number } | null {
+  for (let n = path.length - 1; n >= 0; n--) {
+    const par = at(root, path.slice(0, n));
+    if (axis(par) === d) return { par, i: path[n] };
+  }
+  return null;
+}
+/** Bagian ini bisa diubah ukurannya ke arah itu? (tidak, bila selebar/setinggi seluruh bukaan). */
+export const canSize = (root: RabPane, path: number[], d: 'X' | 'Z') => !!ownerOf(root as Node, path, d);
+
+/** Ukuran bagian (m); bagian sesudahnya (atau sebelumnya bila ini yang terakhir) yang mengalah. */
+export function setPanelSize(root: RabPane, t: Dims, path: number[], d: 'X' | 'Z', v: number): RabPane {
+  const out = real(root, t);
+  const o = ownerOf(out, path, d);
+  if (!o) return out;
+  const j = o.i < o.par.k!.length - 1 ? o.i + 1 : o.i - 1;
+  if (j < 0) return out;
+  const [me, by] = [o.par.k![o.i], o.par.k![j]];
+  const sum = sizeOf(me) + sizeOf(by);
+  if (sum < 2 * PANEL_MIN) return out;
+  me.s = r4(clamp(v, PANEL_MIN, sum - PANEL_MIN));
+  by.s = r4(sum - me.s);
+  return out;
+}
+
+/** Belah bagian ini menjadi dua sama besar (X = kiri/kanan, Z = atas/bawah). Isiannya sama. */
+export function splitPanel(root: RabPane, t: Dims, path: number[], d: 'X' | 'Z'): { root: RabPane; path: number[] } {
+  const out = real(root, t);
+  const q = panelLayout(root, t).rects.find((x) => x.path.join() === path.join());
+  const len = q ? (d === 'X' ? q.x1 - q.x0 : q.z1 - q.z0) : 0;
+  if (len < 2 * PANEL_MIN) return { root: out, path };
+  const me = at(out, path);
+  const half = r4(len / 2);
+  const f = me.f ? { f: { ...me.f } } : {};
+  const par = path.length ? at(out, path.slice(0, -1)) : null;
+  if (par && axis(par) === d) {
+    const i = path[path.length - 1];
+    me.s = half;
+    par.k!.splice(i + 1, 0, { ...f, s: half });
+    return { root: out, path };
+  }
+  me.d = d;
+  me.k = [{ ...f, s: half }, { ...(me.f ? { f: { ...me.f } } : {}), s: half }];
+  delete me.f;
+  return { root: out, path: [...path, 0] };
+}
+
+/** Hapus bagian; sebelahnya melebar mengisi tempatnya. */
+export function removePanel(root: RabPane, t: Dims, path: number[]): RabPane {
+  if (!path.length) return root;
+  const out = real(root, t);
+  const par = at(out, path.slice(0, -1));
+  const i = path[path.length - 1];
+  const [gone] = par.k!.splice(i, 1);
+  const by = par.k![Math.max(0, i - 1)];
+  by.s = r4(sizeOf(by) + sizeOf(gone));
+  if (par.k!.length > 1) return out;
+  // Sisa satu: pembagiannya dilepas; bila searah kakeknya, isinya digabung.
+  const { s: _, ...only } = par.k![0];
+  void _;
+  const me: Node = { ...only, ...(par.s != null ? { s: par.s } : {}) };
+  if (path.length === 1) return me;
+  const gp = at(out, path.slice(0, -2));
+  const kids = me.k && axis(gp) === axis(me) ? me.k : null;
+  const sum = (kids ?? []).reduce((v, q) => v + sizeOf(q), 0);
+  gp.k!.splice(path[path.length - 2], 1, ...(kids ? kids.map((q) => ({ ...q, s: r4((sizeOf(q) / sum) * sizeOf(me)) })) : [me]));
+  return out;
+}
+
+const mapLeaves = (p: RabPane, fn: (p: RabPane, path: number[]) => RabPane, path: number[] = []): RabPane => (p.k?.length ? { ...p, k: p.k.map((q, i) => mapLeaves(q, fn, [...path, i])) } : fn(p, path));
+
+/** Ganti isian satu bagian (atau semua bagian bila path kosong diberikan null). */
+export const setFill = (root: RabPane, path: number[] | null, f: RabPanelFill): RabPane => mapLeaves(root, (p, at0) => (path && path.join() !== at0.join() ? p : { ...p, f: { ...f } }));
+
+/** Cermin kiri-kanan. */
+export const mirrorPanel = (p: RabPane): RabPane => (p.k?.length ? { ...p, k: (axis(p) === 'X' ? [...p.k].reverse() : [...p.k]).map(mirrorPanel) } : p);
+
+/** Geser garis pembagi ke posisi `v` (m dari kiri, atau dari bawah untuk garis mendatar). */
+export function moveJoint(root: RabPane, t: Dims, j: PaneJoint, v: number): RabPane {
+  // Bagian yang tepi kanan (X) atau tepi bawahnya (Z) berada di garis ini.
+  const q = panelLayout(root, t).rects.find((x) =>
+    j.d === 'X' ? Math.abs(x.x1 - j.at) < 2e-3 && x.z0 >= j.from - 2e-3 && x.z1 <= j.to + 2e-3 : Math.abs(x.z0 - j.at) < 2e-3 && x.x0 >= j.from - 2e-3 && x.x1 <= j.to + 2e-3,
+  );
+  if (!q) return root;
+  const out = real(root, t);
+  // Cabang yang ujungnya tepat di garis: naik selama bagian ini anak terakhir di arah itu.
+  let path = q.path;
+  for (let n = path.length - 1; n >= 0; n--) {
+    const par = at(out, path.slice(0, n));
+    if (axis(par) === j.d && path[n] < par.k!.length - 1) {
+      path = path.slice(0, n + 1);
+      const s0 = sizeOf(at(out, path));
+      return setPanelSize(out, t, path, j.d, s0 + (j.d === 'X' ? v - j.at : j.at - v));
+    }
+  }
+  return root;
+}
+
+// ---- Contoh desain ----
+
+const IRON = '#3a3d42';
+const frame = (w = 0.04, d = 0.04): RabPanelDesign['frame'] => ({ w, d, mm: 1.6, mat: 'BESI', color: IRON });
+const slatH: RabPanelFill = { k: 'BILAH', mat: 'BESI', dir: 'H', w: 0.1, gap: 0.04, color: IRON };
+const slatV: RabPanelFill = { k: 'BILAH', mat: 'BESI', dir: 'V', w: 0.02, gap: 0.03, color: IRON };
+const wood: RabPanelFill = { k: 'PAPAN', mat: 'WPC', dir: 'V', w: 0.08, color: '#9a5f35' };
+export const newPanel = (): RabPanelDesign => ({ root: { f: { ...slatV } }, frame: frame() });
+
+export const PANEL_PRESETS: { id: string; label: string; make: () => RabPanelDesign }[] = [
+  { id: 'KAYU', label: 'Papan kayu tegak', make: () => ({ root: { d: 'X', k: [{ s: 1, f: { ...wood } }, { s: 1, f: { ...wood } }] }, frame: frame(0.05, 0.05) }) },
+  { id: 'BILAH_KAYU', label: 'Bilah tegak + kayu di tepi', make: () => ({ root: { d: 'X', k: [{ s: 0.14, f: { ...wood } }, { s: 0.72, f: { ...slatV } }, { s: 0.14, f: { ...wood } }] }, frame: frame() }) },
+  {
+    id: 'KOMBINASI',
+    label: 'Bilah datar, kayu, bilah rapat',
+    make: () => ({ root: { d: 'X', k: [{ s: 0.6, f: { ...slatH } }, { s: 0.17, f: { ...wood, w: 0.05 } }, { s: 0.23, f: { ...slatH, w: 0.04, gap: 0.03 } }] }, frame: frame() }),
+  },
+  { id: 'PLAT', label: 'Plat solid + bilah atas', make: () => ({ root: { d: 'Z', k: [{ s: 0.3, f: { ...slatH, w: 0.04, gap: 0.03 } }, { s: 0.7, f: { k: 'PLAT', mat: 'BESI', color: IRON } }] }, frame: frame() }) },
+];
+
+// ---- Teks & hitungan ----
+
+const nf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+const cm = (m: number) => nf.format(Math.round(m * 1000) / 10);
+export function fillText(f0?: RabPanelFill): string {
+  const f = fillOf(f0);
+  if (f.k === 'KOSONG') return 'Kosong';
+  if (f.k === 'KACA') return `Kaca${f.frost ? ' buram' : ''}`;
+  const m = f.mat === 'WPC' ? 'WPC' : PANEL_MAT[f.mat!].toLowerCase();
+  if (f.k === 'PLAT') return `Plat ${m}`;
+  if (f.k === 'PERFORASI') return `Perforasi ${m}`;
+  return `${f.k === 'BILAH' ? 'Bilah' : 'Papan'} ${f.dir === 'V' ? 'tegak' : 'datar'} ${m} ${cm(f.w)} cm`;
+}
+/** Ringkas untuk kartu & pencocokan spesifikasi. */
+export function panelText(p: RabPanelDesign): string {
+  const list: string[] = [];
+  mapLeaves(p.root, (q) => {
+    list.push(fillText(q.f));
+    return q;
+  });
+  const uniq = [...new Set(list)];
+  return `${list.length} bagian: ${uniq.join(', ')}`;
+}
+
+/** Berat hollow kotak a × b (m), dinding `mm` (mm), per meter (kg). */
+export const hollowKg = (a: number, b: number, mm: number, mat: 'BESI' | 'ALUMINIUM') => {
+  const t = Math.min(mm / 1000, a / 2, b / 2);
+  return 2 * (a + b - 2 * t) * t * DENSITY[mat];
+};
+
+export interface PanelQty {
+  /** Hollow per ukuran: panjang (m), berat (kg). */
+  hollow: { mat: 'BESI' | 'ALUMINIUM'; label: string; m: number; kg: number }[];
+  /** Luas (m²) per bahan. */
+  wood: Partial<Record<'KAYU' | 'WPC', { m2: number; m: number }>>;
+  plate: Partial<Record<'BESI' | 'ALUMINIUM', number>>;
+  perf: Partial<Record<'BESI' | 'ALUMINIUM', number>>;
+  glass: number;
+  /** Luas permukaan besi yang dicat & kayu yang difinishing (m²). */
+  paintIron: number;
+  finishWood: number;
+}
+
+/** Kebutuhan bahan SATU bukaan. */
+export function panelQty(t: RabOpeningType): PanelQty {
+  const out: PanelQty = { hollow: [], wood: {}, plate: {}, perf: {}, glass: 0, paintIron: 0, finishWood: 0 };
+  const hol = new Map<string, PanelQty['hollow'][number]>();
+  const bar = (mat: 'BESI' | 'ALUMINIUM', a: number, b: number, mm: number, len: number) => {
+    const label = `${nf.format(a * 1000)}×${nf.format(b * 1000)}×${nf.format(mm)} mm`;
+    const h = hol.get(mat + label) ?? { mat, label, m: 0, kg: 0 };
+    h.m += len;
+    h.kg += len * hollowKg(a, b, mm, mat);
+    hol.set(mat + label, h);
+    if (mat === 'BESI') out.paintIron += 2 * (a + b) * len;
+  };
+  const fr = t.panel?.frame;
+  const [W, H] = [Number(t.width) || 1, Number(t.height) || 1];
+  const n = leafCount(t);
+  for (const leaf of panelLeaves(t))
+    for (const q of leaf) {
+      const [w, h] = [q.x1 - q.x0, q.z1 - q.z0];
+      const [len, face] = q.ax === 'X' ? [w, h] : [h, w];
+      if (q.k === 'FRAME') bar(fr!.mat, fr!.w, fr!.d, fr!.mm, len);
+      else if ((q.k === 'SLAT' || q.k === 'BOARD') && (q.mat === 'KAYU' || q.mat === 'WPC')) {
+        const o = (out.wood[q.mat] ??= { m2: 0, m: 0 });
+        o.m2 += w * h;
+        o.m += len;
+        if (q.mat === 'KAYU') out.finishWood += 2 * (face + SLAT_D) * len;
+      } else if (q.k === 'SLAT') bar(q.mat as 'BESI' | 'ALUMINIUM', Math.round(face * 1000) / 1000, SLAT_D, SLAT_MM, len);
+      else if (q.k === 'PLATE') {
+        const m = q.mat as 'BESI' | 'ALUMINIUM';
+        out.plate[m] = (out.plate[m] ?? 0) + w * h;
+        if (m === 'BESI') out.paintIron += 2 * w * h;
+      } else if (q.k === 'GLASS') out.glass += w * h;
+    }
+  // Perforasi dibeli sebagai lembar utuh: luas bagiannya, bukan luas jaringannya.
+  const fw = Math.min(pos(fr?.w, 0.04), W / 6, H / 6);
+  for (const q of t.panel ? paneLayout({ panes: t.panel.root }, W, H).rects : []) {
+    const f = fillOf(q.p.f);
+    if (f.k !== 'PERFORASI') continue;
+    const m = f.mat as 'BESI' | 'ALUMINIUM';
+    let a = 0;
+    for (let i = 0; i < n; i++) {
+      const [X0, X1] = [(W * i) / n, (W * (i + 1)) / n];
+      const x0 = q.x0 <= X0 + EPS ? X0 + fw : q.x0 + fw / 2;
+      const x1 = q.x1 >= X1 - EPS ? X1 - fw : q.x1 - fw / 2;
+      a += Math.max(0, x1 - x0) * Math.max(0, q.z1 - q.z0 - (q.z0 <= EPS ? fw : fw / 2) - (q.z1 >= H - EPS ? fw : fw / 2));
+    }
+    out.perf[m] = (out.perf[m] ?? 0) + a;
+    if (m === 'BESI') out.paintIron += 2 * a;
+  }
+  out.hollow = [...hol.values()];
+  return out;
+}
+
+export interface PanelRow {
+  name: string;
+  unit: string;
+  vol: number;
+  why: string;
+}
+const HARDWARE: Partial<Record<string, string>> = {
+  SWING: 'Engsel, kunci & grendel',
+  PIVOT: 'Engsel, kunci & grendel',
+  DOUBLE_SWING: 'Engsel, kunci & grendel',
+  BIFOLD: 'Engsel lipat, rel, kunci & grendel',
+  SLIDING: 'Roda, rel & kunci geser',
+  BARN: 'Roda gantung, rel & kunci geser',
+};
+/** Kata depan uraian yang dibuat dari desain; dipakai mencocokkan baris lembar lama (lihat panelGone). */
+const ROW_NAMES = ['Rangka & bilah hollow besi', 'Rangka & bilah hollow aluminium', 'Bilah & papan kayu', 'Bilah & papan WPC', 'Plat solid besi', 'Plat solid aluminium', 'Plat perforasi besi', 'Plat perforasi aluminium', 'Kaca tempered 8 mm', 'Cat duco besi', 'Finishing kayu', ...new Set(Object.values(HARDWARE) as string[])];
+
+/**
+ * Baris RAB satu tipe berdesain × n buah. Uraiannya sengaja tanpa kata 'pintu', 'jendela', 'kolom', 'dak' supaya tidak
+ * dikira volume otomatis dinding/struktur.
+ */
+export function panelRows(t: RabOpeningType, n: number): PanelRow[] {
+  const q = panelQty(t);
+  const tail = `pagar tipe ${t.code} (${nf.format(t.width)} × ${nf.format(t.height)} m)`;
+  const each = `${n} buah × `;
+  const out: PanelRow[] = [];
+  const row = (name: string, unit: string, one: number, why: string) => {
+    if (one * n > 0.004) out.push({ name: `${name} ${tail}`, unit, vol: one * n, why });
+  };
+  for (const mat of ['BESI', 'ALUMINIUM'] as const) {
+    const list = q.hollow.filter((h) => h.mat === mat);
+    const kg = list.reduce((a, h) => a + h.kg, 0);
+    row(`Rangka & bilah hollow ${PANEL_MAT[mat].toLowerCase()}`, 'kg', kg, `${each}${nf.format(kg)} kg: ${list.map((h) => `${h.label} ${nf.format(h.m)} m, total ≈ ${Math.ceil((h.m * n * 1.05) / HOLLOW_BAR - 1e-9)} batang @${HOLLOW_BAR} m`).join(' · ')} (cadangan potong 5%)`);
+  }
+  for (const mat of ['KAYU', 'WPC'] as const) {
+    const w = q.wood[mat];
+    if (w) row(`Bilah & papan ${mat === 'WPC' ? 'WPC' : 'kayu'}`, 'm2', w.m2, `${each}${nf.format(w.m2)} m² muka papan, panjang ${nf.format(w.m)} m`);
+  }
+  for (const mat of ['BESI', 'ALUMINIUM'] as const) {
+    const m = PANEL_MAT[mat].toLowerCase();
+    const p = q.plate[mat] ?? 0;
+    row(`Plat solid ${m}`, 'm2', p, `${each}${nf.format(p)} m² tebal ${PLATE_MM} mm ≈ ${nf.format(p * n * (PLATE_MM / 1000) * DENSITY[mat])} kg`);
+    const f = q.perf[mat] ?? 0;
+    row(`Plat perforasi ${m}`, 'm2', f, `${each}${nf.format(f)} m² lembar utuh`);
+  }
+  row('Kaca tempered 8 mm', 'm2', q.glass, `${each}${nf.format(q.glass)} m²`);
+  row('Cat duco besi', 'm2', q.paintIron, `${each}${nf.format(q.paintIron)} m² permukaan rangka, bilah & plat besi`);
+  row('Finishing kayu', 'm2', q.finishWood, `${each}${nf.format(q.finishWood)} m² semua muka papan`);
+  const hw = t.door_variant && HARDWARE[t.door_variant];
+  if (hw) row(hw, 'set', 1, `${n} buah${t.door_variant === 'SLIDING' || t.door_variant === 'BARN' ? `, rel ≈ ${nf.format(2 * t.width)} m per buah` : `, ${leafCount(t)} daun per buah`}`);
+  return out;
+}
+
+const keyOf = (s: string) => s.toLowerCase();
+const GATE_REF = new RegExp(`^KUSEN\\|(?:pagar besi|(?:${ROW_NAMES.map((s) => keyOf(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}) pagar) (tipe .+)$`);
+/**
+ * Baris lembar RAB milik pagar yang hitungannya berganti cara (per m² ⇄ per bahan) atau bahannya tidak dipakai lagi:
+ * volumenya harus 0 supaya pagar yang sama tidak terhitung dua kali. Pagar yang tidak ada lagi di denah tidak disentuh.
+ */
+export function panelGone(sheetRefs: (string | null | undefined)[], sections: { rows: { ref?: string }[] }[]): Set<string> {
+  const want = new Set(sections.flatMap((s) => s.rows.map((r) => r.ref ?? '')));
+  const live = new Set([...want].map((r) => r.match(GATE_REF)?.[1]).filter(Boolean));
+  return new Set(sheetRefs.filter((r): r is string => !!r && !want.has(r) && live.has(r.match(GATE_REF)?.[1])));
+}

@@ -3,9 +3,11 @@ import React from 'react';
 import { WALL_T, openingPrims, type PlacedOpening, type Prim } from '@/lib/rab/rabPlan';
 import { isGarage } from '@/lib/rab/rabGarage';
 import { stairPrims } from '@/lib/rab/rabStairs';
+import { isPanel } from '@/lib/rab/rabPanel';
 import { isCustom } from '@/lib/rab/rabWindowPanes';
 import type { RabOpeningType, RabStair } from '@/types/rab';
 import { GarageFace, PaneFace } from './PaneFace';
+import { PanelFace } from './PanelFace';
 
 const INK = '#27272a';
 type P = [number, number];
@@ -41,13 +43,21 @@ function Paper({ size, children, warm }: { size: string; children: React.ReactNo
   );
 }
 
-/** Pintu, jendela, pagar & roster: simbol denahnya. Jendela kustom & pintu garasi: tampak depannya, karena bedanya ada di sana. */
+/** Pintu, jendela, pagar & roster: simbol denahnya. Jendela kustom, pintu garasi & pagar berdesain: tampak depannya, karena bedanya ada di sana. */
 export function OpeningThumb({ t }: { t: RabOpeningType }) {
   if (isCustom(t) || isGarage(t))
     return (
       <Paper size="h-14 w-14">
         <span className="relative grid h-full w-full place-items-center p-1" data-testid="opening-thumb">
           {isGarage(t) ? <GarageFace t={t} className="max-h-full max-w-full" /> : <PaneFace t={t} className="max-h-full max-w-full" />}
+        </span>
+      </Paper>
+    );
+  if (isPanel(t))
+    return (
+      <Paper size="h-14 w-14">
+        <span className="relative grid h-full w-full place-items-center p-1" data-testid="opening-thumb">
+          <PanelFace t={t} className="max-h-full max-w-full" />
         </span>
       </Paper>
     );
