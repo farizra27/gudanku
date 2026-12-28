@@ -10,6 +10,38 @@ import { calcNum, calcText } from '@/lib/rab/rabCalcu';
 const C = '#1d4ed8';
 const path = (p: Pt[]) => p.map((q) => q.join(',')).join(' ');
 
+/** Geser & cubit denah tetap milik kanvas; hanya ketukan yang diam yang diteruskan. */
+export function useCanvasTap(onTap: (cx: number, cy: number, touch: boolean) => void) {
+  const press = React.useRef<{ off: () => void } | null>(null);
+  React.useEffect(() => () => press.current?.off(), []);
+  const live = React.useRef(onTap);
+  live.current = onTap;
+  return (e: React.PointerEvent) => {
+    press.current?.off();
+    if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    const touch = e.pointerType !== 'mouse';
+    const [id, x, y] = [e.pointerId, e.clientX, e.clientY];
+    const up = (v: PointerEvent) => {
+      if (v.pointerId !== id) return;
+      press.current?.off();
+      if (v.type === 'pointerup' && Math.hypot(v.clientX - x, v.clientY - y) < (touch ? 10 : 6)) live.current(x, y, touch);
+    };
+    const second = (v: PointerEvent) => {
+      if (v.pointerId !== id) press.current?.off();
+    };
+    const off = () => {
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      window.removeEventListener('pointerdown', second, true);
+      press.current = null;
+    };
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    window.addEventListener('pointerdown', second, true);
+    press.current = { off };
+  };
+}
+
 export function CalcLayer({ site, floor, mode, hidden, toWorld, k, angle }: { site: RabSiteModel; floor: number; mode: PickMode; hidden: Set<string>; toWorld: (cx: number, cy: number) => { x: number; y: number }; k: number; angle: number }) {
   const { marks, angle: ang } = useCalc();
   const { areas, lines } = React.useMemo(() => pickTargets(site, floor, hidden), [site, floor, hidden]);
@@ -35,9 +67,7 @@ export function CalcLayer({ site, floor, mode, hidden, toWorld, k, angle }: { si
     const h = memo.get(a.id);
     return h ? { h } : null;
   };
-  const press = React.useRef<{ id: number; x: number; y: number; off: () => void } | null>(null);
-  React.useEffect(() => () => press.current?.off(), []);
-  const hit = (cx: number, cy: number, touch: boolean) => {
+  const down = useCanvasTap((cx: number, cy: number, touch: boolean) => {
     const q = at(cx, cy, touch);
     if (!q) return;
     if (mode !== 'SUDUT') return calc.toggle(q.h);
@@ -48,9 +78,7 @@ export function CalcLayer({ site, floor, mode, hidden, toWorld, k, angle }: { si
     }
     if (first.id !== l.id) calc.angle(angleOf(first, l));
     setFirst(null);
-  };
-  const live = React.useRef(hit);
-  live.current = hit;
+  });
 
   const lbl = (h: Pick<PickHit, 'pts' | 'closed'>, t: string, key: string) => {
     let [x, y] = h.closed ? centroidOf(h.pts) : [(h.pts[0][0] + h.pts[1][0]) / 2, (h.pts[0][1] + h.pts[1][1]) / 2];
@@ -86,31 +114,7 @@ export function CalcLayer({ site, floor, mode, hidden, toWorld, k, angle }: { si
           if (e.pointerType === 'mouse' && !e.buttons) setHot(at(e.clientX, e.clientY, false));
         }}
         onPointerLeave={() => setHot(null)}
-        onPointerDown={(e) => {
-          // Geser & cubit denah tetap milik kanvas; hanya ketukan yang diam yang mengambil angka.
-          press.current?.off();
-          if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
-          const touch = e.pointerType !== 'mouse';
-          const [id, x, y] = [e.pointerId, e.clientX, e.clientY];
-          const up = (v: PointerEvent) => {
-            if (v.pointerId !== id) return;
-            press.current?.off();
-            if (v.type === 'pointerup' && Math.hypot(v.clientX - x, v.clientY - y) < (touch ? 10 : 6)) live.current(x, y, touch);
-          };
-          const second = (v: PointerEvent) => {
-            if (v.pointerId !== id) press.current?.off();
-          };
-          const off = () => {
-            window.removeEventListener('pointerup', up, true);
-            window.removeEventListener('pointercancel', up, true);
-            window.removeEventListener('pointerdown', second, true);
-            press.current = null;
-          };
-          window.addEventListener('pointerup', up, true);
-          window.addEventListener('pointercancel', up, true);
-          window.addEventListener('pointerdown', second, true);
-          press.current = { id, x, y, off };
-        }}
+        onPointerDown={down}
       />
       <g pointerEvents="none">
         {shown.map((m) => shape(m, m.id, true))}

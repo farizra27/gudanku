@@ -43,6 +43,8 @@ const KLIEN: Record<keyof RabSiteModel, boolean> = {
   railing_types: true,
   structure: true,
   notes: false,
+  measures: false,
+  measures_off: false,
   dim_mode: true,
   dim_modes: true,
   gross_dims: true,

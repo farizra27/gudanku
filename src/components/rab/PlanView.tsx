@@ -21,6 +21,7 @@ import { applySideFixes, drawFloor, floorKey, viewSite, floorsOf, roomPolyOf, si
 import { isFreeRoom } from '@/lib/rab/rabGeom';
 import { roomSideLabels } from '@/lib/rab/rabRoomShape';
 import { boundsWithNotes, dimensionPrimsMulti, noteBoxOf } from '@/lib/rab/rabPlanExtras';
+import { measurePrims } from '@/lib/rab/rabMeasure';
 import { DimFilter } from './DimFilter';
 import { unitCopiesFor } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS } from '@/lib/rab/rabExterior';
@@ -154,7 +155,7 @@ export function PlanView({
       ...(showStruct ? structurePrims(vs, floor) : []),
       ...shownBeams(vs, floor, dr.pos),
       ...dr.prims,
-      ...(showDims ? dimensionPrimsMulti(site, floor, dimModes) : []),
+      ...(showDims ? [...dimensionPrimsMulti(site, floor, dimModes), ...measurePrims(vs, floor)] : []),
     ];
     const copies = unitCopiesFor(vs, floor, dr);
     return { ...dr, prims: [...prims, ...copies.prims], bounds: { x0: Math.min(dr.bounds.x0, copies.bounds.x0), y0: Math.min(dr.bounds.y0, copies.bounds.y0), x1: Math.max(dr.bounds.x1, copies.bounds.x1), y1: Math.max(dr.bounds.y1, copies.bounds.y1) } };

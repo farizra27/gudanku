@@ -46,8 +46,8 @@ export function ShotExit({ onExit }: { onExit: () => void }) {
         e.preventDefault();
         e.stopImmediatePropagation();
         exit.current();
-      } else if (e.ctrlKey || e.metaKey || e.key.toLowerCase() === 'k') {
-        // Pintasan editor (undo, tempel, kalkulator) dimatikan; pintasan browser tetap jalan.
+      } else if (e.ctrlKey || e.metaKey || /^[ku]$/i.test(e.key)) {
+        // Pintasan editor (undo, tempel, kalkulator, ukur) dimatikan; pintasan browser tetap jalan.
         e.stopImmediatePropagation();
       }
     };

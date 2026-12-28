@@ -1567,6 +1567,37 @@ export interface RabPlanNote {
   unit_k?: number;
 }
 
+/** 28 Des: ujung garis ukur: as (garis tengah) atau muka yang menghadap objek satunya. */
+export type RabMeasureEnd = 'AS' | 'DALAM';
+/** Objek yang diukur. `i` = nomor sisi (dinding, tanah), ruas (dinding tambahan), atau sudut ruangan terdekat (kolom). */
+export interface RabMeasureRef {
+  k: 'DINDING' | 'TAMBAHAN' | 'TANAH' | 'KOLOM';
+  /** Id ruangan, atau id bidang tanah. */
+  room: string;
+  i: number;
+  /** Id Dinding Tambahan. */
+  xw?: string;
+  /** Letak kolom dari sudut itu (m), searah & tegak lurus sisi ke-i. */
+  du?: number;
+  dv?: number;
+}
+/** 28 Des: satu ukuran dari alat Ukur (lihat rabMeasure.ts). Tidak ikut hitungan RAB. */
+export interface RabMeasure {
+  id: string;
+  /** Hanya bila kedua ujungnya sisi tanah; selain itu lantainya ikut ruangan. */
+  floor?: number;
+  a: RabMeasureRef;
+  b: RabMeasureRef;
+  ea: RabMeasureEnd;
+  eb: RabMeasureEnd;
+  /** Dinding ke dinding: letak garis ukur di sepanjang dinding pertama (0–1). */
+  at?: number;
+  /** Ada kolom: geseran garis ukur ke samping (m). Kosong = otomatis. */
+  off?: number;
+  /** Dua kolom yang tidak segaris: ukur mendatar (X) atau tegak (Y) saja. Kosong = garis lurus antar kolom. */
+  axis?: 'X' | 'Y';
+}
+
 /**
  * Import DXF (15 Des): satu file DXF = satu denah terpisah (site sendiri) yang diedit di Editor DWG
  * sebelum dimasukkan ke canvas utama. Disimpan di RabSiteModel.dxf_imports (ikut sinkron bersama RAB).
@@ -1818,6 +1849,9 @@ export interface RabSiteModel {
   structure?: RabStructure;
   /** Catatan bebas di denah (Tahap 1). */
   notes?: RabPlanNote[];
+  /** 28 Des: ukuran dari alat Ukur, dan pilihan menyembunyikannya di denah (milik tiap perangkat). */
+  measures?: RabMeasure[];
+  measures_off?: boolean;
   /** Mode ukur dimensi dinding di denah (Tahap 1). */
   dim_mode?: DimMode;
   /** DWG Notulen 01 T1: filter dimensi multi-pilihan. Kosong/tidak ada = pakai dim_mode lama; [] = semua mati. */
