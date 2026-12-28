@@ -43,9 +43,9 @@ function Paper({ size, children, warm }: { size: string; children: React.ReactNo
   );
 }
 
-/** Pintu, jendela, pagar & roster: simbol denahnya. Jendela kustom, pintu garasi & pagar berdesain: tampak depannya, karena bedanya ada di sana. */
+/** Pintu, jendela, pagar & roster: simbol denahnya. Jendela kustom, pintu garasi & daun berdesain: tampak depannya, karena bedanya ada di sana. */
 export function OpeningThumb({ t }: { t: RabOpeningType }) {
-  if (isCustom(t) || isGarage(t))
+  if (!isPanel(t) && (isCustom(t) || isGarage(t)))
     return (
       <Paper size="h-14 w-14">
         <span className="relative grid h-full w-full place-items-center p-1" data-testid="opening-thumb">
@@ -57,7 +57,7 @@ export function OpeningThumb({ t }: { t: RabOpeningType }) {
     return (
       <Paper size="h-14 w-14">
         <span className="relative grid h-full w-full place-items-center p-1" data-testid="opening-thumb">
-          <PanelFace t={t} className="max-h-full max-w-full" />
+          <PanelFace t={t} className="absolute inset-1 h-[calc(100%-8px)] w-[calc(100%-8px)]" />
         </span>
       </Paper>
     );

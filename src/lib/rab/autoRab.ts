@@ -438,8 +438,9 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
   for (const t of openingTypes(site)) {
     const n = counts.get(t.id) || 0;
     if (!n) continue;
-    // 28 Des: pagar dari Desainer Panel dihitung per bahan, bukan satu baris per m².
+    // 28 Des: daun dari Desainer Panel dihitung per bahan, bukan satu baris per m² atau per unit; kusennya tetap per unit.
     if (isPanel(t)) {
+      if (t.kind === 'PINTU') rule(E, `${isGarage(t) ? 'Kusen & rel garasi' : 'Kusen'} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan; daunnya dihitung per bahan`);
       for (const r of panelRows(t, n)) rule(E, r.name, r.unit, r.vol, r.why);
       continue;
     }

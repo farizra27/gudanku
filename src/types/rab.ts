@@ -454,7 +454,7 @@ export interface RabPanelDesign {
   off?: true;
   root: RabPane;
   /** Rangka: muka × dalam (m), tebal dinding hollow (mm). */
-  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM'; color: string };
+  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string };
 }
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
@@ -582,7 +582,7 @@ export interface RabOpeningType {
   window_variant?: WindowVariant;
   /** 28 Des: susunan kaca untuk window_variant CUSTOM. */
   panes?: RabPane;
-  /** 28 Des: Desainer Panel (pagar/gerbang). Ada & tidak `off` = daun digambar dan dihitung dari desain ini; mat & color tidak dipakai. */
+  /** 28 Des: Desainer Panel (pagar, pintu, pintu garasi). Ada & tidak `off` = daun digambar dan dihitung dari desain ini; mat & color hanya untuk kusen. */
   panel?: RabPanelDesign;
   /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */
   leaf_count?: number;

@@ -1,10 +1,10 @@
 'use client';
 
-/** 28 Des: Desainer Panel pagar/gerbang: bagi bidang, isian tiap bagian, dan rangka hollow. */
+/** 28 Des: Desainer Panel pagar, pintu, dan pintu garasi: bagi bidang, isian tiap bagian, dan rangka hollow. */
 import React, { useState } from 'react';
 import { Copy, FlipHorizontal2, SplitSquareHorizontal, SplitSquareVertical, Trash2 } from 'lucide-react';
 import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
-import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_MM, FRAME_SIZES, hasDir, hasGap, hasWidth, isPanel, mirrorPanel, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, PANEL_PRESETS, panelLayout, removePanel, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
+import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_MM, FRAME_SIZES, hasDir, hasGap, hasWidth, isPanel, mirrorPanel, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, panelLayout, presetsOf, removePanel, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
 import { ColorField } from './RoomPaintSection';
 import { PanelFace } from './PanelFace';
 import { DraftNumber } from './RabUi';
@@ -21,14 +21,14 @@ export function PanelDesigner({ t, put, readOnly }: { t: RabOpeningType; put: (p
     if (v === on) return;
     const old = t.panel;
     if (v) {
-      const { off: _, ...keep } = old ?? newPanel();
+      const { off: _, ...keep } = old ?? newPanel(t);
       void _;
       put({ panel: keep });
     } else if (old) put({ panel: { ...old, off: true } });
   };
   return (
     <div className="flex flex-col gap-2" data-testid="panel-designer">
-      <div className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 bg-slate-100 p-1" role="group" aria-label="Tampilan pagar">
+      <div className="grid grid-cols-2 gap-1 rounded-control border border-slate-200 bg-slate-100 p-1" role="group" aria-label="Tampilan daun">
         {[
           { v: false, l: 'Standar' },
           { v: true, l: 'Desain panel' },
@@ -65,6 +65,7 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
   };
   const full = readOnly || rects.length >= PANEL_MAX;
   const fr = panel.frame;
+  const woody = fr.mat === 'KAYU';
   const size = `${fr.w}x${fr.d}`;
   return (
     <div className="flex flex-col gap-3 rounded-control border border-slate-200 bg-white p-2.5" data-testid="panel-editor">
@@ -80,9 +81,9 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-slate-600">Mulai dari contoh (mengganti susunan sekarang)</span>
           <div className="grid grid-cols-2 gap-1.5">
-            {PANEL_PRESETS.map((p) => (
+            {presetsOf(t).map((p) => (
               <button key={p.id} type="button" className={`${btn} flex-col !items-stretch`} onClick={() => { put(p.make()); setKey(''); }} data-testid={`panel-preset-${p.id}`}>
-                <PanelFace t={{ ...t, panel: p.make() }} className="mx-auto h-10 max-w-full" />
+                <PanelFace t={{ ...t, panel: p.make() }} className="mx-auto !h-14 !w-full" />
                 <span className="text-center font-medium leading-tight">{p.label}</span>
               </button>
             ))}
@@ -183,7 +184,7 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
       <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
         <span className="col-span-2 text-xs font-bold text-slate-900">Rangka</span>
         <label className={lbl}>
-          Ukuran hollow
+          {woody ? 'Ukuran batang' : 'Ukuran hollow'}
           <select className={sel} disabled={readOnly} value={size} data-testid="panel-frame-size" onChange={(e) => { const [fw, fd] = e.target.value.split('x').map(Number); put({ ...panel, frame: { ...fr, w: fw, d: fd } }); }}>
             {!FRAME_SIZES.some((s) => `${s.w}x${s.d}` === size) && <option value={size}>{`${cm(fr.w)} × ${cm(fr.d)} cm`}</option>}
             {FRAME_SIZES.map((s) => (
@@ -193,7 +194,7 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             ))}
           </select>
         </label>
-        <label className={lbl}>
+        <label className={`${lbl} ${woody ? 'hidden' : ''}`}>
           Tebal hollow
           <select className={sel} disabled={readOnly} value={fr.mm} data-testid="panel-frame-mm" onChange={(e) => put({ ...panel, frame: { ...fr, mm: Number(e.target.value) } })}>
             {[...new Set([...FRAME_MM, fr.mm])].sort((a, b) => a - b).map((m) => (
@@ -203,11 +204,12 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             ))}
           </select>
         </label>
-        <label className={`${lbl} col-span-2`}>
+        <label className={`${lbl} ${woody ? '' : 'col-span-2'}`}>
           Bahan rangka
-          <select className={sel} disabled={readOnly} value={fr.mat} data-testid="panel-frame-mat" onChange={(e) => put({ ...panel, frame: { ...fr, mat: e.target.value as 'BESI' | 'ALUMINIUM' } })}>
+          <select className={sel} disabled={readOnly} value={fr.mat} data-testid="panel-frame-mat" onChange={(e) => { const mat = e.target.value as RabPanelDesign['frame']['mat']; const wood = mat === 'KAYU'; put({ ...panel, frame: { ...fr, mat, ...(wood !== woody ? { color: fillOf({ k: 'BILAH', mat }).color } : {}) } }); }}>
             <option value="BESI">Besi</option>
             <option value="ALUMINIUM">Aluminium</option>
+            <option value="KAYU">Kayu</option>
           </select>
         </label>
         <div className={`${lbl} col-span-2`}>

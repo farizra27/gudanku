@@ -61,7 +61,7 @@ import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp
 import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
-import { isPanel, leafCount, panelParts } from './rabPanel';
+import { clipParts, isPanel, leafCount, panelParts, SLIDE_W, type PanelPart } from './rabPanel';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -2147,8 +2147,30 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       ...(design ? { design } : {}),
       solid: { type: 'box', p0: P(s0, off), p1: P(s1, off), t: th, z0: z0 + za, z1: z0 + zb2 },
     });
+  /** 28 Des: daun pintu dari Desainer Panel, dilihat dari luar ruangan. */
+  const design = kind === 'PINTU' && isPanel(o.type) ? o.type.panel : null;
+  const outLeft = design ? !leftAtA(o, ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1)), P, dv?.into ?? 1) : false;
+  /** Potongan desain (x dari kiri dilihat dari luar) pada bidang s0..s1, alasnya di za. */
+  const putDesign = (parts: PanelPart[], s0: number, s1: number, za: number, off: number, anim?: DoorAnim) => {
+    for (const p of parts) {
+      const [e0, e1] = outLeft ? [s0 + p.x0, s0 + p.x1] : [s1 - p.x1, s1 - p.x0];
+      const solid: Solid3 = { type: 'box', p0: P(e0, off), p1: P(e1, off), t: p.th, z0: z0 + za + p.z0, z1: z0 + za + p.z1 };
+      const glass = p.k === 'GLASS';
+      add({ kind: glass ? 'GLASS' : 'LEAF', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}), ...(glass ? (p.frost ? { color: '#e3eaec' } : {}) : { sub: 'PANEL' as const, color: p.color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat }), solid });
+    }
+  };
   // Revisi 20 Des: daun pintu — kayu = panel pejal (boleh foto desain); aluminium = rangka + kaca di tengah seperti jendela.
   const doorLeaf = (s0: number, s1: number, za: number, zb2: number, th: number, off = 0, anim?: DoorAnim) => {
+    if (design) {
+      // Desain dijajarkan selebar n daun; daun ke-i mengambil bagiannya (daun geser yang menumpang ikut benar).
+      const n = leafCount(o.type);
+      const mid = (s0 + s1) / 2;
+      const [e0, e1] = [o.a + KUSEN, o.b - KUSEN];
+      const i = Math.max(0, Math.min(n - 1, Math.floor(((outLeft ? mid - e0 : e1 - mid) / (e1 - e0)) * n)));
+      const w = s1 - s0;
+      putDesign(panelParts(design, w * n, zb2 - za, i / n, (i + 1) / n).map((p) => ({ ...p, x0: p.x0 - w * i, x1: p.x1 - w * i })), s0, s1, za, off, anim);
+      return;
+    }
     if (isGarage(o.type)) {
       garagePanel(s0, s1, za, zb2, off, anim, true);
       return;
@@ -2165,8 +2187,18 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     box('LEAF', s0 + bw, s1 - bw, za, za + kick, th, off, anim);
     box('GLASS', s0 + bw, s1 - bw, za + kick, zb2 - bw, 0.008, off, anim);
   };
+  /** Bidang utuh daun garasi (s0, s1, z0, z1): desain digambar sekali lalu dipotong per lembar. */
+  let whole: [number, number, number, number] | null = null;
+  let sheet: PanelPart[] | null = null;
   /** 28 Des: panel pintu garasi menurut tampilannya (polos, garis, kotak, kaca, papan). */
   const garagePanel = (s0: number, s1: number, za: number, zb2: number, off: number, anim: DoorAnim | undefined, top: boolean, rows?: number) => {
+    if (design && whole) {
+      const [a0, a1, b0, b1] = whole;
+      const [x0, x1] = outLeft ? [s0 - a0, s1 - a0] : [a1 - s1, a1 - s0];
+      const all = (sheet ??= panelParts(design, a1 - a0, b1 - b0));
+      putDesign(clipParts(all, { x0, x1, z0: za - b0, z1: zb2 - b0 }), a0, a1, b0, off, anim);
+      return;
+    }
     for (const c of panelCells(o.type.garage ?? 'GARIS', s1 - s0, zb2 - za, top, rows)) {
       const th = c.k === 'GLASS' ? 0.008 : c.k === 'BASE' ? (o.type.garage === 'POLOS' ? 0.04 : 0.028) : 0.044;
       box(c.k === 'GLASS' ? 'GLASS' : 'LEAF', s0 + c.x0, s0 + c.x1, za + c.z0, za + c.z1, th, off, anim);
@@ -2187,6 +2219,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const h = zTop - zb;
       const c = P(cx, off);
       const out = v === 'CANOPY' ? h * CANOPY_OUT : 0;
+      whole = [la + 0.004, lb - 0.004, zb + 0.005, zTop - 0.004];
       garagePanel(la + 0.004, lb - 0.004, zb + 0.005, zTop - 0.004, off, { mode: 'TILT', px: c[0], py: c[1], pz: z0 + (zb + zTop) / 2, nx: n[0], ny: n[1], h, out }, true);
       // Rel mendatar di kedua tepi, setinggi ambang atas.
       for (const s of [la - 0.03, lb + 0.03]) steel(P(s, sd * (t / 2)), P(s, sd * (t / 2 + h - out)), 0.03, zTop - 0.02, zTop + 0.03);
@@ -2196,6 +2229,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const [s0, s1] = [la - 0.035, lb + 0.035];
     const zMax = zTop + 0.035;
     const h = zMax - zb;
+    whole = [s0, s1, zb, zMax];
     if (v === 'ROLLING') {
       const m = slatsOf(h);
       const c = P(cx, off);
@@ -2367,7 +2401,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const lz1 = zt - K;
   if (!win) {
     const v = o.type.door_variant || (o.type.garage ? 'SECTIONAL' : 'SWING');
-    const th = 0.04;
+    const th = design ? Math.max(0.03, Math.min(0.1, num(design.frame.d, 0.04))) : 0.04;
     if (isGarage(o.type) && isTrack(v)) {
       garageTrack(v);
       return;
@@ -2393,14 +2427,15 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       }
     } else if (v === 'SLIDING') {
       // Dua panel di rel berbeda; panel di ujung yang berlawanan arah geser bergerak menumpuk panel lainnya.
-      const w = (lb - la) * 0.55;
+      const w = (lb - la) * SLIDE_W;
+      const so = design ? th / 2 + 0.003 : 0.022;
       const d = lb - la - w;
-      doorLeaf(la, la + w, lz0, lz1, 0.03, -0.022, lowS ? undefined : slide(d));
-      doorLeaf(lb - w, lb, lz0, lz1, 0.03, 0.022, lowS ? slide(-d) : undefined);
+      doorLeaf(la, la + w, lz0, lz1, 0.03, -so, lowS ? undefined : slide(d));
+      doorLeaf(lb - w, lb, lz0, lz1, 0.03, so, lowS ? slide(-d) : undefined);
     } else if (v === 'BARN') {
       // Daun barn menggantung di muka dinding sisi bukaan, digeser selebar daun.
       const d = lb - la + 0.1;
-      doorLeaf(la - 0.05, lb + 0.05, lz0, lz1 + 0.03, th, sd * (t / 2 + 0.03), slide(lowS ? -d : d));
+      doorLeaf(la - 0.05, lb + 0.05, lz0, lz1 + 0.03, th, sd * (t / 2 + 0.01 + th / 2), slide(lowS ? -d : d));
     } else doorLeaf(la, lb, lz0, lz1, th, fo, lowS ? rot(la, lb, ho) : rot(lb, la, ho));
     return;
   }
