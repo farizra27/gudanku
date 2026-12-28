@@ -3,6 +3,7 @@
  * denah listrik, dan detail kusen. Tampak, potongan & detail kusen diambil dari model 3D yang sama dengan Editor 3D,
  * jadi selalu cocok dengan denah.
  */
+import { isPanel, panelText } from '@/lib/rab/rabPanel';
 import { facadeOf, sideName, trueName } from '@/lib/rab/rabFacing';
 import * as THREE from 'three';
 import type { DimMode, RabSiteModel, RabWorkSheet } from '@/types/rab';
@@ -419,7 +420,7 @@ function kusenFigs(site: RabSiteModel, m: Model3, scale: number, o: WorkDrawingO
     const sill = front.z0 + 0.02 - zf;
     const [W, H, S] = [(front.h1 - front.h0) * k, (front.z1 - front.z0) * k, (side.h1 - side.h0) * k];
     const info = [
-      `${t.name}${t.mat ? ` · ${MAT_LABEL[t.mat]}` : t.kind === 'PAGAR' ? ' · Besi' : ' · Kayu'}`,
+      isPanel(t) ? `${t.name} · ${panelText(t.panel)}` : `${t.name}${t.mat ? ` · ${MAT_LABEL[t.mat]}` : t.kind === 'PAGAR' ? ' · Besi' : ' · Kayu'}`,
       `Ukuran ${cm(t.width)} × ${cm(t.height)} cm${t.kind === 'JENDELA' ? `, ambang bawah +${cm(Math.max(0, sill))} cm` : ''}`,
       `Jumlah ${u.n.toLocaleString('id-ID')} unit`,
       ...wrap([...u.rooms].map(([n, q]) => (q > 1 ? `${n} (${q})` : n)).join(', '), 62, 1.6).slice(0, 3),

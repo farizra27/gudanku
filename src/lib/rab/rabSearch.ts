@@ -60,6 +60,7 @@ const FEATURES: SearchHit[] = [
   F('Tipe Jendela', 'Bukaan & Pagar', { tab: 'types', find: 'Jendela' }, 'ukuran daun kusen bolongan ambang'),
   F('Tabel Pintu & Jendela (Daftar Kusen)', 'Bukaan & Pagar', { tab: 'types', find: 'Tabel Pintu' }, 'excel tukang kusen jumlah ukuran daun letak'),
   F('Pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'gerbang'),
+  F('Desainer Panel pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'desain panel gerbang bilah kayu wpc plat perforasi kombinasi bahan hollow kustom'),
   F('Roster', 'Bukaan & Pagar', { tab: 'types', find: 'Roster' }, 'lubang angin ventilasi breeze block'),
   F('Kaca Sudut', 'Bukaan & Pagar', { tab: 'types', find: 'Kaca Sudut' }, 'corner glass'),
   F('Ornamen Arch', 'Bukaan & Pagar', { tab: 'types', find: 'Arch' }, 'lengkung profil fasad'),
