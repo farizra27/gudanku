@@ -8,7 +8,7 @@
 import { roomTile, TILE_COLOR, tileFrame } from './rabFloorTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
-import type { RabFurniture, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
@@ -2135,6 +2135,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const op = dv?.key;
   // Revisi 20 Des: warna & material per tipe bukaan. Aluminium hanya hitam/putih (bawaan hitam).
   const look = openingLook(o.type);
+  const leafLook = openingLook(o.type, true);
   const box = (k: Kind3, s0: number, s1: number, za: number, zb2: number, th: number, off = 0, anim?: DoorAnim, design?: string) =>
     add({
       kind: k,
@@ -2143,7 +2144,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       low: false,
       op,
       ...(anim ? { anim } : {}),
-      ...(k !== 'GLASS' && look.color ? { color: look.color } : {}),
+      ...(k !== 'GLASS' && (k === 'LEAF' ? leafLook : look).color ? { color: (k === 'LEAF' ? leafLook : look).color } : {}),
       ...(k !== 'GLASS' && look.mat ? { mat: look.mat } : {}),
       ...(design ? { design } : {}),
       solid: { type: 'box', p0: P(s0, off), p1: P(s1, off), t: th, z0: z0 + za, z1: z0 + zb2 },
@@ -2569,12 +2570,14 @@ function railParts(kind: string, A: Pt, B: Pt, z: number, h: number, pw: number,
 
 /** Pagar bebas: dinding pejal / roster (tebal 12 cm) atau pagar besi (tiang tiap 2 m, jeruji tiap 12 cm). */
 /** Revisi 20 Des: tampilan bukaan per tipe — material & warna efektif (aluminium hanya hitam/putih). */
-export function openingLook(t: { kind?: string; mat?: 'KAYU' | 'ALUMINIUM' | 'BESI'; color?: string }): { mat?: 'KAYU' | 'ALUMINIUM' | 'BESI'; color?: string } {
+export function openingLook(t: Pick<RabOpeningType, 'mat' | 'color' | 'leaf_color'> & { kind?: string }, leaf = false): Pick<RabOpeningType, 'mat' | 'color'> {
   const hex = (v?: string) => (v && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : undefined);
   const mat = t.mat;
-  if (mat === 'ALUMINIUM') return { mat, color: hex(t.color) === ALU_WHITE ? ALU_WHITE : ALU_BLACK };
-  if (mat === 'KAYU') return { mat, color: hex(t.color) || (t.kind === 'PAGAR' ? '#8a6446' : undefined) };
-  return { mat, color: hex(t.color) };
+  // 28 Des: daun boleh berwarna lain; kosong = ikut kusen.
+  const own = (leaf && hex(t.leaf_color)) || hex(t.color);
+  if (mat === 'ALUMINIUM') return { mat, color: own === ALU_WHITE ? ALU_WHITE : ALU_BLACK };
+  if (mat === 'KAYU') return { mat, color: own || (t.kind === 'PAGAR' ? '#8a6446' : undefined) };
+  return { mat, color: own };
 }
 export const ALU_BLACK = '#1f2937';
 export const ALU_WHITE = '#f8fafc';

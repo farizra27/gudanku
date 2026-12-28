@@ -145,7 +145,7 @@ export function OpeningTableModal({ site, readOnly, projectName, onSave, onGo, o
                     value={t.mat === 'ALUMINIUM' ? (t.color === ALU_WHITE ? 'PUTIH' : 'HITAM') : 'KAYU'}
                     aria-label={`Bahan ${t.code}`}
                     data-testid="ot-mat"
-                    onChange={(e) => put(t.id, e.target.value === 'KAYU' ? { mat: undefined, color: undefined } : { mat: 'ALUMINIUM', color: e.target.value === 'PUTIH' ? ALU_WHITE : ALU_BLACK, design_id: undefined })}
+                    onChange={(e) => put(t.id, e.target.value === 'KAYU' ? { mat: undefined, color: undefined, leaf_color: undefined } : { mat: 'ALUMINIUM', color: e.target.value === 'PUTIH' ? ALU_WHITE : ALU_BLACK, leaf_color: undefined, design_id: undefined })}
                   >
                     <option value="KAYU">Kayu</option>
                     <option value="HITAM">Aluminium hitam</option>

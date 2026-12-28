@@ -62,6 +62,7 @@ const FEATURES: SearchHit[] = [
   F('Pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'gerbang'),
   F('Desainer Panel (pagar, pintu, garasi)', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'desain panel gerbang pintu garasi bilah kayu wpc plat perforasi kombinasi bahan hollow kustom'),
   F('Posisi pisah daun', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'lebar daun kiri kanan double swing bifold lipat geser dua daun tidak sama'),
+  F('Warna daun & kusen', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'cat pintu jendela garasi warna daun beda kusen hex aluminium hitam putih'),
   F('Roster', 'Bukaan & Pagar', { tab: 'types', find: 'Roster' }, 'lubang angin ventilasi breeze block'),
   F('Kaca Sudut', 'Bukaan & Pagar', { tab: 'types', find: 'Kaca Sudut' }, 'corner glass'),
   F('Ornamen Arch', 'Bukaan & Pagar', { tab: 'types', find: 'Arch' }, 'lengkung profil fasad'),
