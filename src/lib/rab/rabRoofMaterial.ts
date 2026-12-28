@@ -18,6 +18,7 @@ import { layoutSite, type Prim } from './rabPlan';
 import { roofBox, rooftopRooms } from './rabRooftop';
 import { roofOf } from './rabRooftopIds';
 import type { Pt } from './rabGeom';
+import { tileLookOf } from './rabRoofTiles';
 
 // Salinan kecil dari materialSpecs (tanpa impor Dexie agar rabPlan tetap ringan).
 function activeVersion(spec: Pick<MasterMaterialSpec, 'versions'>): MaterialSpecVersion | null {
@@ -281,6 +282,7 @@ export function matRefOf(spec: MasterMaterialSpec): RoofMatRef {
     ...(e.l ? { eff_l_cm: r3(e.l) } : {}),
     ...(num(v?.pcs_per_pack) ? { pack: num(v?.pcs_per_pack) } : {}),
     ...(num(v?.len_m) && spec.calc === 'BATANG' ? { len_m: num(v?.len_m) } : {}),
+    ...tileLookOf(spec),
   };
 }
 

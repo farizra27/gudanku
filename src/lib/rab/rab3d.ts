@@ -8,7 +8,7 @@
 import { roomTile, TILE_COLOR, tileFrame } from './rabFloorTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
-import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel } from '@/types/rab';
+import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RoofTileProfile } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
@@ -36,7 +36,8 @@ import { roadGeom } from './rabRoad';
 import { extraWallMiter, extraWallSegs } from './rabExtraWall';
 import { kudaFrame, kudaVoid, roofLinesOf, voidBox } from './rabRooftop';
 import { planeMat } from './rabRoofMaterial';
-import { ROOF_COLOR } from './rabRoofElevation';
+import { roofColorOf } from './rabRoofElevation';
+import { ridgeCaps } from './rabRoofTiles';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { roofPlanesOf } from './rabRoofMaterial';
 import { ceilingClear, finishT } from './rabFloorFinish';
@@ -81,7 +82,7 @@ import { drainFloor } from './rabDrain';
 import { bathItems, hostPt, nicheItems, nichesOf } from './rabBath';
 import { plintSegments } from './rabPlint';
 import { roofTruss } from './rabRoofTruss';
-import { downpipes, gablesOf, gutterEdges, rakeEdges, roofFrameOf } from './rabRoofFrame';
+import { defaultNokPerM, downpipes, gablesOf, gutterEdges, rakeEdges, roofFrameOf } from './rabRoofFrame';
 
 export type P3 = [number, number, number];
 
@@ -235,6 +236,8 @@ export interface Item3 {
   mat?: 'KAYU' | 'ALUMINIUM' | 'BESI' | 'KAIN' | 'KERAMIK' | 'LOGAM';
   /** Revisi 20 Des: desain pintu (asset_id Master Desain Pintu) — foto ditempel di muka daun. */
   design?: string;
+  /** Atap genteng berbentuk: bentuk & ukuran efektif keping (m). Mode Realistis menggambar tiap kepingnya timbul. p = 0: keping nok. */
+  rt?: { profile: RoofTileProfile; p: number; l: number; matt?: boolean };
   /** Batch 22: keramik ruangan (hanya bila diatur) — ukuran keping (m), warna, pola & kisi di denah. */
   tile?: { s: number; l: number; color: string; granit: boolean; bond: boolean; ox: number; oy: number; ang: number };
   /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
@@ -1916,8 +1919,9 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const pts = p.top > 1e-6 ? [at(0, 0), at(p.eave, 0), at(p.eave - off, p.run), at(off, p.run)] : [at(0, 0), at(p.eave, 0), at(p.eave / 2, p.run)];
       // Revisi 3D 17 Des: warna & motif material atap (baris genteng / sambungan lembaran), lisplang.
       const m = planeMat(roof, p.id);
-      const col = ROOF_COLOR[m?.roof_kind || 'NONE'];
-      add({ kind: 'ROOF', floor: f, color: col.fill, solid: { type: 'face', pts } });
+      const col = roofColorOf(m);
+      const rt = m?.profile && m.calc === 'BIJI' && num(m.eff_p_cm) > 0 && num(m.eff_l_cm) > 0 ? { profile: m.profile, p: num(m.eff_p_cm) / 100, l: num(m.eff_l_cm) / 100, ...(m.matt ? { matt: true } : {}) } : undefined;
+      add({ kind: 'ROOF', floor: f, color: col.fill, ...(rt ? { rt } : {}), solid: { type: 'face', pts } });
       roofFaces.push(pts);
       add({ kind: 'ROOF', floor: f, color: '#f8fafc', solid: { type: 'box', p0: p.A, p1: p.B, t: 0.03, z0: eave - 0.2, z1: eave + 0.02 } });
       if (m && !p.approx) {
@@ -1934,6 +1938,21 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             const tt = i * step;
             const w = wAt(tt);
             segs.push([lift(at((p.eave - w) / 2, tt)), lift(at((p.eave + w) / 2, tt))]);
+          }
+          if (rt) {
+            // Genteng gelombang tersusun lurus (garis menerus); genteng datar selang-seling per baris.
+            const cols = Math.min(160, Math.ceil(p.eave / effL));
+            const reach = (sv: number) => (off > 1e-9 ? Math.min(p.run, (Math.min(sv, p.eave - sv) / off) * p.run) : p.run);
+            if (rt.profile !== 'FLAT') {
+              for (let j = 1; j < cols; j++) segs.push([lift(at(j * effL, 0)), lift(at(j * effL, reach(j * effL)))]);
+            } else if (cols * n < 2500) {
+              for (let i = 0; i <= n; i++)
+                for (let j = 0; j <= cols; j++) {
+                  const sv = (j + (i % 2 ? 0.5 : 0)) * effL;
+                  const hi = sv > 0.01 && sv < p.eave - 0.01 ? Math.min((i + 1) * step, reach(sv)) : 0;
+                  if (hi > i * step + 0.01) segs.push([lift(at(sv, i * step)), lift(at(sv, hi))]);
+                }
+            }
           }
         } else if ((m.calc === 'LEMBAR' || m.calc === 'BATANG') && effL > 0) {
           const n = Math.min(160, Math.floor(p.eave / effL));
@@ -1956,9 +1975,16 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       }
       return Number.isFinite(zz) ? zz : eave;
     };
-    const capCol = ROOF_COLOR[roof.mat?.roof_kind || 'NONE'].line;
+    const capCol = roofColorOf(roof.mat).line;
+    const capTile = roof.mat?.profile && roof.mat.calc === 'BIJI' ? roof.mat : undefined;
     for (const ln of roofLinesOf(site, r, pos)) {
       if (ln.kind !== 'RIDGE' && ln.kind !== 'HIP') continue;
+      if (capTile) {
+        // Nok genteng: keping setengah lingkaran bertumpuk, warnanya sama dengan genteng.
+        const tris = ridgeCaps([ln.A[0], ln.A[1], roofZ(ln.A)], [ln.B[0], ln.B[1], roofZ(ln.B)], num(roof.nok_per_m, defaultNokPerM(capTile.roof_kind)));
+        if (tris.length) add({ kind: 'ROOF', floor: f, color: roofColorOf(capTile).fill, rt: { profile: capTile.profile!, p: 0, l: 0, ...(capTile.matt ? { matt: true } : {}) }, solid: { type: 'mesh', tris } });
+        continue;
+      }
       const a: P3 = [ln.A[0], ln.A[1], roofZ(ln.A) + 0.05];
       const b: P3 = [ln.B[0], ln.B[1], roofZ(ln.B) + 0.05];
       add({ kind: 'ROOF', floor: f, color: capCol, solid: { type: 'tube', a, b, r: 0.06 } });

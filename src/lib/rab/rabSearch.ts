@@ -13,6 +13,7 @@ import { POINT_LABEL } from './rabPlumbing';
 import { OBJECT_LABEL } from './rabExterior';
 import { LAND_LABEL, landMatLabel, landText } from './rabLand';
 import { pointInPoly } from './rabGeom';
+import { isRooftopRoom } from './rabRooftopIds';
 
 export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe' | 'land';
 export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock';
@@ -131,6 +132,8 @@ export function searchIndex(site: RabSiteModel): SearchHit[] {
   };
   for (const { r, f } of rooms)
     out.push({ id: `r:${r.id}`, group: r.area ? 'Area' : 'Ruangan', title: r.name, sub: `${fl(f)} · ${r.length} × ${r.width} m`, kw: r.area ? 'area' : 'ruangan kamar', go: { floor: f, tab: 'rooms', area: r.area ? 'area' : 'ruangan', pick: { k: 'room', id: r.id }, at: mid(r.id) } });
+  for (const { r, f } of rooms)
+    if (isRooftopRoom(site, r)) out.push({ id: `roof:${r.id}`, group: 'Fitur & pengaturan', title: 'Material atap & genteng keramik', sub: `${r.name}, ${fl(f)}`, kw: 'genteng kanmuri katmuri espanica milenio full flat kia m-class premium warna atap glasir doff tanah liat beton metal spandek nok penutup', go: { floor: f, tab: 'rooms', area: r.area ? 'area' : 'ruangan', pick: { k: 'room', id: r.id }, find: 'Material atap', at: mid(r.id) } });
   for (const a of site.areas || []) out.push({ id: `a:${a.id}`, group: 'Area', title: a.name, sub: fl(a.floor ?? 1), go: { floor: a.floor ?? 1, tab: 'rooms', area: 'area', pick: { k: 'area', id: a.id } } });
   const nameOf = (id: string) => site.rooms.find((r) => r.id === id)?.name ?? '';
   const floorOf = new Map(rooms.map((q) => [q.r.id, q.f]));

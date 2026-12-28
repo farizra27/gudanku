@@ -881,6 +881,8 @@ export class RealKit {
       case 'FOOT':
         return it.color ? this.std('stone', { ...this.pbr('stone', 'stone', 1.2), roughness: 1 }) : this.std('concrete', { ...this.pbr('concrete', 'concrete'), roughness: 1 });
       case 'ROOF':
+        // Genteng berbentuk (keramik/premium): tiap keping timbul, berglasir mengilap atau doff. Nok (p = 0) tanpa warna per keping.
+        if (it.rt) return this.std(`tile${it.color}${it.rt.matt ? 'd' : 'g'}${it.rt.p > 0 ? '' : 'n'}`, { color: paintColor(it.color ?? '#b4532f'), roughness: it.rt.matt ? 0.85 : 0.3, metalness: 0, envMapIntensity: it.rt.matt ? 0.5 : 0.8, vertexColors: it.rt.p > 0 });
         // Genteng: foto abu-abu diwarnai warna material atap.
         if (it.solid.type === 'face') return this.std(`roof${it.color}`, { ...this.pbr('roof', 'roof', 1.4), color: col(0xb45309), roughness: 1, metalness: 0 });
         if (it.solid.type === 'tube') return this.std(`ridge${it.color}`, { color: col(0x7c2d12), roughness: 0.6 });

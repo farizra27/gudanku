@@ -3,12 +3,13 @@
  * Gambar sederhana: massa tiap lantai (per ruangan), dak, dinding/parapet rooftop, dinding kuda-kuda dan bidang atap.
  * Bidang atap digambar dari jauh ke dekat (painter) sehingga bidang belakang tertutup bidang depan.
  */
-import type { RabRoom, RabSiteModel, RoofMaterialKind } from '@/types/rab';
+import type { RabRoom, RabSiteModel, RoofMaterialKind, RoofMatRef } from '@/types/rab';
 import { floorKey, layoutSite, roomPolyOf } from './rabPlan';
 import { kudaVoid, rooftopRooms, voidBox } from './rabRooftop';
 import { isRooftopRoom, kudaWallH, roofOf } from './rabRooftopIds';
 import { planeMat, roofPlanesOf, widthAt, type RoofPlane } from './rabRoofMaterial';
 import { sideFromTo, type Pt } from './rabGeom';
+import { tileLine } from './rabRoofTiles';
 
 export type ElevView = 'S' | 'U' | 'T' | 'B';
 
@@ -42,11 +43,18 @@ export const ROOF_COLOR: Record<RoofMaterialKind | 'NONE', { fill: string; line:
   UPVC: { fill: '#e2e8f0', line: '#64748b' },
   SPANDEK: { fill: '#64748b', line: '#1e293b' },
   ZINCALUME: { fill: '#cbd5e1', line: '#475569' },
+  GENTENG_KERAMIK: { fill: '#a8472c', line: '#6b2a1a' },
   GENTENG_METAL: { fill: '#991b1b', line: '#450a0a' },
   KACA_MEMBRAN: { fill: '#bae6fd', line: '#0369a1', opacity: 0.6 },
   POLIKARBONAT: { fill: '#d9f99d', line: '#4d7c0f', opacity: 0.7 },
   NONE: { fill: '#e2e8f0', line: '#94a3b8' },
 };
+
+/** Warna atap yang digambar: warna pilihan sendiri, atau bawaan jenis materialnya. */
+export function roofColorOf(m?: RoofMatRef): { fill: string; line: string; opacity?: number } {
+  const base = ROOF_COLOR[m?.roof_kind || 'NONE'];
+  return m?.color && /^#[0-9a-f]{6}$/i.test(m.color) ? { ...base, fill: m.color, line: tileLine(m.color) } : base;
+}
 
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 
@@ -183,7 +191,7 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
     if (planes.length) labels.push({ x: (h0 + h1) / 2, y: top, text: `puncak +${top.toFixed(2).replace('.', ',')} m` });
     function drawPlane(p: RoofPlane, z0: number) {
       const m = planeMat(roof!, p.id);
-      const col = ROOF_COLOR[m?.roof_kind || 'NONE'];
+      const col = roofColorOf(m);
       const u: Pt = p.eave > 0 ? [(p.B[0] - p.A[0]) / p.eave, (p.B[1] - p.A[1]) / p.eave] : [1, 0];
       const off = (p.eave - p.top) / 2;
       const at = (s: number, t: number): [number, number] => {
@@ -209,8 +217,14 @@ export function buildElevation(site: RabSiteModel, view: ElevView): Elevation {
           const w = widthAt(p, t);
           lines.push({ a: at((p.eave - w) / 2, t), b: at((p.eave + w) / 2, t), c: col.line, w: 0.6, z: polys.length });
         }
-        // Sambungan antar-genteng (selang-seling per baris).
-        if (effL > 0 && p.eave / effL < 160) {
+        if ((m.profile === 'S' || m.profile === 'M') && effL > 0 && p.eave / effL < 160) {
+          // Genteng gelombang tersusun lurus: garis lembah menerus dari lisplang ke nok.
+          for (let s = effL; s < p.eave - 0.02; s += effL) {
+            const reach = off > 1e-9 ? Math.min(p.run, (Math.min(s, p.eave - s) / off) * p.run) : p.run;
+            if (reach > 0.01) lines.push({ a: at(s, 0), b: at(s, reach), c: col.line, w: 0.45, z: polys.length });
+          }
+        } else if (effL > 0 && p.eave / effL < 160) {
+          // Sambungan antar-genteng (selang-seling per baris).
           for (let i = 0; i < n; i++) {
             const t0 = i * step;
             const w = widthAt(p, t0);
