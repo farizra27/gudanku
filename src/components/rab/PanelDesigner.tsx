@@ -2,11 +2,12 @@
 
 /** 28 Des: Desainer Panel pagar, pintu, dan pintu garasi: bagi bidang, isian tiap bagian, dan rangka hollow. */
 import React, { useState } from 'react';
-import { Copy, FlipHorizontal2, SplitSquareHorizontal, SplitSquareVertical, Trash2 } from 'lucide-react';
+import { ChevronDown, Copy, FlipHorizontal2, Maximize2, Minimize2, SplitSquareHorizontal, SplitSquareVertical, Trash2 } from 'lucide-react';
 import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
-import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_MM, FRAME_SIZES, hasDir, hasGap, hasWidth, isPanel, mirrorPanel, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, panelLayout, presetsOf, removePanel, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
+import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_MM, FRAME_SIZES, hasDir, hasGap, hasWidth, isPanel, mirrorPanel, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, panelLayout, presetsOf, removePanel, sectionBox, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
 import { ColorField } from './RoomPaintSection';
 import { PanelFace } from './PanelFace';
+import { GrooveDots, GrooveEditor, GrooveTools, type DotSel } from './GrooveEditor';
 import { DraftNumber } from './RabUi';
 
 const sel = 'h-9 w-full rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 disabled:bg-slate-50 disabled:text-slate-500';
@@ -38,13 +39,17 @@ export function PanelDesigner({ t, put, readOnly }: { t: RabOpeningType; put: (p
           </button>
         ))}
       </div>
-      {on && <Editor t={t} panel={t.panel} put={(panel) => put({ panel })} readOnly={readOnly} />}
+      {on && <Editor t={t} panel={t.panel} put={(panel, kusen) => put({ panel, ...(kusen && t.mat !== 'ALUMINIUM' ? { color: kusen } : {}) })} readOnly={readOnly} />}
     </div>
   );
 }
 
-function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPanelDesign; put: (p: RabPanelDesign) => void; readOnly: boolean }) {
+function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPanelDesign; put: (p: RabPanelDesign, kusen?: string) => void; readOnly: boolean }) {
   const [key, setKey] = useState('');
+  // Daftar contoh terbuka hanya selama desainnya masih desain awal.
+  const [fresh] = useState(() => JSON.stringify(panel) === JSON.stringify(newPanel(t)));
+  const [big, setBig] = useState(false);
+  const [dot, setDot] = useState<DotSel>({ l: 0, p: 0 });
   const dims = { width: Number(t.width) || 1, height: Number(t.height) || 1 };
   const { rects } = panelLayout(panel.root, dims);
   const q = rects.find((x) => x.path.join('.') === key) ?? rects[0];
@@ -65,6 +70,9 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
   };
   const full = readOnly || rects.length >= PANEL_MAX;
   const fr = panel.frame;
+  const box = sectionBox(panel, q, dims.width, dims.height);
+  const groove = q.p.f?.groove;
+  const free = f.k === 'PLAT' && groove?.mode === 'BEBAS';
   const woody = fr.mat === 'KAYU';
   const size = `${fr.w}x${fr.d}`;
   return (
@@ -72,28 +80,44 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-xs font-bold text-slate-900">Susunan panel ({rects.length} bagian)</span>
-          <span className="text-xs text-slate-500">Dilihat dari luar</span>
+          <button type="button" className={btn} onClick={() => setBig(!big)} aria-pressed={big} data-testid="panel-big">
+            {big ? <Minimize2 /> : <Maximize2 />} {big ? 'Perkecil' : 'Perbesar'}
+          </button>
         </div>
-        <PanelFace t={t} sel={path.join('.')} onPick={(p) => setKey(p.join('.'))} onRoot={readOnly ? undefined : root} className="mx-auto max-h-72 w-full" />
-        <p className="text-xs text-slate-500">Klik satu bagian untuk mengaturnya{rects.length > 1 && !readOnly ? ', atau seret bulatan putih untuk menggeser pembaginya' : ''}.</p>
+        <PanelFace t={t} sel={path.join('.')} onPick={(p) => setKey(p.join('.'))} onRoot={readOnly ? undefined : root} className={`mx-auto w-full ${big ? 'max-h-[72vh]' : 'max-h-72'}`}>
+          {free && !readOnly && <GrooveDots g={groove!} box={box} H={dims.height} W={dims.width} sel={dot} onSel={setDot} onChange={(g) => fill({ groove: g })} />}
+        </PanelFace>
+        <p className="text-xs text-slate-500">Dilihat dari luar. Klik satu bagian untuk mengaturnya{rects.length > 1 && !readOnly ? ', atau seret bulatan putih untuk menggeser pembaginya' : ''}.</p>
+        {free && !readOnly && <GrooveTools g={groove!} box={box} dot={dot} onDot={setDot} onChange={(g) => fill({ groove: g })} />}
       </div>
       {!readOnly && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-slate-600">Mulai dari contoh (mengganti susunan sekarang)</span>
-          <div className="grid grid-cols-2 gap-1.5">
+        <details className="group rounded-control border border-slate-200" open={fresh || undefined} data-testid="panel-presets">
+          <summary className="flex min-h-9 cursor-pointer items-center justify-between gap-2 px-2 text-xs font-semibold text-slate-800">
+            Mulai dari contoh ({presetsOf(t).length})
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+          </summary>
+          <p className="px-2 pb-1.5 text-xs text-slate-500">Contoh mengganti susunan yang sekarang.</p>
+          <div className="grid grid-cols-2 gap-1.5 p-2 pt-0">
             {presetsOf(t).map((p) => (
-              <button key={p.id} type="button" className={`${btn} flex-col !items-stretch`} onClick={() => { put(p.make()); setKey(''); }} data-testid={`panel-preset-${p.id}`}>
+              <button key={p.id} type="button" className={`${btn} flex-col !items-stretch`} onClick={() => { put(p.make(), p.kusen); setKey(''); setDot({ l: 0, p: 0 }); }} data-testid={`panel-preset-${p.id}`}>
                 <PanelFace t={{ ...t, panel: p.make() }} className="mx-auto !h-14 !w-full" />
                 <span className="text-center font-medium leading-tight">{p.label}</span>
               </button>
             ))}
           </div>
-        </div>
+        </details>
       )}
       <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
-        <span className="col-span-2 text-xs font-bold text-slate-900" data-testid="panel-title">
-          Bagian {rects.indexOf(q) + 1} dari {rects.length}
-        </span>
+        <div className="col-span-2 flex min-h-9 items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-900" data-testid="panel-title">
+            Bagian {rects.indexOf(q) + 1} dari {rects.length}
+          </span>
+          {!readOnly && rects.length > 1 && (
+            <button type="button" className={`${btn} !text-red-700 hover:bg-red-50`} title="Bagian di sebelahnya melebar mengisi tempatnya" onClick={() => { root(removePanel(panel.root, dims, path)); setKey(''); }} data-testid="panel-del">
+              <Trash2 /> Hapus bagian
+            </button>
+          )}
+        </div>
         <label className={lbl}>
           Lebar bagian (cm)
           <DraftNumber value={cm(w)} decimals={1} disabled={readOnly || !canSize(panel.root, path, 'X')} aria-label="Lebar bagian (cm)" data-testid="panel-w" onCommit={(v) => v > 0 && root(setPanelSize(panel.root, dims, path, 'X', v / 100))} className={num} />
@@ -167,6 +191,7 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             Kaca buram
           </label>
         )}
+        {f.k === 'PLAT' && <GrooveEditor g={groove} box={box} readOnly={readOnly} onDot={setDot} onChange={(g) => fill({ groove: g })} />}
         {!readOnly && rects.length > 1 && (
           <div className="col-span-2 grid grid-cols-2 gap-1.5">
             <button type="button" className={btn} onClick={() => root(setFill(panel.root, null, q.p.f ?? { k: 'BILAH' }))} data-testid="panel-fill-all">
@@ -175,14 +200,18 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             <button type="button" className={btn} onClick={() => root(mirrorPanel(panel.root))} data-testid="panel-mirror">
               <FlipHorizontal2 /> Cerminkan susunan
             </button>
-            <button type="button" className={`${btn} col-span-2 text-red-700 hover:bg-red-50`} onClick={() => { root(removePanel(panel.root, dims, path)); setKey(''); }} data-testid="panel-del">
-              <Trash2 /> Hapus bagian ini
-            </button>
           </div>
         )}
       </div>
       <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
         <span className="col-span-2 text-xs font-bold text-slate-900">Rangka</span>
+        <label className="col-span-2 inline-flex items-start gap-1.5 text-xs font-semibold text-slate-700">
+          <input type="checkbox" className="mt-px h-4 w-4 shrink-0 accent-primary" disabled={readOnly} checked={!!fr.flush} onChange={(e) => put({ ...panel, frame: { ...fr, flush: e.target.checked || undefined } })} data-testid="panel-flush" />
+          <span>
+            Daun rata, rangka di dalam
+            <span className="block font-normal text-slate-500">Rangkanya tidak terlihat, tetapi tetap dihitung di RAB. Platnya dihitung dua muka.</span>
+          </span>
+        </label>
         <label className={lbl}>
           {woody ? 'Ukuran batang' : 'Ukuran hollow'}
           <select className={sel} disabled={readOnly} value={size} data-testid="panel-frame-size" onChange={(e) => { const [fw, fd] = e.target.value.split('x').map(Number); put({ ...panel, frame: { ...fr, w: fw, d: fd } }); }}>

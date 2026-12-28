@@ -42,7 +42,7 @@ import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
-import { geomOf, sealTris } from './dwg3dGeom';
+import { geomOf, meshLines, sealTris } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
 import { makeSeams, makeUnionEdges } from './dwg3dEdges';
 
@@ -1495,7 +1495,7 @@ export function Dwg3DView({
       const lg = lineGeomOf(it);
       const ug = union && (painted || it.kind === 'FLOOR') && it.kind !== 'TOPIAN' && it.floor !== GROUND && !sel ? union(it) : null;
       const edges = new THREE.LineSegments(
-        lg ?? ug ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' || it.solid.type === 'loft' || ((it.kind === 'SAN' || it.kind === 'FURN' || it.net) && it.solid.type === 'tube') ? 30 : 20),
+        lg ?? ug ?? meshLines(it) ?? new THREE.EdgesGeometry(g, it.solid.type === 'cyl' || it.solid.type === 'cone' || it.solid.type === 'loft' || ((it.kind === 'SAN' || it.kind === 'FURN' || it.net) && it.solid.type === 'tube') ? 30 : 20),
         (kit && !sel && v !== 2) || it.kind === 'CEIL' || (painted && it.kind !== 'WALL' && it.kind !== 'TOPIAN' && !ug) ? noEdge : lg ? edgeOf(it.color || 0x475569) : painted ? edgeOf(0x64748b) : lm,
       );
       mesh.userData.shown = v === 1;

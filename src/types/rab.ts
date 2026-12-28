@@ -446,6 +446,40 @@ export interface RabPanelFill {
   gap?: number;
   /** Kaca buram. */
   frost?: boolean;
+  /** 28 Des: tali air & bevel (hanya isian PLAT). */
+  groove?: RabGroove;
+}
+
+/** Garis bebas tali air: dots dalam pecahan bidang bagiannya (x dari kiri dilihat dari luar, z dari bawah, 0..1). */
+export interface RabGrooveLine {
+  pts: readonly { x: number; z: number }[];
+  closed?: boolean;
+}
+/** 28 Des: tali air & bevel; susunan & nama mengikuti spesifikasi grooveConfig dari Fariz. Ukuran dalam mm, sudut dalam derajat. */
+export interface RabGroove {
+  /** POLA = berulang menurut layoutAndArray; BEBAS = garis dari `lines`; OFF = disimpan tetapi tidak dipakai. */
+  mode: 'OFF' | 'POLA' | 'BEBAS';
+  /** bevelAngle diukur dari garis tegak lurus muka panel. */
+  profile: { type: 'U_GROOVE' | 'V_GROOVE' | 'TRAPEZOID'; width: number; depth: number; bevelAngle: number; cornerRadius: number };
+  spanAndCaps: { lengthMode: 'FULL' | 'CUSTOM'; customLength: number; endCapStyle: 'FLAT' | 'TAPERED' };
+  layoutAndArray: {
+    orientation: 'HORIZONTAL' | 'VERTICAL' | 'DIAGONAL';
+    diagonalAngle: number;
+    /** Diagonal dicerminkan di tengah bidang. */
+    chevron?: boolean;
+    distributionMode: 'FIXED_SPACING' | 'EQUAL_DIVISION';
+    spacing: number;
+    count: number;
+    edgeMargin: number;
+    alignment: 'START' | 'CENTER' | 'END';
+    /** Geseran pola: X ke kanan, Y ke bawah. */
+    offsetX: number;
+    offsetY: number;
+  };
+  visual: { innerColor: string };
+  lines?: readonly RabGrooveLine[];
+  /** false = hanya di muka luar. */
+  both?: boolean;
 }
 
 /** 28 Des: Desainer Panel. Rangka hollow yang dibagi bebas, tiap bagian punya isian sendiri. Dilihat dari LUAR. */
@@ -454,7 +488,7 @@ export interface RabPanelDesign {
   off?: true;
   root: RabPane;
   /** Rangka: muka × dalam (m), tebal dinding hollow (mm). */
-  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string };
+  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string; /** Rangka di dalam daun: muka daun rata, rangkanya tidak terlihat. */ flush?: boolean };
 }
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */

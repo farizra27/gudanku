@@ -3,6 +3,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Item3 } from '@/lib/rab/rab3d';
 
+/** Benda yang garis tepinya sudah ditentukan (panel bertali air). */
+export function meshLines(it: Item3): THREE.BufferGeometry | null {
+  if (it.solid.type !== 'mesh' || !it.solid.lines) return null;
+  const v = it.solid.lines.flatMap(([a, b]) => [a[0], a[2], a[1], b[0], b[2], b[1]]);
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+}
+
 /** Geometri three.js dari satu item model. */
 export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry {
   const s = it.solid;
