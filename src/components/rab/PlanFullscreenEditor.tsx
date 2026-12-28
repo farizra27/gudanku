@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
+import { isUneven } from '@/lib/rab/rabLeaves';
 import { isCustom } from '@/lib/rab/rabWindowPanes';
 import { WindowGroupCard } from './WindowGroupCard';
 import { ShotExit } from './ShotExit';
@@ -5202,7 +5203,7 @@ export function PlanFullscreenEditor({
                               )
                             }
                           >
-                            <FlipHorizontal2 /> {isCustom(selectedOp.type) ? 'Cermin' : selectedOp.hand === 'LEFT' ? 'Kiri' : 'Kanan'}
+                            <FlipHorizontal2 /> {isCustom(selectedOp.type) || (isUneven(selectedOp.type) && selectedOp.type.door_variant !== 'SLIDING') ? 'Cermin' : selectedOp.hand === 'LEFT' ? 'Kiri' : 'Kanan'}
                           </button>
                           {!isCustom(selectedOp.type) && (
                           <button

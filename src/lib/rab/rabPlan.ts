@@ -10,6 +10,7 @@ import { landWallPrims } from './rabPlotFrame';
 import { holeW, KUSEN } from './rabOpeningSize';
 import { isCustom, paneLayout } from './rabWindowPanes';
 import { CANOPY_OUT, isTrack, TRACK_R } from './rabGarage';
+import { isUneven, splitOf } from './rabLeaves';
 import { clampGap, lineUpGroups, patchPlacements, type GroupSlot } from './rabWindowGroup';
 import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
@@ -1037,8 +1038,8 @@ function arrowHead(layer: Layer, tipX: number, tipY: number, dirX: number, dirY:
 }
 
 export function openingPrims(op0: PlacedOpening, t2: number): Prim[] {
-  // Jendela kustom dicerminkan bila arah unit ini berbeda dari bawaan tipenya.
-  const op = isCustom(op0.type) ? { ...op0, mir: op0.hand !== (op0.type.swing_hand ?? 'LEFT') } : op0;
+  // Jendela kustom & daun yang tidak sama lebar dicerminkan bila arah unit ini berbeda dari bawaan tipenya.
+  const op = isCustom(op0.type) || isUneven(op0.type) ? { ...op0, mir: op0.hand !== (op0.type.swing_hand ?? 'LEFT') } : op0;
   if (op.dside == null) return openingPrimsHV(op as PlacedOpening & { o: 'H' | 'V' }, t2);
   // Tahap 3: ruangan diputar / bersisi miring → arah dalam dari geometri, ayun kiri/kanan dihitung dari titik awal sisi.
   const hand: SwingHand = op.rev ? (op.hand === 'LEFT' ? 'RIGHT' : 'LEFT') : op.hand;
@@ -1107,7 +1108,7 @@ function garagePrims(op: PlacedOpening & { o: 'H' | 'V' }, layer: Layer, t2: num
   return out;
 }
 
-function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[] {
+function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V'; mir?: boolean }, t2: number): Prim[] {
   const layer: Layer = op.type.kind === 'PINTU' ? 'PINTU' : op.type.kind === 'PAGAR' || op.type.kind === 'ROSTER' ? 'PAGAR' : 'JENDELA';
   const out: Prim[] = [];
   // Revisi 14 Des: pagar bisa bertampilan seperti pintu (swing/geser/...) di layer PAGAR (warna berbeda).
@@ -1123,9 +1124,11 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
 
   if (op.type.kind === 'PINTU' || gate) {
     const variant = op.type.door_variant || 'SWING';
+    // Garis pisah daun: `split` diukur dari kiri dilihat dari luar, yaitu dari ujung b bila ujung a ada di kiri orang di dalam.
+    const cut = ((op.side === 1 || op.side === 2) !== !!op.mir ? 1 - splitOf(op.type) : splitOf(op.type)) * (op.b - op.a) + op.a;
     if (isTrack(variant)) out.push(...garagePrims(op, layer, t2));
     else if (variant === 'SLIDING') {
-      const mid = (op.a + op.b) / 2;
+      const mid = cut;
       const overlap = Math.min(0.06, (op.b - op.a) * 0.1);
       const off = t2 * 0.38;
       // Rel tengah + 2 panel geser paralel + panah arah geser
@@ -1167,7 +1170,7 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
       out.push(...(op.o === 'H' ? arrowHead(layer, tip, rc2, slide, 0) : arrowHead(layer, rc2, tip, 0, slide)));
     } else if (variant === 'DOUBLE_SWING') {
       // DWG Notulen 01 T4: dua daun ayun, engsel di kedua tepi kusen.
-      const mid = r3((op.a + op.b) / 2);
+      const mid = r3(cut);
       out.push(line(layer, op.o, op.c, op.a, op.b));
       out.push(...swingPrims(layer, op.o, op.c, op.a, mid, op.side, 'LEFT', op.dir, t2, 90));
       out.push(...swingPrims(layer, op.o, op.c, mid, op.b, op.side, 'RIGHT', op.dir, t2, 90));
@@ -1175,7 +1178,6 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
       // 27 Des: double bifold = dua pasang daun lipat di rel tengah, digambar setengah terlipat ke arah bukanya.
       const inward = op.side === 0 || op.side === 1 ? -1 : 1;
       const sign = op.dir === 'IN' ? inward : -inward;
-      const p = (op.b - op.a) / 4;
       const at = (s: number, off: number): [number, number] => (op.o === 'H' ? [r3(s), r3(op.c + off)] : [r3(op.c + off), r3(s)]);
       const leaf = ([x1, y1]: [number, number], [x2, y2]: [number, number]) => {
         const L = Math.hypot(x2 - x1, y2 - y1) || 1;
@@ -1187,8 +1189,8 @@ function openingPrimsHV(op: PlacedOpening & { o: 'H' | 'V' }, t2: number): Prim[
         });
       };
       out.push(line(layer, op.o, op.c, op.a, op.b));
-      const [dx, dy] = [p * Math.cos(BIFOLD_ANG), sign * p * Math.sin(BIFOLD_ANG)];
-      for (const [h, k] of [[op.a, 1], [op.b, -1]] as const) {
+      for (const [h, k, p] of [[op.a, 1, (cut - op.a) / 2], [op.b, -1, (op.b - cut) / 2]] as const) {
+        const [dx, dy] = [p * Math.cos(BIFOLD_ANG), sign * p * Math.sin(BIFOLD_ANG)];
         leaf(at(h, 0), at(h + k * dx, dy));
         leaf(at(h + k * dx, dy), at(h + k * 2 * dx, 0));
         const [cx, cy] = at(h + k * 2 * dx, 0);

@@ -3,6 +3,7 @@
  * Rel, gulungan & daun terbukanya ada di sisi "Buka ke" (bawaan: di dalam ruangan).
  */
 import type { DoorVariant, GaragePanel, RabOpeningType } from '@/types/rab';
+import { leafSpans } from './rabLeaves';
 
 export const isGarage = (t: Pick<RabOpeningType, 'kind' | 'garage'>) => t.kind === 'PINTU' && !!t.garage;
 /** Pintu biasa (bukan garasi). */
@@ -106,7 +107,8 @@ export function garageFront(t: RabOpeningType): PanelCell[] {
     const n = sectionsOf(h);
     return Array.from({ length: n }, (_, i) => shift(panelCells(st, w, h / n, i === n - 1, 1), 0, (h * i) / n)).flat();
   }
-  const n = v === 'SECT_SIDE' ? sectionsOf(w) : v === 'BIFOLD' ? 4 : v === 'DOUBLE_SWING' || v === 'SLIDING' ? 2 : 1;
-  return Array.from({ length: n }, (_, i) => shift(panelCells(st, w / n, h, true), (w * i) / n, 0)).flat();
+  const n = sectionsOf(w);
+  const spans = v === 'SECT_SIDE' ? Array.from({ length: n }, (_, i) => [i / n, (i + 1) / n]) : leafSpans(t);
+  return spans.flatMap(([u0, u1]) => shift(panelCells(st, w * (u1 - u0), h, true), w * u0, 0));
 }
 export const slatsOf = (h: number) => Math.max(8, Math.min(30, Math.round(h / 0.1)));

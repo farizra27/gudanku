@@ -5,6 +5,7 @@ import React from 'react';
 import type { RabOpeningType } from '@/types/rab';
 import { paneLayout, paneText, type PaneRect } from '@/lib/rab/rabWindowPanes';
 import { garageFront } from '@/lib/rab/rabGarage';
+import { splitOf } from '@/lib/rab/rabLeaves';
 
 const nss = { vectorEffect: 'non-scaling-stroke' } as const;
 const K = 5;
@@ -103,6 +104,7 @@ export function GarageFace({ t, className }: { t: RabOpeningType; className?: st
   const s = Math.min(W, H);
   const [cx, cy, a, L] = [W / 2, H / 2, s * 0.12, s * 0.27];
   const up = `M${cx} ${cy + L}V${cy - L}M${cx - a} ${cy - L + a}L${cx} ${cy - L}L${cx + a} ${cy - L + a}`;
+  const mx = W * splitOf(t);
   const k = left ? -1 : 1;
   const side = `M${cx - k * L} ${cy}H${cx + k * L}M${cx + k * (L - a)} ${cy - a}L${cx + k * L} ${cy}L${cx + k * (L - a)} ${cy + a}`;
   const mark =
@@ -113,9 +115,9 @@ export function GarageFace({ t, className }: { t: RabOpeningType; className?: st
         : v === 'TILT' || v === 'CANOPY'
           ? `M${cx - L} ${cy + L}L${cx} ${cy - L * 0.6}L${cx + L} ${cy + L}`
           : v === 'DOUBLE_SWING'
-            ? `M${cx} ${H * 0.06}L${W * 0.04} ${cy}L${cx} ${H * 0.94}M${cx} ${H * 0.06}L${W * 0.96} ${cy}L${cx} ${H * 0.94}`
+            ? `M${mx} ${H * 0.06}L${W * 0.04} ${cy}L${mx} ${H * 0.94}M${mx} ${H * 0.06}L${W * 0.96} ${cy}L${mx} ${H * 0.94}`
             : v === 'BIFOLD'
-              ? `M${W * 0.25} ${H * 0.06}L${W * 0.03} ${cy}L${W * 0.25} ${H * 0.94}M${W * 0.75} ${H * 0.06}L${W * 0.97} ${cy}L${W * 0.75} ${H * 0.94}`
+              ? `M${mx / 2} ${H * 0.06}L${W * 0.03} ${cy}L${mx / 2} ${H * 0.94}M${(mx + W) / 2} ${H * 0.06}L${W * 0.97} ${cy}L${(mx + W) / 2} ${H * 0.94}`
               : side;
   return (
     <svg viewBox={`${-K - 6} ${-K - 6} ${W + 2 * K + 12} ${H + K + 12}`} className={className} data-testid="garage-face" aria-hidden>

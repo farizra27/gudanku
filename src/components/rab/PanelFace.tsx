@@ -5,6 +5,7 @@ import React from 'react';
 import type { RabOpeningType, RabPane } from '@/types/rab';
 import type { PaneJoint } from '@/lib/rab/rabWindowPanes';
 import { fillText, moveJoint, panelLayout, panelLeaves } from '@/lib/rab/rabPanel';
+import { leafSpans } from '@/lib/rab/rabLeaves';
 
 const nss = { vectorEffect: 'non-scaling-stroke' } as const;
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('id-ID');
@@ -51,8 +52,8 @@ export function PanelFace({ t, sel, onPick, onRoot, className }: { t: RabOpening
         )),
       )}
       {/* Batas daun. */}
-      {leaves.slice(1).map((_, i) => (
-        <line key={i} x1={(W * (i + 1)) / leaves.length} x2={(W * (i + 1)) / leaves.length} y1={0} y2={H} stroke="#fff" strokeWidth={1.2} {...nss} pointerEvents="none" />
+      {leafSpans(t).slice(1).map(([u], i) => (
+        <line key={i} x1={W * u} x2={W * u} y1={0} y2={H} stroke="#fff" strokeWidth={1.2} {...nss} pointerEvents="none" />
       ))}
       {edit &&
         rects.map((q, i) => {
