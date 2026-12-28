@@ -4,15 +4,22 @@
 import React from 'react';
 import type { RabOpeningType, RabPane } from '@/types/rab';
 import type { PaneJoint } from '@/lib/rab/rabWindowPanes';
-import { fillText, moveJoint, panelLayout, panelLeaves } from '@/lib/rab/rabPanel';
+import { fillText, moveJoint, panelLayout, panelLeaves, type PanelPart } from '@/lib/rab/rabPanel';
 import { leafSpans } from '@/lib/rab/rabLeaves';
+import { rectPoly } from '@/lib/rab/rabPanelShape';
 import { grooveShapes } from '@/lib/rab/rabGroove';
 
 const nss = { vectorEffect: 'non-scaling-stroke' } as const;
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('id-ID');
 
+const tint = (q: PanelPart) => (q.k === 'GLASS' ? (q.frost ? '#d5dfe3' : '#bfdbfe') : q.color);
+/** Garis tepi & lubang satu potongan (cm, y ke bawah). */
+const path = (q: PanelPart, H: number) =>
+  [q.poly ?? rectPoly(q), ...(q.holes ?? [])].map((r) => `M${r.map(([x, z]) => `${Math.round(x * 1e4) / 100} ${Math.round((H - z * 100) * 100) / 100}`).join('L')}Z`).join('');
+
 export function PanelFace({ t, sel, onPick, onRoot, className, children }: { t: RabOpeningType; /** Bagian terpilih (path). */ sel?: string; onPick?: (path: number[]) => void; /** Garis pembagi bisa diseret. */ onRoot?: (root: RabPane) => void; className?: string; /** Lapisan sunting di atas gambar (cm, y ke bawah). */ children?: React.ReactNode }) {
   const svg = React.useRef<SVGSVGElement>(null);
+  const uid = React.useId();
   const drag = React.useRef<{ j: PaneJoint; root: RabPane } | null>(null);
   const [w, h] = [Number(t.width) || 1, Number(t.height) || 1];
   const [W, H] = [w * 100, h * 100];
@@ -45,15 +52,24 @@ export function PanelFace({ t, sel, onPick, onRoot, className, children }: { t: 
     if (d && p) onRoot?.(moveJoint(d.root, { width: w, height: h }, d.j, Math.round((d.j.d === 'X' ? p.x : p.z) * 100) / 100));
   };
   return (
-    <svg ref={svg} viewBox={`${-m - 1} -2 ${W + m + 3} ${H + m + 4}`} className={className} role="img" aria-label="Tampak panel dari luar" data-testid="panel-face">
+    <svg ref={svg} viewBox={`${-m - 1} -2 ${W + m + 3} ${H + m + 4}`} className={`${className ?? ''} ${children ? 'overflow-visible' : ''}`} role="img" aria-label="Tampak panel dari luar" data-testid="panel-face">
       <rect x={0} y={0} width={W} height={H} fill="#eef0ec" />
       {leaves.flatMap((l, i) =>
-        l.map((q, k) => (
-          <rect key={`${i}.${k}`} x={q.x0 * 100} y={H - q.z1 * 100} width={(q.x1 - q.x0) * 100} height={(q.z1 - q.z0) * 100} fill={q.k === 'GLASS' ? (q.frost ? '#d5dfe3' : '#bfdbfe') : q.color} stroke="#18181b" strokeOpacity={q.k === 'PERF' || q.k === 'SLAT' ? 0 : 0.35} strokeWidth={0.6} {...nss} pointerEvents="none" />
+        l.map((q, k) => q.poly || q.holes ? (
+          <path key={`${i}.${k}`} d={path(q, H)} fillRule="evenodd" fill={tint(q)} stroke="#18181b" strokeOpacity={q.k === 'PERF' || q.k === 'SLAT' ? 0 : 0.35} strokeWidth={0.6} {...nss} pointerEvents="none" data-testid={q.holes ? 'panel-laser' : undefined} />
+        ) : (
+          <rect key={`${i}.${k}`} x={q.x0 * 100} y={H - q.z1 * 100} width={(q.x1 - q.x0) * 100} height={(q.z1 - q.z0) * 100} fill={tint(q)} stroke="#18181b" strokeOpacity={q.k === 'PERF' || q.k === 'SLAT' ? 0 : 0.35} strokeWidth={0.6} {...nss} pointerEvents="none" />
         )),
       )}
       {leaves.flatMap((l, i) =>
-        l.flatMap((q, k) => (q.cuts ? grooveShapes(q, q.cuts).map((c, n) => <polygon key={`${i}.${k}.${n}`} points={c.pts.map(([x, z]) => `${x * 100},${H - z * 100}`).join(' ')} fill={c.color} stroke={c.color} strokeWidth={0.7} {...nss} pointerEvents="none" data-testid="panel-groove" />) : [])),
+        l.flatMap((q, k) => (q.cuts ? [
+          q.poly && (
+            <clipPath key={`c${i}.${k}`} id={`${uid}${i}.${k}`}>
+              <path d={path(q, H)} />
+            </clipPath>
+          ),
+          ...grooveShapes(q, q.cuts).map((c, n) => <polygon key={`${i}.${k}.${n}`} clipPath={q.poly ? `url(#${uid}${i}.${k})` : undefined} points={c.pts.map(([x, z]) => `${x * 100},${H - z * 100}`).join(' ')} fill={c.color} stroke={c.color} strokeWidth={0.7} {...nss} pointerEvents="none" data-testid="panel-groove" />),
+        ] : [])),
       )}
       {/* Batas daun. */}
       {leafSpans(t).slice(1).map(([u], i) => (

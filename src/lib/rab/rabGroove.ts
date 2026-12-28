@@ -3,7 +3,9 @@
  * gambar kartu, 3D, dan RAB membaca potongan yang sama. Setelan disimpan dalam mm, koordinat hitungan dalam m
  * (x dari kiri dilihat dari luar, z dari bawah, y ke arah luar). Modul murni.
  */
+import earcut from 'three/src/extras/lib/earcut.js';
 import type { RabGroove, RabGrooveLine } from '@/types/rab';
+import { lengthIn } from './rabPanelShape';
 
 export type XZ = [number, number];
 export type V3 = [number, number, number];
@@ -211,10 +213,10 @@ export function grooveCuts(g0: RabGroove | undefined, b: GBox): Cut[] {
   return [...cuts, ...cuts.map((c): Cut => ({ ...c, w: w + 2 * r, d: Math.min(r, d), k: 1, lip: true }))];
 }
 /** Panjang alur yang jatuh di dalam kotak (m), satu muka. */
-export const cutLength = (cuts: Cut[], b: GBox) =>
+export const cutLength = (cuts: Cut[], b: GBox, poly?: XZ[]) =>
   cuts.reduce((v, c) => {
     const r = c.lip ? null : inBox(c.a, c.b, b);
-    return v + (r ? Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]) : 0);
+    return v + (r && poly ? lengthIn(r[0], r[1], poly) : r ? Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]) : 0);
   }, 0);
 export const shiftCuts = (cuts: Cut[], dx: number) => cuts.map((c): Cut => ({ ...c, a: [c.a[0] + dx, c.a[1]], b: [c.b[0] + dx, c.b[1]] }));
 
@@ -296,10 +298,18 @@ export interface GrooveMesh {
   lines: [V3, V3][];
 }
 const cache = new Map<string, GrooveMesh>();
+/** Segitiga berlawanan arah jarum jam dari satu poligon. */
+function earcutTris(p: XZ[]): XZ[][] {
+  const idx = earcut(p.flat());
+  return Array.from({ length: idx.length / 3 }, (_, i) => {
+    const [a, b, c] = [p[idx[3 * i]], p[idx[3 * i + 1]], p[idx[3 * i + 2]]];
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0 ? [a, c, b] : [a, b, c];
+  });
+}
 
-/** Pelat kotak setebal th (y −th/2..th/2) yang beralur. */
-export function grooveMesh(b: GBox, th: number, cuts: Cut[]): GrooveMesh {
-  const key = JSON.stringify([b.x0, b.x1, b.z0, b.z1, th, cuts]);
+/** Pelat setebal th (y −th/2..th/2) yang beralur: kotak `b`, atau poligon berlawanan arah jarum jam di dalam kotak itu. */
+export function grooveMesh(b: GBox, th: number, cuts: Cut[], poly?: XZ[]): GrooveMesh {
+  const key = JSON.stringify([b.x0, b.x1, b.z0, b.z1, th, cuts, poly]);
   const hit = cache.get(key);
   if (hit) return hit;
   const S = th / 2;
@@ -310,6 +320,26 @@ export function grooveMesh(b: GBox, th: number, cuts: Cut[]): GrooveMesh {
     const y = -Math.sign(P[2][1]) * S;
     return !!inside(front.map((p): V3 => [p[0], y, p[2]]), P);
   });
+  /** Bentuk bebas dipecah menjadi segitiga; tiap segitiga = tiga bidang tegak. */
+  const tris = poly ? earcutTris(poly) : null;
+  const wall = (p: XZ, q: XZ): Plane => {
+    const u = unit(p, q);
+    return [u[1], 0, -u[0], u[1] * p[0] - u[0] * p[1]];
+  };
+  const walls = tris?.map((t) => t.map((p, i) => wall(p, t[(i + 1) % 3])));
+  /** Potongan ruas di dalam bentuknya. */
+  const trim = (s: [V3, V3]): [V3, V3][] =>
+    !walls ? [s] : walls.flatMap((w) => {
+      let [t0, t1] = [0, 1];
+      for (const n of w) {
+        const [p, q] = [dot(n, s[0]), dot(n, s[1])];
+        if (p > EPS && q > EPS) return [];
+        if (p > EPS) t0 = Math.max(t0, p / (p - q));
+        else if (q > EPS) t1 = Math.min(t1, p / (p - q));
+      }
+      const at = (t: number): V3 => [s[0][0] + (s[1][0] - s[0][0]) * t, s[0][1] + (s[1][1] - s[0][1]) * t, s[0][2] + (s[1][2] - s[0][2]) * t];
+      return t1 - t0 > 1e-4 ? [[at(t0), at(t1)] as [V3, V3]] : [];
+    });
   const out: GrooveMesh = { face: [], inner: [], lines: [] };
   const fan = (P: V3[], n: V3, to: V3[]) => {
     const N: V3 = [0, 0, 0];
@@ -337,7 +367,22 @@ export function grooveMesh(b: GBox, th: number, cuts: Cut[]): GrooveMesh {
     return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]): V3 => [o[0] + f[0] * i + g[0] * j, o[1] + f[1] * i + g[1] * j, o[2] + f[2] * i + g[2] * j]);
   };
   const edge = (P: V3[]) => P.map((p, i): [V3, V3] => [p, P[(i + 1) % P.length]]);
-  box.forEach((n, i) => {
+  if (poly && tris) {
+    const put = (P: V3[], n: V3) => {
+      let list = [P];
+      for (const g of G) list = list.flatMap((p) => minus(p, g.P, 0));
+      for (const p of list) fan(p, n, out.face);
+    };
+    const line = (s: [V3, V3]) => out.lines.push(...G.reduce<[V3, V3][]>((L, g) => L.flatMap((x) => lineMinus(x, g.P)), [s]));
+    for (const y of [S, -S]) for (const t of tris) put(t.map((p): V3 => [p[0], y, p[1]]), [0, y, 0]);
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const n = wall(p, q);
+      put([[p[0], -S, p[1]], [q[0], -S, q[1]], [q[0], S, q[1]], [p[0], S, p[1]]], [n[0], 0, n[2]]);
+      for (const y of [S, -S]) line([[p[0], y, p[1]], [q[0], y, q[1]]]);
+      line([[p[0], -S, p[1]], [p[0], S, p[1]]]);
+    });
+  } else box.forEach((n, i) => {
     let list = [[...(inside(big(n), box.filter((_, j) => j !== i)) ?? [])]].filter((p) => p.length > 2);
     // Tiap rusuk pelat dimiliki dua muka; cukup digambar dari muka depan, belakang, dan sisi atas-bawah yang tegak.
     if (list[0]) for (const e of edge(list[0])) if (i === 2 || i === 3 || (i < 2 && Math.abs(e[0][2] - e[1][2]) < 1e-9)) out.lines.push(...G.reduce<[V3, V3][]>((L, g) => L.flatMap((s) => lineMinus(s, g.P)), [e]));
@@ -359,13 +404,13 @@ export function grooveMesh(b: GBox, th: number, cuts: Cut[]): GrooveMesh {
       const joint = (g.c.ea.k === 'MITRE' && k === 3) || (g.c.eb.k === 'MITRE' && k === 4);
       const whole = inside(inside(big(n), g.P.filter((_, j) => j !== k)), box);
       if (!whole) return;
-      let list = [whole];
+      let list: V3[][] = walls ? walls.map((w) => inside(whole, w)).filter((p): p is V3[] => !!p) : [whole];
       // Muka yang berimpit (dua alur sedalam sama bersilangan) hanya diambil dari alur yang lebih dulu.
       G.forEach((h, j) => {
         if (j !== i) list = list.flatMap((p) => minus(p, h.P, joint || j < i ? 2 * EPS : -2 * EPS));
       });
       for (const p of list) fan(p, [-n[0], -n[1], -n[2]], to);
-      if (!g.c.lip && !joint) for (const s of edge(whole)) lines.push(...G.reduce<[V3, V3][]>((L, h, j) => (j === i ? L : L.flatMap((x) => lineMinus(x, h.P))), [s]));
+      if (!g.c.lip && !joint) for (const s of edge(whole).flatMap(trim)) lines.push(...G.reduce<[V3, V3][]>((L, h, j) => (j === i ? L : L.flatMap((x) => lineMinus(x, h.P))), [s]));
     });
   });
   out.inner = [...inner.values()].filter((q) => q.tris.length);

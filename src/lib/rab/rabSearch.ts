@@ -62,6 +62,8 @@ const FEATURES: SearchHit[] = [
   F('Pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'gerbang'),
   F('Desainer Panel (pagar, pintu, garasi)', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'desain panel gerbang pintu garasi bilah kayu wpc plat perforasi kombinasi bahan hollow kustom'),
   F('Tali air & bevel', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'groove alur nat garis chevron diagonal v-groove trapesium motif pagar pintu garasi dots desain panel'),
+  F('Cutting laser', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'laser cutting motif daun bintang segitiga sarang lebah heksagon gelombang gelembung plat berlubang pagar garasi pintu desain panel'),
+  F('Bentuk rangka pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'dots rangka frame miring lengkung hollow ukuran tebal besi 4x6 5x10 pagar garasi pintu desain panel'),
   F('Posisi pisah daun', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'lebar daun kiri kanan double swing bifold lipat geser dua daun tidak sama'),
   F('Warna daun & kusen', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'cat pintu jendela garasi warna daun beda kusen hex aluminium hitam putih'),
   F('Roster', 'Bukaan & Pagar', { tab: 'types', find: 'Roster' }, 'lubang angin ventilasi breeze block'),

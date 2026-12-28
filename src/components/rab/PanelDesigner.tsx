@@ -2,13 +2,18 @@
 
 /** 28 Des: Desainer Panel pagar, pintu, dan pintu garasi: bagi bidang, isian tiap bagian, dan rangka hollow. */
 import React, { useState } from 'react';
-import { ChevronDown, Copy, FlipHorizontal2, Maximize2, Minimize2, SplitSquareHorizontal, SplitSquareVertical, Trash2 } from 'lucide-react';
-import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
-import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_MM, FRAME_SIZES, hasDir, hasGap, hasWidth, isPanel, mirrorPanel, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, panelLayout, presetsOf, removePanel, sectionBox, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
+import { ChevronDown, Copy, FlipHorizontal2, Maximize2, Minimize2, SplitSquareHorizontal, SplitSquareVertical, Spline, Trash2 } from 'lucide-react';
+import type { LaserMotif, PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
+import { canSize, FILL_LABEL, FILL_MATS, fillOf, FRAME_SIZES, hasDir, hasGap, hasWidth, HOLLOW, hollowKg, hollowMm, hollowOf, isPanel, LASER_MM, mirrorDesign, newPanel, PANEL_MAT, PANEL_MAX, PANEL_MIN, panelLayout, PRESET_GROUP, type PresetGroup, presetsOf, removePanel, sectionBox, setFill, setPanelSize, splitPanel } from '@/lib/rab/rabPanel';
 import { ColorField } from './RoomPaintSection';
 import { PanelFace } from './PanelFace';
 import { GrooveDots, GrooveEditor, GrooveTools, type DotSel } from './GrooveEditor';
 import { DraftNumber } from './RabUi';
+import { BOX, type Dot, FrameTools } from './FrameDots';
+import { newGroove } from '@/lib/rab/rabGroove';
+import { LASER_LABEL } from '@/lib/rab/rabLaser';
+import { outlineOk } from '@/lib/rab/rabPanelShape';
+import { leafSpans } from '@/lib/rab/rabLeaves';
 
 const sel = 'h-9 w-full rounded-control border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 disabled:bg-slate-50 disabled:text-slate-500';
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
@@ -49,6 +54,10 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
   // Daftar contoh terbuka hanya selama desainnya masih desain awal.
   const [fresh] = useState(() => JSON.stringify(panel) === JSON.stringify(newPanel(t)));
   const [big, setBig] = useState(false);
+  /** Sedang menyunting garis luar rangka (dots), dan dot terpilihnya. */
+  const [shaping, setShaping] = useState(false);
+  const [corner, setCorner] = useState(0);
+  const [bad, setBad] = useState(false);
   const [dot, setDot] = useState<DotSel>({ l: 0, p: 0 });
   const dims = { width: Number(t.width) || 1, height: Number(t.height) || 1 };
   const { rects } = panelLayout(panel.root, dims);
@@ -75,6 +84,20 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
   const free = f.k === 'PLAT' && groove?.mode === 'BEBAS';
   const woody = fr.mat === 'KAYU';
   const size = `${fr.w}x${fr.d}`;
+  const shape = shaping && !readOnly;
+  const pts: readonly Dot[] = fr.pts ?? BOX;
+  const reshape = (p: readonly Dot[] | undefined) => {
+    const ok = !p || outlineOk(p, dims.width, dims.height, fr.flush ? 0.01 : fr.w, leafSpans(t));
+    setBad(!ok);
+    if (ok) put({ ...panel, frame: { ...fr, pts: p?.map((q) => ({ x: q.x, z: q.z })) } });
+  };
+  const hollow = hollowOf(fr.w, fr.d);
+  /** Ganti ukuran hollow; tebalnya ikut ke tebal terdekat yang dijual. */
+  const setSize = (w0: number, d0: number) => {
+    const mm = hollowMm(w0, d0).reduce((a, b) => (Math.abs(b - fr.mm) < Math.abs(a - fr.mm) ? b : a));
+    put({ ...panel, frame: { ...fr, w: w0, d: d0, ...(woody ? {} : { mm }) } });
+  };
+  const groups = (Object.keys(PRESET_GROUP) as PresetGroup[]).map((g) => ({ g, list: presetsOf(t).filter((p) => p.g === g) })).filter((x) => x.list.length);
   return (
     <div className="flex flex-col gap-3 rounded-control border border-slate-200 bg-white p-2.5" data-testid="panel-editor">
       <div className="flex flex-col gap-1.5">
@@ -84,11 +107,18 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             {big ? <Minimize2 /> : <Maximize2 />} {big ? 'Perkecil' : 'Perbesar'}
           </button>
         </div>
-        <PanelFace t={t} sel={path.join('.')} onPick={(p) => setKey(p.join('.'))} onRoot={readOnly ? undefined : root} className={`mx-auto w-full ${big ? 'max-h-[72vh]' : 'max-h-72'}`}>
-          {free && !readOnly && <GrooveDots g={groove!} box={box} H={dims.height} W={dims.width} sel={dot} onSel={setDot} onChange={(g) => fill({ groove: g })} />}
+        <PanelFace t={t} sel={path.join('.')} onPick={(p) => setKey(p.join('.'))} onRoot={readOnly || shape ? undefined : root} className={`mx-auto w-full ${big ? 'max-h-[72vh]' : 'max-h-72'}`}>
+          {shape && <GrooveDots g={newGroove({ lines: [{ pts, closed: true }] })} box={{ x0: 0, x1: dims.width, z0: 0, z1: dims.height }} H={dims.height} W={dims.width} sel={{ l: 0, p: corner }} onSel={(s) => setCorner(s.p)} onChange={(g) => reshape(g.lines?.[0]?.pts)} />}
+          {free && !readOnly && !shape && <GrooveDots g={groove!} box={box} H={dims.height} W={dims.width} sel={dot} onSel={setDot} onChange={(g) => fill({ groove: g })} />}
         </PanelFace>
+        {!readOnly && (
+          <button type="button" className={`${btn} ${shape ? '!border-slate-900 !bg-slate-900 !text-white' : ''}`} aria-pressed={shape} onClick={() => { setShaping(!shaping); setCorner(0); setBad(false); }} data-testid="frame-shape-btn">
+            <Spline /> {shape ? 'Selesai atur bentuk rangka' : 'Atur bentuk rangka (dots)'}
+          </button>
+        )}
+        {shape && <FrameTools pts={pts} W={dims.width} H={dims.height} at={corner} bad={bad} onAt={setCorner} onChange={reshape} />}
         <p className="text-xs text-slate-500">Dilihat dari luar. Klik satu bagian untuk mengaturnya{rects.length > 1 && !readOnly ? ', atau seret bulatan putih untuk menggeser pembaginya' : ''}.</p>
-        {free && !readOnly && <GrooveTools g={groove!} box={box} dot={dot} onDot={setDot} onChange={(g) => fill({ groove: g })} />}
+        {free && !readOnly && !shape && <GrooveTools g={groove!} box={box} dot={dot} onDot={setDot} onChange={(g) => fill({ groove: g })} />}
       </div>
       {!readOnly && (
         <details className="group rounded-control border border-slate-200" open={fresh || undefined} data-testid="panel-presets">
@@ -97,14 +127,17 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
           </summary>
           <p className="px-2 pb-1.5 text-xs text-slate-500">Contoh mengganti susunan yang sekarang.</p>
-          <div className="grid grid-cols-2 gap-1.5 p-2 pt-0">
-            {presetsOf(t).map((p) => (
-              <button key={p.id} type="button" className={`${btn} flex-col !items-stretch`} onClick={() => { put(p.make(), p.kusen); setKey(''); setDot({ l: 0, p: 0 }); }} data-testid={`panel-preset-${p.id}`}>
+          {groups.map(({ g, list }) => (
+          <div key={g} className="grid grid-cols-2 gap-1.5 p-2 pt-0">
+            <span className="col-span-2 pt-1 text-xs font-bold text-slate-900">{PRESET_GROUP[g]}</span>
+            {list.map((p) => (
+              <button key={p.id} type="button" className={`${btn} flex-col !items-stretch`} onClick={() => { put(p.make(), p.kusen); setKey(''); setDot({ l: 0, p: 0 }); setShaping(false); }} data-testid={`panel-preset-${p.id}`}>
                 <PanelFace t={{ ...t, panel: p.make() }} className="mx-auto !h-14 !w-full" />
                 <span className="text-center font-medium leading-tight">{p.label}</span>
               </button>
             ))}
           </div>
+          ))}
         </details>
       )}
       <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
@@ -157,15 +190,40 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
         )}
         {hasWidth(f.k) && (
           <label className={`${lbl} ${hasGap(f.k) ? '' : 'col-span-2'}`}>
-            {f.k === 'PERFORASI' ? 'Ukuran lubang (cm)' : f.k === 'PAPAN' ? 'Lebar papan (cm)' : 'Lebar bilah (cm)'}
+            {f.k === 'LASER' ? 'Ukuran motif (cm)' : f.k === 'PERFORASI' ? 'Ukuran lubang (cm)' : f.k === 'PAPAN' ? 'Lebar papan (cm)' : 'Lebar bilah (cm)'}
             <DraftNumber value={cm(f.w)} decimals={1} disabled={readOnly} aria-label="Lebar bilah, papan, atau lubang (cm)" data-testid="panel-bar" onCommit={(v) => v > 0 && fill({ w: Math.max(1, Math.min(50, v)) / 100 })} className={num} />
           </label>
         )}
         {hasGap(f.k) && (
           <label className={lbl}>
-            {f.k === 'PERFORASI' ? 'Jarak antar lubang (cm)' : 'Celah (cm)'}
+            {f.k === 'LASER' ? 'Sisa plat antar lubang (cm)' : f.k === 'PERFORASI' ? 'Jarak antar lubang (cm)' : 'Celah (cm)'}
             <DraftNumber value={cm(f.gap)} decimals={1} disabled={readOnly} aria-label="Celah (cm)" data-testid="panel-gap" onCommit={(v) => v >= 0 && fill({ gap: Math.min(50, v) / 100 })} className={num} />
           </label>
+        )}
+        {f.k === 'LASER' && (
+          <>
+            <label className={lbl}>
+              Motif
+              <select className={sel} disabled={readOnly} value={f.motif} data-testid="laser-motif" onChange={(e) => fill({ motif: e.target.value as LaserMotif })}>
+                {Object.entries(LASER_LABEL).map(([k, s]) => (
+                  <option key={k} value={k}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={lbl}>
+              Tebal plat
+              <select className={sel} disabled={readOnly} value={f.mm} data-testid="laser-mm" onChange={(e) => fill({ mm: Number(e.target.value) })}>
+                {[...new Set([...LASER_MM, f.mm!])].sort((a, b) => a - b).map((m) => (
+                  <option key={m} value={m}>
+                    {m.toLocaleString('id-ID')} mm
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="col-span-2 text-xs text-slate-500">Anjuran bengkel: plat 2 mm dengan rangka 4 × 6 cm tebal 1,6 mm. Untuk gerbang lebar, plat 3 mm dengan rangka 5 × 10 cm tebal 2 mm.</p>
+          </>
         )}
         {f.mat && (
           <label className={`${lbl} col-span-2`}>
@@ -197,7 +255,7 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             <button type="button" className={btn} onClick={() => root(setFill(panel.root, null, q.p.f ?? { k: 'BILAH' }))} data-testid="panel-fill-all">
               <Copy /> Isian ke semua bagian
             </button>
-            <button type="button" className={btn} onClick={() => root(mirrorPanel(panel.root))} data-testid="panel-mirror">
+            <button type="button" className={btn} onClick={() => put(mirrorDesign(panel))} data-testid="panel-mirror">
               <FlipHorizontal2 /> Cerminkan susunan
             </button>
           </div>
@@ -212,27 +270,55 @@ function Editor({ t, panel, put, readOnly }: { t: RabOpeningType; panel: RabPane
             <span className="block font-normal text-slate-500">Rangkanya tidak terlihat, tetapi tetap dihitung di RAB. Platnya dihitung dua muka.</span>
           </span>
         </label>
-        <label className={lbl}>
-          {woody ? 'Ukuran batang' : 'Ukuran hollow'}
-          <select className={sel} disabled={readOnly} value={size} data-testid="panel-frame-size" onChange={(e) => { const [fw, fd] = e.target.value.split('x').map(Number); put({ ...panel, frame: { ...fr, w: fw, d: fd } }); }}>
-            {!FRAME_SIZES.some((s) => `${s.w}x${s.d}` === size) && <option value={size}>{`${cm(fr.w)} × ${cm(fr.d)} cm`}</option>}
-            {FRAME_SIZES.map((s) => (
-              <option key={`${s.w}x${s.d}`} value={`${s.w}x${s.d}`}>
-                {`${cm(s.w)} × ${cm(s.d)} cm`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={`${lbl} ${woody ? 'hidden' : ''}`}>
-          Tebal hollow
-          <select className={sel} disabled={readOnly} value={fr.mm} data-testid="panel-frame-mm" onChange={(e) => put({ ...panel, frame: { ...fr, mm: Number(e.target.value) } })}>
-            {[...new Set([...FRAME_MM, fr.mm])].sort((a, b) => a - b).map((m) => (
-              <option key={m} value={m}>
-                {m.toLocaleString('id-ID')} mm
-              </option>
-            ))}
-          </select>
-        </label>
+        {woody ? (
+          <label className={lbl}>
+            Ukuran batang
+            <select className={sel} disabled={readOnly} value={size} data-testid="panel-frame-size" onChange={(e) => { const [fw, fd] = e.target.value.split('x').map(Number); setSize(fw, fd); }}>
+              {!FRAME_SIZES.some((s) => `${s.w}x${s.d}` === size) && <option value={size}>{`${cm(fr.w)} × ${cm(fr.d)} cm`}</option>}
+              {FRAME_SIZES.map((s) => (
+                <option key={`${s.w}x${s.d}`} value={`${s.w}x${s.d}`}>
+                  {`${cm(s.w)} × ${cm(s.d)} cm`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <>
+            <label className={lbl}>
+              Ukuran hollow
+              <select className={sel} disabled={readOnly} value={hollow ? `${hollow.a}x${hollow.b}` : ''} data-testid="panel-frame-size" onChange={(e) => { const [a, b] = e.target.value.split('x').map((v) => Number(v) / 1000); if (b) setSize(...(fr.w > fr.d ? [b, a] as const : [a, b] as const)); }}>
+                {!hollow && <option value="">{`${cm(fr.w)} × ${cm(fr.d)} cm`}</option>}
+                {HOLLOW.map((s) => (
+                  <option key={`${s.a}x${s.b}`} value={`${s.a}x${s.b}`}>
+                    {`${(s.a / 10).toLocaleString('id-ID')} × ${(s.b / 10).toLocaleString('id-ID')} cm`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={lbl}>
+              Tebal hollow
+              <select className={sel} disabled={readOnly} value={fr.mm} data-testid="panel-frame-mm" onChange={(e) => put({ ...panel, frame: { ...fr, mm: Number(e.target.value) } })}>
+                {[...new Set([...hollowMm(fr.w, fr.d), fr.mm])].sort((a, b) => a - b).map((m) => (
+                  <option key={m} value={m}>
+                    {m.toLocaleString('id-ID')} mm
+                  </option>
+                ))}
+              </select>
+            </label>
+            {fr.w !== fr.d && (
+              <label className={`${lbl} col-span-2`}>
+                Sisi yang terlihat dari depan
+                <select className={sel} disabled={readOnly} value={fr.w > fr.d ? 'L' : 'S'} data-testid="panel-frame-side" onChange={() => setSize(fr.d, fr.w)}>
+                  <option value="S">{`Sisi sempit, ${cm(Math.min(fr.w, fr.d)).toLocaleString('id-ID')} cm`}</option>
+                  <option value="L">{`Sisi lebar, ${cm(Math.max(fr.w, fr.d)).toLocaleString('id-ID')} cm`}</option>
+                </select>
+              </label>
+            )}
+            <p className="col-span-2 text-xs text-slate-500" data-testid="panel-frame-kg">
+              Berat ± {(Math.round(hollowKg(fr.w, fr.d, fr.mm, fr.mat as 'BESI' | 'ALUMINIUM') * 100) / 100).toLocaleString('id-ID')} kg per meter.{fr.mm < 1.2 ? ' Untuk rangka pagar dianjurkan paling tipis 1,2 mm.' : ''}
+            </p>
+          </>
+        )}
         <label className={`${lbl} ${woody ? '' : 'col-span-2'}`}>
           Bahan rangka
           <select className={sel} disabled={readOnly} value={fr.mat} data-testid="panel-frame-mat" onChange={(e) => { const mat = e.target.value as RabPanelDesign['frame']['mat']; const wood = mat === 'KAYU'; put({ ...panel, frame: { ...fr, mat, ...(wood !== woody ? { color: fillOf({ k: 'BILAH', mat }).color } : {}) } }); }}>
