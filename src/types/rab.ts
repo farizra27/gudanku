@@ -582,6 +582,8 @@ export interface RabOpeningType {
   window_variant?: WindowVariant;
   /** 28 Des: susunan kaca untuk window_variant CUSTOM. */
   panes?: RabPane;
+  /** 28 Des: posisi pisah daun: bagian daun KIRI dilihat dari LUAR (0..1); kosong = sama lebar. Lihat rabLeaves.ts. */
+  split?: number;
   /** 28 Des: Desainer Panel (pagar, pintu, pintu garasi). Ada & tidak `off` = daun digambar dan dihitung dari desain ini; mat & color hanya untuk kusen. */
   panel?: RabPanelDesign;
   /** Jumlah daun untuk jendela SWING_H (1 = single, 2 = double, dst.). Default 1. */

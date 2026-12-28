@@ -13,6 +13,7 @@ import { OpeningThumb } from './CardThumbs';
 import { WindowPaneEditor } from './WindowPaneEditor';
 import { isCustom, panesFrom } from '@/lib/rab/rabWindowPanes';
 import { canPanel, isPanel, panelText } from '@/lib/rab/rabPanel';
+import { LeafSplitField } from './LeafSplitField';
 import { PanelDesigner } from './PanelDesigner';
 import { GARAGE_MODEL, GARAGE_PANEL, isGarage, isOverhead } from '@/lib/rab/rabGarage';
 import { modelLabel, swingParts } from '@/lib/rab/rabOpeningTable';
@@ -519,6 +520,7 @@ export function OpeningTypesSection({
                     </div>
                   )}
                   {isCustom(d) && <WindowPaneEditor t={d} put={putDraft} readOnly={readOnly} />}
+                  <LeafSplitField t={d} put={putDraft} readOnly={readOnly} />
                   {canPanel(d) && <PanelDesigner t={d} put={putDraft} readOnly={readOnly} />}
                   {(d.kind !== 'PAGAR' || !isPanel(d)) && <OpeningLookControls t={d} put={putDraft} readOnly={readOnly} />}
                   <div className="flex justify-end gap-2">
@@ -592,6 +594,7 @@ export function OpeningTypesSection({
                 <OpeningSizeNote t={t} />
                 {renderVariantControls(t)}
                 {isCustom(t) && <WindowPaneEditor t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
+                <LeafSplitField t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />
                 {canPanel(t) && <PanelDesigner t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
                 {(t.kind !== 'PAGAR' || !isPanel(t)) && <OpeningLookControls t={t} put={(p) => setType(t.id, p)} readOnly={readOnly} />}
               </div>

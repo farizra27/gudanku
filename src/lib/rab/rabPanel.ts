@@ -6,6 +6,7 @@
  */
 import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
 import { isGarage, isTrack } from './rabGarage';
+import { leafSpans, SLIDE_LAP } from './rabLeaves';
 import { paneLayout, type PaneJoint, type PaneRect } from './rabWindowPanes';
 
 export const PANEL_MIN = 0.1;
@@ -87,12 +88,6 @@ export function fillOf(f?: RabPanelFill): Fill {
     gap: clamp(f?.gap != null && Number(f.gap) >= 0 ? Number(f.gap) : (DEF_GAP[k] ?? 0), k === 'PERFORASI' ? 0.01 : 0, 0.5),
     frost: !!f?.frost,
   };
-}
-
-/** Jumlah daun menurut model geraknya (pagar geser = satu daun, pintu geser = dua). Garasi sectional dibaca sebagai satu bidang. */
-export function leafCount(t: Pick<RabOpeningType, 'kind' | 'door_variant'>): number {
-  if (t.kind === 'PINTU' && t.door_variant === 'SLIDING') return 2;
-  return t.door_variant === 'DOUBLE_SWING' ? 2 : t.door_variant === 'BIFOLD' ? 4 : 1;
 }
 
 export interface PanelPart {
@@ -204,8 +199,7 @@ export function clipParts(parts: PanelPart[], c: Box): PanelPart[] {
 /** Semua daun satu bukaan tertutup, dari kiri ke kanan dilihat dari luar. */
 export function panelLeaves(t: RabOpeningType, W = Number(t.width) || 1, H = Number(t.height) || 1): PanelPart[][] {
   if (!t.panel) return [];
-  const n = leafCount(t);
-  return Array.from({ length: n }, (_, i) => panelParts(t.panel!, W, H, i / n, (i + 1) / n));
+  return leafSpans(t).map(([u0, u1]) => panelParts(t.panel!, W, H, u0, u1));
 }
 
 // ---- Mengubah susunan. Ukuran bukaan selalu tetap: bagian di sebelahnya yang menyesuaikan. ----
@@ -417,18 +411,22 @@ export interface PanelQty {
 }
 
 /**
- * Ukuran semua daun dijajarkan (m), sama dengan yang digambar di 3D: daun geser menumpang, daun garasi menutup kusennya.
+ * Tiap daun seperti yang digambar di 3D: rentangnya di desain, lebar sebenarnya w, dan tingginya H (m).
+ * Daun geser menumpang di garis pisah; daun barn dan garasi menutup kusennya.
  */
-export function leafArea(t: RabOpeningType): { W: number; H: number } {
-  const [W, H] = [Number(t.width) || 1, Number(t.height) || 1];
-  if (t.kind !== 'PINTU') return { W, H };
-  if (t.door_variant === 'SLIDING') return { W: 2 * SLIDE_W * W, H };
-  if (t.door_variant === 'BARN') return { W: W + 0.1, H: H + 0.03 };
-  const v = t.door_variant ?? 'SECTIONAL';
-  return isGarage(t) && isTrack(v) && v !== 'TILT' && v !== 'CANOPY' ? { W: W + 0.07, H: H + 0.035 } : { W, H };
+export function leafSizes(t: RabOpeningType): { u0: number; u1: number; w: number; H: number }[] {
+  let [W, H] = [Number(t.width) || 1, Number(t.height) || 1];
+  const v = t.door_variant;
+  const lap = t.kind === 'PINTU' && v === 'SLIDING' ? SLIDE_LAP * W : 0;
+  if (t.kind === 'PINTU' && v === 'BARN') [W, H] = [W + 0.1, H + 0.03];
+  else if (isGarage(t) && (v == null || isTrack(v)) && v !== 'TILT' && v !== 'CANOPY') [W, H] = [W + 0.07, H + 0.035];
+  return leafSpans(t).map(([u0, u1]) => ({ u0, u1, w: (u1 - u0) * W + lap, H }));
 }
-/** Lebar satu daun pintu geser terhadap lebar bukaan. */
-export const SLIDE_W = 0.55;
+/** Potongan satu daun selebar w; x diukur dari tepi kiri daun itu. */
+export const leafParts = (p: RabPanelDesign, l: { u0: number; u1: number; w: number; H: number }): PanelPart[] => {
+  const W = l.w / (l.u1 - l.u0);
+  return panelParts(p, W, l.H, l.u0, l.u1).map((q) => ({ ...q, x0: q.x0 - W * l.u0, x1: q.x1 - W * l.u0 }));
+};
 
 /** Kebutuhan bahan SATU bukaan. */
 export function panelQty(t: RabOpeningType): PanelQty {
@@ -443,10 +441,9 @@ export function panelQty(t: RabOpeningType): PanelQty {
     if (mat === 'BESI') out.paintIron += 2 * (a + b) * len;
   };
   const fr = t.panel?.frame;
-  const { W, H } = leafArea(t);
-  const n = leafCount(t);
-  for (const leaf of panelLeaves(t, W, H))
-    for (const q of leaf) {
+  const leaves = t.panel ? leafSizes(t) : [];
+  for (const l of leaves)
+    for (const q of leafParts(t.panel!, l)) {
       const [w, h] = [q.x1 - q.x0, q.z1 - q.z0];
       const [len, face] = q.ax === 'X' ? [w, h] : [h, w];
       if (q.k === 'FRAME' && fr!.mat === 'KAYU') {
@@ -468,20 +465,20 @@ export function panelQty(t: RabOpeningType): PanelQty {
       } else if (q.k === 'GLASS') out.glass += w * h;
     }
   // Perforasi dibeli sebagai lembar utuh: luas bagiannya, bukan luas jaringannya.
-  const fw = Math.min(pos(fr?.w, 0.04), W / 6, H / 6);
-  for (const q of t.panel ? paneLayout({ panes: t.panel.root }, W, H).rects : []) {
-    const f = fillOf(q.p.f);
-    if (f.k !== 'PERFORASI') continue;
-    const m = f.mat as 'BESI' | 'ALUMINIUM';
-    let a = 0;
-    for (let i = 0; i < n; i++) {
-      const [X0, X1] = [(W * i) / n, (W * (i + 1)) / n];
+  for (const l of leaves) {
+    const [W, H] = [l.w / (l.u1 - l.u0), l.H];
+    const fw = Math.min(pos(fr?.w, 0.04), W / 6, H / 6);
+    const [X0, X1] = [W * l.u0, W * l.u1];
+    for (const q of paneLayout({ panes: t.panel!.root }, W, H).rects) {
+      const f = fillOf(q.p.f);
+      if (f.k !== 'PERFORASI') continue;
+      const m = f.mat as 'BESI' | 'ALUMINIUM';
       const x0 = q.x0 <= X0 + EPS ? X0 + fw : q.x0 + fw / 2;
       const x1 = q.x1 >= X1 - EPS ? X1 - fw : q.x1 - fw / 2;
-      a += Math.max(0, x1 - x0) * Math.max(0, q.z1 - q.z0 - (q.z0 <= EPS ? fw : fw / 2) - (q.z1 >= H - EPS ? fw : fw / 2));
+      const a = Math.max(0, x1 - x0) * Math.max(0, q.z1 - q.z0 - (q.z0 <= EPS ? fw : fw / 2) - (q.z1 >= H - EPS ? fw : fw / 2));
+      out.perf[m] = (out.perf[m] ?? 0) + a;
+      if (m === 'BESI') out.paintIron += 2 * a;
     }
-    out.perf[m] = (out.perf[m] ?? 0) + a;
-    if (m === 'BESI') out.paintIron += 2 * a;
   }
   out.hollow = [...hol.values()];
   return out;
@@ -539,7 +536,7 @@ export function panelRows(t: RabOpeningType, n: number): PanelRow[] {
   row('Cat duco besi', 'm2', q.paintIron, `${each}${nf.format(q.paintIron)} m² permukaan rangka, bilah & plat besi`);
   row('Finishing kayu', 'm2', q.finishWood, `${each}${nf.format(q.finishWood)} m² semua muka papan`);
   const hw = !door && t.door_variant && HARDWARE[t.door_variant];
-  if (hw) row(hw, 'set', 1, `${n} buah${t.door_variant === 'SLIDING' || t.door_variant === 'BARN' ? `, rel ≈ ${nf.format(2 * t.width)} m per buah` : `, ${leafCount(t)} daun per buah`}`);
+  if (hw) row(hw, 'set', 1, `${n} buah${t.door_variant === 'SLIDING' || t.door_variant === 'BARN' ? `, rel ≈ ${nf.format(2 * t.width)} m per buah` : `, ${leafSpans(t).length} daun per buah`}`);
   return out;
 }
 

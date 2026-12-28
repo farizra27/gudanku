@@ -61,7 +61,8 @@ import { kelvinHex, lampMountZ, lampZAt, roomLamps, topianLamps, type PlacedLamp
 import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
-import { clipParts, isPanel, leafCount, panelParts, SLIDE_W, type PanelPart } from './rabPanel';
+import { leafSpans, SLIDE_LAP, splitOf } from './rabLeaves';
+import { clipParts, isPanel, leafParts, panelParts, type PanelPart } from './rabPanel';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -2149,7 +2150,10 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     });
   /** 28 Des: daun pintu dari Desainer Panel, dilihat dari luar ruangan. */
   const design = kind === 'PINTU' && isPanel(o.type) ? o.type.panel : null;
-  const outLeft = design ? !leftAtA(o, ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1)), P, dv?.into ?? 1) : false;
+  /** Berdiri di luar menghadap bukaan: kirinya di ujung a? */
+  const outLeft = kind === 'PINTU' || kind === 'PAGAR' ? !leftAtA(o, ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1)), P, dv?.into ?? 1) : false;
+  /** Letak garis pisah dua daun di antara lo..hi. */
+  const cutAt = (lo: number, hi: number) => lo + (hi - lo) * (outLeft ? splitOf(o.type) : 1 - splitOf(o.type));
   /** Potongan desain (x dari kiri dilihat dari luar) pada bidang s0..s1, alasnya di za. */
   const putDesign = (parts: PanelPart[], s0: number, s1: number, za: number, off: number, anim?: DoorAnim) => {
     for (const p of parts) {
@@ -2162,13 +2166,12 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   // Revisi 20 Des: daun pintu — kayu = panel pejal (boleh foto desain); aluminium = rangka + kaca di tengah seperti jendela.
   const doorLeaf = (s0: number, s1: number, za: number, zb2: number, th: number, off = 0, anim?: DoorAnim) => {
     if (design) {
-      // Desain dijajarkan selebar n daun; daun ke-i mengambil bagiannya (daun geser yang menumpang ikut benar).
-      const n = leafCount(o.type);
+      // Tiap daun mengambil bagiannya sendiri dari desain (daun geser yang menumpang ikut benar).
       const mid = (s0 + s1) / 2;
       const [e0, e1] = [o.a + KUSEN, o.b - KUSEN];
-      const i = Math.max(0, Math.min(n - 1, Math.floor(((outLeft ? mid - e0 : e1 - mid) / (e1 - e0)) * n)));
-      const w = s1 - s0;
-      putDesign(panelParts(design, w * n, zb2 - za, i / n, (i + 1) / n).map((p) => ({ ...p, x0: p.x0 - w * i, x1: p.x1 - w * i })), s0, s1, za, off, anim);
+      const at = (outLeft ? mid - e0 : e1 - mid) / (e1 - e0);
+      const [u0, u1] = leafSpans(o.type).find((q) => at < q[1]) ?? [0, 1];
+      putDesign(leafParts(design, { u0, u1, w: s1 - s0, H: zb2 - za }), s0, s1, za, off, anim);
       return;
     }
     if (isGarage(o.type)) {
@@ -2298,7 +2301,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const panelGate = (hz: number, lowS: boolean) => {
     const v = o.type.door_variant;
     const design = o.type.panel!;
-    const n = leafCount(o.type);
+    const spans = leafSpans(o.type);
     const into = dv?.into ?? 1;
     const hung = v === 'SLIDING' || v === 'BARN';
     // Daun geser berjalan di belakang dinding dan menumpang 5 cm di kedua tepi; di sisi tanpa dinding selebar bukaannya.
@@ -2308,28 +2311,28 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const fd = Number(design.frame.d) || 0.04;
     const side = v === 'BARN' ? sd : into;
     const off = hung ? side * (t / 2 + fd / 2 + 0.015) : 0;
-    const leftA = !leftAtA(o, u, P, into);
-    const S = (x: number) => (leftA ? ga + x : gb - x);
+    const S = (x: number) => (outLeft ? ga + x : gb - x);
     const [lift, top] = [Math.min(0.02, hz / 20), v === 'BARN' ? 0.05 : 0];
     const H = hz - lift - top;
     const put = (k: Kind3, p: { x0: number; x1: number; z0: number; z1: number; th: number }, extra: Partial<Item3>, anim?: DoorAnim) =>
       add({ kind: k, floor: f, wallKey: wk, low: false, op, ...extra, ...(anim ? { anim } : {}), solid: { type: 'box', p0: P(Math.min(S(p.x0), S(p.x1)), off), p1: P(Math.max(S(p.x0), S(p.x1)), off), t: p.th, z0: z0 + lift + p.z0, z1: z0 + lift + p.z1 } });
-    for (let i = 0; i < n; i++) {
-      const [e0, e1] = [S((W * i) / n), S((W * (i + 1)) / n)];
+    const m = cutAt(ga, gb);
+    for (const [u0, u1] of spans) {
+      const [e0, e1] = [S(W * u0), S(W * u1)];
       const [s0, s1] = [Math.min(e0, e1), Math.max(e0, e1)];
-      const low = (s0 + s1) / 2 < (ga + gb) / 2;
+      const low = (s0 + s1) / 2 < m;
       let anim: DoorAnim | undefined;
       if (hung) anim = slide((lowS ? -1 : 1) * W);
       else if (v === 'SWING' || v === 'PIVOT') anim = lowS ? rot(a, b, 0) : rot(b, a, 0);
       else if (v === 'DOUBLE_SWING') anim = low ? rot(s0, s1, 0) : rot(s1, s0, 0);
       else if (v === 'BIFOLD') {
-        const w = (b - a) / 4;
+        const w = (low ? m - a : b - m) / 2;
         const [a1, a2] = low ? fold(a, a + w, 0) : fold(b, b - w, 0);
         anim = (low ? s0 - a : b - s1) < w / 2 ? a1 : a2;
       }
-      for (const p of panelParts(design, W, H, i / n, (i + 1) / n)) {
+      for (const p of panelParts(design, W, H, u0, u1)) {
         // Celah 3 mm antar daun.
-        const q = { ...p, x0: p.x0 <= (W * i) / n + 1e-4 && i ? p.x0 + 0.003 : p.x0, x1: p.x1 >= (W * (i + 1)) / n - 1e-4 && i < n - 1 ? p.x1 - 0.003 : p.x1 };
+        const q = { ...p, x0: u0 > 0 && p.x0 <= W * u0 + 1e-4 ? p.x0 + 0.003 : p.x0, x1: u1 < 1 && p.x1 >= W * u1 - 1e-4 ? p.x1 - 0.003 : p.x1 };
         if (p.k === 'GLASS') put('GLASS', q, p.frost ? { color: '#e3eaec' } : {}, anim);
         else put('FENCE', q, { sub: 'PANEL', color: p.color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat }, anim);
       }
@@ -2358,14 +2361,14 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     if (gv === 'SLIDING' || gv === 'BARN') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(slide((lowS ? -1 : 1) * (b - a) * 0.95)));
     else if (gv === 'SWING' || gv === 'PIVOT') fenceSpan(fk, P(a), P(b), z0, hz, f, wk, false, wa(lowS ? rot(a, b, 0) : rot(b, a, 0)));
     else if (gv === 'BIFOLD') {
-      const p = (b - a) / 4;
-      for (const [h, k] of [[a, 1], [b, -1]] as const) {
+      const m = cutAt(a, b);
+      for (const [h, k, p] of [[a, 1, (m - a) / 2], [b, -1, (b - m) / 2]] as const) {
         const [a1, a2] = fold(h, h + k * p, 0);
         fenceSpan(fk, P(h), P(h + k * (p - 0.004)), z0, hz, f, wk, false, wa(a1));
         fenceSpan(fk, P(h + k * (p + 0.004)), P(h + k * (2 * p - 0.004)), z0, hz, f, wk, false, wa(a2));
       }
     } else {
-      const m = (a + b) / 2;
+      const m = cutAt(a, b);
       fenceSpan(fk, P(a), P(m - 0.005), z0, hz, f, wk, false, wa(rot(a, m, 0)));
       fenceSpan(fk, P(m + 0.005), P(b), z0, hz, f, wk, false, wa(rot(b, m, 0)));
     }
@@ -2411,14 +2414,14 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const ho = sd * (fd / 2);
     const lowS = dv?.low ?? true;
     if (v === 'DOUBLE_SWING') {
-      const m = (la + lb) / 2;
+      const m = cutAt(la, lb);
       doorLeaf(la, m - 0.003, lz0, lz1, th, fo, rot(la, m, ho));
       doorLeaf(m + 0.003, lb, lz0, lz1, th, fo, rot(lb, m, ho));
     } else if (v === 'BIFOLD') {
       // Empat daun: tiap pasang melipat ke kusennya sendiri di sisi bukaan.
-      const p = (lb - la) / 4;
+      const m = cutAt(la, lb);
       const g = 0.002;
-      for (const [h, k] of [[la, 1], [lb, -1]] as const) {
+      for (const [h, k, p] of [[la, 1, (m - la) / 2], [lb, -1, (lb - m) / 2]] as const) {
         const [a1, a2] = fold(h, h + k * p, 0);
         const at = (i: number, e: number) => h + k * (i * p + e);
         const leaf = (s0: number, s1: number, an: DoorAnim) => doorLeaf(Math.min(s0, s1), Math.max(s0, s1), lz0, lz1, 0.035, 0, an);
@@ -2427,11 +2430,11 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       }
     } else if (v === 'SLIDING') {
       // Dua panel di rel berbeda; panel di ujung yang berlawanan arah geser bergerak menumpuk panel lainnya.
-      const w = (lb - la) * SLIDE_W;
+      const m = cutAt(la, lb);
+      const lap = SLIDE_LAP * (lb - la);
       const so = design ? th / 2 + 0.003 : 0.022;
-      const d = lb - la - w;
-      doorLeaf(la, la + w, lz0, lz1, 0.03, -so, lowS ? undefined : slide(d));
-      doorLeaf(lb - w, lb, lz0, lz1, 0.03, so, lowS ? slide(-d) : undefined);
+      doorLeaf(la, m + lap, lz0, lz1, 0.03, -so, lowS ? undefined : slide(lb - m - lap));
+      doorLeaf(m - lap, lb, lz0, lz1, 0.03, so, lowS ? slide(-(m - lap - la)) : undefined);
     } else if (v === 'BARN') {
       // Daun barn menggantung di muka dinding sisi bukaan, digeser selebar daun.
       const d = lb - la + 0.1;
