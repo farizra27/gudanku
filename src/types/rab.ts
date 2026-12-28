@@ -495,6 +495,20 @@ export interface RabPanelDesign {
   frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string; /** Rangka di dalam daun: muka daun rata, rangkanya tidak terlihat. */ flush?: boolean; /** 28 Des: garis luar bebas (dots), pecahan lebar & tinggi bukaan 0..1 (x dari kiri dilihat dari luar, z dari bawah). Kosong = kotak. */ pts?: readonly { x: number; z: number }[] };
 }
 
+/** Gagang pintu: LEVER (tuas), KNOB (bulat), PULL (batang tarik), SMART (kunci digital). NONE = pintu ini tanpa gagang. */
+export type DoorHandleKind = 'LEVER' | 'KNOB' | 'PULL' | 'SMART';
+export interface RabDoorHandle {
+  kind: DoorHandleKind | 'NONE';
+  /** Warna (hex). Kosong = hitam doff. */
+  color?: string;
+  /** Tinggi tengah gagang dari bawah daun (m). Kosong = 1,05. */
+  h?: number;
+  /** PULL: panjang batang (m). Kosong = 0,6. */
+  len?: number;
+  /** PULL: batang pipih, bukan bulat. */
+  flat?: true;
+}
+
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
 export interface RabOpeningPlacement {
   /** Jarak dari titik awal dinding ke tepi luar kusen terdekat (m). Kosong = auto-center. */
@@ -512,6 +526,9 @@ export interface RabOpeningPlacement {
   gap?: number;
   /** Revisi 22 Des #2 (pagar): elevasi kaki pagar dari ±0,00 lantainya (m). Kosong = otomatis rata lantai miring. */
   elev?: number;
+  /** Gagang pintu unit ini sendiri; dipakai bila universalnya mati atau `handle_free` (diputus dari universal). */
+  handle?: RabDoorHandle;
+  handle_free?: true;
 }
 
 /** Bukaan di ruangan. side = sisi tempat bukaan (0 depan, 1 kanan, 2 belakang, 3 kiri). */
@@ -1747,7 +1764,7 @@ export interface RabSiteModel {
   floor_tile?: RabFloorTile;
   floor_tile_spare?: number;
   /** Update 22 Des malam #2: nilai induk di tab Finishing — Kelvin semua lampu & Ceiling Clearance (cm) semua ruangan. Kosong = masing-masing. */
-  universal?: { kelvin?: number; ceiling_cm?: number; /** Batch 23: cat dinding dalam semua ruangan. */ paint_in?: string; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number; /** Kemiringan pipa kotor, buangan & air hujan (%). Kosong = 2%. */ pipe_slope?: number };
+  universal?: { kelvin?: number; ceiling_cm?: number; /** Batch 23: cat dinding dalam semua ruangan. */ paint_in?: string; /** Daya (W) per jenis lampu; LED = per meter LED strip. */ watt?: Partial<Record<RabLampType | 'LED', number>>; /** Elevasi (m dari lantai ruangan) saklar, stopkontak listrik & stopkontak AC. */ elec_z?: Partial<Record<'SAKLAR' | 'STOPKONTAK' | 'AC', number>>; /** Pemipaan: elevasi pasang (m dari lantai) per jenis alat. */ fix_z?: Partial<Record<RabFixtureZKind, number>>; /** Pemipaan: ukuran pipa otomatis (inci) per bagian. Kosong = bawaan. */ pipe_inch?: Partial<Record<RabPipePart, string>>; /** Pipa otomatis dipakai. Kosong = menyala kecuali proyek punya jalur pipa manual. */ pipe_auto?: boolean; /** Elevasi ball valve ruangan & water heater (m dari lantai). */ valve_z?: number; /** Kemiringan pipa kotor, buangan & air hujan (%). Kosong = 2%. */ pipe_slope?: number; /** Gagang semua pintu (kecuali pintu garasi). */ handle?: RabDoorHandle };
   /** Pemipaan otomatis: sisi pipa & ball valve yang diatur user. */
   pipe_edits?: { moves?: RabPipeMove[]; valves?: RabPipeValve[] };
   pipe_boxes?: RabPipeBox[];

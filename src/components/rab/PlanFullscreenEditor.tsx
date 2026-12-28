@@ -107,6 +107,8 @@ import { slopeAnchor, slopeStartFor } from '@/lib/rab/rabPeil';
 import { RoomInfoCard, RoomInfoFloat } from './RoomInfoCard';
 import { GroundRoadPanel, RoadGroundIcon } from './GroundRoadPanel';
 import { OpeningSizeNote } from './OpeningSizeNote';
+import { DoorHandleCard } from './HandleTools';
+import { isPlainDoor } from '@/lib/rab/rabGarage';
 import { CheckPanel, useOpenIssues } from './CheckPanel';
 import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import { flashEl, flashText, SearchPanel } from './SearchPanel';
@@ -5256,6 +5258,7 @@ export function PlanFullscreenEditor({
                   );
                 })()}
                 <OpeningSizeNote t={selectedOp.type} />
+                {isPlainDoor(selectedOp.type) && selectedOp.opening_idx >= 0 && <DoorHandleCard key={opKey(selectedOp)} site={site} op={selectedOp} readOnly={readOnly} onSave={onChange} />}
                 {/* Revisi 17 Des: elevasi & ambang atas per jendela (bukan per tipe) — jendela bisa ditumpuk vertikal. */}
                 {selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (() => {
                   const own = selectedOp.sill != null;

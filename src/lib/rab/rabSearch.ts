@@ -22,7 +22,7 @@ export interface SearchGo {
   /** Tab sidebar. */
   tab?: 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'land';
   /** Sub-tab Finishing. */
-  fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'paint' | 'railing' | 'furn' | 'beton';
+  fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'paint' | 'railing' | 'handle' | 'furn' | 'beton';
   area?: 'ruangan' | 'area' | 'vegetasi';
   /** Teks yang disorot di panel sesudah tab terbuka. */
   find?: string;
@@ -78,6 +78,7 @@ const FEATURES: SearchHit[] = [
   F('Ceiling: plafon & plafon bertingkat', 'Finishing', { tab: 'finish', fin: 'ceiling' }, 'gypsum tinggi plafon drop ceiling'),
   F('Pengecatan: warna & lapis cat', 'Finishing', { tab: 'finish', fin: 'paint' }, 'cat alkali amplas warna dinding luar dalam plester aci waterproofing'),
   F('Tipe Railing', 'Finishing', { tab: 'finish', fin: 'railing' }, 'pagar balkon parapet kaca guardrail'),
+  F('Gagang/Handle Pintu', 'Finishing', { tab: 'finish', fin: 'handle' }, 'handle lever level tuas knob kenop pull tarik smart door lock kunci digital universal hardware'),
   F('Furniture', 'Finishing', { tab: 'finish', fin: 'furn' }, 'mebel perabot aset gambar barang'),
   F('Beton non-Struktur (meja beton)', 'Finishing', { tab: 'finish', fin: 'beton' }, 'meja dapur'),
   F('Ukuran kolom, sloof, balok, dak, pondasi', 'Struktur', { tab: 'struct' }, 'dimensi beton cakar ayam ring balok kolom praktis induk tebal dinding'),

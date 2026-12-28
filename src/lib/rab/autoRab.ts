@@ -29,6 +29,7 @@ import { parentUnitSite, rabUnitMultiplier } from './rabUnitRab';
 import { elev0, floorBases, ringDims, roomElev } from './rabElevation';
 import { headBeamTotals } from './rabOpenHead';
 import { isGarage, isPlainDoor } from './rabGarage';
+import { handleRows } from './rabHandleSet';
 import { isPanel, panelRows } from './rabPanel';
 import { ceilTotals } from './rabCeilLevels';
 import { cantTotals } from './rabCantilever';
@@ -461,6 +462,7 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const nGar = sum(isGarage);
     if (nDoor || !nGar) rule(E, 'Kunci & engsel pintu', 'set', nDoor, `${nDoor} pintu`);
     if (nGar) rule(E, 'Kunci, per & aksesoris rel garasi', 'set', nGar, `${nGar} pintu garasi`);
+    for (const h of handleRows(site)) rule(E, h.name, 'set', h.n, h.why);
   }
 
   // F. Atap

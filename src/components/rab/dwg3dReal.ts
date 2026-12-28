@@ -923,6 +923,8 @@ export class RealKit {
         };
       case 'FRAME':
       case 'LEAF': {
+        // Gagang pintu: logam bercat / berlapis.
+        if (it.mat === 'LOGAM') return this.std(`fxLOGAM${it.color}`, { color: col(0x1f2328), ...FIXTURE_LOOK.LOGAM });
         if (it.kind === 'LEAF' && it.sub === 'PANEL' && it.color) return this.panelSpec(it.mat, it.color);
         // Revisi 20 Des: aluminium (hitam/putih, sedikit mengilap); kayu diwarnai warna pilihan; desain pintu = foto.
         // Update 22 Des: warna yang diinputkan tampil apa adanya (FFFFFF = putih, bukan silau): tanpa tekstur kayu berwarna,

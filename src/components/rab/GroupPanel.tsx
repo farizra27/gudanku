@@ -11,6 +11,8 @@ import { KELVIN_CHIPS, kelvinHex } from '@/lib/rab/rabLamp';
 import { normHex } from '@/lib/rab/rabPaint';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
 import { btnGhostSm, btnSecondary, DraftText } from './RabUi';
+import { handleFromKey, handleKey, handleText } from '@/lib/rab/rabHandle';
+import { HandleEditor } from './HandleTools';
 import { LinkIcon, wattLabel } from './UniversalControls';
 
 const card = 'flex flex-col gap-2.5 rounded-card border border-slate-200 bg-white p-3 shadow-sm';
@@ -205,6 +207,42 @@ function SettingRow({ site, group, k, label, unit, color, none, readOnly, onSite
   );
 }
 
+/** Gagang semua pintu di grup. */
+function HandleRow({ site, group, readOnly, onSite }: { site: RabSiteModel; group: RabRoomGroup; readOnly: boolean; onSite: (s: RabSiteModel) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const st = groupSetting(site, group, 'handle');
+  const n = st.rooms.length;
+  if (!n) return null;
+  const free = st.rooms.filter((r) => !r.linked);
+  const of = (v: GroupValue | null) => (v == null ? undefined : (handleFromKey(String(v)) ?? undefined));
+  const text = (v: GroupValue | null) => (v == null ? 'Beragam' : handleText(of(v)));
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5" data-testid="grp-handle">
+      <div className="flex min-h-[28px] items-center justify-between gap-2">
+        <span className="min-w-0 text-xs font-semibold text-slate-700">Gagang pintu</span>
+        <button type="button" className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-control px-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="grp-handle-rooms">
+          {free.length ? `${n - free.length} ikut, ${free.length} sendiri` : `${n} ruangan`}
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      <HandleEditor value={of(st.value)} none disabled={readOnly || free.length === n} onChange={(h) => onSite(setGroupValue(site, group.id, 'handle', handleKey(h)))} testId="grp-handle" />
+      {st.value == null && <span className="text-xs text-amber-700">Gagang di ruangan-ruangan ini beragam.</span>}
+      {open && (
+        <ul className="flex flex-col gap-1 rounded-control bg-slate-50 p-2">
+          {st.rooms.map(({ room, linked, value }) => (
+            <li key={room.id} className="flex items-center gap-1.5 text-xs" data-testid="grp-handle-room">
+              <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{room.name}</span>
+              <span className="text-slate-600">{text(value)}</span>
+              <LinkIcon testId="grp-handle-link" linked={linked} disabled={readOnly} group name={`gagang pintu ${room.name}`} onChange={(v) => onSite(linkRoom(site, group.id, 'handle', [room.id], v))} />
+            </li>
+          ))}
+          {free.length > 0 && <li className="text-xs text-slate-500">Gagang ruangan yang diputus diatur per pintu di Finishing, Gagang/Handle Pintu.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const count = (site: RabSiteModel, g: RabRoomGroup) => {
   const fl = [...new Set(site.rooms.filter((r) => g.room_ids.includes(r.id)).map(floorKey))].sort((a, b) => a - b);
   return { fl, text: `${g.room_ids.length} ruangan · ${fl.map((f) => floorName(site, f)).join(', ')}` };
@@ -231,6 +269,7 @@ function SharedSettings({ site, group, readOnly, onSite }: { site: RabSiteModel;
       <SettingRow {...row} k="z|SAKLAR" label="Elevasi saklar lampu" unit="cm" none="Belum ada saklar di ruangan-ruangan ini." />
       <SettingRow {...row} k="z|STOPKONTAK" label="Elevasi stopkontak listrik" unit="cm" none="Belum ada stopkontak listrik di ruangan-ruangan ini." />
       <SettingRow {...row} k="z|AC" label="Elevasi stopkontak AC" unit="cm" none="Belum ada stopkontak AC di ruangan-ruangan ini." />
+      <HandleRow {...row} />
       <SettingRow {...row} k="valve" label="Elevasi ball valve" unit="cm" none="Belum ada kran atau shower di ruangan-ruangan ini." />
     </section>
   );
