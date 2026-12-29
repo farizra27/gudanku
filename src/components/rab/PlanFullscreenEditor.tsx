@@ -3861,7 +3861,7 @@ export function PlanFullscreenEditor({
   const pickOp3d = (key: string, f: number, multi = false, at?: V3) => {
     if (editLock) return;
     // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
-    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|land|lisp|lamp|elec|net|fix|acol):/.test(key)) {
+    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|stair|land|lisp|lamp|elec|net|fix|acol):/.test(key)) {
       pickLater.current = [key, f, at];
       onFloorChange(f);
       return;
@@ -3941,6 +3941,13 @@ export function PlanFullscreenEditor({
       setSidebarTab('land');
       return;
     }
+    if (key.startsWith('stair:')) {
+      if (lockOn) return;
+      clearSelection();
+      setSelectedStairId(key.slice(6));
+      setSidebarTab('stairs');
+      return;
+    }
     if (key.startsWith('mezz:')) {
       if (lockOn) return;
       clearSelection();
@@ -3994,6 +4001,8 @@ export function PlanFullscreenEditor({
     }
     if (f !== floor) onFloorChange(f);
     setSelectedRoomId(null);
+    setSelectedStairId(null);
+    setMezzSel(null);
     setSelectedOpKey(key);
   };
   useEffect(() => {
@@ -4004,6 +4013,8 @@ export function PlanFullscreenEditor({
   }, [floor]);
   const pick3d = (id: string | null) => {
     if (editLock) return;
+    setSelectedStairId(null);
+    setMezzSel(null);
     if (!id) {
       setSelectedRoomId(null);
       setSelectedOpKey(null);
@@ -4015,6 +4026,15 @@ export function PlanFullscreenEditor({
     if (floorKey(r) !== floor) onFloorChange(floorKey(r));
     // Revisi 20 Des: klik ruangan di 3D hanya memilih; Edit Ruangan lewat tombol di kartu kecil 3D (edit3d).
     setSelectedRoomId(id);
+  };
+  /** Tombol Edit di kartu kecil 3D: buka tab Tangga dan gulir ke tangga / trap / mezzanine yang terpilih. */
+  const editStep3d = (key: string) => {
+    const stair = key.startsWith('stair:');
+    if (stair) setSelectedStairId(key.slice(6));
+    else setMezzSel(key.slice(5));
+    setSidebarTab('stairs');
+    setSidebarOpen(true);
+    window.setTimeout(() => flashEl(document.querySelector(`[data-testid="${stair ? 'stair-head' : 'mezz-open'}"][aria-expanded="true"]`)), 150);
   };
   const edit3d = (id: string) => {
     const r = site.rooms.find((x) => x.id === id);
@@ -4921,6 +4941,8 @@ export function PlanFullscreenEditor({
               hotOps={hotOps}
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
+              stairId={selectedStairId}
+              onEditStep={editStep3d}
               locked={editLock}
               onSite={readOnly ? undefined : onChange}
               camRef={cam3dRef}

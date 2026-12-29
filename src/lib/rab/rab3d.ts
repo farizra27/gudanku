@@ -219,6 +219,8 @@ export interface Item3 {
   tank?: string;
   /** Mezzanine / split level (id). */
   mezz?: string;
+  /** Tangga / trap pemilik bagian ini (anak tangga, badan, dan railingnya). */
+  stair?: string;
   /** Taman & kolam: id, tekstur, dan pohon pemilik bagian ini. */
   land?: string;
   tx?: LandTex;
@@ -1517,6 +1519,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const above = floors.find((x) => x > f);
     for (const stx of sh3.noStair ? [] : stairs3(f)) {
       const g = stairGeometry(stx);
+      const addS = (it: Item3) => add({ ...it, stair: stx.id });
       const sink = trapSinks.find((x) => x.st.id === stx.id);
       if (sink) {
         // QA 18 Des: trap terbenam — anak tangga turun ke dalam lantai ruangan: anak tangga ke-k (dari bawah) di
@@ -1526,7 +1529,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const tops = sink.tops;
         const zb = zTop - H - 0.1;
         sink.ps.forEach((poly, k) => {
-          add({ kind: 'STAIR', floor: f, solid: { type: 'prism', poly, z0: zb, z1: tops[k] } });
+          addS({ kind: 'STAIR', floor: f, solid: { type: 'prism', poly, z0: zb, z1: tops[k] } });
           poly.forEach((A, i) => {
             const B = poly[(i + 1) % poly.length];
             const near = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
@@ -1535,7 +1538,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             if (up - tops[k] < 0.005) return;
             // Revisi 20 Des: tepi trap yang berimpit dengan sisi Terbuka ruangan = jalan keluar trap → tidak ditutup.
             if (nb < 0 && exitEdge(sink.host!, A, B)) return;
-            add({ kind: 'STAIR', floor: f, solid: { type: 'face', pts: [[A[0], A[1], tops[k]], [B[0], B[1], tops[k]], [B[0], B[1], up], [A[0], A[1], up]] } });
+            addS({ kind: 'STAIR', floor: f, solid: { type: 'face', pts: [[A[0], A[1], tops[k]], [B[0], B[1], tops[k]], [B[0], B[1], up], [A[0], A[1], up]] } });
           });
         });
         continue;
@@ -1548,20 +1551,20 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const under = stx.trap_free ? [] : rooms.filter((r) => polys.get(r.id) && pointInPoly(polys.get(r.id)!, c0[0], c0[1]));
         const pe = (under.some((r) => !r.area) ? under.filter((r) => !r.area).map((r) => Number(r.peil) || 0) : under.map((r) => peilAt(r, polys.get(r.id)!, c0[0], c0[1])));
         const zt = z0 + (pe.length ? Math.min(...pe) : 0) + num(stx.trap_elev, 0);
-        for (const pt of stairParts(stx, g.riser * g.treads, zt)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
+        for (const pt of stairParts(stx, g.riser * g.treads, zt)) addS({ kind: 'STAIR', floor: f, solid: pt.shape });
         continue;
       }
       const rise = above != null ? (base.get(above) ?? z0 + num(stx.height, 3)) - z0 : num(stx.height, 3);
       // Revisi 17 Des: profil bawah (soffit) — pelat miring, zig-zag, balok tengah/samping, kantilever.
-      for (const pt of stairParts(stx, rise, z0)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
+      for (const pt of stairParts(stx, rise, z0)) addS({ kind: 'STAIR', floor: f, solid: pt.shape });
       // Revisi 3D 17 Des: railing hanya yang dibuat user (tiang di titik pilihan, pegangan menyambung antar tiang).
       for (const rg of railingGeom(stx, rise)) {
         rg.posts.forEach((q, i) => {
-          add({ kind: 'RAIL', floor: f, solid: { type: 'obox', x: q.p[0], y: q.p[1], w: 0.05, l: 0.05, rot: 0, z0: z0 + q.z, z1: z0 + q.z + rg.h } });
+          addS({ kind: 'RAIL', floor: f, solid: { type: 'obox', x: q.p[0], y: q.p[1], w: 0.05, l: 0.05, rot: 0, z0: z0 + q.z, z1: z0 + q.z + rg.h } });
           const n = rg.posts[i + 1];
           if (n) {
-            add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h], b: [n.p[0], n.p[1], z0 + n.z + rg.h], r: 0.025 } });
-            add({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h / 2], b: [n.p[0], n.p[1], z0 + n.z + rg.h / 2], r: 0.012 } });
+            addS({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h], b: [n.p[0], n.p[1], z0 + n.z + rg.h], r: 0.025 } });
+            addS({ kind: 'RAIL', floor: f, solid: { type: 'tube', a: [q.p[0], q.p[1], z0 + q.z + rg.h / 2], b: [n.p[0], n.p[1], z0 + n.z + rg.h / 2], r: 0.012 } });
           }
         });
       }
