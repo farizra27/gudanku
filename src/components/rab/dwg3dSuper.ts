@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { SuperFx } from './dwg3dFx';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 
@@ -132,6 +133,24 @@ export class SuperKit {
       this.ready = true;
     });
     return this.loading;
+  }
+
+  /** 29 Des: efek daun tembus cahaya, tepi terang, & kabut pada model (sekali per material). */
+  dress(fx: SuperFx) {
+    fx.skip = this.grass;
+    for (const [n, t] of this.tpl)
+      t.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          // Efek lama terikat ke lapisan yang sudah dibuang (mode sempat diganti): pasang ulang dari awal.
+          if (mat.userData.fxOf === fx) continue;
+          mat.userData.fxOf = fx;
+          delete mat.userData.fx;
+          mat.onBeforeCompile = () => {};
+          fx.patch(mat, n.startsWith('table') ? 'smooth' : 'leaf');
+        }
+      });
   }
 
   private clear() {

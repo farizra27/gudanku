@@ -1300,6 +1300,7 @@ export function Dwg3DView({
       if (box) c.kit.setSize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
     }
     const kit = real ? c.kit : null;
+    kit?.setFx(superMode);
     kit?.setFinish(finish);
     if (kit && !kit.photoReady && photoOk === null) {
       setPhotoOk(false);
@@ -1607,6 +1608,7 @@ export function Dwg3DView({
       const bare: typeof blocked = [];
       for (const it of model.items) if (it.kind === 'LAND' && it.solid.type === 'prism' && it.floor === lowest) bare.push([Math.min(...it.solid.poly.map((q) => q[0])), Math.min(...it.solid.poly.map((q) => q[1])), Math.max(...it.solid.poly.map((q) => q[0])), Math.max(...it.solid.poly.map((q) => q[1]))]);
       // 29 Des: tanaman & rumput liar hilang dari bawah Ruangan & Area semua lantai, juga dari dalam bidang tanah.
+      if (kit?.fx) sup.dress(kit.fx);
       const at = layoutSite(site);
       const built = [...site.rooms.flatMap((r) => (r.view_hidden || !at.get(r.id) ? [] : [roomPolyOf(r, at.get(r.id)!)])), ...(site.plots || []).filter((q) => !q.view_hidden && Object.values(q.frame?.sides || {}).some((d) => d.wall)).map((q) => q.pts)];
       sup.populate(model, gy, furnRep, [...blocked, ...bare], level !== 'GROUND', treeRep, bare, built);
@@ -1768,7 +1770,7 @@ export function Dwg3DView({
     if (!c || c.photo || !c.kit) return;
     setShotErr(null);
     const sup = live.current.render === 'SUPER' ? c.sup : null;
-    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: sup ? sup.grass : [] });
+    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: [...(sup ? sup.grass : []), ...(c.kit.fx ? [c.kit.fx.dome] : [])] });
     c.photo = ph;
     setShot({ samples: 0, target: ph.target, preparing: true });
     try {
