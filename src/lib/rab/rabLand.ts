@@ -1,5 +1,5 @@
 /** Taman & kolam: rumput, paving, kolam ikan, pot tanaman (bata / hebel / beton), dan pohon — denah, 3D, peringatan, dan volume RAB. */
-import type { LandKind, RabLand, RabSiteModel } from '@/types/rab';
+import type { LandKind, RabLand, RabRoom, RabSiteModel } from '@/types/rab';
 import type { P3, Solid3 } from './rab3d';
 import { coverZ, fitPlane } from './rab3dGeom';
 import { buildingCenter, elev0, floorBases, groundAt } from './rabElevation';
@@ -8,6 +8,7 @@ import { floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from './rabPlan
 import { clamp, hitsWall, landLocal, landPoly, landShape, landWorld, maxInset, minusPolys, offsetLoop, overlapArea, polyArea, polyLen, r2, r3, recenter, roomUnder, toWorld } from './rabLandGeom';
 import { PLANTS, plantTris, TREES, treeTris, type Tris } from './rabLandPlants';
 import { bakOf, bakTop, POOL_D, POOL_H, POOL_MATS, poolDims, poolLamps, poolLines, poolParts, poolPits, poolSteps, poolRows } from './rabPool';
+import { areaGrass, GRASS, GRASS_MATS, grassAreas, landGrass } from './rabGrass';
 import { barKg, rebarSpec } from './rabRebar';
 
 const f = (v: number) => r2(v).toLocaleString('id-ID');
@@ -15,7 +16,7 @@ const f = (v: number) => r2(v).toLocaleString('id-ID');
 export const LAND_KINDS: LandKind[] = ['RUMPUT', 'PAVING', 'IKAN', 'RENANG', 'POT', 'POHON'];
 export const LAND_LABEL: Record<LandKind, string> = { RUMPUT: 'Rumput', PAVING: 'Paving', IKAN: 'Kolam ikan', RENANG: 'Kolam renang', POT: 'Pot tanaman', POHON: 'Pohon' };
 export const LAND_MATS: Record<LandKind, [string, string][]> = {
-  RUMPUT: [['GAJAH_MINI', 'Gajah mini'], ['JEPANG', 'Jepang'], ['SINTETIS', 'Sintetis']],
+  RUMPUT: GRASS_MATS.map((k) => [k, GRASS[k].label]),
   PAVING: [['BLOCK', 'Paving block'], ['ANDESIT', 'Batu andesit'], ['KORAL', 'Koral sikat'], ['GRASS', 'Grass block'], ['PIJAK', 'Batu pijak']],
   IKAN: [['BETON', 'Beton'], ['BATA', 'Bata']],
   RENANG: POOL_MATS,
@@ -63,7 +64,7 @@ export function landDims(e: RabLand) {
   return {
     mat,
     t: e.kind === 'POT' || e.kind === 'IKAN' ? Math.min(t, Math.max(0.02, maxInset(e))) : t,
-    h: e.h ?? (e.kind === 'POT' ? 0.5 : e.kind === 'POHON' ? (TREES[mat]?.h ?? 4) : e.kind === 'IKAN' ? 0.1 : 0),
+    h: e.h ?? (e.kind === 'POT' ? 0.5 : e.kind === 'POHON' ? (TREES[mat]?.h ?? 4) : e.kind === 'IKAN' ? 0.1 : e.kind === 'RUMPUT' ? landGrass(e).h : 0),
     d: e.d ?? 0.8,
     plant: e.plant ?? 'SEMAK',
     gap: e.gap ?? PLANTS[e.plant ?? 'SEMAK']?.gap ?? 0.4,
@@ -192,7 +193,8 @@ export function landWarnings(site: RabSiteModel, e: RabLand): string[] {
     const kind = e.kind === 'RUMPUT' ? 'TAMAN' : 'PARKIR';
     const pos = layoutSite(site);
     const dup = site.rooms.some((r) => r.area?.kind === kind && floorKey(r) === e.floor && pos.get(r.id) && overlapArea(P, roomPolyOf(r, pos.get(r.id)!)) > 0.05) || (site.areas || []).some((a) => a.kind === kind && (a.floor ?? 1) === e.floor && !a.attach && overlapArea(P, [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.h], [a.x, a.y + a.h]]) > 0.05);
-    if (dup) out.push(kind === 'TAMAN' ? 'Area Taman di bawahnya sudah menghitung rumput di RAB, hapus salah satunya' : 'Area Parkir di bawahnya sudah menghitung paving di RAB, hapus salah satunya');
+    if (e.kind === 'RUMPUT' && site.rooms.some((r) => areaGrass(r) && floorKey(r) === e.floor && pos.get(r.id) && overlapArea(P, roomPolyOf(r, pos.get(r.id)!)) > 0.05)) out.push('Area di bawahnya sudah berlantai rumput dan dihitung di RAB, hapus salah satunya');
+    else if (dup) out.push(kind === 'TAMAN' ? 'Area Taman di bawahnya sudah menghitung rumput di RAB, hapus salah satunya' : 'Area Parkir di bawahnya sudah menghitung paving di RAB, hapus salah satunya');
   }
   if ((e.kind === 'POT' || e.kind === 'IKAN' || e.kind === 'RENANG') && U.dak) {
     const kg = Math.round(landLoad(e) / 10) * 10;
@@ -227,6 +229,8 @@ export interface LandPart {
   solid: Solid3;
   color: string;
   tx: LandTex;
+  /** Rumput: helai 3D setinggi `h` m di muka atasnya. */
+  blade?: { h: number; mat: string };
   /** Pohon: diganti model sungguhan di mode Super Realistis. */
   tree?: { x: number; y: number; z: number; h: number; w: number; palm: boolean };
 }
@@ -255,7 +259,7 @@ export function landParts(site: RabSiteModel, e: RabLand): LandPart[] {
     if (b - a > 0.002) out.push({ solid: { type: 'prism', poly, ...(holes ? { holes } : {}), z0: r3(U.z + a), z1: r3(U.z + b) }, color, tx });
   };
   if (e.kind === 'RENANG') return poolParts(e, U.z, U.tilt ? -Math.abs(U.tilt[1] * e.w) / 2 - Math.abs(U.tilt[2] * e.l) / 2 : 0);
-  if (e.kind === 'RUMPUT') return sheet(P, pits, U, LIFT.RUMPUT, U.soil ? 0.15 : 0.03, e.color ?? (D.mat === 'SINTETIS' ? '#6fae4c' : D.mat === 'JEPANG' ? '#86a94e' : '#7ba04a'), D.mat === 'SINTETIS' ? 'TURF' : 'GRASS');
+  if (e.kind === 'RUMPUT') return sheet(P, pits, U, LIFT.RUMPUT, U.soil ? 0.15 : 0.03, landGrass(e).color, landGrass(e).tx).map((p) => ({ ...p, blade: { h: D.h, mat: D.mat } }));
   if (e.kind === 'PAVING') {
     const [c, tx] = PAVE_LOOK[D.mat];
     if (D.mat === 'PIJAK') return steps(e).flatMap((p) => sheet(W([[p[0] - STEP.s / 2, p[1] - STEP.s / 2], [p[0] + STEP.s / 2, p[1] - STEP.s / 2], [p[0] + STEP.s / 2, p[1] + STEP.s / 2], [p[0] - STEP.s / 2, p[1] + STEP.s / 2]]), pits, U, LIFT.PAVING, 0.05, e.color ?? c, tx));
@@ -350,6 +354,21 @@ export const LAND_INK: Record<LandKind, string> = { RUMPUT: '#4d7c0f', PAVING: '
 export function landPrims(site: RabSiteModel, floor: number): { prims: Prim[]; pts: Pt[] } {
   const prims: Prim[] = [];
   const pts: Pt[] = [];
+  const at = site.rooms.some((r) => areaGrass(r)) ? layoutSite(site) : null;
+  if (at)
+    for (const r of site.rooms) {
+      if (!areaGrass(r) || floorKey(r) !== floor || r.view_hidden || !at.get(r.id)) continue;
+      const P = roomPolyOf(r, at.get(r.id)!);
+      const over = landOf(site, floor).filter((e) => e.kind !== 'POHON').map(landPoly);
+      const g = Math.max(0.45, Math.sqrt(polyArea(P) / 90));
+      const [xs, ys] = [P.map((p) => p[0]), P.map((p) => p[1])];
+      let row = 0;
+      for (let y = Math.min(...ys) + g / 2; y < Math.max(...ys); y += g, row++)
+        for (let x = Math.min(...xs) + g * (row % 2 ? 0.9 : 0.4); x < Math.max(...xs); x += g) {
+          if (![-0.12, 0.12].every((d) => pointInPoly(P, x + d, y) && pointInPoly(P, x, y + d)) || over.some((q) => pointInPoly(q, x, y))) continue;
+          for (const s of [-1, 1]) prims.push({ k: 'L', layer: 'VEGETASI', x1: r3(x), y1: r3(y), x2: r3(x + s * 0.045), y2: r3(y - 0.08), c: LAND_INK.RUMPUT });
+        }
+    }
   for (const e of landOf(site, floor)) {
     const D = landDims(e);
     const S = landShape(e);
@@ -447,14 +466,7 @@ export function landRows1(site: RabSiteModel, e: RabLand): LandRow[] {
     const net = netArea(site, e);
     const why = `${size}${net < area - 0.01 ? ` dikurangi elemen di atasnya = ${f(net)} m²` : ''}`;
     if (e.kind === 'RUMPUT') {
-      add('Pembersihan & perataan tanah taman', 'm2', net, why);
-      if (D.mat === 'SINTETIS') {
-        add('Urugan pasir alas rumput sintetis t=3cm', 'm3', net * 0.03, why);
-        add('Pasang rumput sintetis', 'm2', net, why);
-      } else {
-        add('Urugan tanah subur taman', 'm3', net * D.t, `${why} × ${f(D.t * 100)} cm`);
-        add(`Tanam rumput ${landMatLabel(e).toLowerCase()}`, 'm2', net, why);
-      }
+      rows.push(...grassRows(net, why, D.mat, landMatLabel(e), D.t));
       return rows;
     }
     if (D.mat === 'PIJAK') {
@@ -543,11 +555,30 @@ export function landRows1(site: RabSiteModel, e: RabLand): LandRow[] {
   if (D.h >= 2) add('Penyangga (steger) bambu pohon', 'set', 1, '1 set');
   return rows;
 }
+function grassRows(net: number, why: string, mat: string, label: string, t: number): LandRow[] {
+  const row = (name: string, unit: string, volume: number, explain = why): LandRow => ({ name, unit, volume, explain });
+  return [
+    row('Pembersihan & perataan tanah taman', 'm2', net),
+    ...(mat === 'SINTETIS'
+      ? [row('Urugan pasir alas rumput sintetis t=3cm', 'm3', net * 0.03), row('Pasang rumput sintetis', 'm2', net)]
+      : [row('Urugan tanah subur taman', 'm3', net * t, `${why} × ${f(t * 100)} cm`), row(`Tanam rumput ${label.toLowerCase()}`, 'm2', net)]),
+  ].filter((r) => r.volume > 0.0005);
+}
+/** Area berlantai rumput: baris yang sama dengan rumput di tab Taman, dikurangi kolam, pot, & paving di atasnya. */
+export function areaGrassRows(site: RabSiteModel, r: RabRoom): LandRow[] {
+  const g = areaGrass(r);
+  if (!g) return [];
+  const P = roomPolyOf(r, { x: Number(r.x) || 0, y: Number(r.y) || 0, w: Number(r.width) || 1, h: Number(r.length) || 1 });
+  const all = polyArea(P);
+  const over = landOf(site, floorKey(r)).filter((o) => o.kind === 'IKAN' || o.kind === 'RENANG' || (o.kind === 'POT' && landMat(o) !== 'JADI') || (o.kind === 'PAVING' && landMat(o) !== 'PIJAK')).map(landPoly);
+  const net = over.length ? minusPolys(P, over).area : all;
+  return grassRows(net, `${r.name} ${f(all)} m²${net < all - 0.01 ? ` dikurangi elemen di atasnya = ${f(net)} m²` : ''}`, g.mat, GRASS[g.mat].label, g.t);
+}
 /** Baris Saran RAB "Pekerjaan Taman & Kolam". */
 export function landRows(site: RabSiteModel): LandRow[] {
   const by = new Map<string, LandRow & { why: Map<string, number> }>();
-  for (const e of landOf(site))
-    for (const r of landRows1(site, e)) {
+  for (const rows of [...landOf(site).map((e) => landRows1(site, e)), ...grassAreas(site).map((r) => areaGrassRows(site, r))])
+    for (const r of rows) {
       const k = `${r.name}|${r.unit}`;
       const o = by.get(k) ?? { ...r, volume: 0, why: new Map<string, number>() };
       o.volume += r.volume;

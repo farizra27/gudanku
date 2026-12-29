@@ -68,7 +68,7 @@ export class PhotoRender {
     private camera: THREE.PerspectiveCamera,
     private mobile: boolean,
     /** Super Realistis: lebih banyak sampel & pantulan, hasil dihaluskan (denoise) dan di-tone-map seperti tampilan real time. */
-    private opts: { hq?: boolean; hide?: THREE.Object3D[] } = {},
+    private opts: { hq?: boolean; hide?: THREE.Object3D[]; /** Dibuat hanya untuk foto (mis. rumput yang disatukan); dibuang begitu salinannya masuk ke path tracer. */ extra?: () => THREE.Object3D } = {},
   ) {
     this.target = opts.hq ? (mobile ? 256 : 2000) : mobile ? 128 : 600;
   }
@@ -123,7 +123,16 @@ export class PhotoRender {
       this.envTex = envFromImage(bg.image as CanvasImageSource & { width: number; height: number });
       this.scene.environment = this.envTex;
     }
-    pt.setScene(this.scene, this.camera);
+    const extra = this.opts.extra?.();
+    if (extra) this.scene.add(extra);
+    try {
+      pt.setScene(this.scene, this.camera);
+    } finally {
+      if (extra) {
+        this.scene.remove(extra);
+        extra.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      }
+    }
     if (this.cancelled) {
       pt.dispose();
       return false;

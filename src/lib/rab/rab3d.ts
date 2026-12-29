@@ -5,6 +5,7 @@
  * tangga (blok per anak tangga), dinding kuda-kuda & bidang atap rooftop, railing/parapet sisi terbuka.
  * Murni hitungan (tanpa three.js) supaya bisa dipakai ulang & diuji.
  */
+import { areaGrass } from './rabGrass';
 import { roomTile, tileColor, tileFrame } from './rabFloorTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
@@ -222,6 +223,8 @@ export interface Item3 {
   land?: string;
   tx?: LandTex;
   tree?: LandPart['tree'];
+  /** Rumput: helai 3D di muka atasnya (dwg3dGrass). */
+  blade?: LandPart['blade'];
   mcb?: string;
   /** Tuas MCB meteran: jarak turun (m) saat listrik dimatikan di 3D. */
   lever?: number;
@@ -653,7 +656,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const fin = isRooftopRoom(site, r) ? 0 : finishT(site, r);
       const top = roomZ(r) + fin;
       const thick = (!isDak(r) ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
-      const tile = tile3(site, r, room);
+      const grass = areaGrass(r);
+      const tile = grass ? null : tile3(site, r, room);
+      // 29 Des: Area berlantai rumput (warna, tekstur, & helai 3D).
+      const look = tile ? { tile } : grass ? { color: grass.color, tx: grass.tx, blade: { h: grass.h, mat: grass.mat } } : {};
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
       const tilt = floorTilt(site, r, room, fin > 0);
       const drain = drainFloor(site, r, room, fin);
@@ -670,11 +676,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const fl = flatP.length >= 3 ? floorTilt(site, { ...r, peil_slope: undefined }, room, fin > 0) : null;
         if (slopeP.length >= 3) {
           const hs = holes.filter((h) => d0(hc(h)) < anc.S);
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: slopeP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(tl ? { tilt: tl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: slopeP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(tl ? { tilt: tl } : {}) } });
         }
         if (flatP.length >= 3) {
           const hs = holes.filter((h) => d0(hc(h)) >= anc.S);
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: flatP, holes: hs.length ? hs : undefined, z0: top - thick, z1: top, ...(fl ? { tilt: fl } : {}) } });
         }
       } else if (drain?.facets.length && !holes.length) {
         // Kamar mandi miring ke floor drain: dak & adukan di bawahnya datar, keramiknya bidang-bidang miring di atasnya.
@@ -682,10 +688,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         add({ kind: 'FLOOR', floor: f, roomId: r.id, solid: { type: 'prism', poly, z0: top - thick, z1: top - low - 0.013 } });
         for (const q of drain.facets) {
           const tl = fitPlane(q.tri.map(([x, y], i) => [x, y, q.dz[i] + (r.peil_slope ? floorDz(site, r, room, x, y, false) : 0)]));
-          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly: q.tri, z0: top - 0.012, z1: top, ...(tl ? { tilt: tl } : {}) } });
+          add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly: q.tri, z0: top - 0.012, z1: top, ...(tl ? { tilt: tl } : {}) } });
         }
-      } else add({ kind: 'FLOOR', floor: f, roomId: r.id, ...(tile ? { tile } : {}), solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
-      if (f === lowest && !isRooftopRoom(site, r) && !(drain?.facets.length && !holes.length)) lowFloors.push({ r, room, fin, from, to: items.length });
+      } else add({ kind: 'FLOOR', floor: f, roomId: r.id, ...look, solid: { type: 'prism', poly, holes: holes.length ? holes : undefined, z0: top - thick, z1: top, ...(tilt ? { tilt } : {}) } });
+      if (f === lowest && !grass && !isRooftopRoom(site, r) && !(drain?.facets.length && !holes.length)) lowFloors.push({ r, room, fin, from, to: items.length });
       // Update 22 Des malam: void (atau sisa dak) yang menempel dinding luar disisakan bibir dak setebal dinding, supaya
       // tidak ada celah di muka luar antara balok dan dinding lantai ini.
       if (f !== lowest && isDak(r) && (holes.length || poly0 !== room)) {

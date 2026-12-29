@@ -55,6 +55,7 @@ const FEATURES: SearchHit[] = [
   F('Area (balkon, teras, carport, taman)', 'Ruangan dan Area', { tab: 'rooms', area: 'area' }, 'dinding area parapet luar'),
   F('Vegetasi & Objek', 'Ruangan dan Area', { tab: 'rooms', area: 'vegetasi' }, 'pohon tanaman semak mobil motor kendaraan'),
   F('Taman & Kolam: rumput, paving, pohon, pot, kolam ikan', 'Sidebar', { tab: 'land' }, 'lanskap landscape batu pijak kanstin pot bata hebel beton koi'),
+  F('Rumput di Area & tinggi rumput', 'Edit Ruangan, Lantai & Plafon', { tab: 'rooms', area: 'area' }, 'rumput gajah mini jepang sintetis tinggi helai 3d carport taman lantai'),
   F('Tempelkan sisi & sudut taman, kolam', 'Taman & Kolam', { tab: 'land' }, 'attach snap nempel dinding ruangan sudut sisi kolam paving rumput pot'),
   F('Kolam renang & infinity pool', 'Taman & Kolam', { tab: 'land', find: 'Kolam renang' }, 'swimming pool berenang'),
   F('Template ruangan & rumah', 'Sidebar', { tab: 'tpl' }, 'simpan pakai contoh'),

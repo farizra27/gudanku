@@ -41,6 +41,7 @@ import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
+import { GrassLayer } from './dwg3dGrass';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 import { geomOf, meshLines, sealTris } from './dwg3dGeom';
 import { makePaint3 } from './dwg3dPaint';
@@ -550,6 +551,8 @@ export function Dwg3DView({
     stickLook: [number, number];
     /** Lingkungan & perabot mode Super Realistis. */
     sup?: SuperKit | null;
+    /** Rumput berhelai (Area & Taman). */
+    lawn?: GrassLayer | null;
     /** Muka lampu yang dimatikan (mode non-Realistis). */
     lampDark: THREE.MeshBasicMaterial;
   } | null>(null);
@@ -613,7 +616,7 @@ export function Dwg3DView({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.rotation.order = 'YXZ';
-    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }) };
+    const c = { renderer, scene, camera, yaw: 0, pitch: -0.5, keys: new Set<string>(), built: null as Built | null, grid: null as THREE.GridHelper | null, dirty: true, kit: null as RealKit | null, lawn: null as GrassLayer | null, photo: null as PhotoRender | null, stickMove: [0, 0] as [number, number], stickLook: [0, 0] as [number, number], sup: null as SuperKit | null, lampDark: new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide, userData: { kit: true } }) };
     ctx.current = c;
     if (liveCamOut.current)
       liveCamOut.current.current = {
@@ -1268,6 +1271,7 @@ export function Dwg3DView({
       disposeBuilt(c.built);
       c.kit?.dispose();
       c.sup?.dispose();
+      c.lawn?.dispose();
       c.lampDark.dispose();
       c.grid?.geometry.dispose();
       renderer.dispose();
@@ -1615,6 +1619,18 @@ export function Dwg3DView({
       sup.setFloorVisible((f) => visOf({ floor: f, kind: 'FURN' } as Item3, level, floor, lowest) === 1);
       c.scene.add(sup.group);
     }
+    // 29 Des: rumput berhelai di Area & Taman (Hidden Line, Realistis, Super Realistis).
+    if (c.lawn) {
+      c.scene.remove(c.lawn.group);
+      c.lawn.dispose();
+      c.lawn = null;
+    }
+    if ((hidden || real) && !besi && model.items.some((it) => it.blade)) {
+      const fx = superMode ? kit?.fx : null;
+      c.lawn = new GrassLayer(parts.filter((q) => q.mesh.userData.shown).map((q) => q.it), mobile, real, fx ? (m) => fx.patch(m, 'leaf') : undefined);
+      c.scene.add(c.lawn.group);
+      if (sup && kit?.fx) kit.fx.skip = [...sup.grass, ...c.lawn.meshes];
+    }
     (c as unknown as { apply?: () => void }).apply?.();
     c.dirty = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1770,7 +1786,7 @@ export function Dwg3DView({
     if (!c || c.photo || !c.kit) return;
     setShotErr(null);
     const sup = live.current.render === 'SUPER' ? c.sup : null;
-    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: [...(sup ? sup.grass : []), ...(c.kit.fx ? [c.kit.fx.dome] : [])] });
+    const ph = new PhotoRender(c.renderer, c.scene, c.camera, mobile, { hq: !!sup, hide: [...(sup ? sup.grass : []), ...(c.kit.fx ? [c.kit.fx.dome] : []), ...(c.lawn?.meshes ?? [])], ...(c.lawn?.meshes.length ? { extra: () => c.lawn!.photo(mobile ? 1500 : 9000) } : {}) });
     c.photo = ph;
     setShot({ samples: 0, target: ph.target, preparing: true });
     try {

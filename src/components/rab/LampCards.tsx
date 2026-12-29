@@ -4,7 +4,7 @@ import React from 'react';
 import { RotateCw, Trash2, Wand2, X } from 'lucide-react';
 import type { RabLampGroup, RabLampType, RabRoom, RabSiteModel } from '@/types/rab';
 import { drawWallT, roomPolyOf, type PlacedOpening, type Rect } from '@/lib/rab/rabPlan';
-import { isTube, LAMP_META, LAMP_TYPES, lampCount, lampDia, lampDrop, lampFrame, lampLayout, spread } from '@/lib/rab/rabLamp';
+import { isTube, LAMP_META, LAMP_TYPES, lampCount, lampDia, lampDrop, lampFrame, lampLayout, lampPts, spread, toFrame } from '@/lib/rab/rabLamp';
 import { patchLampGroup, rotateLampGroup, setTopianLamp } from '@/lib/rab/rabLampEdit';
 import { ceilingClear } from '@/lib/rab/rabFloorFinish';
 import { topianGeom } from '@/lib/rab/rabTopian';
@@ -60,6 +60,20 @@ export function LampGroupCard({
   const dir = (h: boolean) => (h ? 'kiri-kanan' : 'atas-bawah');
   const custom = moved || [g.gap, g.margin, g.gap2, g.margin2].some((v) => v != null);
   const lim = (v: number, max: number) => Math.max(0, Math.min(max, v / 100));
+  /** Satu lampu / satu baris searah ini: dua margin yang saling mengikuti (jumlahnya = bentang ruangan). */
+  const own = moved && n === 1 ? toFrame(f, lampPts(g, poly, f)[0]) : null;
+  const single = (h: boolean, span: number, auto: number, key: 'margin' | 'margin2') => {
+    // Satu lampu yang pernah digeser: isian memakai letaknya sekarang, dan arah lainnya tidak ikut berubah.
+    const at = own ? Math.max(0, Math.min(span, h ? own[0] - f.x0 : own[1] - f.y0)) : auto;
+    const save = (v: number) => put({ axis: l.axis, ...(own ? { [key === 'margin' ? 'margin2' : 'margin']: h ? own[1] - f.y0 : own[0] - f.x0 } : {}), [key]: v });
+    const [a, b] = h ? ['kiri', 'kanan'] : ['atas', 'bawah'];
+    return (
+      <>
+        <Num label={`Margin ${a} (cm)`} value={cm(at)} disabled={readOnly} testId={`lamp-${key}-a`} onCommit={(v) => save(lim(v, span))} />
+        <Num label={`Margin ${b} (cm)`} value={cm(span - at)} disabled={readOnly} testId={`lamp-${key}-b`} onCommit={(v) => save(span - lim(v, span))} />
+      </>
+    );
+  };
   return (
     <div className={`flex flex-col gap-2 rounded-control p-2 ${active ? 'bg-amber-50 ring-1 ring-amber-300' : 'bg-slate-50'}`} data-testid="lamp-group">
       <div className="flex items-center gap-1">
@@ -100,8 +114,7 @@ export function LampGroupCard({
         <Num label="Jumlah lampu" value={n} decimals={0} disabled={readOnly} testId="lamp-n" onCommit={(v) => put({ n: Math.max(1, Math.min(60, Math.round(v))), gap: undefined, margin: undefined, gap2: undefined, margin2: undefined })} />
         {n > 1 && <Num label="Jumlah baris" value={l.rows} decimals={0} disabled={readOnly} testId="lamp-rows" onCommit={(v) => put({ rows: Math.max(1, Math.min(n, Math.round(v))), gap: undefined, margin: undefined, gap2: undefined, margin2: undefined })} />}
       </div>
-      {n > 1 && (
-        <>
+      <>
           <div className="grid grid-cols-2 gap-2">
             {l.cols > 1 && (
               <>
@@ -109,6 +122,8 @@ export function LampGroupCard({
                 <Num label={`Margin ${dir(hor)} (cm)`} value={cm(l.margin)} disabled={readOnly} testId="lamp-margin" onCommit={(v) => put({ margin: lim(v, L / 2), gap: undefined })} />
               </>
             )}
+            {l.cols === 1 && single(hor, L, l.margin, 'margin')}
+            {l.rows === 1 && single(!hor, D, l.margin2, 'margin2')}
             {l.rows > 1 && (
               <>
                 <Num label={`Spacing ${dir(!hor)} (cm)`} value={cm(l.gap2)} disabled={readOnly} testId="lamp-gap2" onCommit={(v) => put({ gap2: v > 0 ? lim(v, D / (l.rows - 1)) : undefined, margin2: undefined })} />
@@ -116,9 +131,8 @@ export function LampGroupCard({
               </>
             )}
           </div>
-          {moved && <p className="text-xs font-medium text-amber-800">Posisi hasil geser. Mengisi spacing/margin akan merapikannya lagi.</p>}
-        </>
-      )}
+          {moved && n > 1 && <p className="text-xs font-medium text-amber-800">Posisi hasil geser. Mengisi spacing/margin akan merapikannya lagi.</p>}
+      </>
       <div className="grid grid-cols-2 gap-2">
         <Num label={isTube(g.type) ? 'Panjang lampu (cm)' : 'Diameter (cm)'} value={cm(lampDia(g))} disabled={readOnly} testId="lamp-d" onCommit={(v) => put({ d: v > 0 ? Math.min(3, v / 100) : undefined })} />
         {LAMP_META[g.type].drop > 0 && <Num label="Gantung turun (cm)" value={cm(lampDrop(g))} disabled={readOnly} testId="lamp-drop" onCommit={(v) => put({ drop: v > 0 ? Math.min(5, v / 100) : undefined })} />}

@@ -12,6 +12,7 @@ import { designTile, TILE_DESIGN_TARGET, useFinishAssets } from '@/lib/rab/rabAs
 import { isRooftopRoom } from '@/lib/rab/rabRooftopIds';
 import { layoutSite } from '@/lib/rab/rabPlan';
 import { roomQty, unitCount } from '@/lib/rab/rabRooms';
+import { areaGrass, GRASS, GRASS_H, GRASS_MATS, type GrassMat } from '@/lib/rab/rabGrass';
 import { ColorField } from './RoomPaintSection';
 import { DraftNumber, Toggle } from './RabUi';
 import { TILE_KINDS, TileDesignForm, TileSizeFields } from './TileDesignForm';
@@ -46,7 +47,11 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
   if (isRooftopRoom(site, r)) return null;
 
   const setOwn = (next?: RabFloorTile) =>
-    onSite({ ...site, rooms: site.rooms.map((x) => { if (x.id !== r.id) return x; const { floor_tile: _, ...rest } = x; return next ? { ...rest, floor_tile: next } : rest; }) });
+    onSite({ ...site, rooms: site.rooms.map((x) => { if (x.id !== r.id) return x; const { floor_tile: _, floor_grass: _g, ...rest } = x; return next ? { ...rest, floor_tile: next } : rest; }) });
+  const grass = areaGrass(r);
+  /** Rumput menggantikan keramik & pasangannya; `null` pada satu isian = kembali ke bawaan jenisnya. */
+  const setGrass = (g: NonNullable<RabRoom['floor_grass']>) =>
+    onSite({ ...site, rooms: site.rooms.map((x) => { if (x.id !== r.id) return x; const { floor_tile: _, floor_finish: _f, ...rest } = x; return { ...rest, floor_grass: Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined)) as typeof g }; }) });
   /** Mengubah keramik yang sedang tampil: milik ruangan, atau salinannya bila ruangan masih ikut keramik rumah. */
   const patch = (p: Partial<RabFloorTile>) => {
     if (!t) return;
@@ -54,10 +59,12 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
     (Object.keys(next) as (keyof RabFloorTile)[]).forEach((k) => next[k] === undefined && delete next[k]);
     setOwn(next);
   };
-  const cur = !own ? '' : own.design_id ? `design:${own.design_id}` : own.spec_id ? `spec:${own.spec_id}` : custom !== r.id && TILE_PRESETS.some((p) => presetKey(p) === presetKey(own)) ? presetKey(own) : 'custom';
+  const cur = grass ? `grass:${grass.mat}` : !own ? '' : own.design_id ? `design:${own.design_id}` : own.spec_id ? `spec:${own.spec_id}` : custom !== r.id && TILE_PRESETS.some((p) => presetKey(p) === presetKey(own)) ? presetKey(own) : 'custom';
   const pick = (v: string) => {
     setCustom(v === 'custom' ? r.id : null);
     if (!v) return setOwn();
+    // Ganti jenis rumput: tinggi & warna kembali ke bawaan jenis itu, tebal tanah tetap.
+    if (v.startsWith('grass:')) return setGrass({ mat: v.slice(6) as GrassMat, ...(r.floor_grass?.t != null ? { t: r.floor_grass.t } : {}) });
     // Warna, pola & arah yang sudah dipilih tetap dipakai saat ukuran diganti.
     const look: Partial<RabFloorTile> = t ? { ...(t.color && !t.design_id ? { color: t.color } : {}), ...(t.pattern ? { pattern: t.pattern } : {}), ...(t.turn ? { turn: true } : {}) } : {};
     if (v === 'custom') return setOwn({ kind: t?.kind ?? 'KERAMIK', p_cm: t?.p_cm ?? 60, l_cm: t?.l_cm ?? 60, ...(t?.pack ? { pack: t.pack } : {}), ...look });
@@ -72,7 +79,7 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
   return (
     <div className="flex flex-col gap-2 rounded-card border border-slate-200 bg-white p-3" data-testid="room-tile">
       <div className="flex items-center justify-between gap-2">
-        <b className="min-w-0 truncate text-xs text-slate-900">Keramik lantai {r.name}</b>
+        <b className="min-w-0 truncate text-xs text-slate-900">{r.area ? 'Lantai' : 'Keramik lantai'} {r.name}</b>
         {!readOnly && !input && (
           <button type="button" className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setInput(true)} data-testid="tile-design-open">
             <ImagePlus className="h-3.5 w-3.5" /> Input Design
@@ -93,6 +100,15 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
         Jenis & ukuran
         <select className={field} disabled={readOnly} value={cur} onChange={(e) => pick(e.target.value)} data-testid="tile-pick">
           <option value="">{r.area ? 'Tanpa keramik' : site.floor_tile ? `Ikut keramik rumah (${tileLabel(site.floor_tile)})` : 'Belum diatur (dihitung 60×60)'}</option>
+          {r.area && (
+            <optgroup label="Rumput">
+              {GRASS_MATS.map((k) => (
+                <option key={k} value={`grass:${k}`}>
+                  Rumput {GRASS[k].label.toLowerCase()}
+                </option>
+              ))}
+            </optgroup>
+          )}
           <optgroup label="Ukuran umum">
             {TILE_PRESETS.map((p) => (
               <option key={presetKey(p)} value={presetKey(p)}>
@@ -123,6 +139,26 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
           <option value="custom">Custom (ukuran / bahan lain)…</option>
         </select>
       </label>
+      {grass && r.floor_grass && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <label className={lbl}>
+              Tinggi rumput (cm)
+              <DraftNumber value={Math.round(grass.h * 1000) / 10} decimals={1} disabled={readOnly} onCommit={(v) => v > 0 && setGrass({ ...r.floor_grass!, h: Math.min(GRASS_H[1], Math.max(GRASS_H[0], v / 100)) })} className={`${field} text-right`} aria-label="Tinggi rumput (cm)" data-testid="grass-h" />
+            </label>
+            {grass.mat !== 'SINTETIS' && (
+              <label className={lbl}>
+                Tanah subur (cm)
+                <DraftNumber value={Math.round(grass.t * 1000) / 10} decimals={0} disabled={readOnly} onCommit={(v) => v >= 0 && setGrass({ ...r.floor_grass!, t: Math.min(0.6, v / 100) })} className={`${field} text-right`} aria-label="Tanah subur (cm)" data-testid="grass-t" />
+              </label>
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-slate-600">Warna</span>
+            <ColorField label="rumput" value={r.floor_grass.color} placeholder={GRASS[grass.mat].color} disabled={readOnly} onChange={(color) => setGrass({ ...r.floor_grass!, color })} testId="grass-color" />
+          </div>
+        </>
+      )}
       {t && (
         <>
           {pic && (
@@ -212,7 +248,7 @@ export function RoomTileCard({ site, room: r, readOnly, onSite }: { site: RabSit
         </>
       )}
       <p className="text-[0.6875rem] leading-snug text-slate-500">
-        {hasFloorTiles(site) ? 'RAB memakai satu baris per jenis dan ukuran keramik. Ruangan yang belum diatur dihitung keramik 60×60. ' : ''}Pemasangan dimulai dari pojok pertama ruangan. Isi per dus bisa berbeda antar merek, cocokkan dengan label dusnya.
+        {grass ? 'Helai rumput tampil di 3D. RAB menghitung perataan tanah, tanah subur atau pasir alas, dan rumputnya di Pekerjaan Taman & Kolam, menggantikan paving atau lantai Area ini.' : <>{hasFloorTiles(site) ? 'RAB memakai satu baris per jenis dan ukuran keramik. Ruangan yang belum diatur dihitung keramik 60×60. ' : ''}Pemasangan dimulai dari pojok pertama ruangan. Isi per dus bisa berbeda antar merek, cocokkan dengan label dusnya.</>}
       </p>
     </div>
   );

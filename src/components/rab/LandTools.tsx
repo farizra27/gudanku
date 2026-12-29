@@ -1,5 +1,6 @@
 'use client';
 /** Taman & kolam: isian di tab Taman, pegangan di denah, dan pegangan di 3D & tampak. */
+import { GRASS_H } from '@/lib/rab/rabGrass';
 import React from 'react';
 import { ArrowLeftRight, Copy, Trash2 } from 'lucide-react';
 import type { LandKind, RabLand, RabSiteModel } from '@/types/rab';
@@ -161,6 +162,7 @@ function LandFields({ site, e, readOnly, onSite, onSelect }: { site: RabSiteMode
         {e.kind === 'RENANG' && num('Lampu (titik)', pool.lights, (v) => patch({ lights: Math.round(v) || undefined }), 0, 24)}
         {e.kind !== 'POHON' && !jadi && num('Putar (°)', e.rot ?? 0, (rot) => patch({ rot: rot || undefined }), -360, 360)}
         {(e.kind === 'IKAN' || e.kind === 'RENANG' || (e.kind === 'POT' && !jadi)) && num('Dinding (cm)', D.t * 100, (v) => patch({ t: v / 100 }), 5, 40, 1)}
+        {e.kind === 'RUMPUT' && num('Tinggi rumput (cm)', D.h * 100, (v) => patch({ h: v / 100 }), GRASS_H[0] * 100, GRASS_H[1] * 100, 1)}
         {e.kind === 'RUMPUT' && D.mat !== 'SINTETIS' && num('Tanah (cm)', D.t * 100, (v) => patch({ t: v / 100 }), 0, 60)}
       </div>
       {e.kind === 'PAVING' && D.mat !== 'PIJAK' && toggle('Kanstin di tepi', !!e.edge, (v) => patch({ edge: v || undefined }), 'land-edge')}
