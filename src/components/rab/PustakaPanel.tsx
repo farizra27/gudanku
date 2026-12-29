@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, Expand, Loc
 import { findPustaka, PUSTAKA, PUSTAKA_CATS, type Pustaka, type PustakaCat } from '@/lib/rab/rabPustaka';
 import type { SearchGo } from '@/lib/rab/rabSearch';
 import { Keys } from './HelpPanel';
+import { useModalKeys } from './useModalKeys';
 
 /** Diingat selama editor terbuka: kata pencarian & kelompok yang sedang dibuka. */
 let lastQ = '';
@@ -183,29 +184,7 @@ function Index({ id, onOpen }: { id: string | null; onOpen: (id: string) => void
 function Wide({ id, onOpen, onGo, onClose }: { id: string | null; onOpen: (id: string) => void; onGo: (go: SearchGo) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const read = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const back = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    // Tombol pintas editor di baliknya (panah, X, K, Esc) tidak boleh ikut jalan.
-    const key = (e: KeyboardEvent) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') close.current();
-      if (e.key !== 'Tab' || !box.current) return;
-      const all = [...box.current.querySelectorAll<HTMLElement>('button, input')];
-      const edge = e.shiftKey ? all[0] : all[all.length - 1];
-      if (document.activeElement === edge || !box.current.contains(document.activeElement)) {
-        e.preventDefault();
-        (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
-      }
-    };
-    window.addEventListener('keydown', key, true);
-    return () => {
-      window.removeEventListener('keydown', key, true);
-      back?.focus?.();
-    };
-  }, []);
+  useModalKeys(box, onClose);
   useEffect(() => {
     read.current?.scrollTo(0, 0);
   }, [id]);

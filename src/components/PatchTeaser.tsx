@@ -4,15 +4,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Sparkles, X } from 'lucide-react';
-import { markPatchSeen, seenPatch } from '@/lib/patchSeen';
+import { latestPatch, markPatchSeen, seenPatch } from '@/lib/patchSeen';
 
 export function PatchTeaser() {
   const [now, setNow] = useState<{ version: string; date: string; title: string; n: number } | null>(null);
   useEffect(() => {
     let alive = true;
-    // Riwayatnya panjang: dimuat belakangan supaya beranda tidak ikut berat.
-    void Promise.all([import('@/lib/patchNotes'), import('@/lib/patchNotes.data')]).then(([{ patchDays }, { PATCH_ENTRIES }]) => {
-      const d = patchDays(PATCH_ENTRIES)[0];
+    void latestPatch().then((d) => {
       if (alive && d && seenPatch() !== d.version) setNow({ version: d.version, date: d.date, title: d.entries[0].title, n: d.entries.length });
     });
     return () => {

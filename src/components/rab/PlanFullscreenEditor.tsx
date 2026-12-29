@@ -257,6 +257,7 @@ const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), 
 });
 
 // Tampak & potongan interaktif memakai model 3D juga, jadi ikut dimuat terpisah.
+const PatchNoteDialog = dynamic(() => import('./PatchNoteDialog').then((m) => m.PatchNoteDialog), { ssr: false });
 const PustakaPanel = dynamic(() => import('./PustakaPanel').then((m) => m.PustakaPanel), { ssr: false, loading: () => <p className="text-sm text-slate-600">Memuat Pustaka…</p> });
 const ElevationEditor = dynamic(() => import('./ElevationEditor').then((m) => m.ElevationEditor), {
   ssr: false,
@@ -2479,6 +2480,7 @@ export function PlanFullscreenEditor({
 
   /** Cari: buka lantai, tab, lalu pilih & tengahkan benda yang diklik; menu diberi kilatan di panelnya. */
   const [pendGo, setPendGo] = useState<SearchGo | null>(null);
+  const [patchOpen, setPatchOpen] = useState(false);
   /** Pustaka: artikel yang terbuka (null = daftar isi). */
   const [guideId, setGuideId] = useState<string | null>(null);
   const openGuide = () => {
@@ -2521,6 +2523,7 @@ export function PlanFullscreenEditor({
     else if (go.do === 'lock') setEditLock(!editLock);
     else if (go.do === 'calc') setCalcOpen(true);
     else if (go.do === 'help') setNotifOpen('help');
+    else if (go.do === 'patch') setPatchOpen(true);
     else if (go.do === 'shot') startShot();
     else if (go.do === 'add-room') document.querySelector<HTMLElement>('[data-testid="rail-add"]')?.click();
     if (go.do) return;
@@ -4473,8 +4476,10 @@ export function PlanFullscreenEditor({
         mobile={mobile}
         uiScale={uiScale}
         onUiScale={setUiScale}
+        onPatchNote={() => setPatchOpen(true)}
         style={uiZoom}
       />
+      {patchOpen && <PatchNoteDialog onClose={() => setPatchOpen(false)} />}
 
       {confirmClose && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Simpan dulu" data-testid="dwg-close-confirm">

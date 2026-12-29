@@ -91,6 +91,11 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Tersimpan per perangkat, jadi HP dan laptop bisa berbeda.'],
       go: { bar: 'bar-settings', el: 'font-room' }, kw: 'font huruf zoom besar kecil',
     }],
+    ['patch-note', 'Patch Note', 'Riwayat pembaruan aplikasi per hari, dibuka tanpa keluar dari editor.', {
+      how: ['Buka bagian *Teks & Dots* di baris atas kedua, lalu tekan *Patch Note*.', 'Pilih nama aplikasi untuk menyaring. Yang dipilih lebih dulu adalah RaB.Ku.', 'Tekan sebuah tanggal untuk membuka atau menutup rinciannya.'],
+      logic: ['Isinya sama dengan Patch Note di Settings aplikasi.', 'Tanda *Baru* tampil sampai versi terakhir dibuka di perangkat ini.'],
+      go: { do: 'patch' }, kw: 'versi riwayat pembaruan update changelog settings', rel: ['teks'],
+    }],
     ['overlay', 'Overlay lantai lain', 'Menampilkan bayangan lantai lain di belakang lantai aktif untuk mencocokkan dinding dan kolom.', {
       how: ['Buka bagian Overlay di baris atas kedua dan pilih lantainya.', 'Geser bayangan bila letaknya belum cocok, lalu simpan posisinya.', 'Tekan tanda silang di sebelah pilihan untuk mematikan.'],
       go: { bar: 'bar-alat' }, kw: 'bayangan sejajarkan lantai bawah', rel: ['kelola-lantai'],
