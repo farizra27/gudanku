@@ -63,6 +63,7 @@ import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
 import { leafSpans, SLIDE_LAP, splitOf } from './rabLeaves';
 import { clipParts, isPanel, leafParts, panelParts, type PanelPart } from './rabPanel';
+import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
 import { allElec } from './rabElec';
@@ -96,7 +97,7 @@ export type Solid3 =
   /** Update 22 Des: kumpulan segitiga datar (plafon) — hanya terlihat dari sisi normalnya (bawah). */
   | { type: 'tris'; tris: P3[] }
   /** Benda pejal dari segitiga (muka luar searah jarum jam terbalik di koordinat denah), mis. roster. */
-  | { type: 'mesh'; tris: P3[] }
+  | { type: 'mesh'; tris: P3[]; /** Garis tepinya sudah ditentukan (muka yang dipecah-pecah). */ lines?: [P3, P3][]; /** Bukan benda tertutup: arah mukanya sudah benar. */ open?: true }
   /** Tabung tegak (tower air). */
   | { type: 'cyl'; x: number; y: number; r: number; z0: number; z1: number }
   /** Update 22 Des: kerucut terpancung tegak (kap lampu) — r0 di bawah, r1 di atas. */
@@ -2155,9 +2156,32 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const outLeft = kind === 'PINTU' || kind === 'PAGAR' ? !leftAtA(o, ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1)), P, dv?.into ?? 1) : false;
   /** Letak garis pisah dua daun di antara lo..hi. */
   const cutAt = (lo: number, hi: number) => lo + (hi - lo) * (outLeft ? splitOf(o.type) : 1 - splitOf(o.type));
+  /** Plat bertali air: muka plat & dalam alurnya sebagai dua benda. S(x) = letak x desain di garis dinding. */
+  const putCuts = (p: PanelPart, S: (x: number) => number, z: number, off: number, base: Omit<Item3, 'solid'>) => {
+    const m = grooveMesh(p, p.th, p.cuts!);
+    const out = -(dv?.into ?? 1);
+    const at = (q: GV3): P3 => {
+      const c = P(S(q[0]), off + out * q[1]);
+      return [c[0], c[1], z + q[2]];
+    };
+    // Sumbu desain bisa tercermin terhadap denah: urutan segitiganya dibalik supaya mukanya tetap ke luar.
+    const [o, ex, ey] = [at([0, 0, 0]), at([1, 0, 0]), at([0, 1, 0])];
+    const flip = (ex[0] - o[0]) * (ey[1] - o[1]) - (ex[1] - o[1]) * (ey[0] - o[0]) < 0;
+    const put = (tris: GV3[], lines: [GV3, GV3][], color: string) => {
+      const v = tris.map(at);
+      if (flip) for (let i = 0; i + 2 < v.length; i += 3) [v[i + 1], v[i + 2]] = [v[i + 2], v[i + 1]];
+      add({ ...base, sub: 'PANEL', color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat, solid: { type: 'mesh', tris: v, lines: lines.map(([a, b]) => [at(a), at(b)]), open: true } });
+    };
+    put(m.face, m.lines, p.color);
+    for (const q of m.inner) put(q.tris, q.lines, q.color);
+  };
   /** Potongan desain (x dari kiri dilihat dari luar) pada bidang s0..s1, alasnya di za. */
   const putDesign = (parts: PanelPart[], s0: number, s1: number, za: number, off: number, anim?: DoorAnim) => {
     for (const p of parts) {
+      if (p.cuts) {
+        putCuts(p, (x) => (outLeft ? s0 + x : s1 - x), z0 + za, off, { kind: 'LEAF', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}) });
+        continue;
+      }
       const [e0, e1] = outLeft ? [s0 + p.x0, s0 + p.x1] : [s1 - p.x1, s1 - p.x0];
       const solid: Solid3 = { type: 'box', p0: P(e0, off), p1: P(e1, off), t: p.th, z0: z0 + za + p.z0, z1: z0 + za + p.z1 };
       const glass = p.k === 'GLASS';
@@ -2334,7 +2358,8 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       for (const p of panelParts(design, W, H, u0, u1)) {
         // Celah 3 mm antar daun.
         const q = { ...p, x0: u0 > 0 && p.x0 <= W * u0 + 1e-4 ? p.x0 + 0.003 : p.x0, x1: u1 < 1 && p.x1 >= W * u1 - 1e-4 ? p.x1 - 0.003 : p.x1 };
-        if (p.k === 'GLASS') put('GLASS', q, p.frost ? { color: '#e3eaec' } : {}, anim);
+        if (p.cuts) putCuts(q, S, z0 + lift, off, { kind: 'FENCE', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}) });
+        else if (p.k === 'GLASS') put('GLASS', q, p.frost ? { color: '#e3eaec' } : {}, anim);
         else put('FENCE', q, { sub: 'PANEL', color: p.color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat }, anim);
       }
     }

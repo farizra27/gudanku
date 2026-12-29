@@ -825,6 +825,10 @@ export class RealKit {
   }
 
   private panelSpec(mat: Item3['mat'], color: string) {
+    // Kayu bercat (putih, hitam, abu-abu): polos tanpa serat.
+    const hsl = { h: 0, s: 0, l: 0 };
+    new THREE.Color(color).getHSL(hsl, THREE.SRGBColorSpace);
+    if (mat === 'KAYU' && hsl.s < 0.15) return this.std(`panel-paint${color}`, { color: paintColor(color), roughness: 0.7, metalness: 0, envMapIntensity: 0.6 });
     if (mat === 'KAYU') return this.std(`panel-wood${color}`, { ...this.pbr('laminate', 'wood'), color: woodTint(color), roughness: 0.9 });
     return this.std(`panel-${mat}${color}`, { color: new THREE.Color(color), roughness: 0.5, metalness: mat === 'ALUMINIUM' ? 0.5 : 0.25 });
   }

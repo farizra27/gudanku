@@ -71,7 +71,7 @@ const wanted = (it: Item3, o: Export3DOpts) => {
 /** Muka selalu menghadap ke luar benda: SketchUp & Blender membedakan sisi depan dan belakang. */
 function orient(g: THREE.BufferGeometry, it: Item3) {
   const t = it.solid.type;
-  if (t === 'tris') return;
+  if (t === 'tris' || (it.solid.type === 'mesh' && it.solid.open)) return;
   const pa = g.getAttribute('position');
   const na = g.getAttribute('normal');
   const uv = g.getAttribute('uv');
@@ -324,7 +324,7 @@ async function collect(site: RabSiteModel, o: Export3DOpts, kit: RealKit, book: 
     if (!wanted(it, o)) continue;
     // Beri napas ke layar supaya tulisan proses tetap berjalan di HP.
     if (++tick % 400 === 0) await new Promise((r) => setTimeout(r));
-    const solid = it.solid.type !== 'face' && it.solid.type !== 'tris';
+    const solid = it.solid.type !== 'face' && it.solid.type !== 'tris' && !(it.solid.type === 'mesh' && it.solid.open);
     const puff = 0.0002 + (tick % 83) * 0.00002;
     const label = it.sub === 'PARAPET' ? 'Parapet' : PART[it.kind];
     if (paint.painted(it)) {

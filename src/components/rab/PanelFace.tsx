@@ -6,11 +6,12 @@ import type { RabOpeningType, RabPane } from '@/types/rab';
 import type { PaneJoint } from '@/lib/rab/rabWindowPanes';
 import { fillText, moveJoint, panelLayout, panelLeaves } from '@/lib/rab/rabPanel';
 import { leafSpans } from '@/lib/rab/rabLeaves';
+import { grooveShapes } from '@/lib/rab/rabGroove';
 
 const nss = { vectorEffect: 'non-scaling-stroke' } as const;
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('id-ID');
 
-export function PanelFace({ t, sel, onPick, onRoot, className }: { t: RabOpeningType; /** Bagian terpilih (path). */ sel?: string; onPick?: (path: number[]) => void; /** Garis pembagi bisa diseret. */ onRoot?: (root: RabPane) => void; className?: string }) {
+export function PanelFace({ t, sel, onPick, onRoot, className, children }: { t: RabOpeningType; /** Bagian terpilih (path). */ sel?: string; onPick?: (path: number[]) => void; /** Garis pembagi bisa diseret. */ onRoot?: (root: RabPane) => void; className?: string; /** Lapisan sunting di atas gambar (cm, y ke bawah). */ children?: React.ReactNode }) {
   const svg = React.useRef<SVGSVGElement>(null);
   const drag = React.useRef<{ j: PaneJoint; root: RabPane } | null>(null);
   const [w, h] = [Number(t.width) || 1, Number(t.height) || 1];
@@ -50,6 +51,9 @@ export function PanelFace({ t, sel, onPick, onRoot, className }: { t: RabOpening
         l.map((q, k) => (
           <rect key={`${i}.${k}`} x={q.x0 * 100} y={H - q.z1 * 100} width={(q.x1 - q.x0) * 100} height={(q.z1 - q.z0) * 100} fill={q.k === 'GLASS' ? (q.frost ? '#d5dfe3' : '#bfdbfe') : q.color} stroke="#18181b" strokeOpacity={q.k === 'PERF' || q.k === 'SLAT' ? 0 : 0.35} strokeWidth={0.6} {...nss} pointerEvents="none" />
         )),
+      )}
+      {leaves.flatMap((l, i) =>
+        l.flatMap((q, k) => (q.cuts ? grooveShapes(q, q.cuts).map((c, n) => <polygon key={`${i}.${k}.${n}`} points={c.pts.map(([x, z]) => `${x * 100},${H - z * 100}`).join(' ')} fill={c.color} stroke={c.color} strokeWidth={0.7} {...nss} pointerEvents="none" data-testid="panel-groove" />) : [])),
       )}
       {/* Batas daun. */}
       {leafSpans(t).slice(1).map(([u], i) => (
@@ -114,6 +118,7 @@ export function PanelFace({ t, sel, onPick, onRoot, className }: { t: RabOpening
             </g>
           );
         })}
+      {children}
       {edit && (
         <g fontSize={fs} fontWeight={700} fill="#334155" textAnchor="middle" pointerEvents="none">
           <text x={W / 2} y={H + m * 0.8}>

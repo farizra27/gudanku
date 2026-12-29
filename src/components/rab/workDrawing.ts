@@ -25,7 +25,7 @@ import { calcView } from '@/lib/rab/rabAreaRoom';
 import { cornerRows } from '@/lib/rab/rabCornerGlass';
 import { cmOf, HAND_NOTE, matLabel, mirrorNote, modelLabel, openingRows, placeSummary, sillSummary, swingSummary } from '@/lib/rab/rabOpeningTable';
 import { makeUnionEdges } from './dwg3dEdges';
-import { geomOf } from './dwg3dGeom';
+import { geomOf, meshLines } from './dwg3dGeom';
 
 export type SheetKind = 'DENAH' | 'TAMPAK' | 'POTONGAN' | 'LISTRIK' | 'KUSEN' | 'TABEL';
 export const SHEET_LABEL: Record<SheetKind, string> = { DENAH: 'Denah', TAMPAK: 'Tampak', POTONGAN: 'Potongan', LISTRIK: 'Denah listrik', KUSEN: 'Detail kusen', TABEL: 'Tabel pintu & jendela' };
@@ -78,7 +78,7 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
     tri[i * 3 + 1] = pa.getZ(i);
     tri[i * 3 + 2] = pa.getY(i);
   }
-  const eg = (union && union(it)) || new THREE.EdgesGeometry(g, 28);
+  const eg = (union && union(it)) || meshLines(it) || new THREE.EdgesGeometry(g, 28);
   const ea = eg.getAttribute('position');
   const edges: [V3, V3][] = [];
   if (ea) for (let i = 0; i + 1 < ea.count; i += 2) edges.push([[ea.getX(i), ea.getZ(i), ea.getY(i)], [ea.getX(i + 1), ea.getZ(i + 1), ea.getY(i + 1)]]);
@@ -89,7 +89,7 @@ function toOrtho(it: Item3, union: ReturnType<typeof makeUnionEdges> | null, see
     edges,
     rgb,
     cut: it.kind === 'LAND' ? (it.tx === 'CONCRETE' ? 1 : it.tx === 'BRICK' || it.tx === 'PLASTER' || it.tx === 'ROCK' ? 2 : 4) : it.mezz && it.color ? (it.color === MEZZ_SOIL ? 4 : it.color === MEZZ_BRICK ? 2 : 1) : it.tank && !it.mat ? (it.color === TANK_WATER ? 4 : it.color === TANK_BRICK ? 2 : 1) : CONCRETE.has(it.kind) || it.sub === 'PARAPET' ? (it.sub === 'PARAPET' ? 2 : 1) : it.kind === 'WALL' || it.kind === 'KUDA' ? 2 : it.kind === 'FRAME' || it.kind === 'LEAF' || it.kind === 'GLASS' ? 3 : 4,
-    solid: !OPEN_SOLID.has(s.type) && !(it.kind === 'LAND' && (it.tree || it.tx === 'LEAF' || (it.tx === 'WATER' && s.type === 'cone'))),
+    solid: !OPEN_SOLID.has(s.type) && !(s.type === 'mesh' && s.open) && !(it.kind === 'LAND' && (it.tree || it.tx === 'LEAF' || (it.tx === 'WATER' && s.type === 'cone'))),
     ...(it.kind === 'LAND' ? { eps: 5e-3 } : {}),
     glass: it.kind === 'GLASS' && see,
   };

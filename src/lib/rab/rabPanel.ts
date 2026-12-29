@@ -4,8 +4,9 @@
  * Gambar kartu, 3D, dan RAB membaca potongan yang sama (panelParts), jadi yang terlihat = yang dihitung.
  * Modul ini murni (tanpa React/store).
  */
-import type { PanelFillKind, PanelMat, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
+import type { PanelFillKind, PanelMat, RabGroove, RabOpeningType, RabPane, RabPanelDesign, RabPanelFill } from '@/types/rab';
 import { isGarage, isTrack } from './rabGarage';
+import { cutLength, grooveCuts, newGroove, shiftCuts, type Cut } from './rabGroove';
 import { leafSpans, SLIDE_LAP } from './rabLeaves';
 import { paneLayout, type PaneJoint, type PaneRect } from './rabWindowPanes';
 
@@ -69,6 +70,7 @@ export interface Fill {
   w: number;
   gap: number;
   frost: boolean;
+  groove?: RabGroove;
 }
 const pos = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -87,6 +89,7 @@ export function fillOf(f?: RabPanelFill): Fill {
     w: clamp(pos(f?.w, DEF_W[k] ?? 0.04), 0.01, 0.5),
     gap: clamp(f?.gap != null && Number(f.gap) >= 0 ? Number(f.gap) : (DEF_GAP[k] ?? 0), k === 'PERFORASI' ? 0.01 : 0, 0.5),
     frost: !!f?.frost,
+    ...(k === 'PLAT' && f?.groove && f.groove.mode !== 'OFF' ? { groove: f.groove } : {}),
   };
 }
 
@@ -104,6 +107,8 @@ export interface PanelPart {
   /** Arah memanjang batang. */
   ax?: 'X' | 'Z';
   frost?: boolean;
+  /** Tali air di muka plat ini. */
+  cuts?: Cut[];
 }
 
 /** Bilah selebar w bercelah ≈ gap di bentang L: jumlah bulat, celahnya dibagi rata (termasuk ke rangka). */
@@ -118,11 +123,17 @@ export function slats(L: number, w: number, gap: number): [number, number][] {
 const EPS = 1e-4;
 type Box = Pick<PanelPart, 'x0' | 'x1' | 'z0' | 'z1'>;
 
-function fillParts(f: Fill, b: Box): PanelPart[] {
+/** `all` = bidang bagian ini di seluruh bukaan (pola tali air tidak berubah oleh garis pisah daun); `flush` = tebal daun rata. */
+function fillParts(f: Fill, b: Box, all: Box, flush?: number): PanelPart[] {
   const [W, H] = [b.x1 - b.x0, b.z1 - b.z0];
   if (f.k === 'KOSONG' || W < 0.005 || H < 0.005) return [];
   const base = { mat: f.mat, color: f.color };
-  if (f.k === 'PLAT') return [{ k: 'PLATE', ...b, th: f.mat === 'KAYU' ? 0.018 : 0.006, ...base }];
+  if (f.k === 'PLAT') {
+    const cuts = grooveCuts(f.groove, all);
+    // Plat tipis yang beralur dalam ditekuk mesin, jadi profilnya lebih tebal dari platnya.
+    const deep = cuts.reduce((v, c) => Math.max(v, c.d * (c.both ? 2 : 1) + 0.002), 0);
+    return [{ k: 'PLATE', ...b, th: Math.max(flush ?? (f.mat === 'KAYU' ? 0.018 : 0.006), deep), ...base, ...(cuts.length ? { cuts } : {}) }];
+  }
   if (f.k === 'KACA') return [{ k: 'GLASS', ...b, th: 0.008, color: f.color, ...(f.frost ? { frost: true } : {}) }];
   if (f.k === 'PERFORASI') {
     // Kisi jaringan antar lubang; jumlahnya dibatasi, jadi lubang sangat kecil di bidang besar digambar lebih besar.
@@ -154,19 +165,20 @@ function fillParts(f: Fill, b: Box): PanelPart[] {
  * sendiri. x hasilnya tetap diukur dari tepi kiri bukaan.
  */
 export function panelParts(p: RabPanelDesign, W: number, H: number, u0 = 0, u1 = 1): PanelPart[] {
-  const fw = Math.min(pos(p.frame.w, 0.04), W / 6, H / 6);
+  const flush = !!p.frame.flush;
+  const fw = flush ? 0 : Math.min(pos(p.frame.w, 0.04), W / 6, H / 6);
   const fd = pos(p.frame.d, 0.04);
   const [X0, X1] = [W * u0, W * u1];
   const { rects, joints } = paneLayout({ panes: p.root }, W, H);
   const bar = (b: Box, ax: 'X' | 'Z', th = fd): PanelPart => ({ k: 'FRAME', ...b, th, ax, mat: p.frame.mat, color: p.frame.color });
-  const out: PanelPart[] = [
+  const out: PanelPart[] = flush ? [] : [
     bar({ x0: X0, x1: X0 + fw, z0: 0, z1: H }, 'Z'),
     bar({ x0: X1 - fw, x1: X1, z0: 0, z1: H }, 'Z'),
     bar({ x0: X0 + fw, x1: X1 - fw, z0: 0, z1: fw }, 'X'),
     bar({ x0: X0 + fw, x1: X1 - fw, z0: H - fw, z1: H }, 'X'),
   ];
   const [ix0, ix1, iz0, iz1] = [X0 + fw, X1 - fw, fw, H - fw];
-  for (const j of joints) {
+  for (const j of flush ? [] : joints) {
     const b: Box =
       j.d === 'X'
         ? { x0: Math.max(ix0, j.at - fw / 2), x1: Math.min(ix1, j.at + fw / 2), z0: Math.max(iz0, j.from), z1: Math.min(iz1, j.to) }
@@ -183,7 +195,8 @@ export function panelParts(p: RabPanelDesign, W: number, H: number, u0 = 0, u1 =
       z0: q.z0 <= EPS ? iz0 : q.z0 + fw / 2,
       z1: q.z1 >= H - EPS ? iz1 : q.z1 - fw / 2,
     };
-    if (b.x1 - b.x0 > EPS && b.z1 - b.z0 > EPS) out.push(...fillParts(fillOf(q.p.f), b));
+    const all: Box = { ...b, x0: q.x0 <= EPS ? fw : q.x0 + fw / 2, x1: q.x1 >= W - EPS ? W - fw : q.x1 - fw / 2 };
+    if (b.x1 - b.x0 > EPS && b.z1 - b.z0 > EPS) out.push(...fillParts(fillOf(q.p.f), b, all, flush ? fd : undefined));
   }
   return out;
 }
@@ -230,6 +243,12 @@ function real(root: RabPane, t: Dims): Node {
 }
 
 export const panelLayout = (root: RabPane, t: Dims): { rects: PaneRect[]; joints: PaneJoint[] } => paneLayout({ panes: root }, t.width, t.height);
+
+/** Bidang terlihat satu bagian (tanpa rangka) di seluruh bukaan: acuan ukuran & dots tali air. */
+export function sectionBox(p: RabPanelDesign, q: PaneRect, W: number, H: number): Box {
+  const fw = p.frame.flush ? 0 : Math.min(pos(p.frame.w, 0.04), W / 6, H / 6);
+  return { x0: q.x0 <= EPS ? fw : q.x0 + fw / 2, x1: q.x1 >= W - EPS ? W - fw : q.x1 - fw / 2, z0: q.z0 <= EPS ? fw : q.z0 + fw / 2, z1: q.z1 >= H - EPS ? H - fw : q.z1 - fw / 2 };
+}
 
 /** Induk terdekat yang membagi ke arah `d`, dan urutan cabang bagian ini di sana. */
 function ownerOf(root: Node, path: number[], d: 'X' | 'Z'): { par: Node; i: number } | null {
@@ -345,7 +364,14 @@ const glass: RabPanelFill = { k: 'KACA' };
 /** Desain awal: pintu = rangka & panel kayu, selain itu bilah besi tegak. */
 export const newPanel = (t: Pick<RabOpeningType, 'kind' | 'garage'>): RabPanelDesign => (t.kind === 'PINTU' && !t.garage ? { root: { f: { ...solid } }, frame: woodFrame() } : { root: { f: { ...slatV } }, frame: frame() });
 
-export const PANEL_PRESETS: { id: string; label: string; make: () => RabPanelDesign }[] = [
+export interface PanelPreset {
+  id: string;
+  label: string;
+  make: () => RabPanelDesign;
+  /** Warna kusen pintu yang ikut dipasang. */
+  kusen?: string;
+}
+export const PANEL_PRESETS: PanelPreset[] = [
   { id: 'KAYU', label: 'Papan kayu tegak', make: () => ({ root: { d: 'X', k: [{ s: 1, f: { ...wood } }, { s: 1, f: { ...wood } }] }, frame: frame(0.05, 0.05) }) },
   { id: 'BILAH_KAYU', label: 'Bilah tegak + kayu di tepi', make: () => ({ root: { d: 'X', k: [{ s: 0.14, f: { ...wood } }, { s: 0.72, f: { ...slatV } }, { s: 0.14, f: { ...wood } }] }, frame: frame() }) },
   {
@@ -362,8 +388,42 @@ const DOOR_PRESETS: typeof PANEL_PRESETS = [
   { id: 'BILAH', label: 'Bilah kayu mendatar', make: () => ({ root: { f: { k: 'BILAH', mat: 'KAYU', dir: 'H', w: 0.06, gap: 0.015, color: WOOD } }, frame: woodFrame() }) },
   { id: 'BESI_KACA', label: 'Rangka besi + kaca', make: () => ({ root: { d: 'Z', k: [0.25, 0.25, 0.25, 0.25].map((s) => ({ s, f: { ...glass } })) }, frame: frame(0.03, 0.03) }) },
 ];
+/** Tali air untuk contoh: garis bebas atau pola. */
+const line = (...p: [number, number][]) => ({ pts: p.map(([x, z]) => ({ x, z })) });
+const cut = (innerColor: string, p: Partial<RabGroove>, width = 10): RabGroove => {
+  const d = newGroove();
+  return { ...d, ...p, profile: { ...d.profile, width, ...p.profile }, layoutAndArray: { ...d.layoutAndArray, ...p.layoutAndArray }, visual: { innerColor } };
+};
+const flat = (color: string): RabPanelDesign['frame'] => ({ w: 0.06, d: 0.04, mm: 1.6, mat: 'KAYU', color, flush: true });
+const plate = (color: string, groove?: RabGroove, mat: PanelMat = 'KAYU'): RabPanelFill => ({ k: 'PLAT', mat, color, ...(groove ? { groove } : {}) });
+const bars = (count: number, p: Partial<RabGroove['layoutAndArray']> = {}) => ({ layoutAndArray: { ...newGroove().layoutAndArray, distributionMode: 'EQUAL_DIVISION' as const, count, edgeMargin: 0, ...p } });
+/** Kotak bersekat empat di tengah daun. */
+const LADDER = [{ ...line([0.15, 0.075], [0.85, 0.075], [0.85, 0.94], [0.15, 0.94]), closed: true }, ...[1, 2, 3].map((i) => line([0.15, 0.075 + (0.865 * i) / 4], [0.85, 0.075 + (0.865 * i) / 4]))];
+const RAYS = [line([0.86, 1], [0, 0.16]), line([0, 0.657], [1, 0.895]), line([0, 0.78], [1, 0.284]), line([1, 0.485], [0.18, 0], [0, 0.218])];
+const [CHAR, OAK, JATI] = ['#26272b', '#c8935a', '#8f4a26'];
+const VILLA: PanelPreset = {
+  id: 'VILLA',
+  label: 'Dua daun kayu, strip hitam',
+  make: () => {
+    const w = () => plate(JATI, cut('#4a2413', bars(2), 4));
+    return { root: { d: 'X', k: [{ s: 0.34, f: w() }, { s: 0.08, f: plate(CHAR) }, { s: 0.08, f: w() }, { s: 0.08, f: w() }, { s: 0.08, f: plate(CHAR) }, { s: 0.34, f: w() }] }, frame: flat(JATI) };
+  },
+};
+/** Dari foto pintu yang dikirim Fariz 28 Des. */
+const PHOTO_PRESETS: PanelPreset[] = [
+  { id: 'KOTAK_PUTIH', label: 'Putih, tali air hitam', kusen: '#1f2937', make: () => ({ root: { f: plate('#f2f2ef', cut('#17181a', { mode: 'BEBAS', lines: LADDER }, 12)) }, frame: flat('#f2f2ef') }) },
+  { id: 'KOTAK_HITAM', label: 'Hitam, tali air putih', kusen: '#1f2937', make: () => ({ root: { f: plate(CHAR, cut('#f2f2ef', { mode: 'BEBAS', lines: LADDER }, 12)) }, frame: flat(CHAR) }) },
+  { id: 'STRIP', label: 'Kayu, strip hitam, 3 garis', make: () => ({ root: { d: 'X', k: [{ s: 0.32, f: plate(CHAR) }, { s: 0.68, f: plate(OAK, cut('#2a2b2f', bars(3), 15)) }] }, frame: flat(OAK) }) },
+  { id: 'SILANG', label: 'Abu-abu, garis silang', make: () => ({ root: { f: plate('#6b6e70', cut('#1c1d20', { mode: 'BEBAS', lines: RAYS }, 6)) }, frame: flat('#6b6e70') }) },
+  VILLA,
+];
+const GATE_GROOVES: PanelPreset[] = [
+  { id: 'TALI_DATAR', label: 'Plat, tali air mendatar', make: () => ({ root: { f: plate(IRON, cut('#151618', { layoutAndArray: { ...newGroove().layoutAndArray, edgeMargin: 0 } }), 'BESI') }, frame: frame() }) },
+  { id: 'CHEVRON', label: 'Plat, bevel chevron', make: () => ({ root: { f: plate(IRON, cut('#1c1d20', { ...bars(7, { orientation: 'DIAGONAL', chevron: true, diagonalAngle: 35 }), profile: { type: 'V_GROOVE', width: 20, depth: 10, bevelAngle: 45, cornerRadius: 0 } }, 20), 'BESI') }, frame: frame() }) },
+  VILLA,
+];
 /** Contoh yang cocok untuk jenis bukaan ini. */
-export const presetsOf = (t: Pick<RabOpeningType, 'kind' | 'garage'>) => (t.kind === 'PINTU' && !t.garage ? DOOR_PRESETS : PANEL_PRESETS);
+export const presetsOf = (t: Pick<RabOpeningType, 'kind' | 'garage'>) => (t.kind === 'PINTU' && !t.garage ? [...DOOR_PRESETS, ...PHOTO_PRESETS] : [...PANEL_PRESETS, ...GATE_GROOVES]);
 
 // ---- Teks & hitungan ----
 
@@ -374,7 +434,7 @@ export function fillText(f0?: RabPanelFill): string {
   if (f.k === 'KOSONG') return 'Kosong';
   if (f.k === 'KACA') return `Kaca${f.frost ? ' buram' : ''}`;
   const m = f.mat === 'WPC' ? 'WPC' : PANEL_MAT[f.mat!].toLowerCase();
-  if (f.k === 'PLAT') return f.mat === 'KAYU' ? 'Panel solid kayu' : `Plat ${m}`;
+  if (f.k === 'PLAT') return `${f.mat === 'KAYU' ? 'Panel solid kayu' : `Plat ${m}`}${f.groove ? (f.groove.profile.type === 'U_GROOVE' ? ' bertali air' : ' berbevel') : ''}`;
   if (f.k === 'PERFORASI') return `Perforasi ${m}`;
   return `${f.k === 'BILAH' ? 'Bilah' : 'Papan'} ${f.dir === 'V' ? 'tegak' : 'datar'} ${m} ${cm(f.w)} cm`;
 }
@@ -405,6 +465,8 @@ export interface PanelQty {
   plate: Partial<Record<'BESI' | 'ALUMINIUM' | 'KAYU', number>>;
   perf: Partial<Record<'BESI' | 'ALUMINIUM', number>>;
   glass: number;
+  /** Panjang tali air / bevel, semua muka (m). */
+  groove: number;
   /** Luas permukaan besi yang dicat & kayu yang difinishing (m²). */
   paintIron: number;
   finishWood: number;
@@ -425,12 +487,12 @@ export function leafSizes(t: RabOpeningType): { u0: number; u1: number; w: numbe
 /** Potongan satu daun selebar w; x diukur dari tepi kiri daun itu. */
 export const leafParts = (p: RabPanelDesign, l: { u0: number; u1: number; w: number; H: number }): PanelPart[] => {
   const W = l.w / (l.u1 - l.u0);
-  return panelParts(p, W, l.H, l.u0, l.u1).map((q) => ({ ...q, x0: q.x0 - W * l.u0, x1: q.x1 - W * l.u0 }));
+  return panelParts(p, W, l.H, l.u0, l.u1).map((q) => ({ ...q, x0: q.x0 - W * l.u0, x1: q.x1 - W * l.u0, ...(q.cuts ? { cuts: shiftCuts(q.cuts, -W * l.u0) } : {}) }));
 };
 
 /** Kebutuhan bahan SATU bukaan. */
 export function panelQty(t: RabOpeningType): PanelQty {
-  const out: PanelQty = { hollow: [], woodFrame: { m: 0, label: '' }, wood: {}, plate: {}, perf: {}, glass: 0, paintIron: 0, finishWood: 0 };
+  const out: PanelQty = { hollow: [], woodFrame: { m: 0, label: '' }, wood: {}, plate: {}, perf: {}, glass: 0, groove: 0, paintIron: 0, finishWood: 0 };
   const hol = new Map<string, PanelQty['hollow'][number]>();
   const bar = (mat: 'BESI' | 'ALUMINIUM', a: number, b: number, mm: number, len: number) => {
     const label = `${nf.format(a * 1000)}×${nf.format(b * 1000)}×${nf.format(mm)} mm`;
@@ -442,8 +504,11 @@ export function panelQty(t: RabOpeningType): PanelQty {
   };
   const fr = t.panel?.frame;
   const leaves = t.panel ? leafSizes(t) : [];
+  // Daun rata: rangkanya tetap ada di dalam, dan platnya dua lapis (muka luar & dalam).
+  const skin = fr?.flush ? 2 : 1;
+  const bones = (l: (typeof leaves)[number]) => (fr?.flush ? leafParts({ ...t.panel!, frame: { ...fr, flush: false } }, l).filter((q) => q.k === 'FRAME') : []);
   for (const l of leaves)
-    for (const q of leafParts(t.panel!, l)) {
+    for (const q of [...bones(l), ...leafParts(t.panel!, l)]) {
       const [w, h] = [q.x1 - q.x0, q.z1 - q.z0];
       const [len, face] = q.ax === 'X' ? [w, h] : [h, w];
       if (q.k === 'FRAME' && fr!.mat === 'KAYU') {
@@ -459,7 +524,8 @@ export function panelQty(t: RabOpeningType): PanelQty {
       } else if (q.k === 'SLAT') bar(q.mat as 'BESI' | 'ALUMINIUM', Math.round(face * 1000) / 1000, SLAT_D, SLAT_MM, len);
       else if (q.k === 'PLATE') {
         const m = q.mat as 'BESI' | 'ALUMINIUM' | 'KAYU';
-        out.plate[m] = (out.plate[m] ?? 0) + w * h;
+        out.plate[m] = (out.plate[m] ?? 0) + w * h * skin;
+        if (q.cuts) out.groove += cutLength(q.cuts, q) * (q.cuts[0].both ? 2 : 1);
         if (m === 'KAYU') out.finishWood += 2 * w * h;
         if (m === 'BESI') out.paintIron += 2 * w * h;
       } else if (q.k === 'GLASS') out.glass += w * h;
@@ -467,7 +533,7 @@ export function panelQty(t: RabOpeningType): PanelQty {
   // Perforasi dibeli sebagai lembar utuh: luas bagiannya, bukan luas jaringannya.
   for (const l of leaves) {
     const [W, H] = [l.w / (l.u1 - l.u0), l.H];
-    const fw = Math.min(pos(fr?.w, 0.04), W / 6, H / 6);
+    const fw = fr?.flush ? 0 : Math.min(pos(fr?.w, 0.04), W / 6, H / 6);
     const [X0, X1] = [W * l.u0, W * l.u1];
     for (const q of paneLayout({ panes: t.panel!.root }, W, H).rects) {
       const f = fillOf(q.p.f);
@@ -499,7 +565,7 @@ const HARDWARE: Partial<Record<string, string>> = {
   BARN: 'Roda gantung, rel & kunci geser',
 };
 /** Kata depan uraian yang dibuat dari desain; dipakai mencocokkan baris lembar lama (lihat panelGone). */
-const ROW_NAMES = ['Rangka & bilah hollow besi', 'Rangka & bilah hollow aluminium', 'Rangka kayu', 'Panel solid kayu', 'Bilah & papan kayu', 'Bilah & papan WPC', 'Plat solid besi', 'Plat solid aluminium', 'Plat perforasi besi', 'Plat perforasi aluminium', 'Kaca tempered 8 mm', 'Cat duco besi', 'Finishing kayu', ...new Set(Object.values(HARDWARE) as string[])];
+const ROW_NAMES = ['Rangka & bilah hollow besi', 'Rangka & bilah hollow aluminium', 'Rangka kayu', 'Panel solid kayu', 'Bilah & papan kayu', 'Bilah & papan WPC', 'Plat solid besi', 'Plat solid aluminium', 'Plat perforasi besi', 'Plat perforasi aluminium', 'Kaca tempered 8 mm', 'Tali air & bevel', 'Cat duco besi', 'Finishing kayu', ...new Set(Object.values(HARDWARE) as string[])];
 
 /**
  * Baris RAB daun satu tipe berdesain × n buah (kusen & kunci pintu punya baris sendiri). Uraiannya sengaja tanpa kata 'pintu', 'jendela', 'kolom', 'dak' supaya tidak
@@ -520,7 +586,7 @@ export function panelRows(t: RabOpeningType, n: number): PanelRow[] {
     row(`Rangka & bilah hollow ${PANEL_MAT[mat].toLowerCase()}`, 'kg', kg, `${each}${nf.format(kg)} kg: ${list.map((h) => `${h.label} ${nf.format(h.m)} m, total ≈ ${Math.ceil((h.m * n * 1.05) / HOLLOW_BAR - 1e-9)} batang @${HOLLOW_BAR} m`).join(' · ')} (cadangan potong 5%)`);
   }
   row('Rangka kayu', "m'", q.woodFrame.m, `${each}${nf.format(q.woodFrame.m)} m batang ${q.woodFrame.label}`);
-  row('Panel solid kayu', 'm2', q.plate.KAYU ?? 0, `${each}${nf.format(q.plate.KAYU ?? 0)} m² tebal ± 18 mm`);
+  row('Panel solid kayu', 'm2', q.plate.KAYU ?? 0, `${each}${nf.format(q.plate.KAYU ?? 0)} m² ${t.panel?.frame.flush ? 'dua muka' : 'tebal ± 18 mm'}`);
   for (const mat of ['KAYU', 'WPC'] as const) {
     const w = q.wood[mat];
     if (w) row(`Bilah & papan ${mat === 'WPC' ? 'WPC' : 'kayu'}`, 'm2', w.m2, `${each}${nf.format(w.m2)} m² muka papan, panjang ${nf.format(w.m)} m`);
@@ -533,6 +599,7 @@ export function panelRows(t: RabOpeningType, n: number): PanelRow[] {
     row(`Plat perforasi ${m}`, 'm2', f, `${each}${nf.format(f)} m² lembar utuh`);
   }
   row('Kaca tempered 8 mm', 'm2', q.glass, `${each}${nf.format(q.glass)} m²`);
+  row('Tali air & bevel', "m'", q.groove, `${each}${nf.format(q.groove)} m alur di semua muka`);
   row('Cat duco besi', 'm2', q.paintIron, `${each}${nf.format(q.paintIron)} m² permukaan rangka, bilah & plat besi`);
   row('Finishing kayu', 'm2', q.finishWood, `${each}${nf.format(q.finishWood)} m² semua muka papan`);
   const hw = !door && t.door_variant && HARDWARE[t.door_variant];
