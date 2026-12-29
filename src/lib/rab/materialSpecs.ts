@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { db } from '@/lib/dexieDb';
 import { rabUid } from './rabId';
+import { ROOF_TILES } from './rabRoofTiles';
 import { canUseRabApp } from '@/lib/roles';
 import { getActiveUser, previewMaterialId } from '@/lib/inventoryEngine';
 import type { AppDatabaseSnapshot, MaterialRecord } from '@/types/database';
@@ -40,6 +41,7 @@ export const SPEC_CALC_LABEL: Record<MaterialSpecCalc, string> = {
 export const ROOF_MATERIAL_LABEL: Record<RoofMaterialKind, string> = {
   GENTENG_BETON: 'Genteng beton',
   GENTENG_TANAH_LIAT: 'Genteng tanah liat',
+  GENTENG_KERAMIK: 'Genteng keramik',
   UPVC: 'uPVC',
   SPANDEK: 'Spandek',
   ZINCALUME: 'Zincalume',
@@ -61,6 +63,7 @@ type VerInput = Omit<MaterialSpecVersion, 'id' | 'created_at' | 'created_by' | '
 export const SPEC_SEED: { name: string; group: MaterialSpecGroup; calc: MaterialSpecCalc; roof_kind?: RoofMaterialKind; v: VerInput }[] = [
   { name: 'Genteng beton flat', group: 'ATAP', calc: 'BIJI', roof_kind: 'GENTENG_BETON', v: { p_cm: 42, l_cm: 33, overlap_p_cm: 8, overlap_l_cm: 3, waste_pct: 5, min_pitch_deg: 30, weight_kg: 4.5 } },
   { name: 'Genteng tanah liat', group: 'ATAP', calc: 'BIJI', roof_kind: 'GENTENG_TANAH_LIAT', v: { p_cm: 28, l_cm: 24, overlap_p_cm: 8, overlap_l_cm: 4, waste_pct: 7, min_pitch_deg: 30, weight_kg: 2.2 } },
+  ...ROOF_TILES.map((t) => ({ name: t.name, group: 'ATAP' as const, calc: 'BIJI' as const, roof_kind: t.kind, v: t.v })),
   { name: 'Genteng metal pasir', group: 'ATAP', calc: 'BIJI', roof_kind: 'GENTENG_METAL', v: { p_cm: 80, l_cm: 77, overlap_p_cm: 8, overlap_l_cm: 7, waste_pct: 5, min_pitch_deg: 15 } },
   { name: 'Spandek 0,30 mm', group: 'ATAP', calc: 'LEMBAR', roof_kind: 'SPANDEK', v: { l_cm: 100, overlap_l_cm: 8, overlap_p_cm: 20, len_m: 12, waste_pct: 3, min_pitch_deg: 5 } },
   { name: 'Zincalume gelombang', group: 'ATAP', calc: 'LEMBAR', roof_kind: 'ZINCALUME', v: { l_cm: 80, overlap_l_cm: 8, overlap_p_cm: 20, len_m: 6, waste_pct: 3, min_pitch_deg: 10 } },
@@ -203,10 +206,10 @@ function userId(snapshot?: AppDatabaseSnapshot | null): string | null {
   return getActiveUser(snapshot)?.user_id ?? null;
 }
 
-export async function createSpec(
-  input: { name: string; group: MaterialSpecGroup; calc: MaterialSpecCalc; roof_kind?: RoofMaterialKind; material_id?: string | null; v: VerInput },
-  snapshot?: AppDatabaseSnapshot | null
-): Promise<MasterMaterialSpec> {
+type SpecInput = { name: string; group: MaterialSpecGroup; calc: MaterialSpecCalc; roof_kind?: RoofMaterialKind; material_id?: string | null; v: VerInput };
+
+/** Baris spesifikasi baru (belum disimpan). */
+export function newSpec(input: SpecInput, snapshot?: AppDatabaseSnapshot | null): MasterMaterialSpec {
   const now = new Date().toISOString();
   const row: MasterMaterialSpec = {
     spec_id: rabUid(),
@@ -219,6 +222,11 @@ export async function createSpec(
     created_at: now,
     updated_at: now,
   };
+  return row;
+}
+
+export async function createSpec(input: SpecInput, snapshot?: AppDatabaseSnapshot | null): Promise<MasterMaterialSpec> {
+  const row = newSpec(input, snapshot);
   await db.master_material_specs.put(row);
   return row;
 }

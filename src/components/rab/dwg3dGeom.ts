@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Item3 } from '@/lib/rab/rab3d';
+import { roofTileGeom } from './dwg3dTiles';
 
 /** Benda yang garis tepinya sudah ditentukan (panel bertali air). */
 export function meshLines(it: Item3): THREE.BufferGeometry | null {
@@ -13,6 +14,10 @@ export function meshLines(it: Item3): THREE.BufferGeometry | null {
 /** Geometri three.js dari satu item model. */
 export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry {
   const s = it.solid;
+  if (round && it.rt) {
+    const tiles = roofTileGeom(it);
+    if (tiles) return tiles;
+  }
   if (s.type === 'box') {
     const dx = s.p1[0] - s.p0[0];
     const dy = s.p1[1] - s.p0[1];

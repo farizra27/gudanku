@@ -8,9 +8,14 @@
  * - Tampak Utara/Selatan/Timur/Barat dengan warna & pola material.
  */
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
-import type { MasterMaterialSpec, RabRoom, RabSiteModel, RoofMatRef } from '@/types/rab';
-import { useMaterialSpecs, ROOF_MATERIAL_LABEL } from '@/lib/rab/materialSpecs';
+import { AlertTriangle, Check } from 'lucide-react';
+import type { MasterMaterialSpec, RabRoom, RabSiteModel, RoofMatRef, RoofTileProfile } from '@/types/rab';
+import { newSpec, useMaterialSpecs, ROOF_MATERIAL_LABEL } from '@/lib/rab/materialSpecs';
+import { canProfile, ROOF_TILES, TILE_COLORS, TILE_PROFILE_LABEL, type RoofTile } from '@/lib/rab/rabRoofTiles';
+import { roofColorOf } from '@/lib/rab/rabRoofElevation';
+import { db } from '@/lib/dexieDb';
+import { ColorField } from './RoomPaintSection';
+import { RoofTileIcon } from './RoofTileIcon';
 import { matRefOf, planeLabel, planeMat, planeQty, roofPlanesOf, type PlaneId } from '@/lib/rab/rabRoofMaterial';
 import { addMissingValleys, innerCornersOf } from '@/lib/rab/rabRoofValley';
 import { trueName } from '@/lib/rab/rabFacing';
@@ -88,6 +93,7 @@ export function RoofMaterialSection({ site, room: r, readOnly, onSite }: P) {
         />
         Pisah material atap (tiap bidang beda material)
       </label>
+      <RoofTileSection site={site} room={r} readOnly={readOnly} onSite={onSite} specs={specs} />
       <div className="overflow-x-auto">
         <table className="w-full text-xs" data-testid="roof-mat-table">
           <thead>
@@ -159,6 +165,128 @@ export function RoofMaterialSection({ site, room: r, readOnly, onSite }: P) {
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Genteng keramik & premium: kartu pilihan, lalu bentuk, warna & permukaannya. Bila material dipisah, berlaku untuk bidang yang dipilih. */
+function RoofTileSection({ site, room: r, readOnly, onSite, specs }: P & { specs: MasterMaterialSpec[] }) {
+  const [at, setAt] = React.useState<PlaneId | 'ALL'>('ALL');
+  /** Spesifikasi yang baru ditambahkan tetapi belum terbaca kembali dari master (klik berturut-turut tidak membuat dobel). */
+  const made = React.useRef(new Map<string, MasterMaterialSpec>());
+  const roof = roofOf(site, r)!;
+  const planes = roofPlanesOf(site, r);
+  const target = roof.split_mat && planes.some((p) => p.id === at) ? (at as PlaneId) : 'ALL';
+  const cur = target === 'ALL' ? roof.mat : planeMat(roof, target);
+  /** `each` mengubah material yang sedang dipakai; untuk semua bidang, material tiap bidang tetap dan hanya tampilannya yang ikut. */
+  const apply = (each: (m: RoofMatRef | undefined) => RoofMatRef | undefined) => {
+    const next: Record<string, RoofMatRef> = {};
+    for (const p of planes) {
+      const old = roof.plane_mat?.[p.id];
+      const m = target === p.id ? each(old ?? roof.mat) : target === 'ALL' && old ? each(old) : old;
+      if (m) next[p.id] = m;
+    }
+    onSite(patchRoof(site, r.id, { ...(target === 'ALL' ? { mat: each(roof.mat) } : {}), ...(roof.split_mat ? { plane_mat: Object.keys(next).length ? next : undefined } : {}) }));
+  };
+  const pick = (t: RoofTile) => {
+    let spec = specs.find((s) => s.name.trim().toLowerCase() === t.name.toLowerCase()) ?? made.current.get(t.id);
+    if (!spec) {
+      // Belum ada di Master Spesifikasi Material: ditambahkan supaya hitungan bijinya memakai ukuran genteng ini.
+      spec = newSpec({ name: t.name, group: 'ATAP', calc: 'BIJI', roof_kind: t.kind, v: t.v });
+      made.current.set(t.id, spec);
+      void db.master_material_specs.put(spec);
+    }
+    const ref = matRefOf(spec);
+    apply(() => ref);
+  };
+  const look = (p: Partial<RoofMatRef>) => apply((m) => (m ? { ...m, ...('profile' in p && !canProfile(m) ? {} : p) } : m));
+  const color = roofColorOf(cur).fill;
+  return (
+    <div className="flex flex-col gap-2 rounded-control bg-slate-50 p-2" data-testid="roof-tiles">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-xs font-bold text-slate-700">Genteng keramik &amp; premium</span>
+        {roof.split_mat && (
+          <select className={`${field} !w-auto`} value={target} onChange={(e) => setAt(e.target.value as PlaneId | 'ALL')} aria-label="Berlaku untuk bidang" data-testid="roof-tile-target">
+            <option value="ALL">Semua bidang</option>
+            {planes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {planeLabel(p.id, site)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
+        {ROOF_TILES.map((t) => {
+          const on = cur?.name.toLowerCase() === t.name.toLowerCase();
+          return (
+            <button
+              key={t.id}
+              type="button"
+              disabled={readOnly}
+              onClick={() => pick(t)}
+              aria-pressed={on}
+              className={`relative flex flex-col gap-1 rounded-control border-[1.5px] bg-white p-1.5 text-left disabled:opacity-60 ${on ? 'border-primary ring-2 ring-primary/25' : 'border-slate-200 hover:border-slate-300'}`}
+              data-testid={`roof-tile-${t.id}`}
+            >
+              <RoofTileIcon profile={(on && cur?.profile) || t.profile} color={on ? color : t.color} className="h-14 w-full rounded" />
+              <span className="text-[0.6875rem] font-bold leading-tight text-slate-800">{t.short}</span>
+              <span className="text-[0.6875rem] leading-tight text-slate-500">
+                {t.note} · {fmt(1e4 / ((t.v.p_cm - t.v.overlap_p_cm) * (t.v.l_cm - t.v.overlap_l_cm)))}/m²
+              </span>
+              {on && <Check className="absolute right-1 top-1 h-4 w-4 rounded-full bg-primary p-0.5 text-primary-fg" />}
+            </button>
+          );
+        })}
+      </div>
+      {cur && (
+        <>
+          {canProfile(cur) && (
+            <div className="grid grid-cols-2 gap-2">
+              <label className={lbl}>
+                Bentuk genteng
+                <select className={field} disabled={readOnly} value={cur.profile || ''} onChange={(e) => look({ profile: (e.target.value || undefined) as RoofTileProfile | undefined })} data-testid="roof-tile-profile">
+                  <option value="">Bawaan (tekstur)</option>
+                  {(Object.keys(TILE_PROFILE_LABEL) as RoofTileProfile[]).map((k) => (
+                    <option key={k} value={k}>
+                      {TILE_PROFILE_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {cur.profile && (
+                <label className={lbl}>
+                  Permukaan
+                  <select className={field} disabled={readOnly} value={cur.matt ? 'D' : 'G'} onChange={(e) => look({ matt: e.target.value === 'D' || undefined })} data-testid="roof-tile-matt">
+                    <option value="G">Glasir mengilap</option>
+                    <option value="D">Doff</option>
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Warna atap</span>
+            <div className="flex flex-wrap gap-1.5">
+              {TILE_COLORS.map((c) => (
+                <button
+                  key={c.hex}
+                  type="button"
+                  disabled={readOnly}
+                  title={c.name}
+                  aria-label={c.name}
+                  aria-pressed={color === c.hex}
+                  onClick={() => look({ color: c.hex })}
+                  className={`h-8 w-8 rounded-full border-2 ${color === c.hex ? 'border-primary ring-2 ring-primary/40' : 'border-white shadow ring-1 ring-slate-200'}`}
+                  style={{ background: c.hex }}
+                  data-testid={`roof-color-${c.hex.slice(1)}`}
+                />
+              ))}
+            </div>
+            <ColorField label="Warna sendiri" placeholder={color} value={cur.color} onChange={(c) => look({ color: c })} disabled={readOnly} testId="roof-color" />
+          </div>
+        </>
       )}
     </div>
   );

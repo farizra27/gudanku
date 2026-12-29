@@ -42,8 +42,8 @@ const PANEL = 1.2;
 const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const len3 = (a: V3, b: V3) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 
-const HEAVY: RoofMaterialKind[] = ['GENTENG_BETON', 'GENTENG_TANAH_LIAT'];
-/** Jarak kuda-kuda bawaan (m): genteng beton / tanah liat 1,0; penutup ringan 1,2. */
+const HEAVY: RoofMaterialKind[] = ['GENTENG_BETON', 'GENTENG_TANAH_LIAT', 'GENTENG_KERAMIK'];
+/** Jarak kuda-kuda bawaan (m): genteng beton / tanah liat / keramik 1,0; penutup ringan 1,2. */
 export const defaultTrussGap = (roof: RabRoof) => (HEAVY.includes(roof.mat?.roof_kind as RoofMaterialKind) ? 1 : 1.2);
 export const trussGap = (roof: RabRoof) => Math.min(3, Math.max(0.4, num(roof.truss_gap, defaultTrussGap(roof))));
 
@@ -57,10 +57,11 @@ export function defaultRengGap(roof: RabRoof, p: RoofPlane): number {
 }
 export const rengGap = (roof: RabRoof, p: RoofPlane) => Math.min(2, Math.max(0.1, num(roof.reng_gap_cm, defaultRengGap(roof, p) * 100) / 100));
 
-/** Buah nok per meter bawaan menurut penutup atap (genteng beton 3, tanah liat 3,5; metal & lembaran ± 1 m efektif). */
+/** Buah nok per meter bawaan menurut penutup atap (genteng beton 3, tanah liat 3,5, keramik 4; metal & lembaran ± 1 m efektif). */
 export function defaultNokPerM(kind?: RoofMaterialKind): number {
   if (kind === 'GENTENG_BETON') return 3;
   if (kind === 'GENTENG_TANAH_LIAT') return 3.5;
+  if (kind === 'GENTENG_KERAMIK') return 4;
   return 1;
 }
 

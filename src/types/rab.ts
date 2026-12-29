@@ -950,7 +950,7 @@ export interface RabRoof {
   /** Batch 18: jarak kuda-kuda baja ringan (m) & jarak reng (cm). Kosong = otomatis menurut penutup atap. */
   truss_gap?: number;
   reng_gap_cm?: number;
-  /** Batch 18: buah nok per meter. Kosong = otomatis (genteng beton 3, tanah liat 3,5, lainnya 1). */
+  /** Batch 18: buah nok per meter. Kosong = otomatis (genteng beton 3, tanah liat 3,5, keramik 4, lainnya 1). */
   nok_per_m?: number;
   /** Batch 18: tanpa talang datar di tepi atap / tanpa dinding ampig (sopi-sopi). */
   no_gutter?: boolean;
@@ -969,6 +969,10 @@ export interface RoofMatRef {
   /** Revisi 16 Des (B5): salinan isi per dus & panjang per batang saat dipilih. */
   pack?: number;
   len_m?: number;
+  /** Tampilan atap: bentuk genteng, warna (#rrggbb) & permukaan doff. Kosong = tampilan bawaan jenis materialnya. */
+  profile?: RoofTileProfile;
+  color?: string;
+  matt?: boolean;
 }
 /** Revisi 16 Des (B5): pilihan material berukuran (bijian) untuk finishing & pemipaan. Kunci pipa = `${kind}|${size}`, '*' = semua pipa. */
 export interface RabMaterialPick {
@@ -2228,9 +2232,12 @@ export type RabTableName = (typeof RAB_TABLES)[number];
 export type MaterialSpecGroup = 'ATAP' | 'FINISHING' | 'PEMIPAAN' | 'SANITASI' | 'LISTRIK' | 'LAIN';
 /** Cara hitung: BIJI = grid bertumpuk (genteng); LEMBAR = lembaran selebar efektif × panjang sisi; LUAS = per m²; BATANG = panjang per batang; UNIT = per buah. */
 export type MaterialSpecCalc = 'BIJI' | 'LEMBAR' | 'LUAS' | 'BATANG' | 'UNIT';
+/** Bentuk genteng di gambar & 3D: S = gelombang S (Espanica), M = gelombang landai (Milenio, M-Class), FLAT = datar. */
+export type RoofTileProfile = 'S' | 'M' | 'FLAT';
 export type RoofMaterialKind =
   | 'GENTENG_BETON'
   | 'GENTENG_TANAH_LIAT'
+  | 'GENTENG_KERAMIK'
   | 'UPVC'
   | 'SPANDEK'
   | 'ZINCALUME'
