@@ -730,6 +730,13 @@ export const PUSTAKA: Pustaka[] = [
       calc: ['Jumlah bahan = volume pekerjaan × koefisien', 'Besi beton = panjang tiap diameter dipotong dari batang 12 m, dihitung per batang utuh'],
       note: ['Pekerjaan tanpa barang, misalnya galian dan pembersihan, tidak masuk daftar. Namanya ditulis di bawah daftar.'], go: { do: 'work' }, kw: 'belanja bahan material nomor keyplan letak excel cek cocok periksa tahap harga', rel: ['gambar-kerja'],
     }],
+    ['gambar-kerja-tapak', 'Analisa tapak: matahari, bayangan, KDB, hujan', 'Jam sinar matahari tiap jendela, bayangan rumah di halaman, KDB, KLB, KDH, dan air hujan.', {
+      how: ['Gambar Luas Tanah dulu dan atur arah utaranya.', 'Buka *Gambar Kerja*, centang bagian *Analisa Tapak*.', 'Buka *Lintang, hujan & batas KDB* untuk mengisi lintang lokasi, curah hujan, dan batas dari pemerintah daerah.'],
+      logic: ['Jam sinar dihitung tiap setengah jam pada tanggal 21 tiap bulan, untuk jendela yang menghadap luar.', 'Dinding, lantai atas, atap, topian, dan dinding tanah ikut menghalangi matahari.', 'Tanpa Luas Tanah, hanya lembar matahari dan bayangan yang dibuat.', 'Halaman yang belum diberi Area dihitung sebagai tanah terbuka.'],
+      calc: ['KDB = (rumah + ½ beratap tanpa dinding) ÷ luas tanah', 'KLB = luas semua lantai ÷ luas tanah', 'KDH = (taman + tanah terbuka) ÷ luas tanah', 'Panjang bayangan = tinggi ÷ tan(tinggi matahari)', 'Limpasan = luas × tinggi hujan × bagian yang mengalir'],
+      num: [['Bagian yang mengalir', 'Atap 95%, perkerasan 85%, tanah 20%'], ['Hujan bawaan', '120 mm sehari, 250 mm sebulan'], ['Lintang bawaan', '5,1° selatan']],
+      note: ['Bangunan tetangga dan pohon tidak dihitung.', 'Angka hujan bawaan masih perkiraan.'], go: { do: 'work' }, kw: 'matahari sinar jendela sore bayangan teduh kdb klb kdh gsb hujan limpasan resapan tampungan tapak lintang', rel: ['gambar-kerja'],
+    }],
     ['unduh-3d', 'Unduh 3D untuk SketchUp dan Blender', 'Seluruh rumah sebagai file 3D dalam meter.', { logic: ['GLB: untuk Blender dan SketchUp 2024 ke atas, dengan tekstur, warna, dan titik lampu.', 'DAE: untuk SketchUp versi lama, warna saja.'], go: { do: 'exp3d' }, kw: 'glb dae export' }],
     ['screenshot', 'Mode Screenshot', 'Menyembunyikan semua menu supaya layar bisa difoto bersih.', { how: ['Buka menu Unduh, pilih *Mode Screenshot*. Di HP ada di menu titik tiga.', 'Geser dan zoom seperlunya, lalu ambil gambar layar.', 'Tekan Esc atau ketuk layar, lalu *Selesai*.'], logic: ['Denah tidak bisa diedit selama mode ini.'], go: { do: 'shot' }, kw: 'tangkapan layar bersih', rel: ['render'] }],
     ['import', 'Import DXF, foto, dan PDF', 'Membaca denah yang sudah ada menjadi ruangan, pintu, dan jendela.', {

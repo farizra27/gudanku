@@ -37,6 +37,10 @@ const DEF = [
   ['M_AIR', 'MEP', 'Hitungan air & pipa', 'kebutuhan, tekanan, kemiringan, septictank'],
   ['B_DAFTAR', 'BLJ', 'Daftar belanja per tahap', 'bernomor, dengan pemeriksaannya'],
   ['B_LETAK', 'BLJ', 'Denah letak bahan', 'tiap pekerjaan: denah, isometri, tabel barang'],
+  ['T_MATAHARI', 'TPK', 'Matahari tiap jendela', 'jam sinar per bulan dan sore hari'],
+  ['T_BAYANGAN', 'TPK', 'Bayangan di halaman', 'pukul 09.00, 12.00, 15.00 di tiga tanggal'],
+  ['T_LUAS', 'TPK', 'KDB, KLB & KDH', 'pemakaian tanah dan batasnya'],
+  ['T_HUJAN', 'TPK', 'Air hujan', 'limpasan, tampungan, sumur resapan'],
 ] as const;
 
 export type SheetKind = (typeof DEF)[number][0];

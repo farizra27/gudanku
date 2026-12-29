@@ -1571,6 +1571,13 @@ export interface RabWorkSheet {
   /** Jumlah penghuni untuk hitungan air (kosong = 2 orang tiap kamar tidur). Hitungan AC per ruangan (kunci = id ruangan): jumlah orang & PK pilihan. Kosong = 2 orang & PK saran. */
   people?: number;
   ac?: Record<string, { people?: number; pk?: string }>;
+  /** Analisa tapak: lintang (° selatan negatif), hujan sehari & sebulan (mm), serta batas KDB (%), KLB, KDH (%) dari pemerintah daerah. */
+  lat?: number;
+  rain?: number;
+  rain_month?: number;
+  kdb?: number;
+  klb?: number;
+  kdh?: number;
 }
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
