@@ -32,7 +32,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { AlertCircle, ArrowUpToLine, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
+import { AlertCircle, ArrowUpToLine, BookOpen, Calculator, Group as GroupIcon, ClipboardPaste, ListChecks, GraduationCap, Search, ArrowLeft, Fence, Building2, Columns3 as ColumnsIcon, Copy, DoorOpen, FileCode2, FileDown, FileText, Droplets, EllipsisVertical, Eye, Footprints, Info, LayoutTemplate, Link2, Lock, LockOpen, PencilLine, Plus, ArrowDownToLine, Settings2, Trees } from 'lucide-react';
 import { rabUid } from '@/lib/rab/rabStore';
 import { isUneven } from '@/lib/rab/rabLeaves';
 import { isCustom } from '@/lib/rab/rabWindowPanes';
@@ -250,6 +250,7 @@ const Dwg3DView = dynamic(() => import('./Dwg3DView').then((m) => m.Dwg3DView), 
 });
 
 // Tampak & potongan interaktif memakai model 3D juga, jadi ikut dimuat terpisah.
+const PustakaPanel = dynamic(() => import('./PustakaPanel').then((m) => m.PustakaPanel), { ssr: false, loading: () => <p className="text-sm text-slate-600">Memuat Pustaka…</p> });
 const ElevationEditor = dynamic(() => import('./ElevationEditor').then((m) => m.ElevationEditor), {
   ssr: false,
   loading: () => <div className="absolute inset-0 z-[35] grid place-items-center bg-white text-sm text-slate-500">Memuat tampak…</div>,
@@ -327,7 +328,7 @@ interface KeyMove {
 }
 const ARROWS: Record<string, Pt> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
-type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check';
+type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check' | 'guide';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
 const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
@@ -365,6 +366,7 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'land', label: 'Taman & Kolam', icon: <Trees /> },
   { id: 'units', label: 'Tipe Unit', icon: <Copy /> },
   { id: 'check', label: 'Cek Denah', icon: <ListChecks /> },
+  { id: 'guide', label: 'Pustaka', icon: <BookOpen /> },
 ];
 
 /** Ikon tombol mode kanvas & lantai. */
@@ -2377,6 +2379,13 @@ export function PlanFullscreenEditor({
 
   /** Cari: buka lantai, tab, lalu pilih & tengahkan benda yang diklik; menu diberi kilatan di panelnya. */
   const [pendGo, setPendGo] = useState<SearchGo | null>(null);
+  /** Pustaka: artikel yang terbuka (null = daftar isi). */
+  const [guideId, setGuideId] = useState<string | null>(null);
+  const openGuide = () => {
+    setNotifOpen(null);
+    setSidebarTab('guide');
+    setSidebarOpen(true);
+  };
   const goSearch = (h: Pick<SearchHit, 'go'>) => {
     if (h.go.floor != null && h.go.floor !== floor) onFloorChange(h.go.floor);
     setPendGo(h.go);
@@ -2409,6 +2418,9 @@ export function PlanFullscreenEditor({
       setCanvasView('2D');
       if (!readOnly) setPlacingNote(true);
     } else if (go.do === 'lock') setEditLock(!editLock);
+    else if (go.do === 'calc') setCalcOpen(true);
+    else if (go.do === 'help') setNotifOpen('help');
+    else if (go.do === 'shot') startShot();
     else if (go.do === 'add-room') document.querySelector<HTMLElement>('[data-testid="rail-add"]')?.click();
     if (go.do) return;
     if (go.bar) {
@@ -2422,6 +2434,7 @@ export function PlanFullscreenEditor({
       });
       return;
     }
+    if (go.guide) setGuideId(go.guide);
     if (go.tab === 'finish' && go.fin) openFinTab(go.fin);
     if (go.area) setAreaSub(go.area);
     if (go.pick) {
@@ -4331,7 +4344,7 @@ export function PlanFullscreenEditor({
           className={
             mobile
               ? 'no-scrollbar order-last z-30 flex w-full shrink-0 flex-row items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-slate-200 bg-white px-2 py-1.5 shadow-[0_-2px_8px_rgba(15,23,42,0.06)]'
-              : 'z-30 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2 shadow-sm'
+              : 'no-scrollbar z-30 flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-200 bg-white py-2 shadow-sm'
           }
           ref={railRef}
           aria-label="Panel editor"
@@ -4370,7 +4383,7 @@ export function PlanFullscreenEditor({
                     setSidebarTab(t.id as SideTab);
                   }
                 }}
-                className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
+                className={`relative grid h-11 w-11 place-items-center rounded-control transition-colors [&_svg]:h-5 [&_svg]:w-5 ${mobile ? 'shrink-0' : 'min-h-[1.75rem] shrink' /* layar pendek: ikon merapat supaya semua tab terlihat */} ${
                   isAdd ? 'bg-action text-slate-900 shadow-sm hover:brightness-95' : on ? 'bg-primary/20 text-slate-900 ring-1 ring-primary' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
@@ -4490,6 +4503,8 @@ export function PlanFullscreenEditor({
                 </>
               ) : sidebarTab === 'search' ? (
                 <SearchPanel site={site} onGo={goSearch} />
+              ) : sidebarTab === 'guide' ? (
+                <PustakaPanel id={guideId} onId={setGuideId} onGo={(go) => goSearch({ go })} mobile={mobile} />
               ) : sidebarTab === 'check' ? (
                 <CheckPanel site={site} readOnly={readOnly} active={checkMark?.id} onGo={goIssue} onChange={onChange} />
               ) : sidebarTab === 'ground' ? (
@@ -4968,7 +4983,7 @@ export function PlanFullscreenEditor({
                   <Calculator className="h-5 w-5" />
                 </button>
           )}
-          {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />}
+          {mobile && notifOpen === 'help' && <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile view3d={canvasView === '3D'} onGuide={openGuide} onClose={() => setNotifOpen(null)} />}
           {!mobile && (
             <div className="flex flex-col items-end gap-1.5" data-testid="canvas-notif-buttons">
               {fixes.length > 0 && (
@@ -5002,7 +5017,7 @@ export function PlanFullscreenEditor({
               <div className="relative flex items-center">
                 {notifOpen === 'help' && (
                   <div className="absolute right-full top-0 mr-2">
-                    <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile={false} view3d={canvasView === '3D'} onClose={() => setNotifOpen(null)} />
+                    <HelpPanel stepCm={stepCm} joined={floorContacts.length} mobile={false} view3d={canvasView === '3D'} onGuide={openGuide} onClose={() => setNotifOpen(null)} />
                   </div>
                 )}
                 <button

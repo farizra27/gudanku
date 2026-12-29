@@ -16,12 +16,14 @@ import { pointInPoly } from './rabGeom';
 import { isRooftopRoom } from './rabRooftopIds';
 
 export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe' | 'land';
-export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock';
+export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock' | 'calc' | 'shot' | 'help';
 
 export interface SearchGo {
   floor?: number;
   /** Tab sidebar. */
-  tab?: 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'land';
+  tab?: 'rooms' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'land' | 'group' | 'plot' | 'search' | 'check' | 'guide';
+  /** Artikel Pustaka yang dibuka (tab 'guide'). */
+  guide?: string;
   /** Sub-tab Finishing. */
   fin?: 'light' | 'elec' | 'pipe' | 'ceiling' | 'paint' | 'railing' | 'handle' | 'furn' | 'beton';
   area?: 'ruangan' | 'area' | 'vegetasi';
@@ -99,6 +101,17 @@ const FEATURES: SearchHit[] = [
   F('Tampilan 3D', 'Kanvas', { do: 'view3d' }, 'realistis render foto dicat matahari'),
   F('Tampak & potongan interaktif', 'Kanvas', { do: 'elev' }, 'elevation fasad'),
   F('Tambah Catatan', 'Alat & Overlay', { do: 'note' }, 'teks tulisan note'),
+  F('Grup Ruangan', 'Sidebar', { tab: 'group' }, 'group kelompok pilih banyak multiple select setelan bersama'),
+  F('Luas Tanah', 'Sidebar', { tab: 'plot' }, 'kavling lahan plot batas dinding tanah gerbang bring to top'),
+  F('Fasad menghadap & kompas', 'Luas Tanah', { tab: 'plot', find: 'Fasad menghadap' }, 'utara arah putar denah kompas orientasi'),
+  F('Cek Denah', 'Sidebar', { tab: 'check' }, 'peringatan periksa salah tabrakan'),
+  F('Pustaka', 'Sidebar', { tab: 'guide' }, 'belajar penjelasan logic rumus panduan bantuan help'),
+  F('Tutorial singkat', 'Kanvas', { do: 'help' }, 'bantuan help cara tombol pintas shortcut'),
+  F('Kalkulator', 'Kanvas', { do: 'calc' }, 'hitung rumus calculator'),
+  F('Mode Screenshot', 'Menu Unduh', { do: 'shot' }, 'tangkapan layar bersih gambar'),
+  F('Potong Garis', 'Edit Struktur', { bar: 'bar-edit-struktur' }, 'belah potong ruangan miring cut'),
+  F('Pilih Dots', 'Edit Struktur', { bar: 'bar-edit-struktur' }, 'banyak titik sudut multiple select'),
+  F('Pintu Garasi Indoor', 'Bukaan & Pagar', { tab: 'types' }, 'rolling door sectional tilt up'),
   F('Lock Edit', 'Top bar', { do: 'lock' }, 'kunci terkunci'),
   F('Hide Furniture & Aksesoris', 'Mode & Layer', { bar: 'bar-mode', el: 'show-NO_FURN' }, 'sembunyikan lampu kran saklar mcb'),
   F('Mode Bersih', 'Mode & Layer', { bar: 'bar-mode', el: 'show-BERSIH' }, 'clean sembunyikan garis as'),

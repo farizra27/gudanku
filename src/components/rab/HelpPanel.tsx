@@ -1,7 +1,7 @@
 'use client';
 /** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
 import React from 'react';
-import { BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Grid3x3, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+import { BookOpen, BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Grid3x3, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
 
 /** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
 interface Tip {
@@ -123,7 +123,7 @@ const space: Group[] = [
   },
 ];
 
-function Keys({ list }: { list: string[] }) {
+export function Keys({ list }: { list: string[] }) {
   return (
     <span className="mt-1.5 flex flex-wrap items-center gap-1">
       {list.map((k, i) => (
@@ -140,7 +140,7 @@ function Keys({ list }: { list: string[] }) {
   );
 }
 
-export function HelpPanel({ stepCm, joined, mobile, view3d, onClose }: { stepCm: number; /** Jumlah sisi ruangan yang menyatu di lantai ini. */ joined: number; mobile: boolean; view3d: boolean; onClose: () => void }) {
+export function HelpPanel({ stepCm, joined, mobile, view3d, onGuide, onClose }: { stepCm: number; /** Jumlah sisi ruangan yang menyatu di lantai ini. */ joined: number; mobile: boolean; view3d: boolean; /** Buka Pustaka (penjelasan lengkap). */ onGuide: () => void; onClose: () => void }) {
   const groups = (view3d ? space : plan(stepCm)).map((g) => ({ ...g, tips: mobile ? g.tips.filter((t) => t.hp || !t.pc) : g.tips })).filter((g) => g.tips.length);
   return (
     <section className={`flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white text-slate-900 shadow-xl ${mobile ? 'max-h-[65vh] w-[min(22rem,calc(100vw-1.5rem))]' : 'max-h-[min(44rem,68vh)] w-[23rem]'}`} aria-label="Tutorial Editor DWG" data-testid="notif-help-panel">
@@ -149,6 +149,7 @@ export function HelpPanel({ stepCm, joined, mobile, view3d, onClose }: { stepCm:
         <h3 className="min-w-0 flex-1 text-sm font-bold">{view3d ? 'Cara memakai tampilan 3D' : 'Cara memakai Editor DWG'}</h3>
         <button type="button" aria-label="Tutup tutorial" className="grid h-8 w-8 shrink-0 place-items-center rounded-control hover:bg-white/15" onClick={onClose} data-testid="help-close"><X className="h-4 w-4" /></button>
       </header>
+      <button type="button" className="flex min-h-[44px] items-center gap-2 border-b border-slate-200 px-3 text-left text-[0.8125rem] font-semibold hover:bg-slate-50" onClick={onGuide} data-testid="help-guide"><BookOpen className="h-4 w-4 shrink-0" aria-hidden /> Penjelasan lengkap ada di Pustaka</button>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {groups.map((g) => (
           <section key={g.name} aria-label={g.name}>
