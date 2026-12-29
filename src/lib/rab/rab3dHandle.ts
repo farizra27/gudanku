@@ -30,6 +30,32 @@ export function boltGap(L: number): number {
 }
 const DARK = '#0c0f13';
 
+/**
+ * Daun yang rangkanya dibentuk dengan dots: `shift` = jarak dari tepi bukaan `x` (ke arah `dir`) sampai masuk ke daun di
+ * tinggi `z`, `top` = batas atas daun di as gagang.
+ */
+export function shapeFit(poly: readonly (readonly [number, number])[], x: number, dir: Side, z: number, back: number): { shift: number; top: number } | null {
+  const cross = (i: 0 | 1, v: number) => {
+    const j = i ? 0 : 1;
+    const out: number[] = [];
+    poly.forEach((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      if (a[i] <= v !== b[i] <= v) out.push(a[j] + ((b[j] - a[j]) * (v - a[i])) / (b[i] - a[i]));
+    });
+    return out.sort((m, n) => m - n);
+  };
+  const xs = cross(1, z);
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    const [a, b] = dir === 1 ? [xs[k], xs[k + 1]] : [-xs[xs.length - 1 - k], -xs[xs.length - 2 - k]];
+    if (b < dir * x + back) continue;
+    const shift = Math.max(0, a - dir * x);
+    const zs = cross(0, x + dir * (shift + back));
+    const top = zs.find((q) => q > z);
+    return top == null ? null : { shift, top };
+  }
+  return null;
+}
+
 export function handleParts(h: RabDoorHandle, s: HandleSpot): { solid: Solid3; color: string }[] {
   if (h.kind === 'NONE') return [];
   const out: { solid: Solid3; color: string }[] = [];

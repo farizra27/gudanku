@@ -63,9 +63,10 @@ import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
 import { leafSpans, SLIDE_LAP, splitOf } from './rabLeaves';
 import { clipParts, isPanel, leafParts, mapX, panelParts, type PanelPart } from './rabPanel';
-import { rectPoly } from './rabPanelShape';
+import { outlineOf, rectPoly } from './rabPanelShape';
 import { plateMesh } from './rabPlate';
-import { handleParts } from './rab3dHandle';
+import { handleParts, shapeFit } from './rab3dHandle';
+import { handleH } from './rabHandle';
 import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
@@ -2446,8 +2447,12 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const handle = (edge: number, dirIn: 1 | -1, w: number, tl: number, off: number, anim?: DoorAnim, only?: number, h1 = lz1) => {
       if (!o.handle) return;
       const back = o.type.mat === 'ALUMINIUM' && !design ? 0.035 : design ? Math.max(0.03, Math.min(0.06, num(design.frame.w, 0.12) / 2)) : 0.06;
-      const Q = (d: number, side: 1 | -1, n: number, z: number): P3 => [...P(edge + dirIn * d, off + side * (tl / 2 + n)), z0 + lz0 + z] as P3;
-      for (const g of handleParts(o.handle, { Q, w, H: h1 - lz0, back, out: (dv?.into ?? 1) === 1 ? -1 : 1, only: only as 1 | -1 | undefined }))
+      const [e0, e1] = [o.a + KUSEN, o.b - KUSEN];
+      const poly = design && outlineOf(design.frame.pts, e1 - e0, h1 - lz0);
+      // Gagang ikut masuk bila tepi daunnya miring, dan tidak melewati sisi atas yang rendah.
+      const fit = poly ? shapeFit(poly, outLeft ? edge - e0 : e1 - edge, (outLeft ? dirIn : -dirIn) as 1 | -1, Math.min(handleH(o.handle), h1 - lz0 - 0.15), back) : null;
+      const Q = (d: number, side: 1 | -1, n: number, z: number): P3 => [...P(edge + dirIn * (d + (fit?.shift ?? 0)), off + side * (tl / 2 + n)), z0 + lz0 + z] as P3;
+      for (const g of handleParts(o.handle, { Q, w: w - (fit?.shift ?? 0), H: Math.min(h1 - lz0, fit?.top ?? Infinity), back, out: (dv?.into ?? 1) === 1 ? -1 : 1, only: only as 1 | -1 | undefined }))
         add({ kind: 'LEAF', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}), color: g.color, mat: 'LOGAM', solid: g.solid });
     };
     const smart = o.handle?.kind === 'SMART';
