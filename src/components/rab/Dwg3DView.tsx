@@ -1606,7 +1606,10 @@ export function Dwg3DView({
       // Rumput liar tidak tumbuh di taman, paving, dan kolam yang dipasang.
       const bare: typeof blocked = [];
       for (const it of model.items) if (it.kind === 'LAND' && it.solid.type === 'prism' && it.floor === lowest) bare.push([Math.min(...it.solid.poly.map((q) => q[0])), Math.min(...it.solid.poly.map((q) => q[1])), Math.max(...it.solid.poly.map((q) => q[0])), Math.max(...it.solid.poly.map((q) => q[1]))]);
-      sup.populate(model, gy, furnRep, [...blocked, ...bare], level !== 'GROUND', treeRep, bare);
+      // 29 Des: tanaman & rumput liar hilang dari bawah Ruangan & Area semua lantai, juga dari dalam bidang tanah.
+      const at = layoutSite(site);
+      const built = [...site.rooms.flatMap((r) => (r.view_hidden || !at.get(r.id) ? [] : [roomPolyOf(r, at.get(r.id)!)])), ...(site.plots || []).filter((q) => !q.view_hidden && Object.values(q.frame?.sides || {}).some((d) => d.wall)).map((q) => q.pts)];
+      sup.populate(model, gy, furnRep, [...blocked, ...bare], level !== 'GROUND', treeRep, bare, built);
       sup.setFloorVisible((f) => visOf({ floor: f, kind: 'FURN' } as Item3, level, floor, lowest) === 1);
       c.scene.add(sup.group);
     }
