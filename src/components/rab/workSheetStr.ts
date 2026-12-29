@@ -297,7 +297,7 @@ const blockH = (w: number, l: string[]) => 5.4 + l.reduce((a, s) => a + wrap(s, 
 const COL_STEPS = ['Tandai as dan sisi kolom di lantai, lalu periksa jarak antar kolom.', 'Rakit tulangan dan begel, sambung ke stek, ikat semua pertemuan.', 'Pasang ganjal beton setebal selimut di keempat sisi.', 'Tegakkan bekisting, periksa tegaknya dari dua arah, kunci penyangga.', 'Cor bertahap paling tinggi 50 cm sekali tuang, padatkan dengan vibrator.', 'Buka bekisting setelah beton cukup keras, basahi 7 hari.'];
 const COL_RISK = ['Begel renggang di dekat balok, padahal di situ gaya gempa terbesar.', 'Semua sambungan besi jatuh di satu tinggi.', 'Kolom keropos di kaki karena adukan dijatuhkan terlalu tinggi.'];
 
-export function detailFigs(site: RabSiteModel, scale: number): { pondasi: Fig[]; kolom: Fig[]; balok: Fig[] } {
+export function detailFigs(site: RabSiteModel, scale: number, small = false): { pondasi: Fig[]; kolom: Fig[]; balok: Fig[] } {
   const types = structTypes(site);
   const st = structureOf(site);
   const L = rebarLengths(site);
@@ -395,8 +395,8 @@ export function detailFigs(site: RabSiteModel, scale: number): { pondasi: Fig[];
   const bk = k;
   for (const t of types.filter((q) => isColKind(q.kind))) {
     const Hm = t.els[0].s.len;
-    // Tampak kolom digambar 1:25 supaya muat; penampangnya memakai skala gambar.
-    const vk = 40;
+    // Tampak kolom punya skala sendiri supaya muat (A3 1:25, A4 1:40); penampangnya memakai skala gambar.
+    const vk = small ? 25 : 40;
     const [W, H] = [t.w * bk, t.h * bk];
     const vh = Math.min(Hm, 4.5) * vk;
     const hoops = Math.floor(Hm / t.begel_s + 1e-6) + 1;
@@ -416,7 +416,7 @@ export function detailFigs(site: RabSiteModel, scale: number): { pondasi: Fig[];
         const cv = coverAt(site, t.kind, t.w, t.h)[0] * vk;
         for (const q of [cx + cv + 0.4, cx + cw / 2, cx + cw - cv - 0.4]) ops.push(line(q, y - 3, q, y + vh, 0.3, STEEL));
         for (let q = y + vh - 1; q > y; q -= Math.max(0.8, t.begel_s * vk)) ops.push(line(cx + cv, q, cx + cw - cv, q, 0.22, BLUE));
-        ops.push(...dimChain([y, y + vh], x + 5, 'V', vk, cx), text(cx + cw / 2, y + vh + 4.5, 1.5, 'Tampak 1 : 25', { align: 'C', c: GREY }));
+        ops.push(...dimChain([y, y + vh], x + 5, 'V', vk, cx), text(cx + cw / 2, y + vh + 4.5, 1.5, `Tampak 1 : ${1000 / vk}`, { align: 'C', c: GREY }));
         const sx = cx + cw + 22;
         ops.push(...section(site, t, bk, sx, y), ...dimChain([sx, sx + W], y + H + 5, 'H', bk, y + H), ...dimChain([y, y + H], sx - 5, 'V', bk, sx));
         lines.forEach((s, i) => ops.push(text(sx - 4, y + H + 12 + i * 3.2, i ? 1.7 : 1.9, s, { bold: !i })));

@@ -28,6 +28,7 @@ import { makeUnionEdges } from './dwg3dEdges';
 import { geomOf, meshLines } from './dwg3dGeom';
 import { SHEET_KINDS, SHEET_LABEL, SHEETS, GROUP_LABEL, type SheetGroup, type SheetKind } from './workSheetKinds';
 import { buildingData, ceilingFigs, finishTable, floorPlanFigs, roofFig, stairFigs, wallFigs } from './workSheetArs';
+import { isoFigs, lampFigs, panelFigs, pipeFigs, powerFigs, socketFigs, waterFigs } from './workSheetMep';
 import { beamFigs, calcFigs, columnFigs, detailFigs, elementFigs, foundationFigs, rebarFigs, trussFigs } from './workSheetStr';
 import { beside, cm, dimChain, f2, fitScale, GAP, GREY, hexRgb, INK, kop, lev, levelMark, line, pack, PAPER, primOps, tableFigs, text, usable, wrap, type Fig, type Row, type Sheet } from './workSheetKit';
 
@@ -558,10 +559,18 @@ export async function workDrawingPdf(full: RabSiteModel, name: string, o: WorkDr
     S_BALOK: () => fit('Denah Balok & Pelat', (s) => beamFigs(site, s, false), 50, fixed),
     S_RING: () => fit('Denah Ring Balok', (s) => beamFigs(site, s, true), 50, fixed),
     S_DPONDASI: () => fit('Detail Pondasi', (s) => detailFigs(site, s).pondasi, 20),
-    S_DKOLOM: () => fit('Detail Kolom', (s) => detailFigs(site, s).kolom, 10),
+    S_DKOLOM: () => fit('Detail Kolom', (s) => detailFigs(site, s, paper === 'A4').kolom, 10),
     S_DBALOK: () => fit('Detail Balok, Ring & Sloof', (s) => detailFigs(site, s).balok, 10),
     S_BESI: () => pack('Detail Pembesian', rebarFigs(site), paper),
     S_ATAP: () => fit('Rangka Atap', (s) => trussFigs(site, s), 50, fixed),
+    M_PANEL: () => pack('Panel & Daftar Grup Listrik', panelFigs(site, o.ws, U, th), paper),
+    M_LAMPU: () => fit('Rencana Lampu & Saklar', (s) => lampFigs(site, s), 50, fixed),
+    M_KONTAK: () => fit('Rencana Stop Kontak & AC', (s) => socketFigs(site, o.ws, s), 50, fixed),
+    M_DAYA: () => pack('Hitungan Listrik, AC & Lampu', powerFigs(site, o.ws, U, th), paper),
+    M_BERSIH: () => fit('Rencana Air Bersih', (s) => pipeFigs(site, s, 'BERSIH'), 50, fixed),
+    M_BUANG: () => fit('Rencana Air Kotor & Hujan', (s) => pipeFigs(site, s, 'BUANG'), 50, fixed),
+    M_ISO: () => fit('Isometri Pipa', (s) => isoFigs(site, s, [{ title: 'Isometri Air Bersih', kinds: ['BERSIH'] }, { title: 'Isometri Air Kotor & Bekas', kinds: ['KOTOR'] }, { title: 'Isometri Air Hujan', kinds: ['HUJAN'] }]), 50),
+    M_AIR: () => pack('Hitungan Air & Pipa', waterFigs(site, o.ws, U, th), paper),
     LISTRIK: () => {
       const fl = floors.filter((f) => allLamps(site, f).length || allElec(site, f).length);
       // Denah + keterangannya selalu berpasangan di lembar yang sama.

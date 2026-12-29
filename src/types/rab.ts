@@ -1568,6 +1568,9 @@ export interface RabWorkSheet {
   /** Asumsi hitungan struktur: daya dukung tanah izin (kN/m²) & percepatan gempa SDS (g). Kosong = perkiraan bawaan. */
   soil?: number;
   sds?: number;
+  /** Jumlah penghuni untuk hitungan air (kosong = 2 orang tiap kamar tidur). Hitungan AC per ruangan (kunci = id ruangan): jumlah orang & PK pilihan. Kosong = 2 orang & PK saran. */
+  people?: number;
+  ac?: Record<string, { people?: number; pk?: string }>;
 }
 
 /** Catatan bebas di kanvas denah (kotak teks outline abu-abu, background putih). */
