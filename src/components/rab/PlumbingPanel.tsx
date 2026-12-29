@@ -94,6 +94,7 @@ export function PlumbingSection({
   selPipe = null,
   onSelPipe,
   toPlan,
+  toFurn = toPlan,
   selPoint = null,
   onPlaced,
 }: {
@@ -117,6 +118,8 @@ export function PlumbingSection({
   onSelPipe?: (id: string | null) => void;
   /** Seret alat dari panel ke denah. */
   toPlan?: ToPlan;
+  /** Seperti toPlan, tetapi juga berlaku di 3D (alat sanitair). */
+  toFurn?: ToPlan;
   /** Alat pemipaan terpilih di denah ("P|id" titik, "F|id" furnitur). */
   selPoint?: string | null;
   onPlaced?: (key: string) => void;
@@ -169,10 +172,10 @@ export function PlumbingSection({
                     return (
                       <PaletteItem
                         key={k}
-                        toPlan={toPlan}
+                        toPlan={toFurn}
                         disabled={ground}
                         size={furnSize(f0)}
-                        title={ground ? 'Buka denah lantai dulu' : `Seret ${FURNITURE_LABEL[k]} ke denah`}
+                        title={ground ? 'Buka denah lantai dulu' : `Seret ${FURNITURE_LABEL[k]} ke denah atau 3D`}
                         testId={`pipe-tile-${k}`}
                         className={`${tileCls(false)} flex-col gap-1 px-1 pb-1.5 pt-2 text-center disabled:cursor-not-allowed disabled:opacity-50`}
                         preview={<FurnThumb f={f0} full />}

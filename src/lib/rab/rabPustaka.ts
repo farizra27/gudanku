@@ -325,7 +325,7 @@ export const PUSTAKA: Pustaka[] = [
       rab: 'Jumlah per tipe masuk Kusen, Pintu & Jendela.', go: { tab: 'types' }, kw: 'kusen daun ukuran kode', rel: ['pasang-bukaan', 'tabel-kusen'],
     }],
     ['pasang-bukaan', 'Memasang pintu dan jendela', 'Menaruh bukaan ke dinding di 2D atau 3D.', {
-      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding (di HP: seret titik-titik di kartunya). Kotak hijau berarti muat, merah berarti tidak.', 'Tanpa menyeret: di komputer klik *Pasang* di kartunya, di HP ketuk titik-titiknya, lalu pilih dindingnya.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.'],
+      how: ['Buka tab *Bukaan & Pagar*.', 'Seret kartu tipenya ke dinding (di HP: seret titik-titik di kartunya). Kotak hijau berarti muat, merah berarti tidak.', 'Tanpa menyeret: di komputer klik *Pasang* di kartunya, di HP ketuk titik-titiknya, lalu pilih dindingnya.', 'Geser di sepanjang dinding, balik arah, atau ketik jaraknya.', 'Klik bukaannya di denah atau 3D, lalu tombol Hapus di setelannya. Tipenya tetap ada, dan bukaan lain di dinding itu tidak bergeser. Dalam satu grup jendela, sisanya merapat dengan jarak grup.'],
       logic: ['Di 3D hanya dinding yang terlihat yang bisa dipasangi.', 'Bila bukaan bertumpuk, Shift + klik menampilkan daftar pilihannya.'],
       num: [['Langkah geser', '10 cm (1 sampai 100)']], go: { tab: 'types' }, kw: 'seret drag drop', rel: ['tipe-bukaan'],
     }],
@@ -600,8 +600,8 @@ export const PUSTAKA: Pustaka[] = [
       go: { tab: 'types', find: 'Shower' }, kw: 'toilet wc ceruk floor drain', rel: ['waterproofing', 'pipa-otomatis'],
     }],
     ['furniture', 'Furniture', 'Perabot dan sanitasi di 2D dan 3D.', {
-      how: ['Buka *Finishing*, *Furniture*, lalu seret bendanya ke denah.'], logic: ['Kran, shower, kran WC, dan water heater menempel ke dinding, punya elevasi, dan tersambung ke pipa otomatis.', 'Simbolnya bisa diganti lewat Master Finishing.'],
-      rab: 'Tidak masuk RAB, kecuali meja beton, dindingnya, dan tower air. Alat sanitasi ikut dihitung bila jaringan pipanya ada.', go: { tab: 'finish', fin: 'furn' }, kw: 'mebel kasur sofa meja kompor sink', rel: ['meja-beton'],
+      how: ['Buka *Finishing*, *Furniture*, lalu seret bendanya ke denah atau langsung ke 3D.', 'Di 3D, seret bendanya untuk memindahkan, atau klik lalu *Edit Furniture*. Di HP tahan dulu, lalu geser; lepas tanpa menggeser untuk memunculkan tombolnya.', 'Klik bendanya di 2D atau 3D untuk memutar: tekan 90° untuk seperempat putaran, atau seret pegangan putarnya ke sudut lain.'], logic: ['Geseran melompat per 5 cm. Tahan Shift untuk per 1 cm di 3D.', 'Putaran berjalan per 1° dan menempel ke kelipatan 15°. Tahan Shift supaya selalu kelipatan 15°.', 'Kran, shower, kran WC, dan water heater menempel ke dinding, punya elevasi, dan tersambung ke pipa otomatis.', 'Simbolnya bisa diganti lewat Master Finishing.'],
+      rab: 'Tidak masuk RAB, kecuali meja beton, dindingnya, dan tower air. Alat sanitasi ikut dihitung bila jaringan pipanya ada.', go: { tab: 'finish', fin: 'furn' }, kw: 'mebel kasur sofa meja kompor sink putar rotate', rel: ['meja-beton'],
     }],
     ['meja-beton', 'Beton non-Struktur (meja beton)', 'Meja dapur atau meja kerja dari beton beserta dinding penyangganya.', { rab: 'Masuk RAB di bagian railing, parapet, kaca, dan meja beton.', go: { tab: 'finish', fin: 'beton' }, kw: 'meja dapur kitchen', rel: ['furniture'] }],
   ]),

@@ -88,7 +88,7 @@ const FEATURES: SearchHit[] = [
   F('Pengecatan: warna & lapis cat', 'Finishing', { tab: 'finish', fin: 'paint' }, 'cat alkali amplas warna dinding luar dalam plester aci waterproofing'),
   F('Tipe Railing', 'Finishing', { tab: 'finish', fin: 'railing' }, 'pagar balkon parapet kaca guardrail'),
   F('Gagang/Handle Pintu', 'Finishing', { tab: 'finish', fin: 'handle' }, 'handle lever level tuas knob kenop pull tarik smart door lock kunci digital universal hardware'),
-  F('Furniture', 'Finishing', { tab: 'finish', fin: 'furn' }, 'mebel perabot aset gambar barang'),
+  F('Furniture', 'Finishing', { tab: 'finish', fin: 'furn' }, 'mebel perabot aset gambar barang putar rotate geser'),
   F('Beton non-Struktur (meja beton)', 'Finishing', { tab: 'finish', fin: 'beton' }, 'meja dapur'),
   F('Ukuran kolom, sloof, balok, dak, pondasi', 'Struktur', { tab: 'struct' }, 'dimensi beton cakar ayam ring balok kolom praktis induk tebal dinding'),
   F('Besi Tulangan & jarak begel', 'Struktur', { tab: 'struct', find: 'Besi Tulangan' }, 'pembesian sengkang diameter hook anchorage'),

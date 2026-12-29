@@ -9,7 +9,10 @@
 import type { LiveCam } from '@/components/live/LiveCanvasLayer';
 import type { OpeningSpot } from '@/lib/rab/rabOpeningDrop';
 import { drawWallT } from '@/lib/rab/rabPlan';
-import { mezzById, MEZZ_LABEL, mezzText } from '@/lib/rab/rabMezz';
+import { mezzById, MEZZ_LABEL, mezzLift, mezzText } from '@/lib/rab/rabMezz';
+import { fixtureTol, snapFixture } from '@/lib/rab/rabFixture';
+import { furnitureName } from '@/lib/rab/rabFurnitureName';
+import { furnSize } from '@/lib/rab/rabFurniture';
 import { WallShape3D, type WallCam, type WallShapeHandle } from './WallShape3D';
 import { TemplateFrame3D, type TplPlace } from './TemplateTools';
 import type { TplPose } from '@/lib/rab/rabTemplate';
@@ -24,8 +27,8 @@ import { Land3D } from './LandTools';
 import { Roster3D } from './RosterTools';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, Share2, SunMedium, SwatchBook, X } from 'lucide-react';
-import type { RabSiteModel } from '@/types/rab';
+import { Box, BrickWall, Camera, ChevronDown, ChevronUp, DoorOpen, Download, House, Info, Keyboard, Moon, PaintRoller, PencilLine, RotateCcw, RotateCw, Share2, SunMedium, SwatchBook, X } from 'lucide-react';
+import type { RabFurniture, RabSiteModel } from '@/types/rab';
 import { REBAR3_COLOR, REBAR3_LABEL, type Rebar3Type } from '@/lib/rab/rab3dRebar';
 import { elTitle, rebarAt3, rebarBoxes, rebarEl } from '@/lib/rab/rabRebarInfo';
 import { rebarGroup } from './dwg3dRebar';
@@ -42,6 +45,7 @@ import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
 import { SwitchPopup3D, type SwitchPopupHandle } from './SwitchPopup3D';
 import { FURN_MODEL, SuperKit } from './dwg3dSuper';
+import { FurnTurn3D, quarterTurn, type FurnPose } from './FurnTurn';
 import { GrassLayer } from './dwg3dGrass';
 import { PhotoRender, type PhotoProgress } from './dwg3dPhoto';
 import { geomOf, meshLines, sealTris } from './dwg3dGeom';
@@ -248,11 +252,15 @@ interface Built {
   doors: { key: string; /** Tuas kran / ball valve. */ tap?: boolean; at: THREE.Vector3; parts: { it: Item3; mesh: THREE.Mesh; edges: THREE.LineSegments }[] }[];
 }
 
-/** Tangga, trap, mezzanine & split level di 3D: nama dan tulisan tombol editnya (null = bukan itu / sudah dihapus). */
+/** Tangga, trap, mezzanine, split level & furniture di 3D: nama dan tulisan tombol editnya (null = bukan itu / sudah dihapus). */
 function stepPart(site: RabSiteModel, key?: string | null): { name: string; edit: string } | null {
   if (key?.startsWith('stair:')) {
     const s = site.stairs?.find((x) => x.id === key.slice(6));
     return s ? { name: s.name || (s.kind === 'TRAP' ? 'Trap' : 'Tangga'), edit: s.kind === 'TRAP' ? 'Edit Trap' : 'Edit Tangga' } : null;
+  }
+  if (key?.startsWith('furn:')) {
+    const f = site.furniture?.find((x) => x.id === key.slice(5));
+    return f ? { name: furnitureName(site, f), edit: 'Edit Furniture' } : null;
   }
   const m = key?.startsWith('mezz:') ? mezzById(site, key.slice(5)) : null;
   return m ? { name: mezzText(m), edit: `Edit ${MEZZ_LABEL[m.kind]}` } : null;
@@ -288,6 +296,7 @@ export function Dwg3DView({
   mezzId,
   stairId,
   onEditStep,
+  onMoveFurn,
   landId,
   camRef,
   wallHitRef,
@@ -347,6 +356,8 @@ export function Dwg3DView({
   stairId?: string | null;
   /** Tombol Edit di kartu kecil tangga, trap, atau mezzanine (`stair:id` / `mezz:id`). */
   onEditStep?: (key: string) => void;
+  /** Furniture selesai diseret: letak & putaran barunya. */
+  onMoveFurn?: (f: RabFurniture) => void;
   /** Elemen taman / kolam terpilih. */
   landId?: string | null;
   /** Bidang roster terpilih (diedit di muka dindingnya). */
@@ -393,6 +404,8 @@ export function Dwg3DView({
   const holdRef = useRef<HTMLDivElement>(null);
   const swRef = useRef<SwitchPopupHandle>(null);
   const wallRef = useRef<WallShapeHandle>(null);
+  const furnRef = useRef<WallShapeHandle>(null);
+  const furnPose = useRef<FurnPose | null>(null);
   const lispRef = useRef<WallShapeHandle>(null);
   const rosterRef = useRef<WallShapeHandle>(null);
   const cantRef = useRef<WallShapeHandle>(null);
@@ -577,8 +590,10 @@ export function Dwg3DView({
   } | null>(null);
   // Nilai terbaru untuk loop animasi (tanpa memasang ulang loop).
   const step = stepPart(site, stepPop?.key);
-  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
-  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
+  /** Furniture yang diklik di 3D: bisa langsung diputar. */
+  const turnF = stepPop?.key.startsWith('furn:') ? site.furniture?.find((f) => f.id === stepPop.key.slice(5)) : undefined;
+  const live = useRef({ site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain });
+  live.current = { site, model, render, wallMode, floor, level, selectedRoomId, onPickRoom, lockRooms, onPickOpening, placing, doorMode, setShot, show, setRoomPop, setStepPop, onMoveFurn, paint: paintMode === 'ON', locked, switches, swPop, setSwPop, toggleMain };
   /** Progres buka tiap pintu (0..1), bertahan saat model dibangun ulang. */
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
@@ -718,7 +733,9 @@ export function Dwg3DView({
         } catch {
           /* abaikan */
         }
-        pick(x, y, true);
+        // Furniture: geser jari untuk memindahkan, lepas tanpa menggeser = buka pengaturannya.
+        const [pid] = touches.keys();
+        if (pid == null || !grabFurn(x, y, true, pid)) pick(x, y, true);
       }, HOLD_MS);
     };
     const touches = new Map<number, { x: number; y: number }>();
@@ -739,6 +756,7 @@ export function Dwg3DView({
         } else {
           down = null;
           stopHold();
+          dropFurn(false);
         }
         el.setPointerCapture?.(e.pointerId);
         return;
@@ -748,13 +766,17 @@ export function Dwg3DView({
         look = { id: e.pointerId, x: e.clientX, y: e.clientY };
         el.setPointerCapture?.(e.pointerId);
         if (tipRef.current) tipRef.current.style.display = 'none';
-      } else if (e.button === 0) down = { x: e.clientX, y: e.clientY, t: Date.now() };
+      } else if (e.button === 0) {
+        down = { x: e.clientX, y: e.clientY, t: Date.now() };
+        if (grabFurn(e.clientX, e.clientY, false, e.pointerId)) el.setPointerCapture?.(e.pointerId);
+      }
     };
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
         const prev = touches.get(e.pointerId);
         if (!prev) return;
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (mv && mv.pid === e.pointerId) return moveFurn(e.clientX, e.clientY, false);
         if (touches.size === 1) {
           if (held) return;
           // Getaran jari selama menahan tidak memutar kamera.
@@ -784,7 +806,14 @@ export function Dwg3DView({
         look = { id: look.id, x: e.clientX, y: e.clientY };
         return;
       }
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down = null;
+      if (mv) {
+        moveFurn(e.clientX, e.clientY, e.shiftKey);
+        if (mv.moved) {
+          down = null;
+          return;
+        }
+      }
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down = null;
       hover(e.clientX, e.clientY);
     };
     const onPointerUp = (e: PointerEvent) => {
@@ -792,10 +821,16 @@ export function Dwg3DView({
         touches.delete(e.pointerId);
         if (touches.size < 2) pinch = null;
         stopHold();
+        if (mv && mv.pid === e.pointerId) {
+          const { x0, y0 } = mv;
+          const ok = e.type === 'pointerup';
+          if (!dropFurn(ok) && ok) pick(x0, y0, true);
+        }
         if (down && touches.size === 0 && e.type === 'pointerup') tapSwitch(e.clientX, e.clientY, true);
         if (touches.size === 0) down = null;
         return;
       }
+      if (mv && (e.button === 0 || e.type !== 'pointerup') && dropFurn(e.type === 'pointerup')) return;
       if (look && e.pointerId === look.id) look = null;
       else if (down && e.button === 0 && !tapSwitch(e.clientX, e.clientY, false)) pick(e.clientX, e.clientY, false, e.shiftKey);
       down = null;
@@ -865,7 +900,7 @@ export function Dwg3DView({
       if (it.kind === 'SLOOF') return it.gsub === 'SLOOF' && !!(h.besi || h.sloof);
       return it.kind === 'BEAM' && !!(h.besi || (it.hang ? h.gantung : it.sub === 'BALOK' ? h.balok : h.ring));
     };
-    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string; at?: [number, number, number] } | null {
+    function hitAt(x: number, y: number, furn = false): { room?: string; op?: string; floor?: number; tap?: string; at?: [number, number, number]; furn?: string } | null {
       const r = el.getBoundingClientRect();
       ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -885,10 +920,12 @@ export function Dwg3DView({
       const el3 = bp && rebarAt3(live.current.site, bp.it, [bh!.point.x, bh!.point.z, bh!.point.y]);
       if (live.current.show?.besi) return el3 ? { op: `struct:${el3.key}`, floor: bp!.it.floor } : null;
       const meshes = (c.built?.parts || [])
-        .filter((p) => (furn && p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || ((p.it.stair || p.it.mezz) && !live.current.lockRooms) || p.it.land || p.it.cant || p.it.pk) && p.edges.visible && !!live.current.onPickOpening))
+        .filter((p) => (p.it.furn && p.mesh.userData.shown && !live.current.lockRooms) || (p.it.kind === 'FLOOR' && p.mesh.visible) || (p.it.kind === 'ELEC' && p.edges.visible) || ((p.it.op || p.it.kind === 'LAMP' || p.it.kind === 'LISP' || p.it.kind === 'ROSTER' || p.it.arch || p.it.bath || p.it.tank || ((p.it.stair || p.it.mezz) && !live.current.lockRooms) || p.it.land || p.it.cant || p.it.pk) && p.edges.visible && !!live.current.onPickOpening))
         .map((p) => p.mesh);
       const all = ray.intersectObjects(meshes, false);
       let hit = all[0];
+      // Perabot di balik dinding tidak ikut terkena.
+      if (hit?.object.userData.furn && !hit.object.userData.pk && walled(hit.distance)) hit = all.find((q) => !q.object.userData.furn) as typeof hit;
       // Filter Pemipaan aktif: pipa di dalam pembungkus tetap bisa diklik menembus pembungkusnya.
       if (String(hit?.object.userData.pk ?? '').startsWith('net:B|')) hit = all.find((q) => q.distance < hit.distance + 0.8 && /^net:[RMVCK]\|/.test(String(q.object.userData.pk ?? ''))) ?? hit;
       // Pipa & tuas kecil: dicoba juga beberapa piksel di sekitarnya.
@@ -909,9 +946,141 @@ export function Dwg3DView({
       if (el3 && (!hit || hit.object.userData.roomId || bh!.distance < hit.distance)) return { op: `struct:${el3.key}`, floor: bp.it.floor };
       if (!hit) return null;
       const u = hit.object.userData as { roomId?: string; op?: string; floor?: number; furn?: string; pk?: string; tap?: string };
-      if (u.pk) return { op: u.pk, floor: u.floor, at: [hit.point.x, hit.point.z, hit.point.y], ...(u.tap ? { tap: u.tap } : {}) };
-      if (u.furn) return { op: `furn:${u.furn}`, floor: u.floor };
+      if (u.pk) return { op: u.pk, floor: u.floor, at: [hit.point.x, hit.point.z, hit.point.y], ...(u.tap ? { tap: u.tap } : {}), ...(u.furn ? { furn: u.furn } : {}) };
+      if (u.furn) return { op: `furn:${u.furn}`, floor: u.floor, at: [hit.point.x, hit.point.z, hit.point.y], furn: u.furn };
       return u.op ? { op: u.op, floor: u.floor } : u.roomId ? { room: u.roomId } : null;
+    }
+    /** Ada dinding yang tampil di depan jarak ini, di sinar terakhir. */
+    function walled(dist: number): boolean {
+      const walls = (c.built?.parts || []).filter((p) => p.it.kind === 'WALL' && p.mesh.userData.shown && p.edges.visible).map((p) => p.mesh);
+      const w = ray.intersectObjects(walls, false)[0];
+      return !!w && w.distance < dist - 0.15;
+    }
+
+    // --- Seret furniture: mouse langsung, HP sesudah ditahan.
+    type FurnObjs = { id: string; built: Built | null; objs: { o: THREE.Object3D; m: THREE.Matrix4; auto: boolean }[] };
+    type FurnDrag = { f: RabFurniture; cur: RabFurniture; pid: number; x0: number; y0: number; moved: boolean; z: number; from: [number, number]; pos: ReturnType<typeof layoutSite>; live: FurnObjs; box: THREE.LineSegments };
+    let mv: FurnDrag | null = null;
+    /** Titik di bidang datar setinggi z di bawah kursor. */
+    function planeAt(x: number, y: number, z: number): [number, number] | null {
+      const r = el.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const { origin: o, direction: q } = ray.ray;
+      const t = Math.abs(q.y) < 1e-4 ? -1 : (z - o.y) / q.y;
+      return t > 0 && t < 80 ? [o.x + q.x * t, o.z + q.z * t] : null;
+    }
+    /** Semua gambar satu benda beserta letak aslinya. */
+    function furnObjs(id: string): FurnObjs {
+      const all = [...(c.built?.parts || []).filter((p) => p.it.furn?.id === id).flatMap((p) => [p.mesh, p.edges] as THREE.Object3D[]), ...(c.sup?.group.children.filter((o) => o.userData.furn === id) ?? [])];
+      return {
+        id,
+        built: c.built,
+        objs: all.map((o) => {
+          if (o.matrixAutoUpdate) o.updateMatrix();
+          return { o, m: o.matrix.clone(), auto: o.matrixAutoUpdate };
+        }),
+      };
+    }
+    /** Pindahkan / putar gambarnya sementara, dari f ke cur. Model yang baru dibangun ulang di tengah seretan ikut dipindah. */
+    function poseFurn(v: FurnObjs, f: RabFurniture, cur: RabFurniture, up: number): FurnObjs {
+      const n = v.built === c.built ? v : furnObjs(v.id);
+      const rot = (a?: number) => (-(Number(a) || 0) * Math.PI) / 180;
+      const M = new THREE.Matrix4().makeTranslation(cur.x, up, cur.y).multiply(new THREE.Matrix4().makeRotationY(rot(cur.rot) - rot(f.rot))).multiply(new THREE.Matrix4().makeTranslation(-f.x, 0, -f.y));
+      for (const q of n.objs) {
+        q.o.matrixAutoUpdate = false;
+        q.o.matrix.multiplyMatrices(M, q.m);
+        q.o.matrixWorldNeedsUpdate = true;
+      }
+      c.dirty = true;
+      return n;
+    }
+    function restFurn(v: FurnObjs) {
+      for (const q of v.objs) {
+        q.o.matrix.copy(q.m);
+        q.o.matrixAutoUpdate = q.auto;
+        q.o.matrixWorldNeedsUpdate = true;
+      }
+      c.dirty = true;
+    }
+    let turning: FurnObjs | null = null;
+    furnPose.current = {
+      z0: (id) => (c.built?.parts || []).find((p) => p.it.furn?.id === id)?.it.furn?.z0 ?? 0,
+      turn: (id, a) => {
+        const f = live.current.site.furniture?.find((q) => q.id === id);
+        if (a == null || !f) {
+          if (turning) restFurn(turning);
+          turning = null;
+        } else turning = poseFurn(turning?.id === id ? turning : furnObjs(id), f, { ...f, rot: a }, 0);
+      },
+    };
+    function grabFurn(x: number, y: number, touch: boolean, pid: number): boolean {
+      const L = live.current;
+      if (mv || L.locked || !L.onMoveFurn || L.lockRooms || L.placing || c.photo) return false;
+      const h = hitAt(x, y, touch);
+      const f = h?.furn && L.site.furniture?.find((q) => q.id === h.furn);
+      if (!f || !h?.at) return false;
+      const r = el.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      if (walled(ray.ray.origin.distanceTo(new THREE.Vector3(h.at[0], h.at[2], h.at[1])))) return false;
+      const parts = (c.built?.parts || []).filter((p) => p.it.furn?.id === f.id);
+      const z0 = parts[0]?.it.furn?.z0 ?? 0;
+      // Setinggi titik yang dipegang; bila hampir sejajar mata, dipakai muka lantai supaya tidak melompat jauh.
+      const z = Math.abs(camera.position.y - h.at[2]) < 0.6 ? z0 : h.at[2];
+      const from = planeAt(x, y, z);
+      if (!from) return false;
+      const bb = new THREE.Box3();
+      for (const p of parts) bb.expandByObject(p.mesh);
+      const { w, l } = furnSize(f);
+      const [y0, y1] = bb.isEmpty() ? [z0, z0 + 0.8] : [bb.min.y, bb.max.y];
+      const g = new THREE.BoxGeometry(w, Math.max(0.05, y1 - y0), l);
+      const box = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x2563eb, depthTest: false, transparent: true }));
+      g.dispose();
+      box.renderOrder = 6;
+      box.position.y = (y0 + y1) / 2;
+      mv = { f, cur: f, pid, x0: x, y0: y, moved: false, z, from, pos: layoutSite(L.site), live: furnObjs(f.id), box };
+      return true;
+    }
+    function moveFurn(x: number, y: number, free: boolean) {
+      const d = mv!;
+      if (!d.moved) {
+        if (Math.hypot(x - d.x0, y - d.y0) <= 6) return;
+        d.moved = true;
+        scene.add(d.box);
+        live.current.setStepPop(null);
+        live.current.setRoomPop(null);
+        if (tipRef.current) tipRef.current.style.display = 'none';
+        el.style.cursor = 'grabbing';
+      }
+      const p = planeAt(x, y, d.z);
+      if (!p) return;
+      const k = free ? 100 : 20;
+      const rd = (v: number) => Math.round(v * k) / k;
+      const s = live.current.site;
+      d.cur = snapFixture(s, { ...d.f, x: rd(d.f.x + p[0] - d.from[0]), y: rd(d.f.y + p[1] - d.from[1]) }, d.pos, fixtureTol(d.f.kind));
+      const fl = d.f.floor ?? 1;
+      const up = PIPE_FURN.includes(d.f.kind) ? 0 : mezzLift(s, fl, d.cur.x, d.cur.y) - mezzLift(s, fl, d.f.x, d.f.y);
+      d.live = poseFurn(d.live, d.f, d.cur, up);
+      const h0 = (d.box.userData.y ??= d.box.position.y) as number;
+      d.box.position.set(d.cur.x, h0 + up, d.cur.y);
+      d.box.rotation.y = (-(Number(d.cur.rot) || 0) * Math.PI) / 180;
+      c.dirty = true;
+    }
+    /** Selesai (save) atau batal; true bila memang diseret. */
+    function dropFurn(save: boolean): boolean {
+      const d = mv;
+      if (!d) return false;
+      mv = null;
+      scene.remove(d.box);
+      d.box.geometry.dispose();
+      (d.box.material as THREE.Material).dispose();
+      el.style.cursor = 'default';
+      c.dirty = true;
+      const same = d.cur.x === d.f.x && d.cur.y === d.f.y && (Number(d.cur.rot) || 0) === (Number(d.f.rot) || 0);
+      if (save && !same) live.current.onMoveFurn?.(d.cur);
+      else restFurn(d.live);
+      return d.moved;
     }
     /** Dinding, bukaan, atau lantai terdekat yang terlihat di titik ini (atap & plafon ditembus). */
     function wallHit(x: number, y: number): { x: number; y: number; floor?: number } | null {
@@ -994,9 +1163,14 @@ export function Dwg3DView({
       live.current.setSwPop(null);
       const r = box!.getBoundingClientRect();
       const zx = r.width > 0 ? box!.clientWidth / r.width : 1;
-      live.current.setStepPop(h?.op && /^(stair|mezz):/.test(h.op) ? { key: h.op, x: (x - r.left) * zx, y: (y - r.top) * zx } : null);
+      // Furniture: muncul tombol Putar & Edit. Alat sanitair sekaligus tetap terpilih seperti biasa.
+      const fu = !!h?.op?.startsWith('furn:');
+      if (fu && live.current.lockRooms) return;
+      const fk = h?.op?.startsWith('fix:F|') && !live.current.lockRooms ? `furn:${h.op.slice(6)}` : null;
+      live.current.setStepPop(h?.op && (fu || fk || /^(stair|mezz):/.test(h.op)) ? { key: fk ?? h.op, x: (x - r.left) * zx, y: (y - r.top) * zx } : null);
       if (h?.op && h.floor != null) {
         live.current.setRoomPop(null);
+        if (fu) return live.current.onPickRoom(null);
         live.current.onPickOpening?.(h.op, h.floor, multi, 'at' in h ? h.at : undefined);
         return;
       }
@@ -1051,11 +1225,11 @@ export function Dwg3DView({
           return;
         }
         const r = box!.getBoundingClientRect();
-        tip.textContent = `${lb.name} · klik untuk ${h?.tap ? 'putar buka/tutup & atur' : ob || sp ? 'edit' : se ? 'info besi' : 'pilih'}`;
+        tip.textContent = `${lb.name} · klik untuk ${h?.tap ? 'putar buka/tutup & atur' : ob || sp ? 'edit' : se ? 'info besi' : 'pilih'}${h?.furn && live.current.onMoveFurn ? ', seret untuk memindahkan' : ''}`;
         tip.style.display = 'block';
         tip.style.left = `${x - r.left + 14}px`;
         tip.style.top = `${y - r.top + 14}px`;
-        el.style.cursor = 'pointer';
+        el.style.cursor = h?.furn && live.current.onMoveFurn ? 'grab' : 'pointer';
       });
     }
 
@@ -1163,6 +1337,7 @@ export function Dwg3DView({
         tankRef.current?.place(view);
         mezzRef.current?.place(view);
         landRef.current?.place(view);
+        furnRef.current?.place(view);
         pipeRef.current?.place(view);
         tplRef.current?.place(view);
         if (camOut.current) camOut.current.current = view;
@@ -2261,13 +2436,19 @@ export function Dwg3DView({
       )}
 
       {/* Klik tangga, trap, mezzanine, atau split level → pilih + tombol Edit. */}
-      {stepPop && step && onEditStep && !locked && !shot && (stepPop.key === `stair:${stairId}` || stepPop.key === `mezz:${mezzId}`) && (
+      {turnF && onMoveFurn && !locked && !shot && !wallEdit && <FurnTurn3D ref={furnRef} key={turnF.id} f={turnF} mobile={mobile} pose={furnPose} onTurn={onMoveFurn} requestDraw={redraw} />}
+      {stepPop && step && onEditStep && !locked && !shot && (stepPop.key.startsWith('furn:') || stepPop.key === `stair:${stairId}` || stepPop.key === `mezz:${mezzId}`) && (
         <div
           className="absolute z-30 flex items-center gap-1 rounded-card border border-slate-200 bg-white p-1 shadow-lg"
-          style={{ left: Math.max(8, Math.min(stepPop.x + 10, (boxRef.current?.clientWidth ?? 400) - 330)), top: Math.max(8, Math.min(stepPop.y + 10, (boxRef.current?.clientHeight ?? 400) - 60)) }}
+          style={{ left: Math.max(8, Math.min(stepPop.x + 10, (boxRef.current?.clientWidth ?? 400) - (turnF ? (mobile ? 340 : 390) : 330))), top: Math.max(8, Math.min(stepPop.y + (turnF ? -70 : 10), (boxRef.current?.clientHeight ?? 400) - 60)) }}
           data-testid="dwg3d-step-pop"
         >
-          <span className="max-w-[9rem] truncate px-1.5 text-xs font-bold text-slate-800">{step.name}</span>
+          <span className={`${turnF ? 'max-w-[9rem] max-[429px]:max-w-[4.75rem]' : 'max-w-[9rem]'} truncate px-1.5 text-xs font-bold text-slate-800`}>{step.name}</span>
+          {turnF && onMoveFurn && (
+            <button type="button" className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 px-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50" onClick={() => onMoveFurn(quarterTurn(turnF))} aria-label="Putar 90°" title="Putar 90°. Untuk sudut lain, seret pegangan putarnya." data-testid="dwg3d-furn-turn">
+              <RotateCw className="h-3.5 w-3.5" /> Putar 90°
+            </button>
+          )}
           <button
             type="button"
             className="inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full bg-primary px-3 text-xs font-bold text-slate-900 hover:brightness-95"
@@ -2348,6 +2529,7 @@ export function Dwg3DView({
                   <div><b>Klik lantai ruangan</b> pilih ruangan → tombol Edit Ruangan / Informasi</div>
                   <div><b>Klik pintu / jendela</b> buka Edit Pintu/Jendela</div>
                   <div><b>Klik tangga / trap / mezzanine</b> pilih → tombol Edit</div>
+                  <div><b>Seret furniture</b> pindahkan (klik = Putar & Edit)</div>
                 </>
               )}
               <div><b>Klik saklar / meteran listrik</b> nyalakan &amp; matikan lampu</div>
