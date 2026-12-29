@@ -51,7 +51,7 @@ import { lintelDims, topianGeom, topianPainted } from './rabTopian';
 import { beamDimsAt, buildingCenter, elev0, floorBases, floorWallH, fmtElev, GROUND_DIR, groundAt, ringDims, roomElev } from './rabElevation';
 import { coverZ, clipUnder, columnUnderStair, fitPlane, floorDz, floorTilt, slabToOuterFace, stairCeil, tiltAt, wallUnderStair } from './rab3dGeom';
 import { bareCeilings, CAP_GAP, ceilingParts, ceilingTopZ, intersectPolys, roofCaps, subtractPolys, upperVoids } from './rabCeiling';
-import { peilAt, retainWidth, slopeAnchor } from './rabPeil';
+import { hasPeil, peilAt, retainWidth, slopeAnchor } from './rabPeil';
 import { lineParam } from './rabGeom';
 import { calcView } from './rabAreaRoom';
 import { areaColumnPoints } from './rabAreaStruct';
@@ -342,6 +342,25 @@ export function floorLevels(site: RabSiteModel): { base: Map<number, number>; he
 }
 
 /** Dinding yang bisa diberi roster & bidang rosternya di satu lantai. */
+/** Pecah satu garis dinding a..b menurut tinggi ruangan yang menempel (yang tertinggi menang). el/er = 1 di ujung asli garis. */
+export function heightRuns(a: number, b: number, hs: { a: number; b: number; h: number }[]): { a: number; b: number; H: number; el: number; er: number }[] {
+  const near = hs.filter((x) => x.b > a - EPS && x.a < b + EPS);
+  const cuts = [a, ...new Set(near.flatMap((x) => [x.a, x.b]).filter((v) => v > a + EPS && v < b - EPS))].sort((x, y) => x - y);
+  const runs: { a: number; b: number; H: number }[] = [];
+  cuts.forEach((s, i) => {
+    const e = cuts[i + 1] ?? b;
+    const mid = (s + e) / 2;
+    const own = near.filter((x) => x.a - EPS <= mid && mid <= x.b + EPS).map((x) => x.h);
+    const last = runs[runs.length - 1];
+    // Celah sempit antar ruangan (setebal dinding) ikut potongan sebelahnya.
+    const H = own.length ? Math.max(...own) : (last?.H ?? 0);
+    if (last && (Math.abs(last.H - H) < 0.005 || !own.length)) last.b = e;
+    else if (last && last.H === 0) Object.assign(last, { b: e, H });
+    else runs.push({ a: s, b: e, H });
+  });
+  return runs.map((q, i) => ({ ...q, H: Math.max(0.05, q.H), el: i ? 0 : 1, er: i < runs.length - 1 ? 0 : 1 }));
+}
+
 export const rosterHostsOf = (site: RabSiteModel, f: number) => rosterHosts(site, f, (o, H) => openingZ(o, H, headHeight(site)));
 export const rostersOf = (site: RabSiteModel, f: number) => rosterItems(site, f, (o, H) => openingZ(o, H, headHeight(site)));
 
@@ -510,7 +529,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
 
     // QA 18 Des: trap terbenam — lantai ruangan tempat trap diturunkan seukuran tapak trap (lubang di pelat + lantai bertangga).
     const trapSinks = (sh3.noStair ? [] : stairs3(f))
-      .filter((sx) => sx.kind === 'TRAP' && sx.trap_mode === 'TERBENAM')
+      .filter((sx) => sx.kind === 'TRAP' && sx.trap_mode === 'TERBENAM' && !sx.trap_free)
       .map((sx) => {
         const g = stairGeometry(sx);
         const ps = g.pieces.filter((p) => p.poly.length >= 3).map((p) => p.poly);
@@ -591,6 +610,17 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         });
       return out;
     };
+    // 29 Des: penahan tanah di ambang pintu garasi / pagar yang turun ikut dipotong sampai kaki pintunya.
+    const sunkHere = ops.filter((o) => (o.sink ?? 0) > 0.005 && rooms.some((r) => r.id === o.room_id));
+    const sunkCuts = (A: Pt, B: Pt): { a: number; b: number; z: number }[] => {
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      const at = (q: Pt) => [((q[0] - A[0]) * (B[0] - A[0]) + (q[1] - A[1]) * (B[1] - A[1])) / L, Math.abs((B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0])) / L];
+      return sunkHere.flatMap((o) => {
+        const [p, q] = [at(linePoint(o.o, o.c, o.a, o.ang)), at(linePoint(o.o, o.c, o.b, o.ang))];
+        const [lo, hi] = [Math.max(0, Math.min(p[0], q[0])), Math.min(L, Math.max(p[0], q[0]))];
+        return p[1] < t2 + 0.03 && q[1] < t2 + 0.03 && hi - lo > 0.02 ? [{ a: lo, b: hi, z: z0 - o.sink! }] : [];
+      });
+    };
     // 1) Pelat lantai per ruangan: bolong hanya oleh void (Revisi 3D 17 Des: tapak tangga lantai bawah tidak lagi
     //    melubangi dak — tangga terlihat dari atas hanya lewat void).
     // Update 22 Des malam: Area yang memakai Dak Lantai setebal & selebar dak ruangan lain.
@@ -623,10 +653,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const thick = (!isDak(r) ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
       const tile = tile3(site, r, room);
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
-      const tilt = r.area ? null : floorTilt(site, r, room, fin > 0);
+      const tilt = floorTilt(site, r, room, fin > 0);
       const drain = r.area ? null : drainFloor(site, r, room, fin);
       // Revisi 20 Des: anchor point kelandaian — pelat dipecah: bagian miring (bibir → anchor) & bagian datar.
-      const anc = !r.area && r.peil_slope ? slopeAnchor(r, room) : null;
+      const anc = r.peil_slope ? slopeAnchor(r, room) : null;
       if (anc && anc.S < anc.D - 0.01) {
         const inner: Pt = [anc.n[0], anc.n[1]];
         const d0 = (q: Pt) => (q[0] - anc.A[0]) * inner[0] + (q[1] - anc.A[1]) * inner[1];
@@ -695,13 +725,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       // di sekelilingnya (dari bawah pelat sampai muka lantai bangunan), mengikuti kelandaian.
       // QA 18 Des: hanya sisi yang diberi penahan (Peil › Penahan tanah per sisi); "Tanpa penahan" = tidak digambar.
       // Lebar mengikuti jenis penahan (batu kali: trapesium atas/bawah).
-      if (!r.area && !isRooftopRoom(site, r) && r.retain?.length) {
+      // 29 Des: Area juga, termasuk di sisi Tanpa Dinding (Area biasanya terbuka).
+      if (!isRooftopRoom(site, r) && r.retain?.length) {
         const zAt = (q: Pt) => top + floorDz(site, r, room, q[0], q[1], fin > 0) - thick;
         for (const ret of r.retain) {
           const [ia, ib] = sideFromTo(room.length, ret.side);
           const A = room[ia];
           const B = room[ib];
-          if (!A || !B || r.sides[ret.side] === 'TERBUKA') continue;
+          if (!A || !B || (!r.area && r.sides[ret.side] === 'TERBUKA')) continue;
           const za = zAt(A);
           const zb = zAt(B);
           if (z0 - Math.min(za, zb) < thick + 0.01) continue;
@@ -717,7 +748,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
             [A[0] - ux * w, A[1] - uy * w, zA],
           ];
           // Revisi 20 Des: sepanjang trap terbenam, puncak penahan turun ke muka anak tangga terbawah trap.
-          const cuts = trapCuts(A, B, Math.max(wBot, wTop));
+          const cuts = [...trapCuts(A, B, Math.max(wBot, wTop)), ...sunkCuts(A, B)];
           if (!cuts.length) {
             add({ kind: 'WALL', floor: f, color: ret.kind === 'BATU_KALI' ? '#d6d3d1' : undefined, solid: { type: 'hexa', bot: quad(wBot, Math.min(za, z0), Math.min(zb, z0)), top: quad(wTop, z0, z0) } });
           } else {
@@ -744,10 +775,27 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           }
         }
       }
+      // 29 Des: dinding di kiri-kanan pintu garasi yang turun ikut turun sampai lantai (sisi tanpa penahan tanah).
+      for (const side of new Set(sunkHere.filter((o) => o.room_id === r.id && r.sides[o.side] !== 'TERBUKA' && !r.retain?.some((x) => x.side === o.side)).map((o) => o.side))) {
+        const [A, B] = sideFromTo(room.length, side).map((i) => room[i]);
+        if (!A || !B) continue;
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+        const [ux, uy] = [(-(B[1] - A[1]) / L) * (tw / 2), ((B[0] - A[0]) / L) * (tw / 2)];
+        const zAt = (q: Pt) => Math.min(z0, top + floorDz(site, r, room, q[0], q[1], fin > 0) - thick);
+        for (const [s0, s1] of subtractIntervals([[0, L]], mergeIntervals(sunkCuts(A, B).map((q): [number, number] => [q.a, q.b])))) {
+          if (s1 - s0 < 0.01) continue;
+          const at = (s: number): Pt => [A[0] + ((B[0] - A[0]) * s) / L, A[1] + ((B[1] - A[1]) * s) / L];
+          const [P, Q] = [at(s0), at(s1)];
+          const [zp, zq] = [zAt(P), zAt(Q)];
+          if (z0 - Math.min(zp, zq) < thick + 0.01) continue;
+          const ring = (a: number, b: number): SP3[] => [[P[0] + ux, P[1] + uy, a], [Q[0] + ux, Q[1] + uy, b], [Q[0] - ux, Q[1] - uy, b], [P[0] - ux, P[1] - uy, a]];
+          add({ kind: 'WALL', floor: f, solid: { type: 'hexa', bot: ring(zp, zq), top: ring(z0, z0) } });
+        }
+      }
       const cx = room.reduce((a, q) => a + q[0], 0) / room.length;
       const cy = room.reduce((a, q) => a + q[1], 0) / room.length;
       // Revisi 20 Des: filter Peil di 3D = elevasi lantai ruangan dari tanah ikut di label.
-      labels.push({ roomId: r.id, floor: f, name: sh3.peil && !r.area ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05] });
+      labels.push({ roomId: r.id, floor: f, name: sh3.peil && (!r.area || hasPeil(r)) ? `${r.name} · EL ${fmtElev(roomElev(site, r, base))}` : r.name, at: [cx, cy, top + tiltAt(tilt, cx, cy) + 0.05] });
     }
 
     // 2) Dinding: sisi ruangan segaris digabung (dinding bersama sekali), sisi/segmen terbuka dibuang.
@@ -803,11 +851,11 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       return wallPieces(s0, s1, H, mine.map((x) => ({ a: x.s0, b: x.s1, z: [x.z0, x.z1] })));
     };
     for (const [key, L] of lines) {
-      const segs = subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open));
-      segs.forEach(([a, b], si) => {
+      // 29 Des: satu garis dinding bisa melewati ruangan yang tinggi dindingnya berbeda → dipecah di pergantian tingginya
+      // (dulu tingginya diambil dari ruangan di titik tengah saja, sehingga dinding ruangan lain ikut pendek).
+      const segs = subtractIntervals(mergeIntervals(L.iv), mergeIntervals(L.open)).flatMap(([a, b], si) => heightRuns(a, b, L.hs).map((q, k) => ({ ...q, wid: k ? `${si}.${k}` : `${si}` })));
+      segs.forEach(({ a, b, H, wid, el, er }) => {
         if (b - a < 0.01) return;
-        const mid = (a + b) / 2;
-        const H = Math.max(0.05, ...L.hs.filter((x) => x.a - EPS <= mid && mid <= x.b + EPS).map((x) => x.h));
         // Revisi 3D 17 Des: bukaan dicocokkan secara geometri (garis hampir sejajar & berimpit, mis. sisi ruangan
         // yang miring 0,2°) supaya bolongan jendela/pintu tidak tertutup dinding ruangan sebelah.
         const here = fOps
@@ -816,7 +864,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const holes = here
           .map((o) => ({ a: cornerHole(o, f2)[0], b: cornerHole(o, f2)[1], z: openingZ(o, H, head) }))
           .filter((h): h is { a: number; b: number; z: [number, number] } => !!h.z);
-        const wk = `${f}|${key}|${si}`;
+        const wk = `${f}|${key}|${wid}`;
         for (const x of rosters) {
           if (!x.host.on.startsWith('S:')) continue;
           const q = [x.s0, x.s1].map((s) => lineParam(L.o, L.c, ...worldOf(x.host, s), L.ang));
@@ -872,7 +920,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const shaped = L.shapes.filter((x) => x.a < b - 0.01 && x.b > a + 0.01);
           if (shaped.length) {
             // Bagian di bawah lantai (hasil tarikan ke bawah) ikut digambar; tangga di atasnya tetap memotong puncak.
-            for (const pc of [...wallPieces(a - f2, b + f2, HH, low ? holes : [...holes, ...nicheHoles]), [a - f2, b + f2, -50, 0] as [number, number, number, number]])
+            for (const pc of [...wallPieces(a - f2 * el, b + f2 * er, HH, low ? holes : [...holes, ...nicheHoles]), [a - f2 * el, b + f2 * er, -50, 0] as [number, number, number, number]])
               for (const [s0, s1, b0, b1, t0, t1] of clipPiece(pc, shaped, [a, b])) {
                 const cap = (s: number, v: number) => (ceils.length ? Math.min(v, wallCeil(P(s), nrm) ?? v) : v);
                 const [u0, u1] = [Math.max(b0, cap(s0 + 0.001, t0)), Math.max(b1, cap(s1 - 0.001, t1))];
@@ -885,7 +933,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
                 const at = (zs: number[]) => ring.map(([s, d], k) => [...P(s, d), z0 + zs[k]] as SP3);
                 add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'hexa', bot: at([b0, b1, b1, b0]), top: at([u0, u1, u1, u0]) } });
               }
-          } else for (const [sa, sb, za, zb] of jambCut(wallPieces(a - f2, b + f2, HH, low ? holes : [...holes, ...nicheHoles]))) {
+          } else for (const [sa, sb, za, zb] of jambCut(wallPieces(a - f2 * el, b + f2 * er, HH, low ? holes : [...holes, ...nicheHoles]))) {
             const under = ceils.length ? clipUnder(sa, sb, za, zb, (sv) => wallCeil(P(sv), nrm)) : null;
             if (!under || (under.length === 1 && Math.abs(under[0][3] - zb) < 1e-6 && Math.abs(under[0][4] - zb) < 1e-6)) {
               add({ kind: 'WALL', floor: f, wallKey: wk, low, solid: { type: 'box', p0: P(sa), p1: P(sb), t: tw, z0: z0 + za, z1: z0 + zb } });
@@ -914,7 +962,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
           const ok = `${o.room_id}:${o.opening_idx}:${o.unit_idx}`;
           if (doneOps.has(ok)) continue;
           doneOps.add(ok);
-          const z = openingZ(o, H, head);
+          const z = openingZ(o, Math.max(H, ...segs.filter((q) => q.a < o.b - 0.01 && q.b > o.a + 0.01).map((q) => q.H)), head);
           if (!z) continue;
           const dv = doorInfo(o, P, polys.get(o.room_id), t2);
           const cg = o.corner && corners.find((c) => c.id === o.corner!.id);
@@ -1289,13 +1337,14 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       // Revisi 3D 17 Des: kolom berhenti di bawah balok; di atas kolom balok dibuat selebar kolom (balok membungkus
       // kolom penuh) sehingga ujung kolom tidak lagi menembus dak / terlihat sebagai garis di atas rooftop.
       // Kolom yang menempel ruangan lebih rendah (beda peil) turun ke lantai ruangan itu, bukan naik ke atas.
-      const lowRooms = f === lowest ? rooms.filter((r) => !r.area && ((Number(r.peil) || 0) < -1e-6 || !!r.peil_slope)) : [];
+      // 29 Des: Area landai / rendah juga, untuk kolom yang tidak menyentuh ruangan (kolom carport).
+      const lowRooms = f === lowest ? rooms.filter((r) => (Number(r.peil) || 0) < -1e-6 || !!r.peil_slope).sort((x, y) => Number(!!x.area) - Number(!!y.area)) : [];
       const dropAt = (x: number, y: number) => {
         let d = 0;
+        const touch = (pl: Pt[]) => [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([dx, dy]) => pointInPoly(pl, x + dx, y + dy));
         for (const r of lowRooms) {
           const pl = polys.get(r.id)!;
-          const near = [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([dx, dy]) => pointInPoly(pl, x + dx, y + dy));
-          if (near) d = Math.max(d, -peilAt(r, pl, x, y));
+          if (touch(pl) && !(r.area && solidPolys.some(touch))) d = Math.max(d, -peilAt(r, pl, x, y));
         }
         return d;
       };
@@ -1485,8 +1534,10 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         // Revisi 3D 17 Des: trap tangga berdiri di lantai ruangan tempat anak tangga pertama (ikut peil ruangan itu).
         const p0 = g.pieces[0]?.poly;
         const c0: Pt = p0 ? [p0.reduce((a, q) => a + q[0], 0) / p0.length, p0.reduce((a, q) => a + q[1], 0) / p0.length] : [stx.x, stx.y];
-        const pe = rooms.filter((r) => !r.area && polys.get(r.id) && pointInPoly(polys.get(r.id)!, c0[0], c0[1])).map((r) => Number(r.peil) || 0);
-        const zt = z0 + (pe.length ? Math.min(...pe) : 0);
+        // 29 Des: di Area ikut lantai Area; trap bebas (tidak menempel) berdiri di elevasinya sendiri dari ±0,00.
+        const under = stx.trap_free ? [] : rooms.filter((r) => polys.get(r.id) && pointInPoly(polys.get(r.id)!, c0[0], c0[1]));
+        const pe = (under.some((r) => !r.area) ? under.filter((r) => !r.area).map((r) => Number(r.peil) || 0) : under.map((r) => peilAt(r, polys.get(r.id)!, c0[0], c0[1])));
+        const zt = z0 + (pe.length ? Math.min(...pe) : 0) + num(stx.trap_elev, 0);
         for (const pt of stairParts(stx, g.riser * g.treads, zt)) add({ kind: 'STAIR', floor: f, solid: pt.shape });
         continue;
       }
@@ -1626,7 +1677,19 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     };
     // Penurunan (m, ≥ 0) di titik q: ruangan lantai terbawah di kedua sisi (arah n). Ruangan normal / tanpa ruangan
     // di satu sisi → tidak turun bila sisi lain ruangan normal; hanya turun bila semua ruangan yang disentuh lebih rendah.
-    const lowPolys = visibleRooms.filter((r) => floorKey(r) === lowest && !r.area && !isRooftopRoom(site, r)).map((r) => ({ r, pl: roomPolyOf(r, pos.get(r.id) as Rect) }));
+    const lowAll = visibleRooms.filter((r) => floorKey(r) === lowest && !isRooftopRoom(site, r)).map((r) => ({ r, pl: roomPolyOf(r, pos.get(r.id) as Rect) }));
+    const lowPolys = lowAll.filter((o) => !o.r.area);
+    // 29 Des: sloof & kolom di tepi Area (carport) yang tidak menyentuh ruangan ikut peil & kelandaian Area itu.
+    const lowAreas = lowAll.filter((o) => o.r.area && hasPeil(o.r));
+    const sunk = ops.filter((o) => (o.sink ?? 0) > 0.005 && lowAll.some((x) => x.r.id === o.room_id)).map((o) => ({ o, a: linePoint(o.o, o.c, o.a, o.ang), b: linePoint(o.o, o.c, o.b, o.ang) }));
+    /** Ambang pintu garasi / pagar yang turun: sloof di bawahnya ikut turun supaya tidak menonjol di lubang pintu. */
+    const sunkAt = (q: Pt): number =>
+      sunk.reduce((m, { o, a, b }) => {
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const t = ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / L;
+        const off = Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / L;
+        return t > -0.001 && t < L + 0.001 && off < 0.1 ? Math.max(m, o.sink!) : m;
+      }, 0);
     // Revisi 20 Des: elevasi sloof ruangan miring bisa diisi manual di sisi bibir (sloof_lip), sisanya linear.
     const sloofPeilRoom = (r: RabRoom): RabRoom =>
       r.peil_slope && r.sloof_lip != null && Number.isFinite(Number(r.sloof_lip)) ? { ...r, peil_slope: { ...r.peil_slope, lip: Number(r.sloof_lip) } } : r;
@@ -1645,16 +1708,21 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const lowDrop = (q: Pt, n: Pt): number => {
       let d: number | null = null;
       let forced: number | null = null;
+      let da: number | null = null;
       for (const sg of [0.2, -0.2]) {
         const x = q[0] + n[0] * sg;
         const y = q[1] + n[1] * sg;
         const hit = lowPolys.find((o) => pointInPoly(o.pl, x, y));
-        if (!hit) continue;
+        if (!hit) {
+          const ar = lowAreas.find((o) => pointInPoly(o.pl, x, y));
+          if (ar) da = Math.max(da ?? 0, -peilAt(sloofPeilRoom(ar.r), ar.pl, q[0], q[1]));
+          continue;
+        }
         const v = Math.max(0, -peilAt(sloofPeilRoom(hit.r), hit.pl, q[0], q[1]));
         d = d == null ? v : Math.min(d, v);
         if (v > 0.005 && onDropSide(hit, q)) forced = Math.max(forced ?? 0, v);
       }
-      return forced ?? d ?? 0;
+      return Math.max(forced ?? d ?? da ?? 0, sunkAt(q));
     };
     for (const c of columnsOf(site, lowest, pos)) {
       const { w, l } = columnDims(st, c);
@@ -1671,7 +1739,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
     const sloofPieces: { x1: number; y1: number; x2: number; y2: number; w?: number; h?: number }[] = [];
     for (const s0 of sloofSegments(site, pos)) {
       const L0 = Math.hypot(s0.x2 - s0.x1, s0.y2 - s0.y1);
-      if (!lowPolys.some((o) => (Number(o.r.peil) || 0) < -1e-6 || !!o.r.peil_slope) || L0 < 0.1) {
+      if ((!lowAreas.length && !sunk.length && !lowPolys.some((o) => (Number(o.r.peil) || 0) < -1e-6 || !!o.r.peil_slope)) || L0 < 0.1) {
         sloofPieces.push(s0);
         continue;
       }
@@ -1679,10 +1747,15 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       const N = Math.max(2, Math.ceil(L0 / 0.05));
       const at = (k: number): Pt => [s0.x1 + ((s0.x2 - s0.x1) * k) / N, s0.y1 + ((s0.y2 - s0.y1) * k) / N];
       let k0 = 0;
-      let st0 = lowDrop(at(0.5), n0) > 0.005;
+      let v0 = lowDrop(at(0.5), n0);
+      let st0 = v0 > 0.005;
       for (let k = 1; k <= N; k++) {
-        const stk = k === N ? !st0 : lowDrop(at(k + 0.5 > N ? N : k + 0.5), n0) > 0.005;
-        if (stk !== st0 || k === N) {
+        const v = k === N ? 0 : lowDrop(at(k + 0.5 > N ? N : k + 0.5), n0);
+        const stk = k === N ? !st0 : v > 0.005;
+        // Loncat (mis. di tepi pintu garasi yang turun) juga dipecah; landai biasa tidak.
+        const jump = sunk.length > 0 && Math.abs(v - v0) > 0.03;
+        v0 = v;
+        if (stk !== st0 || k === N || jump) {
           const a = at(k0);
           const b = at(k);
           if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02) sloofPieces.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: s0.w, h: s0.h });
@@ -2402,7 +2475,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   };
   if (kind === 'PAGAR') {
     // QA 18 Des: pagar di bolongan dinding = pintu pagar beranimasi (default dua daun ayun; Geser / Swing bila dipilih).
-    const hz = Math.min(zt, num(o.type.height, 1.2));
+    const hz = Math.min(zt + (o.sink ?? 0), num(o.type.height, 1.2));
     const withAnim = (anim?: DoorAnim): Add => (it) => add({ ...it, op, ...(anim ? { anim } : {}) });
     const gv = o.type.door_variant || 'DOUBLE_SWING';
     const lowS = dv?.low ?? true;

@@ -459,12 +459,32 @@ export function StairsSection({
                           </select>
                         </label>
                       </div>
-                      <label className={lbl}>
+                      <label className="flex items-start gap-2 text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 h-4 w-4 accent-primary"
+                          disabled={lock}
+                          checked={!st.trap_free}
+                          data-testid="trap-attach"
+                          onChange={(e) => patch(st.id, e.target.checked ? { trap_free: undefined, trap_elev: undefined } : { ...(st.trap_mode === 'TERBENAM' ? trapModePatch(st, false) : {}), trap_free: true, trap_elev: st.trap_elev })}
+                        />
+                        <span>
+                          Menempel ke Ruangan
+                          <span className="block text-[0.6875rem] font-normal text-slate-500">{st.trap_free ? 'Bebas: elevasinya dari ±0,00 lantai ini, tidak ikut peil, kelandaian, atau pindahnya ruangan.' : 'Kaki trap mengikuti lantai ruangan atau Area di bawahnya.'}</span>
+                        </span>
+                      </label>
+                      {(st.trap_free || st.trap_mode !== 'TERBENAM') && (
+                        <label className={lbl}>
+                          {st.trap_free ? 'Elevasi kaki trap dari ±0,00 (cm, boleh minus)' : 'Elevasi kaki trap dari lantai ruangan (cm, boleh minus)'}
+                          <DraftNumber value={Math.round((st.trap_elev ?? 0) * 1000) / 10} decimals={1} allowNegative disabled={lock} onCommit={(v) => patch(st.id, { trap_elev: v ? Math.max(-10, Math.min(10, v / 100)) : undefined })} className={`${field} text-right`} aria-label="Elevasi trap" data-testid="trap-elev" />
+                        </label>
+                      )}
+                      {!st.trap_free && <label className={lbl}>
                         Posisi trap di tepi ruangan
                         <select
                           disabled={lock}
                           value={st.trap_mode === 'TERBENAM' ? 'TERBENAM' : 'MENONJOL'}
-                          onChange={(e) => patch(st.id, trapModePatch(st, e.target.value === 'TERBENAM'))}
+                          onChange={(e) => patch(st.id, { ...trapModePatch(st, e.target.value === 'TERBENAM'), ...(e.target.value === 'TERBENAM' ? { trap_elev: undefined } : {}) })}
                           className={field}
                           aria-label="Posisi trap"
                           data-testid="trap-mode"
@@ -472,9 +492,9 @@ export function StairsSection({
                           <option value="MENONJOL">Menonjol (blok naik dari lantai)</option>
                           <option value="TERBENAM">Terbenam (lantai ruangan turun seukuran trap)</option>
                         </select>
-                      </label>
+                      </label>}
                       <span className="text-[0.6875rem] text-slate-500" data-testid="trap-info">
-                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. {st.trap_mode === 'TERBENAM' ? 'Terbenam: trap digeser masuk ke ruangan yang lebih tinggi (di balik tepi ruangan), lantai/dak ruangan itu diturunkan seukuran trap (tanpa isi). ' : 'Menonjol: trap berdiri di lantai ruangan bawah, di depan tepi ruangan yang lebih tinggi. '}RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
+                        Tinggi trap {fmt(TRAP_MIN_H * 100, 0)}–{fmt(TRAP_MAX_H * 100, 0)} cm = puncak anak tangga teratas. Tanpa bordes, void & railing. {st.trap_free ? 'Bebas: trap berdiri di elevasi yang diisi. ' : st.trap_mode === 'TERBENAM' ? 'Terbenam: trap digeser masuk ke ruangan yang lebih tinggi (di balik tepi ruangan), lantai/dak ruangan itu diturunkan seukuran trap (tanpa isi). ' : 'Menonjol: trap berdiri di lantai ruangan bawah, di depan tepi ruangan yang lebih tinggi. '}RAB: isi {q.mat === 'BETON' ? 'beton' : 'pasangan bata'} ≈ {fmt(q.vol, 3)} m³, keramik injakan + optrede ≈ {fmt(q.keramik)} m², plint ikut plint tangga.
                       </span>
                     </div>
                   );

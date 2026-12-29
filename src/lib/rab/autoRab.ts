@@ -20,7 +20,7 @@ import { normUnit } from './rabCoefficients';
 import { sameWallMat, WALL_MAT, wallMatOfSite } from './rabWallMat';
 import { coatsOf, samePaintStep, stripCoats, withCoats } from './rabPaintCoats';
 import { autoVolumeFor1, openingTypes, roomOpenings, roomQty, siteSummary, unitCount } from './rabRooms';
-import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
+import { floorKey, floorsOf, layoutSite, roomPolyOf, sunkOpenings } from './rabPlan';
 import { isFreeRoom } from './rabGeom';
 import { exteriorRows } from './rabExterior';
 import { hasPlumbing } from './rabPlumbing';
@@ -436,9 +436,19 @@ function buildAutoRab1(site: RabSiteModel, priceOf: (name: string, unit: string)
     const cnt = r.unit_type_id ? site.unit_types.find((u) => u.id === r.unit_type_id)?.count ?? 1 : 1;
     roomOpenings(r, site).forEach((o) => counts.set(o.type.id, (counts.get(o.type.id) || 0) + o.count * cnt));
   });
-  for (const t of openingTypes(site)) {
-    const n = counts.get(t.id) || 0;
-    if (!n) continue;
+  // 29 Des: pintu garasi & pagar yang turun mengikuti lantai landai lebih tinggi dari tipenya → baris sendiri per tinggi.
+  const kusenOf = (t: RabOpeningType): { t: RabOpeningType; n: number }[] => {
+    const own = new Map<number, number>();
+    for (const o of sunkOpenings(site)) {
+      if (o.type.id !== t.id) continue;
+      const u = site.rooms.find((r) => r.id === o.room_id)?.unit_type_id;
+      own.set(o.type.height, (own.get(o.type.height) || 0) + (u ? (site.unit_types.find((x) => x.id === u)?.count ?? 1) : 1));
+    }
+    const rest = (counts.get(t.id) || 0) - [...own.values()].reduce((a, b) => a + b, 0);
+    return [{ t, n: rest }, ...[...own].sort((a, b) => a[0] - b[0]).map(([height, n]) => ({ t: { ...t, height }, n }))];
+  };
+  for (const { t, n } of openingTypes(site).flatMap(kusenOf)) {
+    if (!(n > 0)) continue;
     // 28 Des: daun dari Desainer Panel dihitung per bahan, bukan satu baris per m² atau per unit; kusennya tetap per unit.
     if (isPanel(t)) {
       if (t.kind === 'PINTU') rule(E, `${isGarage(t) ? 'Kusen & rel garasi' : 'Kusen'} tipe ${t.code} (${f(t.width)} × ${f(t.height)} m)`, 'unit', n, `${n} buah ${t.name.toLowerCase()} dari ruangan; daunnya dihitung per bahan`);

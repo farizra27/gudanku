@@ -3,7 +3,7 @@
  * ruangan yang terpotong) dan perubahan denah yang dihasilkannya. Murni hitungan; gambar & seretannya di ElevationEditor.
  */
 import type { OpeningKind, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian } from '@/types/rab';
-import { floorBases, floorWallH, elev0, roomElev } from './rabElevation';
+import { floorBases, floorWallH, elev0, roomElev, shiftPeil } from './rabElevation';
 import { gateElev } from './rabFence';
 import { finishT } from './rabFloorFinish';
 import { linePoint, type Pt } from './rabGeom';
@@ -78,7 +78,7 @@ function wallHOf(site: RabSiteModel, o: PlacedOpening): number {
 function spanZ(site: RabSiteModel, o: PlacedOpening, wallH: number, pos: Map<string, Rect>, bases: Map<number, number>): [number, number] | null {
   if (o.type.kind === 'PAGAR') {
     const z = gateElev(site, o, pos, bases).z;
-    return [z, z + Math.min(wallH, Number(o.type.height) > 0 ? Number(o.type.height) : 1.2)];
+    return [z, z + Math.min(wallH + (o.sink ?? 0), Number(o.type.height) > 0 ? Number(o.type.height) : 1.2)];
   }
   return openingZ(o, wallH, headHeight(site));
 }
@@ -182,7 +182,8 @@ export function resizeOpeningTo(site0: RabSiteModel, h: OpeningHit, b: ElevBox, 
   if (width !== o.b - o.a) site = patchOpeningPlacement(site, o.room_id, o.opening_idx, o.unit_idx, { offset: offsetOf(h, b) });
   const types = openingTypes(site);
   const t = types.find((x) => x.id === o.type.id) ?? o.type;
-  const size = leafSize(t, width, b.z1 - b.z0);
+  // Pintu garasi yang turun mengikuti lantai: tinggi tipe = tinggi gambar dikurangi turunnya.
+  const size = leafSize(t, width, Math.max(0.5, b.z1 - b.z0 - (o.sink ?? 0)));
   if (Math.abs(h.z1 - h.z0 - (b.z1 - b.z0)) < 0.0005) size.height = t.height;
   if (width === o.b - o.a) size.width = t.width;
   const key = opKeyOf(o);
@@ -270,11 +271,7 @@ export function setGroundElev(site: RabSiteModel, e0: number): RabSiteModel {
   return {
     ...site,
     elev0: Math.abs(e0) > 0.0005 ? r3(e0) : undefined,
-    rooms: site.rooms.map((r) => {
-      if (!r.area || floorKey(r) !== low) return r;
-      const p = r3((Number(r.peil) || 0) - d);
-      return { ...r, peil: Math.abs(p) < 0.0005 ? undefined : p };
-    }),
+    rooms: site.rooms.map((r) => (!r.area || floorKey(r) !== low ? r : shiftPeil(r, r3((Number(r.peil) || 0) - d)))),
   };
 }
 

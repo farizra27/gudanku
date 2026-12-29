@@ -50,6 +50,8 @@ const plan = (stepCm: number): Group[] => [
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <Hand />, title: 'Pasang pintu, jendela, atau pagar', text: 'Bukaan & Pagar: seret kartunya ke dinding, di denah atau 3D. Kotak hijau menunjukkan letaknya.', pc: ['Seret kartu'], hp: ['Seret titik-titik di kartu'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },
+      { icon: <DoorOpen />, title: 'Pintu garasi di lantai landai', text: 'Kaki pintu garasi turun sendiri mengikuti lantai dan tingginya bertambah, jadi ambang atasnya tetap sejajar. Klik pintunya untuk mengisi elevasi sendiri.' },
+      { icon: <Move3d />, title: 'Elevasi trap', text: 'Tab Tangga, buka trapnya: isi elevasi kaki trap. Matikan Menempel ke Ruangan supaya trap berdiri bebas dari ±0,00.' },
       { icon: <Move3d />, title: 'Tukar urutan tangga', text: 'Tab Tangga: seret pegangan di kiri baris untuk memindahkan anak tangga atau bordes. Bordes bisa datar atau naik.', pc: ['Seret'], hp: ['Seret'] },
       { icon: <RefreshCw />, title: 'Balik arah naik tangga', text: 'Tab Tangga, Balik arah naik. Ujung bawah dan atas bertukar tanpa mengubah bentuk dan letaknya.', pc: ['Tab Tangga'], hp: ['Tab Tangga'] },
       { icon: <BoxSelect />, title: 'Edit Dak Lantai', text: 'Mode & Layer, Tampilan Elemen, Dak Lantai. Klik ruangannya, lalu geser dots ungu; dots menempel ke sudut ruangan.', pc: ['Seret'], hp: ['Seret'] },
