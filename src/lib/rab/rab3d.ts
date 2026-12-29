@@ -62,7 +62,9 @@ import { lampItems } from './rab3dLamp';
 import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
 import { leafSpans, SLIDE_LAP, splitOf } from './rabLeaves';
-import { clipParts, isPanel, leafParts, panelParts, type PanelPart } from './rabPanel';
+import { clipParts, isPanel, leafParts, mapX, panelParts, type PanelPart } from './rabPanel';
+import { rectPoly } from './rabPanelShape';
+import { plateMesh } from './rabPlate';
 import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
@@ -2156,9 +2158,9 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   const outLeft = kind === 'PINTU' || kind === 'PAGAR' ? !leftAtA(o, ((A: Pt, B: Pt): Pt => [B[0] - A[0], B[1] - A[1]])(P(0), P(1)), P, dv?.into ?? 1) : false;
   /** Letak garis pisah dua daun di antara lo..hi. */
   const cutAt = (lo: number, hi: number) => lo + (hi - lo) * (outLeft ? splitOf(o.type) : 1 - splitOf(o.type));
-  /** Plat bertali air: muka plat & dalam alurnya sebagai dua benda. S(x) = letak x desain di garis dinding. */
+  /** Potongan yang bukan kotak polos: plat bertali air (muka plat & dalam alurnya dua benda), berlubang, atau dipotong bentuk rangkanya. S(x) = letak x desain di garis dinding. */
   const putCuts = (p: PanelPart, S: (x: number) => number, z: number, off: number, base: Omit<Item3, 'solid'>) => {
-    const m = grooveMesh(p, p.th, p.cuts!);
+    const m = p.cuts ? grooveMesh(p, p.th, p.cuts, p.poly) : plateMesh(p.poly ?? rectPoly(p), p.holes ?? [], p.th);
     const out = -(dv?.into ?? 1);
     const at = (q: GV3): P3 => {
       const c = P(S(q[0]), off + out * q[1]);
@@ -2170,7 +2172,8 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
     const put = (tris: GV3[], lines: [GV3, GV3][], color: string) => {
       const v = tris.map(at);
       if (flip) for (let i = 0; i + 2 < v.length; i += 3) [v[i + 1], v[i + 2]] = [v[i + 2], v[i + 1]];
-      add({ ...base, sub: 'PANEL', color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat, solid: { type: 'mesh', tris: v, lines: lines.map(([a, b]) => [at(a), at(b)]), open: true } });
+      const glass = p.k === 'GLASS';
+      add({ ...base, ...(glass ? { kind: 'GLASS' as const, ...(p.frost ? { color: '#e3eaec' } : {}) } : { sub: 'PANEL' as const, color, mat: p.mat === 'WPC' ? 'KAYU' as const : p.mat }), solid: { type: 'mesh', tris: v, lines: lines.map(([a, b]) => [at(a), at(b)]), open: true } });
     };
     put(m.face, m.lines, p.color);
     for (const q of m.inner) put(q.tris, q.lines, q.color);
@@ -2178,7 +2181,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
   /** Potongan desain (x dari kiri dilihat dari luar) pada bidang s0..s1, alasnya di za. */
   const putDesign = (parts: PanelPart[], s0: number, s1: number, za: number, off: number, anim?: DoorAnim) => {
     for (const p of parts) {
-      if (p.cuts) {
+      if (p.cuts || p.poly || p.holes) {
         putCuts(p, (x) => (outLeft ? s0 + x : s1 - x), z0 + za, off, { kind: 'LEAF', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}) });
         continue;
       }
@@ -2357,8 +2360,8 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       }
       for (const p of panelParts(design, W, H, u0, u1)) {
         // Celah 3 mm antar daun.
-        const q = { ...p, x0: u0 > 0 && p.x0 <= W * u0 + 1e-4 ? p.x0 + 0.003 : p.x0, x1: u1 < 1 && p.x1 >= W * u1 - 1e-4 ? p.x1 - 0.003 : p.x1 };
-        if (p.cuts) putCuts(q, S, z0 + lift, off, { kind: 'FENCE', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}) });
+        const q = mapX(p, (x) => (u0 > 0 && x <= W * u0 + 1e-4 ? x + 0.003 : u1 < 1 && x >= W * u1 - 1e-4 ? x - 0.003 : x));
+        if (p.cuts || p.poly || p.holes) putCuts(q, S, z0 + lift, off, { kind: 'FENCE', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}) });
         else if (p.k === 'GLASS') put('GLASS', q, p.frost ? { color: '#e3eaec' } : {}, anim);
         else put('FENCE', q, { sub: 'PANEL', color: p.color, mat: p.mat === 'WPC' ? 'KAYU' : p.mat }, anim);
       }

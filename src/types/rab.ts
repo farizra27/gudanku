@@ -431,7 +431,8 @@ export interface RabPane {
   f?: RabPanelFill;
 }
 
-export type PanelFillKind = 'BILAH' | 'PAPAN' | 'PLAT' | 'PERFORASI' | 'KACA' | 'KOSONG';
+export type PanelFillKind = 'BILAH' | 'PAPAN' | 'PLAT' | 'PERFORASI' | 'LASER' | 'KACA' | 'KOSONG';
+export type LaserMotif = 'DAUN' | 'BINTANG' | 'SEGITIGA' | 'HEKSAGON' | 'GARIS' | 'GELOMBANG' | 'LINGKARAN';
 export type PanelMat = 'BESI' | 'ALUMINIUM' | 'KAYU' | 'WPC';
 /** Isian satu bagian panel. Ukuran dalam meter; kosong = bawaan jenisnya (lihat rabPanel.ts). */
 export interface RabPanelFill {
@@ -440,12 +441,15 @@ export interface RabPanelFill {
   color?: string;
   /** Arah bilah/papan: H = mendatar, V = tegak. */
   dir?: 'H' | 'V';
-  /** Lebar bilah/papan, atau ukuran lubang perforasi. */
+  /** Lebar bilah/papan, ukuran lubang perforasi, atau ukuran motif cutting laser. */
   w?: number;
-  /** Celah antar bilah, atau jarak antar lubang perforasi. */
+  /** Celah antar bilah, atau sisa plat di antara lubang (perforasi, cutting laser). */
   gap?: number;
   /** Kaca buram. */
   frost?: boolean;
+  /** 28 Des: motif & tebal plat (mm) cutting laser. */
+  motif?: LaserMotif;
+  mm?: number;
   /** 28 Des: tali air & bevel (hanya isian PLAT). */
   groove?: RabGroove;
 }
@@ -488,7 +492,7 @@ export interface RabPanelDesign {
   off?: true;
   root: RabPane;
   /** Rangka: muka × dalam (m), tebal dinding hollow (mm). */
-  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string; /** Rangka di dalam daun: muka daun rata, rangkanya tidak terlihat. */ flush?: boolean };
+  frame: { w: number; d: number; mm: number; mat: 'BESI' | 'ALUMINIUM' | 'KAYU'; color: string; /** Rangka di dalam daun: muka daun rata, rangkanya tidak terlihat. */ flush?: boolean; /** 28 Des: garis luar bebas (dots), pecahan lebar & tinggi bukaan 0..1 (x dari kiri dilihat dari luar, z dari bawah). Kosong = kotak. */ pts?: readonly { x: number; z: number }[] };
 }
 
 /** Pengaturan posisi & arah per unit bukaan di sepanjang dindingnya. */
