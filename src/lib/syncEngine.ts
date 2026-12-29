@@ -294,7 +294,7 @@ async function buildRemoteRow(e: SyncOutboxEntry) {
 }
 
 /** Pilihan tampilan yang tersimpan di denah tetapi milik tiap perangkat: tidak ditimpa pilihan orang lain. */
-export const SITE_VIEW_KEYS = ['show_dims', 'dim_mode', 'dim_modes', 'beam_view'] as const;
+export const SITE_VIEW_KEYS = ['show_dims', 'dim_mode', 'dim_modes', 'beam_view', 'measures_off'] as const;
 type Rec = Record<string, unknown>;
 function keepViewKeys(mine: Rec | undefined, next: Rec): Rec {
   const a = mine?.site as Rec | undefined;

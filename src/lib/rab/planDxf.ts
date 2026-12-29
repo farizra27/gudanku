@@ -2,6 +2,7 @@
 import type { DimMode, RabSiteModel } from '@/types/rab';
 import { drawFloor, floorsOf, toDxf, unitCopiesFor, viewSite } from './rabPlan';
 import { dimensionPrimsMulti, notePrims } from './rabPlanExtras';
+import { measurePrims } from './rabMeasure';
 import { beamFiltersFor, beamPrims, structurePrims } from './rabStructure';
 
 /** Mode dimensi yang tersimpan di denah. */
@@ -16,7 +17,7 @@ export function downloadPlanDxf(site: RabSiteModel, title: string, showDims = si
   const dxf = toDxf(
     floorsOf(site).map((f) => {
       const dr = drawFloor(es, f);
-      return { floor: f, d: { ...dr, prims: [...structurePrims(es, f), ...shownBeams(es, f, dr.pos), ...dr.prims, ...(showDims ? dimensionPrimsMulti(site, f, dimModes) : []), ...notePrims(es, f), ...unitCopiesFor(es, f, dr).prims] } };
+      return { floor: f, d: { ...dr, prims: [...structurePrims(es, f), ...shownBeams(es, f, dr.pos), ...dr.prims, ...(showDims ? [...dimensionPrimsMulti(site, f, dimModes), ...measurePrims(es, f)] : []), ...notePrims(es, f), ...unitCopiesFor(es, f, dr).prims] } };
     })
   );
   const url = URL.createObjectURL(new Blob([dxf], { type: 'application/dxf' }));

@@ -10,6 +10,7 @@ import { plintPrims } from './rabPlint';
 import { EXTERIOR_LAYERS } from './rabExterior';
 import { drawFloor, floorKey, floorsOf, roomPolyOf, unitCopiesFor, type Prim } from './rabPlan';
 import { dimensionPrimsMulti } from './rabPlanExtras';
+import { measurePrims } from './rabMeasure';
 import { beamFiltersFor, beamPrims, hangerPrims, structurePrims, type BeamFilter } from './rabStructure';
 import { stairGeometry, stairHit, stairsOn } from './rabStairs';
 import { primHidden, type HideExtra } from './rabHide';
@@ -76,6 +77,7 @@ export function viewPrims(site: RabSiteModel, floor: number, o: PdfViewOpts): { 
       .flatMap((k) => beamPrims(site, floor, k, dr.pos)),
     ...dr.prims,
     ...(o.dims ? dimensionPrimsMulti(site, floor, o.dimModes) : []),
+    ...(o.dims ? measurePrims(site, floor) : []),
   ];
   const copies = unitCopiesFor(site, floor, dr);
   let prims = [...base, ...copies.prims];

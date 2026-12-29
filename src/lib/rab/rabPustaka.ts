@@ -100,6 +100,14 @@ export const PUSTAKA: Pustaka[] = [
       logic: ['Semua kata yang diketik harus ada. Judul yang diawali kata itu tampil lebih dulu.', 'Hasil berjudul Pustaka membuka penjelasannya di sini.'],
       go: { tab: 'search' }, kw: 'search temukan',
     }],
+    ['ukur-jarak', 'Ukur jarak dinding dan kolom', 'Mengukur jarak dinding ke dinding, kolom ke kolom, atau kolom ke dinding langsung di denah 2D.', {
+      how: ['Tekan U atau ikon penggaris di kanan denah.', 'Klik objek pertama, lalu objek kedua. Garis ukur dan angkanya langsung muncul.', 'Pilih *As* atau *Muka dalam* di panel *Ukur jarak*, untuk ukuran berikutnya atau untuk tiap ujung ukuran yang sudah ada.', 'Untuk mengukur beberapa sisi dari objek yang sama, nyalakan *Tahan objek*.', 'Tekan nomor satu ukuran untuk menjadikannya patokan. Selisih ukuran lain langsung tertulis.', 'Tarik label angkanya bila menutupi gambar.'],
+      logic: ['Dinding: *As* adalah garis sisi ruangan, dan *Muka dalam* masuk satu tebal dinding dari garis itu bila ukurannya gross, sama dengan dimensi Sudut–Sudut Ruangan.', 'Kolom: *As* adalah titik tengahnya, dan *Muka dalam* adalah permukaan yang menghadap objek lain.', 'Sisi tanpa dinding tidak punya tebal, jadi kedua angkanya sama.', 'Bila dua kolom tidak sebaris, *Arah ukur* bisa lurus, mendatar, atau tegak.', 'Ukuran mengikuti objeknya, jadi angkanya berubah saat dinding atau kolom digeser.', 'Ukuran ikut ke PDF dan DXF bila dimensi ditampilkan dan ukurannya tidak disembunyikan.'],
+      calc: ['Dinding ke dinding: jarak as − 2 × tebal dinding. Contoh 4,00 − 0,12 − 0,12 = 3,76 m', 'Kolom ke kolom: jarak as − setengah lebar tiap kolom. Contoh dua kolom 20 cm berjarak as 3,00 m: 3,00 − 0,10 − 0,10 = 2,80 m'],
+      note: ['Saat *Lock Edit* menyala, ukuran hanya sementara dan tidak disimpan.', 'Ukuran tidak tampil di 3D, gambar kerja, dan tautan klien.'],
+      keys: [[['U'], 'Buka atau tutup Ukur jarak'], [['Esc'], 'Batalkan objek pertama, lalu tutup']],
+      go: { do: 'measure' }, kw: 'measurement measure ukur penggaris meteran dimensi as muka dalam patokan selisih', rel: ['dimensi', 'gross', 'kalkulator'],
+    }],
     ['kalkulator', 'Kalkulator', 'Kalkulator mengambang yang memahami satuan dan bisa mengambil angka langsung dari denah.', {
       how: ['Tekan K atau ikon kalkulator di kanan denah.', 'Ketik rumus, misalnya 3,5 m × 4 + 120 cm.', 'Untuk mengambil angka dari denah, pilih Luas, Keliling, atau Panjang sisi, lalu klik objeknya. Klik lagi untuk mengeluarkannya.', 'Klik isian di panel mana pun, lalu tombol Isi untuk menuliskan hasilnya di sana.'],
       logic: ['Satuan m dan cm disesuaikan sendiri dengan isian tujuan.', 'Hitungan material memakai koefisien yang sama dengan Saran RAB.', 'Kalkulator tidak mengubah denah atau RAB, kecuali lewat tombol Isi.'],
@@ -137,7 +145,7 @@ export const PUSTAKA: Pustaka[] = [
         [['X', 'Klik dinding'], 'Tambah titik sudut'], [['X', 'Klik titik'], 'Hapus titik sudut'], [['X', 'Klik pipa'], 'Hapus sisi pipa'],
         [['Panah'], 'Geser 5 cm (Shift 50 cm, Ctrl 1 cm)'], [['Ctrl', 'G'], 'Jadikan grup'], [['Ctrl', 'Shift', 'G'], 'Lepas grup'],
         [['Ctrl', 'C'], 'Salin'], [['Ctrl', 'V'], 'Tempel'], [['Ctrl', 'Z'], 'Undo'], [['Ctrl', 'Y'], 'Redo'],
-        [['N'], 'Tampilan Normal'], [['K'], 'Kalkulator'], [['Esc'], 'Tutup atau keluar dari alat'],
+        [['N'], 'Tampilan Normal'], [['K'], 'Kalkulator'], [['U'], 'Ukur jarak'], [['Esc'], 'Tutup atau keluar dari alat'],
       ],
       kw: 'shortcut keyboard hotkey', rel: ['gerak-3d'],
     }],

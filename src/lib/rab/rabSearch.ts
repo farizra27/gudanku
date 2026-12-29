@@ -16,7 +16,7 @@ import { pointInPoly } from './rabGeom';
 import { isRooftopRoom } from './rabRooftopIds';
 
 export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe' | 'land';
-export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock' | 'calc' | 'shot' | 'help';
+export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock' | 'calc' | 'shot' | 'help' | 'measure';
 
 export interface SearchGo {
   floor?: number;
@@ -127,6 +127,7 @@ const FEATURES: SearchHit[] = [
   F('Filter Besi Tulangan', 'Mode & Layer', { bar: 'bar-mode', el: 'show-BESI' }, 'pembesian'),
   F('Sembunyikan Indikator Tangga', 'Mode & Layer', { bar: 'bar-mode', el: 'hide-stair-ind' }),
   F('Dimensi', 'Top bar', { bar: 'bar-dimensi', el: 'dims-toggle' }, 'ukuran garis dimensi panjang dinding'),
+  F('Ukur jarak dinding & kolom', 'Kanvas', { do: 'measure' }, 'measurement measure penggaris mengukur panjang antar dinding antar kolom as muka dalam bandingkan'),
   F('Edit Struktur: tambah / hapus kolom, sloof, balok, plint, lisplang', 'Top bar', { bar: 'bar-edit-struktur' }, 'ring balok cakar ayam alat'),
   F('Overlay lantai', 'Overlay', { bar: 'bar-alat' }, 'bayangan lantai lain sejajarkan geser'),
   F('Font ruangan & font dots', 'Teks & Dots', { bar: 'bar-settings', el: 'font-room' }, 'besar huruf nama ruangan skala ui'),

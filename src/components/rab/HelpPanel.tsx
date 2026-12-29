@@ -1,7 +1,7 @@
 'use client';
 /** Tutorial singkat Editor DWG: daftar vertikal per kelompok, tiap baris = satu cara pakai dengan tombol pintasnya. */
 import React from 'react';
-import { BookOpen, BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Grid3x3, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
+import { BookOpen, BoxSelect, Calculator, ClipboardPaste, Copy, Crosshair, DoorOpen, Eye, Footprints, GraduationCap, Grid3x3, Group as GroupIcon, Hand, LandPlot, Magnet, MousePointerClick, Move3d, PanelsTopLeft, Plus, RefreshCw, Ruler, RotateCw, Scissors, Search, SquareDashedMousePointer, SquareSplitHorizontal, Trash2, Undo2, X, ZoomIn } from 'lucide-react';
 
 /** Teks di antara | menjadi tombol keyboard; sisanya gerakan mouse atau jari. */
 interface Tip {
@@ -17,7 +17,7 @@ interface Group {
   tips: Tip[];
 }
 
-const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'K', 'Esc', '↑', '↓', '←', '→']);
+const KEY = new Set(['Ctrl', 'Shift', 'X', 'N', 'C', 'V', 'Z', 'Y', 'W', 'A', 'S', 'D', 'Q', 'E', 'G', 'K', 'U', 'Esc', '↑', '↓', '←', '→']);
 
 const plan = (stepCm: number): Group[] => [
   {
@@ -93,6 +93,15 @@ const plan = (stepCm: number): Group[] => [
       { icon: <Copy />, title: 'Salin ukuran ruangan', text: 'Klik ruangan, ikon penggaris, Salin Ukuran. Klik ruangan lain, lalu Tempel Ukuran. Bentuk yang bukan 4 sisi ikut tersalin.', pc: ['Ikon penggaris'], hp: ['Ikon penggaris'] },
       { icon: <Undo2 />, title: 'Batalkan', text: 'Kembali satu langkah. Ctrl + Y untuk mengulanginya.', pc: ['Ctrl', 'Z'] },
       { icon: <X />, title: 'Keluar dari alat', text: 'Menutup alat yang sedang aktif.', pc: ['Esc'] },
+    ],
+  },
+  {
+    name: 'Ukur jarak',
+    tips: [
+      { icon: <Ruler />, title: 'Ukur dinding dan kolom', text: 'Klik objek pertama, lalu objek kedua. Berlaku untuk dinding, kolom, dinding tambahan, dan sisi tanah.', pc: ['U'], hp: ['Ikon penggaris'] },
+      { icon: <MousePointerClick />, title: 'As atau muka dalam', text: 'Pilih di panel Ukur jarak, untuk ukuran berikutnya atau untuk tiap ujung ukuran yang sudah ada.' },
+      { icon: <Copy />, title: 'Bandingkan beberapa ukuran', text: 'Ukur beberapa sisi. Tekan nomor satu ukuran untuk menjadikannya patokan; selisih ukuran lain langsung tertulis.', pc: ['Klik nomor'], hp: ['Ketuk nomor'] },
+      { icon: <Move3d />, title: 'Geser garis ukur', text: 'Tarik label angkanya ke samping bila menutupi gambar.', pc: ['Seret label'], hp: ['Seret label'] },
     ],
   },
   {
