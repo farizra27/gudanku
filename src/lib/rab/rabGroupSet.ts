@@ -8,6 +8,8 @@ import { patchDevice } from './rabElecEdit';
 import { floorBases, roomElevCm, setRoomsElevCm } from './rabElevation';
 import { pointInPoly, type Pt } from './rabGeom';
 import { cleanGroups, groupById, groupsOf, patchGroup, setGroupRooms } from './rabGroup';
+import { handleFromKey, handleKey } from './rabHandle';
+import { doorHandle, roomDoors, setDoorHandle } from './rabHandleSet';
 import { KELVIN_MAX, KELVIN_MIN, LAMP_TYPES, WATT_MAX } from './rabLamp';
 import { lightKelvin, lightKind, lightWatt, roomLights, type RoomLight, type WattKey } from './rabLights';
 import { normHex, PAINT_OUT_DEFAULT, paintInParent } from './rabPaint';
@@ -18,11 +20,17 @@ import { floorKey, floorsOf, layoutSite, roomPolyOf } from './rabPlan';
 import { ceilingCanFollow, ceilingCm, elecZKind, type ElecZKind } from './rabUniversal';
 
 /** `elev|<lantai>`, `watt|<jenis>`, `z|<SAKLAR…>`, atau nama tunggal. Elevasi, plafon & tinggi alat dalam cm. */
-export type GroupKey = `elev|${number}` | 'paint_in' | 'paint_out' | `watt|${WattKey}` | 'kelvin' | 'ceiling' | `z|${ElecZKind}` | 'valve';
+export type GroupKey = `elev|${number}` | 'paint_in' | 'paint_out' | `watt|${WattKey}` | 'kelvin' | 'ceiling' | `z|${ElecZKind}` | 'valve' | 'handle';
 export type GroupValue = number | string;
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** Warna → hex baku; gagang pintu → teks bakunya; angka dibatasi. null = tidak sah. */
+function cleanValue(key: GroupKey, v: GroupValue): GroupValue | null {
+  if (typeof v === 'number') return groupLimit(key, v);
+  return key === 'handle' ? (handleFromKey(v) ? v : null) : normHex(v);
+}
 
 /** Batas isian tiap setelan angka. */
 export function groupLimit(key: GroupKey, v: number): number {
@@ -133,6 +141,16 @@ function items(site: RabSiteModel, r: RabRoom, key: GroupKey): Item[] {
     const k = `ruangan:${r.id}`;
     return [{ id: key, v: r1(valveZ(site, valveEdit(site, k)) * 100), fit: (v) => v, put: (s, v) => patchValve(s, k, { z: Number(v) / 100, z_free: true }) }];
   }
+  if (key === 'handle')
+    return roomDoors(site, r).map((d) => ({
+      id: `${d.opening_idx}:${d.unit_idx}`,
+      v: handleKey(doorHandle(site, d)),
+      fit: (v) => v,
+      put: (s, v) => {
+        const h = handleFromKey(String(v));
+        return h ? setDoorHandle(s, r.id, d, h, true) : s;
+      },
+    }));
   if (key.startsWith('z|'))
     return (r.elec || [])
       .filter((d) => elecZKind(d) === key.slice(2))
@@ -197,7 +215,7 @@ const setFree = (g: RabRoomGroup, key: GroupKey, ids: string[]): Partial<RabRoom
 export function setGroupValue(site: RabSiteModel, id: string, key: GroupKey, v: GroupValue): RabSiteModel {
   const g = groupById(site, id);
   if (!g) return site;
-  const val = typeof v === 'number' ? groupLimit(key, v) : normHex(v);
+  const val = cleanValue(key, v);
   if (val == null) return site;
   const ids = g.room_ids.filter((x) => isLinked(g, key, x));
   let next = write(site, ids, key, val);
@@ -210,7 +228,7 @@ export function setGroupValue(site: RabSiteModel, id: string, key: GroupKey, v: 
 
 /** Nilai satu ruangan yang sudah diputus. */
 export function setRoomValue(site: RabSiteModel, roomId: string, key: GroupKey, v: GroupValue): RabSiteModel {
-  const val = typeof v === 'number' ? groupLimit(key, v) : normHex(v);
+  const val = cleanValue(key, v);
   return val == null ? site : write(site, [roomId], key, val);
 }
 

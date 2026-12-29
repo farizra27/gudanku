@@ -17,6 +17,7 @@ import { floorKey } from '@/lib/rab/rabPlan';
 import type { EdgeFinishKind, ParapetMat, FurnitureKind, MasterFinishingAsset, RabEdgeFinish, RabFurniture, RabRailingType, RabSiteModel } from '@/types/rab';
 import { DraftNumber } from './RabUi';
 import { PaletteItem, type ToPlan } from './PaletteDrag';
+import { HandleSection } from './HandleTools';
 import { PaintingSection } from './PaintUniversal';
 import { PipeSettingsSection } from './PipeSettings';
 import { CeilingSection, ElecSection, LightingSection } from './UniversalControls';
@@ -481,6 +482,7 @@ const TABS = [
   { id: 'ceiling', label: 'Ceiling' },
   { id: 'paint', label: 'Pengecatan' },
   { id: 'railing', label: 'Tipe Railing' },
+  { id: 'handle', label: 'Gagang/Handle Pintu' },
   { id: 'furn', label: 'Furniture' },
   { id: 'beton', label: 'Beton non-Struktur' },
 ] as const;
@@ -537,6 +539,7 @@ export function FinishingSection(props: FinishingProps) {
       {tab === 'ceiling' && <CeilingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'paint' && <PaintingSection site={site} readOnly={readOnly} onSave={onSave} />}
       {tab === 'railing' && <RailingTypesSection site={site} floor={floor} readOnly={readOnly} onSave={onSave} toPlan={toPlan} onAimEdge={onAimEdge} />}
+      {tab === 'handle' && <HandleSection site={site} readOnly={readOnly} onSave={onSave} />}
       {(tab === 'furn' || tab === 'beton') && <FurnitureSection key={tab} {...props} group={tab === 'beton' ? 'BETON' : 'FURNITURE'} />}
     </div>
   );

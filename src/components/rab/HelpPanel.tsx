@@ -46,6 +46,7 @@ const plan = (stepCm: number): Group[] => [
       { icon: <PanelsTopLeft />, title: 'Bentuk rangka dan cutting laser', text: 'Di Desain panel, tekan Atur bentuk rangka (dots) untuk membuat sisi atas miring, lengkung, atau bebas. Untuk plat bermotif, pilih isian Cutting laser lalu tentukan motif, ukuran, dan tebal platnya.' },
       { icon: <DoorOpen />, title: 'Posisi pisah daun', text: 'Pintu geser, double swing, dan lipat: Bukaan & Pagar, Edit, lalu isi lebar daun kiri atau kanan. Daun lainnya menyesuaikan.' },
       { icon: <DoorOpen />, title: 'Warna daun dan kusen', text: 'Pintu, pintu garasi, dan jendela: Bukaan & Pagar, Edit, lalu isi Warna kusen dan Warna daun. Warna daun yang kosong ikut warna kusen.' },
+      { icon: <DoorOpen />, title: 'Gagang pintu', text: 'Finishing, Gagang/Handle Pintu: nyalakan universal untuk semua pintu, lalu putus pintu yang ingin berbeda. Bisa juga dari kartu pintunya.' },
       { icon: <SquareSplitHorizontal />, title: 'Ganti jenis dinding', text: 'Berurutan: Luar, Dempet Ruang, Dempet Tetangga, Sisi Terbuka, Tanpa Dinding.', pc: ['Shift', 'Klik dinding'] },
       { icon: <Hand />, title: 'Pasang pintu, jendela, atau pagar', text: 'Bukaan & Pagar: seret kartunya ke dinding, di denah atau 3D. Kotak hijau menunjukkan letaknya.', pc: ['Seret kartu'], hp: ['Seret titik-titik di kartu'] },
       { icon: <DoorOpen />, title: 'Geser pintu dan jendela', text: `Seret di sepanjang dinding, per ${stepCm} cm. Klik untuk membalik arah bukanya.`, pc: ['Seret'], hp: ['Seret'] },

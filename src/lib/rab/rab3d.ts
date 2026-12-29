@@ -63,8 +63,10 @@ import { baseOn } from './rabBaseFace';
 import { cutRun, ledsOf } from './rabLed';
 import { leafSpans, SLIDE_LAP, splitOf } from './rabLeaves';
 import { clipParts, isPanel, leafParts, mapX, panelParts, type PanelPart } from './rabPanel';
-import { rectPoly } from './rabPanelShape';
+import { outlineOf, rectPoly } from './rabPanelShape';
 import { plateMesh } from './rabPlate';
+import { handleParts, shapeFit } from './rab3dHandle';
+import { handleH } from './rabHandle';
 import { grooveMesh, type V3 as GV3 } from './rabGroove';
 import { decorItems, decorsOf } from './rabWallDecor';
 import { fenceElev, gateElev } from './rabFence';
@@ -2438,6 +2440,22 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       garageTrack(v);
       return;
     }
+    /**
+     * Gagang di daun yang tepi bebasnya di `edge` (`dirIn` = arah s menuju engsel). `only` = hanya muka ini yang menonjol
+     * (daun geser menempel ke daun / dinding di sebelahnya), muka lainnya pelat tanam.
+     */
+    const handle = (edge: number, dirIn: 1 | -1, w: number, tl: number, off: number, anim?: DoorAnim, only?: number, h1 = lz1) => {
+      if (!o.handle) return;
+      const back = o.type.mat === 'ALUMINIUM' && !design ? 0.035 : design ? Math.max(0.03, Math.min(0.06, num(design.frame.w, 0.12) / 2)) : 0.06;
+      const [e0, e1] = [o.a + KUSEN, o.b - KUSEN];
+      const poly = design && outlineOf(design.frame.pts, e1 - e0, h1 - lz0);
+      // Gagang ikut masuk bila tepi daunnya miring, dan tidak melewati sisi atas yang rendah.
+      const fit = poly ? shapeFit(poly, outLeft ? edge - e0 : e1 - edge, (outLeft ? dirIn : -dirIn) as 1 | -1, Math.min(handleH(o.handle), h1 - lz0 - 0.15), back) : null;
+      const Q = (d: number, side: 1 | -1, n: number, z: number): P3 => [...P(edge + dirIn * (d + (fit?.shift ?? 0)), off + side * (tl / 2 + n)), z0 + lz0 + z] as P3;
+      for (const g of handleParts(o.handle, { Q, w: w - (fit?.shift ?? 0), H: Math.min(h1 - lz0, fit?.top ?? Infinity), back, out: (dv?.into ?? 1) === 1 ? -1 : 1, only: only as 1 | -1 | undefined }))
+        add({ kind: 'LEAF', floor: f, wallKey: wk, low: false, op, ...(anim ? { anim } : {}), color: g.color, mat: 'LOGAM', solid: g.solid });
+    };
+    const smart = o.handle?.kind === 'SMART';
     // Daun ayun rata dengan muka kusen di sisi bukaan; engsel di muka itu.
     const fo = sd * (fd / 2 - th / 2);
     const ho = sd * (fd / 2);
@@ -2446,6 +2464,9 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const m = cutAt(la, lb);
       doorLeaf(la, m - 0.003, lz0, lz1, th, fo, rot(la, m, ho));
       doorLeaf(m + 0.003, lb, lz0, lz1, th, fo, rot(lb, m, ho));
+      // Kunci digital hanya di daun kanan (dilihat dari luar).
+      if (!smart || !outLeft) handle(m - 0.003, -1, m - la, th, fo, rot(la, m, ho));
+      if (!smart || outLeft) handle(m + 0.003, 1, lb - m, th, fo, rot(lb, m, ho));
     } else if (v === 'BIFOLD') {
       // Empat daun: tiap pasang melipat ke kusennya sendiri di sisi bukaan.
       const m = cutAt(la, lb);
@@ -2456,6 +2477,7 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
         const leaf = (s0: number, s1: number, an: DoorAnim) => doorLeaf(Math.min(s0, s1), Math.max(s0, s1), lz0, lz1, 0.035, 0, an);
         leaf(at(0, g), at(1, -g), a1);
         leaf(at(1, g), at(2, -g), a2);
+        if (!smart || (k === 1) !== outLeft) handle(at(2, -g), -k as 1 | -1, p, 0.035, 0, a2);
       }
     } else if (v === 'SLIDING') {
       // Dua panel di rel berbeda; panel di ujung yang berlawanan arah geser bergerak menumpuk panel lainnya.
@@ -2464,11 +2486,18 @@ function openingParts(o: PlacedOpening, [zb, zt]: [number, number], P: (s: numbe
       const so = design ? th / 2 + 0.003 : 0.022;
       doorLeaf(la, m + lap, lz0, lz1, 0.03, -so, lowS ? undefined : slide(lb - m - lap));
       doorLeaf(m - lap, lb, lz0, lz1, 0.03, so, lowS ? slide(-(m - lap - la)) : undefined);
+      const ts = design ? th : 0.03;
+      if (lowS) handle(lb, -1, lb - m, ts, so, slide(-(m - lap - la)), 1);
+      else handle(la, 1, m - la, ts, -so, slide(lb - m - lap), -1);
     } else if (v === 'BARN') {
       // Daun barn menggantung di muka dinding sisi bukaan, digeser selebar daun.
       const d = lb - la + 0.1;
       doorLeaf(la - 0.05, lb + 0.05, lz0, lz1 + 0.03, th, sd * (t / 2 + 0.01 + th / 2), slide(lowS ? -d : d));
-    } else doorLeaf(la, lb, lz0, lz1, th, fo, lowS ? rot(la, lb, ho) : rot(lb, la, ho));
+      handle(lowS ? lb + 0.05 : la - 0.05, lowS ? -1 : 1, d, th, sd * (t / 2 + 0.01 + th / 2), slide(lowS ? -d : d), sd);
+    } else {
+      doorLeaf(la, lb, lz0, lz1, th, fo, lowS ? rot(la, lb, ho) : rot(lb, la, ho));
+      handle(lowS ? lb : la, lowS ? -1 : 1, lb - la, th, fo, lowS ? rot(la, lb, ho) : rot(lb, la, ho));
+    }
     return;
   }
   const axis = (s: number, off: number, z: number, side: number, below: boolean, deg: number): DoorAnim => {

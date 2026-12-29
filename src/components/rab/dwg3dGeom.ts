@@ -63,7 +63,7 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     const B = new THREE.Vector3(s.b[0], s.b[2], s.b[1]);
     const d = B.clone().sub(A);
     const len = Math.max(0.005, d.length());
-    const g = new THREE.CylinderGeometry(s.r, s.r, len, it.kind === 'SAN' || it.kind === 'FURN' || it.net ? (s.r > 0.05 ? 24 : 14) : s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
+    const g = new THREE.CylinderGeometry(s.r, s.r, len, it.kind === 'SAN' || it.kind === 'FURN' || it.kind === 'LEAF' || it.net ? (s.r > 0.05 ? 24 : 14) : s.r > 0.02 && it.kind === 'LAMP' ? 20 : 6);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
     g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
     return g;
@@ -89,7 +89,13 @@ export function geomOf(it: Item3, seg = 0, round = false): THREE.BufferGeometry 
     const v: number[] = [];
     const idx: number[] = [];
     for (const r of s.rings) for (const q of r) v.push(q[0], q[2], q[1]);
-    const area = s.rings[0].reduce((a, q, i) => a + q[0] * s.rings[0][(i + 1) % n][1] - s.rings[0][(i + 1) % n][0] * q[1], 0);
+    let area = s.rings[0].reduce((a, q, i) => a + q[0] * s.rings[0][(i + 1) % n][1] - s.rings[0][(i + 1) % n][0] * q[1], 0);
+    if (Math.abs(area) < 1e-7) {
+      // Penampang tegak (kenop pintu): arah muka dibaca dari sumbunya, bukan dari luas di denah.
+      const [p, q, r, e] = [s.rings[0][0], s.rings[0][Math.floor(n / 3)], s.rings[0][Math.floor((2 * n) / 3)], s.rings[s.rings.length - 1][0]];
+      const [u, w, d] = [q, r, e].map((k) => [k[0] - p[0], k[1] - p[1], k[2] - p[2]]);
+      area = (u[1] * w[2] - u[2] * w[1]) * d[0] + (u[2] * w[0] - u[0] * w[2]) * d[1] + (u[0] * w[1] - u[1] * w[0]) * d[2];
+    }
     const tri = (a: number, b: number, c: number) => (area > 0 ? idx.push(a, c, b) : idx.push(a, b, c));
     for (let k = 0; k + 1 < s.rings.length; k++)
       for (let i = 0; i < n; i++) {

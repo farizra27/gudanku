@@ -10,9 +10,10 @@ import { landWallPrims } from './rabPlotFrame';
 import { holeW, KUSEN } from './rabOpeningSize';
 import { isCustom, paneLayout } from './rabWindowPanes';
 import { CANOPY_OUT, isTrack, TRACK_R } from './rabGarage';
+import { handleOf } from './rabHandle';
 import { isUneven, splitOf } from './rabLeaves';
 import { clampGap, lineUpGroups, patchPlacements, type GroupSlot } from './rabWindowGroup';
-import type { RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
+import type { RabDoorHandle, RabOpeningPlacement, RabOpeningType, RabRoom, RabRoomOpening, RabSiteModel, RabTopian, SwingDir, SwingHand, WallSide } from '@/types/rab';
 import { mergeIntervals, openingTypes, roomOpenIntervals, subtractIntervals } from './rabRooms';
 import {
   centroidOf,
@@ -525,6 +526,8 @@ export interface PlacedOpening {
   /** 28 Des: grup jendela (kunci grup di sisi ini) & jarak antar jendelanya (m). */
   group?: string;
   gap?: number;
+  /** Gagang pintu yang berlaku (universal atau sendiri). */
+  handle?: RabDoorHandle;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -598,6 +601,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
         const c = cs.find((x) => ((x.a === r.id && x.sa === s) || (x.b === r.id && x.sb === s)) && x.from <= mid && mid <= x.to);
         const hand: SwingHand = it.placement?.hand ?? it.type.swing_hand ?? 'LEFT';
         const dir: SwingDir = it.placement?.dir ?? it.type.swing_dir ?? 'IN';
+        const handle = handleOf(site, it.type, it.placement);
         out.push({
           room_id: r.id,
           opening_idx: it.opening_idx,
@@ -616,6 +620,7 @@ export function placeOpenings(site: RabSiteModel, pos = layoutSite(site)): Place
           through: c ? names.get(c.a === r.id ? c.b : c.a) || null : null,
           ...(it.type.kind === 'JENDELA' && it.placement?.sill != null && Number(it.placement.sill) >= 0 ? { sill: Number(it.placement.sill) } : {}),
           ...(it.placement?.topian && r.sides[s] === 'LUAR' && Number(it.placement.topian.depth) > 0 ? { topian: it.placement.topian } : {}),
+          ...(handle ? { handle } : {}),
           ...(lined.has(it) ? { group: it.placement!.group, gap: Number(it.placement!.gap) || 0 } : {}),
           ...(free ? { ang: e.ang, rev: e.rev, dside: drawSideOf(e, poly) } : {}),
         });
@@ -741,6 +746,14 @@ export function patchOpeningPlacement(
       if ('elev' in patch) {
         if (patch.elev != null && Number.isFinite(patch.elev)) cur.elev = r3(patch.elev);
         else delete cur.elev;
+      }
+      if ('handle' in patch) {
+        if (patch.handle) cur.handle = patch.handle;
+        else delete cur.handle;
+      }
+      if ('handle_free' in patch) {
+        if (patch.handle_free) cur.handle_free = true;
+        else delete cur.handle_free;
       }
       placements[unitIdx] = cur;
       list[targetIdx] = { ...chip, placements };
