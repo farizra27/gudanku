@@ -25,8 +25,9 @@ export function roomFinishType(site: RabSiteModel, r: RabRoom): RabFloorFinishTy
   return list.find((t) => t.id === r.floor_finish?.type_id) || list[0];
 }
 
-/** Tebal pasangan lantai ruangan (m) di sisi tertinggi. Rooftop / Area tanpa pengaturan = jenis bawaan juga. */
+/** Tebal pasangan lantai ruangan (m) di sisi tertinggi. Area tanpa pengaturan = 0 (lantainya rata peil). */
 export function finishT(site: RabSiteModel, r: RabRoom): number {
+  if (r.area && !r.floor_finish) return 0;
   const own = r.floor_finish?.t_cm;
   const cm = own != null && n(own) >= 0 ? n(own) : n(roomFinishType(site, r).t_cm);
   return Math.max(0, cm) / 100;

@@ -11,7 +11,7 @@ import { calcView } from './rabAreaRoom';
 import { seedFor } from './rabCoefficients';
 import { freeWallQty, roomQty, unitCount } from './rabRooms';
 import { ROOF_NEED_ROWS, roofNeeds, roofParts } from './rabRoofFrame';
-import { hasFloorTiles, tileLabel, tileProducts, tileRef, tileRowName, TILE_COLOR } from './rabFloorTile';
+import { hasFloorTiles, tileColorText, tileLabel, tileProducts, tileRef, tileRowName } from './rabFloorTile';
 import { DECOR_NEED_ROWS, decorNeeds } from './rabWallDecor';
 import { rosterBuy, rosterRows } from './rabRoster';
 import { cornerNeeds, cornerRows } from './rabCornerGlass';
@@ -159,7 +159,7 @@ export function materialNeeds(sections: DraftSection[], mat: WallMat = 'HEBEL', 
         for (const p of own) {
           const pcs = Math.ceil(p.buy * (Math.abs(k - 1) > 0.001 ? k : 1) - 1e-9);
           const pack = Number(p.tile.pack) || 0;
-          map.set(`tile|${p.key}`, { name: `${tileLabel(p.tile)} cm, warna ${(p.tile.color || TILE_COLOR).toUpperCase()}`, unit: pack ? 'dus' : 'keping', qty: pack ? Math.ceil(pcs / pack - 1e-9) : pcs, from: [`${row.name}: ${p.rooms.map((r) => r.name).join(', ')}`] });
+          map.set(`tile|${p.key}`, { name: `${tileLabel(p.tile)} cm${tileColorText(p.tile) ? `, warna ${tileColorText(p.tile)}` : ''}`, unit: pack ? 'dus' : 'keping', qty: pack ? Math.ceil(pcs / pack - 1e-9) : pcs, from: [`${row.name}: ${p.rooms.map((r) => r.name).join(', ')}`] });
         }
       }
       for (const l of lines) {

@@ -68,6 +68,7 @@ const FEATURES: SearchHit[] = [
   F('Cutting laser', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'laser cutting motif daun bintang segitiga sarang lebah heksagon gelombang gelembung plat berlubang pagar garasi pintu desain panel'),
   F('Bentuk rangka pagar', 'Bukaan & Pagar', { tab: 'types', find: 'Pagar' }, 'dots rangka frame miring lengkung hollow ukuran tebal besi 4x6 5x10 pagar garasi pintu desain panel'),
   F('Posisi pisah daun', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'lebar daun kiri kanan double swing bifold lipat geser dua daun tidak sama'),
+  F('Keramik lantai & Input Design', 'Edit Ruangan, Lantai & Plafon', { tab: 'rooms' }, 'ukuran keramik granit marmer teraso tegel batu alam vinyl parket 30 40 60 80 100 custom gambar foto motif lantai area carport'),
   F('Warna daun & kusen', 'Bukaan & Pagar', { tab: 'types', find: 'Pintu' }, 'cat pintu jendela garasi warna daun beda kusen hex aluminium hitam putih'),
   F('Roster', 'Bukaan & Pagar', { tab: 'types', find: 'Roster' }, 'lubang angin ventilasi breeze block'),
   F('Kaca Sudut', 'Bukaan & Pagar', { tab: 'types', find: 'Kaca Sudut' }, 'corner glass'),

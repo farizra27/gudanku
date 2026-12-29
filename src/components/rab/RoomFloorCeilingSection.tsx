@@ -41,8 +41,10 @@ export function RoomFloorCeilingSection({
   const linked = parentCeiling(site, r) != null;
   const [manage, setManage] = React.useState(false);
   const setRoom = (p: Partial<RabRoom>) => onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, ...p } : x)) });
+  // 29 Des: Area tanpa pengaturan = tanpa pasangan (lantai rata peil); mengisi salah satunya memakai jenis yang tampil.
+  const bare = !!r.area && !r.floor_finish;
   const setFF = (p: Partial<RabRoomFloorFinish>) => {
-    const next: RabRoomFloorFinish = { ...ff, ...p };
+    const next: RabRoomFloorFinish = { ...(r.area ? { type_id: type.id } : {}), ...ff, ...p };
     (Object.keys(next) as (keyof RabRoomFloorFinish)[]).forEach((k) => next[k] === undefined && delete next[k]);
     setRoom({ floor_finish: Object.keys(next).length ? next : undefined });
   };
@@ -108,7 +110,8 @@ export function RoomFloorCeilingSection({
         <div className="grid grid-cols-2 gap-2">
           <label className={lbl}>
             Jenis
-            <select className={field} disabled={readOnly} value={type.id} onChange={(e) => setFF({ type_id: e.target.value })} data-testid="finish-type">
+            <select className={field} disabled={readOnly} value={bare ? '' : type.id} onChange={(e) => (e.target.value ? setFF({ type_id: e.target.value }) : setRoom({ floor_finish: undefined }))} data-testid="finish-type">
+              {r.area && <option value="">Tanpa pasangan (rata peil)</option>}
               {types.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} · {t.t_cm} cm
@@ -119,7 +122,7 @@ export function RoomFloorCeilingSection({
           <label className={lbl}>
             Tebal ruangan ini (cm)
             <DraftNumber
-              value={ff.t_cm ?? type.t_cm}
+              value={bare ? 0 : ff.t_cm ?? type.t_cm}
               decimals={1}
               disabled={readOnly}
               onCommit={(v) => setFF({ t_cm: v >= 0 && v !== type.t_cm ? v : undefined })}

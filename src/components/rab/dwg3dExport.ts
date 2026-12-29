@@ -138,6 +138,8 @@ function byColor(g: THREE.BufferGeometry, box: boolean): Map<string, number[]> {
 
 const imgOf = async (t: THREE.Texture | null | undefined): Promise<CanvasImageSource | null> => {
   if (!t) return null;
+  // Gambar Desain Lantai digambar ke kanvas keramiknya sesudah dimuat.
+  if (t.userData?.ready) await t.userData.ready;
   const dl = Date.now() + 8000;
   // Foto desain pintu dimuat menyusul oleh TextureLoader.
   while (!t.image && Date.now() < dl) await new Promise((r) => setTimeout(r, 50));

@@ -300,7 +300,7 @@ export function coverZ(site: RabSiteModel, polyOf: (r: RabRoom) => Pt[] | null, 
       if ((r.floor ?? 1) !== floor || !!r.area !== area) continue;
       const poly = polyOf(r);
       if (!poly || !pointInPoly(poly, x, y)) continue;
-      const fin = area ? 0 : finishT(site, r);
+      const fin = finishT(site, r);
       return (base.get(floor) ?? 0) + n(r.peil) + fin + floorDz(site, r, poly, x, y, fin > 0);
     }
     return null;

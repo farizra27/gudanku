@@ -35,7 +35,7 @@ import { dotName } from '@/lib/rab/rabRoomShape';
 import { PIPE_FURN } from '@/lib/rab/rabPipeSnap';
 import type { NetPath } from '@/lib/rab/rabPipeNet';
 import { Pipe3D } from './Pipe3D';
-import { designTexture, floorStyleOf, floorTileTexture, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
+import { designTexture, floorStyleOf, floorTileTexture, onTileImage, planeUV, tileUV, RealKit, sunDirection, worldUV, type SunOpts } from './dwg3dReal';
 import { WALL_FINISHES, type WallFinish } from './dwg3dWall';
 import { allElec, gangOf, lampsOfKey, twoWayOf, unitOf, type PlacedElec } from '@/lib/rab/rabElec';
 import type { PlacedLamp } from '@/lib/rab/rabLamp';
@@ -560,6 +560,15 @@ export function Dwg3DView({
   const doorP = useRef(new Map<string, number>());
   /** Kran & ball valve yang tuasnya diputar dari keadaan awal (kran tertutup, ball valve terbuka). */
   const tapFlip = useRef(new Set<string>());
+
+  // 29 Des: gambar Desain Lantai selesai dimuat → gambar ulang layar 3D.
+  useEffect(() => {
+    const redraw = () => {
+      if (ctx.current) ctx.current.dirty = true;
+    };
+    onTileImage.add(redraw);
+    return () => void onTileImage.delete(redraw);
+  }, []);
 
   const lowestOf = (m: Model3) => (m.base.size ? Math.min(...m.base.keys()) : 1);
 

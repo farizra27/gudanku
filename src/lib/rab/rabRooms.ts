@@ -24,7 +24,7 @@ import { hasRadius, roomFillets } from './rabRadius';
 import { extraWallQty } from './rabExtraWall';
 import { waterproofExplain, waterproofSummary, WP_TYPE_LABEL, type WpType } from './rabWaterproof';
 import { floorOf } from './rabSheet';
-import { tileRoomFilter } from './rabFloorTile';
+import { tiledAreas, tileRoomFilter } from './rabFloorTile';
 import { areaSize, groundAreaTotal } from './rabExterior';
 import { overlayDeduction, roomVoidArea } from './rabRoomExtras';
 import { hasPeil, peilWallExtra, slopeFactor } from './rabPeil';
@@ -306,7 +306,7 @@ export function qtyKindOf(workName: string): QtyKind | null {
   if (/ (bata|batu bata|hebel|bata ringan|batako|bataco|celcon)/.test(t) && / (pasang|pasangan|dinding|tembok)/.test(t)) return 'BATA';
   if (/ dinding (bata|hebel|batako)/.test(t)) return 'BATA';
   if (/ plint| list lantai/.test(t)) return 'KELILING';
-  if (/ (keramik|granit|homogenous|vinyl|parket|teraso)/.test(t)) return / dinding/.test(t) ? null : 'LANTAI';
+  if (/ (keramik|granit|homogenous|vinyl|parket|teraso)/.test(t) || / (marmer|tegel|batu alam) lantai/.test(t)) return / dinding/.test(t) ? null : 'LANTAI';
   if (/ (screed|rabat|urug pasir bawah lantai|lantai kerja)/.test(t)) return 'LANTAI';
   if (/ (daun pintu|kusen pintu|pintu)/.test(t)) return / jendela/.test(t) ? null : 'PINTU';
   if (/ (daun jendela|kusen jendela|jendela)/.test(t)) return 'JENDELA';
@@ -469,10 +469,12 @@ export function autoVolumeFor1(item: Pick<RabWorkItem, 'work_name' | 'unit'>, he
   const kind = qtyKindOf(item.work_name);
   if (!kind || !unitMatches(item.unit || '', kind)) return null;
   // Batch 22: baris keramik berukuran hanya menghitung ruangan yang memakai ukuran itu.
-  const picked = pickRooms(site.rooms, item.work_name, heading);
+  const sized = kind === 'LANTAI' ? tileRoomFilter(site, item.work_name) : null;
+  // 29 Des: Area berkeramik sendiri ikut dihitung di baris keramik berukuran.
+  const picked = pickRooms(sized ? [...site.rooms, ...tiledAreas(site)] : site.rooms, item.work_name, heading);
   // Baris yang menyebut nama ruangan ("keramik 30x30 kamar mandi") tetap milik ruangan itu.
   const byName = picked.some((r) => ` ${normalizeWorkName(item.work_name)} `.includes(` ${normalizeWorkName(r.name)} `));
-  const tileOk = kind === 'LANTAI' && !byName ? tileRoomFilter(site, item.work_name) : null;
+  const tileOk = byName ? null : sized;
   const rooms = tileOk ? picked.filter(tileOk) : picked;
   if (tileOk && picked.length && !rooms.length) return { kind, value: 0, explain: 'Tidak ada ruangan yang memakai keramik ukuran ini', rooms: [] };
   const wallKinds: QtyKind[] = ['BATA', 'PLESTER', 'ACI', 'CAT'];

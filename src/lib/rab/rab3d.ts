@@ -5,10 +5,10 @@
  * tangga (blok per anak tangga), dinding kuda-kuda & bidang atap rooftop, railing/parapet sisi terbuka.
  * Murni hitungan (tanpa three.js) supaya bisa dipakai ulang & diuji.
  */
-import { roomTile, TILE_COLOR, tileFrame } from './rabFloorTile';
+import { roomTile, tileColor, tileFrame } from './rabFloorTile';
 import { clipPiece, wallShapeOf, wallSideH, type LineShape } from './rabWallShape';
 import { beamHosts, formedWallBeams, wallBeamDims, wallBeamSpans } from './rabWallBeam';
-import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RoofTileProfile } from '@/types/rab';
+import type { RabFurniture, RabOpeningType, RabPlumbPipe, RabRoom, RabSiteModel, RabTileKind, RoofTileProfile } from '@/types/rab';
 import { drawWallT, floorKey, layoutSite, placeOpenings, roomEdges, roomPolyOf, type PlacedOpening, type Rect } from './rabPlan';
 import { distToSeg, lineKey, linePoint, pointInPoly, polyArea, relToWorld, sideFromTo, type LineO, type Pt } from './rabGeom';
 import { OPEN_BEAM, headRuns, openHeadOf } from './rabOpenHead';
@@ -239,7 +239,7 @@ export interface Item3 {
   /** Atap genteng berbentuk: bentuk & ukuran efektif keping (m). Mode Realistis menggambar tiap kepingnya timbul. p = 0: keping nok. */
   rt?: { profile: RoofTileProfile; p: number; l: number; matt?: boolean };
   /** Batch 22: keramik ruangan (hanya bila diatur) — ukuran keping (m), warna, pola & kisi di denah. */
-  tile?: { s: number; l: number; color: string; granit: boolean; bond: boolean; ox: number; oy: number; ang: number };
+  tile?: { s: number; l: number; color: string; granit: boolean; bond: boolean; ox: number; oy: number; ang: number; kind?: RabTileKind; design?: string };
   /** Mode Super Realistis: furnitur asal (jenis, posisi, putaran, ukuran, muka lantai) & urutan bagian — untuk diganti model 3D. */
   furn?: { id: string; kind: string; x: number; y: number; rot: number; w: number; l: number; z0: number; part: number };
 }
@@ -418,7 +418,7 @@ function tile3(site: RabSiteModel, r: RabRoom, poly: Pt[]): Item3['tile'] | null
   const t = roomTile(site, r);
   if (!t || poly.length < 3) return null;
   const { o, ang } = tileFrame(site, r, t, poly);
-  return { s: Math.min(t.p_cm, t.l_cm) / 100, l: Math.max(t.p_cm, t.l_cm) / 100, color: t.color || TILE_COLOR, granit: t.kind === 'GRANIT', bond: t.pattern === 'BATA', ox: o[0], oy: o[1], ang };
+  return { s: Math.min(t.p_cm, t.l_cm) / 100, l: Math.max(t.p_cm, t.l_cm) / 100, color: tileColor(t), granit: t.kind === 'GRANIT' || t.kind === 'MARMER', bond: t.pattern === 'BATA', ox: o[0], oy: o[1], ang, ...(t.kind !== 'KERAMIK' && t.kind !== 'GRANIT' ? { kind: t.kind } : {}), ...(t.design_id ? { design: t.design_id } : {}) };
 }
 
 /** Titik berada tepat di samping ruas a–b (bukan melewati ujungnya), paling jauh `off` m. */
@@ -648,13 +648,13 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
       });
       for (const tk of trapSinks) if (tk.host!.id === r.id) holes.push(...tk.ps);
       // Revisi 17 Des: atas pelat = keramik jadi (lantai struktur + tebal pasangan lantai).
-      const fin = r.area || isRooftopRoom(site, r) ? 0 : finishT(site, r);
+      const fin = isRooftopRoom(site, r) ? 0 : finishT(site, r);
       const top = roomZ(r) + fin;
       const thick = (!isDak(r) ? 0.03 : f === lowest ? 0.1 : slabT) + fin;
       const tile = tile3(site, r, room);
       // Revisi 3D 17 Des: kelandaian lantai (peil miring garasi + kemiringan keramik) → pelat miring.
       const tilt = floorTilt(site, r, room, fin > 0);
-      const drain = r.area ? null : drainFloor(site, r, room, fin);
+      const drain = drainFloor(site, r, room, fin);
       // Revisi 20 Des: anchor point kelandaian — pelat dipecah: bagian miring (bibir → anchor) & bagian datar.
       const anc = r.peil_slope ? slopeAnchor(r, room) : null;
       if (anc && anc.S < anc.D - 0.01) {
@@ -2155,7 +2155,7 @@ export function buildModel3(site: RabSiteModel, opts: { struct?: boolean; show?:
         const rp = r ? roomPolyOf(r, pos.get(r.id) as Rect) : null;
         const mx = (sg.x1 + sg.x2) / 2;
         const my = (sg.y1 + sg.y2) / 2;
-        const fin = r && !r.area && !isRooftopRoom(site, r) ? finishT(site, r) : 0;
+        const fin = r && !isRooftopRoom(site, r) ? finishT(site, r) : 0;
         const z = r && rp ? roomZ(r) + fin + floorDz(site, r, rp, mx, my, fin > 0) : (base.get(f) ?? 0);
         if (Math.hypot(sg.x2 - sg.x1, sg.y2 - sg.y1) < 0.02) continue;
         items.push({ kind: 'FRAME', floor: f, color: '#57534e', solid: { type: 'box', p0: [sg.x1, sg.y1], p1: [sg.x2, sg.y2], t: 0.015, z0: z, z1: z + 0.1 } });
