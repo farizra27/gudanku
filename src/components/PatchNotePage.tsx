@@ -61,17 +61,18 @@ function Day({ d, list, open, latest }: { d: PatchDay; list: PatchEntry[]; open:
   );
 }
 
-export function PatchNotePage() {
+/** `embed`: di dalam jendela yang sudah berjudul (Editor DWG); `app`: aplikasi yang dipilih lebih dulu. */
+export function PatchNotePage({ embed, app: first = '' }: { embed?: boolean; app?: PatchApp | '' } = {}) {
   const days = useMemo(() => patchDays(PATCH_ENTRIES), []);
-  const [app, setApp] = useState<PatchApp | ''>('');
+  const [app, setApp] = useState<PatchApp | ''>(first);
   const [n, setN] = useState(STEP);
   useEffect(() => markPatchSeen(days[0].version), [days]);
   const shown = days.map((d) => ({ d, list: d.entries.filter((e) => !app || e.app === app) })).filter((x) => x.list.length > 0);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Patch Note</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        {!embed && <h1 className="mb-1 text-xl font-bold text-slate-900">Patch Note</h1>}
+        <p className="text-sm text-slate-600">
           Versi sekarang <b className="tabular-nums text-slate-900">{days[0].version}</b>, {dateText(days[0].date)}.
         </p>
       </div>

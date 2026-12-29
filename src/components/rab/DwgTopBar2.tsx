@@ -25,12 +25,14 @@ import {
   X,
   Settings2,
   SlidersHorizontal,
+  Sparkles,
   Wrench,
   SquareDashedMousePointer,
 } from 'lucide-react';
 import type { BeamFilter } from '@/lib/rab/rabStructure';
 import { PDF_STROKE } from '@/lib/rab/rabPdf';
 import { accHidden } from '@/lib/rab/rabHide';
+import { latestPatch, seenPatch } from '@/lib/patchSeen';
 import { btnSecondary } from './RabUi';
 import { BEAM_COLOR, DAK_COLOR, ToolMenu, type ShowExtra, type StructTool, type ToolMenuItem } from './StructureTools';
 
@@ -279,6 +281,8 @@ export interface TopBar2Props {
   structBelow?: boolean;
   uiScale?: number;
   onUiScale?: (v: number) => void;
+  /** Buka riwayat pembaruan aplikasi. */
+  onPatchNote: () => void;
   style?: React.CSSProperties;
 }
 
@@ -624,6 +628,7 @@ export function DwgTopBar2(p: TopBar2Props) {
             <FontSlider label="Font dots" value={p.fontDot} onChange={p.onFontDot} testId="font-dot" />
           </div>
           {mobile && p.onUiScale && <ScaleChoice label="Skala UI" value={p.uiScale ?? 100} onChange={p.onUiScale} testId="ui-scale" />}
+          <PatchNoteButton onClick={p.onPatchNote} />
         </Card>
       ),
     },
@@ -671,6 +676,36 @@ function ScaleChoice({ label, value, onChange, testId }: { label: string; value:
         );
       })}
     </div>
+  );
+}
+
+/** Patch Note: nomor versi sekarang, bertanda "Baru" selama pembaruan terakhir belum dibuka di perangkat ini. */
+function PatchNoteButton({ onClick }: { onClick: () => void }) {
+  const [now, setNow] = React.useState<{ version: string; fresh: boolean } | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    void latestPatch().then((d) => {
+      if (alive && d) setNow({ version: d.version, fresh: seenPatch() !== d.version });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <button
+      type="button"
+      className="flex min-h-[36px] w-full items-center gap-2 rounded-control border border-slate-200 bg-white px-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50"
+      onClick={() => {
+        setNow((v) => v && { ...v, fresh: false });
+        onClick();
+      }}
+      data-testid="dwg-patch-open"
+    >
+      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="flex-1">Patch Note</span>
+      {now?.fresh && <span className="rounded-full bg-primary px-1.5 py-px text-[0.6875rem] font-bold text-primary-fg">Baru</span>}
+      {now && <span className="tabular-nums text-slate-600">{now.version}</span>}
+    </button>
   );
 }
 

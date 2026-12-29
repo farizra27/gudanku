@@ -16,7 +16,7 @@ import { pointInPoly } from './rabGeom';
 import { isRooftopRoom } from './rabRooftopIds';
 
 export type SearchPick = 'room' | 'area' | 'stair' | 'furn' | 'op' | 'lamp' | 'elec' | 'pipe' | 'land';
-export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock' | 'calc' | 'shot' | 'help' | 'measure';
+export type SearchDo = 'pdf' | 'work' | 'exp3d' | 'view2d' | 'view3d' | 'elev' | 'note' | 'add-room' | 'dims' | 'lock' | 'calc' | 'shot' | 'help' | 'measure' | 'patch';
 
 export interface SearchGo {
   floor?: number;
@@ -136,6 +136,7 @@ const FEATURES: SearchHit[] = [
   F('Edit Struktur: tambah / hapus kolom, sloof, balok, plint, lisplang', 'Top bar', { bar: 'bar-edit-struktur' }, 'ring balok cakar ayam alat'),
   F('Overlay lantai', 'Overlay', { bar: 'bar-alat' }, 'bayangan lantai lain sejajarkan geser'),
   F('Font ruangan & font dots', 'Teks & Dots', { bar: 'bar-settings', el: 'font-room' }, 'besar huruf nama ruangan skala ui'),
+  F('Patch Note', 'Teks & Dots', { do: 'patch' }, 'versi riwayat pembaruan update terbaru changelog settings'),
   ...FURNITURE_KINDS.map((k) => F(`Tambah ${FURNITURE_LABEL[k]}`, k === 'MEJA_BETON' || k === 'DINDING_MEJA' ? 'Finishing, Beton non-Struktur' : 'Finishing, Furniture', { tab: 'finish', fin: k === 'MEJA_BETON' || k === 'DINDING_MEJA' ? 'beton' : 'furn', find: FURNITURE_LABEL[k] }, 'furnitur aset')),
   ...LAMP_TYPES.map((k) => F(/^lampu/i.test(LAMP_META[k].label) ? LAMP_META[k].label : `Lampu ${LAMP_META[k].label}`, 'Finishing, Lighting', { tab: 'finish', fin: 'light', find: LAMP_META[k].label })),
 ];
