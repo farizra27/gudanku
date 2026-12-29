@@ -266,7 +266,7 @@ export const PUSTAKA: Pustaka[] = [
       go: { tab: 'plot' }, kw: 'kavling plot lahan batas site', rel: ['dinding-tanah', 'potong-garis', 'arah-fasad'],
     }],
     ['dinding-tanah', 'Dinding dan struktur tanah', 'Tembok keliling di garis tanah, lengkap dengan kolom, balok, sloof, dan pondasinya.', {
-      how: ['Di tab *Luas Tanah*, atur penempatan dan tinggi dinding untuk semua sisi atau per sisi.', 'Nyalakan bagian struktur yang diperlukan dan tambahkan bukaan gerbang.'],
+      how: ['Di tab *Luas Tanah*, atur penempatan dan tinggi dinding untuk semua sisi atau per sisi.', 'Nyalakan bagian struktur yang diperlukan dan tambahkan bukaan gerbang.', 'Tekan *Edit struktur di denah* untuk mengubah satu per satu: klik kolom, sloof, balok, atau pondasinya, lalu seret, ubah ukurannya, atau hapus. *Kembalikan semua* mengembalikan yang buatan sistem.'],
       logic: ['Bagian yang berimpit dengan dinding bangunan memakai struktur bangunan, jadi tidak terhitung dua kali.', 'Kolom anak dan balok hanya dipasang di sisi yang berdinding.', 'Bisa dihubungkan tegak lurus ke dinding bangunan terdekat.'],
       num: [['Tinggi dinding', '2 m (0,3 sampai 12)'], ['Jarak kolom induk', '3 m'], ['Hubungan terjauh', '4 m']],
       rab: 'Masuk RAB, termasuk besinya.', go: { tab: 'plot' }, kw: 'pagar keliling tembok batas gerbang', rel: ['tanah'],

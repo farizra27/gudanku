@@ -106,6 +106,7 @@ const FEATURES: SearchHit[] = [
   F('Tambah Catatan', 'Alat & Overlay', { do: 'note' }, 'teks tulisan note'),
   F('Grup Ruangan', 'Sidebar', { tab: 'group' }, 'group kelompok pilih banyak multiple select setelan bersama'),
   F('Luas Tanah', 'Sidebar', { tab: 'plot' }, 'kavling lahan plot batas dinding tanah gerbang bring to top'),
+  F('Edit struktur tanah', 'Luas Tanah', { tab: 'plot', find: 'Struktur tanah' }, 'kolom tanah sloof tanah balok tanah pondasi pagar keliling geser hapus tambah ukuran'),
   F('Fasad menghadap & kompas', 'Luas Tanah', { tab: 'plot', find: 'Fasad menghadap' }, 'utara arah putar denah kompas orientasi'),
   F('Cek Denah', 'Sidebar', { tab: 'check' }, 'peringatan periksa salah tabrakan'),
   F('Pustaka', 'Sidebar', { tab: 'guide' }, 'belajar penjelasan logic rumus panduan bantuan help'),

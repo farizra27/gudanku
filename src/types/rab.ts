@@ -1718,6 +1718,28 @@ export interface RabPlotFrame {
   out?: RabPlotPaint;
   /** Setelan per sisi, kunci = nomor sisi (0 = A-B). */
   sides?: Record<string, RabPlotSide>;
+  /** Struktur yang diubah satu per satu: kunci buatan sistem (lihat landFrame) = perubahannya, kunci "+…" = tambahan sendiri. */
+  items?: Record<string, RabLandItem>;
+}
+export type RabLandKind = 'K1' | 'KP' | 'SLOOF' | 'INDUK' | 'ANAK' | 'PONDASI';
+/** Satu kolom / balok / sloof / pondasi tanah. Letak disimpan terhadap sisi `side`: [m dari titik awal sisi, m ke dalam tanah]. */
+export interface RabLandItem {
+  kind?: RabLandKind;
+  /** Dihapus (hanya struktur buatan sistem; tambahan sendiri langsung dibuang). */
+  off?: boolean;
+  side?: number;
+  a?: [number, number];
+  /** Ujung kedua (balok, sloof, pondasi). */
+  b?: [number, number];
+  /** Putaran kolom terhadap arah sisinya (°). */
+  rot?: number;
+  w?: number;
+  /** Kolom: ukuran kedua. */
+  l?: number;
+  /** Kolom: tinggi dari muka tanah; balok & sloof: tinggi penampang (m). */
+  h?: number;
+  /** Balok: tepi atas dari muka tanah (m). */
+  top?: number;
 }
 /** IN = warna cat interior bangunan, OUT = warna cat eksterior bangunan; `color` = warna sendiri. */
 export interface RabPlotPaint {

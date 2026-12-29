@@ -1,7 +1,7 @@
 'use client';
 /** 27 Des: dinding & struktur milik tanah di kartu tab Luas Tanah, dan gambarnya di kanvas selama tanahnya dipilih. */
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, PencilRuler } from 'lucide-react';
 import type { RabPlot, RabPlotFrame, RabPlotPaint, RabPlotSide, RabSiteModel } from '@/types/rab';
 import { floorName } from '@/lib/rab/rabFloors';
 import { normHex, PAINT_IN_DEFAULT, PAINT_OUT_DEFAULT } from '@/lib/rab/rabPaint';
@@ -9,25 +9,25 @@ import { plotSides } from '@/lib/rab/rabPlot';
 import { bandQuad, colQuad, facePaint, FRAME_GAP, FRAME_H, FRAME_LINK, landFloor, landFrame, landTotals, patchSide, sideHeight } from '@/lib/rab/rabPlotFrame';
 import { SIDE_LABEL } from '@/lib/rab/rabRooms';
 import { emitSideFocus } from '@/lib/rab/sideFocus';
-import { DraftNumber, Toggle } from './RabUi';
+import { btnSecondary, DraftNumber, Toggle } from './RabUi';
 
 const lbl = 'flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600';
 const field = 'h-10 w-full rounded-control border border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 disabled:bg-slate-50 disabled:text-slate-500';
 const h4 = 'text-xs font-bold text-slate-900';
 const n1 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 const n2 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
-const COLOR = { KOLOM: '#c026d3', ANAK: '#0369a1', SLOOF: '#0d9488', BALOK: '#7c3aed', BALOK_ANAK: '#ea580c', PONDASI: '#64748b' };
+export const LAND_COLOR = { KOLOM: '#c026d3', ANAK: '#0369a1', SLOOF: '#0d9488', BALOK: '#7c3aed', BALOK_ANAK: '#ea580c', PONDASI: '#64748b' };
 const WALLS = ['LUAR', 'DEMPET_TETANGGA', 'DEMPET_RUANG'] as const;
 const PARTS: [keyof RabPlotFrame & ('kolom' | 'kolom_anak' | 'induk' | 'anak' | 'sloof' | 'pondasi'), string, string][] = [
-  ['kolom', 'Kolom induk', COLOR.KOLOM],
-  ['kolom_anak', 'Kolom anak', COLOR.ANAK],
-  ['induk', 'Balok induk', COLOR.BALOK],
-  ['anak', 'Balok anak', COLOR.BALOK_ANAK],
-  ['sloof', 'Sloof', COLOR.SLOOF],
-  ['pondasi', 'Pondasi', COLOR.PONDASI],
+  ['kolom', 'Kolom induk', LAND_COLOR.KOLOM],
+  ['kolom_anak', 'Kolom anak', LAND_COLOR.ANAK],
+  ['induk', 'Balok induk', LAND_COLOR.BALOK],
+  ['anak', 'Balok anak', LAND_COLOR.BALOK_ANAK],
+  ['sloof', 'Sloof', LAND_COLOR.SLOOF],
+  ['pondasi', 'Pondasi', LAND_COLOR.PONDASI],
 ];
 
-export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: RabSiteModel; floor: number; p: RabPlot; readOnly: boolean; onFrame: (f: RabPlotFrame) => void }) {
+export function PlotFrameSection({ site, floor, p, readOnly, onFrame, onEdit }: { site: RabSiteModel; floor: number; p: RabPlot; readOnly: boolean; onFrame: (f: RabPlotFrame) => void; onEdit?: () => void }) {
   const f = p.frame ?? {};
   const [open, setOpen] = React.useState<number | null>(null);
   const [scope, setScope] = React.useState(-1);
@@ -155,6 +155,12 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
             <DraftNumber value={f.gap ?? FRAME_GAP} decimals={2} disabled={readOnly} aria-label="Jarak terjauh antar kolom induk" className={`${field} text-right tabular-nums`} onCommit={(v) => set({ gap: v >= 0.5 ? v : undefined })} data-testid="plot-frame-gap" />
           </label>
         </div>
+        {onEdit && !readOnly && (
+          <>
+            <button type="button" className={`${btnSecondary} !min-h-[40px]`} onClick={onEdit} data-testid="plot-struct-edit"><PencilRuler /> Edit struktur di denah</button>
+            <p className="text-xs text-slate-600">Klik satu kolom, balok, sloof, atau pondasi untuk menggeser, mengubah ukuran, atau menghapusnya, dan tambahkan yang baru.</p>
+          </>
+        )}
         {needWall && <p className="rounded-control bg-amber-50 px-2 py-1.5 text-xs text-amber-900" data-testid="plot-need-wall">Balok dan kolom anak hanya dibuat di sisi yang berdinding. Pilih penempatan dinding dulu.</p>}
         {sum.length > 0 && <p className="text-xs text-slate-600" data-testid="plot-frame-sum">{sum.join(', ')}. Masuk ke RAB.</p>}
         {sum.length > 0 && floor !== low && <p className="text-xs text-slate-600">Dinding dan struktur tanah digambar di {floorName(site, low)}.</p>}
@@ -211,17 +217,18 @@ export function PlotFrameSection({ site, floor, p, readOnly, onFrame }: { site: 
 const str = (q: [number, number][]) => q.map((v) => v.join(',')).join(' ');
 
 /** Semua struktur tanah yang dipilih, tanpa perlu menyalakan filter Tampilan. */
-export function PlotFrameLayer({ site, plot }: { site: RabSiteModel; plot: RabPlot }) {
+export function PlotFrameLayer({ site, plot, skip }: { site: RabSiteModel; plot: RabPlot; /** Bagian yang digambar lapisan Edit Struktur Tanah. */ skip?: string }) {
   const F = React.useMemo(() => landFrame(site), [site]);
-  const cols = F.cols.filter((c) => c.plot.id === plot.id);
-  const beams = F.beams.filter((b) => b.plot.id === plot.id);
-  if (!cols.length && !beams.length && !F.stone.some((s) => s.plot.id === plot.id)) return null;
+  const cols = skip === 'KOLOM' ? [] : F.cols.filter((c) => c.plot.id === plot.id);
+  const beams = F.beams.filter((b) => b.plot.id === plot.id && b.kind !== skip);
+  const stone = skip === 'PONDASI' ? [] : F.stone.filter((s) => s.plot.id === plot.id);
+  if (!cols.length && !beams.length && !stone.length) return null;
   return (
     <g pointerEvents="none" data-testid="plot-frame-layer">
-      {F.stone.filter((s) => s.plot.id === plot.id).map((s, i) => <polygon key={`p${i}`} points={str(bandQuad({ ...s, w: 0.6 }))} fill={COLOR.PONDASI} fillOpacity={0.12} stroke={COLOR.PONDASI} strokeWidth={0.02} strokeDasharray="0.12 0.08" data-testid="land-stone" />)}
-      {beams.filter((b) => b.kind === 'SLOOF').map((b, i) => <polygon key={`s${i}`} points={str(bandQuad({ ...b, w: b.w + 0.12 }))} fill={COLOR.SLOOF} fillOpacity={0.18} stroke={COLOR.SLOOF} strokeWidth={0.025} data-testid="land-sloof" data-link={b.link || undefined} />)}
-      {beams.filter((b) => b.kind !== 'SLOOF').map((b, i) => <polygon key={`b${i}`} points={str(bandQuad({ ...b, w: b.kind === 'ANAK' ? b.w / 3 : b.w }))} fill={b.kind === 'ANAK' ? COLOR.BALOK_ANAK : COLOR.BALOK} fillOpacity={0.35} stroke={b.kind === 'ANAK' ? COLOR.BALOK_ANAK : COLOR.BALOK} strokeWidth={0.02} data-testid="land-beam" data-link={b.link || undefined} />)}
-      {cols.map((c, i) => <polygon key={`c${i}`} points={str(colQuad(c))} fill={c.kind === 'K1' ? COLOR.KOLOM : COLOR.ANAK} stroke="#fff" strokeWidth={0.015} data-testid="land-col" data-kind={c.kind} />)}
+      {stone.map((s, i) => <polygon key={`p${i}`} points={str(bandQuad({ ...s, w: 0.6 }))} fill={LAND_COLOR.PONDASI} fillOpacity={0.12} stroke={LAND_COLOR.PONDASI} strokeWidth={0.02} strokeDasharray="0.12 0.08" data-testid="land-stone" />)}
+      {beams.filter((b) => b.kind === 'SLOOF').map((b, i) => <polygon key={`s${i}`} points={str(bandQuad({ ...b, w: b.w + 0.12 }))} fill={LAND_COLOR.SLOOF} fillOpacity={0.18} stroke={LAND_COLOR.SLOOF} strokeWidth={0.025} data-testid="land-sloof" data-link={b.link || undefined} />)}
+      {beams.filter((b) => b.kind !== 'SLOOF').map((b, i) => <polygon key={`b${i}`} points={str(bandQuad({ ...b, w: b.kind === 'ANAK' ? b.w / 3 : b.w }))} fill={b.kind === 'ANAK' ? LAND_COLOR.BALOK_ANAK : LAND_COLOR.BALOK} fillOpacity={0.35} stroke={b.kind === 'ANAK' ? LAND_COLOR.BALOK_ANAK : LAND_COLOR.BALOK} strokeWidth={0.02} data-testid="land-beam" data-link={b.link || undefined} />)}
+      {cols.map((c, i) => <polygon key={`c${i}`} points={str(colQuad(c))} fill={c.kind === 'K1' ? LAND_COLOR.KOLOM : LAND_COLOR.ANAK} stroke="#fff" strokeWidth={0.015} data-testid="land-col" data-kind={c.kind} />)}
     </g>
   );
 }

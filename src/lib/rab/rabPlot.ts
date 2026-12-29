@@ -4,6 +4,7 @@
  */
 import type { RabPlot, RabPlotFrame, RabRoom, RabSiteModel } from '@/types/rab';
 import { bboxOf, centroidOf, interArea, pointInPoly, polyArea, rotatePt, type Pt } from './rabGeom';
+import { carryLandItems } from './rabPlotFrame';
 import { floorKey, floorsOf, layoutSite, roomPolyOf, type Prim } from './rabPlan';
 import { dotLabel } from './rabRoomExtras';
 
@@ -55,7 +56,7 @@ export const setPlot = (site: RabSiteModel, id: string, patch: Partial<RabPlot>)
 /** Titik ditambah / dihapus: setelan dinding & struktur tiap sisi ikut sisinya. Sisi yang dibelah menurunkan setelannya ke kedua bagian. */
 function carryFrame(p: RabPlot, pts: Pt[]): Partial<RabPlot> {
   const [N, d] = [p.pts.length, pts.length - p.pts.length];
-  if (!p.frame?.sides || Math.abs(d) !== 1) return {};
+  if (!(p.frame?.sides || p.frame?.items) || Math.abs(d) !== 1) return {};
   const long = d > 0 ? pts : p.pts;
   const short = d > 0 ? p.pts : pts;
   let k = short.findIndex((q, i) => q[0] !== long[i][0] || q[1] !== long[i][1]);
@@ -64,11 +65,14 @@ function carryFrame(p: RabPlot, pts: Pt[]): Partial<RabPlot> {
   const sides: NonNullable<RabPlotFrame['sides']> = {};
   pts.forEach((_, i) => {
     // Titik k hilang: sisi sebelumnya (k − 1) menyambung sampai titik berikutnya.
-    const s = p.frame!.sides![String((from(i) + N) % N)];
+    const s = p.frame!.sides?.[String((from(i) + N) % N)];
     // Gerbang di sisi yang dibelah hanya ikut bagian pertamanya.
     if (s) sides[String(i)] = d > 0 && i === k ? { ...s, gate: undefined } : s;
   });
-  return { frame: { ...p.frame, sides } };
+  // Titik k ditambah: sisi lama k − 1 terbelah. Titik k dihapus: sisi lama k − 1 dan k menyatu.
+  const gone = d > 0 ? [(k - 1 + N) % N] : [(k - 1 + N) % N, k % N];
+  const items = carryLandItems(p, pts, (i) => (from(i) + N) % N, gone, (c) => (d > 0 ? (c < k ? c : c + 1) : c === k ? null : c < k ? c : c - 1));
+  return { frame: { ...p.frame, sides: p.frame.sides && sides, items } };
 }
 export const addPlot = (site: RabSiteModel, p: RabPlot): RabSiteModel => ({ ...site, plots: [...(site.plots || []), p] });
 export function removePlot(site: RabSiteModel, id: string): RabSiteModel {

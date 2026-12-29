@@ -16,7 +16,7 @@ import { DraftNumber, btnGhostSm, btnPrimary } from './RabUi';
 
 import type { EditBeam, EditBeamPatch } from '@/lib/rab/rabBeamEdit';
 
-export type StructTool = null | 'addRoom' | 'cut' | 'dots' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
+export type StructTool = null | 'addRoom' | 'cut' | 'landEdit' | 'dots' | 'addKP' | 'sloof' | 'addSloof' | 'addBeamInduk' | 'addBeamAnak' | 'addRing' | 'delBeam' | 'plint' | 'addPlint' | 'addWallAnak' | 'addWallGantung' | 'lisplang';
 
 export const BEAM_LABEL: Record<BeamFilter, string> = {
   SLOOF: 'Sloof',
@@ -197,7 +197,10 @@ export function ColumnInspector({
   stepCm = 10,
   onStepCm,
   sheet = false,
+  land,
 }: {
+  /** 29 Des: kolom milik tanah (bebas letaknya, tingginya dari muka tanah). */
+  land?: 'AUTO' | 'EDITED' | 'ADDED';
   /** Revisi 17 Des: tampil sebagai panel bawah (HP). */
   sheet?: boolean;
   col: ColumnPoint;
@@ -270,7 +273,7 @@ export function ColumnInspector({
         </div>
         <div className="flex shrink-0 items-center">
           {!readOnly && (col.suggested || col.key) && !col.manual_id && (
-            <button type="button" className={iconBtn} onClick={onReset} data-testid="column-reset" title="Kembalikan jenis ke saran sistem" aria-label="Kembalikan jenis ke saran sistem">
+            <button type="button" className={iconBtn} onClick={onReset} data-testid="column-reset" title={land ? 'Kembalikan ke asli' : 'Kembalikan jenis ke saran sistem'} aria-label={land ? 'Kembalikan ke asli' : 'Kembalikan jenis ke saran sistem'}>
               <Undo2 />
             </button>
           )}
@@ -290,7 +293,9 @@ export function ColumnInspector({
         </div>
       </div>
       <div className="rounded-control bg-slate-50 px-2 py-1.5 text-slate-600" data-testid="column-history">
-        {col.manual_id
+        {land
+          ? { AUTO: 'Kolom tanah buatan sistem.', EDITED: 'Kolom tanah buatan sistem, sudah diubah.', ADDED: 'Kolom tanah tambahan.' }[land] + ' Seret di denah untuk menggeser.'
+          : col.manual_id
           ? 'Kolom tambahan user (bukan saran sistem). Drag untuk menggeser di sepanjang dinding.'
           : col.suggested
             ? `Sistem menyarankan ${KIND_NAME[col.suggested]}, diubah user menjadi ${KIND_NAME[col.kind]}.`
@@ -369,10 +374,10 @@ export function ColumnInspector({
                   </button>
                 )}
               </div>
-              {(col.kind === 'KP' || !!col.par || !!col.own_h) && (
+              {(land || col.kind === 'KP' || !!col.par || !!col.own_h) && (
                 <div className="flex flex-col gap-1" data-testid="column-height">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-slate-600">{col.kind === 'KP' ? 'Tinggi Kolom Praktis' : 'Tinggi kolom'}</span>
+                    <span className="font-semibold text-slate-600">{land ? 'Tinggi dari tanah' : col.kind === 'KP' ? 'Tinggi Kolom Praktis' : 'Tinggi kolom'}</span>
                     <DraftNumber value={cm(col.height)} decimals={1} onCommit={(v) => onPatch({ h: v > 0 ? v / 100 : 0 })} className={inp} aria-label="Tinggi kolom (cm)" data-testid="column-h" />
                     <span className="text-slate-500">cm</span>
                     {!!col.own_h && (
@@ -694,6 +699,8 @@ export function BeamInspector({
   beam,
   info,
   defaults,
+  title,
+  extra,
   readOnly,
   onPatch,
   onDelete,
@@ -704,6 +711,9 @@ export function BeamInspector({
   /** Informasi besi ruas ini. */
   info?: React.ReactNode;
   defaults: { w: number; h: number };
+  /** Nama lain (pondasi tanah): tanpa isian lebar & tinggi. */
+  title?: string;
+  extra?: React.ReactNode;
   readOnly: boolean;
   onPatch: (p: EditBeamPatch) => void;
   onDelete: () => void;
@@ -724,7 +734,7 @@ export function BeamInspector({
     <div className="pointer-events-auto flex max-h-[62dvh] w-full max-w-md flex-col gap-2 overflow-y-auto rounded-card border border-fuchsia-200 bg-white/95 p-3 text-xs shadow-lg backdrop-blur" data-testid="beam-inspector">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-900">
-          {beam.kind === 'SLOOF' ? 'Sloof' : beam.layer === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`} · {Math.round(len * 100)}×{Math.round(w * 100)}×{Math.round(h * 100)} cm
+          {title ?? (beam.kind === 'SLOOF' ? 'Sloof' : beam.layer === 'RING' ? 'Ring Balok' : `Balok ${beam.kind === 'ANAK' ? 'Anak' : 'Induk'}`)} · {title ? `${(Math.round(len * 100) / 100).toLocaleString('id-ID')} m` : `${Math.round(len * 100)}×${Math.round(w * 100)}×${Math.round(h * 100)} cm`}
           <span className="ml-1.5 font-semibold text-slate-500" data-testid="beam-origin">{beam.auto ? 'asli sistem' : beam.key ? 'asli, sudah diubah' : 'tambahan'}</span>
         </span>
         <button type="button" aria-label="Tutup inspektor balok" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose}>
@@ -742,6 +752,8 @@ export function BeamInspector({
               P (m)
               <DraftNumber value={Math.round(len * 100) / 100} decimals={2} onCommit={setLen} className={inp} aria-label="Panjang balok" />
             </label>
+            {!title && (
+              <>
             <label className="flex flex-col gap-0.5 font-semibold text-slate-600">
               L (cm)
               <DraftNumber value={Math.round(w * 1000) / 10} decimals={1} onCommit={(v) => onPatch({ w: v > 0 ? v / 100 : undefined })} className={inp} aria-label="Lebar balok" />
@@ -750,7 +762,10 @@ export function BeamInspector({
               T (cm)
               <DraftNumber value={Math.round(h * 1000) / 10} decimals={1} onCommit={(v) => onPatch({ h: v > 0 ? v / 100 : undefined })} className={inp} aria-label="Tinggi balok" />
             </label>
+              </>
+            )}
           </div>
+          {extra}
           <div className="grid grid-cols-4 gap-1.5">
             {(['x1', 'y1', 'x2', 'y2'] as const).map((k) => (
               <label key={k} className="flex flex-col gap-0.5 font-semibold text-slate-600">
@@ -775,7 +790,7 @@ export function BeamInspector({
               </button>
             )}
             <button type="button" className={`${btnGhostSm} text-red-700`} onClick={onDelete} data-testid="beam-delete">
-              <Trash2 /> Hapus {beam.kind === 'SLOOF' ? 'sloof' : 'balok'}
+              <Trash2 /> Hapus {title ? title.toLowerCase() : beam.kind === 'SLOOF' ? 'sloof' : 'balok'}
             </button>
             {onRestore && (
               <button type="button" className={btnGhostSm} onClick={onRestore} data-testid="beam-to-original">

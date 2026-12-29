@@ -33,7 +33,7 @@ export const PlotIcon = () => (
   </svg>
 );
 
-export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, onCut }: { site: RabSiteModel; floor: number; readOnly: boolean; selected: string | null; onSelect: (id: string | null) => void; onSite: (s: RabSiteModel) => void; /** Potong bangunan mengikuti batas tanah ini. */ onCut: (id: string) => void }) {
+export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, onCut, onStruct }: { onStruct?: (plotId: string) => void; site: RabSiteModel; floor: number; readOnly: boolean; selected: string | null; onSelect: (id: string | null) => void; onSite: (s: RabSiteModel) => void; /** Potong bangunan mengikuti batas tanah ini. */ onCut: (id: string) => void }) {
   const plots = site.plots || [];
   const use = React.useMemo(() => plotUse(site, floor), [site, floor]);
   const [make, setMake] = React.useState<null | 'SIZE' | 'SIDES'>(null);
@@ -73,7 +73,7 @@ export function PlotPanel({ site, floor, readOnly, selected, onSelect, onSite, o
       {site.rooms.length > 0 && <FacingCard site={site} readOnly={readOnly} onSite={onSite} />}
 
       {plots.map((p) => (
-        <PlotCard key={p.id} site={site} floor={floor} p={p} open={selected === p.id} readOnly={readOnly} onOpen={() => onSelect(selected === p.id ? null : p.id)} onSelect={onSelect} onSite={onSite} onCut={() => onCut(p.id)} />
+        <PlotCard key={p.id} onStruct={onStruct && (() => onStruct(p.id))} site={site} floor={floor} p={p} open={selected === p.id} readOnly={readOnly} onOpen={() => onSelect(selected === p.id ? null : p.id)} onSelect={onSelect} onSite={onSite} onCut={() => onCut(p.id)} />
       ))}
 
       {!readOnly && (
@@ -187,7 +187,7 @@ function NewPlot({ site, kind, onAdd, onCancel }: { site: RabSiteModel; kind: 'S
   );
 }
 
-function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, onCut }: { site: RabSiteModel; floor: number; p: RabPlot; open: boolean; readOnly: boolean; onOpen: () => void; onSelect: (id: string | null) => void; onSite: (s: RabSiteModel) => void; onCut: () => void }) {
+function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, onCut, onStruct }: { onStruct?: () => void; site: RabSiteModel; floor: number; p: RabPlot; open: boolean; readOnly: boolean; onOpen: () => void; onSelect: (id: string | null) => void; onSite: (s: RabSiteModel) => void; onCut: () => void }) {
   const patch = (q: Partial<RabPlot>) => onSite(setPlot(site, p.id, q));
   const b = bboxOf(p.pts);
   const ro = readOnly || !!p.lock;
@@ -288,7 +288,7 @@ function PlotCard({ site, floor, p, open, readOnly, onOpen, onSelect, onSite, on
             </ul>
           </div>
 
-          <PlotFrameSection site={site} floor={floor} p={p} readOnly={readOnly} onFrame={(f) => patch({ frame: Object.values(f).some((v) => v !== undefined) ? f : undefined })} />
+          <PlotFrameSection site={site} floor={floor} p={p} readOnly={readOnly} onFrame={(f) => patch({ frame: Object.values(f).some((v) => v !== undefined) ? f : undefined })} onEdit={onStruct} />
 
           <div className="flex items-center gap-2">
             <span className="flex-1 text-[0.8125rem] text-slate-800">Putar (°)</span>
