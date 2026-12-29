@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { pointInPoly } from '@/lib/rab/rabGeom';
 import { makeWallTex, type WallFinish, type WallTex } from './dwg3dWall';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SuperFx } from './dwg3dFx';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -721,6 +722,10 @@ const INDOOR_SKY = new THREE.Color(0xfffaf2);
 const INDOOR_SOIL = new THREE.Color(0xe6dccd);
 
 export class RealKit {
+  /** 29 Des: efek mode Super Realistis; null di mode Realistis. */
+  fx: SuperFx | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private bloomK = 0.12;
   private tex = new Map<TexName, THREE.CanvasTexture>();
   private tileNormal: THREE.CanvasTexture | null = null;
   private photos = new Map<PhotoName, PhotoSet>();
@@ -841,6 +846,23 @@ export class RealKit {
   private finish: WallFinish = 'HALUS';
   private walls = new Map<WallFinish, WallTex>();
 
+  /** Nyalakan/matikan efek Super Realistis; material dibuat ulang karena shadernya berbeda. */
+  setFx(on: boolean) {
+    if (on === !!this.fx) return;
+    if (this.fx) {
+      this.lights.remove(this.fx.dome);
+      this.fx.dispose();
+    }
+    this.fx = on ? new SuperFx(this.mobile) : null;
+    if (this.fx) this.lights.add(this.fx.dome);
+    for (const m of this.mats.values()) m.dispose();
+    this.mats.clear();
+    if (this.ground) {
+      (this.ground.material as THREE.Material).dispose();
+      this.ground.material = new THREE.MeshStandardMaterial({ roughness: 1 });
+    }
+  }
+
   /** Ganti tekstur dinding; material lama dibuang supaya dibuat ulang. */
   setFinish(f: WallFinish) {
     if (f === this.finish) return;
@@ -867,6 +889,7 @@ export class RealKit {
     if (!m) {
       m = spec.make();
       m.userData.kit = true;
+      this.fx?.patch(m, this.fx.kindOf(it, m));
       if (sel && m instanceof THREE.MeshStandardMaterial) {
         m.emissive = new THREE.Color(0xfacc15);
         m.emissiveIntensity = 0.35;
@@ -1124,6 +1147,7 @@ export class RealKit {
     const b = model.bounds;
     this.frame = { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, half: Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 6, z1: Math.max(b.z1, 3) };
     this.setCovers(model);
+    this.fx?.setModel(model);
     this.applySun(scene);
     if (!this.lights.parent) scene.add(this.lights);
     // Tanah rumput (luas), dimiringkan seperti grid bila tanah berkelandaian.
@@ -1164,6 +1188,7 @@ export class RealKit {
       Object.assign(gm, gp);
       gm.needsUpdate = true;
     }
+    this.fx?.patch(gm, 'grass');
     this.ground.position.copy(groundCenter);
     this.ground.position.y = groundY - 0.01;
     if (groundRot) this.ground.rotation.copy(groundRot);
@@ -1226,6 +1251,9 @@ export class RealKit {
     }
     const fogDay = new THREE.Color(this.skyTex ? 0xb4bccb : 0xdfe8f2);
     scene.fog = new THREE.Fog(new THREE.Color(0x0b1022).lerp(fogDay, day).getHex(), half * 5, half * 18);
+    this.fx?.setSun(dir, elev, day, this.sun, half, scene.background === this.skyTex || scene.background === this.nightTex ? (scene.background as THREE.Texture | null) : null, scene.backgroundIntensity);
+    // Super Realistis: lampu & langit terang berpendar lebih kuat saat gelap.
+    this.bloomK = this.fx ? 0.16 + 0.24 * (1 - day) : 0.12;
     this.exposure = 0.95 + 0.1 * (1 - day);
     // Lampu ruangan menyala saat senja/malam.
     // Update 22 Des malam: siang pun bisa dinyalakan; cahayanya kalah oleh matahari.
@@ -1470,6 +1498,7 @@ export class RealKit {
     hemi.color.lerp(INDOOR_SKY, k);
     hemi.groundColor.lerp(INDOOR_SOIL, k);
     this.renderer.toneMappingExposure = this.exposure * (1 + 0.95 * k);
+    this.fx?.before(this.renderer, scene, camera, this.indoor > 0.5);
     this.draw(scene, camera);
     scene.environmentIntensity = env;
     hemi.intensity = power;
@@ -1507,12 +1536,14 @@ export class RealKit {
       }
       cp.addPass(ao);
       cp.addPass(new ShaderPass(SAFE_COLOR));
-      cp.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.12, 0.4, 0.92));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.12, 0.4, 0.92);
+      cp.addPass(this.bloom);
       cp.addPass(new OutputPass());
       this.composer = cp;
       this.gtao = ao;
     }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    if (this.bloom) this.bloom.strength = this.bloomK;
     this.composer.render();
   }
 
@@ -1541,6 +1572,7 @@ export class RealKit {
     this.gradSky?.dispose();
     this.composer?.dispose();
     this.gtao?.dispose();
+    this.fx?.dispose();
     this.sun.shadow.map?.dispose();
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();
