@@ -30,7 +30,8 @@ interface Face {
   box: BBox;
 }
 interface Storey {
-  polys: { p: Pt[]; box: BBox }[];
+  /** `clear` = Ceiling Clearance ruangan (m); 0 = tanpa plafon. */
+  polys: { p: Pt[]; box: BBox; clear: number }[];
   faces: Face[];
 }
 /** Bentuk rumah yang dipakai semua jaringan pipa. */
@@ -184,7 +185,7 @@ function makeHouse(site: RabSiteModel): House {
     const s = st.get(floorKey(r));
     if (!rc || !s) continue;
     const pl = roomPolyOf(r, rc);
-    s.polys.push({ p: pl, box: boxOf(pl) });
+    s.polys.push({ p: pl, box: boxOf(pl), clear: ceilingClear(site, r) });
     pl.forEach((_, i) => {
       if (r.sides[i] == null || r.sides[i] === 'TERBUKA') return;
       const [ia, ib] = sideFromTo(pl.length, i);

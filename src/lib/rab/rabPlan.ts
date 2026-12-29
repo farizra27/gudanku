@@ -794,6 +794,35 @@ export function patchOpeningPlacement(
   };
 }
 
+/** Hapus unit pintu, jendela, atau pagar. Bukaan lain di dinding yang sama dikunci di tempatnya supaya tidak bergeser. */
+export function removeOpenings(site0: RabSiteModel, units: PlacedOpening[]): RabSiteModel {
+  let site = site0;
+  for (const roomId of new Set(units.map((o) => o.room_id))) {
+    const mine = units.filter((o) => o.room_id === roomId && o.opening_idx >= 0);
+    if (!mine.length) continue;
+    // Data lama (jumlah pintu/jendela) dinormalkan dulu; indeksnya tetap.
+    if (!site.rooms.find((r) => r.id === roomId)?.openings || !site.opening_types?.length) site = patchOpeningPlacement(site, roomId, mine[0].opening_idx, mine[0].unit_idx, {});
+    const sides = new Set(mine.map((o) => o.side));
+    const gone = new Set(mine.map(unitKey));
+    const hold = placeOpenings(site).filter((o) => o.room_id === roomId && o.opening_idx >= 0 && sides.has(o.side) && !gone.has(unitKey(o)) && (o.is_auto || o.group));
+    site = patchPlacements(site, roomId, new Map(hold.map((o) => [unitKey(o), { offset: offsetFromStart(o) }])));
+    site = {
+      ...site,
+      rooms: site.rooms.map((r) => {
+        if (r.id !== roomId) return r;
+        const openings = (r.openings ?? []).flatMap((o, i) => {
+          const n = Math.max(0, Math.round(Number(o.count) || 0));
+          const keep = Array.from({ length: n }, (_, k) => k).filter((k) => !gone.has(`${i}:${k}`));
+          if (keep.length === n) return [o];
+          return keep.length ? [{ ...o, count: keep.length, ...(o.placements ? { placements: keep.map((k) => o.placements![k] ?? {}) } : {}) }] : [];
+        });
+        return { ...r, openings, doors: 0, windows: 0 };
+      }),
+    };
+  }
+  return site;
+}
+
 /** Pindahkan satu unit bukaan ke sisi dinding lain di ruangan yang sama. */
 export function moveOpeningToSide(
   site: RabSiteModel,

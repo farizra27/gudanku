@@ -331,10 +331,12 @@ interface FinishingProps {
   anchor?: { x: number; y: number };
   assets?: MasterFinishingAsset[];
   toPlan?: ToPlan;
+  /** Seperti toPlan, tetapi juga berlaku di 3D (furniture). */
+  toFurn?: ToPlan;
   onAimEdge?: (e: FinishEdge | null) => void;
 }
 
-function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [], toPlan }: FinishingProps & { group: 'FURNITURE' | 'BETON' }) {
+function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel, anchor, assets = [], toPlan, toFurn = toPlan }: FinishingProps & { group: 'FURNITURE' | 'BETON' }) {
   // Revisi 22 Des #2: furnitur yang dipilih dari denah / 3D digulirkan ke layar.
   React.useEffect(() => {
     if (!selKey?.startsWith('F|')) return;
@@ -360,7 +362,7 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
         {beton ? 'Beton non-Struktur' : 'Furniture'} <span className="text-xs font-semibold text-slate-500">· {furn.length}</span>
       </span>
       <p className="text-xs text-slate-500">
-        Seret ke denah untuk menaruh, seret objek di denah untuk memindahkan, atau isi X/Y.{' '}
+        Seret ke denah atau 3D untuk menaruh, seret objeknya untuk memindahkan (di 3D pada HP: tahan dulu), atau isi X/Y.{' '}
         {beton ? 'Meja beton dan dinding meja beton ikut RAB, tetapi tidak menopang bangunan.' : 'Tower air dan sanitasi (WC, wastafel, shower, kran, kran WC, water heater) ikut RAB; furnitur lain hanya gambar. Pipa di tab Pemipaan menempel ke titik sanitasi & lubang tower air.'}
       </p>
       {!readOnly && (
@@ -371,9 +373,9 @@ function FurnitureSection({ group, site, floor, readOnly, onSave, selKey, onSel,
             return (
               <PaletteItem
                 key={it.v}
-                toPlan={toPlan}
+                toPlan={toFurn}
                 size={sz}
-                title={`Seret ${it.name} ke denah, atau klik untuk menaruh di tengah`}
+                title={`Seret ${it.name} ke denah atau 3D, atau klik untuk menaruh di tengah`}
                 testId={`furn-tile-${it.v}`}
                 className="flex cursor-grab flex-col items-center gap-1 rounded-control border border-slate-200 bg-white p-1.5 text-center text-[0.6875rem] font-semibold leading-tight text-slate-700 hover:border-primary hover:bg-primary/10 active:cursor-grabbing"
                 preview={<FurnThumb f={f0} full />}

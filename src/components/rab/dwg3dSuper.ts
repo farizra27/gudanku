@@ -326,7 +326,10 @@ export class SuperKit {
       if (!n) continue;
       seen.add(f.id);
       const h = this.place(n, f.x, f.y, f.z0, { w: f.w, l: f.l, rotDeg: f.rot });
-      if (h) h.userData.floor = it.floor;
+      if (h) {
+        h.userData.floor = it.floor;
+        h.userData.furn = f.id;
+      }
     }
   }
 

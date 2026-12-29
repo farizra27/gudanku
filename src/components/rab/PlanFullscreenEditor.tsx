@@ -57,6 +57,7 @@ import {
   floorKey,
   floorsOf,
   layoutFloor,
+  removeOpenings,
   moveOpeningToSide,
   groupWindows,
   patchOpeningPlacement,
@@ -80,6 +81,7 @@ import { AreaSubTabs, AreasSection, ObjectsSection, type AreaSubTab } from './Ex
 import { drawWallT, placeOpenings, unitCopiesFor, viewSite } from '@/lib/rab/rabPlan';
 import { EXTERIOR_LAYERS, objectBox } from '@/lib/rab/rabExterior';
 import { PipeFixLayer } from './PipeFixLayer';
+import { FurnTurn2D } from './FurnTurn';
 import { PipeAccCard } from './PipeCards';
 import { accOf, PIPE_FURN } from '@/lib/rab/rabPipeSnap';
 import { NEW_DRAFT, PipeAddCard, PipeAddLayer, draftFrom, draftPts, type PipeDraft } from './PipeAddTool';
@@ -181,7 +183,7 @@ import { landById } from '@/lib/rab/rabLand';
 import { PlotClip, PlotFills, holeGroups, PlotHandles } from './PlotCanvas';
 import { PlotIcon, PlotPanel } from './PlotPanel';
 import { LandEditBar, LandEditLayer, LandHits, useLandEdit, type LandPart } from './LandEditTool';
-import { PlotFrameLayer } from './PlotFrameSection';
+import { LandWallHits, PlotFrameLayer } from './PlotFrameSection';
 import { landFrame } from '@/lib/rab/rabPlotFrame';
 import { GroupLayer } from './GroupLayer';
 import { GroupBar, GroupPanel } from './GroupPanel';
@@ -335,7 +337,7 @@ const ARROWS: Record<string, Pt> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowL
 
 type SideTab = 'rooms' | 'group' | 'plot' | 'land' | 'tpl' | 'types' | 'units' | 'stairs' | 'struct' | 'finish' | 'pipe' | 'ground' | 'search' | 'check' | 'guide';
 /** Revisi 11 Des: garis pemisah sebelum & sesudah Struktur. */
-const SIDE_SEP_BEFORE = new Set(['struct', 'pipe', 'check']);
+const SIDE_SEP_BEFORE = new Set(['tpl', 'struct', 'pipe', 'check']);
 /** Revisi 16 Des (HP): titik henti tinggi panel bawah (% tinggi area editor): Kecil, Setengah, Penuh. */
 const SHEET_STOPS = [55, 90] as const;
 const SHEET_MIN = 30;
@@ -358,12 +360,12 @@ const SIDE_TABS: { id: SideTab | 'add'; label: string; icon: React.ReactNode }[]
   { id: 'search', label: 'Cari', icon: <Search /> },
   { id: 'add', label: 'Tambah Ruangan', icon: <Plus /> },
   { id: 'rooms', label: 'Ruangan dan Area', icon: <Building2 /> },
-  { id: 'group', label: 'Grup Ruangan', icon: <GroupIcon /> },
   { id: 'plot', label: 'Luas Tanah', icon: <PlotIcon /> },
-  { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
   { id: 'stairs', label: 'Tangga', icon: <Footprints /> },
   { id: 'types', label: 'Bukaan & Pagar', icon: <DoorOpen /> },
   { id: 'finish', label: 'Finishing', icon: <Fence /> },
+  { id: 'tpl', label: 'Template', icon: <LayoutTemplate /> },
+  { id: 'group', label: 'Grup Ruangan', icon: <GroupIcon /> },
   { id: 'struct', label: 'Struktur', icon: <ColumnsIcon /> },
   // Revisi 24 Des: Tanah & Jalan pindah dari Settings ke sini (di antara Struktur dan garis pemisah).
   { id: 'ground', label: 'Tanah & Jalan', icon: <RoadGroundIcon /> },
@@ -1528,8 +1530,8 @@ export function PlanFullscreenEditor({
   }, [site, cabOn, cabPath]);
   /** Filter struktur aktif: klik kolom/balok menampilkan info besinya. */
   const structOn = beamView.length > 0 || ['KOLOM', 'GANTUNG', 'BESI'].some((k) => extraShow.includes(k as ShowExtra));
-  const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string } | null>(null);
-  const rebarSel = structOn && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
+  const [rebarPick, setRebarPick] = useState<{ keys: string[]; sel: string; d3?: boolean } | null>(null);
+  const rebarSel = (structOn || rebarPick?.d3) && rebarPick && !editLock ? rebarEl(site, rebarPick.sel) : null;
   const columnAt = (q: [number, number]) => columnsOf(site, floor, d.pos).find((c) => Math.hypot(c.x - q[0], c.y - q[1]) < 0.02);
   const rebarAcol = rebarSel && !rebarSel.s.b && rebarSel.floor === floor ? areaCols.find((c) => Math.hypot(c.p[0] - rebarSel.s.a[0], c.p[1] - rebarSel.s.a[1]) < 0.02) : undefined;
   /** Info besi balok yang sedang diedit di denah. */
@@ -2452,6 +2454,7 @@ export function PlanFullscreenEditor({
     setGhostBeamId(null);
     setSelectedPlintKey(null);
     setRailSel(null);
+    setFinishSel((s) => (s?.startsWith('F|') ? null : s));
     setXwSel(null);
     setWbSel(null);
     setLispSel(null);
@@ -2975,6 +2978,12 @@ export function PlanFullscreenEditor({
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ kind: 'ext', what, id, dx: p.x - x, dy: p.y - y, x, y, moved: false });
   };
+
+  /** Furniture terpilih yang bisa langsung diputar di denah. */
+  const turnFurn =
+    !readOnly && !editLock && !lockOn && !ground2d && !canvasMode && !structTool && !drag && !selectedRoomId && !selectedOpKey && !selectedStairId && sidebarTab === 'finish' && finishSel?.startsWith('F|')
+      ? (site.furniture || []).find((o) => o.id === finishSel.slice(2) && (o.floor ?? 1) === floor && !(PIPE_FURN.includes(o.kind) ? hideGrp.pipe : hideGrp.furn))
+      : undefined;
 
   /** Furnitur & aset di kanvas: seret untuk memindahkan. Saat tab Finishing terbuka digambar paling atas supaya tidak tertutup dinding/bukaan. */
   const furnLayer = () =>
@@ -3861,7 +3870,7 @@ export function PlanFullscreenEditor({
   const pickOp3d = (key: string, f: number, multi = false, at?: V3) => {
     if (editLock) return;
     // Benda di lantai lain: ganti lantai membatalkan pilihan, jadi dipilih sesudah lantainya berganti.
-    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|land|lisp|lamp|elec|net|fix|acol):/.test(key)) {
+    if (f !== floor && f > -90 && /^(roster|ks|arch|bath|mezz|stair|land|lisp|lamp|elec|net|fix|acol):/.test(key)) {
       pickLater.current = [key, f, at];
       onFloorChange(f);
       return;
@@ -3884,7 +3893,7 @@ export function PlanFullscreenEditor({
     if (key.startsWith('struct:')) {
       const k = key.slice(7);
       clearSelection();
-      setRebarPick({ keys: [k], sel: k });
+      setRebarPick({ keys: [k], sel: k, d3: true });
       return;
     }
     if (key.startsWith('net:') || key.startsWith('fix:')) {
@@ -3941,6 +3950,13 @@ export function PlanFullscreenEditor({
       setSidebarTab('land');
       return;
     }
+    if (key.startsWith('stair:')) {
+      if (lockOn) return;
+      clearSelection();
+      setSelectedStairId(key.slice(6));
+      setSidebarTab('stairs');
+      return;
+    }
     if (key.startsWith('mezz:')) {
       if (lockOn) return;
       clearSelection();
@@ -3994,6 +4010,8 @@ export function PlanFullscreenEditor({
     }
     if (f !== floor) onFloorChange(f);
     setSelectedRoomId(null);
+    setSelectedStairId(null);
+    setMezzSel(null);
     setSelectedOpKey(key);
   };
   useEffect(() => {
@@ -4002,8 +4020,20 @@ export function PlanFullscreenEditor({
     if (p && p[1] === floor) pickOp3d(p[0], p[1], false, p[2]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floor]);
+  const opNoun = (o: PlacedOpening) => (o.type.kind === 'PAGAR' ? 'pagar' : o.type.kind === 'JENDELA' ? 'jendela' : isGarage(o.type) ? 'pintu garasi' : 'pintu');
+  /** Hapus bukaan terpilih; tipenya tetap ada di Bukaan & Pagar, dan Undo mengembalikannya. */
+  const deleteOps = (ops: PlacedOpening[]) => {
+    if (readOnly || editLock) return;
+    onChange(removeOpenings(site, ops));
+    setSelectedOpKey(null);
+    setMultiOps([]);
+    setOpMulti(false);
+    setWallCycleMsg(ops.length > 1 ? `${ops.length} jendela dihapus. Undo untuk mengembalikan` : `${ops[0].type.code} dihapus. Undo untuk mengembalikan`);
+  };
   const pick3d = (id: string | null) => {
     if (editLock) return;
+    setSelectedStairId(null);
+    setMezzSel(null);
     if (!id) {
       setSelectedRoomId(null);
       setSelectedOpKey(null);
@@ -4015,6 +4045,16 @@ export function PlanFullscreenEditor({
     if (floorKey(r) !== floor) onFloorChange(floorKey(r));
     // Revisi 20 Des: klik ruangan di 3D hanya memilih; Edit Ruangan lewat tombol di kartu kecil 3D (edit3d).
     setSelectedRoomId(id);
+  };
+  /** Tombol Edit di kartu kecil 3D: buka tab Tangga dan gulir ke tangga / trap / mezzanine yang terpilih. */
+  const editStep3d = (key: string) => {
+    if (key.startsWith('furn:')) return pickOp3d(key, site.furniture?.find((x) => x.id === key.slice(5))?.floor ?? 1);
+    const stair = key.startsWith('stair:');
+    if (stair) setSelectedStairId(key.slice(6));
+    else setMezzSel(key.slice(5));
+    setSidebarTab('stairs');
+    setSidebarOpen(true);
+    window.setTimeout(() => flashEl(document.querySelector(`[data-testid="${stair ? 'stair-head' : 'mezz-open'}"][aria-expanded="true"]`)), 150);
   };
   const edit3d = (id: string) => {
     const r = site.rooms.find((x) => x.id === id);
@@ -4756,6 +4796,7 @@ export function PlanFullscreenEditor({
                   site={site}
                   floor={floor}
                   toPlan={toPlan}
+                  toFurn={toPlanAny}
                   selPoint={pipeFixSel}
                   onPlaced={setPipeFixSel}
                   readOnly={readOnly}
@@ -4783,7 +4824,7 @@ export function PlanFullscreenEditor({
               ) : sidebarTab === 'struct' ? (
                 <StructTabs site={site} readOnly={readOnly} onChange={(p) => onChange({ ...site, ...(p.structure ? { structure: p.structure } : {}), ...(p.wall_t != null ? { wall_t: p.wall_t } : {}) })} />
               ) : sidebarTab === 'finish' ? (
-                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
+                <FinishingSection site={site} floor={floor} readOnly={readOnly} onSave={onChange} selKey={finishSel} onSel={setFinishSel} assets={finishAssets.rows.filter((a) => !a.target)} toPlan={toPlan} toFurn={toPlanAny} onAimEdge={setAimEdge} anchor={{ x: (d.bounds.x0 + d.bounds.x1) / 2, y: (d.bounds.y0 + d.bounds.y1) / 2 }} />
               ) : sidebarTab === 'units' ? (
                 <UnitLayoutSection site={site} readOnly={readOnly} onSave={onChange} />
               ) : (
@@ -4921,6 +4962,9 @@ export function PlanFullscreenEditor({
               hotOps={hotOps}
               onPickOpening={pickOp3d}
               onEditRoom={edit3d}
+              stairId={selectedStairId}
+              onEditStep={editStep3d}
+              onMoveFurn={readOnly ? undefined : (f) => onChange({ ...siteRef.current, furniture: (siteRef.current.furniture || []).map((o) => (o.id === f.id ? { ...o, x: f.x, y: f.y, rot: f.rot } : o)) })}
               locked={editLock}
               onSite={readOnly ? undefined : onChange}
               camRef={cam3dRef}
@@ -5281,9 +5325,19 @@ export function PlanFullscreenEditor({
                       ({names.get(selectedOp.room_id)} · {(() => { const ro = rooms.find((r) => r.id === selectedOp.room_id); return (ro ? roomSideLabels(ro, site)[selectedOp.side] : SIDE_NAMES[selectedOp.side]) ?? ''; })()})
                     </span>
                   </div>
-                  <button type="button" aria-label="Tutup inspektor bukaan" className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setSelectedOpKey(null)}>
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className={`flex shrink-0 items-center ${mobile ? 'gap-2' : 'gap-0.5'}`}>
+                    {!readOnly && selectedOp.opening_idx >= 0 && (() => {
+                      const what = pickedOps.length > 1 ? `Hapus ${pickedOps.length} jendela` : `Hapus ${opNoun(selectedOp)}`;
+                      return (
+                        <button type="button" aria-label={what} title={what} className={`grid ${mobile ? 'h-9 w-9' : 'h-7 w-7'} place-items-center rounded text-red-500 hover:bg-red-50 hover:text-red-700`} onClick={() => deleteOps(pickedOps.length > 1 ? pickedOps : [selectedOp])} data-testid="opening-delete">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      );
+                    })()}
+                    <button type="button" aria-label="Tutup inspektor bukaan" className={`grid ${mobile ? 'h-9 w-9' : 'h-7 w-7'} place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700`} onClick={() => setSelectedOpKey(null)}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
                 {!readOnly && selectedOp.type.kind === 'JENDELA' && selectedOp.opening_idx >= 0 && (
                   <WindowGroupCard
@@ -6257,6 +6311,17 @@ export function PlanFullscreenEditor({
                     })}
                   {sidebarTab !== 'finish' && <g data-testid="furn-layer">{furnLayer()}</g>}
                 </g>
+              )}
+
+              {!readOnly && !structTool && !canvasMode && !ground2d && !lockOn && !placingNote && plots2d.length > 0 && (
+                <LandWallHits
+                  site={site}
+                  floor={floor}
+                  onChange={(pl, frame, msg) => {
+                    onChange(setPlot(site, pl.id, { frame }));
+                    setWallCycleMsg(msg);
+                  }}
+                />
               )}
 
               {/* Segmen dinding berbasis Intersection (Trim hingga titik temu) */}
@@ -7581,6 +7646,17 @@ export function PlanFullscreenEditor({
                   ghost={drag?.kind === 'group' ? drag.d : keyMove?.t === 'group' ? keyMove.d : null}
                   onTurn={(deg) => onChange(rotateGroup(site, groupOn.id, deg))}
                   onAnchor={(p) => onChange(patchGroup(site, groupOn.id, { anchor: p }))}
+                />
+              )}
+              {turnFurn && (
+                <FurnTurn2D
+                  key={turnFurn.id}
+                  f={turnFurn}
+                  k={(fontDot / 100) * 1.5}
+                  angle={angle}
+                  toWorld={toWorld}
+                  renderPrim={(p, i) => renderPrim(p, i)}
+                  onTurn={(f) => onChange({ ...site, furniture: (site.furniture || []).map((o) => (o.id === f.id ? { ...o, rot: f.rot } : o)) })}
                 />
               )}
               {pickView && !ground2d && !canvasMode && !structTool && !lockKey && (

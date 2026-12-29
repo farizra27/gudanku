@@ -17,6 +17,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { POOL_WATER } from '@/lib/rab/rabPool';
+import { Daylight } from './dwg3dDay';
 import type { Item3, Model3 } from '@/lib/rab/rab3d';
 import { TILE_ROUGH } from '@/lib/rab/rabFloorTile';
 import { assetById } from '@/lib/rab/rabAssets';
@@ -724,6 +725,8 @@ const INDOOR_SOIL = new THREE.Color(0xe6dccd);
 export class RealKit {
   /** 29 Des: efek mode Super Realistis; null di mode Realistis. */
   fx: SuperFx | null = null;
+  /** 30 Des: cahaya langit di dalam rumah, makin jauh dari jendela makin gelap. */
+  readonly day: Daylight;
   private bloom: UnrealBloomPass | null = null;
   private bloomK = 0.12;
   private tex = new Map<TexName, THREE.CanvasTexture>();
@@ -774,7 +777,9 @@ export class RealKit {
   constructor(
     private renderer: THREE.WebGLRenderer,
     private mobile: boolean,
+    redraw: () => void = () => {},
   ) {
+    this.day = new Daylight(mobile, redraw);
     const hemi = new THREE.HemisphereLight(0xcfe0f5, 0x6b5d4a, 0.45);
     this.hemi = hemi;
     this.sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
@@ -890,6 +895,8 @@ export class RealKit {
       m = spec.make();
       m.userData.kit = true;
       this.fx?.patch(m, this.fx.kindOf(it, m));
+      // Pendar plafon meniru pantulan langit, jadi ikut meredup di ruangan yang tidak kena langit.
+      if (it.kind === 'CEIL') m.userData.skyGlow = true;
       if (sel && m instanceof THREE.MeshStandardMaterial) {
         m.emissive = new THREE.Color(0xfacc15);
         m.emissiveIntensity = 0.35;
@@ -1466,13 +1473,18 @@ export class RealKit {
   }
 
   /** Mata menyesuaikan saat kamera masuk/keluar rumah. true = masih berubah, perlu digambar lagi. */
-  stepIndoor(dt: number, at: THREE.Vector3): boolean {
-    const to = this.indoorAt(at);
+  stepIndoor(dt: number, at: THREE.Vector3, open: boolean, topY = Infinity): boolean {
+    // Tampilan satu lantai: di atas plafon lantai itu tidak ada apa-apa lagi, jadi kamera di luar.
+    const to = at.y > topY ? 0 : this.indoorAt(at);
+    // Dilihat dari luar tanpa atap / dinding terpotong: ruangan tetap harus terbaca.
+    // Malam hari cahaya langit memang kecil, jadi tidak diredupkan penuh: rumah tanpa lampu masih samar terlihat.
+    this.day.aim((open && to < 0.5 ? 0.3 : 1) * (0.5 + 0.5 * smooth(-5, 8, this.elev)));
+    const lit = this.day.step(dt);
     if (!this.indoorSeen || Math.abs(to - this.indoor) < 0.005) {
       const moved = this.indoor !== to;
       this.indoor = to;
       this.indoorSeen = true;
-      return moved;
+      return moved || lit;
     }
     this.indoor += (to - this.indoor) * Math.min(1, dt * 4);
     return true;
@@ -1488,16 +1500,17 @@ export class RealKit {
 
   /** Gambar satu frame: lewat efek (ambient occlusion + bloom) di desktop; langsung di HP (lebih ringan). */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    // Di dalam rumah pada siang hari: cahaya langit biru tidak menembus dinding; yang mengisi ruangan adalah pantulan
-    // hangat dari lantai & dinding, dan mata menyesuaikan sehingga ruangan tampak lebih terang.
+    // Di dalam rumah pada siang hari mata menyesuaikan (paparan naik, sama di semua ruangan). Redupnya tiap tempat diurus
+    // `day`; selama hitungannya belum ada, dipakai cahaya pantul hangat yang sama rata.
     const k = this.indoor * smooth(-5, 8, this.elev);
     const { hemi } = this;
+    const flat = k * (1 - this.day.on);
     const [env, power] = [scene.environmentIntensity, hemi.intensity];
     const [sky, soil] = [hemi.color.clone(), hemi.groundColor.clone()];
-    scene.environmentIntensity = env * (1 - 0.6 * k);
-    hemi.intensity = power + 0.2 * k;
-    hemi.color.lerp(INDOOR_SKY, k);
-    hemi.groundColor.lerp(INDOOR_SOIL, k);
+    scene.environmentIntensity = env * (1 - 0.6 * flat);
+    hemi.intensity = power + 0.2 * flat;
+    hemi.color.lerp(INDOOR_SKY, flat);
+    hemi.groundColor.lerp(INDOOR_SOIL, flat);
     this.renderer.toneMappingExposure = this.exposure * (1 + 0.95 * k);
     this.fx?.before(this.renderer, scene, camera, this.indoor > 0.5);
     this.draw(scene, camera);
@@ -1574,6 +1587,7 @@ export class RealKit {
     this.composer?.dispose();
     this.gtao?.dispose();
     this.fx?.dispose();
+    this.day.dispose();
     this.sun.shadow.map?.dispose();
     this.nightTex?.dispose();
     this.nightEnvRT?.dispose();

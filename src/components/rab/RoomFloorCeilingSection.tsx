@@ -17,6 +17,8 @@ import { RoomTileCard } from './RoomTileCard';
 import { DraftNumber, Toggle } from './RabUi';
 import { roomSideBeams } from '@/lib/rab/rabStructure';
 import { floorKey, floorsOf } from '@/lib/rab/rabPlan';
+import { ceilShorts, ceilShortText, raiseCeilings } from '@/lib/rab/rabPipeCeil';
+import { usePipeSite } from '@/lib/rab/rabPipeWork';
 
 const field =
   'h-9 w-full rounded-control border-[1.5px] border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:bg-slate-50 disabled:text-slate-500';
@@ -40,6 +42,8 @@ export function RoomFloorCeilingSection({
   const ff = r.floor_finish || {};
   const H = roomHeights(site, r);
   const linked = parentCeiling(site, r) != null;
+  const piped = usePipeSite(site);
+  const short = ceilShorts(piped).find((x) => x.room === r.id);
   const [manage, setManage] = React.useState(false);
   const setRoom = (p: Partial<RabRoom>) => onSite({ ...site, rooms: site.rooms.map((x) => (x.id === r.id ? { ...x, ...p } : x)) });
   // 29 Des: Area tanpa pengaturan = tanpa pasangan (lantai rata peil); mengisi salah satunya memakai jenis yang tampil.
@@ -240,6 +244,16 @@ export function RoomFloorCeilingSection({
             data-testid="ceiling-cm"
           />
         </label>
+        {short && (
+          <div className="flex flex-col gap-2 rounded-control bg-amber-50 px-2.5 py-2 text-xs text-amber-900" data-testid="ceiling-pipe-short">
+            {ceilShortText(short)}
+            {!readOnly && (
+              <button type="button" className="min-h-[36px] self-start rounded-control border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100" onClick={() => onSite(raiseCeilings(site, [short]))} data-testid="ceiling-pipe-fix">
+                Jadikan {short.need} cm
+              </button>
+            )}
+          </div>
+        )}
         <p className="text-[0.6875rem] leading-snug text-slate-500">Diukur dari bawah balok induk ke plafon. Makin tebal lantai dan makin besar Ceiling Clearance, makin rendah tinggi bersih ruangan.</p>
         <CeilingLevels site={site} room={r} readOnly={readOnly} onSite={onSite} />
       </div>

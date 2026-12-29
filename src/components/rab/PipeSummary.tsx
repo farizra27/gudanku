@@ -4,6 +4,7 @@ import React from 'react';
 import { MapPin } from 'lucide-react';
 import { usePipeSite } from '@/lib/rab/rabPipeWork';
 import type { RabPipeKind, RabSiteModel } from '@/types/rab';
+import { ceilShorts, ceilShortText, ceilShortTitle, raiseCeilings } from '@/lib/rab/rabPipeCeil';
 import { netTotals, pipeNetOf } from '@/lib/rab/rabPipeNet';
 import { allPlumbing } from '@/lib/rab/rabPipeRab';
 import { pipeBatang, pipeRef } from '@/lib/rab/rabPieceQty';
@@ -47,10 +48,11 @@ export function pipeLines(site: RabSiteModel): Record<RabPipeKind, PipeLine[]> {
   return out;
 }
 
-export function PipeSummary({ site: now }: { site: RabSiteModel }) {
+export function PipeSummary({ site: now, onSite }: { site: RabSiteModel; onSite?: (s: RabSiteModel) => void }) {
   const site = usePipeSite(now);
   const net = pipeNetOf(site);
   const lines = pipeLines(site);
+  const short = ceilShorts(site);
   const { points } = allPlumbing(site);
   const sum = (l: PipeLine[], k: 'm' | 'bar' | 'knee' | 'tee' | 'valve') => l.reduce((a, x) => a + x[k], 0);
   const all = PIPE_KINDS.flatMap((k) => lines[k]);
@@ -72,6 +74,23 @@ export function PipeSummary({ site: now }: { site: RabSiteModel }) {
           {t}
         </p>
       ))}
+      {short.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-control bg-amber-50 px-2.5 py-2 text-xs text-amber-900" data-testid="pipe-ceil-short">
+          <b>Ceiling Clearance kurang untuk pipa</b>
+          <ul className="flex flex-col gap-1.5">
+            {short.map((x) => (
+              <li key={x.room}>
+                <b>{ceilShortTitle(site, x)}.</b> {ceilShortText(x)}
+              </li>
+            ))}
+          </ul>
+          {onSite && (
+            <button type="button" className="min-h-[36px] self-start rounded-control border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100" onClick={() => onSite(raiseCeilings(now, short))} data-testid="pipe-ceil-fix">
+              Tambah Ceiling Clearance {short.length > 1 ? `di ${short.length} ruangan` : `jadi ${short[0].need} cm`}
+            </button>
+          )}
+        </div>
+      )}
       {net.notes.map((t) => (
         <p key={t} className="rounded-control bg-sky-50 px-2.5 py-1.5 text-xs text-sky-900" data-testid="auto-pipe-note">
           {t}

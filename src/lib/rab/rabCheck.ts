@@ -18,6 +18,7 @@ import { mezzWarnings } from './rabMezz';
 import { mergeParentOf } from './rabRoomExtras';
 import { headHeight, openingZ } from './rabOpeningSize';
 import { pipeHit, houseOf } from './rabPipeRoute';
+import { ceilShorts, ceilShortText, ceilShortTitle } from './rabPipeCeil';
 import { pipeNetOf } from './rabPipeNet';
 import { drawWallT, floorKey, floorsOf, layoutSite, openingPrims, placeOpenings, roomPolyOf, wallClickableSegments, wallLines, type PlacedOpening } from './rabPlan';
 import { POINT_LABEL, wallOd } from './rabPlumbing';
@@ -325,6 +326,7 @@ function pipeChecks(c: Ctx, put: Put) {
     const z = (i: number) => (h.base.get(q.floor) ?? 0) + (q.z?.[i] ?? 0) / 100;
     q.pts.forEach((p, i) => i && test(q.floor, [q.pts[i - 1][0], q.pts[i - 1][1], z(i - 1)], [p[0], p[1], z(i)], (q.inch ? wallOd(q.inch) : (q.dia || 25) / 1000) / 2));
   }
+  for (const x of ceilShorts(site)) put('PIPA', `CC|${x.room}`, `Ceiling Clearance kurang: ${ceilShortTitle(site, x)}`, ceilShortText(x), { floor: x.floor, tab: 'rooms', area: 'ruangan', pick: { k: 'room', id: x.room }, at: x.at });
   net.issues.forEach((t, i) => put('PIPA', `N|${t.slice(0, 40)}|${i}`, t.split(/, (?:jadi|airnya)/)[0].replace(/\.$/, ''), t, { tab: 'pipe' }));
   if (pts.length)
     for (const r of site.rooms) {
